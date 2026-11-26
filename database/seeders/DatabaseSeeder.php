@@ -45,6 +45,21 @@ class DatabaseSeeder extends Seeder
             'password' => 'Cashier@123',
         ]);
 
+        $employee = User::create([
+            'establishment_id' => $est->id,
+            'name' => 'موظف الصالة',
+            'email' => 'employee@sabeel.test',
+            'role' => 'employee',
+            'password' => 'Employee@123',
+        ]);
+        $storekeeper = User::create([
+            'establishment_id' => $est->id,
+            'name' => 'أمين المستودع',
+            'email' => 'store@sabeel.test',
+            'role' => 'storekeeper',
+            'password' => 'Store@123',
+        ]);
+
         $retail = Activity::create(['establishment_id' => $est->id, 'name' => 'التجزئة', 'mode' => 'retail']);
         Activity::create(['establishment_id' => $est->id, 'name' => 'المطعم', 'mode' => 'restaurant', 'is_active' => false]);
 
@@ -67,7 +82,10 @@ class DatabaseSeeder extends Seeder
                 'establishment_id' => $est->id, 'activity_id' => $retail->id,
                 'code' => $code, 'name' => $name, 'phone' => '011000000'.$i,
             ]);
-            $branch->users()->attach([$owner->id => ['role' => 'owner'], $cashier->id => ['role' => 'cashier']]);
+            $branch->users()->attach([
+                $owner->id => ['role' => 'owner'], $cashier->id => ['role' => 'cashier'],
+                $employee->id => ['role' => 'employee'], $storekeeper->id => ['role' => 'storekeeper'],
+            ]);
 
             $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => 'المعرض']);
             $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => 'المستودع الرئيسي', 'is_sellable' => false]);
