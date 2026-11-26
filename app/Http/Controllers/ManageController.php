@@ -1,0 +1,205 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Activity;
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\Department;
+use App\Models\FinancialAccount;
+use App\Models\Location;
+use App\Models\PaymentTerminal;
+use App\Payments\Terminals\TerminalManager;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * إضافة/تعديل عناصر الهيكل من نافذة واحدة:
+ * activity · branch · location · department · register · terminal · account
+ */
+class ManageController extends Controller
+{
+    private const MODELS = [
+        'activity' => Activity::class,
+        'branch' => Branch::class,
+        'location' => Location::class,
+        'department' => Department::class,
+        'register' => CashRegister::class,
+        'terminal' => PaymentTerminal::class,
+        'account' => FinancialAccount::class,
+    ];
+
+    private const LABELS = [
+        'activity' => 'النشاط', 'branch' => 'الفرع', 'location' => 'الموقع', 'department' => 'القسم',
+        'register' => 'الصندوق', 'terminal' => 'جهاز الشبكة', 'account' => 'الحساب',
+    ];
+
+    public function store(Request $request, string $type): RedirectResponse
+    {
+        $this->guard($request, $type);
+        $data = $this->validated($request, $type);
+        $model = new (self::MODELS[$type]);
+        $model->fill($data + $this->ownerColumns($request, $type))->save();
+
+        return back()->with('status', 'تمت إضافة '.self::LABELS[$type].' «'.($model->name ?? '').'».');
+    }
+
+    public function update(Request $request, string $type, int $id): RedirectResponse
+    {
+        $this->guard($request, $type);
+        $model = $this->find($request, $type, $id);
+        $data = $this->validated($request, $type, $model);
+        if ($type === 'terminal' && empty($data['connection'])) {
+            unset($data['connection']); // بيانات الاتصال المشفّرة ما تنمسح لو الحقل فاضي
+        }
+        $model->fill($data)->save();
+
+        return back()->with('status', 'تم تحديث '.self::LABELS[$type].' «'.($model->name ?? '').'».');
+    }
+
+    public function establishment(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'name_en' => ['nullable', 'string', 'max:255'],
+            'vat_number' => ['nullable', 'digits:15'],
+            'cr_number' => ['nullable', 'string', 'max:20'],
+            'vat_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+            'prices_include_vat' => ['boolean'],
+            'address.city' => ['nullable', 'string', 'max:100'],
+            'address.district' => ['nullable', 'string', 'max:100'],
+            'address.street' => ['nullable', 'string', 'max:150'],
+            'allow_negative_stock' => ['boolean'],
+        ]);
+        $est = $request->user()->establishment;
+        $settings = $est->settings ?? [];
+        $settings['allow_negative_stock'] = (bool) ($data['allow_negative_stock'] ?? false);
+        unset($data['allow_negative_stock']);
+        $est->update($data + ['prices_include_vat' => $request->boolean('prices_include_vat'), 'settings' => $settings]);
+
+        return back()->with('status', 'تم حفظ بيانات المنشأة.');
+    }
+
+    private function guard(Request $request, string $type): void
+    {
+        abort_unless(isset(self::MODELS[$type]), 404);
+        abort_unless($request->user()->can('settings'), 403);
+        // الفروع والأنشطة والحسابات على مستوى المنشأة للمالك فقط
+        if (in_array($type, ['activity', 'branch', 'account'], true)) {
+            abort_unless($request->user()->isOwner(), 403);
+        }
+    }
+
+    private function find(Request $request, string $type, int $id): Model
+    {
+        $estId = $request->user()->establishment_id;
+        $branchIds = $request->user()->branchIds();
+        $query = (self::MODELS[$type])::query();
+
+        return match ($type) {
+            'activity', 'branch', 'account' => $query->where('establishment_id', $estId)->findOrFail($id),
+            default => $query->whereIn('branch_id', $branchIds)->findOrFail($id),
+        };
+    }
+
+    private function ownerColumns(Request $request, string $type): array
+    {
+        return in_array($type, ['activity', 'branch', 'account'], true)
+            ? ['establishment_id' => $request->user()->establishment_id]
+            : [];
+    }
+
+    private function validated(Request $request, string $type, ?Model $model = null): array
+    {
+        $estId = $request->user()->establishment_id;
+        $branchIds = $request->user()->branchIds()->all();
+        $branchId = (int) $request->input('branch_id', $model?->branch_id);
+        $branch = Rule::in($branchIds);
+        $locationInBranch = Rule::exists('locations', 'id')->where('branch_id', $branchId);
+        $uniqueInBranch = fn (string $table, string $col) => Rule::unique($table, $col)->where('branch_id', $branchId)->ignore($model?->id);
+        $account = Rule::exists('financial_accounts', 'id')->where('establishment_id', $estId);
+        $active = ['is_active' => ['boolean']];
+
+        $rules = match ($type) {
+            'activity' => [
+                'name' => ['required', 'string', 'max:100'],
+                'mode' => ['required', Rule::in(array_keys(Activity::MODES))],
+            ],
+            'branch' => [
+                'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId)],
+                'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
+                'name' => ['required', 'string', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:20'],
+            ],
+            'location' => [
+                'branch_id' => ['required', $branch],
+                'type' => ['required', Rule::in(array_keys(Location::TYPES))],
+                'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('locations', 'code')],
+                'name' => ['required', 'string', 'max:255'],
+                'is_sellable' => ['boolean'],
+            ],
+            'department' => [
+                'branch_id' => ['required', $branch],
+                'location_id' => ['nullable', $locationInBranch],
+                'manager_id' => ['nullable', Rule::exists('users', 'id')->where('establishment_id', $estId)],
+                'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('departments', 'code')],
+                'name' => ['required', 'string', 'max:255'],
+            ],
+            'register' => [
+                'branch_id' => ['required', $branch],
+                'department_id' => ['nullable', Rule::exists('departments', 'id')->where('branch_id', $branchId)],
+                'location_id' => ['required', $locationInBranch],
+                'cash_account_id' => ['required', $account->where('type', 'cash')],
+                'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('cash_registers', 'code')],
+                'name' => ['required', 'string', 'max:255'],
+                'printer_type' => ['required', Rule::in(['thermal58', 'thermal80', 'a4'])],
+            ],
+            'terminal' => [
+                'branch_id' => ['required', $branch],
+                'cash_register_id' => ['nullable', Rule::exists('cash_registers', 'id')->where('branch_id', $branchId)],
+                'settlement_account_id' => ['required', $account],
+                'name' => ['required', 'string', 'max:255'],
+                'terminal_id' => ['required', 'alpha_num', 'max:30', $uniqueInBranch('payment_terminals', 'terminal_id')],
+                'merchant_id' => ['nullable', 'alpha_num', 'max:30'],
+                'provider' => ['nullable', 'string', 'max:50'],
+                'serial_number' => ['nullable', 'string', 'max:50'],
+                'fee_percent' => ['nullable', 'numeric', 'min:0', 'max:10'],
+                'integration' => ['required', Rule::in(['manual', 'integrated'])],
+                'driver' => ['nullable', 'required_if:integration,integrated', Rule::in(array_keys(TerminalManager::DRIVERS))],
+                'connection.host' => ['nullable', 'ip'],
+                'connection.port' => ['nullable', 'integer', 'between:1,65535'],
+                'connection.api_key' => ['nullable', 'string', 'max:255'],
+            ],
+            'account' => [
+                'branch_id' => ['nullable', $branch],
+                'type' => ['required', Rule::in(array_keys(FinancialAccount::TYPES))],
+                'name' => ['required', 'string', 'max:255'],
+                'bank_name' => ['nullable', 'string', 'max:100'],
+                'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
+                'account_number' => ['nullable', 'string', 'max:40'],
+            ],
+        };
+
+        $rules += $active;
+        $data = $request->validate($rules, [
+            'iban.regex' => 'الآيبان لازم يبدأ بـ SA ويتبعه 22 رقم.',
+            'driver.required_if' => 'اختر مزود الربط.',
+        ]);
+
+        // النماذج ترسل 0 مخفية قبل كل checkbox
+        foreach (['is_active', 'is_sellable'] as $flag) {
+            if (array_key_exists($flag, $rules)) {
+                $data[$flag] = $request->boolean($flag);
+            }
+        }
+        if ($type === 'terminal') {
+            $data['connection'] = array_filter($data['connection'] ?? []) ?: null;
+            $data['fee_percent'] ??= 0;
+        }
+
+        return $data;
+    }
+}

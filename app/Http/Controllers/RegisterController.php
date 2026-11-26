@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\FinancialAccount;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -11,7 +12,9 @@ class RegisterController extends Controller
     public function __invoke(Request $request): View
     {
         $branches = Branch::where('establishment_id', $request->user()->establishment_id)
+            ->whereIn('id', $request->user()->branchIds())
             ->with([
+                'locations', 'departments',
                 'cashRegisters.openSession.opener',
                 'cashRegisters.cashAccount',
                 'cashRegisters.location',
@@ -21,6 +24,9 @@ class RegisterController extends Controller
             ])
             ->get();
 
-        return view('registers', ['branches' => $branches]);
+        return view('registers', [
+            'branches' => $branches,
+            'accounts' => FinancialAccount::with('branch')->where('establishment_id', $request->user()->establishment_id)->orderBy('type')->orderBy('name')->get(),
+        ]);
     }
 }

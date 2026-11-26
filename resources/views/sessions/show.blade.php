@@ -2,7 +2,6 @@
 <x-layouts.app :title="'وردية '.$session->cashRegister->name">
     <div class="mb-4 text-sm text-slate-500">{{ $session->cashRegister->branch->name }} · فتحها {{ $session->opener->name }} {{ $session->opened_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}
         @if ($session->closed_at) · أغلقها {{ $session->closer?->name }} {{ $session->closed_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@endif</div>
-    @if ($errors->any())<div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <div class="card"><div class="text-sm text-slate-500">المبيعات</div><div class="text-2xl font-bold tabular-nums">{{ $f($summary['sales']['total']) }}</div><div class="text-xs text-slate-500">{{ $summary['sales']['count'] }} فاتورة · ضريبة {{ $f($summary['sales']['vat']) }}</div></div>

@@ -1,41 +1,82 @@
+@php $canStock = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="الأصناف والمخزون">
-    <form method="GET" class="mb-4 flex gap-2">
-        <input name="q" value="{{ $search }}" class="input max-w-md" placeholder="ابحث بالاسم أو رقم الصنف أو الباركود">
-        <button class="btn btn-primary">بحث</button>
-    </form>
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+        <form method="GET" class="flex flex-1 flex-wrap gap-2">
+            <input name="q" value="{{ $search }}" class="input max-w-md" placeholder="ابحث بالاسم أو رقم الصنف أو الباركود">
+            <select name="category" class="input w-44" onchange="this.form.submit()"><option value="">كل التصنيفات</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ $c->name }}</option>@endforeach</select>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) onchange="this.form.submit()"> وصل حد الطلب</label>
+            <button class="btn btn-ghost">بحث</button>
+        </form>
+        @if ($canStock)
+            <button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button>
+            <button type="button" class="btn btn-primary" onclick='openForm("dlg-product", {type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>
+        @endif
+    </div>
 
     <div class="card overflow-x-auto">
         <table class="table">
             <thead>
             <tr>
-                <th>الصنف</th><th>التصنيف</th><th>الباركود</th><th class="text-end">السعر</th>
+                <th>الصنف</th><th>التصنيف</th><th>الباركود</th><th class="text-end">السعر</th><th class="text-end">التكلفة</th>
                 @foreach ($locations as $location)
                     <th class="whitespace-nowrap text-center">{{ $location->branch->code }}<div class="text-xs font-normal">{{ $location->name }}</div></th>
                 @endforeach
-                <th class="text-center">الإجمالي</th>
+                <th class="text-center">الإجمالي</th><th></th>
             </tr>
             </thead>
             <tbody>
             @forelse ($products as $product)
                 @php $stock = $product->locations->keyBy('id'); @endphp
-                <tr>
-                    <td><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }}</div></td>
+                <tr @class(['opacity-50' => ! $product->is_active])>
+                    <td><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div></td>
                     <td>{{ $product->category?->name }}</td>
-                    <td class="text-xs text-slate-500" dir="ltr">{{ $product->barcodes->pluck('barcode')->join(', ') }}</td>
+                    <td class="text-xs text-slate-500" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums">{{ number_format($product->price, 2) }}</td>
+                    <td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>
                     @foreach ($locations as $location)
                         @php $level = $stock[$location->id]->pivot ?? null; @endphp
-                        <td @class(['text-center tabular-nums', 'font-semibold text-amber-600' => $level && $level->quantity <= $level->reorder_level])>
-                            {{ $level ? (float) $level->quantity : '—' }}
+                        <td class="text-center">
+                            @if ($product->type === 'stock' && $canStock)
+                                <button type="button" title="جرد / تعديل الرصيد" onclick='openForm("dlg-adjust", {location_id: {{ $location->id }}, counted: {{ $level ? (float) $level->quantity : 0 }}, reorder_level: {{ $level ? (float) $level->reorder_level : 0 }}}, "{{ route('products.adjust', $product) }}"); document.getElementById("adjName").textContent = {{ json_encode($product->name . ' — ' . $location->branch->code . ' · ' . $location->name) }}' @class(['tabular-nums rounded px-2 hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold text-amber-600' => $level && $level->quantity <= $level->reorder_level])>{{ $level ? (float) $level->quantity : '—' }}</button>
+                            @else
+                                <span class="tabular-nums">{{ $level ? (float) $level->quantity : '—' }}</span>
+                            @endif
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) $product->locations->sum('pivot.quantity') }}</td>
+                    <td>@if ($canStock)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "vat_rate", "is_active"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="{{ 5 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
+                <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
             @endforelse
             </tbody>
         </table>
         <div class="mt-4">{{ $products->links() }}</div>
     </div>
+
+    <x-form-dialog id="dlg-product" label="صنف" :action="route('products.store')" wide>
+        <div><label class="label">اسم الصنف</label><input name="name" class="input" required></div>
+        <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
+        <div><label class="label">رقم الصنف (SKU)</label><input name="sku" class="input" required dir="ltr"></div>
+        <div><label class="label">التصنيف</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+        <div><label class="label">النوع</label><select name="type" class="input"><option value="stock">صنف مخزني</option><option value="service">خدمة (بدون مخزون)</option></select></div>
+        <div><label class="label">الوحدة</label><input name="unit" class="input" required placeholder="حبة / كرتون / كجم"></div>
+        <div><label class="label">سعر البيع{{ auth()->user()->establishment->prices_include_vat ? ' (شامل الضريبة)' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
+        <div><label class="label">التكلفة</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
+        <div><label class="label">نسبة ضريبة خاصة %</label><input name="vat_rate" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="فاضي = نسبة المنشأة"></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
+        <div class="sm:col-span-2"><label class="label">الباركودات (كل سطر باركود، وللكرتون: 6281234567890×12)</label><textarea name="barcodes" rows="3" class="input" dir="ltr"></textarea></div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-category" label="تصنيف" :action="route('categories.store')">
+        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required></div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-adjust" label="جرد" :action="'#'">
+        <div class="sm:col-span-2 text-sm text-slate-500" id="adjName"></div>
+        <input type="hidden" name="location_id">
+        <div><label class="label">الكمية الفعلية</label><input name="counted" type="number" step="any" min="0" class="input text-lg" required dir="ltr"></div>
+        <div><label class="label">حد إعادة الطلب</label><input name="reorder_level" type="number" step="any" min="0" class="input" dir="ltr"></div>
+        <p class="sm:col-span-2 text-xs text-slate-500">الفرق عن الرصيد الحالي يتسجّل حركة «تسوية جرد» باسمك.</p>
+    </x-form-dialog>
 </x-layouts.app>

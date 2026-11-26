@@ -75,9 +75,30 @@
             @if (session('status'))
                 <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
             @endif
+            @if ($errors->any() && ! ($inlineErrors ?? false))
+                <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+            @endif
             {{ $slot }}
         </main>
     </div>
 </div>
+<script>
+    // تعبئة نافذة الإضافة/التعديل
+    function openForm(id, values = null, action = null) {
+        const dialog = document.getElementById(id), form = dialog.querySelector('form');
+        form.reset();
+        form.action = action || form.dataset.storeAction;
+        form.elements._method.value = values ? 'PUT' : 'POST';
+        for (const [name, value] of Object.entries(values || {})) {
+            let el = form.elements[name];
+            if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
+            if (!el) continue;
+            if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
+        }
+        dialog.querySelector('[data-title]').textContent = (values ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
+        form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
+        dialog.showModal();
+    }
+</script>
 </body>
 </html>

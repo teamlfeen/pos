@@ -1,0 +1,56 @@
+@php $f = fn ($v) => number_format((float) $v, 2); @endphp
+<x-layouts.app :title="'كشف حساب: '.$party->name">
+    <div class="mb-6 grid gap-4 sm:grid-cols-4">
+        <div class="card sm:col-span-2">
+            <div class="text-lg font-bold">{{ $party->name }}</div>
+            <div class="mt-1 text-sm text-slate-500">{{ \App\Models\Party::KINDS[$party->kind] }} · {{ $party->code }} @if ($party->phone)· <span dir="ltr">{{ $party->phone }}</span>@endif @if ($party->vat_number)· ض {{ $party->vat_number }}@endif</div>
+            @if ($party->address)<div class="text-sm text-slate-500">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
+        </div>
+        <div class="card"><div class="text-sm text-slate-500">{{ $party->balance >= 0 ? 'مستحق لنا' : 'مستحق له' }}</div><div @class(['text-2xl font-bold tabular-nums', 'text-amber-600' => $party->balance > 0, 'text-rose-600' => $party->balance < 0])>{{ $f(abs($party->balance)) }}</div></div>
+        <div class="card"><div class="text-sm text-slate-500">حد الائتمان</div><div class="text-2xl font-bold tabular-nums">{{ (float) $party->credit_limit > 0 ? $f($party->credit_limit) : 'بدون حد' }}</div></div>
+    </div>
+
+    <div class="grid gap-6 xl:grid-cols-3">
+        <div class="card overflow-x-auto xl:col-span-2">
+            <div class="mb-3 flex items-center justify-between"><div class="font-bold">الحركات</div><button type="button" class="btn btn-ghost" onclick="print()">طباعة الكشف</button></div>
+            <table class="table">
+                <thead><tr><th>التاريخ</th><th>المستند</th><th>البيان</th><th class="text-end">مدين</th><th class="text-end">دائن</th><th class="text-end">الرصيد</th></tr></thead>
+                <tbody>
+                @forelse ($rows as $r)
+                    <tr>
+                        <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $r['date']->format('Y-m-d H:i') }}</td>
+                        <td dir="ltr" class="text-start">@if ($r['url'])<a class="hover:underline" href="{{ $r['url'] }}">{{ $r['doc'] }}</a>@else{{ $r['doc'] }}@endif</td>
+                        <td>{{ $r['desc'] }}</td>
+                        <td class="text-end tabular-nums">{{ $r['debit'] ? $f($r['debit']) : '' }}</td>
+                        <td class="text-end tabular-nums">{{ $r['credit'] ? $f($r['credit']) : '' }}</td>
+                        <td class="text-end font-semibold tabular-nums">{{ $f($r['balance']) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد حركات.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @can('manage-cash')
+        <form method="POST" action="{{ route('parties.payment', $party) }}" class="card h-fit space-y-3">
+            @csrf
+            <div class="font-bold">سند قبض / صرف</div>
+            <select name="direction" class="input">
+                <option value="in" @selected($party->balance >= 0)>سند قبض (العميل يدفع لنا)</option>
+                <option value="out" @selected($party->balance < 0)>سند صرف (ندفع للمورد)</option>
+            </select>
+            <select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach</select>
+            <select name="method" class="input" onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer'">
+                @foreach (\App\Models\CashMovement::METHODS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+            </select>
+            <select id="pT" hidden name="payment_terminal_id" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
+            <select id="pA" hidden name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
+            <input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required placeholder="المبلغ" value="{{ abs((float) $party->balance) ?: '' }}">
+            <input name="reference" class="input" placeholder="رقم العملية / التحويل">
+            <input name="description" class="input" placeholder="البيان">
+            <button class="btn btn-primary w-full">تسجيل</button>
+        </form>
+        @endcan
+    </div>
+</x-layouts.app>

@@ -22,9 +22,6 @@
             </form>
         @endif
     </div>
-    @if ($errors->any())
-        <div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
-    @endif
 
     @if ($requests->isNotEmpty())
         <div class="card mb-4">

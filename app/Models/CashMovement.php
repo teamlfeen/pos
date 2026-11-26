@@ -19,6 +19,8 @@ class CashMovement extends Model
         'deposit' => 'إيداع',
         'withdrawal' => 'سحب',
         'transfer' => 'تحويل بين حسابات',
+        'customer_payment' => 'سند قبض من عميل',
+        'supplier_payment' => 'سند صرف لمورد',
     ];
 
     protected $guarded = ['id'];

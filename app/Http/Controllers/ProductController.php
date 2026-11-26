@@ -2,30 +2,146 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
+use App\Models\Location;
 use App\Models\Product;
+use App\Services\StockService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProductController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function index(Request $request): View
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
-
         $products = Product::with(['category', 'barcodes', 'locations.branch'])
             ->where('establishment_id', $est->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('sku', $search)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))))
+            ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
+            ->when($request->boolean('low'), fn ($q) => $q->whereExists(fn ($s) => $s->from('stock_levels')
+                ->whereColumn('stock_levels.product_id', 'products.id')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')))
             ->orderBy('name')
             ->paginate(20)->withQueryString();
 
         return view('products', [
             'products' => $products,
-            'locations' => $est->locations()->with('branch')->orderBy('branch_id')->get(),
+            'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
+            'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
             'search' => $search,
         ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        $data = $this->validated($request);
+        DB::transaction(function () use ($request, $data) {
+            $product = Product::create($this->attributes($request, $data));
+            $this->syncBarcodes($product, $data['barcodes'] ?? '');
+        });
+
+        return back()->with('status', 'تمت إضافة الصنف «'.$data['name'].'».');
+    }
+
+    public function update(Request $request, Product $product): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $data = $this->validated($request, $product);
+        DB::transaction(function () use ($request, $data, $product) {
+            $product->update($this->attributes($request, $data));
+            $this->syncBarcodes($product, $data['barcodes'] ?? '');
+        });
+
+        return back()->with('status', 'تم تحديث الصنف «'.$product->name.'».');
+    }
+
+    public function storeCategory(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        Category::create($data + ['establishment_id' => $request->user()->establishment_id]);
+
+        return back()->with('status', 'تمت إضافة التصنيف.');
+    }
+
+    /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */
+    public function adjust(Request $request, Product $product, StockService $stock): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $data = $request->validate([
+            'location_id' => ['required', Rule::in($request->user()->branchIds()->isEmpty() ? [] : Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],
+            'counted' => ['required', 'numeric', 'min:0', 'max:10000000'],
+            'reorder_level' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        DB::transaction(function () use ($data, $product, $stock, $request) {
+            $current = (float) DB::table('stock_levels')->where(['location_id' => $data['location_id'], 'product_id' => $product->id])->lockForUpdate()->value('quantity');
+            $stock->move((int) $data['location_id'], $product, (float) $data['counted'] - $current, 'adjustment', null, $request->user(), null, true);
+            if (isset($data['reorder_level'])) {
+                DB::table('stock_levels')->updateOrInsert(
+                    ['location_id' => $data['location_id'], 'product_id' => $product->id],
+                    ['reorder_level' => $data['reorder_level'], 'updated_at' => now()],
+                );
+            }
+        });
+
+        return back()->with('status', 'تم تحديث رصيد «'.$product->name.'».');
+    }
+
+    private function validated(Request $request, ?Product $product = null): array
+    {
+        $estId = $request->user()->establishment_id;
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'name_en' => ['nullable', 'string', 'max:255'],
+            'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
+            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
+            'type' => ['required', Rule::in(['stock', 'service'])],
+            'unit' => ['required', 'string', 'max:20'],
+            'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'barcodes' => ['nullable', 'string', 'max:1000'],
+            'is_active' => ['boolean'],
+        ]);
+    }
+
+    private function attributes(Request $request, array $data): array
+    {
+        return [
+            ...collect($data)->except('barcodes')->all(),
+            'establishment_id' => $request->user()->establishment_id,
+            'cost' => $data['cost'] ?? 0,
+            'is_active' => $request->boolean('is_active'),
+        ];
+    }
+
+    /** باركود في كل سطر، وللكرتون: «باركود×12» */
+    private function syncBarcodes(Product $product, string $text): void
+    {
+        $rows = collect(preg_split('/[\r\n,]+/', $text))->map(fn ($l) => trim($l))->filter()->map(function ($line) {
+            [$code, $qty] = array_pad(preg_split('/\s*[x×*]\s*/u', $line), 2, 1);
+
+            return ['barcode' => preg_replace('/\s+/', '', $code), 'quantity' => max(1, (float) $qty)];
+        })->unique('barcode');
+
+        $taken = DB::table('product_barcodes')->where('establishment_id', $product->establishment_id)
+            ->where('product_id', '!=', $product->id)->whereIn('barcode', $rows->pluck('barcode'))->pluck('barcode');
+        if ($taken->isNotEmpty()) {
+            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لصنف آخر: '.$taken->join('، ')]);
+        }
+
+        $product->barcodes()->delete();
+        foreach ($rows as $row) {
+            $product->barcodes()->create($row + ['establishment_id' => $product->establishment_id]);
+        }
     }
 }

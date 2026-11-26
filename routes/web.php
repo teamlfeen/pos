@@ -5,6 +5,7 @@ use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceRequestController;
+use App\Http\Controllers\ManageController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
@@ -32,12 +33,24 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::get('/structure', StructureController::class)->name('structure');
+    Route::put('/manage/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
+    Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
+    Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
     Route::get('/registers', RegisterController::class)->name('registers');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
-    Route::get('/products', ProductController::class)->name('products');
-    Route::get('/parties', PartyController::class)->name('parties');
+    Route::get('/products', [ProductController::class, 'index'])->name('products');
+    Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+    Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
+    Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
+
+    Route::get('/parties', [PartyController::class, 'index'])->name('parties');
+    Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
+    Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
+    Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
+    Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');

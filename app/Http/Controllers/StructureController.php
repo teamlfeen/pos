@@ -15,6 +15,11 @@ class StructureController extends Controller
             'activities.branches.cashRegisters',
         ]);
 
-        return view('structure', ['establishment' => $est]);
+        return view('structure', [
+            'establishment' => $est,
+            'users' => $est->users()->orderBy('name')->get(['id', 'name']),
+            // فروع بدون نشاط (لو انحذف النشاط)
+            'orphanBranches' => $est->branches()->whereNull('activity_id')->with('locations', 'departments.location', 'cashRegisters')->get(),
+        ]);
     }
 }

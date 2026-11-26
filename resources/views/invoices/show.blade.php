@@ -1,8 +1,5 @@
 @php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل']; $isSale = $invoice->kind === 'sale'; @endphp
 <x-layouts.app :title="($isSale ? 'فاتورة ' : 'إشعار دائن ').$invoice->number">
-    @if ($errors->any())
-        <div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
-    @endif
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
             <div class="card">

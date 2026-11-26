@@ -2,23 +2,148 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\Invoice;
 use App\Models\Party;
+use App\Models\Purchase;
+use App\Services\PaymentRecorder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PartyController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function index(Request $request): View
     {
         $type = $request->query('type');
-
+        $q = trim((string) $request->query('q'));
         $parties = Party::where('establishment_id', $request->user()->establishment_id)
             ->when($type === 'customers', fn ($q) => $q->where('is_customer', true))
             ->when($type === 'suppliers', fn ($q) => $q->where('is_supplier', true))
             ->when($type === 'companies', fn ($q) => $q->where('kind', 'company'))
+            ->when($type === 'debtors', fn ($q) => $q->where('balance', '>', 0))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('vat_number', $q)))
             ->orderBy('code')
             ->paginate(20)->withQueryString();
 
-        return view('parties', ['parties' => $parties, 'type' => $type]);
+        return view('parties', ['parties' => $parties, 'type' => $type, 'q' => $q]);
+    }
+
+    public function show(Request $request, Party $party): View
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+        $user = $request->user();
+
+        // كشف الحساب: الفواتير (مدين) والمرتجعات والسندات (دائن) بترتيب زمني ورصيد متراكم
+        $rows = collect()
+            ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->get()->map(fn ($i) => [
+                'date' => $i->issued_at, 'doc' => $i->number, 'url' => route('invoices.show', $i),
+                'desc' => $i->kind === 'sale' ? 'فاتورة بيع' : 'إشعار دائن',
+                'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
+            ]))
+            ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
+                'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => 'فاتورة مشتريات',
+                'debit' => (float) $p->paid, 'credit' => (float) $p->total,
+            ]))
+            ->merge(CashMovement::where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [
+                'date' => $m->created_at, 'doc' => $m->reference, 'url' => null,
+                'desc' => CashMovement::CATEGORIES[$m->category].' — '.CashMovement::METHODS[$m->method],
+                'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
+            ]))
+            ->sortBy('date')->values();
+
+        $running = 0;
+        $rows = $rows->map(function ($r) use (&$running) {
+            $running += $r['debit'] - $r['credit'];
+
+            return $r + ['balance' => round($running, 2)];
+        });
+
+        return view('party', [
+            'party' => $party,
+            'rows' => $rows,
+            'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $data['code'] ??= ($data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-').str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->count() + 1), 4, '0', STR_PAD_LEFT);
+        Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
+
+        return back()->with('status', 'تمت إضافة «'.$data['name'].'».');
+    }
+
+    public function update(Request $request, Party $party): RedirectResponse
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+        $party->update($this->validated($request, $party));
+
+        return back()->with('status', 'تم تحديث «'.$party->name.'».');
+    }
+
+    /** سند قبض من عميل (يخفّض رصيده) أو سند صرف لمورد (يخفّض المستحق له) */
+    public function payment(Request $request, Party $party, PaymentRecorder $recorder): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($party->establishment_id === $user->establishment_id && $user->can('manage-cash'), 403);
+        $data = $request->validate([
+            'direction' => ['required', Rule::in(['in', 'out'])],
+            'cash_register_id' => ['required', Rule::in($user->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $user->branchIds())->pluck('id')->all())],
+            'method' => ['required', Rule::in(['cash', 'card', 'transfer'])],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'payment_terminal_id' => ['nullable', 'integer'],
+            'financial_account_id' => ['nullable', 'integer'],
+            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ], ['reference.required_if' => 'اكتب رقم التحويل.']);
+
+        $register = CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']);
+        DB::transaction(function () use ($recorder, $register, $data, $party, $user) {
+            $category = $data['direction'] === 'in' ? 'customer_payment' : 'supplier_payment';
+            $recorder->record($register, $data['direction'], $data, $category, $user, null, $party->id, $data['description'] ?? $party->name);
+            // العميل: موجب = مستحق لنا، فالقبض ينقصه. المورد: سالب = مستحق له، فالصرف يزيده نحو الصفر
+            $party->increment('balance', $data['direction'] === 'in' ? -$data['amount'] : $data['amount']);
+        });
+
+        return back()->with('status', ($data['direction'] === 'in' ? 'تم تسجيل سند القبض' : 'تم تسجيل سند الصرف').' بمبلغ '.number_format((float) $data['amount'], 2).'.');
+    }
+
+    private function validated(Request $request, ?Party $party = null): array
+    {
+        $estId = $request->user()->establishment_id;
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(Party::KINDS))],
+            'code' => ['nullable', 'string', 'max:30', Rule::unique('parties', 'code')->where('establishment_id', $estId)->ignore($party?->id)],
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'vat_number' => ['nullable', 'digits:15', 'required_if:kind,company'],
+            'cr_number' => ['nullable', 'string', 'max:20'],
+            'address.city' => ['nullable', 'string', 'max:100'],
+            'address.district' => ['nullable', 'string', 'max:100'],
+            'address.street' => ['nullable', 'string', 'max:150'],
+            'address.building' => ['nullable', 'string', 'max:20'],
+            'address.postal_code' => ['nullable', 'digits:5'],
+            'credit_limit' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+            'vat_number.required_if' => 'الشركة تحتاج رقم ضريبي (15 رقم).',
+        ]);
+        $data['is_customer'] = $request->boolean('is_customer');
+        $data['is_supplier'] = $request->boolean('is_supplier');
+        $data['credit_limit'] ??= 0;
+        if (! $data['is_customer'] && ! $data['is_supplier']) {
+            $data['is_customer'] = true;
+        }
+
+        return $data;
     }
 }
