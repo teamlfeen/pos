@@ -33,7 +33,7 @@
 <div class="flex min-h-screen">
     <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-6 flex items-center gap-3 px-2">
-            <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-white">س</div>
+            <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
             <div>
                 <div class="font-bold">{{ config('app.name') }}</div>
                 <div class="text-xs text-slate-500">{{ auth()->user()->establishment?->name }}</div>

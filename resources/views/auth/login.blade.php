@@ -14,7 +14,7 @@
 <body class="grid min-h-screen place-items-center bg-gradient-to-br from-brand-50 to-slate-100 p-4 font-sans text-slate-800 dark:from-slate-950 dark:to-slate-900 dark:text-slate-100">
     <div class="w-full max-w-sm">
         <div class="mb-6 text-center">
-            <div class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-white">س</div>
+            <div class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand">س</div>
             <h1 class="text-xl font-bold">{{ config('app.name') }}</h1>
             <p class="text-sm text-slate-500">نظام نقاط البيع والمخزون</p>
         </div>

@@ -6,9 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $invoice->number }}</title>
 <style>
-    @page { size: {{ $w }}mm auto; margin: 0; }
+    @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
-    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e2e8f0' }}; font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #000; }
+    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #000; }
     .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
@@ -18,7 +18,7 @@
     td { padding: 1px 0; vertical-align: top; }
     .n { text-align: left; direction: ltr; white-space: nowrap; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #94a3b8; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>

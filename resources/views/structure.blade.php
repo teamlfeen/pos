@@ -30,7 +30,7 @@
                                 <div class="font-bold">{{ $branch->name }}</div>
                                 <div class="text-xs text-slate-500">رمز الفرع {{ $branch->code }} · {{ $branch->phone }}</div>
                             </div>
-                            <span class="badge bg-brand-50 text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{{ $branch->cashRegisters->count() }} صناديق</span>
+                            <span class="badge bg-brand-50 text-brand-700">{{ $branch->cashRegisters->count() }} صناديق</span>
                         </div>
 
                         <div class="mb-4">

@@ -62,10 +62,10 @@
                         <option value="standard">ضريبية (B2B)</option>
                     </select>
                 </div>
-                <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-700/20 dark:text-brand-100"></div>
+                <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="max-h-[42vh] overflow-y-auto">
                     <table class="table">
-                        <thead><tr><th>الصنف</th><th class="w-28">الكمية</th><th class="w-24">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
+                        <thead><tr><th>الصنف</th><th class="w-20">الكمية</th><th class="w-16">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
                     <div id="empty" class="py-8 text-center text-sm text-slate-500">السلة فاضية — امسح صنف للبدء</div>
@@ -136,7 +136,7 @@
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
                     <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
                     <div class="mt-2 flex items-end justify-between">
-                        <span class="text-lg font-bold text-brand-600 dark:text-brand-100">${money(p.price)}</span>
+                        <span class="text-lg font-bold text-brand-600">${money(p.price)}</span>
                         ${p.stocked ? `<span class="text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock}</span>` : ''}
                     </div>
                 </button>`).join('') || '<div class="col-span-full py-8 text-center text-slate-500">لا توجد نتائج</div>';

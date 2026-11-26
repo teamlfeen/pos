@@ -20,7 +20,7 @@
             <tbody>
             @forelse ($invoices as $inv)
                 <tr>
-                    <td dir="ltr" class="text-start font-medium"><a class="text-brand-600 hover:underline dark:text-brand-100" href="{{ route('invoices.show', $inv) }}">{{ $inv->number }}</a></td>
+                    <td dir="ltr" class="text-start font-medium"><a class="text-brand-600 hover:underline" href="{{ route('invoices.show', $inv) }}">{{ $inv->number }}</a></td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                     <td>@if ($inv->kind === 'credit_note')<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">مرتجع</span>@else<span class="badge bg-slate-100 dark:bg-slate-800">{{ $inv->type === 'standard' ? 'ضريبية' : 'مبسطة' }}</span>@endif</td>
                     <td>{{ $inv->buyer_name ?? 'عميل نقدي' }}</td>

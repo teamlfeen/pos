@@ -6,25 +6,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} {{ $invoice->number }}</title>
 <style>
-    @page { size: A4; margin: 12mm; }
+    @unless ($forPdf) @page { size: A4; margin: 12mm; } @endunless
     * { box-sizing: border-box; }
-    body { font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #1e293b; font-size: 12px; margin: 0; background: {{ $forPdf ? '#fff' : '#f1f5f9' }}; }
+    body { font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #18181b; font-size: 12px; margin: 0; background: {{ $forPdf ? '#fff' : '#f4f4f5' }}; }
     .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: {{ $forPdf ? '0' : '14mm' }}; }
     table { width: 100%; border-collapse: collapse; }
     .head td { vertical-align: top; }
     .brand { font-size: 20px; font-weight: bold; }
-    .muted { color: #64748b; }
-    .title { font-size: 18px; font-weight: bold; color: #1f56d1; }
-    .box { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; }
-    .items th { background: #f1f5f9; color: #475569; font-weight: bold; padding: 7px 6px; border-bottom: 1px solid #cbd5e1; text-align: right; }
-    .items td { padding: 7px 6px; border-bottom: 1px solid #e2e8f0; }
+    .muted { color: #71717a; }
+    .title { font-size: 18px; font-weight: bold; color: #09090b; }
+    .box { border: 1px solid #e4e4e7; border-radius: 6px; padding: 8px 10px; }
+    .items th { background: #f4f4f5; color: #52525b; font-weight: bold; padding: 7px 6px; border-bottom: 1px solid #d4d4d8; text-align: right; }
+    .items td { padding: 7px 6px; border-bottom: 1px solid #e4e4e7; }
     .num { text-align: left; direction: ltr; white-space: nowrap; }
+    .items th.num { text-align: left; }
     .totals td { padding: 5px 8px; }
-    .grand td { font-size: 15px; font-weight: bold; border-top: 2px solid #1f56d1; }
+    .grand td { font-size: 15px; font-weight: bold; border-top: 2px solid #09090b; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #ecfdf5; color: #047857; font-size: 11px; }
     .toolbar { max-width: 210mm; margin: 12px auto; text-align: left; }
-    .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; text-decoration: none; font: inherit; cursor: pointer; }
-    .toolbar .primary { background: #1f56d1; color: #fff; border-color: #1f56d1; }
+    .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
+    .toolbar .primary { background: #09090b; color: #fff; border-color: #09090b; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
 </style>
 </head>

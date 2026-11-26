@@ -15,7 +15,7 @@
                     <td class="font-medium">{{ $party->name }}</td>
                     <td>{{ \App\Models\Party::KINDS[$party->kind] }}</td>
                     <td class="space-x-1 space-x-reverse">
-                        @if ($party->is_customer)<span class="badge bg-brand-50 text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">عميل</span>@endif
+                        @if ($party->is_customer)<span class="badge bg-brand-50 text-brand-700">عميل</span>@endif
                         @if ($party->is_supplier)<span class="badge bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">مورد</span>@endif
                     </td>
                     <td dir="ltr" class="text-end tabular-nums">{{ $party->phone }}</td>
