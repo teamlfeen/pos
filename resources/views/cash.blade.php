@@ -1,0 +1,137 @@
+<x-layouts.app title="حركة الصندوق">
+    @php
+        $methods = \App\Models\CashMovement::METHODS;
+        $categories = \App\Models\CashMovement::CATEGORIES;
+    @endphp
+
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        @foreach ($methods as $key => $label)
+            @php $s = $summary[$key] ?? ['in' => 0, 'out' => 0]; @endphp
+            <div class="card">
+                <div class="text-sm text-slate-500">{{ $label }}</div>
+                <div class="mt-2 flex justify-between text-sm"><span>داخل</span><span class="font-semibold text-emerald-600 tabular-nums">{{ number_format($s['in'], 2) }}</span></div>
+                <div class="flex justify-between text-sm"><span>طالع</span><span class="font-semibold text-rose-600 tabular-nums">{{ number_format($s['out'], 2) }}</span></div>
+                <div class="mt-1 flex justify-between border-t border-slate-100 pt-1 font-bold dark:border-slate-800"><span>الصافي</span><span class="tabular-nums">{{ number_format($s['in'] - $s['out'], 2) }}</span></div>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="grid gap-6 xl:grid-cols-3">
+        <div class="xl:col-span-2">
+            <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-5">
+                <select name="cash_register_id" class="input">
+                    <option value="">كل الصناديق</option>
+                    @foreach ($registers as $r)
+                        <option value="{{ $r->id }}" @selected(($filters['cash_register_id'] ?? '') == $r->id)>{{ $r->branch->code }} · {{ $r->name }}</option>
+                    @endforeach
+                </select>
+                <select name="method" class="input">
+                    <option value="">كل الطرق</option>
+                    @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(($filters['method'] ?? '') === $k)>{{ $l }}</option>@endforeach
+                </select>
+                <select name="direction" class="input">
+                    <option value="">داخل وطالع</option>
+                    <option value="in" @selected(($filters['direction'] ?? '') === 'in')>داخل</option>
+                    <option value="out" @selected(($filters['direction'] ?? '') === 'out')>طالع</option>
+                </select>
+                <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input" title="من">
+                <div class="flex gap-2">
+                    <input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input" title="إلى">
+                    <button class="btn btn-primary">تصفية</button>
+                </div>
+            </form>
+
+            <div class="card overflow-x-auto">
+                <table class="table">
+                    <thead><tr><th>التاريخ</th><th>الصندوق</th><th>النوع</th><th>الطريقة</th><th>الحساب</th><th>المرجع</th><th>المستخدم</th><th class="text-end">المبلغ</th></tr></thead>
+                    <tbody>
+                    @forelse ($movements as $m)
+                        <tr>
+                            <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $m->created_at->format('Y-m-d H:i') }}</td>
+                            <td>{{ $m->cashRegister?->name ?? '—' }}</td>
+                            <td>{{ $categories[$m->category] ?? $m->category }}<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
+                            <td>{{ $methods[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
+                            <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
+                            <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
+                            <td>{{ $m->user->name }}</td>
+                            <td @class(['text-end font-semibold tabular-nums whitespace-nowrap', 'text-emerald-600' => $m->direction === 'in', 'text-rose-600' => $m->direction === 'out'])>
+                                {{ $m->direction === 'in' ? '+' : '−' }}{{ number_format($m->amount, 2) }}
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="8" class="py-6 text-center text-slate-500">لا توجد حركات.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+                <div class="mt-4">{{ $movements->links() }}</div>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ route('cash.store') }}" class="card h-fit space-y-3">
+            @csrf
+            <h2 class="font-bold">تسجيل حركة يدوية</h2>
+            @if ($errors->any())
+                <div class="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+            @endif
+            <div>
+                <label class="label">الصندوق</label>
+                <select name="cash_register_id" class="input" required>
+                    @foreach ($registers as $r)<option value="{{ $r->id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="label">الاتجاه</label>
+                    <select name="direction" class="input"><option value="in">داخل</option><option value="out" @selected(old('direction') === 'out')>طالع</option></select>
+                </div>
+                <div>
+                    <label class="label">النوع</label>
+                    <select name="category" class="input">
+                        @foreach (['deposit', 'withdrawal', 'expense'] as $c)<option value="{{ $c }}" @selected(old('category') === $c)>{{ $categories[$c] }}</option>@endforeach
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="label">الطريقة</label>
+                <select name="method" class="input" id="method">
+                    @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ $l }}</option>@endforeach
+                </select>
+            </div>
+            <div data-for="card">
+                <label class="label">جهاز الشبكة</label>
+                <select name="payment_terminal_id" class="input">
+                    <option value="">—</option>
+                    @foreach ($terminals as $t)<option value="{{ $t->id }}" @selected(old('payment_terminal_id') == $t->id)>{{ $t->name }} · TID {{ $t->terminal_id }}</option>@endforeach
+                </select>
+            </div>
+            <div data-for="transfer">
+                <label class="label">الحساب</label>
+                <select name="financial_account_id" class="input">
+                    <option value="">—</option>
+                    @foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}" @selected(old('financial_account_id') == $a->id)>{{ $a->name }}</option>@endforeach
+                </select>
+            </div>
+            <div>
+                <label class="label">المبلغ</label>
+                <input name="amount" type="number" step="0.01" min="0.01" value="{{ old('amount') }}" class="input" required dir="ltr">
+            </div>
+            <div>
+                <label class="label">رقم المرجع / التحويل</label>
+                <input name="reference" value="{{ old('reference') }}" class="input" dir="ltr">
+            </div>
+            <div>
+                <label class="label">البيان</label>
+                <input name="description" value="{{ old('description') }}" class="input">
+            </div>
+            <button class="btn btn-primary w-full">حفظ الحركة</button>
+        </form>
+    </div>
+
+    <script>
+        // إظهار حقل الجهاز للشبكة فقط، وحقل الحساب للتحويل فقط
+        const method = document.getElementById('method');
+        const sync = () => document.querySelectorAll('[data-for]').forEach(el => el.hidden = el.dataset.for !== method.value);
+        method.addEventListener('change', sync);
+        sync();
+    </script>
+</x-layouts.app>
