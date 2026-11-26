@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Services\ReturnService;
+use App\Support\InvoicePdf;
+use App\Support\InvoiceView;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class InvoiceController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'from', 'to']);
+        $query = Invoice::with('branch', 'cashRegister', 'user')
+            ->where('establishment_id', $user->establishment_id)
+            ->whereIn('branch_id', $user->branchIds())
+            ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))
+            ->when($filters['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))
+            ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
+            ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
+            ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '>=', $v))
+            ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '<=', $v));
+
+        $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
+
+        return view('invoices.index', [
+            'invoices' => $query->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
+            'totals' => $totals,
+            'filters' => $filters,
+            'branches' => $user->establishment->branches()->whereIn('id', $user->branchIds())->get(),
+        ]);
+    }
+
+    public function show(Request $request, Invoice $invoice): View
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $invoice->load('items', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice');
+        $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
+            ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');
+
+        return view('invoices.show', [
+            'invoice' => $invoice,
+            'returned' => $returned,
+            'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
+            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+        ]);
+    }
+
+    public function print(Request $request, Invoice $invoice): View
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $format = $request->query('format', $invoice->cashRegister?->printer_type === 'a4' ? 'a4' : 'thermal');
+
+        if ($format === 'a4') {
+            return view('invoices.a4', InvoiceView::data($invoice) + [
+                'pdfUrl' => route('invoices.pdf', $invoice),
+                'thermalUrl' => route('invoices.print', [$invoice, 'format' => 'thermal']),
+            ]);
+        }
+
+        $width = (int) $request->query('width', $invoice->cashRegister?->printer_type === 'thermal58' ? 58 : 80);
+
+        return view('invoices.thermal', InvoiceView::data($invoice) + [
+            'width' => in_array($width, [58, 80], true) ? $width : 80,
+            'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width]),
+            'backUrl' => route('invoices.show', $invoice),
+        ]);
+    }
+
+    public function pdf(Request $request, Invoice $invoice): Response
+    {
+        $this->authorizeInvoice($request, $invoice);
+
+        return $this->pdfResponse($invoice, (string) $request->query('format', 'a4'));
+    }
+
+    /** رابط عام برمز 40 حرف (للعميل عبر واتساب/SMS) */
+    public function publicShow(Request $request, string $token): View
+    {
+        $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
+
+        return view('invoices.a4', InvoiceView::data($invoice) + ['pdfUrl' => route('invoices.public.pdf', $token)]);
+    }
+
+    public function publicPdf(string $token): Response
+    {
+        $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
+
+        return $this->pdfResponse($invoice, 'a4');
+    }
+
+    public function storeReturn(Request $request, Invoice $invoice, ReturnService $returns): RedirectResponse
+    {
+        $this->authorizeInvoice($request, $invoice);
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'items' => ['required', 'array'],
+            'items.*.invoice_item_id' => ['required', 'integer'],
+            'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
+            'refund.payment_terminal_id' => ['nullable', 'integer'],
+            'refund.financial_account_id' => ['nullable', 'integer'],
+            'refund.reference' => ['nullable', 'string', 'max:100'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
+        $note = $returns->create($invoice, $register, $data, $request->user());
+
+        return redirect()->route('invoices.show', $note)->with('status', 'تم إصدار إشعار دائن '.$note->number.'.');
+    }
+
+    private function pdfResponse(Invoice $invoice, string $format): Response
+    {
+        $format = in_array($format, ['a4', '58', '80'], true) ? $format : 'a4';
+
+        return response(InvoicePdf::render($invoice, $format), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$invoice->number.'.pdf"',
+        ]);
+    }
+
+    private function authorizeInvoice(Request $request, Invoice $invoice): void
+    {
+        $user = $request->user();
+        abort_unless($invoice->establishment_id === $user->establishment_id && $user->canAccessBranch($invoice->branch_id), 404);
+    }
+}

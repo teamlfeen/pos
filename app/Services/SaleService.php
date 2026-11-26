@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\TerminalTransaction;
+use App\Models\User;
+use App\Payments\Terminals\TerminalPaymentService;
+use App\Support\DocumentNumber;
+use App\Support\ZatcaQr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * إصدار فاتورة بيع من صندوق:
+ * items:    [{product_id, quantity, price?, discount?}]
+ * payments: [{method: cash|card|transfer|credit, amount, payment_terminal_id?, financial_account_id?, reference?}]
+ */
+class SaleService
+{
+    public function __construct(
+        private readonly StockService $stock,
+        private readonly PaymentRecorder $payments,
+        private readonly TerminalPaymentService $terminals,
+    ) {}
+
+    public function create(CashRegister $register, array $data, User $user, array $extra = []): Invoice
+    {
+        $register->loadMissing('branch.establishment', 'openSession');
+        $est = $register->branch->establishment;
+
+        if (! $register->is_active) {
+            throw ValidationException::withMessages(['cash_register_id' => 'الصندوق موقوف.']);
+        }
+        if (! $register->openSession) {
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+        }
+
+        $party = isset($data['party_id']) ? Party::where('establishment_id', $est->id)->findOrFail($data['party_id']) : null;
+        $type = $data['type'] ?? 'simplified';
+        if ($type === 'standard' && ! ($party?->vat_number || ! empty($data['buyer_vat_number']))) {
+            throw ValidationException::withMessages(['party_id' => 'الفاتورة الضريبية تحتاج عميل له رقم ضريبي.']);
+        }
+
+        $lines = $this->lines($est, $data['items'] ?? []);
+        $total = round(array_sum(array_column($lines, 'line_total')), 2);
+        $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party);
+        $locationId = $data['location_id'] ?? $register->location_id;
+        $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
+
+        // الشبكة المربوطة: نخصم من الجهاز قبل إصدار الفاتورة، ولو رُفضت ما تنصدر
+        $charged = [];
+        foreach ($payments as $i => $p) {
+            if ($p['method'] !== 'card') {
+                continue;
+            }
+            $terminal = $this->payments->terminal($register, $p['payment_terminal_id'] ?? null);
+            if ($terminal->isIntegrated()) {
+                $tx = $this->terminals->charge($terminal, $register, $p['amount'], $user);
+                if ($tx->status !== 'approved') {
+                    $this->voidCharged($charged);
+                    throw ValidationException::withMessages(['payments' => 'عملية الشبكة لم تكتمل: '.($tx->message ?: $tx->status)]);
+                }
+                $payments[$i]['reference'] = $tx->rrn;
+                $charged[$i] = $tx;
+            }
+        }
+
+        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra) {
+            $invoice = Invoice::create([
+                'establishment_id' => $est->id,
+                'branch_id' => $register->branch_id,
+                'location_id' => $locationId,
+                'cash_register_id' => $register->id,
+                'register_session_id' => $register->openSession->id,
+                'party_id' => $party?->id,
+                'buyer_name' => $data['buyer_name'] ?? $party?->name,
+                'buyer_vat_number' => $data['buyer_vat_number'] ?? $party?->vat_number,
+                'number' => DocumentNumber::next($est->id, $register->branch_id, 'invoice', $register->branch->code),
+                'type' => $type,
+                'kind' => 'sale',
+                'status' => 'issued',
+                'subtotal' => round(array_sum(array_column($lines, 'net')), 2),
+                'discount' => round(array_sum(array_column($lines, 'discount')), 2),
+                'vat' => round(array_sum(array_column($lines, 'vat')), 2),
+                'total' => $total,
+                'notes' => $data['notes'] ?? null,
+                'user_id' => $user->id,
+                'issued_at' => now(),
+                ...$extra,
+            ]);
+
+            foreach ($lines as $line) {
+                $product = $line['product'];
+                unset($line['product'], $line['net']);
+                $invoice->items()->create($line);
+                $this->stock->move($locationId, $product, -$line['quantity'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative);
+            }
+
+            $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
+
+            $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
+            $invoice->save();
+
+            return $invoice->load('items', 'payments');
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function lines($est, array $items): array
+    {
+        if (! $items) {
+            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+        }
+        $products = Product::where('establishment_id', $est->id)->where('is_active', true)
+            ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+
+        $lines = [];
+        foreach ($items as $item) {
+            $product = $products[$item['product_id']] ?? null;
+            $qty = (float) ($item['quantity'] ?? 0);
+            if (! $product) {
+                throw ValidationException::withMessages(['items' => 'صنف غير موجود أو موقوف.']);
+            }
+            if ($qty <= 0) {
+                throw ValidationException::withMessages(['items' => "كمية «{$product->name}» غير صحيحة."]);
+            }
+            $price = (float) ($item['price'] ?? $product->price);
+            $discount = (float) ($item['discount'] ?? 0);
+            if ($discount < 0 || $discount > $qty * $price) {
+                throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
+            }
+            $rate = (float) ($product->vat_rate ?? $est->vat_rate);
+            $calc = Pricing::line($qty, $price, $discount, $rate, (bool) $est->prices_include_vat);
+
+            $lines[] = [
+                'product' => $product,
+                'product_id' => $product->id,
+                'name' => $product->name,
+                'quantity' => $qty,
+                'unit_price' => $calc['unit_price'],
+                'discount' => $calc['discount'],
+                'vat_rate' => $rate,
+                'vat' => $calc['vat'],
+                'line_total' => $calc['line_total'],
+                'unit_cost' => (float) $product->cost,
+                'net' => $calc['net'],
+            ];
+        }
+
+        return $lines;
+    }
+
+    /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
+    public function normalizePayments(array $payments, float $total, ?Party $party): array
+    {
+        $payments = array_values(array_filter($payments, fn ($p) => round((float) ($p['amount'] ?? 0), 2) > 0));
+        if (! $payments && $total > 0) {
+            throw ValidationException::withMessages(['payments' => 'أضف طريقة الدفع.']);
+        }
+
+        $nonCash = 0;
+        $cash = 0;
+        foreach ($payments as &$p) {
+            $p['amount'] = round((float) $p['amount'], 2);
+            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit'], true)) {
+                throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);
+            }
+            if ($p['method'] === 'transfer' && empty($p['reference'])) {
+                throw ValidationException::withMessages(['payments' => 'اكتب رقم التحويل.']);
+            }
+            $p['method'] === 'cash' ? $cash += $p['amount'] : $nonCash += $p['amount'];
+        }
+        unset($p);
+
+        if ($nonCash - $total > 0.009) {
+            throw ValidationException::withMessages(['payments' => 'مبالغ الشبكة والتحويل والآجل أكبر من الإجمالي.']);
+        }
+        if ($cash + $nonCash - $total < -0.009) {
+            throw ValidationException::withMessages(['payments' => 'المدفوع أقل من الإجمالي ('.number_format($total, 2).').']);
+        }
+
+        $credit = array_sum(array_map(fn ($p) => $p['method'] === 'credit' ? $p['amount'] : 0, $payments));
+        if ($credit > 0) {
+            if (! $party) {
+                throw ValidationException::withMessages(['payments' => 'البيع الآجل يحتاج اختيار عميل.']);
+            }
+            if ((float) $party->credit_limit > 0 && (float) $party->balance + $credit > (float) $party->credit_limit) {
+                throw ValidationException::withMessages(['payments' => 'تجاوز حد الائتمان للعميل ('.number_format((float) $party->credit_limit, 2).').']);
+            }
+        }
+
+        // الباقي يُخصم من النقد المستلم
+        $change = round($cash + $nonCash - $total, 2);
+        foreach ($payments as &$p) {
+            if ($change > 0 && $p['method'] === 'cash') {
+                $p['tendered'] = $p['amount'];
+                $take = min($change, $p['amount']);
+                $p['amount'] = round($p['amount'] - $take, 2);
+                $change = round($change - $take, 2);
+            }
+        }
+        unset($p);
+
+        return array_values(array_filter($payments, fn ($p) => $p['amount'] > 0 || isset($p['tendered'])));
+    }
+
+    /** @param array<int, TerminalTransaction> $charged */
+    public function applyPayments($doc, CashRegister $register, array $payments, array $charged, ?Party $party, User $user, string $direction, string $category): void
+    {
+        $paid = 0;
+        $tendered = 0;
+        foreach ($payments as $i => $p) {
+            $tendered += $p['tendered'] ?? $p['amount'];
+            if ($p['amount'] <= 0) {
+                continue;
+            }
+            $movementId = null;
+            $label = $doc->number;
+
+            if ($p['method'] === 'credit') {
+                $party->increment('balance', $direction === 'in' ? $p['amount'] : -$p['amount']);
+            } elseif (isset($charged[$i])) {
+                $movement = CashMovement::find($charged[$i]->cash_movement_id);
+                $movement->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id, 'party_id' => $party?->id, 'category' => $category]);
+                $charged[$i]->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id]);
+                $movementId = $movement->id;
+                $p['payment_terminal_id'] = $charged[$i]->payment_terminal_id;
+            } else {
+                $movementId = $this->payments->record($register, $direction, $p, $category, $user, $doc, $party?->id, $label)->id;
+            }
+
+            if ($p['method'] === 'card' && empty($p['payment_terminal_id'])) {
+                $p['payment_terminal_id'] = null;
+            }
+
+            $doc->payments()->create([
+                'cash_movement_id' => $movementId,
+                'method' => $p['method'],
+                'amount' => $p['amount'],
+                'payment_terminal_id' => $p['method'] === 'card' ? $p['payment_terminal_id'] : null,
+                'financial_account_id' => $p['method'] === 'transfer' ? $p['financial_account_id'] : null,
+                'reference' => $p['reference'] ?? null,
+            ]);
+            if ($p['method'] !== 'credit') {
+                $paid += $p['amount'];
+            }
+        }
+
+        $total = abs((float) $doc->total);
+        $doc->paid = round($paid, 2);
+        $doc->change_due = max(0, round($tendered - $total, 2));
+        $doc->payment_status = $paid + 0.009 >= $total ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
+    }
+
+    /** لو فشلت دفعة شبكة ثانية بعد ما انخصمت الأولى: نسجّل الأولى كمعلّقة للإلغاء اليدوي */
+    private function voidCharged(array $charged): void
+    {
+        foreach ($charged as $tx) {
+            $tx->update(['message' => trim($tx->message.' — تحتاج إلغاء/استرداد من الجهاز (الفاتورة لم تصدر)')]);
+        }
+    }
+}

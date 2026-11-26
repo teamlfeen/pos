@@ -11,13 +11,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
+use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'is_active', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     public const ROLES = [
         'owner' => 'مالك',
@@ -54,5 +56,18 @@ class User extends Authenticatable
     public function isOwner(): bool
     {
         return $this->role === 'owner';
+    }
+
+    /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */
+    public function branchIds(): Collection
+    {
+        return $this->isOwner()
+            ? Branch::where('establishment_id', $this->establishment_id)->pluck('id')
+            : $this->branches()->pluck('branches.id');
+    }
+
+    public function canAccessBranch(?int $branchId): bool
+    {
+        return $branchId !== null && $this->branchIds()->contains($branchId);
     }
 }

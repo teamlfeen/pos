@@ -1,0 +1,256 @@
+<x-layouts.app title="نقطة البيع">
+    @if (! $register)
+        <div class="card text-center text-slate-500">لا يوجد صندوق متاح لك. اطلب من المدير ربطك بفرع.</div>
+    @else
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+        <form method="GET" class="flex items-center gap-2">
+            <select name="register" class="input w-64" onchange="this.form.submit()">
+                @foreach ($registers as $r)
+                    <option value="{{ $r->id }}" @selected($r->id === $register->id)>{{ $r->branch->name }} · {{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>
+                @endforeach
+            </select>
+        </form>
+        @if ($register->openSession)
+            <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
+            <span class="text-sm text-slate-500">البيع من: {{ $register->location?->name }}</span>
+            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost ms-auto">الوردية / الإغلاق</a>
+        @else
+            <form method="POST" action="{{ route('sessions.open', $register) }}" class="ms-auto flex items-center gap-2">
+                @csrf
+                <input name="opening_cash" type="number" step="0.01" min="0" value="0" class="input w-36" title="العهدة النقدية">
+                <button class="btn btn-primary">فتح وردية</button>
+            </form>
+        @endif
+    </div>
+    @if ($errors->any())
+        <div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+    @endif
+
+    @if ($requests->isNotEmpty())
+        <div class="card mb-4">
+            <div class="mb-2 font-bold">طلبات فواتير من الموظفين ({{ $requests->count() }})</div>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($requests as $req)
+                    <button type="button" data-req="{{ $req->id }}" data-request="{{ json_encode(['id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="btn btn-ghost" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
+                        {{ $req->number }} · {{ $req->requester->name }} · {{ count($req->items) }} صنف
+                    </button>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    <div class="grid gap-4 xl:grid-cols-5">
+        <section class="xl:col-span-3">
+            <div class="card mb-3 flex gap-2">
+                <input id="scan" class="input text-lg" placeholder="امسح الباركود أو اكتب اسم الصنف / الرمز…" autocomplete="off" autofocus>
+            </div>
+            <div id="cats" class="mb-3 flex flex-wrap gap-2"></div>
+            <div id="grid" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"></div>
+        </section>
+
+        <section class="xl:col-span-2">
+            <div class="card sticky top-20">
+                <div class="mb-3 flex items-center gap-2">
+                    <select id="party" class="input">
+                        <option value="">عميل نقدي</option>
+                        @foreach ($parties as $p)
+                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}</option>
+                        @endforeach
+                    </select>
+                    <select id="type" class="input w-44" title="نوع الفاتورة">
+                        <option value="simplified">مبسطة</option>
+                        <option value="standard">ضريبية (B2B)</option>
+                    </select>
+                </div>
+                <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700 dark:bg-brand-700/20 dark:text-brand-100"></div>
+                <div class="max-h-[42vh] overflow-y-auto">
+                    <table class="table">
+                        <thead><tr><th>الصنف</th><th class="w-28">الكمية</th><th class="w-24">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
+                        <tbody id="cart"></tbody>
+                    </table>
+                    <div id="empty" class="py-8 text-center text-sm text-slate-500">السلة فاضية — امسح صنف للبدء</div>
+                </div>
+                <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+                    <div class="flex justify-between"><span>قبل الضريبة</span><span id="tNet" class="tabular-nums">0.00</span></div>
+                    <div class="flex justify-between"><span>الضريبة</span><span id="tVat" class="tabular-nums">0.00</span></div>
+                    <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span id="tTotal" class="tabular-nums">0.00</span></div>
+                </div>
+
+                <div class="mt-4 space-y-2" id="pays"></div>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="POS.addPay('cash')">+ نقد</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.addPay('card')">+ شبكة</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.addPay('transfer')">+ تحويل</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.addPay('credit')">+ آجل</button>
+                </div>
+                <div class="mt-3 flex justify-between text-sm"><span>المدفوع</span><span id="tPaid" class="tabular-nums">0.00</span></div>
+                <div class="flex justify-between text-sm font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
+                <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+                <div class="mt-4 grid grid-cols-3 gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="POS.clear()">مسح</button>
+                    <button type="button" id="payBtn" class="btn btn-primary col-span-2 py-3 text-base" onclick="POS.submit()" @disabled(! $register->openSession)>إصدار الفاتورة (F9)</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
+        <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
+        <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
+        <div class="mt-4 grid grid-cols-2 gap-2">
+            <a id="dPrint" target="_blank" class="btn btn-primary">طباعة حرارية</a>
+            <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
+            <button type="button" id="dLink" class="btn btn-ghost">نسخ الرابط</button>
+            <a id="dShow" class="btn btn-ghost">عرض الفاتورة</a>
+        </div>
+        <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close();document.getElementById('scan').focus()">فاتورة جديدة (Esc)</button>
+    </dialog>
+
+    <script>
+    const POS = (() => {
+        const products = @json($products);
+        const terminals = @json($terminals);
+        const accounts = @json($accounts);
+        const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
+        const register = {{ $register->id }};
+        const byCode = {};
+        products.forEach(p => { byCode[p.sku] = {p, qty: 1}; p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price}); });
+        let cart = [], pays = [], requestId = null, cat = null;
+        const $ = id => document.getElementById(id);
+        const money = n => (Math.round(n * 100) / 100).toFixed(2);
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+        function line(l) {
+            const gross = l.qty * l.price - (l.discount || 0);
+            if (INCL) { const net = gross / (1 + VAT / 100); return {net, vat: gross - net, total: gross}; }
+            return {net: gross, vat: gross * VAT / 100, total: gross * (1 + VAT / 100)};
+        }
+        const totals = () => cart.reduce((t, l) => { const x = line(l); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
+
+        function renderGrid() {
+            const q = $('scan').value.trim().toLowerCase();
+            const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
+            $('cats').innerHTML = ['الكل', ...cats].map(c => `<button type="button" class="btn ${(c === 'الكل' ? !cat : cat === c) ? 'btn-primary' : 'btn-ghost'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+            const list = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)))).slice(0, 60);
+            $('grid').innerHTML = list.map(p => `
+                <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
+                    <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
+                    <div class="mt-2 flex items-end justify-between">
+                        <span class="text-lg font-bold text-brand-600 dark:text-brand-100">${money(p.price)}</span>
+                        ${p.stocked ? `<span class="text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock}</span>` : ''}
+                    </div>
+                </button>`).join('') || '<div class="col-span-full py-8 text-center text-slate-500">لا توجد نتائج</div>';
+        }
+
+        function add(p, qty = 1, price = null) {
+            const found = cart.find(l => l.id === p.id && l.price === (price ?? p.price));
+            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0});
+            render();
+        }
+
+        function render() {
+            $('cart').innerHTML = cart.map((l, i) => `
+                <tr>
+                    <td><div class="font-medium">${esc(l.name)}</div><div class="text-xs text-slate-500">${money(l.price)}</div></td>
+                    <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
+                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
+                    <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
+                    <td><button type="button" data-del="${i}" class="text-rose-600" title="حذف">✕</button></td>
+                </tr>`).join('');
+            $('empty').classList.toggle('hidden', cart.length > 0);
+            const t = totals();
+            $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
+            if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(t.total);
+            renderPays();
+        }
+
+        function renderPays() {
+            const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
+            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل'};
+            $('pays').innerHTML = pays.map((p, i) => `
+                <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>
+                    <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
+                    ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? ' (مربوط)' : ''))}</select>` : ''}
+                    ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
+                    ${['card', 'transfer'].includes(p.method) ? `<input data-p="${i}" data-f="reference" value="${esc(p.reference || '')}" class="input w-32 !py-1" placeholder="${p.method === 'card' ? 'رقم الموافقة' : 'رقم التحويل'}">` : ''}
+                    <button type="button" data-pdel="${i}" class="ms-auto text-rose-600">✕</button>
+                </div>`).join('');
+            const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
+            $('tPaid').textContent = money(paid);
+            const rest = t - paid;
+            $('lRest').textContent = rest < 0 ? 'الباقي للعميل' : 'المتبقي';
+            $('tRest').textContent = money(Math.abs(rest));
+            $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
+        }
+
+        function addPay(method) {
+            const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
+            pays.forEach(p => p.touched = true);
+            pays.push({method, amount: money(Math.max(0, t - paid)), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: pays.length > 0});
+            renderPays();
+        }
+
+        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('err').classList.add('hidden'); render(); }
+
+        async function submit() {
+            if (!cart.length) return;
+            $('payBtn').disabled = true; $('err').classList.add('hidden');
+            const body = {
+                cash_register_id: register,
+                party_id: $('party').value || null,
+                type: $('type').value,
+                items: cart.map(l => ({product_id: l.id, quantity: +l.qty, discount: +l.discount || 0})),
+                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
+            };
+            const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
+            try {
+                const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}'}, body: JSON.stringify(body)});
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة'));
+                $('dNum').textContent = data.number;
+                $('dChange').textContent = data.change_due > 0 ? 'الباقي للعميل: ' + money(data.change_due) : money(data.total);
+                $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+                $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
+                $('dLink').textContent = 'نسخ الرابط';
+                products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + +c.qty, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
+                if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
+                clear(); renderGrid();
+                $('done').showModal();
+            } catch (e) {
+                $('err').textContent = e.message; $('err').classList.remove('hidden');
+            } finally { $('payBtn').disabled = false; }
+        }
+
+        function loadRequest(r) {
+            clear(); requestId = r.id;
+            $('party').value = r.party_id || '';
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (p) { add(p, +i.quantity); cart[cart.length - 1].discount = +i.discount || 0; } });
+            $('reqBadge').textContent = 'تحصيل طلب ' + r.number; $('reqBadge').classList.remove('hidden');
+            render();
+        }
+
+        $('scan').addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const v = e.target.value.trim();
+            let m = byCode[v];
+            if (!m) { const hits = products.filter(p => p.name.toLowerCase().includes(v.toLowerCase())); if (hits.length === 1) m = {p: hits[0], qty: 1}; }
+            if (m) { add(m.p, m.qty, m.price); e.target.value = ''; renderGrid(); }
+        });
+        $('scan').addEventListener('input', renderGrid);
+        $('grid').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(products.find(p => p.id === +b.dataset.id)); });
+        $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat === 'الكل' ? null : b.dataset.cat; renderGrid(); } });
+        $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
+        $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
+        $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
+        $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });
+        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; });
+        document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); submit(); } });
+
+        clear(); renderGrid();
+        return {addPay, submit, clear, loadRequest};
+    })();
+    </script>
+    @endif
+</x-layouts.app>

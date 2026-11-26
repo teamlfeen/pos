@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\InvoiceRequest;
+use App\Models\Party;
+use App\Models\Product;
+use App\Services\InvoiceRequestService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/** طلبات إصدار الفاتورة: الموظف يرسل، والكاشير يحصّل من شاشة البيع أو يرفض */
+class InvoiceRequestController extends Controller
+{
+    public function __construct(private readonly InvoiceRequestService $service) {}
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        return view('invoice-requests', [
+            'requests' => InvoiceRequest::with('cashRegister.branch', 'requester', 'party', 'invoice')
+                ->whereIn('branch_id', $user->branchIds())
+                ->when(! $user->can('sell'), fn ($q) => $q->where('requested_by', $user->id))
+                ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
+                ->latest()->paginate(25)->withQueryString(),
+            'registers' => CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
+            'products' => Product::where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'price']),
+            'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('request-invoice'), 403);
+        $data = $request->validate(self::rules());
+        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
+        $req = $this->service->submit($register, $data, $request->user());
+
+        return redirect()->route('invoice-requests.index')->with('status', 'تم إرسال الطلب '.$req->number.' إلى '.$register->name.'.');
+    }
+
+    public function accept(Request $request, InvoiceRequest $invoiceRequest): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell') && $user->canAccessBranch($invoiceRequest->branch_id), 403);
+        $data = $request->validate([
+            'party_id' => ['nullable', 'integer'],
+            'type' => ['nullable', 'in:simplified,standard'],
+            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.financial_account_id', 'payments.*.reference'])),
+        ]);
+        $invoice = $this->service->accept($invoiceRequest, $data['payments'], $user, array_filter(['party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null]));
+
+        return response()->json(PosController::invoicePayload($invoice), 201);
+    }
+
+    public function reject(Request $request, InvoiceRequest $invoiceRequest): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell') && $user->canAccessBranch($invoiceRequest->branch_id), 403);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $this->service->reject($invoiceRequest, $data['reason'], $user);
+
+        return back()->with('status', 'تم رفض الطلب.');
+    }
+
+    public function cancel(Request $request, InvoiceRequest $invoiceRequest): RedirectResponse
+    {
+        $this->service->cancel($invoiceRequest, $request->user());
+
+        return back()->with('status', 'تم إلغاء الطلب.');
+    }
+
+    public static function rules(): array
+    {
+        return [
+            'cash_register_id' => ['required', 'integer'],
+            'party_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'min:1', 'max:300'],
+            'items.*.product_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+}

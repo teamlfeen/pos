@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\Invoice;
+use App\Models\InvoiceRequest;
+use App\Models\Party;
+use App\Models\Product;
+use App\Services\SaleService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class PosController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $registers = CashRegister::with('branch', 'location', 'openSession')
+            ->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
+        $register = $registers->firstWhere('id', (int) $request->query('register')) ?? $registers->first(fn ($r) => $r->openSession) ?? $registers->first();
+
+        $products = collect();
+        if ($register) {
+            $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'category:id,name')
+                ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
+                ->map(fn (Product $p) => [
+                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price,
+                    'category' => $p->category?->name, 'stocked' => $p->isStocked(),
+                    'stock' => (float) ($stock[$p->id] ?? 0),
+                    'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
+                ]);
+        }
+
+        return view('pos', [
+            'registers' => $registers,
+            'register' => $register,
+            'products' => $products,
+            'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
+                ->get(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit']),
+            'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
+                ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
+            'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
+            'vatRate' => (float) $user->establishment->vat_rate,
+            'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
+        ]);
+    }
+
+    public function store(Request $request, SaleService $sales): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate(self::saleRules());
+        // تعديل السعر للمدير والمالك فقط
+        if (! in_array($request->user()->role, ['owner', 'manager'], true)) {
+            $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
+        }
+        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $invoice = $sales->create($register, $data, $request->user());
+
+        return response()->json(self::invoicePayload($invoice), 201);
+    }
+
+    public static function invoicePayload(Invoice $invoice): array
+    {
+        return [
+            'id' => $invoice->id,
+            'number' => $invoice->number,
+            'total' => (float) $invoice->total,
+            'change_due' => (float) $invoice->change_due,
+            'show_url' => route('invoices.show', $invoice),
+            'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
+            'pdf_url' => route('invoices.pdf', $invoice),
+            'public_url' => route('invoices.public', $invoice->public_token),
+        ];
+    }
+
+    public static function saleRules(): array
+    {
+        return [
+            'cash_register_id' => ['required', 'integer'],
+            'party_id' => ['nullable', 'integer'],
+            'type' => ['nullable', Rule::in(['simplified', 'standard'])],
+            'buyer_name' => ['nullable', 'string', 'max:255'],
+            'buyer_vat_number' => ['nullable', 'digits:15'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'min:1', 'max:300'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'payments' => ['required', 'array', 'min:1', 'max:10'],
+            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
+            'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'payments.*.payment_terminal_id' => ['nullable', 'integer'],
+            'payments.*.financial_account_id' => ['nullable', 'integer'],
+            'payments.*.reference' => ['nullable', 'string', 'max:100'],
+        ];
+    }
+}

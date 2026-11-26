@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\User;
+use App\Support\DocumentNumber;
+use App\Support\ZatcaQr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * مرتجع مبيعات = إشعار دائن مرتبط بالفاتورة الأصلية.
+ * items: [{invoice_item_id, quantity}] · refund: {method: cash|card|transfer|credit, payment_terminal_id?, financial_account_id?, reference?}
+ */
+class ReturnService
+{
+    public function __construct(
+        private readonly StockService $stock,
+        private readonly SaleService $sales,
+    ) {}
+
+    public function create(Invoice $original, CashRegister $register, array $data, User $user): Invoice
+    {
+        if ($original->kind !== 'sale' || $original->status !== 'issued') {
+            throw ValidationException::withMessages(['invoice' => 'لا يمكن عمل مرتجع على هذا المستند.']);
+        }
+        $register->loadMissing('branch', 'openSession');
+        if ($register->branch->establishment_id !== $original->establishment_id) {
+            abort(404);
+        }
+        if (! $register->openSession) {
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+        }
+
+        $original->load('items.product', 'party', 'establishment');
+        $returned = InvoiceItem::whereIn('original_item_id', $original->items->pluck('id'))
+            ->selectRaw('original_item_id, SUM(quantity) as qty')->groupBy('original_item_id')->pluck('qty', 'original_item_id');
+
+        $lines = [];
+        foreach ($data['items'] ?? [] as $row) {
+            $item = $original->items->firstWhere('id', (int) ($row['invoice_item_id'] ?? 0));
+            $qty = (float) ($row['quantity'] ?? 0);
+            if (! $item || $qty <= 0) {
+                continue;
+            }
+            $available = (float) $item->quantity - (float) ($returned[$item->id] ?? 0);
+            if ($qty - $available > 0.0001) {
+                throw ValidationException::withMessages(['items' => "المتاح للإرجاع من «{$item->name}» هو ".rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.').'.']);
+            }
+            $ratio = $qty / (float) $item->quantity;
+            $lines[] = [
+                'item' => $item,
+                'quantity' => $qty,
+                'discount' => round((float) $item->discount * $ratio, 2),
+                'vat' => round((float) $item->vat * $ratio, 2),
+                'line_total' => round((float) $item->line_total * $ratio, 2),
+            ];
+        }
+        if (! $lines) {
+            throw ValidationException::withMessages(['items' => 'اختر الأصناف المرتجعة.']);
+        }
+
+        $total = round(array_sum(array_column($lines, 'line_total')), 2);
+        $vat = round(array_sum(array_column($lines, 'vat')), 2);
+        $refund = ['method' => $data['refund']['method'] ?? 'cash', 'amount' => $total, ...($data['refund'] ?? [])];
+        $refund['amount'] = $total;
+        if ($refund['method'] === 'credit' && ! $original->party) {
+            throw ValidationException::withMessages(['refund' => 'الإرجاع على الحساب يحتاج عميل.']);
+        }
+
+        return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user) {
+            $note = Invoice::create([
+                'establishment_id' => $original->establishment_id,
+                'branch_id' => $register->branch_id,
+                'location_id' => $data['location_id'] ?? $original->location_id,
+                'cash_register_id' => $register->id,
+                'register_session_id' => $register->openSession->id,
+                'party_id' => $original->party_id,
+                'buyer_name' => $original->buyer_name,
+                'buyer_vat_number' => $original->buyer_vat_number,
+                'number' => DocumentNumber::next($original->establishment_id, $register->branch_id, 'credit_note', $register->branch->code),
+                'type' => $original->type,
+                'kind' => 'credit_note',
+                'original_invoice_id' => $original->id,
+                'status' => 'issued',
+                'subtotal' => round($total - $vat, 2),
+                'discount' => round(array_sum(array_column($lines, 'discount')), 2),
+                'vat' => $vat,
+                'total' => $total,
+                'notes' => $data['reason'] ?? null,
+                'user_id' => $user->id,
+                'issued_at' => now(),
+            ]);
+
+            foreach ($lines as $line) {
+                $item = $line['item'];
+                $note->items()->create([
+                    'product_id' => $item->product_id,
+                    'original_item_id' => $item->id,
+                    'name' => $item->name,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $item->unit_price,
+                    'discount' => $line['discount'],
+                    'vat_rate' => $item->vat_rate,
+                    'vat' => $line['vat'],
+                    'line_total' => $line['line_total'],
+                    'unit_cost' => $item->unit_cost,
+                ]);
+                if ($item->product) {
+                    $this->stock->move($note->location_id, $item->product, $line['quantity'], 'sale_return', $note, $user, (float) $item->unit_cost);
+                }
+            }
+
+            $this->sales->applyPayments($note, $register, [$refund], [], $original->party, $user, 'out', 'sale_return');
+            $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
+            $note->save();
+
+            return $note->load('items', 'payments');
+        });
+    }
+}

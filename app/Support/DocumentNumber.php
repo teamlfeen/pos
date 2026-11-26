@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Facades\DB;
+
+/** ترقيم تسلسلي لكل منشأة/فرع/نوع مستند (داخل transaction مع قفل الصف) */
+class DocumentNumber
+{
+    public const PREFIXES = [
+        'invoice' => 'INV',
+        'credit_note' => 'CN',
+        'purchase' => 'PO',
+        'purchase_return' => 'PR',
+        'invoice_request' => 'REQ',
+        'transfer' => 'TR',
+    ];
+
+    public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string
+    {
+        return DB::transaction(function () use ($establishmentId, $branchId, $type, $branchCode) {
+            $row = DB::table('document_sequences')
+                ->where(['establishment_id' => $establishmentId, 'branch_id' => $branchId, 'type' => $type])
+                ->lockForUpdate()->first();
+
+            if (! $row) {
+                $prefix = self::PREFIXES[$type] ?? strtoupper($type);
+                $id = DB::table('document_sequences')->insertGetId([
+                    'establishment_id' => $establishmentId, 'branch_id' => $branchId, 'type' => $type,
+                    'prefix' => $branchCode ? $prefix.'-'.$branchCode : $prefix, 'next_number' => 1,
+                ]);
+                $row = DB::table('document_sequences')->find($id);
+            }
+
+            DB::table('document_sequences')->where('id', $row->id)->increment('next_number');
+
+            return $row->prefix.'-'.str_pad((string) $row->next_number, 6, '0', STR_PAD_LEFT);
+        });
+    }
+}

@@ -14,14 +14,21 @@
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @php
-    $nav = [
-        ['dashboard', 'الرئيسية', 'M3 12l9-9 9 9M5 10v10h14V10'],
-        ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6'],
-        ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2'],
-        ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6'],
-        ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11'],
-        ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z'],
-    ];
+    $u = auth()->user();
+    $nav = array_values(array_filter([
+        ['dashboard', 'الرئيسية', 'M3 12l9-9 9 9M5 10v10h14V10', true],
+        ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
+        ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
+        ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
+        ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
+        ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
+        ['purchases.index', 'المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
+        ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
+        ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
+        ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z', true],
+        ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
+        ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
+    ], fn ($i) => $i[3]));
 @endphp
 <div class="flex min-h-screen">
     <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
@@ -34,7 +41,7 @@
         </div>
         <nav class="flex-1 space-y-1">
             @foreach ($nav as [$route, $label, $icon])
-                <a href="{{ route($route) }}" @class(['nav-link', 'active' => request()->routeIs($route)])>
+                <a href="{{ route($route) }}" @class(['nav-link', 'active' => request()->routeIs($route, str_replace('.index', '.*', $route))])>
                     <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
                     {{ $label }}
                 </a>
@@ -60,7 +67,7 @@
         </header>
         <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach ($nav as [$route, $label])
-                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => request()->routeIs($route)])>{{ $label }}</a>
+                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => request()->routeIs($route, str_replace('.index', '.*', $route))])>{{ $label }}</a>
             @endforeach
         </nav>
 

@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // وقت العرض على الشاشات والفواتير
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Asia/Riyadh'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

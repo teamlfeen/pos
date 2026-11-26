@@ -1,0 +1,40 @@
+<x-layouts.app title="الفواتير">
+    @php $sale = $totals['sale'] ?? null; $cn = $totals['credit_note'] ?? null; @endphp
+    <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <div class="card"><div class="text-sm text-slate-500">المبيعات</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ (int) ($sale->c ?? 0) }} فاتورة · ضريبة {{ number_format((float) ($sale->v ?? 0), 2) }}</div></div>
+        <div class="card"><div class="text-sm text-slate-500">المرتجعات</div><div class="mt-1 text-2xl font-bold tabular-nums text-rose-600">{{ number_format((float) ($cn->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ (int) ($cn->c ?? 0) }} إشعار دائن</div></div>
+        <div class="card"><div class="text-sm text-slate-500">الصافي</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0) - (float) ($cn->t ?? 0), 2) }}</div></div>
+    </div>
+
+    <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-6">
+        <input name="q" value="{{ $filters['q'] ?? '' }}" class="input sm:col-span-2" placeholder="رقم الفاتورة أو اسم العميل">
+        <select name="branch_id" class="input"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? '') == $b->id)>{{ $b->name }}</option>@endforeach</select>
+        <select name="kind" class="input"><option value="">بيع ومرتجع</option><option value="sale" @selected(($filters['kind'] ?? '') === 'sale')>بيع</option><option value="credit_note" @selected(($filters['kind'] ?? '') === 'credit_note')>مرتجع</option></select>
+        <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input">
+        <div class="flex gap-2"><input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input"><button class="btn btn-primary">تصفية</button></div>
+    </form>
+
+    <div class="card overflow-x-auto">
+        <table class="table">
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>النوع</th><th>العميل</th><th>الفرع / الصندوق</th><th>الكاشير</th><th>الدفع</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
+            <tbody>
+            @forelse ($invoices as $inv)
+                <tr>
+                    <td dir="ltr" class="text-start font-medium"><a class="text-brand-600 hover:underline dark:text-brand-100" href="{{ route('invoices.show', $inv) }}">{{ $inv->number }}</a></td>
+                    <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                    <td>@if ($inv->kind === 'credit_note')<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">مرتجع</span>@else<span class="badge bg-slate-100 dark:bg-slate-800">{{ $inv->type === 'standard' ? 'ضريبية' : 'مبسطة' }}</span>@endif</td>
+                    <td>{{ $inv->buyer_name ?? 'عميل نقدي' }}</td>
+                    <td class="text-slate-500">{{ $inv->branch->name }} · {{ $inv->cashRegister?->name }}</td>
+                    <td>{{ $inv->user->name }}</td>
+                    <td>@php $ps = ['paid' => ['مدفوعة', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'], 'partial' => ['جزئي', 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'], 'unpaid' => ['آجل', 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300']][$inv->payment_status] ?? [$inv->payment_status, '']; @endphp<span class="badge {{ $ps[1] }}">{{ $ps[0] }}</span></td>
+                    <td class="text-end font-semibold tabular-nums">{{ number_format((float) $inv->total, 2) }}</td>
+                    <td class="whitespace-nowrap text-end"><a href="{{ route('invoices.print', $inv) }}" target="_blank" class="text-sm text-slate-500 hover:text-brand-600">طباعة</a></td>
+                </tr>
+            @empty
+                <tr><td colspan="9" class="py-6 text-center text-slate-500">لا توجد فواتير.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        <div class="mt-4">{{ $invoices->links() }}</div>
+    </div>
+</x-layouts.app>

@@ -1,0 +1,119 @@
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل']; $isSale = $invoice->kind === 'sale'; @endphp
+<x-layouts.app :title="($isSale ? 'فاتورة ' : 'إشعار دائن ').$invoice->number">
+    @if ($errors->any())
+        <div class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+    @endif
+    <div class="grid gap-6 xl:grid-cols-3">
+        <div class="space-y-4 xl:col-span-2">
+            <div class="card">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <div class="text-sm text-slate-500">{{ $isSale ? ($invoice->type === 'standard' ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسطة') : 'إشعار دائن' }}</div>
+                        <div class="text-2xl font-bold" dir="ltr">{{ $invoice->number }}</div>
+                        <div class="mt-1 text-sm text-slate-500">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }} · {{ $invoice->branch->name }} · {{ $invoice->cashRegister?->name }} · {{ $invoice->user->name }}</div>
+                        @if ($invoice->originalInvoice)<div class="mt-1 text-sm">عن الفاتورة <a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></div>@endif
+                    </div>
+                    <div class="text-end">
+                        <div class="text-sm text-slate-500">الإجمالي</div>
+                        <div @class(['text-3xl font-bold tabular-nums', 'text-rose-600' => ! $isSale])>{{ V::money($invoice->total) }}</div>
+                        <div class="text-sm text-slate-500">ضريبة {{ V::money($invoice->vat) }}</div>
+                    </div>
+                </div>
+                <div class="mt-4 text-sm">العميل: <b>{{ $invoice->buyer_name ?? 'عميل نقدي' }}</b> @if ($invoice->buyer_vat_number)<span class="text-slate-500">· ض {{ $invoice->buyer_vat_number }}</span>@endif</div>
+            </div>
+
+            <div class="card overflow-x-auto">
+                <table class="table">
+                    <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر قبل الضريبة</th><th>الخصم</th><th>الضريبة</th><th class="text-end">الإجمالي</th>@if ($isSale)<th>مُرتجع</th>@endif</tr></thead>
+                    <tbody>
+                    @foreach ($invoice->items as $item)
+                        <tr>
+                            <td>{{ $item->name }}</td>
+                            <td class="tabular-nums">{{ V::qty($item->quantity) }}</td>
+                            <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
+                            <td class="tabular-nums">{{ V::money($item->discount) }}</td>
+                            <td class="tabular-nums">{{ V::money($item->vat) }}</td>
+                            <td class="text-end font-semibold tabular-nums">{{ V::money($item->line_total) }}</td>
+                            @if ($isSale)<td class="tabular-nums text-slate-500">{{ V::qty($returned[$item->id] ?? 0) }}</td>@endif
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card">
+                <div class="mb-2 font-bold">الدفعات</div>
+                @foreach ($invoice->payments as $p)
+                    <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
+                        <span>{{ $methods[$p->method] ?? $p->method }}
+                            @if ($p->terminal)<span class="text-slate-500">· {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})</span>@endif
+                            @if ($p->financialAccount)<span class="text-slate-500">· {{ $p->financialAccount->name }}</span>@endif
+                            @if ($p->reference)<span class="text-slate-500" dir="ltr">· {{ $p->reference }}</span>@endif
+                        </span>
+                        <span class="font-semibold tabular-nums">{{ V::money($p->amount) }}</span>
+                    </div>
+                @endforeach
+                @if ((float) $invoice->change_due > 0)<div class="mt-2 text-sm text-slate-500">الباقي للعميل: {{ V::money($invoice->change_due) }}</div>@endif
+            </div>
+
+            @if ($creditNotes->isNotEmpty())
+                <div class="card">
+                    <div class="mb-2 font-bold">إشعارات دائنة على الفاتورة</div>
+                    @foreach ($creditNotes as $cn)
+                        <a href="{{ route('invoices.show', $cn) }}" class="flex justify-between py-1 text-sm hover:text-brand-600"><span dir="ltr">{{ $cn->number }}</span><span class="tabular-nums text-rose-600">{{ V::money($cn->total) }}</span></a>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        <div class="space-y-4">
+            <div class="card space-y-2">
+                <div class="font-bold">إخراج الفاتورة</div>
+                <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary w-full">طباعة حرارية 80 ملم</a>
+                <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost w-full">طباعة حرارية 58 ملم</a>
+                <a href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost w-full">طباعة A4</a>
+                <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" class="btn btn-ghost w-full">PDF (A4)</a>
+                <a href="{{ route('invoices.pdf', [$invoice, 'format' => '80']) }}" target="_blank" class="btn btn-ghost w-full">PDF حراري</a>
+                <div class="pt-2">
+                    <label class="label">الرابط العام للعميل</label>
+                    <div class="flex gap-2">
+                        <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
+                        <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">نسخ</button>
+                    </div>
+                    <a class="mt-2 inline-block text-sm text-emerald-600" target="_blank" href="https://wa.me/{{ preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)) }}?text={{ rawurlencode('فاتورتك رقم '.$invoice->number.': '.route('invoices.public', $invoice->public_token)) }}">إرسال عبر واتساب</a>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-3">
+                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">QR الزكاة والضريبة</div></div>
+                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">QR رابط الفاتورة</div></div>
+                </div>
+                <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
+            </div>
+
+            @if ($isSale && auth()->user()->can('sell'))
+                <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="card space-y-3">
+                    @csrf
+                    <div class="font-bold">مرتجع (إشعار دائن)</div>
+                    @foreach ($invoice->items as $i => $item)
+                        @php $left = (float) $item->quantity - (float) ($returned[$item->id] ?? 0); @endphp
+                        <div class="flex items-center gap-2 text-sm">
+                            <input type="hidden" name="items[{{ $i }}][invoice_item_id]" value="{{ $item->id }}">
+                            <span class="flex-1">{{ $item->name }} <span class="text-slate-500">(متاح {{ V::qty($left) }})</span></span>
+                            <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="0" class="input w-24" @disabled($left <= 0)>
+                        </div>
+                    @endforeach
+                    <select name="cash_register_id" class="input" required>
+                        @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession)>{{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>@endforeach
+                    </select>
+                    <select name="refund[method]" class="input" onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
+                        <option value="cash">استرداد نقدي</option><option value="card">استرداد على الشبكة</option><option value="transfer">تحويل</option>@if ($invoice->party_id)<option value="credit">رصيد للعميل</option>@endif
+                    </select>
+                    <select id="rT" hidden name="refund[payment_terminal_id]" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
+                    <select id="rA" hidden name="refund[financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
+                    <input name="refund[reference]" class="input" placeholder="مرجع العملية (اختياري)">
+                    <input name="reason" class="input" placeholder="سبب الإرجاع">
+                    <button class="btn btn-primary w-full" onclick="return confirm('تأكيد إصدار إشعار دائن؟')">إصدار المرتجع</button>
+                </form>
+            @endif
+        </div>
+    </div>
+</x-layouts.app>

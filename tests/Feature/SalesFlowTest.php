@@ -1,0 +1,315 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\Invoice;
+use App\Models\InvoiceRequest;
+use App\Models\Location;
+use App\Models\Party;
+use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\RegisterSession;
+use App\Models\User;
+use App\Support\ZatcaQr;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class SalesFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->register = CashRegister::with('openSession', 'terminals')->whereHas('openSession')->first();
+    }
+
+    private function product(float $price = 115): Product
+    {
+        $p = Product::first();
+        $p->update(['price' => $price]);
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
+
+        return $p;
+    }
+
+    private function stock(Product $p, ?int $location = null): float
+    {
+        return (float) DB::table('stock_levels')->where(['location_id' => $location ?? $this->register->location_id, 'product_id' => $p->id])->value('quantity');
+    }
+
+    private function sell(array $payload, ?User $as = null)
+    {
+        return $this->actingAs($as ?? $this->cashier)->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, ...$payload]);
+    }
+
+    private function manualTerminal(): PaymentTerminal
+    {
+        return PaymentTerminal::where('branch_id', $this->register->branch_id)->where('integration', 'manual')->first();
+    }
+
+    public function test_split_payment_sale_updates_stock_accounts_and_zatca_qr(): void
+    {
+        $p = $this->product(115); // شامل الضريبة: 100 + 15
+        $terminal = $this->manualTerminal();
+        $cashBefore = (float) FinancialAccount::find($this->register->cash_account_id)->balance;
+        $bankBefore = (float) FinancialAccount::find($terminal->settlement_account_id)->balance;
+
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 2]],
+            'payments' => [
+                ['method' => 'card', 'amount' => 130, 'payment_terminal_id' => $terminal->id, 'reference' => 'AUTH77'],
+                ['method' => 'cash', 'amount' => 200],
+            ],
+        ])->assertCreated()->assertJsonPath('change_due', 100);
+
+        $invoice = Invoice::with('items', 'payments')->find($res->json('id'));
+        $this->assertSame('230.00', $invoice->total);
+        $this->assertSame('30.00', $invoice->vat);
+        $this->assertSame('200.00', $invoice->subtotal);
+        $this->assertSame('paid', $invoice->payment_status);
+        $this->assertStringStartsWith('INV-MAIN-', $invoice->number);
+        $this->assertSame(8.0, $this->stock($p));
+
+        // النقد المسجّل = الإجمالي − الشبكة (الباقي رجع للعميل)
+        $this->assertEqualsWithDelta($cashBefore + 100, (float) FinancialAccount::find($this->register->cash_account_id)->balance, 0.001);
+        $this->assertEqualsWithDelta($bankBefore + 130, (float) FinancialAccount::find($terminal->settlement_account_id)->balance, 0.001);
+        $this->assertSame(2, CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->count());
+
+        $qr = ZatcaQr::decode($invoice->zatca_qr);
+        $this->assertSame('300000000000003', $qr[2]);
+        $this->assertSame('230.00', $qr[4]);
+        $this->assertSame('30.00', $qr[5]);
+    }
+
+    public function test_integrated_terminal_is_charged_and_declined_card_blocks_invoice(): void
+    {
+        $p = $this->product(50.13);
+        $terminal = PaymentTerminal::where('cash_register_id', $this->register->id)->where('integration', 'integrated')->first();
+
+        $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'card', 'amount' => 50.13, 'payment_terminal_id' => $terminal->id]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('payments');
+        $this->assertSame(0, Invoice::count());
+        $this->assertSame(10.0, $this->stock($p));
+
+        $p->update(['price' => 50]);
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'card', 'amount' => 50, 'payment_terminal_id' => $terminal->id]],
+        ])->assertCreated();
+        $payment = Invoice::find($res->json('id'))->payments->first();
+        $this->assertNotNull($payment->reference); // RRN من الجهاز
+        $this->assertSame('invoice', CashMovement::find($payment->cash_movement_id)->source_type);
+    }
+
+    public function test_validation_rules_for_payments_and_stock(): void
+    {
+        $p = $this->product(100);
+        $item = [['product_id' => $p->id, 'quantity' => 1]];
+
+        $this->sell(['items' => $item, 'payments' => [['method' => 'cash', 'amount' => 50]]])->assertJsonValidationErrors('payments');
+        $this->sell(['items' => $item, 'payments' => [['method' => 'credit', 'amount' => 100]]])->assertJsonValidationErrors('payments');
+        $this->sell(['items' => $item, 'payments' => [['method' => 'transfer', 'amount' => 100, 'financial_account_id' => FinancialAccount::where('type', 'bank')->value('id')]]])->assertJsonValidationErrors('payments');
+        $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 11]], 'payments' => [['method' => 'cash', 'amount' => 1100]]])->assertJsonValidationErrors('items');
+        $this->sell(['type' => 'standard', 'items' => $item, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertJsonValidationErrors('party_id');
+        $this->assertSame(0, Invoice::count());
+    }
+
+    public function test_credit_sale_to_company_raises_customer_balance(): void
+    {
+        $p = $this->product(100);
+        $company = Party::where('kind', 'company')->where('is_customer', true)->first();
+
+        $res = $this->sell([
+            'party_id' => $company->id, 'type' => 'standard',
+            'items' => [['product_id' => $p->id, 'quantity' => 3]],
+            'payments' => [['method' => 'cash', 'amount' => 100], ['method' => 'credit', 'amount' => 200]],
+        ])->assertCreated();
+
+        $invoice = Invoice::find($res->json('id'));
+        $this->assertSame('partial', $invoice->payment_status);
+        $this->assertSame($company->vat_number, $invoice->buyer_vat_number);
+        $this->assertSame('200.00', $company->fresh()->balance);
+    }
+
+    public function test_cashier_cannot_override_price_but_manager_can(): void
+    {
+        $p = $this->product(100);
+        $res = $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 1, 'price' => 1]], 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertCreated();
+        $this->assertSame('100.00', Invoice::find($res->json('id'))->total);
+
+        $res = $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 1, 'price' => 80]], 'payments' => [['method' => 'cash', 'amount' => 80]]], $this->owner)->assertCreated();
+        $this->assertSame('80.00', Invoice::find($res->json('id'))->total);
+    }
+
+    public function test_sale_requires_open_session(): void
+    {
+        $p = $this->product();
+        $closed = CashRegister::whereDoesntHave('openSession')->where('branch_id', $this->register->branch_id)->first();
+        $this->actingAs($this->cashier)->postJson(route('pos.store'), [
+            'cash_register_id' => $closed->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 115]],
+        ])->assertJsonValidationErrors('cash_register_id');
+    }
+
+    public function test_partial_return_creates_credit_note_restocks_and_refunds(): void
+    {
+        $p = $this->product(115);
+        $res = $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 3]], 'payments' => [['method' => 'cash', 'amount' => 345]]]);
+        $invoice = Invoice::with('items')->find($res->json('id'));
+        $itemId = $invoice->items->first()->id;
+        $cashBefore = (float) FinancialAccount::find($this->register->cash_account_id)->balance;
+
+        $this->actingAs($this->cashier)->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['invoice_item_id' => $itemId, 'quantity' => 2]],
+            'refund' => ['method' => 'cash'],
+            'reason' => 'عيب مصنعي',
+        ])->assertRedirect();
+
+        $note = Invoice::where('kind', 'credit_note')->first();
+        $this->assertSame('230.00', $note->total);
+        $this->assertStringStartsWith('CN-MAIN-', $note->number);
+        $this->assertSame($invoice->id, $note->original_invoice_id);
+        $this->assertSame(9.0, $this->stock($p));
+        $this->assertEqualsWithDelta($cashBefore - 230, (float) FinancialAccount::find($this->register->cash_account_id)->balance, 0.001);
+
+        // ما يقدر يرجّع أكثر من المتبقي (1)
+        $this->actingAs($this->cashier)->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['invoice_item_id' => $itemId, 'quantity' => 2]],
+            'refund' => ['method' => 'cash'],
+        ])->assertSessionHasErrors('items');
+        $this->assertSame(1, Invoice::where('kind', 'credit_note')->count());
+    }
+
+    public function test_employee_invoice_request_is_collected_by_cashier(): void
+    {
+        $p = $this->product(115);
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee->branches()->attach($this->register->branch_id, ['role' => 'employee']);
+
+        // الموظف ما يقدر يبيع مباشرة
+        $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 115]]], $employee)->assertForbidden();
+
+        $this->actingAs($employee)->post(route('invoice-requests.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 2]],
+        ])->assertRedirect();
+        $req = InvoiceRequest::first();
+        $this->assertSame('pending', $req->status);
+
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee($req->number);
+
+        $res = $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), [
+            'payments' => [['method' => 'cash', 'amount' => 230]],
+        ])->assertCreated();
+
+        $req->refresh();
+        $this->assertSame('accepted', $req->status);
+        $this->assertSame($res->json('id'), $req->invoice_id);
+        $this->assertSame($req->id, Invoice::find($req->invoice_id)->invoice_request_id);
+
+        $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), ['payments' => [['method' => 'cash', 'amount' => 230]]])
+            ->assertJsonValidationErrors('request');
+    }
+
+    public function test_close_session_computes_expected_cash_and_terminal_totals(): void
+    {
+        $p = $this->product(100);
+        $session = $this->register->openSession;
+        $terminal = $this->manualTerminal();
+        $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 2]], 'payments' => [
+            ['method' => 'cash', 'amount' => 150], ['method' => 'card', 'amount' => 50, 'payment_terminal_id' => $terminal->id],
+        ]])->assertCreated();
+
+        // من البيانات التجريبية: عهدة 500 + نقد 320 − مصروف 75، وبعدها 150 من البيع
+        $this->actingAs($this->cashier)->get(route('sessions.show', $session))->assertOk()->assertSee('895.00');
+
+        $this->actingAs($this->cashier)->post(route('sessions.close', $session), ['counted_cash' => 890])->assertRedirect();
+        $session->refresh();
+        $this->assertFalse($session->isOpen());
+        $this->assertSame('895.00', $session->expected_cash);
+        $this->assertSame(-5.0, (float) $session->totals['difference']);
+        $this->assertContains($terminal->terminal_id, array_column($session->totals['terminals'], 'tid'));
+        $this->assertSame(1, $session->totals['sales']['count']);
+
+        $this->actingAs($this->cashier)->post(route('sessions.open', $this->register), ['opening_cash' => 300])->assertRedirect();
+        $this->assertSame('300.00', RegisterSession::latest('id')->first()->opening_cash);
+    }
+
+    public function test_purchase_receives_stock_updates_cost_and_supplier_balance(): void
+    {
+        $p = $this->product(100);
+        $warehouse = Location::where('branch_id', $this->register->branch_id)->where('type', 'warehouse')->first();
+        $supplier = Party::where('is_supplier', true)->first();
+        $before = $this->stock($p, $warehouse->id);
+        $bank = FinancialAccount::where('type', 'bank')->first();
+
+        $this->actingAs($this->owner)->post(route('purchases.store'), [
+            'party_id' => $supplier->id, 'location_id' => $warehouse->id, 'supplier_invoice_number' => 'SUP-9',
+            'items' => [['product_id' => $p->id, 'quantity' => 10, 'unit_cost' => 50]],
+            'payments' => [['method' => 'transfer', 'amount' => 300, 'financial_account_id' => $bank->id, 'reference' => 'TRX1']],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame($before + 10, $this->stock($p, $warehouse->id));
+        $this->assertSame('-275.00', $supplier->fresh()->balance); // 575 − 300 مدفوع
+        $this->assertEqualsWithDelta(-300, (float) $bank->fresh()->balance - (float) $bank->balance, 0.001);
+
+        $this->actingAs($this->cashier)->get(route('purchases.index'))->assertForbidden();
+    }
+
+    public function test_stock_transfer_moves_quantity_between_locations(): void
+    {
+        $p = $this->product();
+        $warehouse = Location::where('branch_id', $this->register->branch_id)->where('type', 'warehouse')->first();
+        $before = $this->stock($p, $warehouse->id);
+
+        $this->actingAs($this->owner)->post(route('transfers.store'), [
+            'from_location_id' => $warehouse->id, 'to_location_id' => $this->register->location_id,
+            'items' => [['product_id' => $p->id, 'quantity' => 4]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame($before - 4, $this->stock($p, $warehouse->id));
+        $this->assertSame(14.0, $this->stock($p));
+    }
+
+    public function test_invoice_outputs_thermal_a4_pdf_and_public_link(): void
+    {
+        $p = $this->product(115);
+        $res = $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 115]]]);
+        $invoice = Invoice::find($res->json('id'));
+
+        $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))->assertOk()->assertSee($invoice->number);
+        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('58mm', false);
+        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فاتورة ضريبية مبسطة');
+        $this->actingAs($this->cashier)->get(route('invoices.index'))->assertOk()->assertSee($invoice->number);
+
+        foreach (['a4', '80'] as $format) {
+            $pdf = $this->actingAs($this->cashier)->get(route('invoices.pdf', [$invoice, 'format' => $format]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        }
+
+        auth()->logout();
+        $this->get(route('invoices.public', $invoice->public_token))->assertOk()->assertSee($invoice->number);
+        $this->get('/i/'.str_repeat('a', 40))->assertNotFound();
+        $this->get(route('invoices.show', $invoice))->assertRedirect(route('login'));
+    }
+}

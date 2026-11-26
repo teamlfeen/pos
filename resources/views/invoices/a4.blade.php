@@ -1,0 +1,137 @@
+@php use App\Support\InvoiceView as V; @endphp
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $title }} {{ $invoice->number }}</title>
+<style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #1e293b; font-size: 12px; margin: 0; background: {{ $forPdf ? '#fff' : '#f1f5f9' }}; }
+    .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: {{ $forPdf ? '0' : '14mm' }}; }
+    table { width: 100%; border-collapse: collapse; }
+    .head td { vertical-align: top; }
+    .brand { font-size: 20px; font-weight: bold; }
+    .muted { color: #64748b; }
+    .title { font-size: 18px; font-weight: bold; color: #1f56d1; }
+    .box { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; }
+    .items th { background: #f1f5f9; color: #475569; font-weight: bold; padding: 7px 6px; border-bottom: 1px solid #cbd5e1; text-align: right; }
+    .items td { padding: 7px 6px; border-bottom: 1px solid #e2e8f0; }
+    .num { text-align: left; direction: ltr; white-space: nowrap; }
+    .totals td { padding: 5px 8px; }
+    .grand td { font-size: 15px; font-weight: bold; border-top: 2px solid #1f56d1; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #ecfdf5; color: #047857; font-size: 11px; }
+    .toolbar { max-width: 210mm; margin: 12px auto; text-align: left; }
+    .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; text-decoration: none; font: inherit; cursor: pointer; }
+    .toolbar .primary { background: #1f56d1; color: #fff; border-color: #1f56d1; }
+    @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
+</style>
+</head>
+<body>
+@unless ($forPdf)
+    <div class="toolbar">
+        <button type="button" class="primary" onclick="window.print()">طباعة</button>
+        <a href="{{ $pdfUrl ?? '#' }}">تحميل PDF</a>
+        @isset($thermalUrl)<a href="{{ $thermalUrl }}">طباعة حرارية</a>@endisset
+    </div>
+@endunless
+<div class="page">
+    <table class="head">
+        <tr>
+            <td style="width:60%">
+                <div class="brand">{{ $est->name }}</div>
+                @if ($est->name_en)<div class="muted">{{ $est->name_en }}</div>@endif
+                <div class="muted" style="margin-top:4px">{{ $invoice->branch->name }}@if ($invoice->branch->phone) · {{ $invoice->branch->phone }}@endif</div>
+                <div class="muted">{{ collect($est->address ?? [])->filter()->implode('، ') }}</div>
+                <div style="margin-top:4px">الرقم الضريبي: <b>{{ $est->vat_number }}</b> · السجل التجاري: {{ $est->cr_number }}</div>
+            </td>
+            <td style="text-align:left">
+                <img src="{{ $zatcaQr }}" style="width:110px;height:110px" alt="QR">
+            </td>
+        </tr>
+    </table>
+
+    <table style="margin-top:12px">
+        <tr>
+            <td><span class="title">{{ $title }}</span> <span class="muted">{{ $titleEn }}</span></td>
+            <td style="text-align:left"><img src="{{ $barcode }}" style="height:34px;width:200px" alt="{{ $invoice->number }}"></td>
+        </tr>
+    </table>
+
+    <table style="margin-top:8px">
+        <tr>
+            <td style="width:50%;padding-left:6px">
+                <div class="box">
+                    <div>رقم الفاتورة: <b dir="ltr">{{ $invoice->number }}</b></div>
+                    <div>التاريخ: <span dir="ltr">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></div>
+                    <div>الصندوق: {{ $invoice->cashRegister?->name }} · الكاشير: {{ $invoice->user->name }}</div>
+                    @if ($invoice->originalInvoice)<div>مرتجع للفاتورة: <b dir="ltr">{{ $invoice->originalInvoice->number }}</b></div>@endif
+                </div>
+            </td>
+            <td style="width:50%;padding-right:6px">
+                <div class="box">
+                    <div>العميل: <b>{{ $invoice->buyer_name ?? 'عميل نقدي' }}</b></div>
+                    @if ($invoice->buyer_vat_number)<div>الرقم الضريبي للعميل: {{ $invoice->buyer_vat_number }}</div>@endif
+                    @if ($invoice->party?->cr_number)<div>السجل التجاري: {{ $invoice->party->cr_number }}</div>@endif
+                    @if ($invoice->party?->phone)<div>الجوال: <span dir="ltr">{{ $invoice->party->phone }}</span></div>@endif
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <table class="items" style="margin-top:12px">
+        <thead>
+        <tr><th>#</th><th>الصنف</th><th class="num">الكمية</th><th class="num">السعر</th><th class="num">الخصم</th><th class="num">الضريبة</th><th class="num">الإجمالي</th></tr>
+        </thead>
+        <tbody>
+        @foreach ($invoice->items as $i => $item)
+            <tr>
+                <td>{{ $i + 1 }}</td>
+                <td>{{ $item->name }}</td>
+                <td class="num">{{ V::qty($item->quantity) }}</td>
+                <td class="num">{{ V::money($item->unit_price) }}</td>
+                <td class="num">{{ V::money($item->discount) }}</td>
+                <td class="num">{{ V::money($item->vat) }} <span class="muted">({{ (float) $item->vat_rate }}%)</span></td>
+                <td class="num"><b>{{ V::money($item->line_total) }}</b></td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+
+    <table style="margin-top:12px">
+        <tr>
+            <td style="width:55%;vertical-align:top">
+                <div class="box">
+                    <b>الدفع</b> <span class="badge">{{ ['paid' => 'مدفوعة', 'partial' => 'مدفوعة جزئياً', 'unpaid' => 'غير مدفوعة'][$invoice->payment_status] ?? $invoice->payment_status }}</span>
+                    @foreach ($invoice->payments as $p)
+                        <div style="margin-top:3px">{{ $methods[$p->method] ?? $p->method }}
+                            @if ($p->terminal) — {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})@endif
+                            @if ($p->financialAccount) — {{ $p->financialAccount->name }}@endif
+                            @if ($p->reference) · مرجع <span dir="ltr">{{ $p->reference }}</span>@endif
+                            : <b>{{ V::money($p->amount) }}</b></div>
+                    @endforeach
+                    @if ((float) $invoice->change_due > 0)<div>الباقي للعميل: <b>{{ V::money($invoice->change_due) }}</b></div>@endif
+                </div>
+                @if ($invoice->notes)<div class="muted" style="margin-top:6px">ملاحظات: {{ $invoice->notes }}</div>@endif
+            </td>
+            <td style="vertical-align:top;padding-right:10px">
+                <table class="totals">
+                    <tr><td>الإجمالي قبل الضريبة</td><td class="num">{{ V::money($invoice->subtotal) }}</td></tr>
+                    @if ((float) $invoice->discount > 0)<tr><td>الخصم</td><td class="num">{{ V::money($invoice->discount) }}</td></tr>@endif
+                    <tr><td>ضريبة القيمة المضافة</td><td class="num">{{ V::money($invoice->vat) }}</td></tr>
+                    <tr class="grand"><td>الإجمالي شامل الضريبة</td><td class="num">{{ V::money($invoice->total) }} {{ $est->currency }}</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table style="margin-top:18px">
+        <tr>
+            <td class="muted">رابط الفاتورة الإلكترونية:<br><span dir="ltr" style="font-size:10px">{{ $publicUrl }}</span></td>
+            <td style="text-align:left"><img src="{{ $linkQr }}" style="width:70px;height:70px" alt="link"></td>
+        </tr>
+    </table>
+</div>
+</body>
+</html>

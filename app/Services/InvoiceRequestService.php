@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\InvoiceRequest;
+use App\Models\Product;
+use App\Models\User;
+use App\Support\DocumentNumber;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** الموظف (من التطبيق) يرسل طلب فاتورة لصندوق، والكاشير يقبله ويحصّل أو يرفضه */
+class InvoiceRequestService
+{
+    public function __construct(private readonly SaleService $sales) {}
+
+    public function submit(CashRegister $register, array $data, User $user): InvoiceRequest
+    {
+        $register->loadMissing('branch');
+        $ids = array_column($data['items'] ?? [], 'product_id');
+        $count = Product::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->whereIn('id', $ids)->count();
+        if (! $ids || $count !== count(array_unique($ids))) {
+            throw ValidationException::withMessages(['items' => 'تحقق من الأصناف.']);
+        }
+
+        return InvoiceRequest::create([
+            'establishment_id' => $register->branch->establishment_id,
+            'branch_id' => $register->branch_id,
+            'cash_register_id' => $register->id,
+            'requested_by' => $user->id,
+            'party_id' => $data['party_id'] ?? null,
+            'number' => DocumentNumber::next($register->branch->establishment_id, $register->branch_id, 'invoice_request', $register->branch->code),
+            'items' => array_map(fn ($i) => [
+                'product_id' => (int) $i['product_id'],
+                'quantity' => (float) $i['quantity'],
+                'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
+            ], $data['items']),
+            'notes' => $data['notes'] ?? null,
+        ]);
+    }
+
+    public function accept(InvoiceRequest $request, array $payments, User $cashier, array $overrides = []): Invoice
+    {
+        return DB::transaction(function () use ($request, $payments, $cashier, $overrides) {
+            $locked = InvoiceRequest::whereKey($request->id)->lockForUpdate()->first();
+            if ($locked->status !== 'pending') {
+                throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقاً.']);
+            }
+            $invoice = $this->sales->create($locked->cashRegister, [
+                'party_id' => $overrides['party_id'] ?? $locked->party_id,
+                'type' => $overrides['type'] ?? 'simplified',
+                'items' => $locked->items,
+                'payments' => $payments,
+                'notes' => $locked->notes,
+            ], $cashier, ['invoice_request_id' => $locked->id]);
+
+            $locked->update(['status' => 'accepted', 'processed_by' => $cashier->id, 'processed_at' => now(), 'invoice_id' => $invoice->id]);
+
+            return $invoice;
+        });
+    }
+
+    public function reject(InvoiceRequest $request, string $reason, User $cashier): InvoiceRequest
+    {
+        if ($request->status !== 'pending') {
+            throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقاً.']);
+        }
+        $request->update(['status' => 'rejected', 'processed_by' => $cashier->id, 'processed_at' => now(), 'reject_reason' => $reason]);
+
+        return $request;
+    }
+
+    public function cancel(InvoiceRequest $request, User $user): InvoiceRequest
+    {
+        if ($request->status !== 'pending' || $request->requested_by !== $user->id) {
+            throw ValidationException::withMessages(['request' => 'لا يمكن إلغاء هذا الطلب.']);
+        }
+        $request->update(['status' => 'cancelled', 'processed_at' => now()]);
+
+        return $request;
+    }
+}

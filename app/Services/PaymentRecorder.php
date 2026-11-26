@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\PaymentTerminal;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * يحوّل دفعة (نقد/شبكة/تحويل) لحركة صندوق على الحساب الصحيح:
+ * النقد ← حساب نقدية الصندوق، الشبكة ← الحساب التابع للجهاز، التحويل ← الحساب المختار.
+ */
+class PaymentRecorder
+{
+    public function record(
+        CashRegister $register,
+        string $direction,
+        array $payment,
+        string $category,
+        User $user,
+        ?Model $source = null,
+        ?int $partyId = null,
+        ?string $description = null,
+    ): CashMovement {
+        $register->loadMissing('branch', 'openSession');
+        $terminal = null;
+
+        $accountId = match ($payment['method']) {
+            'cash' => $register->cash_account_id,
+            'card' => ($terminal = $this->terminal($register, $payment['payment_terminal_id'] ?? null))->settlement_account_id,
+            'transfer' => $this->account($register, $payment['financial_account_id'] ?? null)->id,
+            default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']),
+        };
+
+        return CashMovement::create([
+            'establishment_id' => $register->branch->establishment_id,
+            'branch_id' => $register->branch_id,
+            'cash_register_id' => $register->id,
+            'register_session_id' => $register->openSession?->id,
+            'direction' => $direction,
+            'method' => $payment['method'],
+            'amount' => round((float) $payment['amount'], 2),
+            'financial_account_id' => $accountId,
+            'payment_terminal_id' => $terminal?->id,
+            'reference' => $payment['reference'] ?? null,
+            'category' => $category,
+            'source_type' => $source?->getMorphClass(),
+            'source_id' => $source?->getKey(),
+            'party_id' => $partyId,
+            'description' => $description,
+            'user_id' => $user->id,
+        ]);
+    }
+
+    public function terminal(CashRegister $register, $id): PaymentTerminal
+    {
+        $terminal = $id ? PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->find($id) : null;
+        if (! $terminal) {
+            throw ValidationException::withMessages(['payments' => 'اختر جهاز شبكة تابع لنفس الفرع.']);
+        }
+
+        return $terminal;
+    }
+
+    public function account(CashRegister $register, $id): FinancialAccount
+    {
+        $account = $id ? FinancialAccount::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->find($id) : null;
+        if (! $account) {
+            throw ValidationException::withMessages(['payments' => 'اختر الحساب المحوَّل إليه.']);
+        }
+
+        return $account;
+    }
+}

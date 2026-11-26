@@ -23,6 +23,14 @@ class CashMovement extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        // رصيد الحساب يمشي مع كل حركة
+        static::created(function (CashMovement $m) {
+            FinancialAccount::whereKey($m->financial_account_id)->increment('balance', $m->signedAmount());
+        });
+    }
+
     protected function casts(): array
     {
         return ['amount' => 'decimal:2'];
