@@ -57,8 +57,11 @@ class PosController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $data = $request->validate(self::saleRules());
         // تعديل السعر للمدير والمالك فقط
-        if (! in_array($request->user()->role, ['owner', 'manager'], true)) {
+        if (! $request->user()->can('price-override')) {
             $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
+        }
+        if (! $request->user()->can('discount') && collect($data['items'])->sum(fn ($i) => (float) ($i['discount'] ?? 0)) > 0) {
+            abort(422, 'ليس لديك صلاحية الخصم.');
         }
         $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
         $invoice = $sales->create($register, $data, $request->user());

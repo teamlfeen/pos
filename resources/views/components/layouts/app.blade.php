@@ -27,6 +27,7 @@
         ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
         ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z', true],
         ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
+        ['users.index', 'المستخدمين والأدوار', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M19 8v6M22 11h-6', $u->can('users')],
         ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
     ], fn ($i) => $i[3]));
 @endphp
@@ -49,7 +50,7 @@
         </nav>
         <div class="border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <div class="px-2 font-medium">{{ auth()->user()->name }}</div>
-            <div class="px-2 text-xs text-slate-500">{{ \App\Models\User::ROLES[auth()->user()->role] ?? auth()->user()->role }}</div>
+            <div class="px-2 text-xs text-slate-500">{{ auth()->user()->roleName() }}</div>
         </div>
     </aside>
 

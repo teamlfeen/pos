@@ -13,6 +13,7 @@ use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\RegisterSession;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -29,6 +30,8 @@ class DatabaseSeeder extends Seeder
             'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد'],
         ]);
 
+        $roles = Role::seedDefaults($est->id);
+
         $owner = User::create([
             'establishment_id' => $est->id,
             'name' => 'مدير النظام',
@@ -42,6 +45,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'كاشير الفرع الرئيسي',
             'email' => 'cashier@sabeel.test',
             'role' => 'cashier',
+            'role_id' => $roles['كاشير']->id,
             'password' => 'Cashier@123',
         ]);
 
@@ -50,6 +54,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'موظف الصالة',
             'email' => 'employee@sabeel.test',
             'role' => 'employee',
+            'role_id' => $roles['موظف صالة']->id,
             'password' => 'Employee@123',
         ]);
         $storekeeper = User::create([
@@ -57,6 +62,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'أمين المستودع',
             'email' => 'store@sabeel.test',
             'role' => 'storekeeper',
+            'role_id' => $roles['أمين مستودع']->id,
             'password' => 'Store@123',
         ]);
 

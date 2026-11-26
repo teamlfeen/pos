@@ -15,6 +15,7 @@ use App\Http\Controllers\RegisterSessionController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TerminalChargeController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -74,6 +75,12 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
+    Route::put('/roles/{role}', [UserController::class, 'updateRole'])->name('roles.update');
+
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
 });

@@ -86,7 +86,7 @@
                 <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
             </div>
 
-            @if ($isSale && auth()->user()->can('sell'))
+            @if ($isSale && auth()->user()->can('return'))
                 <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="card space-y-3">
                     @csrf
                     <div class="font-bold">مرتجع (إشعار دائن)</div>

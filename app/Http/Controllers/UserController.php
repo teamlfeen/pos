@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\View\View;
+
+/** المستخدمين وأدوارهم وفروعهم، والأدوار المخصصة للمنشأة */
+class UserController extends Controller
+{
+    public function index(Request $request): View
+    {
+        abort_unless($request->user()->can('users'), 403);
+        $estId = $request->user()->establishment_id;
+        $q = trim((string) $request->query('q'));
+        $users = User::with('roleModel', 'branches')->where('establishment_id', $estId)
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")))
+            ->when($request->query('role_id'), fn ($w, $v) => $w->where('role_id', $v))
+            ->when($request->query('status') === 'inactive', fn ($w) => $w->where('is_active', false))
+            ->orderByDesc('role')->orderBy('name')->get();
+        $all = User::where('establishment_id', $estId);
+
+        return view('users', [
+            'users' => $users,
+            'roles' => Role::withCount('users')->where('establishment_id', $estId)->orderBy('name')->get(),
+            'branches' => Branch::where('establishment_id', $estId)->get(),
+            'stats' => [
+                'total' => (clone $all)->count(),
+                'active' => (clone $all)->where('is_active', true)->count(),
+                'inactive' => (clone $all)->where('is_active', false)->count(),
+                'roles' => Role::where('establishment_id', $estId)->count(),
+            ],
+            'q' => $q,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('users'), 403);
+        $data = $this->validated($request);
+        DB::transaction(function () use ($request, $data) {
+            $user = User::create([
+                ...collect($data)->except('branches')->all(),
+                'establishment_id' => $request->user()->establishment_id,
+                'role' => 'staff',
+            ]);
+            $user->branches()->sync($data['branches']);
+        });
+
+        return back()->with('status', 'تمت إضافة المستخدم «'.$data['name'].'».');
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        $me = $request->user();
+        abort_unless($me->can('users') && $user->establishment_id === $me->establishment_id, 403);
+        abort_if($user->isOwner() && ! $me->isOwner(), 403);
+        $data = $this->validated($request, $user);
+        if ($user->isOwner()) {
+            unset($data['role_id'], $data['is_active']); // المالك ما يتوقف ولا يتغير دوره
+        }
+        if (empty($data['password'])) {
+            unset($data['password']);
+        }
+        if ($user->id === $me->id) {
+            unset($data['is_active']);
+        }
+        DB::transaction(function () use ($user, $data) {
+            $user->update(collect($data)->except('branches')->all());
+            if (! $user->isOwner()) {
+                $user->branches()->sync($data['branches']);
+            }
+        });
+
+        return back()->with('status', 'تم تحديث المستخدم «'.$user->name.'».');
+    }
+
+    public function storeRole(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('users'), 403);
+        $data = $this->validatedRole($request);
+        Role::create($data + ['establishment_id' => $request->user()->establishment_id]);
+
+        return back()->with('status', 'تمت إضافة الدور «'.$data['name'].'».');
+    }
+
+    public function updateRole(Request $request, Role $role): RedirectResponse
+    {
+        abort_unless($request->user()->can('users') && $role->establishment_id === $request->user()->establishment_id, 403);
+        $role->update($this->validatedRole($request, $role));
+
+        return back()->with('status', 'تم تحديث الدور «'.$role->name.'».');
+    }
+
+    private function validated(Request $request, ?User $user = null): array
+    {
+        $estId = $request->user()->establishment_id;
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
+            'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
+            'password' => [$user ? 'nullable' : 'required', Password::min(8)->letters()->numbers()],
+            'role_id' => [$user?->isOwner() ? 'nullable' : 'required', Rule::exists('roles', 'id')->where('establishment_id', $estId)],
+            'branches' => [$user?->isOwner() ? 'nullable' : 'required', 'array', 'min:1'],
+            'branches.*' => [Rule::exists('branches', 'id')->where('establishment_id', $estId)],
+            'is_active' => ['boolean'],
+        ], [
+            'branches.required' => 'اختر فرعاً واحداً على الأقل.',
+            'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+        ]);
+        $data['is_active'] = $request->boolean('is_active');
+        $data['branches'] ??= [];
+
+        return $data;
+    }
+
+    private function validatedRole(Request $request, ?Role $role = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->where('establishment_id', $request->user()->establishment_id)->ignore($role?->id)],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => [Rule::in(Role::keys())],
+        ]);
+        $data['permissions'] = array_values($data['permissions'] ?? []);
+
+        return $data;
+    }
+}

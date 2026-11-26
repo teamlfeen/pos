@@ -103,7 +103,7 @@ class InvoiceController extends Controller
     public function storeReturn(Request $request, Invoice $invoice, ReturnService $returns): RedirectResponse
     {
         $this->authorizeInvoice($request, $invoice);
-        abort_unless($request->user()->can('sell'), 403);
+        abort_unless($request->user()->can('return'), 403);
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
             'items' => ['required', 'array'],

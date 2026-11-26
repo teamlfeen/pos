@@ -9,6 +9,7 @@ use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,5 +115,30 @@ class ManagementTest extends TestCase
         $this->get(route('parties.show', $party))->assertOk()->assertSee('TRX-55');
 
         $this->post(route('parties.store'), ['kind' => 'company', 'name' => 'شركة بدون رقم ضريبي', 'is_customer' => 1])->assertSessionHasErrors('vat_number');
+    }
+
+    public function test_custom_role_controls_what_user_can_do(): void
+    {
+        $this->actingAs($this->owner)->post(route('roles.store'), ['name' => 'مشرف مستودع', 'permissions' => ['stock', 'reports']])->assertSessionHasNoErrors();
+        $role = Role::where('name', 'مشرف مستودع')->firstOrFail();
+        $this->post(route('roles.store'), ['name' => 'x', 'permissions' => ['hack']])->assertSessionHasErrors('permissions.0');
+
+        $branch = Branch::first();
+        $this->post(route('users.store'), [
+            'name' => 'سالم', 'email' => 'salem@sabeel.test', 'password' => 'Salem1234',
+            'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 1,
+        ])->assertSessionHasNoErrors();
+        $salem = User::where('email', 'salem@sabeel.test')->firstOrFail();
+        $this->assertTrue($salem->can('stock'));
+        $this->assertFalse($salem->can('sell'));
+        $this->assertSame([$branch->id], $salem->branchIds()->all());
+
+        $this->actingAs($salem)->postJson(route('pos.store'), ['cash_register_id' => 1, 'items' => [['product_id' => 1, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 1]]])->assertForbidden();
+        $this->actingAs($salem)->get(route('users.index'))->assertForbidden();
+
+        // إيقاف المستخدم يمنع صلاحياته
+        $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@sabeel.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->assertFalse($salem->fresh()->can('stock'));
+        $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
     }
 }

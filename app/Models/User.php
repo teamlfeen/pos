@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'is_active', 'password'])]
+#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -29,6 +29,8 @@ class User extends Authenticatable
         'employee' => 'موظف',
     ];
 
+    public const LEGACY_ROLES = ['manager' => 'مدير فرع', 'cashier' => 'كاشير', 'employee' => 'موظف صالة', 'storekeeper' => 'أمين مستودع'];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -40,6 +42,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'last_login_at' => 'datetime',
         ];
     }
 
@@ -56,6 +59,30 @@ class User extends Authenticatable
     public function isOwner(): bool
     {
         return $this->role === 'owner';
+    }
+
+    public function roleModel(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role_id');
+    }
+
+    public function roleName(): string
+    {
+        return $this->isOwner() ? 'مالك' : ($this->roleModel?->name ?? self::ROLES[$this->role] ?? $this->role);
+    }
+
+    /** المالك له كل شي، والباقي حسب الدور */
+    public function hasPermission(string $permission): bool
+    {
+        if (! ($this->is_active ?? true)) {
+            return false;
+        }
+
+        // مستخدم قديم بدون دور مخصص: صلاحيات الدور الجاهز المقابل
+        $permissions = $this->roleModel?->permissions
+            ?? Role::DEFAULTS[self::LEGACY_ROLES[$this->role] ?? ''] ?? [];
+
+        return $this->isOwner() || in_array($permission, $permissions, true);
     }
 
     /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */
