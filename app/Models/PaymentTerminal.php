@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** جهاز شبكة (مدى/فيزا) — رقم الجهاز والحساب البنكي اللي يتسوّى فيه */
@@ -13,9 +14,26 @@ class PaymentTerminal extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['connection'];
+
     protected function casts(): array
     {
-        return ['fee_percent' => 'decimal:3', 'is_active' => 'boolean'];
+        return [
+            'fee_percent' => 'decimal:3',
+            'is_active' => 'boolean',
+            'connection' => 'encrypted:array',
+            'last_seen_at' => 'datetime',
+        ];
+    }
+
+    public function isIntegrated(): bool
+    {
+        return $this->integration === 'integrated' && $this->driver !== null;
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(TerminalTransaction::class);
     }
 
     public function branch(): BelongsTo

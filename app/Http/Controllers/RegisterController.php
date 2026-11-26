@@ -17,6 +17,7 @@ class RegisterController extends Controller
                 'cashRegisters.location',
                 'paymentTerminals.settlementAccount',
                 'paymentTerminals.cashRegister',
+                'paymentTerminals.transactions' => fn ($q) => $q->latest('id')->limit(5),
             ])
             ->get();
 

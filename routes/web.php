@@ -7,6 +7,7 @@ use App\Http\Controllers\PartyController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\StructureController;
+use App\Http\Controllers\TerminalChargeController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -22,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/registers', RegisterController::class)->name('registers');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
+    Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::get('/products', ProductController::class)->name('products');
     Route::get('/parties', PartyController::class)->name('parties');
 });

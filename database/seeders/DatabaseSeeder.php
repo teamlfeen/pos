@@ -91,6 +91,10 @@ class DatabaseSeeder extends Seeder
                     'settlement_account_id' => $n === 1 ? $bank->id : $bank2->id,
                     'name' => 'جهاز مدى '.$n, 'terminal_id' => sprintf('6%07d', $i * 10 + $n),
                     'merchant_id' => '80012345'.$i, 'provider' => $n === 1 ? 'Geidea' : 'NeoLeap',
+                    // الجهاز الأول مربوط بالمحاكي للتجربة، والثاني يدوي
+                    'integration' => $n === 1 ? 'integrated' : 'manual',
+                    'driver' => $n === 1 ? 'simulator' : 'neoleap',
+                    'connection' => $n === 1 ? ['mode' => 'tcp', 'host' => '192.168.1.5'.$n, 'port' => 6000] : null,
                     'serial_number' => 'SN-'.$code.'-'.$n, 'fee_percent' => 0.8,
                 ]);
             }
