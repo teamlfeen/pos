@@ -1100,15 +1100,16 @@ class DatabaseSeeder extends Seeder
 
                 return $v->cheque;
             };
-            $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->orderBy('id')->get();
+            // المبالغ نسبة من رصيد العميل عشان يبقى عليه مستحق بعد الشيكات
+            $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->where('balance', '>', 1000)->orderByDesc('balance')->get();
             $c1 = $customers->first();
             $c2 = $customers->get(1) ?? $c1;
             if ($c1) {
-                $chq($c1, 'in', 1250, '004518', 'البنك الأهلي السعودي', -1, 2);
-                $chq($c2, 'in', 3400, '117302', 'مصرف الراجحي', 6, 1);
-                $chq($c1, 'in', 2000, '220145', 'بنك الرياض', 25, 0);
-                $cheques->collect($chq($c2, 'in', 1800, '090877', 'مصرف الإنماء', -3, 3), $bank, now()->subDay()->toDateString(), $owner);
-                $cheques->bounce($chq($c1, 'in', 950, '004402', 'البنك الأهلي السعودي', -2, 2), 'عدم كفاية الرصيد', $owner);
+                $chq($c1, 'in', round($c1->balance * 0.3, -1), '004518', 'البنك الأهلي السعودي', -1, 2);
+                $chq($c2, 'in', round($c2->balance * 0.35, -1), '117302', 'مصرف الراجحي', 6, 1);
+                $chq($c1, 'in', round($c1->balance * 0.2, -1), '220145', 'بنك الرياض', 25, 0);
+                $cheques->collect($chq($c2, 'in', round($c2->balance * 0.25, -1), '090877', 'مصرف الإنماء', -3, 3), $bank, now()->subDay()->toDateString(), $owner);
+                $cheques->bounce($chq($c1, 'in', round($c1->balance * 0.15, -1), '004402', 'البنك الأهلي السعودي', -2, 2), 'عدم كفاية الرصيد', $owner);
             }
             if ($supplier) {
                 $chq($supplier, 'out', 4200, '500031', 'مصرف الراجحي', 2, 1);
