@@ -127,6 +127,17 @@
         </form>
     </dialog>
 
+    <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
+        <form id="clrForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">مسح الفاتورة الحالية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <p id="clrInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
+            <div class="flex flex-wrap gap-1.5" id="clrChips">@foreach (\App\Models\PosVoid::REASONS as $r)<button type="button" data-r="{{ $r }}" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:border-brand-500 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-on-brand dark:border-slate-600" aria-pressed="false">{{ $r }}</button>@endforeach</div>
+            <div><label class="label" for="clrReason">السبب</label><input id="clrReason" class="input" maxlength="200" placeholder="اختر من فوق أو اكتب"></div>
+            <p class="text-xs text-slate-500">المسح يتسجل في «الإلغاءات قبل الإصدار» باسمك مع الأصناف والقيمة.</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn bg-rose-600 text-white hover:bg-rose-700">مسح الفاتورة</button></div>
+        </form>
+    </dialog>
+
     <dialog id="giftDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
         <form id="giftForm" class="space-y-3">
             <div class="flex items-center justify-between"><h3 id="gTitle" class="text-lg font-bold">الدفع ببطاقة هدية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
@@ -749,6 +760,34 @@
         const integrated = id => { const t = terminals.find(x => x.id === +id); return t && t.integration === 'integrated' && t.driver; };
         let csrf = '{{ csrf_token() }}';
         const post = (url, body, ms = 15000) => fetch(url, {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)});
+
+        // سجل الرقابة: الحذف/التنقيص/المسح ينحفظ محلياً أول (يشتغل أوفلاين) وينرسل دفعات
+        const VK = 'pos.voids.' + register;
+        const voidQueue = () => { try { return JSON.parse(localStorage.getItem(VK) || '[]'); } catch { return []; } };
+        let voidBusy = false;
+        function audit(action, o = {}) {
+            const q = voidQueue();
+            q.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), action, at: new Date().toISOString(), ...o, amount: Math.round((o.amount || 0) * 100) / 100});
+            localStorage.setItem(VK, JSON.stringify(q.slice(-1000)));
+            flushVoids();
+        }
+        async function flushVoids() {
+            const batch = voidQueue().slice(0, 100);
+            if (voidBusy || !batch.length) return;
+            voidBusy = true;
+            try {
+                const r = await post(`{{ route('pos.voids') }}`, {cash_register_id: register, events: batch});
+                // 422 = حدث تالف ما راح ينقبل أبداً، فينشال بدل ما يعلّق الطابور
+                if (r.ok || r.status === 422) { const sent = new Set(batch.map(x => x.id)); localStorage.setItem(VK, JSON.stringify(voidQueue().filter(x => !sent.has(x.id)))); }
+            } catch {}
+            voidBusy = false;
+        }
+        const snap = l => ({qty: +l.qty || 0, total: line(l).total});
+        function auditLine(l, before) {
+            const q = +l.qty || 0, dq = Math.round((before.qty - q) * 1000) / 1000;
+            if (dq <= 0) return;
+            audit(q ? 'qty_reduced' : 'line_removed', {product_id: l.id, item: l.name + (l.unit ? ' · ' + l.unit : ''), quantity: dq, amount: Math.max(0, before.total - (q ? line(l).total : 0))});
+        }
         const errText = data => data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة');
         class NetError extends Error {}
 
@@ -1126,7 +1165,14 @@
         }
         $('parkList').addEventListener('click', e => {
             const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]');
-            if (d) { if (confirm('حذف الفاتورة المعلقة؟')) { saveParked(parkedList().filter(x => x.id !== +d.dataset.drop)); parked(); } return; }
+            if (d) {
+                const x = parkedList().find(y => y.id === +d.dataset.drop);
+                if (x && confirm('حذف الفاتورة المعلقة؟ الحذف يتسجل في سجل الرقابة.')) {
+                    audit('parked_deleted', {item: 'معلقة · ' + (x.partyName || 'عميل نقدي'), lines: x.cart.length, quantity: x.cart.reduce((s, l) => s + (+l.qty || 0), 0), amount: +x.total || 0});
+                    saveParked(parkedList().filter(y => y.id !== x.id)); parked();
+                }
+                return;
+            }
             if (!r) return;
             const x = parkedList().find(y => y.id === +r.dataset.restore);
             if (!x) return;
@@ -1149,7 +1195,23 @@
             if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
         });
 
-        function clearAsk() { if (!cart.length || confirm('مسح الفاتورة الحالية؟')) { clear(); renderHits(); $('scan').focus(); } }
+        function clearAsk() {
+            if (!cart.length) { clear(); renderHits(); return $('scan').focus(); }
+            $('clrInfo').textContent = `${cart.length} صنف بإجمالي ${money(totals().total)} — الفاتورة ما راح تتسجل.`;
+            $('clrReason').value = ''; $('clrChips').querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+            $('clrDlg').showModal(); $('clrReason').focus();
+        }
+        $('clrChips').addEventListener('click', e => {
+            const b = e.target.closest('[data-r]'); if (!b) return;
+            $('clrChips').querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+            $('clrReason').value = b.dataset.r;
+        });
+        $('clrForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const party = $('party').selectedOptions?.[0];
+            audit('sale_cleared', {item: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', lines: cart.length, quantity: cart.reduce((s, l) => s + (+l.qty || 0), 0), amount: totals().total, reason: $('clrReason').value.trim() || null});
+            $('clrDlg').close(); clear(); renderHits(); $('scan').focus();
+        });
         const keys = () => $('keysDlg').showModal();
         // فحص السعر: سعر الصنف بوحداته والعرض الساري والمتوفر هنا وفي باقي الفروع — بدون إضافة للفاتورة
         function priceCheck() {
@@ -1261,22 +1323,26 @@
         $('vList').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { add(products.find(p => p.id === +b.dataset.v)); $('variantDlg').close(); } });
         $('cart').addEventListener('change', e => {
             const i = e.target.dataset.i, f = e.target.dataset.f; if (i === undefined) return;
-            const prev = cart[i][f];
-            cart[i][f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render();
+            const prev = cart[i][f], l = cart[i], before = snap(l);
+            l[f] = Math.max(0, +e.target.value); if (!l.qty) cart.splice(i, 1);
+            if (f === 'qty') auditLine(l, before);
+            render();
             if (f === 'discount' && needsApproval()) askApproval(+i, prev);
         });
         $('cart').addEventListener('click', e => {
             const b = e.target.closest('[data-step]'); if (!b) return;
             const l = cart[+b.dataset.si]; if (!l || l.track) return;
+            const before = snap(l);
             l.qty = Math.max(0, Math.round((+l.qty + +b.dataset.step) * 1000) / 1000);
             if (!l.qty) cart.splice(+b.dataset.si, 1);
+            auditLine(l, before);
             render();
         });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
-        $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i]; l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); render(); } });
-        $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
+        $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i], before = snap(l); l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); auditLine({...l, item: l.name + ' · ' + e.target.dataset.sn}, before); render(); } });
+        $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { const l = cart[i], before = snap(l); cart.splice(i, 1); auditLine({...l, qty: 0}, before); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => {
             const f = e.target.closest('[data-pfill]');
@@ -1309,9 +1375,9 @@
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
-        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
-        clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow();
+        clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
         let onlineSeen = null;
         function renderOnline(list) {
@@ -1332,6 +1398,7 @@
         }
         renderOnline({{ Illuminate\Support\Js::from($onlineOrders) }});
         setInterval(pollOnline, 20000);
+        setInterval(flushVoids, 30000); window.addEventListener('online', flushVoids);
 
         // فتح من لوحة الطلبات: ?online=<id> يحمّل الطلب مباشرة
         @if ($autoOnline)

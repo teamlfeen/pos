@@ -57,7 +57,12 @@ class RegisterSessionService
         $docs = Invoice::where('register_session_id', $session->id)->where('status', 'issued')
             ->selectRaw('kind, COUNT(*) as count, SUM(total) as total, SUM(vat) as vat')->groupBy('kind')->get()->keyBy('kind');
 
+        $voids = \App\Models\PosVoid::where('register_session_id', $session->id)
+            ->selectRaw('action, COUNT(*) as count, SUM(amount) as amount')->groupBy('action')->get()->keyBy('action');
+
         return [
+            'voids' => ['count' => (int) $voids->sum('count'), 'amount' => round((float) $voids->sum('amount'), 2),
+                'cleared' => (int) ($voids['sale_cleared']->count ?? 0)],
             'opening_cash' => (float) $session->opening_cash,
             'expected_cash' => round((float) $session->opening_cash + $byMethod['cash']['net'], 2),
             'methods' => $byMethod,

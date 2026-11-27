@@ -7,6 +7,7 @@ use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
+use App\Models\PosVoid;
 use App\Models\Product;
 use App\Services\PosApprovalService;
 use App\Services\SaleService;
@@ -139,6 +140,53 @@ class PosController extends Controller
     }
 
     /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */
+    /** سجل رقابة: أحداث الحذف/المسح من الجهاز (دفعة، وتتكرر بأمان بنفس المعرّف لو الجهاز كان أوفلاين) */
+    public function voids(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'events' => ['required', 'array', 'min:1', 'max:100'],
+            'events.*.id' => ['required', 'string', 'max:40'],
+            'events.*.action' => ['required', Rule::in(array_keys(PosVoid::ACTIONS))],
+            'events.*.product_id' => ['nullable', 'integer'],
+            'events.*.item' => ['nullable', 'string', 'max:200'],
+            'events.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'events.*.amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'events.*.lines' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'events.*.reason' => ['nullable', 'string', 'max:200'],
+            'events.*.at' => ['nullable', 'date'],
+        ]);
+        $user = $request->user();
+        $register = CashRegister::with('openSession')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $products = Product::where('establishment_id', $user->establishment_id)
+            ->whereIn('id', collect($data['events'])->pluck('product_id')->filter())->pluck('id')->flip();
+        $saved = 0;
+        foreach ($data['events'] as $e) {
+            // وقت الجهاز مقبول لو ما هو بالمستقبل ولا أقدم من يومين (أحداث الأوفلاين)
+            $at = isset($e['at']) ? Carbon::parse($e['at'])->setTimezone(config('app.timezone')) : now();
+            if ($at->isFuture() || $at->lt(now()->subDays(2))) {
+                $at = now();
+            }
+            $row = PosVoid::firstOrCreate(['cash_register_id' => $register->id, 'client_id' => $e['id']], [
+                'establishment_id' => $user->establishment_id,
+                'register_session_id' => $register->openSession?->id,
+                'user_id' => $user->id,
+                'action' => $e['action'],
+                'product_id' => isset($e['product_id'], $products[$e['product_id']]) ? $e['product_id'] : null,
+                'item' => $e['item'] ?? null,
+                'quantity' => $e['quantity'] ?? 0,
+                'amount' => $e['amount'] ?? 0,
+                'lines' => $e['lines'] ?? 0,
+                'reason' => $e['reason'] ?? null,
+                'occurred_at' => $at,
+            ]);
+            $saved += (int) $row->wasRecentlyCreated;
+        }
+
+        return response()->json(['saved' => $saved, 'ids' => collect($data['events'])->pluck('id')]);
+    }
+
     public function approve(Request $request, PosApprovalService $approvals): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);

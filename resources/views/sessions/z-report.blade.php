@@ -64,6 +64,7 @@
         <tr><td class="sm">منها ضريبة</td><td class="n sm">{{ $f($summary['sales']['vat']) }}</td></tr>
         <tr><td>المرتجعات ({{ $summary['returns']['count'] }})</td><td class="n">{{ $summary['returns']['total'] > 0 ? '-' : '' }}{{ $f($summary['returns']['total']) }}</td></tr>
         <tr class="b"><td>صافي المبيعات</td><td class="n">{{ $f($summary['sales']['total'] - $summary['returns']['total']) }}</td></tr>
+        @isset($summary['voids'])<tr class="sm"><td>إلغاءات قبل الإصدار ({{ $summary['voids']['count'] }}@if ($summary['voids']['cleared']) · {{ $summary['voids']['cleared'] }} مسح@endif)</td><td class="n">{{ $f($summary['voids']['amount']) }}</td></tr>@endisset
     </table>
     <hr>
     <div class="b">حسب طريقة الدفع (الصافي)</div>

@@ -529,6 +529,19 @@ class DatabaseSeeder extends Seeder
                 'items' => [['product_id' => $cable->id, 'quantity' => 2, 'discount' => round((float) $cable->price * 2 * 0.2, 2)]], 'payments' => [['method' => 'cash', 'amount' => 300]]], $cashier);
             \App\Models\PosApproval::latest('id')->first()->update(['amount' => round((float) $cable->price * 2 * 0.2, 2)]);
         }
+        // سجل الرقابة: صنف انحذف، كمية نقصت، وفاتورة انمسحت في وردية الكاشير
+        if ($register && $cable) {
+            $base = ['establishment_id' => $est->id, 'cash_register_id' => $register->id, 'register_session_id' => $register->openSession?->id, 'user_id' => $cashier->id];
+            $p = (float) $cable->price * 1.15;
+            foreach ([
+                ['line_removed', $cable->id, $cable->name, 1, $p, 0, null, 95],
+                ['qty_reduced', $cable->id, $cable->name, 2, $p * 2, 0, null, 60],
+                ['sale_cleared', null, 'عميل نقدي', 5, $p * 5, 2, 'العميل غيّر رأيه', 25],
+            ] as $i => [$action, $pid, $item, $qty, $amount, $lines, $reason, $ago]) {
+                \App\Models\PosVoid::create($base + ['action' => $action, 'product_id' => $pid, 'item' => $item, 'quantity' => $qty, 'amount' => round($amount, 2),
+                    'lines' => $lines, 'reason' => $reason, 'client_id' => 'seed-'.$i, 'occurred_at' => now()->subMinutes($ago)]);
+            }
+        }
     }
 
     private function seedPromotions(Establishment $est, User $owner, User $cashier): void
