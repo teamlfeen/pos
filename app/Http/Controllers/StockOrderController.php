@@ -6,9 +6,9 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\StockOrder;
 use App\Services\StockOrderService;
+use App\Support\DateRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -19,15 +19,12 @@ class StockOrderController extends Controller
         $user = $request->user();
         abort_unless($user->can('stock'), 403);
         $estId = $user->establishment_id;
-        $tz = config('app.display_timezone');
-        $type = array_key_exists($request->query('type'), StockOrder::TYPES) ? $request->query('type') : null;
-        $from = $request->date('from') ?? now($tz)->startOfMonth();
-        $to = $request->date('to') ?? now($tz);
-        $range = [Carbon::parse($from->format('Y-m-d'), $tz)->startOfDay()->utc(), Carbon::parse($to->format('Y-m-d'), $tz)->endOfDay()->utc()];
+        $type = array_key_exists((string) $request->query('type'), StockOrder::TYPES) ? $request->query('type') : null;
+        $range = DateRange::fromRequest($request);
         $locations = Location::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->orderBy('branch_id')->get();
 
         $base = StockOrder::where('establishment_id', $estId)->whereIn('location_id', $locations->pluck('id'))
-            ->whereBetween('created_at', $range)
+            ->whereBetween('created_at', $range->between())
             ->when($request->integer('location'), fn ($q, $v) => $q->where('location_id', $v));
         $stats = (clone $base)->selectRaw('type, count(*) as n, sum(total_cost) as cost')->groupBy('type')->get()->keyBy('type');
 
@@ -37,8 +34,7 @@ class StockOrderController extends Controller
                 ->latest('id')->paginate(20)->withQueryString(),
             'stats' => $stats,
             'type' => $type,
-            'from' => $from->format('Y-m-d'),
-            'to' => $to->format('Y-m-d'),
+            'range' => $range,
             'locations' => $locations,
             'products' => Product::where('establishment_id', $estId)->where('type', 'stock')->withCount('components')->orderBy('name')->get(['id', 'name', 'sku', 'cost', 'unit']),
         ]);

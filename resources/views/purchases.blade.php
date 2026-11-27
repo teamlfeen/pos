@@ -1,4 +1,16 @@
 <x-layouts.app title="المشتريات">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <x-stat label="فواتير المشتريات" :value="$stats['count']" :hint="$range->label()" />
+        <x-stat label="إجمالي المشتريات" :value="$stats['total']" money />
+        <x-stat label="مرتجعات المشتريات" :value="$stats['returns']" money tone="bad" />
+        <x-stat label="ضريبة المدخلات" :value="$stats['vat']" money />
+        <x-stat label="غير مدفوع للموردين" :value="$stats['due']" money :tone="$stats['due'] > 0 ? 'warn' : null" />
+    </div>
+    <x-filter-bar :range="$range" search="رقم الفاتورة أو رقم فاتورة المورد">
+        <div><label class="label !text-xs">المورد</label><select name="supplier" class="input !w-48"><option value="">كل الموردين</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
+        @if ($branches->count() > 1)<div><label class="label !text-xs">الفرع</label><select name="branch" class="input !w-44"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
+        <div><label class="label !text-xs">الدفع</label><select name="payment" class="input !w-32"><option value="">الكل</option>@foreach (['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'] as $k => $l)<option value="{{ $k }}" @selected(request('payment') === $k)>{{ $l }}</option>@endforeach</select></div>
+    </x-filter-bar>
     <div class="grid gap-6 xl:grid-cols-5">
         <div class="card overflow-x-auto xl:col-span-3">
             <table class="table">
@@ -10,11 +22,11 @@
                         <td class="tabular-nums text-slate-500">{{ $p->purchase_date->format('Y-m-d') }}</td>
                         <td>{{ $p->supplier->name }}</td>
                         <td class="text-slate-500">{{ $p->location->branch->name }} · {{ $p->location->name }}</td>
-                        <td>{{ ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</td>
+                        <td><span @class(['badge', 'badge-good' => $p->payment_status === 'paid', 'badge-warn' => $p->payment_status !== 'paid'])>{{ ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->kind === 'purchase_return') <span class="badge badge-bad">مرتجع</span>@endif</td>
                         <td class="text-end font-semibold tabular-nums">{{ number_format((float) $p->total, 2) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد مشتريات.</td></tr>
+                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد مشتريات بهذه الفلاتر.</td></tr>
                 @endforelse
                 </tbody>
             </table>

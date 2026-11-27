@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Services\PurchaseService;
 use Illuminate\Http\RedirectResponse;
+use App\Support\DateRange;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -21,10 +22,26 @@ class PurchaseController extends Controller
         $user = $request->user();
         abort_unless($user->can('purchase'), 403);
         $branchIds = $user->branchIds();
+        $range = DateRange::fromRequest($request);
+        $filtered = Purchase::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)
+            ->whereBetween('purchase_date', $range->dates())
+            ->when($request->integer('supplier'), fn ($q, $v) => $q->where('party_id', $v))
+            ->when($request->integer('branch'), fn ($q, $v) => $q->where('branch_id', $v))
+            ->when(in_array($request->query('payment'), ['paid', 'partial', 'unpaid'], true), fn ($q) => $q->where('payment_status', $request->query('payment')))
+            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($q) => $q->where('number', 'like', "%{$v}%")->orWhere('supplier_invoice_number', 'like', "%{$v}%")));
+        $sums = (clone $filtered)->selectRaw("kind, COUNT(*) c, SUM(total) t, SUM(vat) v, SUM(total - paid) due")->groupBy('kind')->get()->keyBy('kind');
 
         return view('purchases', [
-            'purchases' => Purchase::with('supplier', 'location.branch', 'user')->where('establishment_id', $user->establishment_id)
-                ->whereIn('branch_id', $branchIds)->latest('id')->paginate(20),
+            'range' => $range,
+            'stats' => [
+                'count' => (int) ($sums['purchase']->c ?? 0),
+                'total' => (float) ($sums['purchase']->t ?? 0),
+                'returns' => (float) ($sums['purchase_return']->t ?? 0),
+                'vat' => (float) ($sums['purchase']->v ?? 0) - (float) ($sums['purchase_return']->v ?? 0),
+                'due' => (float) ($sums['purchase']->due ?? 0),
+            ],
+            'branches' => \App\Models\Branch::whereIn('id', $branchIds)->get(['id', 'name']),
+            'purchases' => (clone $filtered)->with('supplier', 'location.branch', 'user')->latest('purchase_date')->latest('id')->paginate(20)->withQueryString(),
             'suppliers' => Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->orderBy('name')->get(),
             'locations' => Location::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),

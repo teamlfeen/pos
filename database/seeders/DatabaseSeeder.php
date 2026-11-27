@@ -129,11 +129,26 @@ class DatabaseSeeder extends Seeder
 
         $this->seedCatalog($est);
         $this->seedParties($est);
+        $this->seedStockOrders($est, $owner);
         $this->seedTodayMovements($est, $owner);
 
         if (! app()->runningUnitTests()) {
             $this->seedSalesHistory($cashier);
         }
+    }
+
+    /** أوامر مخزون تجريبية: إنتاج سلال هدايا في كل موقع، تعبئة، وإتلاف */
+    private function seedStockOrders(Establishment $est, User $owner): void
+    {
+        $orders = app(\App\Services\StockOrderService::class);
+        $gift = Product::where('establishment_id', $est->id)->where('name', 'سلة هدية منزلية')->first();
+        foreach ($est->locations()->get() as $location) {
+            $orders->create('production', ['location_id' => $location->id, 'items' => [['product_id' => $gift->id, 'quantity' => 3]], 'notes' => 'تجهيز سلال الموسم'], $owner);
+        }
+        $warehouse = $est->locations()->where('type', 'warehouse')->first();
+        $cable = Product::where('establishment_id', $est->id)->where('name', 'كيبل USB-C')->first();
+        $orders->create('fill', ['location_id' => $warehouse->id, 'items' => [['product_id' => $cable->id, 'quantity' => 50, 'unit_cost' => 16]], 'notes' => 'رصيد افتتاحي'], $owner);
+        $orders->create('waste', ['location_id' => $warehouse->id, 'reason' => 'damaged', 'items' => [['product_id' => Product::where('name', 'طقم أكواب 6 قطع')->value('id'), 'quantity' => 2]], 'notes' => 'كسر أثناء التفريغ'], $owner);
     }
 
     /** مبيعات آخر 14 يوم على الصناديق الثانية عشان لوحة المعلومات تبان حيّة */

@@ -61,6 +61,35 @@ class WebPagesTest extends TestCase
         $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
     }
 
+    public function test_dashboard_chart_filters(): void
+    {
+        $this->actingAs($this->owner());
+        $r = $this->get('/?c_range=custom&c_from=2026-01-01&c_to=2026-03-31&c_metric=profit')->assertOk()->assertSee('مجمل الربح — أسبوعي');
+        $this->assertSame('2026-01-01', $r->viewData('chartFilters')['from']);
+        $this->get('/?c_range=year&c_group=month')->assertOk()->assertSee('شهري');
+        $week = $this->get('/?c_range=week&c_group=day')->assertOk()->viewData('chart');
+        $this->assertLessThanOrEqual(7, $week->count());
+        // مجموع الرسم = مؤشرات الصفحة لنفس الفترة
+        $month = $this->get('/?range=month&c_range=month')->assertOk();
+        $this->assertEqualsWithDelta($month->viewData('current')['net'], $month->viewData('chart')->sum('net'), 0.01);
+        $this->get('/?c_range=custom&c_from=garbage')->assertOk();
+    }
+
+    public function test_list_pages_have_cards_and_filters(): void
+    {
+        $this->actingAs($this->owner());
+        $today = now(config('app.display_timezone'))->toDateString();
+        $this->get('/purchases?payment=unpaid&from=2020-01-01&to='.$today)->assertOk()->assertSee('غير مدفوع للموردين')->assertSee('هذا الأسبوع');
+        $this->get('/transfers?from_location=1&product=1')->assertOk()->assertSee('بين الفروع');
+        $this->get('/sessions?status=open')->assertOk()->assertSee('ورديات مفتوحة الآن');
+        $this->get('/invoice-requests?status=pending&q=REQ')->assertOk()->assertSee('بانتظار الصندوق');
+        $this->get('/parties')->assertOk()->assertSee('مستحق علينا');
+        $this->get('/products?low=1')->assertOk()->assertSee('قيمة المخزون (بالتكلفة)');
+        $this->get('/stock-orders?from=bad&to=2026-13-40')->assertOk();
+        $sessions = $this->get('/sessions?status=open')->viewData('sessions');
+        $this->assertTrue($sessions->every(fn ($s) => $s->closed_at === null));
+    }
+
     public function test_settings_area_is_hidden_from_regular_staff(): void
     {
         $cashier = User::where('email', 'cashier@sabeel.test')->first();

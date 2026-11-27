@@ -4,7 +4,6 @@
         if ($prev == 0) { return null; }
         return ($cur - $prev) / abs($prev) * 100;
     };
-    $maxDay = max(1, $chart->max('total'));
     $methodMax = max(1, $methods->max('in'));
 @endphp
 <x-layouts.app title="لوحة المعلومات">
@@ -56,32 +55,79 @@
     </div>
 
     <div class="mb-6 grid gap-6 xl:grid-cols-3">
-        {{-- اتجاه المبيعات: سلسلة وحدة، فالعنوان يسمّيها بدون مفتاح ألوان --}}
-        <div class="card xl:col-span-2">
-            <div class="mb-4 flex items-baseline justify-between">
-                <h2 class="font-bold">المبيعات اليومية</h2>
-                <span class="text-xs text-slate-500">{{ $chart->first()['label'] }} — {{ $chart->last()['label'] }}</span>
+        {{-- اتجاه المبيعات: فلتر خاص (فترة/تجميع/مؤشر)، والمؤشر المختار سلسلة واحدة --}}
+        @php
+            $cf = $chartFilters;
+            $metricLabels = App\Services\SalesAnalytics::METRICS;
+            $metric = $cf['metric'];
+            $totals = collect(array_keys($metricLabels))->mapWithKeys(fn ($k) => [$k => $chart->sum($k)]);
+            $maxVal = max(1, $chart->max(fn ($r) => abs($r[$metric])));
+            $keep = array_filter(request()->only('range', 'from', 'to', 'branch_id'));
+            $chartUrl = fn (array $over) => route('dashboard', array_filter(array_merge($keep, ['c_range' => $cf['range'], 'c_from' => $cf['range'] === 'custom' ? $cf['from'] : null, 'c_to' => $cf['range'] === 'custom' ? $cf['to'] : null, 'c_group' => request('c_group'), 'c_metric' => $metric], $over))).'#chart';
+            $step = max(1, (int) ceil($chart->count() / 10));
+        @endphp
+        <div class="card xl:col-span-2" id="chart">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="font-bold">{{ $metricLabels[$metric] }} — {{ App\Services\SalesAnalytics::GROUPS[$cf['group']] }}</h2>
+                    <div class="text-xs text-slate-500 tabular-nums">{{ $cf['from'] }} → {{ $cf['to'] }}</div>
+                </div>
+                <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-xs dark:bg-slate-800">
+                    @foreach (App\Services\SalesAnalytics::GROUPS as $g => $gl)
+                        <a href="{{ $chartUrl(['c_group' => $g]) }}" @class(['rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $cf['group'] === $g, 'text-slate-500' => $cf['group'] !== $g])>{{ $gl }}</a>
+                    @endforeach
+                </div>
             </div>
+            <form method="GET" action="{{ route('dashboard') }}#chart" class="mb-4 flex flex-wrap items-center gap-2">
+                @foreach ($keep as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+                <input type="hidden" name="c_metric" value="{{ $metric }}">
+                @if (request('c_group'))<input type="hidden" name="c_group" value="{{ request('c_group') }}">@endif
+                <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-xs dark:bg-slate-800">
+                    @foreach ($chartPresets as $k => $label)
+                        @continue($k === 'custom')
+                        <a href="{{ $chartUrl(['c_range' => $k, 'c_from' => null, 'c_to' => null, 'c_group' => null]) }}" @class(['rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $cf['range'] === $k, 'text-slate-500' => $cf['range'] !== $k])>{{ $label }}</a>
+                    @endforeach
+                </div>
+                <input type="hidden" name="c_range" value="custom">
+                <input type="date" name="c_from" value="{{ $cf['from'] }}" class="input !w-36 !py-1 text-xs" title="من">
+                <input type="date" name="c_to" value="{{ $cf['to'] }}" class="input !w-36 !py-1 text-xs" title="إلى">
+                <button @class(['btn !px-3 !py-1 text-xs', 'btn-primary' => $cf['range'] === 'custom', 'btn-ghost' => $cf['range'] !== 'custom'])>تاريخ مخصص</button>
+            </form>
+
+            {{-- كل مؤشرات الفترة، والضغط يبدّل الرسم --}}
+            <div class="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                @foreach ($metricLabels as $k => $label)
+                    <a href="{{ $chartUrl(['c_metric' => $k]) }}" @class(['rounded-xl border px-3 py-2 transition', 'border-slate-900 bg-slate-50 dark:border-white dark:bg-slate-800' => $metric === $k, 'border-slate-200 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600' => $metric !== $k])>
+                        <div class="truncate text-[11px] text-slate-500">{{ $label }}</div>
+                        <div @class(['text-sm font-bold tabular-nums', 'text-rose-600 dark:text-rose-400' => $k === 'returns' || $totals[$k] < 0])>{{ $k === 'count' ? (int) $totals[$k] : $f($totals[$k]) }}</div>
+                    </a>
+                @endforeach
+            </div>
+
             <div class="relative h-56">
                 <div class="pointer-events-none absolute inset-0 flex flex-col justify-between">
                     @foreach ([1, 0.5, 0] as $g)
-                        <div class="flex items-center gap-2 text-[10px] text-slate-400"><span class="w-12 text-start tabular-nums">{{ number_format($maxDay * $g, 0) }}</span><div class="h-px flex-1 bg-slate-100 dark:bg-slate-800"></div></div>
+                        <div class="flex items-center gap-2 text-[10px] text-slate-400"><span class="w-12 text-start tabular-nums">{{ number_format($maxVal * $g, 0) }}</span><div class="h-px flex-1 bg-slate-100 dark:bg-slate-800"></div></div>
                     @endforeach
                 </div>
                 <div class="absolute inset-y-0 end-0 start-14 flex items-end gap-[2px]">
-                    @foreach ($chart as $day)
+                    @foreach ($chart as $row)
+                        @php $v = $row[$metric]; @endphp
                         <div class="group relative flex h-full flex-1 items-end justify-center">
-                            <div class="w-full max-w-7 rounded-t-[4px] bg-brand-600 transition-opacity group-hover:opacity-70" style="height: {{ max($day['total'] > 0 ? 2 : 0, $day['total'] / $maxDay * 100) }}%"></div>
-                            <div class="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg group-hover:block dark:border-slate-700 dark:bg-slate-900">
-                                <div class="font-semibold">{{ $day['date'] }}</div>
-                                <div class="tabular-nums">{{ $f($day['total']) }} · {{ $day['count'] }} فاتورة</div>
+                            <div @class(['w-full max-w-8 rounded-t-[4px] transition-opacity group-hover:opacity-70', 'bg-brand-600' => $v >= 0, 'bg-rose-500' => $v < 0]) style="height: {{ $v == 0 ? 0 : max(2, abs($v) / $maxVal * 100) }}%"></div>
+                            <div class="pointer-events-none absolute bottom-full z-10 mb-1 hidden min-w-40 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg group-hover:block dark:border-slate-700 dark:bg-slate-900">
+                                <div class="mb-1 font-semibold tabular-nums">{{ $row['from'] === $row['to'] ? $row['from'] : $row['from'].' → '.$row['to'] }}</div>
+                                <div class="flex justify-between gap-4"><span class="text-slate-500">المبيعات</span><span class="tabular-nums">{{ $f($row['sales']) }}</span></div>
+                                <div class="flex justify-between gap-4"><span class="text-slate-500">المرتجعات</span><span class="tabular-nums">{{ $f($row['returns']) }}</span></div>
+                                <div class="flex justify-between gap-4"><span class="text-slate-500">مجمل الربح</span><span class="tabular-nums">{{ $f($row['profit']) }}</span></div>
+                                <div class="flex justify-between gap-4"><span class="text-slate-500">الفواتير</span><span class="tabular-nums">{{ $row['count'] }}</span></div>
                             </div>
                         </div>
                     @endforeach
                 </div>
             </div>
             <div class="ms-14 mt-2 flex gap-[2px] text-[10px] text-slate-400">
-                @foreach ($chart as $i => $day)<div class="flex-1 text-center">{{ $i % max(1, intdiv($chart->count(), 7)) === 0 ? $day['label'] : '' }}</div>@endforeach
+                @foreach ($chart as $i => $row)<div class="flex-1 text-center">{{ $i % $step === 0 ? $row['label'] : '' }}</div>@endforeach
             </div>
         </div>
 

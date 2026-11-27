@@ -42,7 +42,7 @@ class StockOrderTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertEqualsWithDelta($before + 10, $this->qty($p), 0.001);
-        $order = StockOrder::where('type', 'fill')->firstOrFail();
+        $order = StockOrder::where('type', 'fill')->latest('id')->firstOrFail();
         $this->assertStringStartsWith('SF-', $order->number);
         $this->assertEquals(200, (float) $order->total_cost);
         $this->assertDatabaseHas('stock_movements', ['source_type' => $order->getMorphClass(), 'source_id' => $order->id, 'reason' => 'manual_fill']);
@@ -58,7 +58,7 @@ class StockOrderTest extends TestCase
         $this->post(route('stock-orders.store'), ['reason' => 'damaged'] + $payload)->assertSessionHasNoErrors();
 
         $this->assertEqualsWithDelta($have - 2, $this->qty($p), 0.001);
-        $this->assertEqualsWithDelta(2 * (float) $p->cost, (float) StockOrder::where('type', 'waste')->value('total_cost'), 0.01);
+        $this->assertEqualsWithDelta(2 * (float) $p->cost, (float) StockOrder::where('type', 'waste')->latest('id')->value('total_cost'), 0.01);
     }
 
     public function test_production_consumes_components_and_costs_the_product(): void
@@ -66,7 +66,7 @@ class StockOrderTest extends TestCase
         $gift = Product::where('name', 'سلة هدية منزلية')->first();
         $kettle = Product::where('name', 'غلاية كهربائية')->first();
         $cups = Product::where('name', 'طقم أكواب 6 قطع')->first();
-        [$k0, $c0] = [$this->qty($kettle), $this->qty($cups)];
+        [$k0, $c0, $g0] = [$this->qty($kettle), $this->qty($cups), $this->qty($gift)];
 
         $this->actingAs($this->owner)->post(route('stock-orders.store'), [
             'type' => 'production', 'location_id' => $this->warehouse->id,
@@ -75,8 +75,8 @@ class StockOrderTest extends TestCase
 
         $this->assertEqualsWithDelta($k0 - 3, $this->qty($kettle), 0.001);
         $this->assertEqualsWithDelta($c0 - 3, $this->qty($cups), 0.001);
-        $this->assertEqualsWithDelta(3, $this->qty($gift), 0.001);
-        $this->assertEqualsWithDelta((float) $kettle->cost + (float) $cups->cost, (float) $gift->fresh()->cost, 0.01);
+        $this->assertEqualsWithDelta($g0 + 3, $this->qty($gift), 0.001);
+        $this->assertEqualsWithDelta((float) $kettle->fresh()->cost + (float) $cups->fresh()->cost, (float) $gift->fresh()->cost, 0.01);
 
         // صنف بدون وصفة ما ينفع ينتج
         $this->post(route('stock-orders.store'), [

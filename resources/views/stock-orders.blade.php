@@ -6,7 +6,7 @@
 @endphp
 <x-layouts.app title="التعبئة والإنتاج والإتلاف">
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="أوامر الفترة" :value="(int) $stats->sum('n')" :hint="$from.' → '.$to" />
+        <x-stat label="أوامر الفترة" :value="(int) $stats->sum('n')" :hint="$range->label()" />
         <x-stat label="قيمة التعبئة" :value="$s('fill', 'cost')" money :hint="(int) $s('fill', 'n').' أمر تعبئة'" tone="good" />
         <x-stat label="تكلفة الإنتاج" :value="$s('production', 'cost')" money :hint="(int) $s('production', 'n').' أمر إنتاج'" />
         <x-stat label="قيمة الإتلاف" :value="$s('waste', 'cost')" money :hint="(int) $s('waste', 'n').' أمر إتلاف'" tone="bad" />
@@ -14,14 +14,9 @@
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
-            <form method="GET" class="card !p-3 flex flex-wrap items-end gap-2">
-                @if ($type)<input type="hidden" name="type" value="{{ $type }}">@endif
-                <div><label class="label">من</label><input type="date" name="from" value="{{ $from }}" class="input"></div>
-                <div><label class="label">إلى</label><input type="date" name="to" value="{{ $to }}" class="input"></div>
-                <div><label class="label">الموقع</label><select name="location" class="input w-52"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
-                <div class="flex-1"><label class="label">بحث</label><input name="q" value="{{ request('q') }}" class="input" placeholder="رقم الأمر أو اسم الصنف"></div>
-                <button class="btn btn-ghost">تطبيق</button>
-            </form>
+            <x-filter-bar :range="$range" search="رقم الأمر أو اسم الصنف" :keep="['type' => $type]" class="!mb-0">
+                <div><label class="label !text-xs">الموقع</label><select name="location" class="input !w-52"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            </x-filter-bar>
 
             <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
                 <a href="{{ $tabUrl(null) }}" @class(['rounded-lg px-4 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => ! $type])>الكل</a>
@@ -36,14 +31,14 @@
                     <tbody>
                     @forelse ($orders as $o)
                         <tr>
-                            <td dir="ltr" class="text-start font-medium">{{ $o->number }}</td>
-                            <td>
+                            <td dir="ltr" class="whitespace-nowrap text-start font-medium">{{ $o->number }}</td>
+                            <td class="whitespace-nowrap">
                                 <span @class(['badge', 'badge-good' => $o->type === 'fill', 'badge-bad' => $o->type === 'waste'])>{{ StockOrder::TYPES[$o->type] }}</span>
                                 @if ($o->reason)<div class="mt-1 text-xs text-slate-500">{{ StockOrder::WASTE_REASONS[$o->reason] ?? $o->reason }}</div>@endif
                             </td>
                             <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}</td>
-                            <td>{{ $o->location->branch->name }} · {{ $o->location->name }}</td>
-                            <td class="text-sm">
+                            <td class="min-w-40"><div>{{ $o->location->name }}</div><div class="text-xs text-slate-500">{{ $o->location->branch->name }}</div></td>
+                            <td class="min-w-48 text-sm">
                                 @foreach ($o->items as $i)
                                     <div><span class="tabular-nums">{{ (float) $i['quantity'] }}</span> × {{ $i['name'] }}</div>
                                     @foreach ($i['components'] ?? [] as $c)
@@ -53,7 +48,7 @@
                                 @if ($o->notes)<div class="mt-1 text-xs text-slate-500">{{ $o->notes }}</div>@endif
                             </td>
                             <td class="text-end tabular-nums">{{ number_format((float) $o->total_cost, 2) }}</td>
-                            <td>{{ $o->user?->name }}</td>
+                            <td class="whitespace-nowrap">{{ $o->user?->name }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="py-8 text-center text-slate-500">لا توجد أوامر في هذه الفترة.</td></tr>
@@ -98,7 +93,7 @@
         function addOItem() {
             const i = oN++, row = document.createElement('div');
             row.className = 'flex gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" onchange="this.parentElement.querySelector('[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" onchange="this.parentElement.querySelector('input[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
                 + `<input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-20" dir="ltr">`
                 + `<input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input w-24" dir="ltr" data-only="fill" data-cost>`
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="حذف">✕</button>`;

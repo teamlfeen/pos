@@ -31,7 +31,21 @@ class ProductController extends Controller
             ->orderBy('name')
             ->paginate(20)->withQueryString();
 
+        $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at');
+        $levels = DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
+            ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
+            ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
+
         return view('products', [
+            'summary' => [
+                'products' => $estProducts()->count(),
+                'inactive' => $estProducts()->where('is_active', false)->count(),
+                'services' => $estProducts()->where('type', 'service')->count(),
+                'stock_cost' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.cost')),
+                'stock_retail' => (float) (clone $levels)->where('stock_levels.quantity', '>', 0)->sum(DB::raw('stock_levels.quantity * products.price')),
+                'low' => (clone $levels)->where('products.type', 'stock')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count(),
+                'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
+            ],
             'products' => $products,
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),

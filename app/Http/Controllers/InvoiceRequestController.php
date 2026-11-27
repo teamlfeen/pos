@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Services\InvoiceRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use App\Support\DateRange;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -21,11 +22,22 @@ class InvoiceRequestController extends Controller
     {
         $user = $request->user();
 
+        $range = DateRange::fromRequest($request, '30d');
+        $scoped = InvoiceRequest::whereIn('invoice_requests.branch_id', $user->branchIds())
+            ->when(! $user->can('sell'), fn ($q) => $q->where('requested_by', $user->id))
+            ->whereBetween('invoice_requests.created_at', $range->between())
+            ->when($request->integer('register'), fn ($q, $v) => $q->where('invoice_requests.cash_register_id', $v))
+            ->when($request->integer('requester'), fn ($q, $v) => $q->where('requested_by', $v))
+            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where('invoice_requests.number', 'like', "%{$v}%"));
+        $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+
         return view('invoice-requests', [
-            'requests' => InvoiceRequest::with('cashRegister.branch', 'requester', 'party', 'invoice')
-                ->whereIn('branch_id', $user->branchIds())
-                ->when(! $user->can('sell'), fn ($q) => $q->where('requested_by', $user->id))
-                ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
+            'range' => $range,
+            'counts' => $counts,
+            'invoiced' => (float) (clone $scoped)->where('invoice_requests.status', 'accepted')->join('invoices', 'invoices.id', '=', 'invoice_requests.invoice_id')->sum('invoices.total'),
+            'requesters' => \App\Models\User::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'requests' => (clone $scoped)->with('cashRegister.branch', 'requester', 'party', 'invoice')
+                ->when(array_key_exists((string) $request->query('status'), InvoiceRequest::STATUSES), fn ($q) => $q->where('invoice_requests.status', $request->query('status')))
                 ->latest()->paginate(25)->withQueryString(),
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
             'products' => Product::where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'price']),

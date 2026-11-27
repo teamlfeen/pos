@@ -1,4 +1,16 @@
 <x-layouts.app title="الورديات">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <x-stat label="ورديات مفتوحة الآن" :value="$stats['open']" :tone="$stats['open'] ? 'good' : null" />
+        <x-stat label="ورديات مغلقة" :value="$stats['closed']" :hint="$range->label()" />
+        <x-stat label="النقد المتوقع المسلّم" :value="$stats['expected']" money />
+        <x-stat label="العجز" :value="$stats['short']" money :tone="$stats['short'] < 0 ? 'bad' : null" :hint="$stats['short_n'].' وردية فيها عجز'" />
+        <x-stat label="الزيادة" :value="$stats['over']" money :tone="$stats['over'] > 0 ? 'warn' : null" />
+    </div>
+    <x-filter-bar :range="$range">
+        <div><label class="label !text-xs">الصندوق</label><select name="register" class="input !w-52"><option value="">كل الصناديق</option>@foreach ($registers as $r)<option value="{{ $r->id }}" @selected(request('register') == $r->id)>{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">الكاشير</label><select name="user" class="input !w-44"><option value="">الكل</option>@foreach ($users as $u)<option value="{{ $u->id }}" @selected(request('user') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">الحالة</label><select name="status" class="input !w-36"><option value="">الكل</option>@foreach (['open' => 'مفتوحة', 'closed' => 'مغلقة', 'short' => 'فيها عجز', 'over' => 'فيها زيادة'] as $k => $l)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $l }}</option>@endforeach</select></div>
+    </x-filter-bar>
     <div class="card overflow-x-auto">
         <table class="table">
             <thead><tr><th>الصندوق</th><th>الفتح</th><th>الإغلاق</th><th>العهدة</th><th>المتوقع</th><th>المعدود</th><th>الفرق</th><th></th></tr></thead>

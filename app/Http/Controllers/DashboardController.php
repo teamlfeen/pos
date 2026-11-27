@@ -8,8 +8,8 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
 use App\Models\RegisterSession;
+use App\Services\SalesAnalytics;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -17,7 +17,7 @@ use Illuminate\View\View;
 /** لوحة المعلومات: مؤشرات الفترة + اتجاه المبيعات + الفروع والأصناف والكاشير + تنبيهات */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, SalesAnalytics $analytics): View
     {
         $user = $request->user();
         $est = $user->establishment;
@@ -26,13 +26,14 @@ class DashboardController extends Controller
             $branchIds = collect([(int) $request->query('branch_id')]);
         }
 
-        $presets = ['today' => 'اليوم', 'yesterday' => 'أمس', '7d' => 'آخر 7 أيام', '30d' => 'آخر 30 يوم', 'month' => 'هذا الشهر'];
+        $presets = ['today' => 'اليوم', 'yesterday' => 'أمس', 'week' => 'هذا الأسبوع', '7d' => 'آخر 7 أيام', '30d' => 'آخر 30 يوم', 'month' => 'هذا الشهر'];
         $preset = $request->query('range', $request->filled('from') ? 'custom' : 'today');
         $now = CarbonImmutable::now();
         [$from, $to] = match ($preset) {
             'yesterday' => [$now->subDay()->startOfDay(), $now->subDay()->endOfDay()],
             '7d' => [$now->subDays(6)->startOfDay(), $now->endOfDay()],
             '30d' => [$now->subDays(29)->startOfDay(), $now->endOfDay()],
+            'week' => [SalesAnalytics::weekStart($now), $now->endOfDay()],
             'month' => [$now->startOfMonth(), $now->endOfDay()],
             'custom' => [CarbonImmutable::parse($request->query('from', $now->toDateString()))->startOfDay(), CarbonImmutable::parse($request->query('to', $now->toDateString()))->endOfDay()],
             default => [$now->startOfDay(), $now->endOfDay()],
@@ -68,14 +69,29 @@ class DashboardController extends Controller
             ->selectRaw("SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")->value('c');
         $netExVat = $current['net'] - $current['vat'];
 
-        // المبيعات اليومية للرسم (آخر 14 يوم أو الفترة لو أطول)
-        $chartFrom = $days < 14 ? $to->subDays(13)->startOfDay() : $from;
-        $daily = $invoices($chartFrom, $to)->where('kind', 'sale')
-            ->selectRaw('DATE(issued_at) d, SUM(total) t, COUNT(*) c')->groupBy('d')->get()->keyBy('d');
-        $chart = collect(CarbonPeriod::create($chartFrom, $to->startOfDay()))->map(fn ($d) => [
-            'date' => $d->format('Y-m-d'), 'label' => $d->format('d/m'),
-            'total' => (float) ($daily[$d->format('Y-m-d')]->t ?? 0), 'count' => (int) ($daily[$d->format('Y-m-d')]->c ?? 0),
-        ])->values();
+        // الرسم له فلتر خاص: الفترة + التجميع + المؤشر
+        $chartPresets = ['week' => 'هذا الأسبوع', 'month' => 'هذا الشهر', 'last_month' => 'الشهر الماضي', 'quarter' => 'آخر 3 أشهر', 'year' => 'هذه السنة', 'custom' => 'مخصص'];
+        $cRange = array_key_exists($request->query('c_range'), $chartPresets) ? $request->query('c_range') : 'month';
+        $customDate = fn ($k, $fallback) => rescue(fn () => CarbonImmutable::parse($request->query($k, $fallback)), CarbonImmutable::parse($fallback), false);
+        [$cFrom, $cTo] = match ($cRange) {
+            'week' => [SalesAnalytics::weekStart($now), $now],
+            'last_month' => [$now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow()->endOfMonth()],
+            'quarter' => [$now->subMonthsNoOverflow(2)->startOfMonth(), $now],
+            'year' => [$now->startOfYear(), $now],
+            'custom' => [$customDate('c_from', $now->startOfMonth()->toDateString()), $customDate('c_to', $now->toDateString())],
+            default => [$now->startOfMonth(), $now],
+        };
+        if ($cFrom->gt($cTo)) {
+            [$cFrom, $cTo] = [$cTo, $cFrom];
+        }
+        $cFrom = max($cFrom, $cTo->subYears(3)); // سقف معقول للرسم
+        $cDays = $cFrom->startOfDay()->diffInDays($cTo->startOfDay()) + 1;
+        $cGroup = array_key_exists($request->query('c_group'), SalesAnalytics::GROUPS) ? $request->query('c_group') : ($cDays > 120 ? 'month' : ($cDays > 45 ? 'week' : 'day'));
+        if ($cGroup === 'day' && $cDays > 400) {
+            $cGroup = 'week';
+        }
+        $cMetric = array_key_exists($request->query('c_metric'), SalesAnalytics::METRICS) ? $request->query('c_metric') : 'net';
+        $chart = $analytics->series($est->id, $branchIds, $cFrom, $cTo, $cGroup);
 
         $movements = CashMovement::where('establishment_id', $est->id)->whereIn('branch_id', $branchIds)->whereBetween('created_at', [$from, $to]);
         $byMethod = (clone $movements)->selectRaw('method, direction, SUM(amount) t')->groupBy('method', 'direction')->get();
@@ -89,6 +105,8 @@ class DashboardController extends Controller
             'grossProfit' => $netExVat - $cogs,
             'margin' => $netExVat > 0 ? ($netExVat - $cogs) / $netExVat * 100 : null,
             'chart' => $chart,
+            'chartFilters' => ['range' => $cRange, 'from' => $cFrom->toDateString(), 'to' => $cTo->toDateString(), 'group' => $cGroup, 'metric' => $cMetric],
+            'chartPresets' => $chartPresets,
             'methods' => collect(CashMovement::METHODS)->map(fn ($label, $m) => [
                 'label' => $label,
                 'in' => (float) $byMethod->where('method', $m)->where('direction', 'in')->sum('t'),

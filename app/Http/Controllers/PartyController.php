@@ -30,7 +30,16 @@ class PartyController extends Controller
             ->orderBy('code')
             ->paginate(20)->withQueryString();
 
-        return view('parties', ['parties' => $parties, 'type' => $type, 'q' => $q]);
+        $all = Party::where('establishment_id', $request->user()->establishment_id);
+
+        return view('parties', ['parties' => $parties, 'type' => $type, 'q' => $q, 'summary' => [
+            'customers' => (clone $all)->where('is_customer', true)->count(),
+            'companies' => (clone $all)->where('kind', 'company')->count(),
+            'suppliers' => (clone $all)->where('is_supplier', true)->count(),
+            'receivable' => (float) (clone $all)->where('balance', '>', 0)->sum('balance'),
+            'debtors' => (clone $all)->where('balance', '>', 0)->count(),
+            'payable' => (float) -(clone $all)->where('balance', '<', 0)->sum('balance'),
+        ]]);
     }
 
     public function show(Request $request, Party $party): View

@@ -1,4 +1,11 @@
 <x-layouts.app title="العملاء والموردين">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <x-stat label="العملاء" :value="$summary['customers']" />
+        <x-stat label="الشركات" :value="$summary['companies']" hint="عملاء وموردين بسجل تجاري" />
+        <x-stat label="الموردين" :value="$summary['suppliers']" />
+        <x-stat label="مستحق لنا" :value="$summary['receivable']" money tone="warn" :hint="$summary['debtors'].' عميل عليهم مبالغ'" />
+        <x-stat label="مستحق علينا" :value="$summary['payable']" money tone="bad" hint="للموردين" />
+    </div>
     <div class="mb-4 flex flex-wrap items-center gap-2">
         @foreach (['' => 'الكل', 'customers' => 'العملاء', 'companies' => 'الشركات', 'suppliers' => 'الموردين', 'debtors' => 'عليهم مبالغ'] as $key => $label)
             <a href="{{ route('parties', array_filter(['type' => $key, 'q' => $q])) }}" @class(['btn', 'btn-primary' => $type == $key, 'btn-ghost' => $type != $key])>{{ $label }}</a>

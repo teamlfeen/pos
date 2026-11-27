@@ -1,4 +1,15 @@
 <x-layouts.app title="تحويل المخزون">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat label="التحويلات" :value="$stats['count']" :hint="$range->label()" />
+        <x-stat label="الكميات المحوّلة" :value="(float) $stats['units']" :hint="$stats['lines'].' سطر صنف'" />
+        <x-stat label="بين الفروع" :value="$stats['inter']" hint="من فرع إلى فرع آخر" />
+        <x-stat label="داخل الفرع" :value="$stats['count'] - $stats['inter']" hint="معرض ↔ مستودع" />
+    </div>
+    <x-filter-bar :range="$range" search="رقم التحويل">
+        <div><label class="label !text-xs">الصنف</label><select name="product" class="input !w-48"><option value="">كل الأصناف</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(request('product') == $p->id)>{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">من</label><select name="from_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('from_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">إلى</label><select name="to_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('to_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+    </x-filter-bar>
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="card overflow-x-auto xl:col-span-2">
             <table class="table">
@@ -10,7 +21,7 @@
                         <td class="tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                         <td>{{ $t->fromLocation->branch->name }} · {{ $t->fromLocation->name }}</td>
                         <td>{{ $t->toLocation->branch->name }} · {{ $t->toLocation->name }}</td>
-                        <td>{{ count($t->items) }}</td>
+                        <td class="text-sm">{{ count($t->items) }} صنف · <span class="tabular-nums">{{ (float) collect($t->items)->sum('quantity') }}</span> وحدة</td>
                         <td>{{ $t->creator?->name }}</td>
                     </tr>
                 @empty

@@ -1,5 +1,12 @@
 @php $canStock = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="الأصناف والمخزون">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <x-stat label="الأصناف" :value="$summary['products']" :hint="$summary['inactive'].' غير مفعّل · '.$summary['services'].' خدمة'" />
+        <x-stat label="قيمة المخزون (بالتكلفة)" :value="$summary['stock_cost']" money />
+        <x-stat label="قيمة المخزون (بسعر البيع)" :value="$summary['stock_retail']" money tone="good" :hint="'ربح متوقع '.number_format($summary['stock_retail'] - $summary['stock_cost'], 2)" />
+        <a href="{{ route('products', ['low' => 1]) }}"><x-stat label="وصل حد الطلب" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" hint="صنف × موقع — اضغط للفلترة" class="h-full hover:border-slate-400" /></a>
+        <x-stat label="أصناف مصنّعة" :value="$summary['manufactured']" hint="لها وصفة مكونات" />
+    </div>
     <div class="mb-4 flex flex-wrap items-center gap-2">
         <form method="GET" class="flex flex-1 flex-wrap gap-2">
             <input name="q" value="{{ $search }}" class="input max-w-md" placeholder="ابحث بالاسم أو رقم الصنف أو الباركود">
@@ -28,9 +35,9 @@
             @forelse ($products as $product)
                 @php $stock = $product->locations->keyBy('id'); @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->components->isNotEmpty())<span class="badge mt-1" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
+                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
                     <td>{{ $product->category?->name }}</td>
-                    <td class="text-xs text-slate-500" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
+                    <td class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums">{{ number_format($product->price, 2) }}</td>
                     <td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>
                     @foreach ($locations as $location)
