@@ -158,7 +158,8 @@ class Api {
 
   Future<Map<String, dynamic>> cancelTransferRequest(int id) async => (await post('/transfer-requests/$id/cancel'))['data'];
 
-  Future<Map<String, dynamic>> receiveTransferRequest(int id) async => (await post('/transfer-requests/$id/receive'))['data'];
+  Future<Map<String, dynamic>> receiveTransferRequest(int id, {Map<String, double>? lines, String? notes}) async =>
+      (await post('/transfer-requests/$id/receive', {'lines': ?lines, if (notes != null && notes.isNotEmpty) 'notes': notes}))['data'];
 
   // ── الإشعارات (نتيجة طلبات الموظف) ──
   Future<Map<String, dynamic>> notifications({int page = 1}) => get('/notifications', {'page': page});

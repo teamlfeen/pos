@@ -197,11 +197,18 @@ class _RequestCard extends StatelessWidget {
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
               icon: const Icon(Icons.inventory_rounded),
-              label: const Text('استلام كامل الكمية'),
-              onPressed: () => act(ctx, () => app.api.receiveTransferRequest(r['id']), 'تم الاستلام — دخلت الكميات ${r['to']['name']}'),
+              label: const Text('استلام'),
+              onPressed: () async {
+                final done = await Navigator.push<bool>(ctx, MaterialPageRoute(builder: (_) => ReceiveTransferScreen(r)));
+                if (done == true && ctx.mounted) {
+                  Navigator.pop(ctx);
+                  toast(context, 'تم الاستلام — دخلت الكميات ${r['to']['name']}');
+                  onChanged();
+                }
+              },
             ),
             const SizedBox(height: 6),
-            Text('لو فيه عجز أو تالف استلمه من شاشة التحويل في الموقع.', textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5)),
+            Text('التالف أو غير المطابق يُرفض من شاشة التحويل في الموقع.', textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5)),
           ] else if (r['status'] == 'sent') ...[
             const SizedBox(height: 12),
             Text('في الطريق — يستلمه أمين مخزون ${r['to']['branch']} عند الوصول.', textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -500,6 +507,97 @@ class _ProductSearch extends SearchDelegate<Map<String, dynamic>?> {
           },
         );
       },
+    );
+  }
+}
+
+/// استلام التحويل: الكمية المستلمة لكل صنف (تبدأ بالمرسل)، والعجز يحتاج سبب
+class ReceiveTransferScreen extends StatefulWidget {
+  const ReceiveTransferScreen(this.r, {super.key});
+
+  final Map<String, dynamic> r;
+
+  @override
+  State<ReceiveTransferScreen> createState() => _ReceiveTransferScreenState();
+}
+
+class _ReceiveTransferScreenState extends State<ReceiveTransferScreen> {
+  late final List<Map<String, dynamic>> _items =
+      (widget.r['items'] as List).cast<Map<String, dynamic>>().where((i) => _d(i['sent_quantity']) > 0).toList();
+  late final Map<int, double> _got = {for (final i in _items) i['product_id'] as int: _d(i['sent_quantity'])};
+  final _notes = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  bool get _short => _items.any((i) => _got[i['product_id']]! + 0.0005 < _d(i['sent_quantity']));
+
+  Future<void> _submit() async {
+    if (_short && _notes.text.trim().isEmpty) {
+      setState(() => _error = 'فيه عجز: اكتب السبب.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await context.read<AppState>().api.receiveTransferRequest(widget.r['id'], lines: {for (final e in _got.entries) '${e.key}': e.value}, notes: _notes.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final t = widget.r['transfer'] as Map<String, dynamic>?;
+    return Scaffold(
+      appBar: AppBar(title: Text('استلام \u2066${t?['number'] ?? widget.r['number']}\u2069')),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(
+            onPressed: _busy ? null : _submit,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(_short ? 'استلام مع تسجيل العجز' : 'استلام كامل الكمية'),
+          ),
+        ),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        _Route(widget.r),
+        const SizedBox(height: 12),
+        if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ErrorBox(_error!)),
+        for (final i in _items)
+          Builder(builder: (_) {
+            final id = i['product_id'] as int;
+            final sent = _d(i['sent_quantity']);
+            final got = _got[id]!;
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(got < sent ? 'المرسل ${qty(sent)} · عجز ${qty(sent - got)} ${i['unit']}' : 'المرسل ${qty(sent)} ${i['unit']}',
+                          style: TextStyle(color: got < sent ? c.error : c.onSurfaceVariant, fontSize: 12.5)),
+                    ]),
+                  ),
+                  IconButton(onPressed: got <= 0 ? null : () => setState(() => _got[id] = (got - 1).clamp(0, sent).toDouble()), icon: const Icon(Icons.remove_rounded)),
+                  Text(qty(got), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  IconButton(onPressed: got >= sent ? null : () => setState(() => _got[id] = (got + 1).clamp(0, sent).toDouble()), icon: const Icon(Icons.add_rounded)),
+                ]),
+              ),
+            );
+          }),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _notes,
+          maxLines: 2,
+          maxLength: 500,
+          decoration: InputDecoration(labelText: _short ? 'سبب العجز (مطلوب)' : 'ملاحظات الاستلام (اختياري)'),
+        ),
+      ]),
     );
   }
 }

@@ -101,8 +101,22 @@ class TransferRequestTest extends TestCase
         Sanctum::actingAs($this->mainKeeper);
         $before = $this->level($this->mainShow, $this->a);
         $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertJsonPath('data.can_receive', true);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive")->assertOk()->assertJsonPath('data.status', 'received')->assertJsonPath('data.transfer.status', 'received');
-        $this->assertEqualsWithDelta($before + 8, $this->level($this->mainShow, $this->a), 0.001);
+        // عجز بدون سبب ممنوع، وبسبب يمشي
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => 7]])->assertJsonValidationErrors('receive_notes');
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => 7], 'notes' => 'كرتون ناقص حبة'])
+            ->assertOk()->assertJsonPath('data.status', 'received')->assertJsonPath('data.transfer.status', 'received');
+        $this->assertEqualsWithDelta($before + 7, $this->level($this->mainShow, $this->a), 0.001);
+
+        // تقرير التحويلات: المسار، المرسل = المستلم، والتلبية 12 من 16 = 75%
+        $this->app['auth']->forgetGuards();
+        $rows = (new \App\Reports\Stock\TransfersBetweenLocations)->rows(new \App\Reports\ReportContext(\Illuminate\Http\Request::create('/', 'GET', ['location' => $this->jedStore]), $this->owner,
+            new \App\Support\DateRange(now()->subDay()->toImmutable(), now()->addDay()->toImmutable())));
+        $this->assertCount(1, $rows);
+        $this->assertSame([1, 0, 1], [$rows[0]['transfers'], $rows[0]['in_transit'], $rows[0]['requests']]);
+        $this->assertEqualsWithDelta($rows[0]['sent_value'] - $rows[0]['short_value'], $rows[0]['received_value'], 0.001);
+        $this->assertEqualsWithDelta((float) $this->a->cost, $rows[0]['short_value'], 0.01);
+        $this->assertEquals(75.0, $rows[0]['fill_pct']);
+        $this->actingAs($this->owner)->get(route('reports.show', 'transfers'))->assertOk()->assertSee('نسبة التلبية');
     }
 
     public function test_reject_cancel_and_transfer_cancel_sync(): void

@@ -50,7 +50,8 @@ class TransferRequestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->authorizeRequests($request);
-        $page = TransferRequest::with($this->with())->where('establishment_id', $request->user()->establishment_id)->where('requested_by', $request->user()->id)
+        // أمين المخزون يشوف طلبات فروعه (عشان يستلم الوارد)، والموظف طلباته
+        $page = Web::visible($request->user())->with($this->with())
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))->latest('id')->paginate(20);
 
         return response()->json([
@@ -91,12 +92,13 @@ class TransferRequestController extends Controller
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
     }
 
-    /** استلام كامل الكمية المرسلة (أمين مخزون فرع الوجهة) — العجز/الرفض من الويب */
+    /** استلام (أمين مخزون فرع الوجهة): lines [product_id => الكمية المستلمة] (الفاضي = كامل المرسل)، والعجز يحتاج notes — الرفض بسبب من الويب */
     public function receive(Request $request, TransferRequest $transferRequest, StockTransferService $transfers): JsonResponse
     {
         $this->own($request, $transferRequest);
         abort_unless($this->canReceive($request, $transferRequest), 403, 'الاستلام لأمين مخزون فرع الوجهة.');
-        $transfers->receive($transferRequest->transfer, [], $request->validate(['notes' => ['nullable', 'string', 'max:500']])['notes'] ?? null, $request->user());
+        $d = $request->validate(['lines' => ['nullable', 'array'], 'lines.*' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:500']]);
+        $transfers->receive($transferRequest->transfer, array_filter($d['lines'] ?? [], fn ($v) => $v !== null && $v !== ''), $d['notes'] ?? null, $request->user());
 
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
     }
