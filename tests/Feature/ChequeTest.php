@@ -158,4 +158,23 @@ class ChequeTest extends TestCase
         $this->assertEqualsWithDelta(0, $this->holding('in'), 0.001);
         $this->assertSame(0, CashMovement::where('method', 'cheque')->whereNotNull('register_session_id')->count());
     }
+
+    public function test_maturity_report_groups_pending_cheques_and_tracks_bounce_rate(): void
+    {
+        $soon = $this->cheque($this->client, 'in', 300, now()->addDays(3)->toDateString());
+        $this->cheque($this->client, 'in', 200, now()->subDay()->toDateString());
+        $this->cheque($this->supplier, 'out', 450, now()->addDays(40)->toDateString());
+        $bad = $this->cheque($this->client, 'in', 100, now()->toDateString());
+        $this->post(route('cheques.bounce', $bad), ['reason' => 'رصيد غير كافٍ'])->assertSessionHasNoErrors();
+
+        $rows = collect($this->get(route('reports.show', 'cheques-maturity'))->assertOk()->assertSee('صافي التدفق المتوقع')->viewData('rows'))->keyBy('bucket');
+        $this->assertSame([1, 200.0], [$rows['جا تاريخها أو فات']['in_count'], $rows['جا تاريخها أو فات']['in']]);
+        $this->assertEqualsWithDelta(300, $rows['خلال 7 أيام']['in'], 0.001);
+        $this->assertEqualsWithDelta(-450, $rows['31 - 60 يوم']['net'], 0.001);
+
+        $party = collect($this->get(route('reports.show', ['cheques-maturity', 'cheque_view' => 'party']))->assertOk()->viewData('rows'))->firstWhere('party', 'عميل الشيكات');
+        $this->assertSame([2, 1, '100%'], [$party['pending_count'], $party['bounced_count'], $party['rate']]);
+        $this->get(route('reports.show', ['cheques-maturity', 'cheque_view' => 'details']))->assertOk()->assertSee($soon->number)->assertSee('في المكتب');
+        $this->get(route('reports.export', ['cheques-maturity', 'csv']))->assertOk();
+    }
 }

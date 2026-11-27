@@ -25,7 +25,7 @@ class CollectorCollections extends Report
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل، والنقد الميداني المسلّم للصندوق واللي لسه في عهدته (العهدة القائمة الآن مهما كان تاريخها).'; }
+    public static function description(): string { return 'سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق واللي لسه في عهدته (العهدة القائمة الآن مهما كان تاريخها).'; }
 
     public function filters(): array { return ['range', 'branch', 'collector', 'collection_channel', 'collection_view']; }
 
@@ -42,7 +42,7 @@ class CollectorCollections extends Report
         }
 
         return ['collector' => ['المحصّل', 'text'], 'count' => ['السندات', 'int'], 'customers' => ['العملاء', 'int'], 'cash' => ['نقداً', 'money'], 'card' => ['شبكة', 'money'],
-            'transfer' => ['تحويل', 'money'], 'total' => ['الإجمالي', 'money'], 'settled' => ['نقد ميداني مسلّم', 'money'], 'custody' => ['في عهدته الآن', 'money']];
+            'transfer' => ['تحويل', 'money'], 'cheque' => ['شيكات', 'money'], 'total' => ['الإجمالي', 'money'], 'settled' => ['نقد ميداني مسلّم', 'money'], 'custody' => ['في عهدته الآن', 'money']];
     }
 
     private function base(ReportContext $ctx)
@@ -84,6 +84,7 @@ class CollectorCollections extends Report
                 'cash' => round((float) $mine->where('method', 'cash')->sum('amount'), 2),
                 'card' => round((float) $mine->where('method', 'card')->sum('amount'), 2),
                 'transfer' => round((float) $mine->where('method', 'transfer')->sum('amount'), 2),
+                'cheque' => round((float) $mine->where('method', 'cheque')->sum('amount'), 2),
                 'total' => round((float) $mine->sum('amount'), 2),
                 'settled' => round((float) $mine->where('method', 'cash')->whereNotNull('custody_transfer_id')->sum('amount'), 2),
                 'custody' => round((float) ($custody[$id] ?? 0), 2),
