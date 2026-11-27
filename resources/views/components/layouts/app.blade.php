@@ -105,35 +105,38 @@
     $isActive = fn ($route) => $route === $activeRoute;
 @endphp
 <div class="flex min-h-screen">
+    {{-- التابلت الأفقي (1024–1279): السايد بار أيقونات بس ويتوسع فوق المحتوى بالماوس (side-rail في app.css) --}}
+    <div class="side-rail shrink-0 print:hidden">
     <aside class="print:!hidden sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
             <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
-            <div class="min-w-0">
+            <div class="rail-text min-w-0">
                 <div class="font-bold">{{ config('app.name') }}</div>
                 <div class="truncate text-xs text-slate-500">{{ $u->establishment?->name }}</div>
             </div>
         </div>
         @if ($inSettings)
-            <div class="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">الإعدادات</div>
+            <div class="rail-text mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">الإعدادات</div>
         @endif
         <nav class="flex-1 space-y-4 overflow-y-auto">
             @foreach ($groups as $group => $items)
                 <div class="space-y-1">
-                    @if ($group)<div class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ $group }}</div>@endif
+                    @if ($group)<div class="rail-text px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ $group }}</div>@endif
                     @foreach ($items as [$route, $label, $icon])
-                        <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)])>
+                        <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ $label }}">
                             <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                            {{ $label }}
+                            <span class="rail-text truncate">{{ $label }}</span>
                         </a>
                     @endforeach
                 </div>
             @endforeach
         </nav>
-        <div class="border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+        <div class="rail-text border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
             <div class="px-2 font-medium">{{ $u->name }}</div>
             <div class="px-2 text-xs text-slate-500">{{ $u->roleName() }}</div>
         </div>
     </aside>
+    </div>
 
     <div class="flex min-w-0 flex-1 flex-col">
         <header class="print:hidden sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/85 px-3 py-3 sm:gap-4 sm:px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">

@@ -446,6 +446,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/home', SettingsController::class)->name('settings.home');
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
+        Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');

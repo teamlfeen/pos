@@ -46,7 +46,7 @@
             </div>
             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 المجموع <b id="lblCount" class="tabular-nums">0</b> ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.
-                <div class="mt-1 text-xs">الصنف الموزون: اكتب وزن العبوة ويطلع ملصق بباركود الميزان (يقرأه الكاشير بالوزن والسعر){{ $scale['enabled'] ? '' : ' — فعّل «باركود الميزان» من إعدادات المنشأة أولاً' }}، أو خلّه فاضي لملصق رف بسعر الكيلو.</div>
+                <div class="mt-1 text-xs">الصنف الموزون: اكتب وزن العبوة ويطلع ملصق بباركود الميزان (يقرأه الكاشير بالوزن والسعر)@unless ($scale['enabled']) — فعّل «باركود الميزان» من <a href="{{ route('structure') }}#tab-sales" class="underline">المنشأة ← البيع والميزان</a> أولاً@endunless، أو خلّه فاضي لملصق رف بسعر الكيلو.</div>
             </div>
             <button class="btn btn-primary w-full" id="lblPrint" disabled>معاينة وطباعة</button>
         </div>

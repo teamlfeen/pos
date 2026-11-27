@@ -71,13 +71,19 @@ class WeighedProductsTest extends TestCase
     public function test_establishment_saves_scale_settings_and_below_cost_guard(): void
     {
         $est = $this->owner->establishment;
-        $this->actingAs($this->owner)->put(route('manage.establishment'), ['name' => $est->name, 'block_below_cost' => 1,
+        $this->actingAs($this->owner)->put(route('manage.sales-settings'), ['block_below_cost' => 1,
             'scale' => ['enabled' => 1, 'prefix' => '22', 'plu_digits' => 4, 'mode' => 'price']])->assertSessionHasNoErrors();
         $est->refresh();
         $this->assertTrue($est->settings['block_below_cost']);
         $this->assertSame(['enabled' => true, 'prefix' => '22', 'plu_digits' => 4, 'mode' => 'price'], ScaleBarcode::settings($est));
         $this->assertTrue($est->settings['loyalty']['enabled']); // الإعدادات الثانية ما تنمسح
-        $this->put(route('manage.establishment'), ['name' => $est->name, 'scale' => ['enabled' => 1, 'prefix' => 'ab']])->assertSessionHasErrors('scale.prefix');
+        $this->put(route('manage.sales-settings'), ['scale' => ['enabled' => 1, 'prefix' => 'ab']])->assertSessionHasErrors('scale.prefix');
+
+        // بيانات المنشأة منفصلة: حفظها ما يلمس إعدادات البيع والميزان
+        $this->put(route('manage.establishment'), ['name' => 'اسم جديد', 'address' => ['city' => 'الرياض']])->assertSessionHasNoErrors();
+        $this->assertSame('22', ScaleBarcode::settings($est->fresh())['prefix']);
+        $this->assertTrue($est->fresh()->settings['block_below_cost']);
+        $this->get(route('structure'))->assertOk()->assertSee('البيع والميزان')->assertSee('dlg-sales', false);
     }
 
     public function test_selling_below_cost_is_blocked_for_cashier_but_not_for_owner(): void

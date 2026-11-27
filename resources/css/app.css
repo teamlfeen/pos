@@ -102,3 +102,14 @@
 }
 div:has(> .label + [required]) > .label::after,
 div:has(> .label + .relative > [required]) > .label::after { content: ' *'; color: rgb(244 63 94); }
+
+/* خارج الطبقات عشان يغلب أدوات w-64/p-4 على السايد بار */
+/* التابلت الأفقي (1024–1279): السايد بار أيقونات بس عشان الجداول تاخذ المساحة، ويتوسع فوق المحتوى بالماوس أو التركيز */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+    .side-rail { width: 5rem; }
+    .side-rail > aside { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 40; width: 5rem; padding: .75rem; transition: width .15s ease, box-shadow .15s ease; }
+    .side-rail > aside:hover, .side-rail > aside:focus-within { width: 16rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
+    .side-rail > aside:not(:hover):not(:focus-within) .rail-text { display: none; }
+    .side-rail > aside:not(:hover):not(:focus-within) .nav-link { justify-content: center; padding-inline: 0; }
+    .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
+}

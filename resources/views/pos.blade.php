@@ -47,7 +47,7 @@
         </div>
     @endif
 
-    <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+    <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
@@ -55,7 +55,7 @@
                 <div id="hits" role="listbox" aria-label="نتائج البحث" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             <div class="card !p-0">
-                <div class="min-h-[50vh] overflow-x-auto px-4 py-2 xl:max-h-[calc(100dvh-16rem)] xl:overflow-y-auto">
+                <div class="min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
                     {{-- الجوال: السطر صفين (الصنف كامل العرض، ثم الوحدة/الكمية/الخصم/الإجمالي)؛ الشاشة الكبيرة: أعمدة كاملة --}}
                     <table class="table max-sm:[&_thead]:hidden max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] max-sm:[&_tbody_tr]:items-center max-sm:[&_tbody_tr]:gap-x-2 max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-slate-100 max-sm:[&_tbody_tr]:py-2 dark:max-sm:[&_tbody_tr]:border-slate-800 max-sm:[&_tbody_td]:border-0 max-sm:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
                         <thead><tr><th class="w-6">#</th><th class="min-w-44">الصنف</th><th class="w-28">الوحدة</th><th class="w-20 text-end">السعر</th><th class="w-28 text-center">الكمية</th><th class="w-20">الخصم</th><th class="w-24 text-end">الإجمالي</th><th class="w-6"></th></tr></thead>
@@ -66,7 +66,7 @@
             </div>
         </section>
 
-        <section>
+        <section id="posSide">
             <div class="card sticky top-20">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
@@ -115,6 +115,16 @@
                 </div>
             </div>
         </section>
+    </div>
+
+    {{-- التابلت العمودي والجوال: الإجمالي والدفع ثابتين تحت، والملخص (العميل، الدفعات، الملاحظة) تحت السلة --}}
+    <div class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95" style="padding-bottom: max(.75rem, env(safe-area-inset-bottom))">
+        <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="العميل والدفعات والملاحظة">
+            <span class="block text-xs text-slate-500"><span id="mCount" class="tabular-nums">0</span> صنف · الملخص ↓</span>
+            <span id="mTotal" class="block text-2xl font-bold tabular-nums">0.00</span>
+        </button>
+        <button type="button" class="btn btn-ghost" onclick="POS.park()">تعليق</button>
+        <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع</button>
     </div>
 
     <dialog id="apDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="apTitle">
@@ -567,6 +577,7 @@
             $('empty').classList.toggle('hidden', cart.length > 0);
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
+            $('mTotal').textContent = money(t.total); $('mCount').textContent = cart.length;
             if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(t.total);
             applyExchange();
             renderPays();
@@ -902,7 +913,7 @@
         async function submit() {
             if (!cart.length || !OPEN) return;
             if (needsApproval()) { if ($('payDlg').open) $('payDlg').close(); askApproval(); return; }
-            $('payBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
+            $('payBtn').disabled = true; $('mPayBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             const body = {
                 client_uuid: uuid(),
                 cash_register_id: register,
@@ -942,7 +953,7 @@
                 }
                 const box = $('payDlg').open ? $('qErr') : $('err');
                 box.textContent = msg; box.classList.remove('hidden');
-            } finally { $('payBtn').disabled = false; $('qBtn').disabled = false; }
+            } finally { $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false; }
         }
 
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
