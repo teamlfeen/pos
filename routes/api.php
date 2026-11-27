@@ -10,7 +10,12 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\TransferRequestController;
+use App\Http\Controllers\StoreIntegrationController;
 use Illuminate\Support\Facades\Route;
+
+// إشعارات المتاجر الخارجية (زد، سلة): الرمز السري في الرابط
+Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
+    ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
 // API تطبيق الموظف (v1) — التوثيق في docs/API.md
 Route::prefix('v1')->group(function () {

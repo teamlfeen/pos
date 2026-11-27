@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Integrations\Stores;
+
+use App\Models\OnlineOrder;
+use App\Models\Product;
+use App\Models\StoreIntegration;
+use App\Services\OnlineOrderService;
+use App\Services\Reservations;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use Throwable;
+
+/** تشغيل ربط المتاجر الخارجية: الربط، واستيراد الطلبات، ودفع المخزون */
+class StoreSync
+{
+    /** @var array<string, class-string<StoreProvider>> */
+    public const DRIVERS = ['zid' => ZidClient::class];
+
+    public function __construct(private readonly OnlineOrderService $orders) {}
+
+    public function provider(string $name): StoreProvider
+    {
+        isset(self::DRIVERS[$name]) || throw new InvalidArgumentException("مزود غير معروف: {$name}");
+
+        return app(self::DRIVERS[$name]);
+    }
+
+    public static function redirectUrl(string $provider): string
+    {
+        return route('integrations.callback', $provider);
+    }
+
+    public static function webhookUrl(StoreIntegration $integration): string
+    {
+        return route('integrations.webhook', [$integration->provider, $integration->webhook_token]);
+    }
+
+    /** يبدأ الربط: رابط صفحة الموافقة عند المزود */
+    public function begin(StoreIntegration $integration): string
+    {
+        $integration->forceFill(['oauth_state' => Str::random(40)])->save();
+
+        return $this->provider($integration->provider)->authorizeUrl($integration->oauth_state, self::redirectUrl($integration->provider));
+    }
+
+    /** يكمل الربط بعد موافقة التاجر: التوكن، وبيانات المتجر، والاشتراك في الطلبات */
+    public function complete(StoreIntegration $integration, string $code): StoreIntegration
+    {
+        $p = $this->provider($integration->provider);
+        $token = $p->exchange($code, self::redirectUrl($integration->provider));
+        $store = $p->store($token['credentials']);
+        $integration->forceFill([
+            'credentials' => $token['credentials'], 'token_expires_at' => $token['expires_at'],
+            'external_store_id' => $store['id'], 'external_store_name' => $store['name'],
+            'status' => 'connected', 'oauth_state' => null, 'last_error' => null,
+        ])->save();
+
+        try {
+            $p->subscribe($integration, self::webhookUrl($integration));
+        } catch (Throwable $e) {
+            $integration->forceFill(['last_error' => 'تعذّر الاشتراك في طلبات المتجر: '.Str::limit($e->getMessage(), 300)])->save();
+        }
+
+        return $integration;
+    }
+
+    /** يجدد التوكن قبل انتهائه بأسبوعين */
+    public function ensureFresh(StoreIntegration $integration): void
+    {
+        if ($integration->token_expires_at && $integration->token_expires_at->gt(now()->addDays(14))) {
+            return;
+        }
+        $token = $this->provider($integration->provider)->refresh($integration, self::redirectUrl($integration->provider));
+        $integration->forceFill(['credentials' => $token['credentials'], 'token_expires_at' => $token['expires_at']])->save();
+    }
+
+    /**
+     * طلب من الـ webhook: جديد يُنشأ في «طلبات المتجر»، والمكرر يحدّث الدفع أو يلغي.
+     * يرجّع الطلب أو null إذا تُجوهل (ملغى قبل وصوله، أو بلا أصناف مطابقة).
+     */
+    public function importOrder(StoreIntegration $integration, array $payload): ?OnlineOrder
+    {
+        $o = $this->provider($integration->provider)->order($payload);
+        if ($o['id'] === '') {
+            return null;
+        }
+        $existing = OnlineOrder::where('establishment_id', $integration->establishment_id)
+            ->where('source', $integration->provider)->where('external_id', $o['id'])->first();
+
+        if ($existing) {
+            if ($o['paid'] && ! $existing->paid_online && ! $existing->invoice_id) {
+                $existing->update(['paid_online' => true]);
+            }
+            if ($o['status'] === 'cancelled' && ! $existing->invoice_id && $existing->status !== 'cancelled') {
+                $this->orders->cancel($existing, 'أُلغي في '.StoreIntegration::PROVIDERS[$integration->provider], external: true);
+            }
+
+            return $existing->fresh();
+        }
+        if ($o['status'] === 'cancelled' || ! $integration->import_orders) {
+            return null;
+        }
+
+        $mapped = [];
+        $unmapped = [];
+        $products = Product::where('establishment_id', $integration->establishment_id)->where('is_active', true)->where('has_variants', false)
+            ->whereIn('sku', array_filter(array_column($o['lines'], 'sku')))->get()->keyBy('sku');
+        foreach ($o['lines'] as $l) {
+            $product = $products[$l['sku']] ?? null;
+            if ($product && $l['quantity'] > 0) {
+                $mapped[] = ['product' => $product, 'quantity' => $l['quantity'], 'price' => $l['price']];
+            } else {
+                $unmapped[] = $l['name'] ?: $l['sku'];
+            }
+        }
+        if (! $mapped) {
+            $this->fail($integration, "طلب #{$o['number']}: لا يوجد صنف بـ SKU مطابق في النظام.");
+
+            return null;
+        }
+
+        try {
+            $order = $this->orders->placeExternal($integration->store, $integration->provider, $o, $mapped, $unmapped);
+        } catch (ValidationException $e) {
+            $this->fail($integration, "طلب #{$o['number']}: ".collect($e->errors())->flatten()->first());
+
+            return null;
+        }
+        $integration->forceFill(['last_order_at' => now()] + ($unmapped ? ['last_error' => "طلب #{$o['number']}: أصناف بلا SKU مطابق (".implode('، ', $unmapped).')'] : []))->save();
+
+        return $order;
+    }
+
+    /** يرسل المتوفر في موقع المتجر (بعد حجوزات الطلبات المفتوحة) لكل صنف له SKU. يرجّع عدد الأصناف */
+    public function pushStock(StoreIntegration $integration): int
+    {
+        if (! $integration->connected() || ! $integration->sync_stock) {
+            return 0;
+        }
+        $products = Product::where('establishment_id', $integration->establishment_id)->where('is_active', true)
+            ->where('has_variants', false)->where('type', 'stock')->whereNotNull('sku')->where('sku', '!=', '')->get(['id', 'sku']);
+        if ($products->isEmpty()) {
+            return 0;
+        }
+        $avail = Reservations::available((int) $integration->store->location_id, $products->pluck('id')->all());
+        $items = $products->map(fn ($p) => ['sku' => $p->sku, 'quantity' => max(0, (float) ($avail[$p->id]['available'] ?? 0))])->values()->all();
+
+        try {
+            $this->ensureFresh($integration);
+            $this->provider($integration->provider)->pushStock($integration, $items);
+        } catch (Throwable $e) {
+            $this->fail($integration, 'تعذّر إرسال المخزون: '.Str::limit($e->getMessage(), 300), status: 'error');
+            throw $e;
+        }
+        $integration->forceFill(['last_stock_sync_at' => now(), 'status' => 'connected'])->save();
+
+        return count($items);
+    }
+
+    private function fail(StoreIntegration $integration, string $message, ?string $status = null): void
+    {
+        $integration->forceFill(['last_error' => Str::limit($message, 490)] + ($status ? ['status' => $status] : []))->save();
+    }
+}

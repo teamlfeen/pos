@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    // ربط المتاجر الإلكترونية: بيانات التطبيق من لوحة الشركاء (partners.zid.sa، وportal.salla.partners)
+    'zid' => [
+        'client_id' => env('ZID_CLIENT_ID'),
+        'client_secret' => env('ZID_CLIENT_SECRET'),
+        'oauth_url' => env('ZID_OAUTH_URL', 'https://oauth.zid.sa'),
+        'api_url' => env('ZID_API_URL', 'https://api.zid.sa/v1'),
+    ],
+
 ];

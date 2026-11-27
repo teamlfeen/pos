@@ -76,3 +76,16 @@ Artisan::command('accounting:check {establishment?} {--save : حفظ النتي�
     return $bad ? 1 : 0;
 })->purpose('فحص سلامة الدفاتر: توازن القيود والمستندات بدون قيد ومطابقة حسابات المراقبة');
 Schedule::command('accounting:check --save')->dailyAt('03:00')->timezone(config('app.display_timezone'));
+
+// ربط المتاجر الخارجية: الكميات المتوفرة تُرسل إلى زد/سلة حسب SKU
+Artisan::command('integrations:sync-stock', function () {
+    foreach (\App\Models\StoreIntegration::where('status', 'connected')->where('sync_stock', true)->get() as $integration) {
+        try {
+            $n = app(\App\Integrations\Stores\StoreSync::class)->pushStock($integration);
+            $this->info("{$integration->provider} #{$integration->id}: {$n}");
+        } catch (Throwable $e) {
+            $this->error("{$integration->provider} #{$integration->id}: ".$e->getMessage());
+        }
+    }
+})->purpose('إرسال المخزون إلى المتاجر الخارجية المربوطة');
+Schedule::command('integrations:sync-stock')->everyFifteenMinutes()->withoutOverlapping();

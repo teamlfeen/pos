@@ -11,6 +11,7 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\StoreIntegration;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Support\Alerts;
@@ -287,9 +288,10 @@ class OnlineOrderService
             $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format((float) $order->total, 2).' ر.س', 'online_order', $order->id, 'warn'));
     }
 
-    public function cancel(OnlineOrder $order, string $reason, ?User $user = null): OnlineOrder
+    public function cancel(OnlineOrder $order, string $reason, ?User $user = null, bool $external = false): OnlineOrder
     {
-        $from = $user ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new']; // العميل يلغي قبل ما يبدأ التجهيز فقط
+        // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
+        $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new'];
 
         return $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             $o->cancel_reason = $reason;
@@ -314,6 +316,10 @@ class OnlineOrderService
             if ((float) $locked->delivery_fee > 0) {
                 $items[] = ['product_id' => self::deliveryProduct($locked->establishment_id)->id, 'quantity' => 1, 'price' => (float) $locked->delivery_fee];
             }
+            if ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
+                // دفعه العميل في المتجر الخارجي: المبلغ مستحق على المتجر (زد/سلة) حتى يحوّله
+                $payments = [['method' => 'transfer', 'amount' => (float) $locked->total, 'financial_account_id' => $account, 'reference' => StoreIntegration::PROVIDERS[$locked->source].' '.$locked->external_number]];
+            }
             $invoice = $this->sales->create($register, [
                 'party_id' => $overrides['party_id'] ?? $locked->party_id,
                 'type' => $overrides['type'] ?? 'simplified',
@@ -328,6 +334,71 @@ class OnlineOrderService
             Alerts::forget($cashier);
 
             return $invoice;
+        });
+    }
+
+    /**
+     * طلب من متجر خارجي (زد/سلة) كما بيع هناك: أسعار المتجر الخارجي، بلا شرط مخزون ولا حد أدنى (البيع تم)،
+     * ويحجز الكمية في موقع المتجر حتى يُفوتر أو يُلغى.
+     *
+     * @param  array  $o  طلب المزود الموحد (StoreProvider::order)
+     * @param  list<array{product: Product, quantity: float, price: float}>  $mapped
+     */
+    public function placeExternal(OnlineStore $store, string $source, array $o, array $mapped, array $unmapped = []): OnlineOrder
+    {
+        $store->loadMissing('establishment', 'branch');
+        $est = $store->establishment;
+        $items = array_map(function ($m) use ($est) {
+            $price = $m['price'];
+            if (! $est->prices_include_vat) {
+                $price = round($price / (1 + Tax::forSale($m['product'], $est)['vat_rate'] / 100), 4);
+            }
+
+            return ['product_id' => $m['product']->id, 'quantity' => $m['quantity'], 'price' => $price];
+        }, $mapped);
+        $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id);
+        $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+        $fee = $o['shipping'] > 0 ? ($est->prices_include_vat ? $o['shipping'] : round($o['shipping'] / (1 + Tax::forSale(self::deliveryProduct($est->id), $est)['vat_rate'] / 100), 4)) : 0.0;
+        $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
+        $phone = self::phone($o['customer_phone']) ?? (substr(preg_replace('/\D+/', '', $o['customer_phone']), 0, 20) ?: '-');
+        $label = StoreIntegration::PROVIDERS[$source] ?? $source;
+        $notes = collect([$label.' #'.$o['number'], $unmapped ? 'أصناف بلا SKU مطابق: '.implode('، ', $unmapped) : null])->filter()->implode(' — ');
+
+        return DB::transaction(function () use ($store, $est, $source, $o, $lines, $subtotal, $fee, $feeTotal, $phone, $notes) {
+            $party = $phone !== '-' ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null;
+            $party ??= $phone !== '-' ? Party::create([
+                'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
+                'name' => trim($o['customer_name']), 'phone' => $phone, 'notes' => 'من '.(StoreIntegration::PROVIDERS[$source] ?? $source),
+            ]) : null;
+            $order = OnlineOrder::create([
+                'establishment_id' => $est->id,
+                'online_store_id' => $store->id,
+                'source' => $source,
+                'external_id' => $o['id'],
+                'external_number' => mb_substr($o['number'], 0, 40),
+                'branch_id' => $store->branch_id,
+                'location_id' => $store->location_id,
+                'party_id' => $party?->id,
+                'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
+                'customer_name' => mb_substr(trim($o['customer_name']), 0, 120),
+                'customer_phone' => $phone,
+                'fulfilment' => $o['delivery'] ? 'delivery' : 'pickup',
+                'address' => $o['delivery'] ? mb_substr($o['address'] ?: 'حسب بيانات الشحن في المتجر', 0, 500) : null,
+                'notes' => mb_substr($notes, 0, 500),
+                'subtotal' => $subtotal,
+                'delivery_fee' => $fee,
+                'total' => round($subtotal + $feeTotal, 2),
+                'paid_online' => $o['paid'],
+            ]);
+            foreach ($lines as $l) {
+                $order->items()->create([
+                    'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
+                    'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
+                    'discount' => 0, 'promotion_name' => null, 'line_total' => $l['line_total'],
+                ]);
+            }
+
+            return $order;
         });
     }
 

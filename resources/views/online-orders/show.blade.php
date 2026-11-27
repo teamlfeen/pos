@@ -21,7 +21,8 @@
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">متأخر عن مدة المنطقة</span>@endif
                     <span class="badge">{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</span>
-                    <span class="badge">الدفع عند الاستلام</span>
+                    @if ($order->source)<span class="badge">{{ \App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
+                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}">{{ $order->paid_online ? 'مدفوع في '.(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر') : 'الدفع عند الاستلام' }}</span>
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>

@@ -43,6 +43,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TaxController;
+use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\TerminalBridgeController;
 use App\Http\Controllers\TerminalChargeController;
 use App\Http\Controllers\TransferRequestController;
@@ -483,6 +484,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
+        Route::middleware('can:settings')->controller(StoreIntegrationController::class)->prefix('integrations')->name('integrations.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{provider}', 'save')->whereIn('provider', ['zid', 'salla'])->name('save');
+            Route::get('/{provider}/callback', 'callback')->whereIn('provider', ['zid', 'salla'])->name('callback');
+            Route::post('/{provider}/sync', 'syncStock')->whereIn('provider', ['zid', 'salla'])->middleware('throttle:10,1')->name('sync');
+            Route::post('/{provider}/disconnect', 'disconnect')->whereIn('provider', ['zid', 'salla'])->name('disconnect');
+        });
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');

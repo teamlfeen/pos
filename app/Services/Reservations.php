@@ -20,7 +20,9 @@ class Reservations
             ->pluck('qty', 'product_id');
         // طلبات المتجر الإلكتروني: من القبول لين تنفوتر أو تنلغي
         $online = DB::table('online_order_items as i')->join('online_orders as o', 'o.id', '=', 'i.online_order_id')
-            ->whereIn('o.status', \App\Models\OnlineOrder::HOLDING)->whereNull('o.invoice_id')->where('o.location_id', $locationId)
+            // طلب المتجر الخارجي (زد/سلة) بيع هناك، فيحجز من وصوله؛ طلب متجرنا يحجز بعد القبول
+            ->where(fn ($w) => $w->whereIn('o.status', \App\Models\OnlineOrder::HOLDING)->orWhere(fn ($n) => $n->where('o.status', 'new')->whereNotNull('o.source')))
+            ->whereNull('o.invoice_id')->where('o.location_id', $locationId)
             ->when($productIds !== null, fn ($w) => $w->whereIn('i.product_id', $productIds))
             ->when($exceptOnlineOrderId, fn ($w, $id) => $w->where('o.id', '!=', $id))
             ->groupBy('i.product_id')->selectRaw('i.product_id, SUM(i.quantity * i.unit_factor) qty')
