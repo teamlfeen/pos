@@ -97,6 +97,17 @@
             ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock')],
         ],
     ];
+    // أيقونة رأس كل قسم (تظهر لوحدها في السايد بار المختصر على التابلت)
+    $groupIcons = [
+        'المبيعات' => 'M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0',
+        'المشتريات' => 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z',
+        'الصندوق' => 'M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z',
+        'المحاسبة' => 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6',
+        'الموارد البشرية' => 'M17 20h5v-1a4 4 0 00-5-3.9M9 20H2v-1a5 5 0 0110 0v1M12 7a3 3 0 11-6 0 3 3 0 016 0zm8 2a2 2 0 11-4 0 2 2 0 014 0z',
+        'المخزون' => 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11',
+        'المنشأة' => 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
+        'الوصول' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
+    ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3])), $groups));
     // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
     $current = (string) request()->route()?->getName();
@@ -107,7 +118,7 @@
 <div class="flex min-h-screen">
     {{-- التابلت الأفقي (1024–1279): السايد بار أيقونات بس ويتوسع فوق المحتوى بالماوس (side-rail في app.css) --}}
     <div class="side-rail shrink-0 print:hidden">
-    <aside class="print:!hidden sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
+    <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
             <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
             <div class="rail-text min-w-0">
@@ -118,16 +129,27 @@
         @if ($inSettings)
             <div class="rail-text mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">الإعدادات</div>
         @endif
-        <nav class="flex-1 space-y-4 overflow-y-auto">
+        {{-- أقسام السايد بار أكورديون: الضغط على القسم يفتحه ويقفل الثاني، وقسم الصفحة الحالية مفتوح (app.js: data-nav-toggle) --}}
+        <nav class="-mx-1 flex-1 space-y-1 overflow-y-auto px-1" aria-label="القائمة">
             @foreach ($groups as $group => $items)
-                <div class="space-y-1">
-                    @if ($group)<div class="rail-text px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ $group }}</div>@endif
-                    @foreach ($items as [$route, $label, $icon])
-                        <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ $label }}">
-                            <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                            <span class="rail-text truncate">{{ $label }}</span>
-                        </a>
-                    @endforeach
+                @php $open = ! $group || collect($items)->contains(fn ($i) => $isActive($i[0])); @endphp
+                <div @class(['space-y-1', 'pb-2' => ! $group]) data-nav-group>
+                    @if ($group)
+                        <button type="button" class="nav-group" data-nav-toggle aria-expanded="{{ $open ? 'true' : 'false' }}" title="{{ $group }}">
+                            <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $groupIcons[$group] ?? $items[0][2] }}"/></svg>
+                            <span class="rail-text flex-1 truncate text-start">{{ $group }}</span>
+                            @if (collect($items)->contains(fn ($i) => $isActive($i[0])))<span class="rail-text size-1.5 rounded-full bg-current" aria-hidden="true"></span>@endif
+                            <svg class="nav-chev rail-text size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                    @endif
+                    <div @class(['space-y-0.5', 'nav-items' => (bool) $group]) data-nav-items @if (! $open) hidden @endif>
+                        @foreach ($items as [$route, $label, $icon])
+                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ $label }}" @if ($isActive($route)) aria-current="page" @endif>
+                                <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
+                                <span class="rail-text truncate">{{ $label }}</span>
+                            </a>
+                        @endforeach
+                    </div>
                 </div>
             @endforeach
         </nav>

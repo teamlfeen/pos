@@ -28,6 +28,18 @@ const initTabs = (root) => {
     // رابط #tab-x داخل نفس الصفحة
     addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k)) show(k, false); });
 };
+// السايد بار أكورديون: فتح قسم يقفل الباقي
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-nav-toggle]');
+    if (!btn) return;
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.closest('nav').querySelectorAll('[data-nav-toggle]').forEach((b) => {
+        const on = b === btn && open;
+        b.setAttribute('aria-expanded', on);
+        b.closest('[data-nav-group]').querySelector('[data-nav-items]').hidden = !on;
+    });
+    if (open) btn.closest('[data-nav-group]').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
 const bootTabs = () => document.querySelectorAll('[data-tabs]').forEach(initTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootTabs) : bootTabs();
 
