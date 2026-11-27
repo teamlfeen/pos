@@ -154,6 +154,7 @@ class DeliveryDriversTest extends TestCase
         $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $this->register->id, 'orders' => [$order->id]])->assertRedirect(route('online-orders.drivers'))->assertSessionHasNoErrors();
         $this->assertNotNull($order->fresh()->driver_settlement_id);
         $this->get(route('online-orders.show', $order))->assertOk()->assertSee('سُلّم للصندوق');
+        $this->get(route('reports.show', 'driver-deliveries'))->assertOk()->assertSee('ماجد المندوب')->assertSee('110.00');
 
         // الكاشير بدون صلاحية التوصيل يقدر يشوف، والموظف بدون بيع لا
         $this->actingAs(User::where('email', 'employee@sabeel.test')->first())->get(route('online-orders.drivers'))->assertForbidden();

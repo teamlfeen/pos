@@ -4,6 +4,7 @@
 @endphp
 <x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل اللي حصّلها المندوبون ولسه ما سلّموه للصندوق، وطلباتهم اللي في الطريق. الاستلام يصدر سند تحويل من عهدة المندوب لنقدية الصندوق ويدخل في الوردية.">
     <x-slot:actions>
+        @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">أداء المندوبين</a>@endcan
         <a href="{{ route('online-orders.index', ['tab' => 'out_for_delivery']) }}" class="btn btn-ghost">طلبات مع المندوب</a>
     </x-slot:actions>
 

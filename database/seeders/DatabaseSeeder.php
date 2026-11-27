@@ -1013,6 +1013,10 @@ class DatabaseSeeder extends Seeder
         $svc->deliver($out($place('سعود الحربي', '0571119988', 'delivery', [[1, 2]], $center + ['notes' => 'الباب الخلفي'])), $driver, 'cash');
         $terminal = \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id');
         $svc->deliver($out($place('أمل الزهراني', '0562224433', 'delivery', [[3, 1]], $center)), $driver, 'card', $terminal);
+        // أزمنة واقعية للديمو: خرج قبل التسليم بـ 20–50 دقيقة (واحد متأخر عن مدة المنطقة)
+        foreach (\App\Models\OnlineOrder::whereNotNull('delivered_at')->orderBy('id')->get() as $i => $o) {
+            $o->update(['out_at' => $o->delivered_at->copy()->subMinutes([22, 41, 27][$i % 3]), 'assigned_at' => $o->delivered_at->copy()->subMinutes([35, 55, 40][$i % 3])]);
+        }
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
         $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
