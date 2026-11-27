@@ -226,6 +226,25 @@ Route::middleware('auth')->group(function () {
         Route::post('/promotions', [\App\Http\Controllers\PromotionController::class, 'store'])->name('promotions.store');
         Route::put('/promotions/{promotion}', [\App\Http\Controllers\PromotionController::class, 'update'])->name('promotions.update');
         Route::post('/promotions/{promotion}/toggle', [\App\Http\Controllers\PromotionController::class, 'toggle'])->name('promotions.toggle');
+        Route::controller(\App\Http\Controllers\PriceListController::class)->prefix('price-lists')->name('price-lists.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{priceList}', 'show')->name('show');
+            Route::put('/{priceList}', 'update')->name('update');
+            Route::delete('/{priceList}', 'destroy')->name('destroy');
+            Route::post('/{priceList}/toggle', 'toggle')->name('toggle');
+            Route::post('/{priceList}/items', 'saveItem')->name('items.store');
+            Route::put('/{priceList}/items/{item}', 'saveItem')->name('items.update');
+            Route::delete('/{priceList}/items/{item}', 'deleteItem')->name('items.destroy');
+            Route::match(['post', 'put'], '/{priceList}/bulk', 'bulk')->name('bulk');
+            Route::match(['post', 'put'], '/{priceList}/assign', 'assign')->name('assign');
+            Route::get('/{priceList}/print', 'print')->name('print');
+            Route::get('/{priceList}/pdf', 'pdf')->name('pdf');
+            Route::get('/{priceList}/export', 'export')->name('export');
+        });
+        Route::post('/customer-groups', [\App\Http\Controllers\CustomerGroupController::class, 'store'])->name('customer-groups.store');
+        Route::put('/customer-groups/{group}', [\App\Http\Controllers\CustomerGroupController::class, 'update'])->name('customer-groups.update');
+        Route::delete('/customer-groups/{group}', [\App\Http\Controllers\CustomerGroupController::class, 'destroy'])->name('customer-groups.destroy');
     });
     Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'index'])->name('labels.index');
     Route::post('/labels/print', [\App\Http\Controllers\LabelController::class, 'print'])->name('labels.print');

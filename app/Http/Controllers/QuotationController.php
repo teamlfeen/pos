@@ -113,6 +113,7 @@ class QuotationController extends Controller
             ],
             'canPrice' => $u->can('price-override'),
             'canDiscount' => $u->can('discount'),
+            'priceLists' => \App\Models\PriceList::where('establishment_id', $u->establishment_id)->where('is_active', true)->withCount('items')->orderBy('name')->get(),
         ]);
     }
 
@@ -120,6 +121,8 @@ class QuotationController extends Controller
     {
         $data = $request->validate([
             'branch_id' => ['required', Rule::in($request->user()->branchIds()->all())],
+            'party_id' => ['nullable', 'integer'],
+            'price_list_id' => ['nullable', 'integer'],
             'items' => ['array', 'max:300'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -132,7 +135,7 @@ class QuotationController extends Controller
             return response()->json(['lines' => [], 'totals' => ['subtotal' => 0, 'discount' => 0, 'vat' => 0, 'total' => 0]]);
         }
         try {
-            return response()->json($this->service->preview(Branch::findOrFail($data['branch_id']), $items));
+            return response()->json($this->service->preview(Branch::findOrFail($data['branch_id']), $items, $data['party_id'] ?? null, $request->user()->can('price-override') ? ($data['price_list_id'] ?? null) : null));
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
         }
@@ -343,6 +346,7 @@ class QuotationController extends Controller
             'branch_id' => [$updating ? 'nullable' : 'required', Rule::in($u->branchIds()->all())],
             'location_id' => ['nullable', 'integer'],
             'party_id' => ['nullable', 'integer'],
+            'price_list_id' => ['nullable', 'integer'],
             'buyer_name' => ['nullable', 'required_without:party_id', 'string', 'max:150'],
             'buyer_phone' => ['nullable', 'string', 'max:30'],
             'valid_until' => ['nullable', 'date', 'after_or_equal:today'],
@@ -358,6 +362,9 @@ class QuotationController extends Controller
             'items.*.description' => ['nullable', 'string', 'max:500'],
         ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.', 'items.required' => 'أضف صنفاً واحداً على الأقل.'], ['valid_until' => 'تاريخ الصلاحية']);
         $data['items'] = $this->guardItems($request, $data['items']);
+        if (! $u->can('price-override')) {
+            unset($data['price_list_id']); // القائمة اليدوية مثل تعديل السعر
+        }
 
         return $data;
     }

@@ -6,6 +6,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\Party;
+use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\TerminalTransaction;
 use App\Models\User;
@@ -47,7 +48,8 @@ class SaleService
             throw ValidationException::withMessages(['party_id' => 'الفاتورة الضريبية تحتاج عميل له رقم ضريبي.']);
         }
 
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id);
+        $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party);
         $locationId = $data['location_id'] ?? $register->location_id;
@@ -83,6 +85,7 @@ class SaleService
                 'cash_register_id' => $register->id,
                 'register_session_id' => $register->openSession->id,
                 'party_id' => $party?->id,
+                'price_list_id' => collect($lines)->pluck('price_list_id')->filter()->first(),
                 'buyer_name' => $data['buyer_name'] ?? $party?->name,
                 'buyer_vat_number' => $data['buyer_vat_number'] ?? $party?->vat_number,
                 'number' => DocumentNumber::next($est->id, $register->branch_id, 'invoice', $register->branch->code),
@@ -121,13 +124,13 @@ class SaleService
     }
 
     /** تسعير الأسطر بنفس قواعد نقطة البيع (العروض والضريبة وسعر الفرع) — لعرض السعر */
-    public function priceLines($est, array $items, int $branchId): array
+    public function priceLines($est, array $items, int $branchId, ?PriceList $list = null): array
     {
-        return $this->lines($est, $items, $branchId);
+        return $this->lines($est, $items, $branchId, $list);
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items, int $branchId): array
+    private function lines($est, array $items, int $branchId, ?PriceList $list = null): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -154,13 +157,18 @@ class SaleService
                 }
             }
             $factor = $unit ? (float) $unit->factor : 1.0;
-            $price = (float) ($item['price'] ?? $product->salePrice($unit, $branchId));
+            $base = (float) $product->salePrice($unit, $branchId);
+            $manual = isset($item['price']) && $item['price'] !== null;
+            // قائمة الأسعار (جملة/شركات) تغيّر السعر الرسمي؛ السعر اليدوي (أو المثبّت من عرض سعر) يبقى كما هو
+            $listed = ! $manual && $list ? $list->priceFor($product, $unit, $qty, $base) : null;
+            $price = $manual ? (float) $item['price'] : ($listed['price'] ?? $base);
+            $listId = $listed ? $list->id : ($manual && ! empty($item['price_list_id']) ? (int) $item['price_list_id'] : null);
             $discount = (float) ($item['discount'] ?? 0);
             if ($discount < 0 || $discount > $qty * $price) {
                 throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
             }
             // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدوياً ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
-            $promo = isset($item['price']) && $item['price'] !== null ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
+            $promo = $manual || ($listed && ! $list->with_promotions) ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
             if (! empty($item['locked_promotion']['id'])) {
                 // عرض ترويجي مثبّت من عرض السعر (يبقى حتى لو انتهى العرض الترويجي)
                 $promo = ['promotion' => (object) ['id' => (int) $item['locked_promotion']['id'], 'name' => (string) $item['locked_promotion']['name']], 'discount' => (float) $item['locked_promotion']['discount']];
@@ -178,6 +186,9 @@ class SaleService
                 'unit_name' => $unit?->name ?? Product::unitLabel($product->unit),
                 'unit_factor' => $factor,
                 'list_price' => $price,
+                'base_price' => $listId ? (float) ($item['base_price'] ?? $base) : null,
+                'price_list_saving' => $listId ? round(max(0, $qty * ((float) ($item['base_price'] ?? $base) - $price)), 2) : 0,
+                'price_list_id' => $listId,
                 'price_locked' => isset($item['price']) && $item['price'] !== null && empty($item['locked_promotion']['id']),
                 'unit_price' => $calc['unit_price'],
                 'discount' => $calc['discount'],

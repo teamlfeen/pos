@@ -154,6 +154,7 @@ class DatabaseSeeder extends Seeder
             $this->seedAssets($est, $owner);
             $this->seedPrepayments($est, $owner, $cashier);
             $this->seedQuotations($est, $owner, $cashier);
+            $this->seedPriceLists($est, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -322,6 +323,45 @@ class DatabaseSeeder extends Seeder
     }
 
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
+    /** قائمة الجملة (خصم عام + شرائح كمية + نسبة تصنيف) وقائمة الشركات، ومجموعات عملاء، وفاتورة جملة */
+    private function seedPriceLists(Establishment $est, User $cashier): void
+    {
+        $cat = fn ($name) => \App\Models\Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $prod = fn ($name) => Product::where('establishment_id', $est->id)->where('name', $name)->first();
+        $wholesale = \App\Models\PriceList::create(['establishment_id' => $est->id, 'name' => 'الجملة', 'code' => 'WHOLESALE', 'adjust_pct' => -8, 'rounding' => 0.5,
+            'notes' => 'للتجار ومحلات التجزئة — الدفع نقداً أو تحويل.']);
+        $cable = $prod('كيبل USB-C');
+        if ($cable) {
+            $carton = $cable->units()->first();
+            $wholesale->items()->createMany(array_filter([
+                ['product_id' => $cable->id, 'min_quantity' => 1, 'price' => 25],
+                ['product_id' => $cable->id, 'min_quantity' => 10, 'price' => 23],
+                $carton ? ['product_id' => $cable->id, 'product_unit_id' => $carton->id, 'min_quantity' => 1, 'price' => round((float) $carton->factor * 21, 2)] : null,
+            ]));
+        }
+        if ($c = $cat('أغذية')) {
+            $wholesale->items()->create(['category_id' => $c, 'min_quantity' => 1, 'adjust_pct' => -12]);
+        }
+        if ($shoe = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHOE')->first()) {
+            $wholesale->items()->create(['product_id' => $shoe->id, 'min_quantity' => 6, 'price' => 199]); // كل المتغيرات من 6 أزواج
+        }
+        $companies = \App\Models\PriceList::create(['establishment_id' => $est->id, 'name' => 'الشركات', 'code' => 'B2B', 'adjust_pct' => -5, 'with_promotions' => true]);
+        if ($p = $prod('سماعة بلوتوث')) {
+            $companies->items()->create(['product_id' => $p->id, 'min_quantity' => 5, 'adjust_pct' => -15]);
+        }
+        $traders = \App\Models\CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'تجار الجملة', 'price_list_id' => $wholesale->id]);
+        $b2b = \App\Models\CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'شركات', 'price_list_id' => $companies->id]);
+        Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->update(['customer_group_id' => $b2b->id]);
+        $trader = Party::create(['establishment_id' => $est->id, 'kind' => 'company', 'code' => 'C-0010', 'name' => 'مؤسسة النخبة التجارية', 'vat_number' => '312345678900003',
+            'is_customer' => true, 'customer_group_id' => $traders->id, 'phone' => '0551234567', 'credit_limit' => 20000]);
+
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        if ($register && $cable) {
+            app(\App\Services\SaleService::class)->create($register, ['party_id' => $trader->id, 'type' => 'standard',
+                'items' => [['product_id' => $cable->id, 'quantity' => 12]], 'payments' => [['method' => 'cash', 'amount' => 300]]], $cashier);
+        }
+    }
+
     private function seedPromotions(Establishment $est, User $owner, User $cashier): void
     {
         $cat = fn ($name) => \App\Models\Category::where('establishment_id', $est->id)->where('name', $name)->value('id');

@@ -51,7 +51,7 @@
                     <select id="party" class="input">
                         <option value="">عميل نقدي</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' نقطة' : '' }}</option>
+                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' نقطة' : '' }}</option>
                         @endforeach
                     </select>
                     <select id="type" class="input w-44" title="نوع الفاتورة">
@@ -59,6 +59,15 @@
                         <option value="standard">ضريبية (B2B)</option>
                     </select>
                 </div>
+ @if ($priceLists->isNotEmpty())
+                <div class="mb-2 flex items-center gap-2">
+                    <select id="plSel" class="input !py-1.5 text-sm" title="قائمة الأسعار" @disabled(! $canPriceList)>
+                        <option value="">أسعار حسب العميل</option>
+                        @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">قائمة: {{ $pl['name'] }}</option>@endforeach
+                    </select>
+                    <span id="plBadge" class="badge hidden whitespace-nowrap"></span>
+                </div>
+                @endif
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="max-h-[42vh] overflow-y-auto">
@@ -121,6 +130,7 @@
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
         const register = {{ $register->id }};
         const LOY = @json($loyalty);
+        const LISTS = @json($priceLists);
         const byCode = {};
         products.forEach(p => {
             byCode[p.sku] = {p, qty: 1};
@@ -140,7 +150,35 @@
             if (p.from && p.to) { const t = k.hour + ':' + k.minute; return p.from <= p.to ? t >= p.from && t <= p.to : t >= p.from || t <= p.to; }
             return true;
         }
+        // قائمة الأسعار: نفس PriceList::priceFor في الخادم (سطر الصنف/القالب بنفس الوحدة ← الوحدة الأساسية × المعامل ← التصنيف ← النسبة العامة)
+        const activeList = () => LISTS.find(x => x.id === (+($('plSel')?.value) || +($('party').selectedOptions[0]?.dataset.pl || 0))) ?? null;
+        function listPrice(L, p, unit, qty, base) {
+            const f = unit?.factor ?? 1;
+            const adj = (b, pct) => { let v = b * (1 + pct / 100); if (L.rounding > 0) v = Math.round(v / L.rounding) * L.rounding; return Math.round(Math.max(0, v) * 100) / 100; };
+            const pick = (rows, q) => rows.filter(r => r.q <= q + 0.0005).sort((a, b) => b.q - a.q)[0];
+            const val = (r, ff, b) => r.price != null ? Math.round(r.price * ff * 100) / 100 : adj(b, r.pct);
+            let r;
+            for (const pid of [p.id, p.parent_id].filter(Boolean)) {
+                const rows = L.items.filter(x => x.p === pid);
+                if (unit && (r = pick(rows.filter(x => x.u === unit.id), qty))) return val(r, 1, base);
+                if ((r = pick(rows.filter(x => x.u == null), qty * f))) return val(r, f, base);
+            }
+            if (p.category_id && (r = pick(L.items.filter(x => x.c === p.category_id && x.p == null), qty * f))) return adj(base, r.pct);
+            return L.pct ? adj(base, L.pct) : null;
+        }
+        const shownPrice = (p, u = null) => { const L = activeList(), base = u ? u.price : p.price; return L ? listPrice(L, p, u, 1, base) ?? base : base; };
+        function reprice() {
+            const L = activeList();
+            cart.forEach(l => {
+                if (l.fixed) return;
+                const p = products.find(x => x.id === l.id), u = p?.units.find(x => x.id === l.unit_id) ?? null, lp = L && p ? listPrice(L, p, u, +l.qty || 0, l.base) : null;
+                l.price = lp ?? l.base; l.listed = lp != null;
+            });
+            const b = $('plBadge');
+            if (b) { b.textContent = L ? L.name : ''; b.classList.toggle('hidden', !L); }
+        }
         function promoFor(l) {
+            if (l.listed && !activeList()?.promos) return null; // قائمة الأسعار ما تجتمع مع العروض إلا لو مسموح
             const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
             let best = null;
             for (const p of promos) {
@@ -187,9 +225,9 @@
                 </button>` : `
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
                     <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
-                    ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(u.price)).join(' · ')}</div>` : ''}
+                    ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ')}</div>` : ''}
                     <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
-                        <span class="text-lg font-bold text-brand-600">${money(p.price)}</span>
+                        <span class="text-lg font-bold text-brand-600">${money(shownPrice(p))}</span>
                         ${p.stocked ? `<span class="whitespace-nowrap text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock} ${esc(p.unit)}${p.reserved ? ` · محجوز ${p.reserved}` : ''}</span>` : ''}
                     </div>
                 </button>`).join('') || '<div class="col-span-full py-8 text-center text-slate-500">لا توجد نتائج</div>';
@@ -198,13 +236,13 @@
         // السطر = صنف + وحدة؛ الكمية بوحدة البيع والمخزون بالأساسية (× المعامل)
         function add(p, qty = 1, price = null, unit = null) {
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
-            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.price === pr);
-            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
+            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr);
+            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
             render();
         }
         function setUnit(i, uid) {
             const l = cart[i], p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === +uid) ?? null;
-            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price});
+            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price, base: u?.price ?? p.price});
             render();
         }
         const unitPicker = (l, i) => {
@@ -214,9 +252,10 @@
         };
 
         function render() {
+            reprice();
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
+                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
                     <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
@@ -289,7 +328,7 @@
             renderPays();
         }
 
-        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
+        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         async function submit() {
             if (!cart.length) return;
@@ -297,6 +336,7 @@
             const body = {
                 cash_register_id: register,
                 party_id: $('party').value || null,
+                price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
                 items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.serial || null})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
@@ -365,7 +405,8 @@
         $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });
-        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); });
+        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderGrid(); });
+        $('plSel')?.addEventListener('change', () => { render(); renderGrid(); });
         document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); submit(); } });
 
         clear(); renderGrid();

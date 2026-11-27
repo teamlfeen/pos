@@ -5,7 +5,7 @@
         ? ['' => 'كل العملاء', 'individuals' => 'أفراد', 'companies' => 'شركات', 'debtors' => 'عليهم مبالغ', 'over-limit' => 'تجاوزوا حد الائتمان']
         : ['' => 'كل الموردين', 'companies' => 'شركات', 'individuals' => 'أفراد', 'payable' => 'لهم مستحقات'];
     $f = fn ($v) => number_format((float) $v, 2);
-    $edit = fn ($party) => json_encode($party->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'credit_limit', 'notes', 'is_customer', 'is_supplier']) + collect($party->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all());
+    $edit = fn ($party) => json_encode($party->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'credit_limit', 'notes', 'is_customer', 'is_supplier', 'customer_group_id', 'price_list_id']) + collect($party->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all());
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("dlg-party", {kind: "{{ $customer ? 'individual' : 'company' }}", is_customer: {{ $customer ? 1 : 0 }}, is_supplier: {{ $customer ? 0 : 1 }}})'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
@@ -55,6 +55,7 @@
                     <td class="font-medium">
                         <a href="{{ route('parties.show', $party) }}" class="hover:underline">{{ $party->name }}</a>
                         @if ($party->is_customer && $party->is_supplier)<span class="badge ms-1">{{ $customer ? 'ومورد' : 'وعميل' }}</span>@endif
+                        @if ($customer && ($party->priceList || $party->group))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect([$party->group?->name, $party->priceList ? 'قائمة: '.$party->priceList->name : ($party->group?->priceList ? 'قائمة: '.$party->group->priceList->name : null)])->filter()->join(' · ') }}</div>@endif
                     </td>
                     <td>{{ \App\Models\Party::KINDS[$party->kind] }}</td>
                     <td dir="ltr" class="text-end tabular-nums">{{ $party->phone ?? '—' }}</td>

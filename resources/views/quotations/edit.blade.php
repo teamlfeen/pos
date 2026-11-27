@@ -21,6 +21,14 @@
                         <option value="">— عميل غير مسجل (اكتب الاسم) —</option>
                         @foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · ضريبي' : '' }}</option>@endforeach
                     </select></div>
+                @if ($priceLists->isNotEmpty())
+                    <div class="sm:col-span-2"><label class="label" for="q-pl">قائمة الأسعار</label>
+                        <select id="q-pl" name="price_list_id" class="input" @disabled(! $canPrice)>
+                            <option value="">تلقائي — حسب العميل أو مجموعته</option>
+                            @foreach ($priceLists as $pl)<option value="{{ $pl->id }}" @selected(old('price_list_id', $q->exists && $q->price_list_id && $q->price_list_id != optional($q->party)->priceListId() ? $q->price_list_id : null) == $pl->id)>{{ $pl->name }} · {{ $pl->summary() }}</option>@endforeach
+                        </select>
+                        <p id="q-plinfo" class="mt-1 text-xs text-slate-500"></p></div>
+                @endif
                 <div data-walkin><label class="label" for="q-name">اسم العميل</label><input id="q-name" name="buyer_name" class="input" maxlength="150" value="{{ old('buyer_name', $q->party_id ? '' : $q->buyer_name) }}"></div>
                 <div data-walkin><label class="label" for="q-phone">الجوال</label><input id="q-phone" name="buyer_phone" class="input" dir="ltr" maxlength="30" placeholder="05xxxxxxxx" value="{{ old('buyer_phone', $q->party_id ? '' : $q->buyer_phone) }}"></div>
                 <p class="text-xs text-slate-500 sm:col-span-2" data-walkin>لقبض عربون أو تحويل الأمر لفاتورة آجلة لازم العميل يكون مسجلاً — أضفه من <a href="{{ route('customers') }}" class="underline">العملاء</a>.</p>
@@ -139,7 +147,7 @@
         async function preview() {
             const n = ++seq, items = payload(), err = document.getElementById('q-err');
             const res = await fetch(@js(route('quotations.preview', [], false)), {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token())},
-                body: JSON.stringify({branch_id: document.getElementById('q-branch').value, items})});
+                body: JSON.stringify({branch_id: document.getElementById('q-branch').value, party_id: document.getElementById('q-party').value || null, price_list_id: document.getElementById('q-pl')?.value || null, items})});
             if (n !== seq) return;
             const data = await res.json().catch(() => ({}));
             err.classList.toggle('hidden', res.ok);
@@ -147,10 +155,12 @@
             [...body.children].forEach((tr, i) => {
                 const l = data.lines[i];
                 tr.querySelector('[data-total]').textContent = l ? money(l.line_total) : '—';
-                tr.querySelector('[data-promo]').textContent = l?.promotion_name ? `عرض: ${l.promotion_name} (−${money(l.promotion_discount)})` : '';
+                tr.querySelector('[data-promo]').textContent = [l?.price_list_id && l.base_price != null && Math.abs(l.base_price - l.list_price) > 0.004 ? `${data.price_list?.name ?? 'قائمة الأسعار'}: بدل ${money(l.base_price)}` : '', l?.promotion_name ? `عرض: ${l.promotion_name} (−${money(l.promotion_discount)})` : ''].filter(Boolean).join(' · ');
                 const price = tr.querySelector('[data-f="price"]');
                 if (l) price.placeholder = money(l.list_price);
             });
+            const info = document.getElementById('q-plinfo');
+            if (info) info.textContent = data.price_list ? `الأسعار حسب «${data.price_list.name}».` : 'أسعار التجزئة.';
             const t = data.totals;
             document.getElementById('t-sub').textContent = money(t.subtotal);
             document.getElementById('t-disc').textContent = money(t.discount);
@@ -182,7 +192,9 @@
             [...loc.options].forEach(o => o.hidden = o.dataset.branch !== branch.value);
             if (loc.selectedOptions[0]?.hidden) loc.value = [...loc.options].find(o => !o.hidden)?.value ?? '';
         };
-        party.onchange = syncParty; branch.onchange = () => { syncBranch(); schedule(); };
+        party.onchange = () => { syncParty(); schedule(); };
+        document.getElementById('q-pl')?.addEventListener('change', schedule);
+        branch.onchange = () => { syncBranch(); schedule(); };
         syncParty(); syncBranch();
         @if ($editing)
             form.addEventListener('submit', () => branch.disabled = false);

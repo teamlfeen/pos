@@ -32,6 +32,22 @@ class Party extends Model
         return $this->belongsTo(Establishment::class);
     }
 
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(CustomerGroup::class, 'customer_group_id');
+    }
+
+    public function priceList(): BelongsTo
+    {
+        return $this->belongsTo(PriceList::class);
+    }
+
+    /** قائمة أسعار العميل: الخاصة به، وإلا قائمة مجموعته */
+    public function priceListId(): ?int
+    {
+        return $this->price_list_id ?: ($this->customer_group_id ? CustomerGroup::whereKey($this->customer_group_id)->value('price_list_id') : null);
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);

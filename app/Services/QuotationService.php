@@ -27,18 +27,22 @@ class QuotationService
     }
 
     /** معاينة الأسطر بدون حفظ (للمحرر) */
-    public function preview(Branch $branch, array $items): array
+    public function preview(Branch $branch, array $items, ?int $partyId = null, ?int $priceListId = null): array
     {
         $branch->loadMissing('establishment');
-        $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($items), $branch->id);
+        $party = $partyId ? Party::where('establishment_id', $branch->establishment_id)->find($partyId) : null;
+        $list = PriceLists::resolve($branch->establishment_id, $party, $branch->id, $priceListId);
+        $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($items), $branch->id, $list);
 
         return [
             'lines' => array_map(fn ($l) => [
                 'product_id' => $l['product_id'], 'unit_price' => $l['unit_price'], 'list_price' => round($l['list_price'], 4),
                 'discount' => $l['discount'], 'promotion_name' => $l['promotion_name'], 'promotion_discount' => $l['promotion_discount'],
                 'vat_rate' => $l['vat_rate'], 'vat' => $l['vat'], 'line_total' => $l['line_total'],
+                'base_price' => $l['base_price'], 'price_list_id' => $l['price_list_id'],
             ], $lines),
             'totals' => $this->totals($lines),
+            'price_list' => $list ? ['id' => $list->id, 'name' => $list->name] : null,
         ];
     }
 
@@ -57,11 +61,13 @@ class QuotationService
         }
         $location = ! empty($d['location_id']) ? Location::where('branch_id', $branch->id)->find($d['location_id']) : null;
         $location ??= Location::where('branch_id', $branch->id)->where('is_active', true)->orderByRaw("CASE WHEN type = 'warehouse' THEN 0 ELSE 1 END")->orderBy('id')->first();
-        $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($d['items'] ?? []), $branch->id);
+        $list = PriceLists::resolve($branch->establishment_id, $party, $branch->id, ! empty($d['price_list_id']) ? (int) $d['price_list_id'] : null);
+        $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($d['items'] ?? []), $branch->id, $list);
 
-        return DB::transaction(function () use ($q, $d, $user, $branch, $party, $location, $lines) {
+        return DB::transaction(function () use ($q, $d, $user, $branch, $party, $location, $lines, $list) {
             $fields = [
                 'party_id' => $party?->id,
+                'price_list_id' => $list?->id,
                 'buyer_name' => $party ? $party->name : trim((string) $d['buyer_name']),
                 'buyer_phone' => $party ? $party->phone : ($d['buyer_phone'] ?? null),
                 'location_id' => $location?->id,
@@ -86,6 +92,7 @@ class QuotationService
                     'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'],
                     'unit_name' => $l['unit_name'], 'unit_factor' => $l['unit_factor'], 'quantity' => $l['quantity'],
                     'list_price' => round($l['list_price'], 4), 'price_locked' => $l['price_locked'], 'unit_price' => $l['unit_price'],
+                    'price_list_id' => $l['price_list_id'], 'base_price' => $l['base_price'], 'price_list_saving' => $l['price_list_saving'],
                     'discount' => round($l['discount'] - $l['promotion_discount'], 2),
                     'promotion_id' => $l['promotion_id'], 'promotion_name' => $l['promotion_name'], 'promotion_discount' => $l['promotion_discount'],
                     'vat_rate' => $l['vat_rate'], 'vat' => $l['vat'], 'net' => $l['net'], 'line_total' => $l['line_total'],
@@ -216,6 +223,7 @@ class QuotationService
                 return [
                     'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $deliver[$i->id],
                     'price' => (float) $i->list_price, 'discount' => round((float) $i->discount * $ratio, 2),
+                    'price_list_id' => $i->price_list_id, 'base_price' => $i->base_price,
                     'locked_promotion' => $i->promotion_id ? ['id' => $i->promotion_id, 'name' => $i->promotion_name, 'discount' => round((float) $i->promotion_discount * $ratio, 2)] : null,
                 ];
             })->values()->all();

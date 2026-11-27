@@ -51,7 +51,8 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
-                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points'])
+                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id'])
+                ->selectSub(\App\Models\CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(\App\Models\CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
@@ -63,6 +64,9 @@ class PosController extends Controller
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
                 ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
                 ->map->forPos()->values() : collect(),
+            // قوائم الأسعار السارية للفرع (الشاشة تحسب بنفس خوارزمية الخادم)
+            'priceLists' => $register ? \App\Services\PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
+            'canPriceList' => $user->can('price-override'),
             'vatRate' => (float) $user->establishment->vat_rate,
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => \App\Services\Loyalty::enabled($user->establishment) ? \App\Services\Loyalty::settings($user->establishment) : null,
@@ -75,6 +79,7 @@ class PosController extends Controller
         $data = $request->validate(self::saleRules());
         // تعديل السعر للمدير والمالك فقط
         if (! $request->user()->can('price-override')) {
+            unset($data['price_list_id']); // اختيار القائمة يدوياً مثل تعديل السعر؛ قائمة العميل تنطبق تلقائياً
             $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
         }
         if (! $request->user()->can('discount') && collect($data['items'])->sum(fn ($i) => (float) ($i['discount'] ?? 0)) > 0) {
@@ -107,6 +112,7 @@ class PosController extends Controller
         return [
             'cash_register_id' => ['required', 'integer'],
             'party_id' => ['nullable', 'integer'],
+            'price_list_id' => ['nullable', 'integer'],
             'type' => ['nullable', Rule::in(['simplified', 'standard'])],
             'buyer_name' => ['nullable', 'string', 'max:255'],
             'buyer_vat_number' => ['nullable', 'digits:15'],

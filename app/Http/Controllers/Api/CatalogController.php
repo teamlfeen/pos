@@ -36,6 +36,7 @@ class CatalogController extends Controller
     public function products(Request $request): JsonResponse
     {
         $register = $this->register($request);
+        $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
         $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)
@@ -61,6 +62,7 @@ class CatalogController extends Controller
     public function variants(Request $request, int $parent): JsonResponse
     {
         $register = $this->register($request);
+        $this->usePriceList($request, $register);
         $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->findOrFail($parent);
         $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')
             ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
@@ -97,6 +99,7 @@ class CatalogController extends Controller
     public function barcode(Request $request, string $code): JsonResponse
     {
         $register = $this->register($request);
+        $this->usePriceList($request, $register);
         $estId = $request->user()->establishment_id;
         $unitRow = DB::table('product_units')->where('establishment_id', $estId)->where('barcode', $code)->first();
         $productId = $unitRow->product_id
@@ -115,28 +118,49 @@ class CatalogController extends Controller
 
         return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_customer', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
-            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points'])]);
+            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points', 'price_list_id', 'customer_group_id'])
+            ->map(function ($p) {
+                $list = ($id = $p->priceListId()) ? \App\Models\PriceList::find($id, ['id', 'name']) : null;
+
+                return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['price_list' => $list?->only(['id', 'name'])];
+            })]);
     }
 
     private function product(Product $p, CashRegister $register, $stock): array
     {
         $branchId = (int) $register->branch_id;
+        $list = $this->priceList;
+        $price = function (?\App\Models\ProductUnit $u) use ($p, $branchId, $list) {
+            $base = $p->salePrice($u, $branchId);
+
+            return $list ? ($list->priceFor($p, $u, 1, $base)['price'] ?? $base) : $base;
+        };
 
         return [
             'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en,
             'category' => $p->category?->only(['id', 'name']),
             'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
             'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null,
-            'price' => $p->salePrice(null, $branchId),
+            'price' => $price(null),
+            'base_price' => $list ? $p->salePrice(null, $branchId) : null, // سعر التجزئة لو فيه قائمة أسعار للعميل
             'vat_rate' => Tax::forSale($p, $register->branch->establishment)['vat_rate'],
             'stock' => $p->isStocked() ? (float) $stock : null,
             'barcodes' => $p->barcodes->pluck('barcode')->values(),
-            'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'barcode' => $u->barcode])->values(),
+            'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $price($u), 'barcode' => $u->barcode])->values(),
             'warranty_months' => $p->hasWarranty() ? (int) $p->warranty_months : null,
         ];
     }
 
     /** الأسعار والرصيد حسب الصندوق (فرعه ومعرضه)؛ بدون صندوق = أول صندوق متاح */
+    /** قائمة أسعار العميل (?party_id=) — الأسعار المعروضة في التطبيق تطابق الصندوق */
+    private ?\App\Models\PriceList $priceList = null;
+
+    private function usePriceList(Request $request, CashRegister $register): void
+    {
+        $party = $request->query('party_id') ? \App\Models\Party::where('establishment_id', $request->user()->establishment_id)->find((int) $request->query('party_id')) : null;
+        $this->priceList = $party ? \App\Services\PriceLists::resolve($request->user()->establishment_id, $party, (int) $register->branch_id) : null;
+    }
+
     private function register(Request $request): CashRegister
     {
         $q = CashRegister::with('branch.establishment')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true);

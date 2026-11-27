@@ -25,7 +25,9 @@
 - `meta: {current_page, last_page, per_page, total}`
 
 `GET /products/barcode/{code}?register_id=` ← `{data: <صنف>, unit_id}` — باركود الكرتون يرجّع `unit_id` للكرتون، و`404` لو الباركود غير معروف.
-`GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي.
+`GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي، ومع كل عميل `price_list` (قائمته أو قائمة مجموعته، أو null).
+
+قوائم الأسعار: أضف `party_id=` لـ `/products` و`/products/barcode/{code}` و`/products/{parent}/variants` فيرجع `price` حسب قائمة العميل (لكمية 1) و`base_price` = سعر التجزئة. شرائح الكمية تنحسب عند الإصدار، و`estimated_total` في الطلب يطبّق القائمة.
 
 ## طلب إصدار فاتورة للصندوق
 `POST /invoice-requests`
