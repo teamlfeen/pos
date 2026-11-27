@@ -221,6 +221,13 @@ class DatabaseSeeder extends Seeder
             $this->seedGiftCards($est, $owner, $cashier);
             $this->seedOnlineStore($est, $cashier);
         }
+        // الماركات (المتغيرات تاخذ ماركة الأب)
+        foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
+            if ($p = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', $sku)->first()) {
+                $id = \App\Models\Brand::resolve($est->id, $brand);
+                Product::withTemplates()->where('id', $p->id)->orWhere('parent_id', $p->id)->update(['brand_id' => $id]);
+            }
+        }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);

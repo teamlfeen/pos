@@ -23,11 +23,13 @@ class SalesByProduct extends Report
     /** المتغيرات (لون/مقاس…) تتجمع تحت الصنف الأب */
     protected bool $byGroup = false;
 
+    protected bool $byBrand = false;
+
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category', 'product']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']])
+        return ($this->byBrand ? ['name' => ['الماركة', 'text'], 'products' => ['الأصناف المباعة', 'int']] : ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']]))
             + ($this->byGroup ? ['variants' => ['المتغيرات المباعة', 'int'], 'top_variant' => ['الأكثر مبيعاً', 'text']] : [])
             + ['qty' => ['الكمية', 'qty'], 'net_ex' => ['المبيعات قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['شامل الضريبة', 'money'],
                 'cost' => ['التكلفة', 'money'], 'profit' => ['الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من المبيعات', 'percent']];
@@ -36,15 +38,17 @@ class SalesByProduct extends Report
     public function rows(ReportContext $ctx): Collection
     {
         $s = ReportContext::sign();
-        $key = $this->byCategory ? 'categories.id' : ($this->byGroup ? DB::raw('COALESCE(products.parent_id, invoice_items.product_id)') : 'invoice_items.product_id');
+        $key = $this->byBrand ? 'products.brand_id' : ($this->byCategory ? 'categories.id' : ($this->byGroup ? DB::raw('COALESCE(products.parent_id, invoice_items.product_id)') : 'invoice_items.product_id'));
         $rows = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
             ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id')
             ->leftJoin('products as parents', 'parents.id', '=', 'products.parent_id')
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+            ->leftJoin('brands', 'brands.id', '=', 'products.brand_id')
             ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v))
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
             ->groupBy($key)
             ->selectRaw(match (true) {
+                $this->byBrand => "COALESCE(MAX(brands.name), 'بدون ماركة') name, COUNT(DISTINCT invoice_items.product_id) products",
                 $this->byCategory => "COALESCE(MAX(categories.name), 'بدون تصنيف') name",
                 $this->byGroup => 'COALESCE(products.parent_id, invoice_items.product_id) group_id, MAX(products.parent_id) parent_id, COALESCE(MAX(parents.name), MAX(invoice_items.name)) name,'
                     .' COALESCE(MAX(parents.sku), MAX(products.sku)) sku, MAX(categories.name) category, COUNT(DISTINCT invoice_items.product_id) variants',

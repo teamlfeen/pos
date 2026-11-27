@@ -36,7 +36,7 @@ class ReportController extends Controller
 
     /** @var list<class-string<Report>> */
     public const REPORTS = [
-        Reports\Sales\SalesSummary::class, Reports\Sales\SalesByProduct::class, Reports\Sales\SalesByProductGroup::class, Reports\Sales\SalesByCategory::class,
+        Reports\Sales\SalesSummary::class, Reports\Sales\SalesByProduct::class, Reports\Sales\SalesByProductGroup::class, Reports\Sales\SalesByCategory::class, Reports\Sales\SalesByBrand::class,
         Reports\Sales\SalesByBranch::class, Reports\Sales\SalesByDepartment::class, Reports\Sales\SalesByCashier::class,
         Reports\Sales\SalesByRegister::class, Reports\Sales\SalesByCustomer::class, Reports\Sales\SalesByPriceList::class, Reports\Sales\SalesByPayment::class,
         Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesReturns::class, Reports\Sales\DiscountApprovals::class, Reports\Sales\PosVoids::class, Reports\Sales\OnlineOrders::class, Reports\Sales\DriverDeliveries::class,

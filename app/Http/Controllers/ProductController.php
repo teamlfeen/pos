@@ -25,11 +25,13 @@ class ProductController extends Controller
         $match = fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', $search)
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
-        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name'])
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
+            ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
+            ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
             ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
                 ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
             ->orderBy('name')
@@ -54,6 +56,7 @@ class ProductController extends Controller
             'branches' => \App\Models\Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
+            'brands' => \App\Models\Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
             'taxRates' => \App\Models\TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
             'agents' => \App\Models\WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
@@ -242,6 +245,7 @@ class ProductController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
@@ -284,8 +288,9 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand'])->all(),
             'establishment_id' => $request->user()->establishment_id,
+            ...($request->has('brand') ? ['brand_id' => \App\Models\Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),

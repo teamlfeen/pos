@@ -173,7 +173,7 @@ class VariantService
     private function inherited(Product $parent): array
     {
         return [
-            'establishment_id' => $parent->establishment_id, 'category_id' => $parent->category_id, 'type' => 'stock', 'unit' => $parent->unit,
+            'establishment_id' => $parent->establishment_id, 'category_id' => $parent->category_id, 'brand_id' => $parent->brand_id, 'type' => 'stock', 'unit' => $parent->unit,
             'tax_rate_id' => $parent->tax_rate_id, 'track_batches' => (bool) $parent->track_batches, 'track_serials' => (bool) $parent->track_serials, 'name_en' => $parent->name_en, 'warranty_months' => $parent->warranty_months,
             'warranty_by' => $parent->warranty_by, 'warranty_agent_id' => $parent->warranty_agent_id, 'warranty_terms' => $parent->warranty_terms,
         ];

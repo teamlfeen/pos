@@ -33,6 +33,7 @@ class DataImporter
             'sku' => ['رمز الصنف', ['الرمز', 'sku', 'code', 'كود', 'رقم الصنف', 'item code'], false, 'CH-20W'],
             'barcode' => ['الباركود', ['barcode', 'باركود', 'ean', 'upc', 'gtin'], false, '6281234567890'],
             'category' => ['التصنيف', ['category', 'الفئة', 'القسم', 'المجموعة'], false, 'إكسسوارات'],
+            'brand' => ['الماركة', ['brand', 'العلامة التجارية', 'الماركه', 'manufacturer', 'الشركة المصنعة'], false, 'Anker'],
             'type' => ['النوع', ['type', 'نوع الصنف'], false, 'مخزني'],
             'unit' => ['الوحدة', ['unit', 'وحدة القياس', 'uom'], false, 'حبة'],
             'price' => ['سعر البيع', ['السعر', 'price', 'sale price', 'selling price', 'retail price', 'سعر'], true, '79'],
@@ -358,6 +359,9 @@ class DataImporter
                 $warn[] = 'تصنيف جديد «'.trim($raw['category']).'» بينضاف.';
             }
         }
+        if (($raw['brand'] ?? '') !== '') {
+            $data['brand'] = mb_substr(trim($raw['brand']), 0, 100);
+        }
         if (($raw['tax'] ?? '') !== '') {
             $t = strtoupper(trim(str_replace('%', '', $raw['tax'])));
             $rate = $ctx['taxes']->first(fn ($r) => $r->category === $t)
@@ -413,6 +417,9 @@ class DataImporter
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
         $attrs = collect($d)->only(['name', 'name_en', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_active'])->all();
+        if (isset($d['brand'])) {
+            $attrs['brand_id'] = \App\Models\Brand::resolve($estId, $d['brand']);
+        }
         if (array_key_exists('category', $d)) {
             $attrs['category_id'] = $d['category'];
         }
