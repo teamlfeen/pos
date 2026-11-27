@@ -79,6 +79,7 @@
     /* البند الحالي في سلة نقطة البيع (رقم + Enter يضبط كميته) */
     .pos-cur > td { @apply bg-slate-100/70 dark:bg-slate-800/60; }
     .pos-cur > td:first-child { @apply font-bold text-slate-900 shadow-[inset_-3px_0_0_currentColor] dark:text-white; }
+    .pad-key { @apply rounded-xl border border-slate-200 bg-white py-3 text-xl font-semibold tabular-nums transition hover:bg-slate-50 active:scale-95 active:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800; }
     .inv-tab-new { @apply shrink-0 rounded-full border border-dashed border-slate-300 px-4 py-1.5 text-sm text-slate-500 hover:border-slate-500 hover:text-slate-900 dark:border-slate-600 dark:hover:text-white; }
     .nav-items { @apply ms-4 border-s border-slate-200 ps-1.5 dark:border-slate-800; }
     .nav-items .nav-link { @apply gap-2.5 px-3; }

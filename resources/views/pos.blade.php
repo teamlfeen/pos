@@ -96,6 +96,11 @@
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+                    {{-- خصم على إجمالي الفاتورة (نسبة أو مبلغ): يتوزع على البنود بنسبة قيمتها عند الإصدار --}}
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">+ خصم على الفاتورة</button>
+                        <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="إزالة خصم الفاتورة" title="إزالة الخصم">✕</button></span>
+                    </div>
                     <div class="flex justify-between"><span>قبل الضريبة</span><span id="tNet" class="tabular-nums">0.00</span></div>
                     <div class="flex justify-between"><span>الضريبة</span><span id="tVat" class="tabular-nums">0.00</span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span id="tTotal" class="tabular-nums">0.00</span></div>
@@ -223,6 +228,25 @@
     </dialog>
     @endcan
 
+    {{-- لوحة أرقام: خصم الفاتورة (نسبة/مبلغ)، والكمية والخصم في وضع اللمس --}}
+    <dialog id="padDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="padTitle">
+        <form id="padForm" class="space-y-3 p-5" novalidate>
+            <div class="flex items-center justify-between gap-3"><h3 id="padTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div id="padSeg" class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="نوع الخصم">
+                <label class="pk-seg"><input type="radio" name="ptype" value="pct" class="sr-only" checked><span>نسبة %</span></label>
+                <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>مبلغ (ر.س)</span></label>
+            </div>
+            <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="القيمة"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-lg text-slate-400"></span></div>
+            <div id="padChips" class="flex flex-wrap gap-1.5"></div>
+            <div id="padKeys" class="grid grid-cols-3 gap-2" dir="ltr">
+                @foreach (['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'] as $k)<button type="button" class="pad-key" data-k="{{ $k }}" @if ($k === '⌫') aria-label="مسح رقم" @endif>{{ $k }}</button>@endforeach
+            </div>
+            <div id="padInfo" class="space-y-1 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"></div>
+            <p id="padErr" class="pk-err"></p>
+            <div class="grid grid-cols-2 gap-2"><button type="button" id="padClear" class="btn btn-ghost">إزالة الخصم</button><button class="btn btn-primary">تطبيق</button></div>
+        </form>
+    </dialog>
+
     <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
         <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
@@ -299,7 +323,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تاب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['5 ثم Enter', 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تاب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['5 ثم Enter', 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -392,6 +416,7 @@
         const LISTS = @json($priceLists);
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
+        let TOUCH = false; // وضع شاشة اللمس (يتحدد تحت)
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
         const indexProduct = p => {
@@ -479,12 +504,93 @@
             return best?.d > 0 ? best : null;
         }
         // نسبة كل صنف حسب نوع ضريبته (صفرية/معفاة = 0)
-        function line(l) {
-            const gross = l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
+        function line(l, inv = true) {
+            const gross = l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0) - (inv ? l.idisc || 0 : 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
             if (INCL) { const net = gross / (1 + r); return {net, vat: gross - net, total: gross}; }
             return {net: gross, vat: gross * r, total: gross * (1 + r)};
         }
-        const totals = () => cart.reduce((t, l) => { const x = line(l); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
+        const totals = (inv = true) => cart.reduce((t, l) => { const x = line(l, inv); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
+
+        // خصم الفاتورة: invDisc = {type: 'pct'|'amt', value}. النسبة على صافي كل بند، والمبلغ من الإجمالي يتوزع بنسبة إجمالي البنود
+        // (بأساس السعر: شامل أو قبل الضريبة)، والفرق من التقريب على أكبر بند. idisc يضاف لخصم السطر عند الإصدار.
+        let invDisc = null;
+        const r2 = n => Math.round(n * 100) / 100;
+        function applyInvDisc() {
+            cart.forEach(l => l.idisc = 0);
+            if (!invDisc || !cart.length) return;
+            const rows = cart.map(l => ({l, base: Math.max(0, l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0)), tot: line(l, false).total, r: (l.vat ?? VAT) / 100}));
+            const T = rows.reduce((s, x) => s + x.tot, 0);
+            if (T <= 0) return;
+            if (invDisc.type === 'pct') { const pc = Math.min(100, invDisc.value); rows.forEach(x => x.l.idisc = r2(x.base * pc / 100)); return; }
+            const A = Math.min(invDisc.value, T);
+            let want = 0;
+            rows.forEach(x => { const sh = A * x.tot / T, b = INCL ? sh : sh / (1 + x.r); want += b; x.l.idisc = Math.min(x.base, r2(b)); });
+            const big = rows.reduce((a, x) => x.base > a.base ? x : a, rows[0]);
+            big.l.idisc = Math.max(0, Math.min(big.base, r2(big.l.idisc + r2(want) - r2(rows.reduce((s, x) => s + x.l.idisc, 0)))));
+        }
+        function renderInvDisc() {
+            const off = r2(totals(false).total - totals().total), on = !!invDisc && cart.length > 0;
+            $('discBtn').textContent = on ? `خصم الفاتورة${invDisc.type === 'pct' ? ' ' + r2(invDisc.value) + '%' : ''} ✎` : '+ خصم على الفاتورة';
+            $('tDisc').textContent = '−' + money(off);
+            $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
+        }
+        function discountDlg() {
+            if (!cart.length) return flash('أضف أصنافاً أولاً');
+            const before = () => totals(false).total;
+            openPad({
+                title: 'خصم على إجمالي الفاتورة', seg: true, type: invDisc?.type || 'pct', value: invDisc ? String(invDisc.value) : '',
+                chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v}))
+                    : [1, 5, 10, 50].map(u => r2(before() - Math.floor(before() / u) * u)).filter((v, i, a) => v > 0.004 && a.indexOf(v) === i).map(v => ({label: `${money(before() - v)} (−${money(v)})`, value: v})),
+                info: (t, v) => { const b = before(), d = t === 'pct' ? b * Math.min(100, v) / 100 : Math.min(v, b);
+                    return `<div class="flex justify-between"><span class="text-slate-500">الإجمالي قبل الخصم</span><b class="tabular-nums">${money(b)}</b></div><div class="flex justify-between text-emerald-700 dark:text-emerald-400"><span>الخصم</span><b class="tabular-nums">−${money(d)}</b></div><div class="flex justify-between text-base"><span>بعد الخصم</span><b class="tabular-nums">${money(b - d)}</b></div>`
+                        + (DISC_LIMIT !== null && (t === 'pct' ? v : b > 0 ? v / b * 100 : 0) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">أعلى من حدك ${pctTxt(DISC_LIMIT)}% — يحتاج موافقة المدير عند الدفع</div>` : ''); },
+                validate: (t, v) => !(v > 0) ? 'اكتب قيمة الخصم' : t === 'pct' && v > 100 ? 'النسبة لا تتجاوز 100%' : t === 'amt' && v > before() + 0.004 ? 'الخصم أكبر من إجمالي الفاتورة' : null,
+                onOk: (t, v) => { invDisc = {type: t, value: v}; render(); },
+                onClear: invDisc ? () => { invDisc = null; render(); } : null,
+            });
+        }
+
+        // لوحة الأرقام العامة
+        let pad = null, padFresh = true;
+        function openPad(cfg) {
+            pad = cfg; padFresh = true;
+            $('padTitle').textContent = cfg.title;
+            $('padSeg').hidden = !cfg.seg;
+            if (cfg.seg) $('padForm').ptype.value = cfg.type;
+            $('padVal').value = cfg.value ?? '';
+            $('padClear').hidden = !cfg.onClear;
+            $('padErr').textContent = '';
+            padDraw();
+            $('padDlg').showModal();
+            if (!TOUCH) { $('padVal').focus(); $('padVal').select(); }
+        }
+        const padType = () => pad?.seg ? $('padForm').ptype.value : null;
+        function padDraw() {
+            const t = padType(), v = +($('padVal').value.replace(',', '.')) || 0;
+            $('padUnit').textContent = t === 'pct' ? '%' : t === 'amt' ? 'ر.س' : (pad.unit || '');
+            const chips = pad.chips?.(t) || [];
+            $('padChips').innerHTML = chips.map(c => `<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm tabular-nums" data-chip="${c.value}">${esc(c.label)}</button>`).join('');
+            $('padChips').hidden = !chips.length;
+            const info = pad.info?.(t, v) || '';
+            $('padInfo').innerHTML = info; $('padInfo').hidden = !info;
+        }
+        $('padKeys').addEventListener('click', e => {
+            const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+            const el = $('padVal'); let v = padFresh ? '' : el.value; padFresh = false;
+            if (k === '⌫') v = v.slice(0, -1); else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; } else v = v === '0' ? k : v + k;
+            el.value = v; $('padErr').textContent = ''; padDraw();
+        });
+        $('padVal').addEventListener('input', () => { padFresh = false; $('padErr').textContent = ''; padDraw(); });
+        $('padSeg').addEventListener('change', padDraw);
+        $('padChips').addEventListener('click', e => { const c = e.target.closest('[data-chip]'); if (c) { $('padVal').value = c.dataset.chip; padFresh = false; padDraw(); } });
+        $('padClear').addEventListener('click', () => { pad.onClear?.(); $('padDlg').close(); });
+        $('padForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const t = padType(), v = Math.round(+($('padVal').value.replace(',', '.').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632)) * 1000) / 1000, er = pad.validate?.(t, v);
+            if (er) { $('padErr').textContent = er; return; }
+            $('padDlg').close(); pad.onOk(t, v);
+        });
+        $('padDlg').addEventListener('close', () => { if (!TOUCH) $('scan').focus(); });
 
         // نتائج البحث: صف لكل صنف (المتغيرات تحت صنفها الأب)، hi = الصف المحدد بالأسهم
         let hitList = [], hi = 0;
@@ -607,10 +713,11 @@
                         <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="زيادة" ${l.track ? 'disabled' : ''}>+</button>
                     </div></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" aria-label="الخصم" title="الخصم" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? 'خصم' : '0'}"></td>
-                    <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l).total)}</div></td>
+                    <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l, false).total)}</div></td>
                     <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="حذف" aria-label="حذف">✕</button></td>
                 </tr>`).join('');
             $('empty').classList.toggle('hidden', cart.length > 0);
+            applyInvDisc(); renderInvDisc();
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
             $('mTotal').textContent = money(t.total); $('mCount').textContent = cart.length;
@@ -655,7 +762,7 @@
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
             const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
             screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
-                save: cart.reduce((s, l) => s + (l.discount || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base - l.price) * l.qty) : 0), 0),
+                save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base - l.price) * l.qty) : 0), 0),
                 points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
                 lines: cart.map(l => { const pr = promoFor(l); return {name: l.name, unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
         }
@@ -857,7 +964,7 @@
             render();
         }
 
-        function clear() { approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
+        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائياً) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -912,7 +1019,7 @@
         }
 
         // حد الخصم: نسبة الخصم اليدوي من قيمة السطر، وفوق الحد يحتاج رمز المدير (نفس حساب الخادم)
-        const discPct = l => { const g = l.qty * l.price; return g > 0 ? Math.round((+l.discount || 0) / g * 10000) / 100 : 0; };
+        const discPct = l => { const g = l.qty * l.price; return g > 0 ? Math.round(((+l.discount || 0) + (l.idisc || 0)) / g * 10000) / 100 : 0; };
         const maxDisc = () => Math.max(0, ...cart.map(discPct));
         const pctTxt = v => String(Math.round(v * 100) / 100);
         const needsApproval = () => DISC_LIMIT !== null && maxDisc() > DISC_LIMIT + 0.005 && !(approval && maxDisc() <= approval.percent + 0.005);
@@ -959,7 +1066,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -1248,12 +1355,12 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
         }
         function restoreSnap(x) {
             clear();
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
-            approval = x.approval || null; $('note').value = x.note || '';
+            approval = x.approval || null; invDisc = x.invDisc || null; $('note').value = x.note || '';
             // القطع المباعة بعد التعليق ما ترجع
             const lost = [];
             cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
@@ -1642,6 +1749,7 @@
                 if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
+            if (e.altKey && e.code === 'KeyD') { e.preventDefault(); return discountDlg(); }
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.altKey && (e.code === 'KeyN')) { e.preventDefault(); return newTab(); }
@@ -1678,7 +1786,7 @@
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
         @endif
-        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif
