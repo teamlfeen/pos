@@ -226,6 +226,7 @@
                 </button>` : `
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
                     <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
+                    ${p.bundle ? `<div class="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500" title="${esc(p.bundle)}">طقم: ${esc(p.bundle)}</div>` : ''}
                     ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ')}</div>` : ''}
                     <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
                         <span class="text-lg font-bold text-brand-600">${money(shownPrice(p))}</span>

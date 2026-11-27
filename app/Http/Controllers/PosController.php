@@ -33,7 +33,7 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = \App\Models\SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name', 'components:id,name')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
@@ -41,8 +41,10 @@ class PosController extends Controller
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
-                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked(),
-                    'stock' => round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
+                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle(),
+                    // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق
+                    'stock' => $p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
+                    'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
                     'reserved' => $reserved[$p->id] ?? 0,
                     'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,

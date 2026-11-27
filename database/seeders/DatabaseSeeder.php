@@ -160,6 +160,7 @@ class DatabaseSeeder extends Seeder
             $this->seedInvoiceRequests($est, $cashier, $employee);
             $this->seedTransferRequests($est, $owner, $employee);
             $this->seedSerials($est, $owner, $cashier);
+            $this->seedBundles($est, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -907,6 +908,27 @@ class DatabaseSeeder extends Seeder
         $to = Location::where('branch_id', $register->branch_id)->where('id', '!=', $register->location_id)->first();
         if ($to) {
             app(\App\Services\StockTransferService::class)->transfer(['from_location_id' => $register->location_id, 'to_location_id' => $to->id, 'items' => [['product_id' => $phone->id, 'quantity' => 2]], 'notes' => 'جوالات للمستودع'], $owner);
+        }
+    }
+
+    /** طقم: شاحن سريع + كيبل بسعر أقل من مجموعهما، وبيعة منه */
+    private function seedBundles(Establishment $est, User $cashier): void
+    {
+        $charger = Product::where('establishment_id', $est->id)->where('name', 'شاحن سريع 25 واط')->first();
+        $cable = Product::where('establishment_id', $est->id)->where('name', 'كيبل USB-C')->first();
+        if (! $charger || ! $cable) {
+            return;
+        }
+        $kit = Product::create([
+            'establishment_id' => $est->id, 'category_id' => $charger->category_id, 'sku' => 'KIT-CHARGE', 'type' => 'bundle',
+            'name' => 'طقم الشحن السريع (شاحن + كيبل)', 'price' => 95, 'unit' => 'طقم',
+        ]);
+        $kit->components()->sync([$charger->id => ['quantity' => 1], $cable->id => ['quantity' => 1]]);
+        $kit->update(['cost' => $kit->load('components')->bundleCost()]);
+        $kit->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '6281000888001']);
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        if ($register && $kit->bundleAvailable(DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id')) >= 1) {
+            app(\App\Services\SaleService::class)->create($register, ['items' => [['product_id' => $kit->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
     }
 

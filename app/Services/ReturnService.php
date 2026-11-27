@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\User;
 use App\Support\DocumentNumber;
@@ -118,7 +119,17 @@ class ReturnService
                     'line_total' => $line['line_total'],
                     'unit_cost' => $item->unit_cost,
                 ]);
-                if ($item->product) {
+                if ($item->components) {
+                    // الطقم: ترجع مكوناته حسب نسختها وقت البيع
+                    $factor = (float) $item->unit_factor ?: 1;
+                    $parts = Product::whereIn('id', array_column($item->components, 'product_id'))->get()->keyBy('id');
+                    foreach ($item->components as $c) {
+                        if ($part = $parts[$c['product_id']] ?? null) {
+                            $this->stock->move($note->location_id, $part, $line['quantity'] * $factor * (float) $c['quantity'], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
+                        }
+                    }
+                    $noteItem->update(['components' => $item->components]);
+                } elseif ($item->product) {
                     $factor = (float) $item->unit_factor ?: 1;
                     $movement = $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
                     if ($item->product->track_serials && ($back = SerialService::forMovement($movement))) {

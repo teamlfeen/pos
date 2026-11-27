@@ -168,4 +168,24 @@ class Product extends Model
     {
         return $this->type === 'stock';
     }
+
+    /** طقم / باقة: يُباع كصنف واحد ويخصم مكوناته من المخزون */
+    public function isBundle(): bool
+    {
+        return $this->type === 'bundle';
+    }
+
+    /** كم طقم ممكن يتجمع من رصيد المكونات [component_id => رصيد] */
+    public function bundleAvailable($stock): float
+    {
+        $sets = $this->components->map(fn ($c) => (float) $c->pivot->quantity > 0 ? floor(((float) ($stock[$c->id] ?? 0)) / (float) $c->pivot->quantity + 0.0001) : INF);
+
+        return $sets->isEmpty() ? 0.0 : max(0.0, (float) $sets->min());
+    }
+
+    /** تكلفة الطقم = مجموع تكلفة مكوناته */
+    public function bundleCost(): float
+    {
+        return round((float) $this->components->sum(fn ($c) => (float) $c->cost * (float) $c->pivot->quantity), 4);
+    }
 }

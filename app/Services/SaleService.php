@@ -110,6 +110,14 @@ class SaleService
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
                 $item = $invoice->items()->create($line);
+                if ($product->isBundle()) {
+                    // الطقم يخصم مكوناته (والتكلفة تدخل القيد من حركاتها)
+                    foreach ($product->components as $c) {
+                        $this->stock->move($locationId, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
+                    }
+
+                    continue;
+                }
                 $movement = $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative,
                     $product->track_serials ? ['serials' => $line['serials'] ?? []] : null);
                 // القطع اللي انباعت فعلاً (المختارة أو الأقدم) تنحفظ على السطر للفاتورة والضمان
@@ -141,7 +149,7 @@ class SaleService
         if (! $items) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
         }
-        $products = Product::with('taxRate', 'units', 'branchPrices')->where('establishment_id', $est->id)->where('is_active', true)
+        $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         $running = Promotions::running($est->id, $branchId);
 
@@ -154,6 +162,9 @@ class SaleService
             }
             if ($qty <= 0) {
                 throw ValidationException::withMessages(['items' => "كمية «{$product->name}» غير صحيحة."]);
+            }
+            if ($product->isBundle() && $product->components->isEmpty()) {
+                throw ValidationException::withMessages(['items' => "الطقم «{$product->name}» بدون مكونات — حددها من الأصناف ← المكونات."]);
             }
             $unit = null;
             if (! empty($item['unit_id'])) {
@@ -204,7 +215,9 @@ class SaleService
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
-                'unit_cost' => round((float) $product->cost * $factor, 4), // تكلفة وحدة البيع
+                'unit_cost' => round(($product->isBundle() ? $product->bundleCost() : (float) $product->cost) * $factor, 4), // تكلفة وحدة البيع
+                // الطقم: نسخة المكونات وقت البيع (للمرتجع)
+                'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values()->all() : null,
                 'net' => $calc['net'],
                 // نسخة الضمان وقت البيع
                 'warranty_months' => $product->hasWarranty() ? (int) $product->warranty_months : null,

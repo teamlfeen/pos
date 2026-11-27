@@ -15,6 +15,7 @@ class InvoiceItem extends Model
     {
         return [
             'serials' => 'array',
+            'components' => 'array',
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:4',
             'discount' => 'decimal:2',

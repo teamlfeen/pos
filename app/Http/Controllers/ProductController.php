@@ -135,7 +135,7 @@ class ProductController extends Controller
     public function components(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        abort_unless($product->isStocked(), 422);
+        abort_unless($product->isStocked() || $product->isBundle(), 422);
         $data = $request->validate([
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -157,6 +157,13 @@ class ProductController extends Controller
         }
         $product->components()->sync($rows->all());
 
+        if ($product->isBundle()) {
+            // تكلفة الطقم = مجموع تكلفة مكوناته (تظهر في الأصناف وهامش الربح)
+            $product->update(['cost' => $product->load('components')->bundleCost()]);
+
+            return back()->with('status', 'تم حفظ مكونات الطقم «'.$product->name.'» ('.$rows->count().' مكوّن).');
+        }
+
         return back()->with('status', $rows->isEmpty() ? 'تم حذف وصفة «'.$product->name.'».' : 'تم حفظ وصفة «'.$product->name.'» ('.$rows->count().' مكوّن).');
     }
 
@@ -169,7 +176,7 @@ class ProductController extends Controller
             'name_en' => ['nullable', 'string', 'max:255'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
-            'type' => ['required', Rule::in(['stock', 'service'])],
+            'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
             'unit' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
