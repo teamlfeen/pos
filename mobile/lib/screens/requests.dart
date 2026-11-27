@@ -282,6 +282,12 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                           Text(it.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                           Text('${qty(it.quantity)} ${it.unit} × ${money(it.price)}${it.discount > 0 ? ' − ${money(it.discount)}' : ''}',
                               style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5)),
+                          if (it.promotion != null && it.promotionDiscount > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text('🏷 ${it.promotion} − ${money(it.promotionDiscount)}',
+                                  style: TextStyle(color: c.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+                            ),
                         ]),
                       ),
                       Text(money(it.lineTotal), style: const TextStyle(fontWeight: FontWeight.w700)),

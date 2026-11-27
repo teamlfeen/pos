@@ -167,10 +167,11 @@ class Customer {
 }
 
 class RequestItem {
-  RequestItem(this.name, this.unit, this.quantity, this.price, this.discount, this.lineTotal);
+  RequestItem(this.name, this.unit, this.quantity, this.price, this.discount, this.lineTotal, {this.promotion, this.promotionDiscount = 0});
 
   factory RequestItem.fromJson(Map<String, dynamic> j) => RequestItem('${j['name'] ?? '—'}', '${j['unit'] ?? ''}',
-      _d(j['quantity']), _d(j['price']), _d(j['discount']), _d(j['line_total']));
+      _d(j['quantity']), _d(j['price']), _d(j['discount']), _d(j['line_total']),
+      promotion: j['promotion'] as String?, promotionDiscount: _d(j['promotion_discount']));
 
   final String name;
   final String unit;
@@ -178,6 +179,9 @@ class RequestItem {
   final double price;
   final double discount;
   final double lineTotal;
+  /// العرض الترويجي اللي بيطبقه الصندوق تلقائياً
+  final String? promotion;
+  final double promotionDiscount;
 }
 
 class IssuedInvoice {
