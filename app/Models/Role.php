@@ -26,6 +26,7 @@ class Role extends Model
         ],
         'الإدارة' => [
             'reports' => 'التقارير والإحصائيات',
+            'hr' => 'الموظفين والحضور والإجازات والرواتب',
             'settings' => 'إعدادات الفروع والصناديق والأجهزة',
             'users' => 'المستخدمين والأدوار',
         ],
@@ -33,7 +34,7 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'manage-cash', 'purchase', 'stock', 'reports', 'settings'],
+        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'manage-cash', 'purchase', 'stock', 'reports', 'settings', 'hr'],
         'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'manage-cash'],
         'موظف صالة' => ['request-invoice'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'stock'],

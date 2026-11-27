@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\DateOnly;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** موظف المنشأة: بياناته ووثائقه (هوية/إقامة/جواز/تأمين) وراتبه ودوامه */
+class Employee extends Model
+{
+    public const NATIONALITIES = [
+        'SA' => 'سعودي', 'EG' => 'مصري', 'YE' => 'يمني', 'SD' => 'سوداني', 'JO' => 'أردني', 'SY' => 'سوري', 'LB' => 'لبناني',
+        'PS' => 'فلسطيني', 'IN' => 'هندي', 'PK' => 'باكستاني', 'BD' => 'بنغلاديشي', 'PH' => 'فلبيني', 'NP' => 'نيبالي',
+        'LK' => 'سريلانكي', 'ID' => 'إندونيسي', 'ET' => 'إثيوبي', 'KE' => 'كيني', 'UG' => 'أوغندي', 'TR' => 'تركي',
+        'MA' => 'مغربي', 'TN' => 'تونسي', 'DZ' => 'جزائري', 'IQ' => 'عراقي', 'AF' => 'أفغاني', 'XX' => 'أخرى',
+    ];
+
+    public const ID_TYPES = ['national_id' => 'هوية وطنية', 'iqama' => 'إقامة', 'border' => 'رقم حدود', 'gcc' => 'هوية خليجية'];
+
+    public const EMPLOYMENT_TYPES = ['full_time' => 'دوام كامل', 'part_time' => 'دوام جزئي', 'contract' => 'عقد مؤقت', 'flexible' => 'عمل مرن', 'trainee' => 'متدرب'];
+
+    public const STATUSES = ['active' => 'على رأس العمل', 'suspended' => 'موقوف', 'terminated' => 'منتهية خدمته'];
+
+    public const GENDERS = ['male' => 'ذكر', 'female' => 'أنثى'];
+
+    public const MARITAL = ['single' => 'أعزب', 'married' => 'متزوج', 'other' => 'أخرى'];
+
+    public const INSURANCE_CLASSES = ['VIP' => 'VIP', 'A' => 'A', 'B' => 'B', 'C' => 'C'];
+
+    public const DAYS = [7 => 'الأحد', 1 => 'الاثنين', 2 => 'الثلاثاء', 3 => 'الأربعاء', 4 => 'الخميس', 5 => 'الجمعة', 6 => 'السبت'];
+
+    /** التأمينات الاجتماعية: السعودي 9.75% موظف و11.75% منشأة، وغير السعودي 2% أخطار مهنية على المنشأة. السقف 45,000 */
+    public const GOSI = ['saudi_employee' => 9.75, 'saudi_employer' => 11.75, 'foreign_employer' => 2.0, 'cap' => 45000];
+
+    /** الوثائق اللي لها تاريخ انتهاء (تنبيه قبل 60 يوم) */
+    public const DOCUMENTS = ['id_expiry' => 'الهوية / الإقامة', 'passport_expiry' => 'جواز السفر', 'work_permit_expiry' => 'رخصة العمل', 'insurance_expiry' => 'التأمين الطبي'];
+
+    protected $guarded = ['id'];
+
+    /** قيم الأعمدة الافتراضية على النموذج نفسه (قبل إعادة التحميل من القاعدة) */
+    protected $attributes = [
+        'status' => 'active', 'gender' => 'male', 'nationality' => 'SA', 'employment_type' => 'full_time', 'id_type' => 'national_id',
+        'gosi_registered' => true, 'annual_leave_days' => 21, 'shift_start' => '09:00', 'shift_end' => '17:00',
+        'housing_allowance' => 0, 'transport_allowance' => 0, 'other_allowance' => 0,
+    ];
+
+    protected function casts(): array
+    {
+        $dates = array_fill_keys(['birth_date', 'hire_date', 'end_date', 'id_expiry', 'passport_expiry', 'work_permit_expiry', 'insurance_expiry'], DateOnly::class);
+
+        return $dates + [
+            'basic_salary' => 'decimal:2', 'housing_allowance' => 'decimal:2', 'transport_allowance' => 'decimal:2', 'other_allowance' => 'decimal:2',
+            'gosi_registered' => 'boolean', 'weekly_off' => 'array',
+        ];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function leaves(): HasMany
+    {
+        return $this->hasMany(EmployeeLeave::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
+    public function isSaudi(): bool
+    {
+        return $this->nationality === 'SA';
+    }
+
+    public function nationalityLabel(): string
+    {
+        return self::NATIONALITIES[$this->nationality] ?? $this->nationality;
+    }
+
+    public function age(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    public function weeklyOff(): array
+    {
+        return array_map('intval', $this->weekly_off ?? [5]);
+    }
+
+    public function isOffDay(CarbonInterface $day): bool
+    {
+        return in_array($day->isoWeekday(), $this->weeklyOff(), true);
+    }
+
+    public function gross(): float
+    {
+        return round((float) $this->basic_salary + (float) $this->housing_allowance + (float) $this->transport_allowance + (float) $this->other_allowance, 2);
+    }
+
+    /** [حصة الموظف، حصة المنشأة] من التأمينات على (الأساسي + السكن) */
+    public function gosi(): array
+    {
+        if (! $this->gosi_registered) {
+            return [0.0, 0.0];
+        }
+        $base = min((float) $this->basic_salary + (float) $this->housing_allowance, self::GOSI['cap']);
+
+        return $this->isSaudi()
+            ? [round($base * self::GOSI['saudi_employee'] / 100, 2), round($base * self::GOSI['saudi_employer'] / 100, 2)]
+            : [0.0, round($base * self::GOSI['foreign_employer'] / 100, 2)];
+    }
+
+    /** دقائق الدوام اليومي */
+    public function shiftMinutes(): int
+    {
+        $start = Carbon::createFromTimeString($this->shift_start);
+        $end = Carbon::createFromTimeString($this->shift_end);
+        if ($end->lte($start)) {
+            $end->addDay(); // دوام ليلي
+        }
+
+        return max(60, (int) $start->diffInMinutes($end));
+    }
+
+    public function serviceDays(?CarbonInterface $asOf = null): int
+    {
+        $end = $this->end_date ?? $asOf ?? now(config('app.display_timezone'));
+
+        return max(0, (int) $this->hire_date->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
+    }
+
+    /**
+     * مكافأة نهاية الخدمة (نظام العمل م84-85): نصف شهر عن كل سنة من أول 5 سنوات وشهر عن كل سنة بعدها،
+     * على آخر أجر فعلي. بالاستقالة: أقل من سنتين لا شيء، 2-5 الثلث، 5-10 الثلثين، 10+ كاملة.
+     */
+    public function endOfService(bool $resignation = false, ?CarbonInterface $asOf = null): array
+    {
+        $years = $this->serviceDays($asOf) / 365;
+        $wage = $this->gross();
+        $award = $wage / 2 * min($years, 5) + $wage * max(0, $years - 5);
+        $ratio = ! $resignation ? 1 : ($years < 2 ? 0 : ($years < 5 ? 1 / 3 : ($years < 10 ? 2 / 3 : 1)));
+
+        return ['years' => round($years, 2), 'wage' => $wage, 'full' => round($award, 2), 'ratio' => $ratio, 'amount' => round($award * $ratio, 2)];
+    }
+
+    /** رصيد الإجازة السنوية: المستحق بالأيام من تاريخ التعيين (30 يوم بعد 5 سنوات) ناقص المأخوذ */
+    public function leaveBalance(?CarbonInterface $asOf = null): array
+    {
+        $days = $this->serviceDays($asOf);
+        $rate = $days >= 5 * 365 ? max(30, $this->annual_leave_days) : $this->annual_leave_days;
+        $accrued = round($days / 365 * $rate, 1);
+        $taken = (int) $this->leaves()->where('type', 'annual')->where('status', 'approved')->sum('days');
+
+        return ['accrued' => $accrued, 'taken' => $taken, 'balance' => round($accrued - $taken, 1), 'rate' => $rate];
+    }
+
+    /** الوثائق المنتهية أو اللي تنتهي خلال $days يوم: [[الوثيقة، التاريخ، الأيام المتبقية]] */
+    public function documentAlerts(int $days = 60): array
+    {
+        $today = now(config('app.display_timezone'))->startOfDay();
+        $out = [];
+        foreach (self::DOCUMENTS as $field => $label) {
+            $date = $this->{$field};
+            if ($field === 'id_expiry') {
+                $label = ['national_id' => 'الهوية الوطنية', 'iqama' => 'الإقامة'][$this->id_type] ?? $label;
+            }
+            if ($date && $date->lte($today->copy()->addDays($days))) {
+                $out[] = [$label, $date, (int) $today->diffInDays($date, false)];
+            }
+        }
+
+        return $out;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'active';
+    }
+
+    public function statusBadge(): string
+    {
+        return match ($this->status) {
+            'active' => 'badge-good', 'suspended' => 'badge-warn', default => 'badge-bad',
+        };
+    }
+
+    /** قيم نافذة التعديل (التواريخ Y-m-d والأوقات H:i) */
+    public function formValues(): array
+    {
+        $v = $this->only(['code', 'name', 'name_en', 'gender', 'nationality', 'marital_status', 'phone', 'email', 'job_title', 'branch_id', 'department_id', 'user_id',
+            'employment_type', 'status', 'end_reason', 'id_type', 'id_number', 'profession_on_iqama', 'passport_number', 'insurance_provider', 'insurance_class',
+            'insurance_number', 'gosi_number', 'gosi_registered', 'basic_salary', 'housing_allowance', 'transport_allowance', 'other_allowance', 'bank_name', 'iban',
+            'annual_leave_days', 'notes']);
+        foreach (['birth_date', 'hire_date', 'end_date', 'id_expiry', 'passport_expiry', 'work_permit_expiry', 'insurance_expiry'] as $d) {
+            $v[$d] = $this->{$d}?->format('Y-m-d');
+        }
+
+        return $v + ['shift_start' => substr((string) $this->shift_start, 0, 5), 'shift_end' => substr((string) $this->shift_end, 0, 5), 'weekly_off' => $this->weeklyOff()];
+    }
+
+    public static function nextCode(int $establishmentId): string
+    {
+        $last = self::where('establishment_id', $establishmentId)->where('code', 'like', 'EMP-%')->orderByDesc('id')->value('code');
+
+        return 'EMP-'.str_pad((string) ((int) substr((string) $last, 4) + 1), 4, '0', STR_PAD_LEFT);
+    }
+}

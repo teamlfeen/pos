@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\InvoiceRequestController;
@@ -23,5 +24,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/invoice-requests', [InvoiceRequestController::class, 'store']);
         Route::get('/invoice-requests/{invoiceRequest}', [InvoiceRequestController::class, 'show']);
         Route::post('/invoice-requests/{invoiceRequest}/cancel', [InvoiceRequestController::class, 'cancel']);
+
+        Route::get('/attendance', [AttendanceController::class, 'show']);
+        Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');
     });
 });

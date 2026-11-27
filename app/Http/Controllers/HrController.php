@@ -1,0 +1,398 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Attendance;
+use App\Models\Branch;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\EmployeeLeave;
+use App\Models\FinancialAccount;
+use App\Models\PayrollItem;
+use App\Models\PayrollRun;
+use App\Models\User;
+use App\Services\HrService;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** الموارد البشرية: الموظفين، الحضور والانصراف، الإجازات، مسيرات الرواتب */
+class HrController extends Controller
+{
+    public function __construct(private readonly HrService $hr) {}
+
+    private function tz(): string
+    {
+        return config('app.display_timezone');
+    }
+
+    private function guard(Request $request): User
+    {
+        abort_unless($request->user()->can('hr'), 403);
+
+        return $request->user();
+    }
+
+    private function own(Request $request, Employee $employee): void
+    {
+        $u = $this->guard($request);
+        abort_unless($employee->establishment_id === $u->establishment_id && $u->branchIds()->contains($employee->branch_id), 404);
+    }
+
+    private function scope(User $u)
+    {
+        return Employee::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
+    }
+
+    // ── الموظفين ──
+
+    public function index(Request $request): View
+    {
+        $u = $this->guard($request);
+        $q = trim((string) $request->query('q'));
+        $today = now($this->tz())->toDateString();
+        $all = $this->scope($u)->get();
+        $active = $all->where('status', 'active');
+        $onLeave = EmployeeLeave::where('status', 'approved')->whereIn('employee_id', $active->pluck('id'))
+            ->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)->pluck('employee_id');
+        $alerts = $active->map(fn ($e) => [$e, $e->documentAlerts()])->filter(fn ($x) => $x[1])->values();
+
+        $employees = $this->scope($u)->with('branch', 'department')
+            ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('id_number', $q)->orWhere('phone', 'like', "%{$q}%")->orWhere('job_title', 'like', "%{$q}%")))
+            ->when($request->integer('branch'), fn ($w, $v) => $w->where('branch_id', $v))
+            ->when($request->integer('department'), fn ($w, $v) => $w->where('department_id', $v))
+            ->when($request->query('status', 'active'), fn ($w, $v) => $v === 'all' ? $w : $w->where('status', $v))
+            ->when($request->query('nationality') === 'saudi', fn ($w) => $w->where('nationality', 'SA'))
+            ->when($request->query('nationality') === 'foreign', fn ($w) => $w->where('nationality', '!=', 'SA'))
+            ->when($request->query('docs') === 'expiring', fn ($w) => $w->whereIn('id', $alerts->map(fn ($x) => $x[0]->id)))
+            ->orderBy('code')->paginate(25)->withQueryString();
+
+        return view('hr.index', [
+            'employees' => $employees,
+            'stats' => [
+                'active' => $active->count(),
+                'saudi' => $active->where('nationality', 'SA')->count(),
+                'on_leave' => $onLeave->unique()->count(),
+                'alerts' => $alerts->count(),
+                'payroll' => round($active->sum(fn ($e) => $e->gross()), 2),
+                'present' => Attendance::whereIn('employee_id', $active->pluck('id'))->where('date', $today)->whereNotNull('check_in_at')->count(),
+            ],
+            'alerts' => $alerts->sortBy(fn ($x) => min(array_column($x[1], 2)))->take(8),
+            'onLeave' => $onLeave,
+        ] + $this->formData($u));
+    }
+
+    private function formData(User $u): array
+    {
+        return [
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
+            'departments' => Department::where('establishment_id', $u->establishment_id)->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'users' => User::where('establishment_id', $u->establishment_id)->whereNotIn('id', Employee::whereNotNull('user_id')->pluck('user_id'))->orderBy('name')->get(['id', 'name', 'email']),
+        ];
+    }
+
+    public function show(Request $request, Employee $employee): View
+    {
+        $this->own($request, $employee);
+        $month = $this->month($request->query('month'));
+        [$start, $end] = $this->hr->monthRange($month);
+        $rows = $employee->attendances()->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()->keyBy(fn ($a) => $a->date->toDateString());
+        $leaves = $employee->leaves()->latest('starts_on')->get();
+
+        return view('hr.employee', [
+            'e' => $employee->load('branch', 'department', 'user'),
+            'month' => $month,
+            'days' => collect(CarbonPeriod::create($start, $end))->map(fn ($d) => [$d, $rows[$d->toDateString()] ?? null,
+                $leaves->first(fn ($l) => $l->status === 'approved' && $l->starts_on->toDateString() <= $d->toDateString() && $l->ends_on->toDateString() >= $d->toDateString())]),
+            'summary' => $this->hr->calculate($employee, $month),
+            'trackingStart' => Attendance::where('establishment_id', $employee->establishment_id)->min('date'),
+            'leaves' => $leaves,
+            'balance' => $employee->leaveBalance(),
+            'eos' => [$employee->endOfService(), $employee->endOfService(true)],
+            'slips' => PayrollItem::with('run')->where('employee_id', $employee->id)->latest('id')->take(12)->get(),
+        ] + $this->formData($request->user()));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $data = $this->validated($request, $u);
+        $employee = Employee::create($data + ['establishment_id' => $u->establishment_id, 'code' => $data['code'] ?? Employee::nextCode($u->establishment_id)]);
+
+        return redirect()->route('hr.employees.show', $employee)->with('status', 'تمت إضافة الموظف '.$employee->name.'.');
+    }
+
+    public function update(Request $request, Employee $employee): RedirectResponse
+    {
+        $this->own($request, $employee);
+        $employee->update($this->validated($request, $request->user(), $employee));
+
+        return back()->with('status', 'تم تحديث بيانات الموظف.');
+    }
+
+    private function validated(Request $request, User $u, ?Employee $employee = null): array
+    {
+        $est = $u->establishment_id;
+        if ($request->filled('iban')) {
+            $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
+        }
+        $data = $request->validate([
+            'code' => ['nullable', 'string', 'max:20', Rule::unique('employees')->where('establishment_id', $est)->ignore($employee?->id)],
+            'name' => ['required', 'string', 'max:150'],
+            'name_en' => ['nullable', 'string', 'max:150'],
+            'gender' => ['required', Rule::in(array_keys(Employee::GENDERS))],
+            'nationality' => ['required', Rule::in(array_keys(Employee::NATIONALITIES))],
+            'birth_date' => ['nullable', 'date', 'before:-15 years'],
+            'marital_status' => ['nullable', Rule::in(array_keys(Employee::MARITAL))],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\s-]{5,30}$/'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'job_title' => ['nullable', 'string', 'max:100'],
+            'branch_id' => ['required', 'integer', Rule::in($u->branchIds()->all())],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('establishment_id', $est)],
+            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('establishment_id', $est), Rule::unique('employees', 'user_id')->ignore($employee?->id)],
+            'employment_type' => ['required', Rule::in(array_keys(Employee::EMPLOYMENT_TYPES))],
+            'status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
+            'hire_date' => ['required', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:hire_date', 'required_if:status,terminated'],
+            'end_reason' => ['nullable', 'string', 'max:255'],
+            'id_type' => ['required', Rule::in(array_keys(Employee::ID_TYPES))],
+            'id_number' => ['nullable', 'digits:10', Rule::unique('employees')->where('establishment_id', $est)->ignore($employee?->id)],
+            'id_expiry' => ['nullable', 'date'],
+            'profession_on_iqama' => ['nullable', 'string', 'max:100'],
+            'passport_number' => ['nullable', 'string', 'max:20', 'alpha_num'],
+            'passport_expiry' => ['nullable', 'date'],
+            'work_permit_expiry' => ['nullable', 'date'],
+            'insurance_provider' => ['nullable', 'string', 'max:100'],
+            'insurance_class' => ['nullable', Rule::in(array_keys(Employee::INSURANCE_CLASSES))],
+            'insurance_number' => ['nullable', 'string', 'max:40'],
+            'insurance_expiry' => ['nullable', 'date'],
+            'gosi_number' => ['nullable', 'string', 'max:20'],
+            'gosi_registered' => ['boolean'],
+            'basic_salary' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'housing_allowance' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'transport_allowance' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'other_allowance' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
+            'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
+            'annual_leave_days' => ['required', 'integer', 'min:21', 'max:60'],
+            'shift_start' => ['required', 'date_format:H:i'],
+            'shift_end' => ['required', 'date_format:H:i', 'different:shift_start'],
+            'weekly_off' => ['nullable', 'array'],
+            'weekly_off.*' => ['integer', 'between:1,7'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'iban' => 'الآيبان يبدأ بـ SA وبعدها 22 رقم.',
+            'id_number.digits' => 'رقم الهوية/الإقامة 10 أرقام.',
+            'birth_date.before' => 'عمر الموظف أقل من 15 سنة.',
+            'end_date.required_if' => 'اكتب تاريخ انتهاء الخدمة.',
+            'annual_leave_days.min' => 'الإجازة السنوية 21 يوم على الأقل (نظام العمل).',
+        ]);
+        if (! empty($data['department_id'])) {
+            $deptBranch = Department::whereKey($data['department_id'])->value('branch_id');
+            abort_if($deptBranch && (int) $deptBranch !== (int) $data['branch_id'], 422, 'القسم من فرع آخر.');
+        }
+        foreach (['housing_allowance', 'transport_allowance', 'other_allowance'] as $k) {
+            $data[$k] = $data[$k] ?? 0;
+        }
+
+        if (empty($data['code'])) {
+            unset($data['code']); // الإضافة: رقم تلقائي، والتعديل: يبقى الرقم الحالي
+        }
+
+        return $data + ['gosi_registered' => $request->boolean('gosi_registered'), 'weekly_off' => array_values(array_map('intval', $data['weekly_off'] ?? []))];
+    }
+
+    // ── الحضور ──
+
+    public function attendance(Request $request): View
+    {
+        $u = $this->guard($request);
+        $date = $request->date('date', 'Y-m-d')?->toDateString() ?? now($this->tz())->toDateString();
+        $branch = $request->integer('branch') ?: null;
+        $employees = $this->scope($u)->where('status', 'active')->where('hire_date', '<=', $date)
+            ->when($branch, fn ($w) => $w->where('branch_id', $branch))->with('branch', 'department')->orderBy('code')->get();
+        $rows = Attendance::whereIn('employee_id', $employees->pluck('id'))->where('date', $date)->get()->keyBy('employee_id');
+        $leaves = EmployeeLeave::whereIn('employee_id', $employees->pluck('id'))->where('status', 'approved')
+            ->where('starts_on', '<=', $date)->where('ends_on', '>=', $date)->get()->keyBy('employee_id');
+        $day = Carbon::parse($date, $this->tz());
+        $working = $employees->reject(fn ($e) => $e->isOffDay($day) || isset($leaves[$e->id]));
+
+        return view('hr.attendance', [
+            'date' => $date, 'day' => $day, 'isToday' => $date === now($this->tz())->toDateString(),
+            'employees' => $employees, 'rows' => $rows, 'leaves' => $leaves,
+            'stats' => [
+                'expected' => $working->count(),
+                'present' => $working->filter(fn ($e) => isset($rows[$e->id]))->count(),
+                'late' => $rows->where('late_minutes', '>', 0)->count(),
+                'absent' => $working->reject(fn ($e) => isset($rows[$e->id]))->count(),
+                'leave' => $leaves->count(),
+            ],
+        ] + $this->formData($u));
+    }
+
+    public function punch(Request $request, Employee $employee): RedirectResponse
+    {
+        $this->own($request, $employee);
+        $action = $request->validate(['action' => ['required', Rule::in(['in', 'out'])]])['action'];
+        $this->hr->punch($employee, $action, $request->user());
+
+        return back()->with('status', ($action === 'in' ? 'تم تسجيل حضور ' : 'تم تسجيل انصراف ').$employee->name.'.');
+    }
+
+    public function saveDay(Request $request, Employee $employee): RedirectResponse
+    {
+        $this->own($request, $employee);
+        $data = $request->validate([
+            'date' => ['required', 'date', 'before_or_equal:today'],
+            'in' => ['nullable', 'date_format:H:i'],
+            'out' => ['nullable', 'date_format:H:i'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+        $this->hr->saveDay($employee, Carbon::parse($data['date'])->toDateString(), $data['in'] ?? null, $data['out'] ?? null, $data['note'] ?? null, $request->user());
+
+        return back()->with('status', 'تم حفظ دوام '.$employee->name.'.');
+    }
+
+    // ── الإجازات ──
+
+    public function leaves(Request $request): View
+    {
+        $u = $this->guard($request);
+        $ids = $this->scope($u)->pluck('id');
+
+        return view('hr.leaves', [
+            'leaves' => EmployeeLeave::with('employee.branch', 'decider')->whereIn('employee_id', $ids)
+                ->when($request->query('status'), fn ($w, $v) => $w->where('status', $v))
+                ->when($request->query('type'), fn ($w, $v) => $w->where('type', $v))
+                ->orderByRaw("status = 'pending' desc")->latest('starts_on')->paginate(25)->withQueryString(),
+            'pending' => EmployeeLeave::whereIn('employee_id', $ids)->where('status', 'pending')->count(),
+            'employeesList' => $this->scope($u)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
+        ]);
+    }
+
+    public function storeLeave(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'type' => ['required', Rule::in(array_keys(EmployeeLeave::TYPES))],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['required', 'date'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'approve' => ['boolean'],
+        ]);
+        $employee = $this->scope($u)->findOrFail($data['employee_id']);
+        $this->hr->requestLeave($employee, $data, $u);
+
+        return back()->with('status', 'تم تسجيل إجازة '.$employee->name.'.');
+    }
+
+    public function decideLeave(Request $request, EmployeeLeave $leave, string $decision): RedirectResponse
+    {
+        abort_unless(in_array($decision, ['approved', 'rejected', 'cancelled'], true), 404);
+        $this->own($request, $leave->employee);
+        $this->hr->decideLeave($leave, $decision, $request->user(), $request->input('note'));
+
+        return back()->with('status', 'الإجازة: '.EmployeeLeave::STATUSES[$decision].'.');
+    }
+
+    // ── الرواتب ──
+
+    public function payroll(Request $request): View
+    {
+        $u = $this->guard($request);
+
+        return view('hr.payroll', [
+            'runs' => PayrollRun::with('branch')->withCount('items')->where('establishment_id', $u->establishment_id)
+                ->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $u->branchIds()))->latest('month')->latest('id')->paginate(20),
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
+            'defaultMonth' => now($this->tz())->format('Y-m'),
+        ]);
+    }
+
+    public function generatePayroll(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $data = $request->validate([
+            'month' => ['required', 'date_format:Y-m'],
+            'branch_id' => ['nullable', 'integer', Rule::in($u->branchIds()->all())],
+        ]);
+        abort_if(empty($data['branch_id']) && ! $u->isOwner() && $u->branchIds()->count() !== Branch::where('establishment_id', $u->establishment_id)->count(), 403, 'اختر فرعك.');
+        $run = $this->hr->generatePayroll($u->establishment_id, $data['month'], $data['branch_id'] ?? null, $u);
+
+        return redirect()->route('hr.payroll.show', $run)->with('status', 'تم إنشاء مسير '.$run->monthLabel().'.');
+    }
+
+    private function ownRun(Request $request, PayrollRun $run): User
+    {
+        $u = $this->guard($request);
+        abort_unless($run->establishment_id === $u->establishment_id && (! $run->branch_id || $u->branchIds()->contains($run->branch_id)), 404);
+
+        return $u;
+    }
+
+    public function showPayroll(Request $request, PayrollRun $run): View
+    {
+        $u = $this->ownRun($request, $run);
+
+        return view('hr.payroll-run', [
+            'run' => $run->load('branch', 'account'),
+            'items' => $run->items()->with('employee.branch', 'employee.department')->get()->sortBy('employee.code'),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+        ]);
+    }
+
+    public function adjustItem(Request $request, PayrollItem $item): RedirectResponse
+    {
+        $this->ownRun($request, $item->run);
+        $data = $request->validate([
+            'additions' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'additions_note' => ['nullable', 'string', 'max:255'],
+            'other_deductions' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'deductions_note' => ['nullable', 'string', 'max:255'],
+        ]);
+        $this->hr->adjust($item, $data);
+
+        return back()->with('status', 'تم تحديث راتب '.$item->employee->name.'.');
+    }
+
+    public function payrollAction(Request $request, PayrollRun $run, string $action): RedirectResponse
+    {
+        $u = $this->ownRun($request, $run);
+        if ($action === 'delete') {
+            abort_unless($run->status === 'draft', 422, 'لا يمكن حذف مسير معتمد.');
+            $run->delete();
+
+            return redirect()->route('hr.payroll')->with('status', 'تم حذف المسودة.');
+        }
+        match ($action) {
+            'recalculate' => $this->hr->recalculate($run),
+            'approve' => $this->hr->approve($run, $u),
+            'pay' => $this->hr->pay($run, (int) $request->validate(['financial_account_id' => ['required', 'integer']])['financial_account_id'], $u),
+            default => abort(404),
+        };
+
+        return back()->with('status', ['recalculate' => 'تمت إعادة الحساب.', 'approve' => 'تم اعتماد المسير.', 'pay' => 'تم صرف الرواتب وتسجيلها في حركة الحساب.'][$action]);
+    }
+
+    /** قسائم الرواتب للطباعة (A4، قسيمتين بالصفحة) */
+    public function slips(Request $request, PayrollRun $run): View
+    {
+        $this->ownRun($request, $run);
+
+        return view('hr.payslips', [
+            'run' => $run,
+            'items' => $run->items()->with('employee.branch', 'employee.department')->get()->sortBy('employee.code')
+                ->when($request->integer('employee'), fn ($c, $v) => $c->where('employee_id', $v)),
+            'est' => $request->user()->establishment,
+        ]);
+    }
+
+    private function month(?string $m): string
+    {
+        return $m && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) ? $m : now($this->tz())->format('Y-m');
+    }
+}

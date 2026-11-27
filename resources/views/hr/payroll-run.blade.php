@@ -1,0 +1,96 @@
+@php
+    use App\Models\Attendance;
+    use App\Models\FinancialAccount;
+    use App\Models\PayrollRun;
+    $draft = $run->status === 'draft';
+    $iso = fn ($t) => "\u{2066}{$t}\u{2069}";
+@endphp
+<x-layouts.app :title="'مسير رواتب '.$run->monthLabel()" :subtitle="$run->number.' · '.($run->branch?->name ?? 'كل الفروع').' · '.PayrollRun::STATUSES[$run->status].($run->paid_at ? ' من '.$run->account?->name.' في '.$iso($run->paid_at->timezone(config('app.display_timezone'))->format('Y-m-d')) : '')">
+    <x-slot:actions>
+        <a href="{{ route('hr.payroll') }}" class="btn btn-ghost">→ المسيرات</a>
+        <a href="{{ route('hr.payroll.slips', $run) }}" target="_blank" class="btn btn-ghost border border-slate-200 dark:border-slate-700">طباعة القسائم</a>
+        @if ($draft)
+            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'recalculate']) }}">@csrf<button class="btn btn-ghost border border-slate-200 dark:border-slate-700">إعادة الحساب</button></form>
+            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'delete']) }}" onsubmit="return confirm('حذف المسودة؟')">@csrf<button class="btn btn-ghost">حذف</button></form>
+            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'approve']) }}" onsubmit="return confirm('اعتماد المسير؟ بعدها ما تقدر تعدّل.')">@csrf<button class="btn btn-primary">اعتماد</button></form>
+        @elseif ($run->status === 'approved')
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-pay').showModal()">صرف الرواتب</button>
+        @endif
+    </x-slot:actions>
+
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <x-stat label="الموظفين" :value="$items->count()" />
+        <x-stat label="إجمالي الرواتب" :value="$run->total_gross" money />
+        <x-stat label="الاستقطاعات" :value="$run->total_deductions" money />
+        <x-stat label="صافي المستحق" :value="$run->total_net" money tone="good" />
+        <x-stat label="تأمينات على المنشأة" :value="$run->total_employer_gosi" money :hint="'تكلفة المنشأة '.number_format((float) $run->total_gross + (float) $run->total_employer_gosi, 2)" />
+    </div>
+
+    <div class="card overflow-x-auto !p-0">
+        <table class="table text-sm">
+            <thead><tr>
+                <th>الموظف</th><th class="text-end">الأساسي</th><th class="text-end">البدلات</th><th>الحضور</th><th class="text-end">الإضافي</th><th class="text-end">إضافات</th>
+                <th class="text-end">غياب</th><th class="text-end">تأخير</th><th class="text-end">تأمينات</th><th class="text-end">استقطاعات</th><th class="text-end">الصافي</th><th></th>
+            </tr></thead>
+            <tbody>
+            @foreach ($items as $i)
+                <tr>
+                    <td class="min-w-40"><a href="{{ route('hr.employees.show', [$i->employee, 'month' => $run->month]) }}" class="font-semibold hover:underline">{{ $i->employee->name }}</a><div class="text-xs text-slate-500"><span dir="ltr">{{ $i->employee->code }}</span> · {{ $i->employee->branch->name }}</div></td>
+                    <td class="text-end tabular-nums">{{ number_format((float) $i->basic, 2) }}</td>
+                    <td class="text-end tabular-nums">{{ number_format((float) $i->housing + (float) $i->transport + (float) $i->other_allowance, 2) }}</td>
+                    <td class="whitespace-nowrap text-xs">{{ $i->present_days }}/{{ $i->work_days }} يوم@if ($i->absent_days)<div class="text-rose-600">غياب {{ $i->absent_days }}</div>@endif @if ($i->unpaid_leave_days)<div class="text-slate-500">بدون راتب {{ $i->unpaid_leave_days }}</div>@endif @if ($i->late_minutes)<div class="text-amber-600">تأخير {{ Attendance::minutesLabel($i->late_minutes) }}</div>@endif</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->overtime_amount ? number_format((float) $i->overtime_amount, 2) : '—' }}@if ($i->overtime_minutes)<div class="text-xs text-slate-500">{{ Attendance::minutesLabel($i->overtime_minutes) }}</div>@endif</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->additions ? number_format((float) $i->additions, 2) : '—' }}@if ($i->additions_note)<div class="text-xs text-slate-500">{{ $i->additions_note }}</div>@endif</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->absence_deduction ? number_format((float) $i->absence_deduction, 2) : '—' }}</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->late_deduction ? number_format((float) $i->late_deduction, 2) : '—' }}</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->gosi_employee ? number_format((float) $i->gosi_employee, 2) : '—' }}</td>
+                    <td class="text-end tabular-nums">{{ (float) $i->other_deductions ? number_format((float) $i->other_deductions, 2) : '—' }}@if ($i->deductions_note)<div class="text-xs text-slate-500">{{ $i->deductions_note }}</div>@endif</td>
+                    <td class="text-end tabular-nums text-base font-bold">{{ number_format((float) $i->net, 2) }}</td>
+                    <td class="whitespace-nowrap">
+                        @if ($draft)<button type="button" class="text-slate-500 hover:underline" onclick='openForm("dlg-item", {{ json_encode(['additions' => (float) $i->additions ?: null, 'additions_note' => $i->additions_note, 'other_deductions' => (float) $i->other_deductions ?: null, 'deductions_note' => $i->deductions_note]) }}, "{{ route('hr.payroll.items.update', $i) }}")'>تعديل</button>@endif
+                        <a href="{{ route('hr.payroll.slips', [$run, 'employee' => $i->employee_id]) }}" target="_blank" class="ms-1 text-slate-500 hover:underline">قسيمة</a>
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+            <tfoot><tr class="font-bold">
+                <td>الإجمالي</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->basic), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->housing + (float) $i->transport + (float) $i->other_allowance), 2) }}</td>
+                <td></td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->overtime_amount), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->additions), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->absence_deduction), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->late_deduction), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->gosi_employee), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->other_deductions), 2) }}</td>
+                <td class="text-end tabular-nums text-base">{{ number_format((float) $run->total_net, 2) }}</td>
+                <td></td>
+            </tr></tfoot>
+        </table>
+    </div>
+
+    @if ($draft)
+        <x-form-dialog id="dlg-item" label="إضافات واستقطاعات" action="#">
+            <div><label class="label">مكافأة / إضافة</label><input name="additions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
+            <div><label class="label">بيان الإضافة</label><input name="additions_note" class="input" placeholder="مكافأة أداء، عمولة…"></div>
+            <div><label class="label">استقطاع آخر</label><input name="other_deductions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
+            <div><label class="label">بيان الاستقطاع</label><input name="deductions_note" class="input" placeholder="سلفة، جزاء…"></div>
+        </x-form-dialog>
+    @endif
+
+    @if ($run->status === 'approved')
+        <dialog id="dlg-pay" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'pay']) }}" class="space-y-4 p-6">
+                @csrf
+                <h3 class="text-lg font-bold">صرف رواتب {{ $run->monthLabel() }}</h3>
+                <p class="text-sm text-slate-500">يُسجَّل صافي كل موظف ({{ number_format((float) $run->total_net, 2) }} إجمالاً) كمصروف «رواتب» من الحساب المختار، على فرع الموظف وقسمه.</p>
+                <div><label class="label">الصرف من حساب</label><select name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ FinancialAccount::TYPES[$a->type] ?? $a->type }}) — رصيد {{ number_format((float) $a->balance, 2) }}</option>@endforeach</select></div>
+                <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                    <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button>
+                    <button class="btn btn-primary">تأكيد الصرف</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
+</x-layouts.app>

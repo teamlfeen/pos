@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\HrController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceRequestController;
 use App\Http\Controllers\ManageController;
@@ -101,6 +102,26 @@ Route::middleware('auth')->group(function () {
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
     Route::post('/warranty/agents', [WarrantyController::class, 'store'])->name('warranty.agents.store');
     Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
+
+    // الموارد البشرية
+    Route::prefix('hr')->name('hr.')->controller(HrController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/employees', 'store')->name('employees.store');
+        Route::get('/employees/{employee}', 'show')->name('employees.show');
+        Route::put('/employees/{employee}', 'update')->name('employees.update');
+        Route::get('/attendance', 'attendance')->name('attendance');
+        Route::post('/attendance/{employee}/punch', 'punch')->name('attendance.punch');
+        Route::put('/attendance/{employee}', 'saveDay')->name('attendance.save');
+        Route::get('/leaves', 'leaves')->name('leaves');
+        Route::post('/leaves', 'storeLeave')->name('leaves.store');
+        Route::post('/leaves/{leave}/{decision}', 'decideLeave')->name('leaves.decide');
+        Route::get('/payroll', 'payroll')->name('payroll');
+        Route::post('/payroll', 'generatePayroll')->name('payroll.store');
+        Route::get('/payroll/{run}', 'showPayroll')->name('payroll.show');
+        Route::get('/payroll/{run}/slips', 'slips')->name('payroll.slips');
+        Route::put('/payroll/items/{item}', 'adjustItem')->name('payroll.items.update');
+        Route::post('/payroll/{run}/{action}', 'payrollAction')->name('payroll.action');
+    });
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');

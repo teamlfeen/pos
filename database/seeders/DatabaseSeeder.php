@@ -8,6 +8,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
+use App\Models\Employee;
 use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
@@ -77,7 +78,7 @@ class DatabaseSeeder extends Seeder
 
         $bank = FinancialAccount::create([
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'مصرف الراجحي - الحساب الجاري',
-            'bank_name' => 'مصرف الراجحي', 'iban' => 'SA0380000000608010167519', 'balance' => 25000, // رصيد افتتاحي
+            'bank_name' => 'مصرف الراجحي', 'iban' => 'SA0380000000608010167519', 'balance' => 150000, // رصيد افتتاحي
         ]);
         $bank2 = FinancialAccount::create([
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'البنك الأهلي - المبيعات',
@@ -141,7 +142,93 @@ class DatabaseSeeder extends Seeder
             $this->seedSalesHistory($cashier);
             $this->seedTransfers($owner);
             $this->seedAccountTransfers($owner);
+            $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
         }
+    }
+
+    /** موظفين بجنسيات ووثائق مختلفة، حضور آخر أسبوعين، إجازات، ومسير الشهر الماضي مصروف */
+    private function seedHr(Establishment $est, User $owner, array $users): void
+    {
+        $tz = config('app.display_timezone');
+        $today = now($tz)->startOfDay();
+        $main = Branch::where('code', 'MAIN')->first();
+        $jed = Branch::where('code', 'JED')->first();
+        $dept = fn (Branch $b, int $n) => $b->departments()->orderBy('id')->skip($n)->value('id');
+        $hr = app(\App\Services\HrService::class);
+        mt_srand(27);
+
+        // [الاسم، الفرع، القسم، الجنسية، الجنس، المسمى، الأساسي، السكن، النقل، تاريخ المباشرة، العمر، انتهاء الإقامة/الهوية بعد كم يوم، الحساب]
+        $rows = [
+            ['عبدالله محمد القحطاني', $main, 0, 'SA', 'male', 'مدير الفرع', 9000, 2250, 900, '2019-03-01', 38, 900, null],
+            ['نورة سعد العتيبي', $main, 0, 'SA', 'female', 'كاشير', 4500, 1125, 450, '2023-06-15', 27, 1200, $users[0]],
+            ['محمد أحمد عبدالرحمن', $main, 1, 'EG', 'male', 'موظف صالة', 3200, 800, 300, '2022-01-10', 31, 25, $users[1]],
+            ['راجيش كومار', $main, 1, 'IN', 'male', 'أمين مستودع', 2800, 700, 300, '2021-09-05', 35, 140, $users[2]],
+            ['خالد يوسف الزهراني', $jed, 0, 'SA', 'male', 'مشرف فرع', 7000, 1750, 700, '2020-11-20', 33, 700, null],
+            ['أمل حسن الشهري', $jed, 0, 'SA', 'female', 'كاشير', 4200, 1050, 420, '2024-02-01', 24, 1500, null],
+            ['جوزيف سانتوس', $jed, 0, 'PH', 'male', 'موظف مبيعات', 2600, 650, 300, '2025-04-12', 29, -5, null],
+            ['أحمد علي اليمني', $main, 0, 'YE', 'male', 'فني صيانة', 3000, 750, 300, '2018-07-01', 42, 50, null],
+        ];
+        $employees = [];
+        foreach ($rows as $n => [$name, $branch, $d, $nat, $gender, $title, $basic, $housing, $transport, $hire, $age, $idDays, $user]) {
+            $saudi = $nat === 'SA';
+            $employees[] = Employee::create([
+                'establishment_id' => $est->id, 'branch_id' => $branch->id, 'department_id' => $dept($branch, $d), 'user_id' => $user?->id,
+                'code' => sprintf('EMP-%04d', $n + 1), 'name' => $name, 'gender' => $gender, 'nationality' => $nat,
+                'birth_date' => $today->copy()->subYears($age)->subDays(40 * $n)->toDateString(), 'marital_status' => $age > 30 ? 'married' : 'single',
+                'phone' => '05'.sprintf('%08d', 51234560 + $n), 'job_title' => $title, 'employment_type' => 'full_time', 'hire_date' => $hire,
+                'id_type' => $saudi ? 'national_id' : 'iqama', 'id_number' => ($saudi ? '1' : '2').sprintf('%09d', 34567890 + $n * 1111),
+                'id_expiry' => $today->copy()->addDays($idDays)->toDateString(), 'profession_on_iqama' => $saudi ? null : $title,
+                'passport_number' => $saudi ? null : 'P'.sprintf('%07d', 4400000 + $n), 'passport_expiry' => $saudi ? null : $today->copy()->addYears(3)->toDateString(),
+                'work_permit_expiry' => $saudi ? null : $today->copy()->addDays($idDays)->toDateString(),
+                'insurance_provider' => $n % 2 ? 'التعاونية' : 'بوبا العربية', 'insurance_class' => $n === 0 || $n === 4 ? 'A' : 'B',
+                'insurance_number' => 'INS-'.(7700 + $n), 'insurance_expiry' => $today->copy()->addDays($n === 3 ? 18 : 200)->toDateString(),
+                'gosi_number' => (string) (40010000 + $n), 'gosi_registered' => true,
+                'basic_salary' => $basic, 'housing_allowance' => $housing, 'transport_allowance' => $transport,
+                'bank_name' => 'مصرف الراجحي', 'iban' => 'SA'.sprintf('%02d', 10 + $n).'80000000608010'.sprintf('%06d', 167500 + $n),
+                'annual_leave_days' => $saudi ? 30 : 21, 'shift_start' => $n % 3 === 2 ? '14:00' : '09:00', 'shift_end' => $n % 3 === 2 ? '22:00' : '17:00',
+                'weekly_off' => [5],
+            ]);
+        }
+
+        // إجازات السنوات السابقة (حتى يكون الرصيد واقعي)
+        foreach ($employees as $e) {
+            for ($y = $e->hire_date->year + 1; $y < $today->year; $y++) {
+                $from = \Carbon\Carbon::create($y, 7, 1 + $e->id);
+                $e->leaves()->create(['establishment_id' => $est->id, 'type' => 'annual', 'starts_on' => $from->toDateString(),
+                    'ends_on' => $from->copy()->addDays($e->annual_leave_days - 1)->toDateString(), 'days' => $e->annual_leave_days,
+                    'status' => 'approved', 'decided_by' => $owner->id, 'decided_at' => $from->copy()->subMonth(), 'reason' => 'الإجازة السنوية']);
+            }
+        }
+
+        // إجازات: سنوية منتهية، مرضية جارية اليوم، وطلب معلّق قادم
+        $hr->requestLeave($employees[3], ['type' => 'annual', 'starts_on' => $today->copy()->subDays(40)->toDateString(), 'ends_on' => $today->copy()->subDays(31)->toDateString(), 'reason' => 'زيارة الأهل', 'approve' => true], $owner);
+        $hr->requestLeave($employees[5], ['type' => 'sick', 'starts_on' => $today->copy()->subDay()->toDateString(), 'ends_on' => $today->copy()->addDay()->toDateString(), 'reason' => 'تقرير طبي', 'approve' => true], $owner);
+        $hr->requestLeave($employees[2], ['type' => 'annual', 'starts_on' => $today->copy()->addDays(10)->toDateString(), 'ends_on' => $today->copy()->addDays(16)->toDateString(), 'reason' => 'إجازة سنوية'], $users[1]);
+
+        // حضور آخر 14 يوم (بعض التأخير والإضافي، وغياب يوم لموظف)
+        $now = now($tz);
+        foreach ($employees as $n => $e) {
+            for ($back = 13; $back >= 0; $back--) {
+                $day = $today->copy()->subDays($back);
+                if ($e->isOffDay($day) || ($n === 6 && $back === 4) || ($n === 5 && $back <= 1)) {
+                    continue;
+                }
+                $start = \Carbon\Carbon::parse($day->toDateString().' '.$e->shift_start, $tz);
+                $in = $start->copy()->addMinutes(mt_rand(0, 9) < 7 ? mt_rand(-12, 8) : mt_rand(15, 45));
+                $out = $start->copy()->addMinutes($e->shiftMinutes() + (mt_rand(0, 9) < 3 ? mt_rand(30, 120) : mt_rand(-5, 10)));
+                if ($in->gt($now)) {
+                    continue;
+                }
+                $hr->saveDay($e, $day->toDateString(), $in->format('H:i'), $out->gt($now) ? null : $out->format('H:i'), null, $owner);
+            }
+        }
+
+        // مسير الشهر الماضي: معتمد ومصروف من البنك
+        $run = $hr->generatePayroll($est->id, $today->copy()->subMonthNoOverflow()->format('Y-m'), null, $owner);
+        $hr->adjust($run->items()->where('employee_id', $employees[0]->id)->first(), ['additions' => 1500, 'additions_note' => 'مكافأة تحقيق الهدف']);
+        $hr->adjust($run->items()->where('employee_id', $employees[2]->id)->first(), ['other_deductions' => 500, 'deductions_note' => 'قسط سلفة']);
+        $hr->approve($run->fresh(), $owner);
+        $hr->pay($run->fresh(), FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id'), $owner);
     }
 
     /** تحويلات بين الحسابات: إيداع نقدية صندوق في البنك، وتحويل بين بنكين برسوم، وواحد ملغي */

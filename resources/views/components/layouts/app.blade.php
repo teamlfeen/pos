@@ -54,6 +54,12 @@
             ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
             ['account-transfers.index', 'التحويل بين الحسابات', 'M4 7h14l-3-3M20 17H6l3 3', $u->can('manage-cash')],
         ],
+        'الموارد البشرية' => [
+            ['hr.index', 'الموظفين', 'M17 20h5v-1a4 4 0 00-5-3.9M9 20H2v-1a5 5 0 0110 0v1M12 7a3 3 0 11-6 0 3 3 0 016 0zm8 2a2 2 0 11-4 0 2 2 0 014 0z', $u->can('hr')],
+            ['hr.attendance', 'الحضور والانصراف', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('hr')],
+            ['hr.leaves', 'الإجازات', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z', $u->can('hr')],
+            ['hr.payroll', 'مسيرات الرواتب', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('hr')],
+        ],
         'المخزون' => [
             ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
             ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
@@ -166,7 +172,9 @@
         form.action = action || form.dataset.storeAction;
         form.elements._method.value = action ? 'PUT' : 'POST';
         for (const [name, value] of Object.entries(values || {})) {
-            let el = form.elements[name];
+            let el = form.elements[name] ?? form.elements[name + '[]'];
+            // مجموعة اختيارات (مثل أيام الإجازة الأسبوعية): القيمة مصفوفة
+            if (Array.isArray(value) && el) { (el instanceof RadioNodeList ? [...el] : [el]).forEach(c => c.checked = value.map(String).includes(c.value)); continue; }
             if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
             if (!el) continue;
             if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
