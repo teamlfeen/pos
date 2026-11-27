@@ -86,6 +86,15 @@ class ChequeController extends Controller
         return back()->with('status', 'تم استلام '.$n.' '.($n === 1 ? 'شيك' : 'شيكات').' في المكتب بمبلغ '.number_format((float) $list->sum('amount'), 2).' — جاهزة للإيداع.');
     }
 
+    /** طباعة الشيك الصادر على ورقة البنك (التاريخ، المستفيد، المبلغ رقماً وتفقيطاً) */
+    public function print(Request $request, Cheque $cheque): View
+    {
+        $this->authorizeAction($request, $cheque);
+        abort_unless($cheque->direction === 'out' && $cheque->status !== 'cancelled', 404);
+
+        return view('cheques.print', ['c' => $cheque->load('party:id,name', 'voucher:id,voucher_number')]);
+    }
+
     public function bounce(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
     {
         $u = $this->authorizeAction($request, $cheque);

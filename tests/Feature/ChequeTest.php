@@ -177,4 +177,15 @@ class ChequeTest extends TestCase
         $this->get(route('reports.show', ['cheques-maturity', 'cheque_view' => 'details']))->assertOk()->assertSee($soon->number)->assertSee('في المكتب');
         $this->get(route('reports.export', ['cheques-maturity', 'csv']))->assertOk();
     }
+
+    public function test_issued_cheque_prints_on_the_bank_leaf_with_amount_in_words(): void
+    {
+        $out = $this->cheque($this->supplier, 'out', 3500.25, now()->addDays(10)->toDateString());
+        $this->get(route('cheques.print', $out))->assertOk()->assertSee('مورد الشيكات')->assertSee('#3,500.25#')
+            ->assertSee(\App\Support\Tafqeet::sar(3500.25))->assertSee($out->due_date->format('d/m/Y'))->assertSee('يصرف للمستفيد الأول');
+        $this->get(route('cheques.index', ['dir' => 'out']))->assertSee(route('cheques.print', $out));
+        // المستلم ما ينطبع
+        $in = $this->cheque($this->client, 'in', 100, now()->toDateString());
+        $this->get(route('cheques.print', $in))->assertNotFound();
+    }
 }

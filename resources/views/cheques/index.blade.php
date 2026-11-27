@@ -93,6 +93,9 @@
                     </td>
                     <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'line-through' => in_array($c->status, ['cancelled', 'bounced'], true)]) dir="ltr">{{ $f($c->amount) }}</td>
                     <td class="whitespace-nowrap text-sm">
+                        @if ($canCash && ! $in && in_array($c->status, ['pending', 'collected'], true))
+                            <a href="{{ route('cheques.print', $c) }}" target="_blank" class="me-2 font-medium hover:underline">طباعة الشيك</a>
+                        @endif
                         @if ($canCash && $c->status === 'pending' && $c->isWithCollector())
                             <form method="POST" action="{{ route('cheques.receive') }}" class="me-2 inline">@csrf <input type="hidden" name="ids[]" value="{{ $c->id }}"><button class="font-medium hover:underline">استلام الورقة</button></form>
                         @elseif ($canCash && $c->status === 'pending')
