@@ -185,6 +185,7 @@ Route::middleware('auth')->group(function () {
             'transfer_request' => route('transfer-requests.show', $n->data['ref_id']),
             'invoice_request' => route('invoice-requests.index'),
             'smart_reorder' => route('smart-reorder.index'),
+            'ledger_audit' => route('accounting.home'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');

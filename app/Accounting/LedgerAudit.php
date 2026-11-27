@@ -2,6 +2,9 @@
 
 namespace App\Accounting;
 
+use App\Models\Establishment;
+use App\Models\User;
+use App\Notifications\StaffUpdate;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -65,5 +68,49 @@ class LedgerAudit
         $add('deposits', 'التزام العربون', -($bal['customer_deposits'] ?? 0), $deposits, 'حساب العربون مقابل المتبقي من العربون المفتوح (قبل الضريبة).');
 
         return $checks;
+    }
+
+    /**
+     * الفحص اليومي المجدول: يحفظ آخر نتيجة في إعدادات المنشأة (settings.ledger_audit)، ويُشعر
+     * أصحاب صلاحية المحاسبة عند ظهور فرق جديد أو تغيّر الفحوص التي فيها فرق (لا يكرر الإشعار نفسه كل يوم).
+     *
+     * @return list<string> عناوين الفحوص التي فيها فرق
+     */
+    public static function daily(Establishment $est): array
+    {
+        $failed = collect(self::run($est->id))->where('ok', false);
+        $labels = $failed->pluck('label')->values()->all();
+        $prev = $est->settings['ledger_audit']['failed'] ?? [];
+        $est->update(['settings' => array_merge($est->settings ?? [], ['ledger_audit' => ['at' => now()->toIso8601String(), 'failed' => $labels]])]);
+
+        if ($labels && $labels !== $prev) {
+            $body = $failed->map(fn ($c) => $c['label'].($c['diff'] !== null ? ' (الفرق '.number_format($c['diff'], 2).')' : ''))->implode('، ');
+            User::where('establishment_id', $est->id)->where('is_active', true)->get()->filter(fn ($u) => $u->can('accounting'))
+                ->each(fn ($u) => StaffUpdate::send($u, null, new StaffUpdate('ledger_audit', count($labels).' فحص في سلامة الدفاتر يحتاج مراجعة', $body, 'ledger_audit', 0, 'bad')));
+        }
+
+        return $labels;
+    }
+
+    /**
+     * فحص فوري (صفحة المحاسبة): يرجّع النتيجة، وإذا سبق فحص مجدول يحدّث قائمة الفروق المحفوظة
+     * دون إشعار، فيختفي التنبيه بمجرد معالجة الفرق.
+     */
+    public static function refresh(Establishment $est): array
+    {
+        $checks = self::run($est->id);
+        $failed = collect($checks)->where('ok', false)->pluck('label')->values()->all();
+        $last = self::last($est);
+        if ($last !== null && ($last['failed'] ?? []) !== $failed) {
+            $est->update(['settings' => array_merge($est->settings ?? [], ['ledger_audit' => ['at' => $last['at'], 'failed' => $failed]])]);
+        }
+
+        return $checks;
+    }
+
+    /** نتيجة آخر فحص مجدول: [at, failed] أو null إذا لم يعمل بعد */
+    public static function last(Establishment $est): ?array
+    {
+        return $est->settings['ledger_audit'] ?? null;
     }
 }

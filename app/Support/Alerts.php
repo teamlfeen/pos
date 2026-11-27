@@ -152,6 +152,8 @@ class Alerts
         }
 
         if ($u->can('accounting')) {
+            $audit = $u->establishment?->settings['ledger_audit']['failed'] ?? [];
+            $add('ledger_audit', 'bad', 'فحص سلامة الدفاتر وجد فرقًا', implode('، ', array_slice($audit, 0, 2)).' — راجع القيود أو شغّل إعادة الترحيل', count($audit), route('accounting.home'));
             $ending = PrepaidExpense::where('establishment_id', $est)->where('status', 'active')->get()
                 ->filter(fn ($p) => $p->endMonth() <= now($tz)->addMonths(2)->format('Y-m'));
             $add('prepaid_ending', 'info', 'مصروفات مقدمة تنتهي خلال شهرين', $ending->pluck('description')->take(2)->implode('، ').' — جدّد العقد', $ending->count(), route('accounting.prepaids'));

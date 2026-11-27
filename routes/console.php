@@ -55,11 +55,18 @@ Artisan::command('stock:smart-reorder {establishment?}', function (\App\Services
 })->purpose('الطلبيات الذكية اليومية (تنبيه أو مسودات أوامر شراء)');
 Schedule::command('stock:smart-reorder')->dailyAt('07:00')->timezone(config('app.display_timezone'));
 
-Artisan::command('accounting:check {establishment?}', function () {
+Artisan::command('accounting:check {establishment?} {--save : حفظ النتيجة وإشعار المحاسبين عند وجود فرق}', function () {
     $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : \App\Models\Establishment::pluck('id')->all();
     $bad = 0;
     foreach ($ids as $id) {
         $this->info("المنشأة #{$id}");
+        if ($this->option('save')) {
+            $failed = \App\Accounting\LedgerAudit::daily(\App\Models\Establishment::findOrFail($id));
+            $bad += count($failed);
+            $this->line($failed ? '  ✗ '.implode('، ', $failed) : '  ✓ كل الفحوص سليمة');
+
+            continue;
+        }
         foreach (\App\Accounting\LedgerAudit::run($id) as $c) {
             $bad += $c['ok'] ? 0 : 1;
             $this->line(($c['ok'] ? '  ✓ ' : '  ✗ ').$c['label'].($c['diff'] !== null ? " — الدفاتر {$c['ledger']} / الفعلي {$c['actual']} / الفرق {$c['diff']}" : '').' — '.$c['note']);
@@ -68,3 +75,4 @@ Artisan::command('accounting:check {establishment?}', function () {
 
     return $bad ? 1 : 0;
 })->purpose('فحص سلامة الدفاتر: توازن القيود والمستندات بدون قيد ومطابقة حسابات المراقبة');
+Schedule::command('accounting:check --save')->dailyAt('03:00')->timezone(config('app.display_timezone'));

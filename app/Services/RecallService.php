@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
 use App\Models\SerialNumber;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -118,6 +120,23 @@ class RecallService
         }
 
         return $new;
+    }
+
+    /**
+     * بعد إصدار مرتجع: كل عميل متأثر في استدعاء مفتوح أُرجعت قطعته بهذا الإشعار يصبح «أرجع القطعة»
+     * ويُربط بإشعار الدائن (الحالة «تمت المعالجة» لا تُغيَّر). يرجّع عدد السجلات المحدّثة.
+     */
+    public function markReturned(Invoice $note, ?User $user = null): int
+    {
+        $itemIds = $note->items->pluck('original_item_id')->filter()->all();
+        if (! $itemIds) {
+            return 0;
+        }
+
+        return ProductRecallContact::whereIn('invoice_item_id', $itemIds)->whereIn('status', ['pending', 'contacted', 'unreachable'])
+            ->whereHas('recall', fn ($q) => $q->where('establishment_id', $note->establishment_id)->where('status', 'open'))
+            ->get()->each(fn ($c) => $c->update(['status' => 'returned', 'credit_note_id' => $note->id, 'contacted_at' => $c->contacted_at ?? now(),
+                'note' => $c->note ?: 'مرتجع '.$note->number, 'updated_by' => $user?->id ?? $c->updated_by]))->count();
     }
 
     /** المخزون المتأثر في المواقع (بالدفعة/الرقم التسلسلي لو محددين) */

@@ -104,4 +104,52 @@ class ProductRecallTest extends TestCase
         $this->actingAs($this->cashier)->post(route('recalls.store'), ['product_id' => $p->id, 'reason' => 'defect', 'action' => 'replace'])->assertForbidden();
         $this->get(route('recalls.index'))->assertOk()->assertDontSee('dlg-recall', false);
     }
+
+    public function test_return_from_recall_marks_contact_returned_and_links_credit_note(): void
+    {
+        $p = Product::where('type', 'stock')->whereNull('parent_id')->where('track_batches', false)->where('track_serials', false)->where('has_variants', false)->whereDoesntHave('units')->first();
+        $customer = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', true)->whereNotNull('phone')->first();
+        $this->sell($p, 2, $customer->id)->assertCreated();
+        $invoice = Invoice::latest('id')->first();
+        $this->sell($p, 1)->assertCreated();
+        $other = Invoice::latest('id')->first();
+        $this->actingAs($this->owner)->post(route('recalls.store'), ['product_id' => $p->id, 'reason' => 'defect', 'action' => 'refund', 'sold_from' => now()->subDay()->toDateString()])->assertRedirect();
+        $recall = ProductRecall::latest('id')->first();
+        $contact = $recall->contacts()->where('invoice_id', $invoice->id)->first();
+
+        // صفحة الاستدعاء فيها زر المرتجع، والفاتورة تفتح النافذة بالسطر والسبب
+        $this->get(route('recalls.show', $recall))->assertSee(route('invoices.show', [$invoice, 'recall' => $contact->id]), false);
+        $this->get(route('invoices.show', [$invoice, 'recall' => $contact->id]))->assertOk()
+            ->assertSee('مرتجع ضمن الاستدعاء')->assertSee('استدعاء '.$recall->number.': عيب مصنعي')->assertSee('value="2"', false);
+        // استدعاء لا يخص هذه الفاتورة لا يُعبّأ
+        $this->get(route('invoices.show', [$other, 'recall' => $contact->id]))->assertOk()->assertDontSee('مرتجع ضمن الاستدعاء');
+
+        $this->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id, 'recall_id' => $recall->id, 'reason' => 'استدعاء',
+            'items' => [['invoice_item_id' => $contact->invoice_item_id, 'quantity' => 2]], 'refund' => ['method' => 'cash'],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('recalls.show', $recall));
+        $note = Invoice::where('original_invoice_id', $invoice->id)->first();
+        $contact->refresh();
+        $this->assertSame('returned', $contact->status);
+        $this->assertSame($note->id, $contact->credit_note_id);
+        $this->assertNotNull($contact->contacted_at);
+        $this->get(route('recalls.show', $recall))->assertSee($note->number);
+
+        // مرتجع عادي من نقطة البيع (بدون الاستدعاء) يحدّث الحالة أيضًا، والمعالَج لا يتغير
+        $second = $recall->contacts()->where('invoice_id', $other->id)->first();
+        $this->post(route('invoices.returns', $other), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $second->invoice_item_id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('returned', $second->fresh()->status);
+
+        // تقرير الاستدعاءات: العملاء والقطع المرتجعة وقيمة السطر المرتجع فقط
+        $row = app(\App\Reports\Stock\Recalls::class)->rows(new \App\Reports\ReportContext(request(), $this->owner, \App\Support\DateRange::fromRequest(request())))->firstWhere('number', $recall->number);
+        $this->assertSame(2, $row['contacts']);
+        $this->assertSame(2, $row['returned']);
+        $this->assertEqualsWithDelta(3, $row['returned_qty'], 0.001);
+        $this->assertEqualsWithDelta((float) $note->total + (float) Invoice::where('original_invoice_id', $other->id)->value('total'), $row['refunds'], 0.01);
+        $this->assertSame(100.0, $row['reach']);
+        $this->get(route('reports.show', 'recalls'))->assertOk()->assertSee($recall->number)->assertSee('نسبة الوصول للعملاء');
+        $this->get(route('reports.export', ['recalls', 'xlsx']))->assertOk();
+    }
 }

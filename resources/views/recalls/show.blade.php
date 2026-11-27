@@ -42,6 +42,7 @@
                 <table class="table">
                     <thead><tr><th>العميل</th><th>الفاتورة</th><th>القطعة</th><th>الحالة</th><th>تحديث</th></tr></thead>
                     <tbody>
+                    @php $canReturn = auth()->user()->can('return'); @endphp
                     @forelse ($contacts as $c)
                         @php [$sl, $sc] = ProductRecall::CONTACT_STATUSES[$c->status] ?? [$c->status, '']; @endphp
                         <tr>
@@ -58,6 +59,8 @@
                                     <input name="note" value="{{ $c->note }}" class="input min-w-0 flex-1 !py-1 text-sm" placeholder="ملاحظة" maxlength="255">
                                     <button class="btn btn-ghost !px-3 !py-1 text-sm">حفظ</button>
                                 </form>
+                                @if ($c->creditNote)<a href="{{ route('invoices.show', $c->creditNote) }}" class="mt-1.5 inline-block text-xs text-slate-500 hover:underline">إشعار الدائن <bdi dir="ltr">{{ $c->creditNote->number }}</bdi></a>
+                                @elseif ($canReturn && $recall->isOpen() && ! in_array($c->status, ['returned', 'resolved'], true))<a href="{{ route('invoices.show', [$c->invoice, 'recall' => $c->id]) }}" class="mt-1.5 inline-block text-xs font-medium hover:underline">إصدار مرتجع للقطعة ←</a>@endif
                             </td>
                         </tr>
                     @empty

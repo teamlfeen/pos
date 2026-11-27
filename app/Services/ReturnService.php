@@ -157,8 +157,10 @@ class ReturnService
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();
+            $note->load('items', 'payments');
+            app(RecallService::class)->markReturned($note, $user);
 
-            return $note->load('items', 'payments');
+            return $note;
         });
     }
 

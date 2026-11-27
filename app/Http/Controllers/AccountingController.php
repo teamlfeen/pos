@@ -63,7 +63,8 @@ class AccountingController extends Controller
             'counts' => JournalEntry::where('establishment_id', $estId)->whereBetween('entry_date', [$from, $to])
                 ->selectRaw('kind, COUNT(*) c')->groupBy('kind')->pluck('c', 'kind'),
             'locked' => $request->user()->establishment->books_locked_until,
-            'audit' => LedgerAudit::run($estId),
+            'audit' => LedgerAudit::refresh($request->user()->establishment),
+            'auditLast' => LedgerAudit::last($request->user()->establishment),
         ]);
     }
 

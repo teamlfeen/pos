@@ -155,12 +155,17 @@
                         <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="this.form.querySelectorAll('input[name$=\'[quantity]\']:not(:disabled)').forEach(i => i.value = i.max)">إرجاع الكل</button>
                     </div>
                     <p class="text-xs text-slate-500">اختر كمية لكل صنف، أو «إرجاع الكل» لإرجاع كامل المتبقي من الفاتورة.</p>
+                    @if ($recallContact)
+                        <input type="hidden" name="recall_id" value="{{ $recallContact->product_recall_id }}">
+                        <div class="rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs text-violet-800 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-200">مرتجع ضمن الاستدعاء <bdi dir="ltr">{{ $recallContact->recall->number }}</bdi>: حُدّدت القطعة المتأثرة، وبعد الإصدار تصبح حالة العميل «أرجع القطعة» ويُربط بها إشعار الدائن.</div>
+                    @endif
                     @foreach ($invoice->items as $i => $item)
-                        @php $left = (float) $item->quantity - (float) ($returned[$item->id] ?? 0); @endphp
+                        @php $left = (float) $item->quantity - (float) ($returned[$item->id] ?? 0); $fromRecall = $recallContact?->invoice_item_id === $item->id; @endphp
                         <div class="flex items-center gap-2 text-sm">
                             <input type="hidden" name="items[{{ $i }}][invoice_item_id]" value="{{ $item->id }}">
-                            <span class="flex-1">{{ $item->name }} <span class="text-slate-500">(متاح {{ V::qty($left) }}{{ $item->unitSuffix() }})</span></span>
-                            <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="0" class="input w-24" @disabled($left <= 0)>
+                            @if ($fromRecall && $recallContact->serial)<input type="hidden" name="items[{{ $i }}][serials]" value="{{ $recallContact->serial }}">@endif
+                            <span class="flex-1">{{ $item->name }} <span class="text-slate-500">(متاح {{ V::qty($left) }}{{ $item->unitSuffix() }})</span>@if ($fromRecall && $recallContact->serial)<span class="block text-xs text-slate-500" dir="ltr">S/N {{ $recallContact->serial }}</span>@endif</span>
+                            <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="{{ $fromRecall ? min((float) $recallContact->quantity, max($left, 0)) + 0 : 0 }}" class="input w-24" @disabled($left <= 0)>
                         </div>
                     @endforeach
                     @php $openReg = $registers->first(fn ($r) => $r->openSession); @endphp
@@ -176,10 +181,11 @@
                     <select id="rT" hidden name="refund[payment_terminal_id]" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
                     <select id="rA" hidden name="refund[financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
                     <input name="refund[reference]" class="input" placeholder="مرجع العملية (اختياري)">
-                    <input name="reason" class="input" placeholder="سبب الإرجاع">
+                    <input name="reason" class="input" placeholder="سبب الإرجاع" maxlength="255" value="{{ $recallContact ? mb_substr('استدعاء '.$recallContact->recall->number.': '.(\App\Models\ProductRecall::REASONS[$recallContact->recall->reason] ?? $recallContact->recall->reason), 0, 255) : '' }}">
                     <button class="btn btn-primary w-full" onclick="return confirm('تأكيد إصدار إشعار دائن؟')">إصدار المرتجع</button>
             </form>
         </dialog>
+        @if ($recallContact && ! $errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
         @if ($errors->any() && old('items') !== null)<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
     @endif
 </x-layouts.app>

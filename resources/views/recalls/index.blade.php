@@ -1,6 +1,6 @@
 @php $canEdit = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="استدعاء المنتجات" subtitle="عند ظهور عيب مصنعي أو خطر على السلامة في صنف: حدّد الدفعات أو الأرقام التسلسلية، وسيحدد النظام العملاء الذين اشتروه، ويوقف بيعه، ويتابع التواصل معهم حتى المعالجة.">
-    <x-slot:actions>@if ($canEdit)<button type="button" class="btn btn-primary" onclick='openForm("dlg-recall", {reason: "defect", action: "replace", block_sales: 1, message: @json($defaultMessage)})'>+ استدعاء</button>@endif</x-slot:actions>
+    <x-slot:actions>@can('reports')<a href="{{ route('reports.show', ['recalls', 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">التقرير</a>@endcan @if ($canEdit)<button type="button" class="btn btn-primary" onclick='openForm("dlg-recall", {reason: "defect", action: "replace", block_sales: 1, message: @json($defaultMessage)})'>+ استدعاء</button>@endif</x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-3">
         <x-stat label="استدعاءات مفتوحة" :value="$counts['open']" :tone="$counts['open'] ? 'warn' : null" />

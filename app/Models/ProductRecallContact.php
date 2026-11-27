@@ -29,6 +29,11 @@ class ProductRecallContact extends Model
         return $this->belongsTo(InvoiceItem::class, 'invoice_item_id');
     }
 
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'credit_note_id');
+    }
+
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class)->withTrashed();

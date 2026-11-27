@@ -77,7 +77,7 @@ class RecallController extends Controller
     {
         $this->own($request, $recall);
         $recall->load('product.establishment', 'agent', 'creator');
-        $contacts = $recall->contacts()->with('party:id,name,phone', 'invoice:id,number,issued_at,buyer_name,public_token', 'item:id,name')
+        $contacts = $recall->contacts()->with('party:id,name,phone', 'invoice:id,number,issued_at,buyer_name,public_token', 'item:id,name', 'creditNote:id,number')
             ->when(array_key_exists($request->query('c'), ProductRecall::CONTACT_STATUSES), fn ($q) => $q->where('status', $request->query('c')))
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'contacted' THEN 1 WHEN 'returned' THEN 2 WHEN 'unreachable' THEN 3 ELSE 4 END")->orderBy('id')->get();
 

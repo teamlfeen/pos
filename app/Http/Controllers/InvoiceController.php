@@ -7,6 +7,8 @@ use App\Models\FinancialAccount;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\ProductRecall;
+use App\Models\ProductRecallContact;
 use App\Services\ReturnService;
 use App\Support\InvoicePdf;
 use App\Support\InvoiceView;
@@ -73,6 +75,9 @@ class InvoiceController extends Controller
             'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
             'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
+            // قادم من استدعاء منتج: نافذة المرتجع تُفتح بسطر القطعة وسبب الاستدعاء
+            'recallContact' => $request->filled('recall') ? ProductRecallContact::with('recall')->where('invoice_id', $invoice->id)
+                ->whereHas('recall', fn ($q) => $q->where('establishment_id', $invoice->establishment_id))->find((int) $request->query('recall')) : null,
         ]);
     }
 
@@ -133,9 +138,15 @@ class InvoiceController extends Controller
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'items.*.serials' => ['nullable', 'string', 'max:2000'],
+            'recall_id' => ['nullable', 'integer'],
         ]);
         $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
         $note = $returns->create($invoice, $register, $data, $request->user());
+        $recall = ! empty($data['recall_id']) ? ProductRecall::where('establishment_id', $invoice->establishment_id)->find($data['recall_id']) : null;
+        if ($recall) {
+            return redirect()->route('recalls.show', $recall)->with('status', 'تم إصدار إشعار دائن '.$note->number.' وتحديث حالة العميل إلى «أرجع القطعة».');
+        }
 
         $credit = GiftCard::where('invoice_id', $note->id)->first();
 

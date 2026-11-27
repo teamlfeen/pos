@@ -48,7 +48,8 @@
             <span class="font-bold">سلامة الدفاتر</span>
             <span @class(['badge whitespace-nowrap', 'badge-good' => $bad->isEmpty(), 'badge-bad' => $bad->isNotEmpty()])>{{ $bad->isEmpty() ? 'كل الفحوص سليمة ✓ ('.count($audit).')' : $bad->count().' فحص يحتاج مراجعة' }}</span>
         </summary>
-        <p class="mt-2 text-xs text-slate-500">مقارنة الدفاتر بالأرصدة الفعلية في النظام (كل الفروع): توازن القيود، والمستندات بدون قيد، والذمم، والمخزون، وبطاقات الهدايا، والعربون.</p>
+        <p class="mt-2 text-xs text-slate-500">مقارنة الدفاتر بالأرصدة الفعلية في النظام (كل الفروع): توازن القيود، والمستندات بدون قيد، والذمم، والمخزون، وبطاقات الهدايا، والعربون.
+            {{ $auditLast ? 'آخر فحص تلقائي: '.\Illuminate\Support\Carbon::parse($auditLast['at'])->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.' : '' }} يعمل الفحص تلقائيًا كل يوم الساعة 3:00 فجرًا، ويصل إشعار إلى أصحاب صلاحية المحاسبة عند ظهور فرق.</p>
         <div class="mt-3 overflow-x-auto">
             <table class="table">
                 <thead><tr><th>الفحص</th><th class="text-end">الدفاتر</th><th class="text-end">الفعلي</th><th class="text-end">الفرق</th><th>النتيجة</th></tr></thead>
