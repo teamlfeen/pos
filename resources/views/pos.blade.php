@@ -91,6 +91,7 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('credit')">+ آجل</button>
                     <button type="button" id="depBtn" class="btn btn-ghost hidden" onclick="POS.addPay('deposit')">+ من العربون</button>
                     <button type="button" id="ptsBtn" class="btn btn-ghost hidden" onclick="POS.addPay('points')">+ نقاط الولاء</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.giftDialog()">+ بطاقة هدية</button>
                 </div>
                 <div class="mt-3 flex justify-between text-sm"><span>المدفوع</span><span id="tPaid" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between text-sm font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
@@ -102,6 +103,17 @@
             </div>
         </section>
     </div>
+
+    <dialog id="giftDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
+        <form id="giftForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="gTitle" class="text-lg font-bold">الدفع ببطاقة هدية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div><label class="label" for="gCode">رقم البطاقة</label><input id="gCode" class="input text-lg tracking-wider" dir="ltr" autocomplete="off" placeholder="امسح الباركود أو اكتب الرقم" required></div>
+            <div id="gPinBox" class="hidden"><label class="label" for="gPin">الرمز السري</label><input id="gPin" class="input" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+            <div id="gInfo" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+            <div id="gErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button id="gBtn" class="btn btn-primary">تحقق وأضف</button></div>
+        </form>
+    </dialog>
 
     <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
         <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
@@ -291,10 +303,10 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون', points: 'نقاط'};
+            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة'};
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">الحد ${money(pointsMax())}</span>` : ''}
+                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">الحد ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · الرصيد ${money(p.balance)}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? ' (مربوط)' : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
@@ -349,6 +361,41 @@
             renderPays();
         }
 
+        // بطاقة هدية: فحص الرصيد من السيرفر ثم تُضاف أول الدفعات بالأقل من رصيدها والمتبقي
+        let giftCard = null;
+        function giftDialog() {
+            if (!cart.length) return;
+            giftCard = null; $('giftForm').reset(); ['gPinBox', 'gInfo', 'gErr'].forEach(id => $(id).classList.add('hidden'));
+            $('gBtn').textContent = 'تحقق وأضف'; $('giftDlg').showModal(); $('gCode').focus();
+        }
+        $('giftForm')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const code = $('gCode').value.replace(/[^0-9A-Za-z]/g, ''), pin = $('gPin').value.trim();
+            $('gErr').classList.add('hidden');
+            if (pays.some(p => p.method === 'gift_card' && p.gift_card === code)) { $('gErr').textContent = 'البطاقة مضافة في الدفعات.'; return $('gErr').classList.remove('hidden'); }
+            try {
+                const res = await fetch(`{{ route('gift-cards.lookup') }}?code=${encodeURIComponent(code)}&pin=${encodeURIComponent(pin)}`, {headers: {'Accept': 'application/json'}});
+                const data = await res.json();
+                if (!res.ok) {
+                    if (res.status === 422 && /الرمز السري/.test(JSON.stringify(data.errors || {})) && $('gPinBox').classList.contains('hidden')) { $('gPinBox').classList.remove('hidden'); $('gPin').focus(); return; }
+                    throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر فحص البطاقة'));
+                }
+                $('gInfo').innerHTML = `<div class="flex justify-between"><span>${esc(data.type_label)} <span dir="ltr">${esc(data.masked)}</span></span><b class="tabular-nums">${money(data.balance)}</b></div><div class="text-xs text-slate-500">${esc(data.holder || '')} ${data.expires_on ? '· صالحة حتى ' + data.expires_on : ''}</div>`;
+                $('gInfo').classList.remove('hidden');
+                if (data.problem) throw new Error(data.problem);
+                // البطاقة قبل النقد: تأخذ الأقل من رصيدها والباقي بعد الدفعات غير النقدية، والنقد ينقص بقدرها
+                const t = totals().total, nonCash = pays.filter(p => p.method !== 'cash').reduce((s, p) => s + (+p.amount || 0), 0);
+                const amount = Math.floor(Math.min(data.balance, Math.max(0, t - nonCash)) * 100) / 100;
+                if (amount <= 0) throw new Error('المبلغ مغطى بالكامل بطرق أخرى — ما يحتاج بطاقة.');
+                let over = pays.reduce((s, p) => s + (+p.amount || 0), 0) + amount - t;
+                pays.filter(p => p.method === 'cash').forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
+                pays = pays.filter(p => p.method !== 'cash' || +p.amount > 0);
+                pays.forEach(p => p.touched = true);
+                pays.unshift({method: 'gift_card', amount: money(amount), gift_card: data.code, gift_card_pin: pin || null, masked: data.masked, balance: data.balance, touched: true});
+                renderPays(); $('giftDlg').close();
+            } catch (err) { $('gErr').textContent = err.message; $('gErr').classList.remove('hidden'); }
+        });
+
         function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         async function submit() {
@@ -360,7 +407,7 @@
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
                 items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
-                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
+                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
             try {
@@ -435,7 +482,7 @@
         document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); submit(); } });
 
         clear(); renderGrid();
-        return {addPay, submit, clear, loadRequest};
+        return {addPay, submit, clear, loadRequest, giftDialog};
     })();
     </script>
     @endif

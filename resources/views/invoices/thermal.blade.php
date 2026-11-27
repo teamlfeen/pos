@@ -75,7 +75,7 @@
     <hr>
     <table>
         @foreach ($invoice->payments as $p)
-            <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif</td><td class="n">{{ V::money($p->amount) }}</td></tr>
+            <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif</td><td class="n">{{ V::money($p->amount) }}</td></tr>
         @endforeach
         @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{{ V::money($invoice->change_due) }}</td></tr>@endif
         @if ($loyalty)

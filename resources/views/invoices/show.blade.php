@@ -1,4 +1,4 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 <x-layouts.app :title="$view['title'].' '.$invoice->number">
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
@@ -46,6 +46,7 @@
                         <span>{{ $methods[$p->method] ?? $p->method }}
                             @if ($p->terminal)<span class="text-slate-500">· {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})</span>@endif
                             @if ($p->financialAccount)<span class="text-slate-500">· {{ $p->financialAccount->name }}</span>@endif
+                            @if ($p->giftCard)<a href="{{ route('gift-cards.show', $p->giftCard) }}" class="text-slate-500 hover:underline" dir="ltr">· {{ $p->giftLabel() }}</a>@endif
                             @if ($p->reference)<span class="text-slate-500" dir="ltr">· {{ $p->reference }}</span>@endif
                         </span>
                         <span class="font-semibold tabular-nums">{{ V::money($p->amount) }}</span>
@@ -148,8 +149,9 @@
                         @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession) @selected($openReg?->id === $r->id)>{{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>@endforeach
                     </select></div>
                     <select name="refund[method]" class="input" onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
-                        <option value="cash">استرداد نقدي</option><option value="card">استرداد على الشبكة</option><option value="transfer">تحويل</option>@if ($invoice->party_id)<option value="credit">رصيد للعميل</option>@endif
+                        <option value="cash">استرداد نقدي</option><option value="card">استرداد على الشبكة</option><option value="transfer">تحويل</option>@if ($invoice->party_id)<option value="credit">رصيد للعميل</option>@endif<option value="gift_card">{{ $invoice->payments->contains('method', 'gift_card') ? 'إرجاع لبطاقة الهدية' : 'رصيد استرجاع (قسيمة بالمبلغ)' }}</option>
                     </select>
+                    @if ($invoice->payments->contains('method', 'gift_card'))<p class="text-xs text-slate-500">الجزء المسدَّد ببطاقة هدية يرجع لنفس البطاقة تلقائياً بنسبته، والباقي بالطريقة المختارة.</p>@endif
                     <select id="rT" hidden name="refund[payment_terminal_id]" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
                     <select id="rA" hidden name="refund[financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
                     <input name="refund[reference]" class="input" placeholder="مرجع العملية (اختياري)">

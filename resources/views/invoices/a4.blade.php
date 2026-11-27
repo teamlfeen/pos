@@ -146,6 +146,7 @@
                         <div style="margin-top:3px">{{ $methods[$p->method] ?? $p->method }}
                             @if ($p->terminal) — {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})@endif
                             @if ($p->financialAccount) — {{ $p->financialAccount->name }}@endif
+                            @if ($p->giftCard) — <span dir="ltr">{{ $p->giftLabel() }}</span>@endif
                             @if ($p->reference) · مرجع <span dir="ltr">{{ $p->reference }}</span>@endif
                             : <b>{{ V::money($p->amount) }}</b></div>
                     @endforeach

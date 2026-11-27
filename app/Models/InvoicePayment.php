@@ -24,6 +24,24 @@ class InvoicePayment extends Model
         return $this->belongsTo(PaymentTerminal::class, 'payment_terminal_id');
     }
 
+    public function giftCard(): BelongsTo
+    {
+        return $this->belongsTo(GiftCard::class);
+    }
+
+    /** وصف البطاقة للطباعة: في الفاتورة آخر 4 أرقام، وفي المرتجع (رصيد استرجاع جديد) الرقم كامل لأنه سند العميل، مع الرصيد بعد العملية */
+    public function giftLabel(): ?string
+    {
+        if (! $this->giftCard) {
+            return null;
+        }
+        $card = $this->giftCard;
+        $after = GiftCardTransaction::where('gift_card_id', $card->id)->where('invoice_id', $this->invoice_id)->latest('id')->value('balance_after');
+        $code = $card->invoice_id === $this->invoice_id ? $card->displayCode() : $card->maskedCode();
+
+        return $code.($after !== null ? ' · الرصيد '.number_format((float) $after, 2) : '');
+    }
+
     public function financialAccount(): BelongsTo
     {
         return $this->belongsTo(FinancialAccount::class);

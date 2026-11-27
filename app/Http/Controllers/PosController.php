@@ -133,11 +133,13 @@ class PosController extends Controller
             'items.*.serials' => ['nullable', 'array', 'max:1000'],
             'items.*.serials.*' => ['string', 'max:60'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
-            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'deposit', 'points'])],
+            'payments.*.method' => ['required', Rule::in(SaleService::METHODS)],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
+            'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
         ];
     }
 }

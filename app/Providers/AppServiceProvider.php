@@ -49,11 +49,13 @@ class AppServiceProvider extends ServiceProvider
             'purchase_order' => \App\Models\PurchaseOrder::class,
             'purchase_order_advance' => \App\Models\PurchaseOrderAdvance::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
+            'gift_card' => \App\Models\GiftCard::class,
+            'gift_card_transaction' => \App\Models\GiftCardTransaction::class,
             'user' => User::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
-        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class] as $model) {
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class, \App\Models\PurchaseOrderAdvance::class, \App\Models\GiftCardTransaction::class] as $model) {
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));

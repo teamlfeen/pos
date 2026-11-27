@@ -141,7 +141,17 @@ class ReturnService
             // النقاط المستبدلة على الأصل ترجع نقاط بنسبتها، والباقي بطريقة الرد المختارة
             $loyalty = app(\App\Services\Loyalty::class);
             $pointsBack = $original->party ? $loyalty->pointsRefundShare($original, $total) : 0;
-            $refunds = [['method' => 'points', 'amount' => $pointsBack], ['amount' => round($total - $pointsBack, 2)] + $refund];
+            // المسدَّد ببطاقة هدية يرجع لنفس البطاقة بنسبته (أو رصيد استرجاع لو انتهت)
+            $giftCard = app(GiftCardService::class)->paidWith($original);
+            $giftBack = $giftCard ? $this->giftShare($original, $total, $total - $pointsBack) : 0;
+            if ($refund['method'] === 'gift_card') {
+                $refund['gift_card_id'] = $giftCard; // null = رصيد استرجاع جديد
+            }
+            $refunds = [
+                ['method' => 'points', 'amount' => $pointsBack],
+                ['method' => 'gift_card', 'amount' => $giftBack, 'gift_card_id' => $giftCard],
+                ['amount' => round($total - $pointsBack - $giftBack, 2)] + $refund,
+            ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             $loyalty->reverseEarned($note, $original, $user);
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
@@ -150,5 +160,16 @@ class ReturnService
 
             return $note->load('items', 'payments');
         });
+    }
+
+    /** نصيب بطاقة الهدية من المرتجع = نسبة المرتجع من الفاتورة × المسدد بالبطاقة (ناقص اللي رجع لها في مرتجعات سابقة) */
+    private function giftShare(Invoice $original, float $total, float $cap): float
+    {
+        $paid = (float) $original->payments()->where('method', 'gift_card')->sum('amount');
+        $back = (float) \App\Models\InvoicePayment::where('method', 'gift_card')
+            ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->where('status', 'issued')->select('id'))->sum('amount');
+        $share = (float) $original->total > 0 ? round($paid * $total / (float) $original->total, 2) : 0;
+
+        return max(0, round(min($share, $paid - $back, $cap), 2));
     }
 }

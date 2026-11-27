@@ -161,6 +161,7 @@ class DatabaseSeeder extends Seeder
             $this->seedTransferRequests($est, $owner, $employee);
             $this->seedSerials($est, $owner, $cashier);
             $this->seedBundles($est, $cashier);
+            $this->seedGiftCards($est, $owner, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -930,6 +931,27 @@ class DatabaseSeeder extends Seeder
         if ($register && $kit->bundleAvailable(DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id')) >= 1) {
             app(\App\Services\SaleService::class)->create($register, ['items' => [['product_id' => $kit->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
+    }
+
+    /** بطاقة هدية مستخدمة جزئياً، بطاقة شركة بإصدار جماعي، وقسائم ترويجية */
+    private function seedGiftCards(Establishment $est, User $owner, User $cashier): void
+    {
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        $product = Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('track_serials', false)
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $register?->location_id)->where('quantity', '>=', 2)->pluck('product_id'))->first();
+        if (! $register || ! $product) {
+            return;
+        }
+        $service = app(\App\Services\GiftCardService::class);
+        $gift = $service->sell($register, ['amount' => 500, 'method' => 'card', 'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id'), 'reference' => '418823',
+            'recipient_name' => 'نورة القحطاني', 'recipient_phone' => '0551234567', 'message' => 'كل عام وأنتِ بخير'], $cashier)->first();
+        // 120 من البطاقة والباقي نقداً (النقد الزائد يرجع باقي)
+        app(\App\Services\SaleService::class)->create($register, ['items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'gift_card', 'amount' => 120, 'gift_card' => $gift->code], ['method' => 'cash', 'amount' => max(50, (float) $product->price * 2)]]], $cashier);
+        $company = Party::where('establishment_id', $est->id)->where('kind', 'company')->where('is_customer', true)->first();
+        $service->sell($register, ['amount' => 200, 'quantity' => 4, 'method' => 'transfer', 'financial_account_id' => \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id'),
+            'reference' => 'TRX-55120', 'party_id' => $company?->id, 'message' => 'هدية الموظفين المتميزين'], $cashier);
+        $service->issuePromo($est, null, ['amount' => 50, 'quantity' => 3, 'note' => 'حملة افتتاح الفرع', 'expires_on' => now(config('app.display_timezone'))->addDays(20)->toDateString()], $owner);
     }
 
     private function seedParties(Establishment $est): void

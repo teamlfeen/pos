@@ -36,7 +36,7 @@ class InvoiceView
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
             'linkQr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
-            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء'],
+            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية'],
             'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
         ];

@@ -39,6 +39,7 @@ Route::redirect('/app', '/staff/');
 // رابط الفاتورة العام (من غير دخول)
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
+    Route::get('/g/{token}', [\App\Http\Controllers\GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
     Route::get('/q/{token}', [\App\Http\Controllers\QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
     Route::get('/q/{token}/pdf', [\App\Http\Controllers\QuotationController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public.pdf');
@@ -174,6 +175,19 @@ Route::middleware('auth')->group(function () {
         foreach (['send', 'accept', 'reject', 'confirm', 'invoice', 'cancel', 'duplicate'] as $action) {
             Route::post('/{quotation}/'.$action, $action)->name($action);
         }
+    });
+    Route::prefix('gift-cards')->name('gift-cards.')->controller(\App\Http\Controllers\GiftCardController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/promo', 'storePromo')->name('promo');
+        Route::get('/lookup', 'lookup')->name('lookup');
+        Route::put('/settings', 'settings')->name('settings');
+        Route::get('/batch/{batch}', 'batch')->name('batch');
+        Route::get('/{giftCard}', 'show')->name('show');
+        Route::get('/{giftCard}/print', 'print')->name('print');
+        Route::post('/{giftCard}/top-up', 'topUp')->name('top-up');
+        Route::post('/{giftCard}/extend', 'extend')->name('extend');
+        Route::post('/{giftCard}/cancel', 'cancel')->name('cancel');
     });
     Route::get('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'deposits'])->name('deposits.index');
     Route::post('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'storeDeposit'])->name('deposits.store');

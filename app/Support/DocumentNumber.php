@@ -33,6 +33,7 @@ class DocumentNumber
         'quotation' => 'QT',
         'sales_order' => 'SO',
         'purchase_order' => 'LPO', // أمر شراء (PO مستخدم لفواتير المشتريات)
+        'gift_card_batch' => 'GCB',
         'purchase_request' => 'PRQ', // طلب شراء داخلي (PR مستخدم لمردود المشتريات)
     ];
 

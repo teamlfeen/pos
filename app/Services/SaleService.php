@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\PriceList;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * إصدار فاتورة بيع من صندوق:
  * items:    [{product_id, unit_id?, quantity, price?, discount?}] — الكمية بوحدة البيع، والمخزون ينخصم بالوحدة الأساسية (الكمية × المعامل)
- * payments: [{method: cash|card|transfer|credit, amount, payment_terminal_id?, financial_account_id?, reference?}]
+ * payments: [{method: cash|card|transfer|credit|deposit|points|gift_card, amount, payment_terminal_id?, financial_account_id?, reference?, gift_card?: رقم البطاقة, gift_card_pin?}]
  */
 class SaleService
 {
@@ -52,7 +53,7 @@ class SaleService
         $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
         $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
-        $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party);
+        $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
         $locationId = $data['location_id'] ?? $register->location_id;
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {
@@ -233,7 +234,30 @@ class SaleService
     }
 
     /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
-    public function normalizePayments(array $payments, float $total, ?Party $party): array
+    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card'];
+
+    /** يتحقق من البطاقة ورصيدها (مجموع المبالغ لو تكررت نفس البطاقة) — الخصم الفعلي بقفل داخل المعاملة */
+    private function giftCard(array $p, ?int $establishmentId, array $all): int
+    {
+        if (! $establishmentId) {
+            throw ValidationException::withMessages(['payments' => 'بطاقة الهدية غير معروفة.']);
+        }
+        $service = app(GiftCardService::class);
+        $card = ! empty($p['gift_card_id']) && empty($p['gift_card'])
+            ? \App\Models\GiftCard::where('establishment_id', $establishmentId)->findOrFail($p['gift_card_id'])
+            : $service->find($establishmentId, $p['gift_card'] ?? null, $p['gift_card_pin'] ?? null);
+        if ($problem = GiftCardService::problem($card)) {
+            throw ValidationException::withMessages(['payments' => $card->maskedCode().': '.$problem]);
+        }
+        $same = array_sum(array_map(fn ($o) => ($o['method'] ?? null) === 'gift_card' && GiftCard::normalize($o['gift_card'] ?? '') === $card->code ? round((float) $o['amount'], 2) : 0, $all));
+        if (max($same, (float) $p['amount']) - (float) $card->balance > 0.004) {
+            throw ValidationException::withMessages(['payments' => 'رصيد البطاقة '.$card->maskedCode().' هو '.number_format((float) $card->balance, 2).' فقط.']);
+        }
+
+        return $card->id;
+    }
+
+    public function normalizePayments(array $payments, float $total, ?Party $party, ?int $establishmentId = null): array
     {
         $payments = array_values(array_filter($payments, fn ($p) => round((float) ($p['amount'] ?? 0), 2) > 0));
         if (! $payments && $total > 0) {
@@ -244,8 +268,11 @@ class SaleService
         $cash = 0;
         foreach ($payments as &$p) {
             $p['amount'] = round((float) $p['amount'], 2);
-            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit', 'deposit', 'points'], true)) {
+            if (! in_array($p['method'] ?? null, self::METHODS, true)) {
                 throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);
+            }
+            if ($p['method'] === 'gift_card') {
+                $p['gift_card_id'] = $this->giftCard($p, $establishmentId ?? $party?->establishment_id, $payments);
             }
             if ($p['method'] === 'transfer' && empty($p['reference'])) {
                 throw ValidationException::withMessages(['payments' => 'اكتب رقم التحويل.']);
@@ -319,6 +346,10 @@ class SaleService
                     throw ValidationException::withMessages(['payments' => 'الرد على العربون غير متاح — رجّع نقداً أو على حساب العميل.']);
                 }
                 app(PrepaymentService::class)->consume($doc, $party, (float) $p['amount'], $user);
+            } elseif ($p['method'] === 'gift_card') {
+                $p['gift_card_id'] = ($direction === 'in'
+                    ? app(GiftCardService::class)->redeem($doc, (int) $p['gift_card_id'], (float) $p['amount'], $user)
+                    : app(GiftCardService::class)->refund($doc, $p['gift_card_id'] ?? null, (float) $p['amount'], $user))->id;
             } elseif ($p['method'] === 'points') {
                 $direction === 'in'
                     ? app(Loyalty::class)->redeem($doc, $party, (float) $p['amount'], $user)
@@ -344,6 +375,7 @@ class SaleService
                 'payment_terminal_id' => $p['method'] === 'card' ? $p['payment_terminal_id'] : null,
                 'financial_account_id' => $p['method'] === 'transfer' ? $p['financial_account_id'] : null,
                 'reference' => $p['reference'] ?? null,
+                'gift_card_id' => $p['method'] === 'gift_card' ? $p['gift_card_id'] : null,
             ]);
             if ($p['method'] !== 'credit') {
                 $paid += $p['amount'];

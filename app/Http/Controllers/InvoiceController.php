@@ -110,7 +110,7 @@ class InvoiceController extends Controller
             'items' => ['required', 'array'],
             'items.*.invoice_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
@@ -119,7 +119,10 @@ class InvoiceController extends Controller
         $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
         $note = $returns->create($invoice, $register, $data, $request->user());
 
-        return redirect()->route('invoices.show', $note)->with('status', 'تم إصدار إشعار دائن '.$note->number.'.');
+        $credit = \App\Models\GiftCard::where('invoice_id', $note->id)->first();
+
+        return redirect()->route('invoices.show', $note)->with('status', 'تم إصدار إشعار دائن '.$note->number.'.'
+            .($credit ? ' رصيد الاسترجاع على القسيمة '.$credit->displayCode().' بمبلغ '.number_format((float) $credit->initial_amount, 2).' — اطبعها من صفحتها.' : ''));
     }
 
     private function pdfResponse(Invoice $invoice, string $format): Response

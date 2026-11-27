@@ -34,3 +34,8 @@ Artisan::command('loyalty:expire', function (\App\Services\Loyalty $loyalty) {
     $this->info('نقاط منتهية: '.$loyalty->expire());
 })->purpose('إنهاء نقاط الولاء اللي فات تاريخها');
 Schedule::command('loyalty:expire')->dailyAt('00:20')->timezone(config('app.display_timezone'));
+
+Artisan::command('gift-cards:expire', function (\App\Services\GiftCardService $service) {
+    $this->info('بطاقات انتهت: '.$service->expire());
+})->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');
+Schedule::command('gift-cards:expire')->dailyAt('00:25')->timezone(config('app.display_timezone'));

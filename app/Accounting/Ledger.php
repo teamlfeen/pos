@@ -90,6 +90,7 @@ class Ledger
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof \App\Models\LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
+            $source instanceof \App\Models\GiftCardTransaction => $this->giftCard($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch'], true) ? $this->stock($source) : null,
         };
@@ -130,6 +131,7 @@ class Ledger
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(\App\Models\LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(\App\Models\GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
                     ->select('source_type', 'source_id')->distinct()->get();
@@ -199,6 +201,12 @@ class Ledger
             $lines[] = ['loyalty_liability', $used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
             $lines[] = ['receivable', -$used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
         }
+        // بطاقات الهدايا: السداد بها يقفل الالتزام مقابل الذمة، والرد عليها في المرتجع يعيده
+        $gift = (float) $inv->payments()->where('method', 'gift_card')->sum('amount');
+        if ($gift >= 0.005) {
+            $lines[] = ['gift_cards', $s * $gift, 'description' => $s > 0 ? 'سداد ببطاقة هدية' : 'رد على بطاقة هدية / رصيد استرجاع'] + $ctx;
+            $lines[] = ['receivable', -$s * $gift, 'party_id' => $inv->party_id, 'description' => $s > 0 ? 'سداد ببطاقة هدية' : 'رد على بطاقة هدية'] + $ctx;
+        }
         $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
         if (abs($cost) >= 0.005) {
             $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;
@@ -235,6 +243,25 @@ class Ledger
             ($t->type === 'expire' ? 'انتهاء نقاط ولاء' : 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
                 ['loyalty_expense', $signed, 'description' => $t->note],
                 ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
+            ], $t->user_id);
+    }
+
+    /**
+     * حركة بطاقة بدون فاتورة ولا صندوق: الإصدار الترويجي (مصروف ↔ التزام)، والانتهاء والإلغاء بدون رد (التزام ↔ إيراد/عكس المصروف).
+     * البيع والشحن والاسترداد النقدي قيود حركات الصندوق، والاستخدام داخل قيد الفاتورة.
+     */
+    public function giftCard(\App\Models\GiftCardTransaction $t): void
+    {
+        if ($t->invoice_id || $t->cash_movement_id || ! $t->counter) {
+            $this->remove($t, 'gift_card');
+
+            return;
+        }
+        $card = $t->card;
+        $this->write($t, 'gift_card', $t->establishment_id, $t->branch_id, $t->created_at,
+            (\App\Models\GiftCard::TX_TYPES[$t->type] ?? $t->type).' — '.(\App\Models\GiftCard::TYPES[$card->type] ?? '').' '.$card->maskedCode(), $card->maskedCode(), [
+                ['gift_cards', -(float) $t->amount, 'branch_id' => $t->branch_id],
+                [$t->counter, (float) $t->amount, 'branch_id' => $t->branch_id, 'description' => $t->note],
             ], $t->user_id);
     }
 
@@ -299,6 +326,7 @@ class Ledger
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
             'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
+            'gift_card', 'gift_card_refund' => 'gift_cards',
             'prepaid_expense' => 'prepaid_expenses',
             'supplier_advance', 'supplier_advance_refund' => 'supplier_advances',
             'advance' => 'employee_advances',
