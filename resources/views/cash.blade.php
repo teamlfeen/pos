@@ -1,8 +1,31 @@
-<x-layouts.app title="حركة الصندوق">
+<x-layouts.app title="حركة الصندوق" subtitle="كل داخل وطالع بالنقد والشبكة والتحويل، وعلى أي حساب نزل">
     @php
         $methods = \App\Models\CashMovement::METHODS;
         $categories = \App\Models\CashMovement::CATEGORIES;
+        $m = fn ($v) => number_format((float) $v, 2);
     @endphp
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ حركة يدوية</button></x-slot:actions>
+
+    {{-- النقد الآن ومعادلة اليوم --}}
+    <div class="card mb-6 !p-6">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <div class="flex items-center gap-2 text-sm text-slate-500">النقد في {{ request('cash_register_id') ? 'الصندوق' : 'الصناديق' }} الآن <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-semibold dark:border-slate-700"><span class="size-1.5 rounded-full bg-emerald-500"></span> مباشر</span></div>
+                <div class="mt-1 text-4xl font-extrabold tabular-nums sm:text-5xl" dir="ltr">{{ $m($cash['now']) }}</div>
+                @php $chg = $cash['in'] - $cash['out']; @endphp
+                <div @class(['mt-2 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold', 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $chg >= 0, 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => $chg < 0])><span dir="ltr">{{ ($chg >= 0 ? '+' : '').$m($chg) }}</span>&nbsp;منذ بداية اليوم</div>
+            </div>
+        </div>
+        <div class="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 p-4 text-sm dark:border-slate-800">
+            <div><div class="text-xs text-slate-500">أول اليوم</div><div class="font-bold tabular-nums">{{ $m($cash['open']) }}</div></div>
+            <span class="text-slate-400">+</span>
+            <div><div class="text-xs text-slate-500">الداخل نقداً</div><div class="font-bold tabular-nums text-emerald-600">{{ $m($cash['in']) }}</div></div>
+            <span class="text-slate-400">−</span>
+            <div><div class="text-xs text-slate-500">الطالع نقداً</div><div class="font-bold tabular-nums text-rose-600">{{ $m($cash['out']) }}</div></div>
+            <span class="text-slate-400">=</span>
+            <div class="rounded-xl bg-slate-100 px-3 py-1.5 dark:bg-slate-800"><div class="text-xs text-slate-500">الآن</div><div class="font-extrabold tabular-nums">{{ $m($cash['now']) }}</div></div>
+        </div>
+    </div>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
         @foreach ($methods as $key => $label)
@@ -16,7 +39,6 @@
         @endforeach
     </div>
 
-    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ حركة يدوية</button></div>
     <div>
         <div>
             <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-4">

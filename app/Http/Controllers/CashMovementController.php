@@ -39,7 +39,18 @@ class CashMovementController extends Controller
                 'out' => (float) $rows->firstWhere('direction', 'out')?->total,
             ]);
 
+        // بطاقة النقد: الرصيد الآن في حسابات نقدية الصناديق، ومعادلة اليوم (أول اليوم + الداخل − الطالع = الآن)
+        $registers = $this->registers($estId)->whereIn('branch_id', $request->user()->branchIds()->all())
+            ->when($filters['cash_register_id'] ?? null, fn ($c, $v) => $c->where('id', (int) $v));
+        $now = (float) FinancialAccount::whereIn('id', $registers->pluck('cash_account_id')->filter())->sum('balance');
+        $today = CashMovement::where('establishment_id', $estId)->where('method', 'cash')->whereIn('cash_register_id', $registers->pluck('id'))
+            ->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfDay()->utc())
+            ->selectRaw('direction, SUM(amount) t')->groupBy('direction')->pluck('t', 'direction');
+        $cash = ['now' => $now, 'in' => (float) ($today['in'] ?? 0), 'out' => (float) ($today['out'] ?? 0)];
+        $cash['open'] = round($now - $cash['in'] + $cash['out'], 2);
+
         return view('cash', [
+            'cash' => $cash,
             'movements' => $query->latest()->paginate(20)->withQueryString(),
             'summary' => $summary,
             'filters' => $filters,
