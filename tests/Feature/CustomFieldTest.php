@@ -97,4 +97,31 @@ class CustomFieldTest extends TestCase
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->actingAs($cashier)->get(route('custom-fields.index'))->assertForbidden();
     }
+
+    public function test_lists_filter_by_select_and_checkbox_fields_with_counts_and_export(): void
+    {
+        $source = $this->field(['entity' => 'customer', 'label' => 'عرفنا من', 'type' => 'select', 'options_text' => "انستقرام\nصديق"]);
+        $vip = $this->field(['entity' => 'customer', 'label' => 'عميل مميز', 'type' => 'checkbox']);
+        $customers = Party::where('is_customer', true)->orderBy('id')->take(3)->get();
+        $customers[0]->update(['custom_fields' => [$source->id => 'انستقرام', $vip->id => true]]);
+        $customers[1]->update(['custom_fields' => [$source->id => 'انستقرام']]);
+        $customers[2]->update(['custom_fields' => [$source->id => 'صديق']]);
+
+        $this->actingAs($this->owner)->get(route('customers'))->assertOk()->assertSee('عرفنا من: انستقرام (2)')->assertSee('عرفنا من: صديق (1)')->assertSee('عميل مميز: نعم (1)');
+        $ids = fn ($cf) => $this->get(route('customers', ['cf' => $cf]))->viewData('parties')->pluck('id')->sort()->values()->all();
+        $this->assertSame([$customers[0]->id, $customers[1]->id], $ids([$source->id => 'انستقرام']));
+        $this->assertSame([$customers[0]->id], $ids([$source->id => 'انستقرام', $vip->id => '1']));
+        $this->assertSame([$customers[1]->id], $ids([$source->id => 'انستقرام', $vip->id => '0']));
+        $this->assertNotContains($customers[2]->id, $ids([$source->id => '_none']));
+
+        $csv = $this->get(route('customers', ['cf' => [$source->id => 'صديق'], 'export' => 'csv']))->streamedContent();
+        $this->assertStringContainsString('عرفنا من', $csv);
+        $this->assertCount(2, explode("\n", trim($csv))); // العنوان + صف «صديق» بس
+        $this->assertStringContainsString($customers[2]->name, $csv);
+
+        $origin = $this->field(['entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options_text' => "الصين\nألمانيا"]);
+        $p = Product::whereNull('parent_id')->first();
+        $p->update(['custom_fields' => [$origin->id => 'ألمانيا']]);
+        $this->get(route('products', ['cf' => [$origin->id => 'ألمانيا']]))->assertOk()->assertSee('بلد المنشأ: ألمانيا (1)')->assertViewHas('products', fn ($list) => $list->pluck('id')->all() === [$p->id]);
+    }
 }

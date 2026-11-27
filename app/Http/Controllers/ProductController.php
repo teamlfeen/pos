@@ -26,6 +26,7 @@ class ProductController extends Controller
         $match = fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', $search)
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
+        $cf = \App\Models\CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
         $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
@@ -33,6 +34,7 @@ class ProductController extends Controller
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
+            ->tap(fn ($q) => \App\Models\CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
                 ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
             ->orderBy('name')
@@ -43,7 +45,7 @@ class ProductController extends Controller
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
 
-        return view('products', [
+        return view('products', ['cfFilters' => $cf, 'cf' => \App\Models\CustomField::selected($request->query('cf')),
             'summary' => [
                 'products' => $estProducts()->count(),
                 'inactive' => $estProducts()->where('is_active', false)->count(),

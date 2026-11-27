@@ -45,8 +45,10 @@ class PartyController extends Controller
         $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
         // أعياد الميلاد خلال 7 أيام (شارة في كل التابات)، وتابها يعرض 30 يوم مرتبة بالأقرب
         $birthdays = \App\Services\Birthdays::upcoming($estId, $tab === 'birthdays' ? 30 : 7)->keyBy(fn ($r) => $r['party']->id);
+        $cf = \App\Models\CustomField::filters($estId, 'customer', Party::where('establishment_id', $estId)->where('is_customer', true));
         $parties = $this->search($request, Party::with('priceList:id,name', 'group.priceList:id,name', 'addresses')->where('establishment_id', $estId)->where('is_customer', true))
             ->when($request->query('group'), fn ($q, $g) => $q->where('customer_group_id', (int) $g))
+            ->tap(fn ($q) => \App\Models\CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
             ->when($tab === 'debtors', fn ($q) => $q->where('balance', '>', 0))
@@ -57,9 +59,12 @@ class PartyController extends Controller
             ->withMax(['invoices as last_sale_at' => $sales], 'issued_at')
             ->orderBy('code');
         if ($request->query('export') === 'csv') {
-            return $this->csv('customers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'المدينة', 'الفواتير', 'إجمالي المبيعات', 'آخر شراء', 'حد الائتمان', 'الرصيد (مستحق لنا +)'],
+            $fields = \App\Models\CustomField::for($estId, 'customer');
+
+            return $this->csv('customers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'المدينة', 'الفواتير', 'إجمالي المبيعات', 'آخر شراء', 'حد الائتمان', 'الرصيد (مستحق لنا +)', ...$fields->pluck('label')],
                 $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->addresses->firstWhere('is_default', true)?->city ?? ($p->address['city'] ?? null),
-                    $p->sales_count, round((float) $p->sales_total, 2), $p->last_sale_at ? substr((string) $p->last_sale_at, 0, 10) : null, (float) $p->credit_limit, (float) $p->balance]));
+                    $p->sales_count, round((float) $p->sales_total, 2), $p->last_sale_at ? substr((string) $p->last_sale_at, 0, 10) : null, (float) $p->credit_limit, (float) $p->balance,
+                    ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]));
         }
         $parties = $parties->paginate(20)->withQueryString();
 
@@ -67,7 +72,7 @@ class PartyController extends Controller
         $monthSales = Invoice::where('establishment_id', $estId)->whereNotNull('party_id')->where('kind', 'sale')->where('status', 'issued')
             ->where('issued_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
 
-        return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'),
+        return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'cfFilters' => $cf, 'cf' => \App\Models\CustomField::selected($request->query('cf')),
             'birthdays' => $birthdays, 'birthdaysWeek' => $tab === 'birthdays' ? $birthdays->where('days', '<=', 7)->count() : $birthdays->count(),
             'birthdayTemplate' => \App\Services\Birthdays::template($request->user()->establishment), 'summary' => [
             'count' => (clone $all)->count(),
@@ -106,23 +111,28 @@ class PartyController extends Controller
     {
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
+        $cf = \App\Models\CustomField::filters($estId, 'supplier', Party::where('establishment_id', $estId)->where('is_supplier', true));
         $parties = $this->search($request, Party::with('addresses')->where('establishment_id', $estId)->where('is_supplier', true))
+            ->tap(fn ($q) => \App\Models\CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'payable', fn ($q) => $q->where('balance', '<', 0))
             ->withCount('purchases')->withSum('purchases', 'total')->withMax('purchases as last_purchase_at', 'created_at')
             ->orderBy('code');
         if ($request->query('export') === 'csv') {
-            return $this->csv('suppliers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'السجل التجاري', 'الآيبان', 'مدة السداد', 'الفواتير', 'إجمالي المشتريات', 'آخر توريد', 'المستحق له'],
+            $fields = \App\Models\CustomField::for($estId, 'supplier');
+
+            return $this->csv('suppliers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'السجل التجاري', 'الآيبان', 'مدة السداد', 'الفواتير', 'إجمالي المشتريات', 'آخر توريد', 'المستحق له', ...$fields->pluck('label')],
                 $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->cr_number, $p->iban, $p->payment_terms_days,
-                    $p->purchases_count, round((float) $p->purchases_sum_total, 2), $p->last_purchase_at ? substr((string) $p->last_purchase_at, 0, 10) : null, max(0, -(float) $p->balance)]));
+                    $p->purchases_count, round((float) $p->purchases_sum_total, 2), $p->last_purchase_at ? substr((string) $p->last_purchase_at, 0, 10) : null, max(0, -(float) $p->balance),
+                    ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]));
         }
         $parties = $parties->paginate(20)->withQueryString();
 
         $all = Party::where('establishment_id', $estId)->where('is_supplier', true);
         $month = Purchase::where('establishment_id', $estId)->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
 
-        return view('parties', ['role' => 'supplier', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'summary' => [
+        return view('parties', ['role' => 'supplier', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'cfFilters' => $cf, 'cf' => \App\Models\CustomField::selected($request->query('cf')), 'summary' => [
             'count' => (clone $all)->count(),
             'companies' => (clone $all)->where('kind', 'company')->count(),
             'payable' => (float) -(clone $all)->where('balance', '<', 0)->sum('balance'),

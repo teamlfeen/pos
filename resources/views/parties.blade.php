@@ -32,13 +32,14 @@
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
         @foreach ($tabs as $key => $label)
-            <a href="{{ route($route, array_filter(['tab' => $key, 'q' => $q])) }}" @class(['btn', 'btn-primary' => $tab == $key, 'btn-ghost' => $tab != $key])>{{ $label }}</a>
+            <a href="{{ route($route, array_filter(['tab' => $key, 'q' => $q, 'cf' => $cf])) }}" @class(['btn', 'btn-primary' => $tab == $key, 'btn-ghost' => $tab != $key])>{{ $label }}</a>
         @endforeach
-        <form method="GET" class="ms-auto flex gap-2">
+        <form method="GET" class="ms-auto flex flex-wrap gap-2">
             @if ($tab)<input type="hidden" name="tab" value="{{ $tab }}">@endif
+            @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf])
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
-        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'export' => 'csv'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير</a>
+        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'cf' => $cf, 'export' => 'csv'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير</a>
         <div data-cols-slot="{{ $customer ? 'customers' : 'suppliers' }}"></div>
     </div>
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -109,5 +110,49 @@ class CustomField extends Model
     {
         return $fields->when($listOnly, fn ($c) => $c->where('show_in_list', true))
             ->mapWithKeys(fn (self $f) => [$f->label => $f->display($values[$f->id] ?? null)])->filter(fn ($v) => $v !== null)->all();
+    }
+
+    /**
+     * الحقول اللي تنفلتر بها القائمة (قائمة اختيار، نعم/لا) مع عدد كل قيمة من $base — يصير تقرير سريع مثل «العملاء حسب عرفنا من».
+     */
+    public static function filters(int $establishmentId, string $entity, Builder $base): \Illuminate\Support\Collection
+    {
+        return self::for($establishmentId, $entity)->whereIn('type', ['select', 'checkbox'])->values()->each(function (self $f) use ($base) {
+            $counts = (clone $base)->reorder()->selectRaw('json_extract(custom_fields, ?) as v, count(*) as c', [self::path($f->id)])->groupBy('v')->pluck('c', 'v');
+            $f->setAttribute('counts', $f->type === 'checkbox'
+                ? ['1' => (int) ($counts['1'] ?? 0), '0' => (int) $counts->except('1')->sum()]
+                : collect($f->options ?? [])->mapWithKeys(fn ($o) => [$o => (int) ($counts[$o] ?? 0)])->put('', (int) ($counts[''] ?? 0))->all());
+        });
+    }
+
+    /** فلتر cf[<id>]=قيمة (للحقل نعم/لا: 1 أو 0، وللقائمة «_none» = بدون قيمة) */
+    public static function applyFilters(Builder $query, \Illuminate\Support\Collection $fields, mixed $input): Builder
+    {
+        foreach ($fields as $f) {
+            $v = is_array($input) ? ($input[$f->id] ?? null) : null;
+            if (! is_string($v) || $v === '') {
+                continue;
+            }
+            $path = self::path($f->id);
+            match (true) {
+                $f->type === 'checkbox' && $v === '1' => $query->whereRaw('json_extract(custom_fields, ?) = 1', [$path]),
+                $f->type === 'checkbox' => $query->whereRaw('COALESCE(json_extract(custom_fields, ?), 0) = 0', [$path]),
+                $v === '_none' => $query->whereRaw('json_extract(custom_fields, ?) IS NULL', [$path]),
+                default => $query->whereRaw('json_extract(custom_fields, ?) = ?', [$path, $v]),
+            };
+        }
+
+        return $query;
+    }
+
+    /** الفلاتر المختارة فعلاً (للروابط والتصدير) */
+    public static function selected(mixed $input): array
+    {
+        return is_array($input) ? array_filter($input, fn ($v, $k) => is_numeric($k) && is_string($v) && $v !== '', ARRAY_FILTER_USE_BOTH) : [];
+    }
+
+    private static function path(int $id): string
+    {
+        return '$."'.$id.'"';
     }
 }
