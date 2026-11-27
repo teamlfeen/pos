@@ -55,7 +55,7 @@ class SmartReorder
 
         $need = [];
         foreach ($plan->where('suggested', '>', 0) as $k => $r) {
-            $need[$k] = ['location_id' => $r->location_id, 'product_id' => $r->product_id, 'qty' => (float) $r->suggested, 'pr_qty' => 0, 'requests' => [], 'reasons' => [self::reason($r)]];
+            $need[$k] = ['location_id' => $r->location_id, 'product_id' => $r->product_id, 'qty' => (float) $r->suggested, 'pr_qty' => 0, 'requests' => [], 'reasons' => array_values(array_filter([self::reason($r), self::seasonReason($r)]))];
         }
         $prs = PurchaseRequest::with('items')->where('establishment_id', $estId)->whereIn('location_id', $locationIds)->where('status', 'approved')->orderBy('id')->get();
         foreach ($prs as $pr) {
@@ -242,6 +242,14 @@ class SmartReorder
 
         return PurchaseRequest::with('items')->whereIn('id', $ids)->where('status', 'approved')->get()
             ->filter(fn ($r) => $r->items->every(fn ($i) => $i->finalQuantity() <= 0 || in_array($i->product_id, $inOrders)))->pluck('id')->all();
+    }
+
+    /** أثر الموسم على الكمية المقترحة (Seasonality) */
+    public static function seasonReason(object $r): ?string
+    {
+        $f = (float) ($r->season ?? 1);
+
+        return abs($f - 1) < 0.05 ? null : ($f > 1 ? 'موسم قادم: الكمية ×'.rtrim(rtrim(number_format($f, 2), '0'), '.') : 'ركود قادم: الكمية ×'.rtrim(rtrim(number_format($f, 2), '0'), '.'));
     }
 
     private static function reason(object $r): string

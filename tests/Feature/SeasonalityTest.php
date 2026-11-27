@@ -133,6 +133,8 @@ class SeasonalityTest extends TestCase
         $row = StockPlanning::plan($this->owner->establishment_id, collect([$loc]), 30, 30)->firstWhere('product_id', $this->product->id);
         $this->assertLessThan(1, $row->season);
         $this->assertSame(ceil(30 * $row->season), (float) $row->suggested);
+        $this->assertStringStartsWith('ركود قادم: الكمية ×', \App\Services\SmartReorder::seasonReason($row));
+        $this->assertNull(\App\Services\SmartReorder::seasonReason((object) ['season' => 1.0]));
         Carbon::setTestNow();
     }
 
