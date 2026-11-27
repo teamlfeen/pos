@@ -42,4 +42,45 @@ class BirthdayTest extends TestCase
         $this->assertSame('مبروك ريم من '.$owner->establishment->name, Birthdays::message($owner->establishment->fresh(), $a));
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->put(route('customers.birthday-message'), ['birthday_message' => 'x'])->assertForbidden();
     }
+
+    public function test_birthday_loyalty_gift_once_a_year_with_journal_entry(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $est = $owner->establishment;
+        Party::where('establishment_id', $est->id)->update(['birth_date' => null]);
+        $today = now(config('app.display_timezone'));
+        $a = Party::create(['establishment_id' => $est->id, 'code' => 'BD-1', 'kind' => 'individual', 'name' => 'ريم الحربي', 'phone' => '0551234567', 'is_customer' => true, 'birth_date' => $today->copy()->subYears(30)->toDateString()]);
+        $later = Party::create(['establishment_id' => $est->id, 'code' => 'BD-2', 'kind' => 'individual', 'name' => 'سامي', 'is_customer' => true, 'birth_date' => $today->copy()->addDays(2)->subYears(30)->toDateString()]);
+
+        // الإعداد من صفحة الولاء
+        $s = \App\Services\Loyalty::settings($est);
+        $this->actingAs($owner)->put(route('loyalty.update'), array_merge($s, ['enabled' => 1, 'birthday_points' => 80]))->assertRedirect();
+        $this->assertSame(80, \App\Services\Loyalty::settings($est->fresh())['birthday_points']);
+
+        $this->artisan('loyalty:birthday')->assertSuccessful();
+        $this->assertSame(80, $a->fresh()->loyalty_points);
+        $this->assertSame(0, (int) $later->fresh()->loyalty_points);
+        $tx = \App\Models\LoyaltyTransaction::where('party_id', $a->id)->where('type', 'birthday')->sole();
+        $this->assertSame('4.00', $tx->value);
+        $this->assertNotNull($tx->expires_on);
+
+        // مرة وحدة في السنة
+        $this->assertSame(0, app(\App\Services\Loyalty::class)->birthdayGifts());
+        $this->assertSame(80, $a->fresh()->loyalty_points);
+
+        // القيد: مصروف الولاء ↔ التزام النقاط
+        $entry = \App\Models\JournalEntry::where('source_type', $tx->getMorphClass())->where('source_id', $tx->id)->with('lines.account')->sole();
+        $this->assertEqualsWithDelta(4.0, (float) $entry->lines->sum('debit'), 0.001);
+
+        $this->get(route('customers', ['tab' => 'birthdays']))->assertOk()->assertSee('🎁 +80 نقطة');
+        $this->put(route('customers.birthday-message'), ['birthday_message' => 'هديتك {points} نقطة يا {name}'])->assertRedirect();
+        $this->assertSame('هديتك 80 نقطة يا ريم', Birthdays::message($est->fresh(), $a));
+
+        // الولاء موقوف أو الهدية صفر = ما فيه نقاط
+        $a->update(['birth_date' => null]);
+        $later->update(['birth_date' => $today->copy()->subYears(30)->toDateString()]);
+        $this->put(route('loyalty.update'), array_merge($s, ['enabled' => 1, 'birthday_points' => 0]))->assertRedirect();
+        $this->assertSame(0, app(\App\Services\Loyalty::class)->birthdayGifts());
+    }
 }

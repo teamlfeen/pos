@@ -43,7 +43,9 @@ class Birthdays
 
     public static function message(Establishment $est, Party $p): string
     {
-        return strtr(self::template($est), ['{name}' => trim(explode(' ', trim($p->name))[0]) ?: $p->name, '{full_name}' => $p->name, '{store}' => $est->name]);
+        $gift = Loyalty::enabled($est) ? Loyalty::settings($est)['birthday_points'] : 0;
+
+        return strtr(self::template($est), ['{points}' => $gift ? number_format($gift) : '', '{name}' => trim(explode(' ', trim($p->name))[0]) ?: $p->name, '{full_name}' => $p->name, '{store}' => $est->name]);
     }
 
     public static function whatsappUrl(Establishment $est, Party $p): ?string

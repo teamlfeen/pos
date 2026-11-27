@@ -20,6 +20,11 @@
                 <div><label class="label">أقل رصيد للاستبدال</label><input name="min_redeem" type="number" min="0" class="input tabular-nums" value="{{ $settings['min_redeem'] }}" required></div>
                 <div><label class="label">أقصى % من الفاتورة</label><input name="max_redeem_pct" type="number" min="1" max="100" class="input tabular-nums" value="{{ $settings['max_redeem_pct'] }}" required></div>
                 <div class="col-span-2"><label class="label">صلاحية النقاط (شهور، 0 = لا تنتهي)</label><input name="expiry_months" type="number" min="0" max="120" class="input tabular-nums" value="{{ $settings['expiry_months'] }}" required></div>
+                <div class="col-span-2">
+                    <label class="label">🎂 هدية عيد الميلاد (نقاط، 0 = بدون)</label>
+                    <input name="birthday_points" type="number" min="0" class="input tabular-nums" value="{{ $settings['birthday_points'] }}">
+                    <p class="mt-1 text-xs text-slate-500">تنضاف تلقائياً صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة@if ($settings['birthday_points'] > 0) — قيمتها <span class="tabular-nums">{{ number_format($settings['birthday_points'] * $settings['point_value'], 2) }}</span> ريال@endif. اكتب {points} في رسالة التهنئة.</p>
+                </div>
             </div>
             @php $back = $settings['earn_rate'] * $settings['point_value'] * 100; @endphp
             <div class="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">

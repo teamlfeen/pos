@@ -28,6 +28,7 @@ class Loyalty
         'min_redeem' => 100,    // أقل رصيد يسمح بالاستبدال
         'max_redeem_pct' => 50, // أقصى نسبة من الفاتورة تُسدّد بالنقاط
         'expiry_months' => 12,  // 0 = لا تنتهي
+        'birthday_points' => 0, // هدية عيد الميلاد (0 = بدون)
     ];
 
     public static function settings(Establishment $est): array
@@ -37,7 +38,7 @@ class Loyalty
         foreach (['earn_rate', 'point_value'] as $k) {
             $s[$k] = (float) $s[$k];
         }
-        foreach (['min_redeem', 'max_redeem_pct', 'expiry_months'] as $k) {
+        foreach (['min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points'] as $k) {
             $s[$k] = (int) $s[$k];
         }
 
@@ -198,6 +199,40 @@ class Loyalty
             });
 
         return $count;
+    }
+
+    /**
+     * هدية عيد الميلاد (أمر loyalty:birthday يومياً): العملاء الأفراد اللي عيدهم اليوم ياخذون birthday_points نقطة،
+     * مرة وحدة في السنة (مصروف ولاء ↔ التزام النقاط، وتنتهي مثل باقي النقاط).
+     */
+    public function birthdayGifts(?int $establishmentId = null): int
+    {
+        $year = now(config('app.display_timezone'))->year;
+        $count = 0;
+        Establishment::when($establishmentId, fn ($q) => $q->whereKey($establishmentId))->get()
+            ->each(function (Establishment $est) use ($year, &$count) {
+                $s = self::settings($est);
+                if (! self::enabled($est) || $s['birthday_points'] <= 0) {
+                    return;
+                }
+                Birthdays::upcoming($est->id, 0)->each(function ($r) use ($est, $s, $year, &$count) {
+                    $party = $r['party'];
+                    if (self::birthdayGift($party->id, $year)) {
+                        return;
+                    }
+                    DB::transaction(fn () => $this->record($party, 'birthday', $s['birthday_points'], $s['birthday_points'] * $s['point_value'],
+                        null, null, $s['point_value'], $this->expiry($s), 'هدية عيد الميلاد '.$year));
+                    $count++;
+                });
+            });
+
+        return $count;
+    }
+
+    /** هدية عيد الميلاد لهذا العميل في السنة (أو null) */
+    public static function birthdayGift(int $partyId, int $year): ?LoyaltyTransaction
+    {
+        return LoyaltyTransaction::where('party_id', $partyId)->where('type', 'birthday')->where('note', 'هدية عيد الميلاد '.$year)->first();
     }
 
     /** التزام النقاط القائم: قيمة كل الدفعات غير المستهلكة */

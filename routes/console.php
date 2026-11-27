@@ -35,6 +35,11 @@ Artisan::command('loyalty:expire', function (\App\Services\Loyalty $loyalty) {
 })->purpose('إنهاء نقاط الولاء اللي فات تاريخها');
 Schedule::command('loyalty:expire')->dailyAt('00:20')->timezone(config('app.display_timezone'));
 
+Artisan::command('loyalty:birthday', function (\App\Services\Loyalty $loyalty) {
+    $this->info('هدايا عيد ميلاد: '.$loyalty->birthdayGifts());
+})->purpose('إضافة نقاط هدية عيد الميلاد للعملاء اللي عيدهم اليوم');
+Schedule::command('loyalty:birthday')->dailyAt('00:25')->timezone(config('app.display_timezone'));
+
 Artisan::command('gift-cards:expire', function (\App\Services\GiftCardService $service) {
     $this->info('بطاقات انتهت: '.$service->expire());
 })->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');

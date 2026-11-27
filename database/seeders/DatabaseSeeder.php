@@ -70,7 +70,7 @@ class DatabaseSeeder extends Seeder
             'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building_number' => '2322',
                 'additional_number' => '8228', 'postal_code' => '12214', 'short_address' => 'RRRD2929', 'business_category_en' => 'Retail'],
             // ولاء: نقطة لكل ريال، النقطة بـ 5 هللات (5% استرداد)، تنتهي بعد سنة
-            'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12],
+            'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12, 'birthday_points' => 50],
                 'scale' => ['enabled' => true, 'prefix' => '2', 'plu_digits' => 5, 'mode' => 'weight']],
         ]);
 
@@ -245,6 +245,7 @@ class DatabaseSeeder extends Seeder
         $tzNow = now(config('app.display_timezone'));
         Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'individual')->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->limit(3)->get()
             ->each(fn ($c, $i) => $c->update(['birth_date' => $tzNow->copy()->addDays([0, 3, 20][$i])->subYears([29, 35, 41][$i])->toDateString()]));
+        app()->runningUnitTests() || app(Loyalty::class)->birthdayGifts($est->id); // عميل اليوم ياخذ هدية الولاء (قيدها ينبني مع rebuild تحت)
 
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);

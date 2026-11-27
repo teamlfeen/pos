@@ -242,7 +242,7 @@ class Ledger
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
         $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
-            ($t->type === 'expire' ? 'انتهاء نقاط ولاء' : 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
+            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
                 ['loyalty_expense', $signed, 'description' => $t->note],
                 ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
             ], $t->user_id);

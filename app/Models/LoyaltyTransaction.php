@@ -15,6 +15,7 @@ class LoyaltyTransaction extends Model
         'refund' => 'إرجاع نقاط مستبدلة',
         'expire' => 'انتهاء صلاحية',
         'adjust' => 'تعديل يدوي',
+        'birthday' => 'هدية عيد الميلاد',
     ];
 
     protected $guarded = [];

@@ -48,11 +48,14 @@ class LoyaltyController extends Controller
             'min_redeem' => ['required', 'integer', 'min:0', 'max:1000000'],
             'max_redeem_pct' => ['required', 'integer', 'min:1', 'max:100'],
             'expiry_months' => ['required', 'integer', 'min:0', 'max:120'],
+            'birthday_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ], [], [
             'earn_rate' => 'نقاط لكل ريال', 'point_value' => 'قيمة النقطة', 'min_redeem' => 'أقل رصيد للاستبدال',
             'max_redeem_pct' => 'أقصى نسبة من الفاتورة', 'expiry_months' => 'صلاحية النقاط',
+            'birthday_points' => 'هدية عيد الميلاد',
         ]);
         $data['enabled'] = $request->boolean('enabled');
+        $data['birthday_points'] = (int) ($data['birthday_points'] ?? 0);
         $est = $request->user()->establishment;
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $data])]);
 

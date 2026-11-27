@@ -53,7 +53,7 @@
                 <form method="POST" action="{{ route('customers.birthday-message') }}" class="space-y-2">@csrf @method('PUT')
                     <label class="label" for="bd-msg">نص الرسالة</label>
                     <textarea id="bd-msg" name="birthday_message" rows="3" maxlength="500" class="input">{{ $birthdayTemplate }}</textarea>
-                    <div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs text-slate-500">{name} الاسم الأول · {full_name} الاسم الكامل · {store} اسم المنشأة</span><button class="btn btn-primary">حفظ</button></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs text-slate-500">{name} الاسم الأول · {full_name} الاسم الكامل · {store} اسم المنشأة · {points} نقاط الهدية</span><button class="btn btn-primary">حفظ</button></div>
                 </form>
             @else
                 <div class="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">{{ $birthdayTemplate }}</div>
@@ -102,6 +102,9 @@
                         <td @class(['text-end font-semibold tabular-nums', 'text-rose-600' => $party->balance < 0])>{{ $f(max(0, -$party->balance)) }}</td>
                     @endif
                     <td class="whitespace-nowrap text-end">
+                        @if ($customer && ($birthdays->get($party->id)['days'] ?? null) === 0 && ($gift = \App\Services\Loyalty::birthdayGift($party->id, now(config('app.display_timezone'))->year)))
+                            <span class="badge me-1" title="هدية عيد الميلاد من برنامج الولاء">🎁 +{{ number_format($gift->points) }} نقطة</span>
+                        @endif
                         @if ($customer && ($bd = $birthdays->get($party->id)) && ($wa = \App\Services\Birthdays::whatsappUrl($est, $party)))
                             <a href="{{ $wa }}" target="_blank" rel="noopener" class="btn btn-ghost !px-2.5 !py-1 me-2 text-xs" onclick="fetch('{{ route('parties.birthday-greeted', $party, false) }}', {method: 'POST', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}})">تهنئة واتساب</a>
                         @endif
