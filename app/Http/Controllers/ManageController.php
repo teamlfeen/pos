@@ -52,8 +52,13 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
-        if ($type === 'terminal' && empty($data['connection'])) {
-            unset($data['connection']); // بيانات الاتصال المشفّرة ما تنمسح لو الحقل فاضي
+        if ($type === 'terminal') {
+            // الحقول الفارغة لا تمسح المحفوظ (مفتاح API لا يُعرض في النموذج)، وwss يُضبط صراحة من الخانة
+            $connection = array_merge($model->connection ?? [], $data['connection'] ?? []);
+            if ($request->has('connection.secure')) {
+                $connection['secure'] = $request->boolean('connection.secure');
+            }
+            $data['connection'] = array_filter($connection) ?: null;
         }
         $model->fill($data)->save();
 
@@ -206,6 +211,7 @@ class ManageController extends Controller
                 'driver' => ['nullable', 'required_if:integration,integrated', Rule::in(array_keys(TerminalManager::DRIVERS))],
                 'connection.host' => ['nullable', 'ip'],
                 'connection.port' => ['nullable', 'integer', 'between:1,65535'],
+                'connection.secure' => ['nullable', 'boolean'],
                 'connection.api_key' => ['nullable', 'string', 'max:255'],
             ],
             'account' => [

@@ -72,7 +72,7 @@
                                     <div class="mt-1 text-xs text-slate-500">يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.</div>
                                 @endif
                             </td>
-                            <td><button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"])) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'>تعديل</button></td>
+                            <td><button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'>تعديل</button></td>
                         </tr>
                         @if ($terminal->transactions->isNotEmpty())
                             <tr>
@@ -121,8 +121,9 @@
         <div><label class="label">عمولة البنك %</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
         <div><label class="label">طريقة الربط</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">يدوي (يُدخل الكاشير المبلغ)</option><option value="integrated">مربوط بالصندوق (ECR)</option></select></div>
         <div data-integrated><label class="label">مزود الربط</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::DRIVERS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <div data-integrated><label class="label">IP الجهاز</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">جيديا ونيوليب: عنوان الوكيل المحلي على جهاز الكاشير (127.0.0.1)، لأن المتصفح لا يتصل مباشرة بعنوان على شبكة المحل.</p></div>
+        <div data-integrated><label class="label">IP الجهاز</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.</p></div>
         <div data-integrated><label class="label">المنفذ</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
+        <div data-integrated class="flex items-center gap-2"><input type="hidden" name="connection[secure]" value="0"><input id="connSecure" name="connection[secure]" type="checkbox" value="1" class="size-4"><label for="connSecure" class="text-sm">اتصال آمن (wss) — يلزم إذا كان المتصفح يتصل بعنوان غير 127.0.0.1</label></div>
         <div data-integrated><label class="label">مفتاح API (إن كان سحابيًا)</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="يبقى كما هو إذا تركته فارغًا"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
     </x-form-dialog>

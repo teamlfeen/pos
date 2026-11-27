@@ -64,6 +64,14 @@ class ManagementTest extends TestCase
         $this->assertSame('192.168.1.60', $t->fresh()->connection['host']);
         $this->assertSame('جيديا الدمام', $t->fresh()->name);
 
+        // تعديل حقل واحد يدمج مع المحفوظ (مفتاح API لا يُعرض في النموذج)، وwss يُفعَّل ويُلغى من الخانة
+        $t->update(['connection' => $t->connection + ['api_key' => 'secret']]);
+        $this->put(route('manage.update', ['terminal', $t->id]), ['name' => 'جيديا الدمام'] + $terminal + ['driver' => 'geidea', 'connection' => ['port' => 7000, 'secure' => '1']])->assertSessionHasNoErrors();
+        $this->assertSame(['host' => '192.168.1.60', 'port' => 7000, 'api_key' => 'secret', 'secure' => true], $t->fresh()->connection);
+        $this->put(route('manage.update', ['terminal', $t->id]), ['name' => 'جيديا الدمام'] + $terminal + ['driver' => 'geidea', 'connection' => ['secure' => '0']])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('secure', $t->fresh()->connection);
+        $this->get(route('registers'))->assertSee('connection[secure]', false);
+
         // ما يقدر يربط صندوق بموقع فرع ثاني
         $other = Branch::where('code', 'JED')->first()->locations()->value('id');
         $this->post(route('manage.store', 'register'), ['branch_id' => $branch->id, 'location_id' => $other, 'cash_account_id' => $cash->id, 'code' => 'POS2', 'name' => 'x', 'printer_type' => 'a4'])->assertSessionHasErrors('location_id');
