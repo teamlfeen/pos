@@ -20,9 +20,17 @@ class InvoiceRequestService
     {
         $register->loadMissing('branch');
         $ids = array_column($data['items'] ?? [], 'product_id');
-        $count = Product::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->whereIn('id', $ids)->count();
-        if (! $ids || $count !== count(array_unique($ids))) {
+        $products = Product::with('units:id,product_id')->where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->whereIn('id', $ids)->get()->keyBy('id');
+        if (! $ids || $products->count() !== count(array_unique($ids))) {
             throw ValidationException::withMessages(['items' => 'تحقق من الأصناف.']);
+        }
+        foreach ($data['items'] as $i) {
+            if ((float) ($i['quantity'] ?? 0) <= 0) {
+                throw ValidationException::withMessages(['items' => 'الكمية لازم تكون أكبر من صفر.']);
+            }
+            if (! empty($i['unit_id']) && ! $products[(int) $i['product_id']]->units->contains('id', (int) $i['unit_id'])) {
+                throw ValidationException::withMessages(['items' => 'وحدة غير صحيحة للصنف.']);
+            }
         }
 
         return InvoiceRequest::create([

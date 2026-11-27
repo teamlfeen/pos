@@ -1,8 +1,27 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\InvoiceRequestController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+// API تطبيق الموظف (v1) — التوثيق في docs/API.md
+Route::prefix('v1')->group(function () {
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+    Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+        Route::get('/registers', [CatalogController::class, 'registers']);
+        Route::get('/categories', [CatalogController::class, 'categories']);
+        Route::get('/products', [CatalogController::class, 'products']);
+        Route::get('/products/barcode/{code}', [CatalogController::class, 'barcode'])->where('code', '[A-Za-z0-9_-]{1,64}');
+        Route::get('/customers', [CatalogController::class, 'customers']);
+
+        Route::get('/invoice-requests', [InvoiceRequestController::class, 'index']);
+        Route::post('/invoice-requests', [InvoiceRequestController::class, 'store']);
+        Route::get('/invoice-requests/{invoiceRequest}', [InvoiceRequestController::class, 'show']);
+        Route::post('/invoice-requests/{invoiceRequest}/cancel', [InvoiceRequestController::class, 'cancel']);
+    });
+});

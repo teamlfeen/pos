@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\Party;
+use App\Models\Product;
+use App\Services\Tax;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** بيانات البيع في التطبيق: الصناديق، الأصناف بوحداتها وسعر فرع الصندوق ورصيد معرضه، والعملاء */
+class CatalogController extends Controller
+{
+    public function registers(Request $request): JsonResponse
+    {
+        $registers = CashRegister::with('branch:id,code,name', 'location:id,name', 'openSession')
+            ->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->orderBy('code')->get();
+
+        return response()->json(['data' => $registers->map(fn ($r) => [
+            'id' => $r->id, 'code' => $r->code, 'name' => $r->name,
+            'branch' => $r->branch->only(['id', 'code', 'name']),
+            'location' => $r->location?->only(['id', 'name']),
+            'is_open' => (bool) $r->openSession,
+        ])]);
+    }
+
+    public function categories(Request $request): JsonResponse
+    {
+        return response()->json(['data' => Category::where('establishment_id', $request->user()->establishment_id)->orderBy('sort')->orderBy('name')->get(['id', 'name'])]);
+    }
+
+    public function products(Request $request): JsonResponse
+    {
+        $register = $this->register($request);
+        $q = trim((string) $request->query('q'));
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')
+            ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)
+            ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
+                ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
+            ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))
+            ->orderBy('name')->paginate(min(100, max(1, (int) $request->query('per_page', 50))));
+
+        $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $page->pluck('id'))->pluck('quantity', 'product_id');
+
+        return response()->json([
+            'data' => $page->getCollection()->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0))->values(),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+        ]);
+    }
+
+    /** مسح باركود: يرجّع الصنف والوحدة (باركود الكرتون = كرتون) */
+    public function barcode(Request $request, string $code): JsonResponse
+    {
+        $register = $this->register($request);
+        $estId = $request->user()->establishment_id;
+        $unitRow = DB::table('product_units')->where('establishment_id', $estId)->where('barcode', $code)->first();
+        $productId = $unitRow->product_id
+            ?? DB::table('product_barcodes')->where('establishment_id', $estId)->where('barcode', $code)->value('product_id')
+            ?? Product::where('establishment_id', $estId)->where('sku', $code)->value('id');
+        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')->where('is_active', true)->find($productId) : null;
+        abort_unless($product, 404, 'الباركود غير معروف.');
+        $stock = DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->value('quantity') ?? 0;
+
+        return response()->json(['data' => $this->product($product, $register, $stock), 'unit_id' => $unitRow->id ?? null]);
+    }
+
+    public function customers(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q'));
+
+        return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_customer', true)
+            ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
+            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number'])]);
+    }
+
+    private function product(Product $p, CashRegister $register, $stock): array
+    {
+        $branchId = (int) $register->branch_id;
+
+        return [
+            'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en,
+            'category' => $p->category?->only(['id', 'name']),
+            'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
+            'price' => $p->salePrice(null, $branchId),
+            'vat_rate' => Tax::forSale($p, $register->branch->establishment)['vat_rate'],
+            'stock' => $p->isStocked() ? (float) $stock : null,
+            'barcodes' => $p->barcodes->pluck('barcode')->values(),
+            'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'barcode' => $u->barcode])->values(),
+            'warranty_months' => $p->hasWarranty() ? (int) $p->warranty_months : null,
+        ];
+    }
+
+    /** الأسعار والرصيد حسب الصندوق (فرعه ومعرضه)؛ بدون صندوق = أول صندوق متاح */
+    private function register(Request $request): CashRegister
+    {
+        $q = CashRegister::with('branch.establishment')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true);
+        $register = $request->query('register_id') ? (clone $q)->find($request->query('register_id')) : $q->first();
+        abort_unless($register, 422, 'لا يوجد صندوق متاح لك.');
+
+        return $register;
+    }
+}

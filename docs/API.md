@@ -1,0 +1,67 @@
+# API تطبيق الموظف — v1
+
+الأساس: `https://<الدومين>/api/v1` · كل الطلبات والردود JSON · أرسل `Accept: application/json`.
+الأخطاء: `401` بدون توكن أو توكن ملغي، `403` بدون صلاحية، `404` غير موجود، `422` تحقق (`{message, errors: {field: [..]}}`)، `429` تجاوز الحد.
+الحدود: الدخول 10 محاولات بالدقيقة، والباقي 120 طلب بالدقيقة لكل مستخدم.
+
+## الدخول
+`POST /auth/login` — `{email, password, device_name}` ← `{token, token_type: "Bearer", user}`
+- توكن واحد لكل جهاز: الدخول من نفس `device_name` يلغي توكنه القديم.
+- بعدها أرسل `Authorization: Bearer <token>` مع كل طلب.
+
+`GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
+`POST /auth/logout` — يلغي التوكن الحالي.
+
+الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
+
+## بيانات البيع
+`GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open}`
+`GET /categories` ← `{id, name}`
+`GET /products?register_id=&q=&category_id=&per_page=50&page=1`
+- الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
+- كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months}`
+- `unit` = الوحدة الأساسية (المخزون بها)، و`units` = علبة/كرتون: `factor` كم وحدة أساسية فيها.
+- `meta: {current_page, last_page, per_page, total}`
+
+`GET /products/barcode/{code}?register_id=` ← `{data: <صنف>, unit_id}` — باركود الكرتون يرجّع `unit_id` للكرتون، و`404` لو الباركود غير معروف.
+`GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي.
+
+## طلب إصدار فاتورة للصندوق
+`POST /invoice-requests`
+```json
+{
+  "cash_register_id": 3,
+  "party_id": null,
+  "notes": "العميل عند الكاشير",
+  "items": [
+    {"product_id": 12, "unit_id": 5, "quantity": 1},
+    {"product_id": 12, "quantity": 2, "discount": 0}
+  ]
+}
+```
+← `201 {data: <طلب>}` — يظهر فوراً في شاشة نقطة البيع على الصندوق، والكاشير يحصّل ويصدر الفاتورة.
+
+`GET /invoice-requests?status=pending|accepted|rejected|cancelled` ← طلبات المستخدم (20 بالصفحة).
+`GET /invoice-requests/{id}` · `POST /invoice-requests/{id}/cancel` (المعلّق فقط، ولصاحبه).
+
+شكل الطلب:
+```json
+{
+  "id": 7, "number": "REQ-MAIN-000007", "status": "accepted", "status_label": "تم إصدار الفاتورة",
+  "cash_register": {"id": 3, "name": "صندوق 1", "branch": {"id": 1, "code": "MAIN", "name": "..."}},
+  "party": null, "notes": "...", "reject_reason": null,
+  "items": [{"product_id": 12, "name": "كيبل USB-C", "unit_id": 5, "unit": "علبة", "quantity": 1, "price": 270, "discount": 0, "line_total": 270}],
+  "estimated_total": 328,
+  "created_at": "2026-11-27T04:40:00+00:00", "processed_at": "...",
+  "invoice": {"id": 91, "number": "INV-MAIN-000091", "total": 328, "vat": 42.78, "public_url": ".../i/<token>", "pdf_url": ".../i/<token>/pdf"}
+}
+```
+- `estimated_total` تقدير بأسعار الفرع الحالية؛ الإجمالي النهائي في `invoice.total` بعد الإصدار.
+- `public_url` رابط الفاتورة للعميل (فيه QR الهيئة)، و`pdf_url` نسخة PDF.
+
+## التجربة السريعة
+```bash
+TOKEN=$(curl -s -X POST $BASE/api/v1/auth/login -H 'Accept: application/json' \
+  -d email=employee@sabeel.test -d password=Employee@123 -d device_name=test | jq -r .token)
+curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
