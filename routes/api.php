@@ -18,6 +18,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);
         Route::get('/products', [CatalogController::class, 'products']);
+        Route::get('/products/{parent}/variants', [CatalogController::class, 'variants'])->whereNumber('parent');
         Route::get('/products/barcode/{code}', [CatalogController::class, 'barcode'])->where('code', '[A-Za-z0-9_-]{1,64}');
         Route::get('/customers', [CatalogController::class, 'customers']);
 

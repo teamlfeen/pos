@@ -104,10 +104,13 @@ class Api {
       ((await get('/categories'))['data'] as List).map((e) => Category.fromJson(e)).toList();
 
   Future<Paged<Product>> products({required int registerId, String? q, int? categoryId, int page = 1}) async {
-    final r = await get('/products', {'register_id': registerId, 'q': q, 'category_id': categoryId, 'page': page, 'per_page': 40});
+    final r = await get('/products', {'register_id': registerId, 'q': q, 'category_id': categoryId, 'page': page, 'per_page': 40, 'grouped': 1});
     final meta = r['meta'] as Map<String, dynamic>;
     return Paged((r['data'] as List).map((e) => Product.fromJson(e)).toList(), meta['current_page'], meta['last_page'], meta['total']);
   }
+
+  Future<VariantSet> variants(int parentId, int registerId) async =>
+      VariantSet.fromJson(await get('/products/$parentId/variants', {'register_id': registerId}));
 
   /// باركود الكرتون يرجّع الوحدة معه
   Future<(Product, int?)> barcode(String code, int registerId) async {

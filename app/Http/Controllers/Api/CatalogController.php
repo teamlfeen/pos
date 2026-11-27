@@ -42,17 +42,58 @@ class CatalogController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
             ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))
+            // grouped=1 بدون بحث: كل صنف بمتغيرات يظهر مرة وحدة (أول متغير يمثله) والتطبيق يفتح اختيار المتغير
+            ->when($grouped = $request->boolean('grouped') && $q === '', fn ($w) => $w->where(fn ($g) => $g->whereNull('parent_id')
+                ->orWhereIn('id', Product::selectRaw('MIN(id)')->whereNotNull('parent_id')->where('is_active', true)->groupBy('parent_id'))))
             ->orderBy('name')->paginate(min(100, max(1, (int) $request->query('per_page', 50))));
 
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $page->pluck('id'))->pluck('quantity', 'product_id');
+        $groups = $grouped ? $this->groups($page->getCollection()->pluck('parent_id')->filter()->unique()->all(), $register) : [];
 
         return response()->json([
-            'data' => $page->getCollection()->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0))->values(),
+            'data' => $page->getCollection()->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0) + ($p->parent_id && isset($groups[$p->parent_id]) ? ['group' => $groups[$p->parent_id]] : []))->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
         ]);
     }
 
     /** مسح باركود: يرجّع الصنف والوحدة (باركود الكرتون = كرتون) */
+    /** متغيرات صنف أب: الخيارات وكل تركيبة بسعرها ومخزونها في موقع الصندوق */
+    public function variants(Request $request, int $parent): JsonResponse
+    {
+        $register = $this->register($request);
+        $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->findOrFail($parent);
+        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')
+            ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
+        $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
+
+        return response()->json([
+            'parent' => ['id' => $template->id, 'name' => $template->name, 'options' => array_values((array) $template->variant_options)],
+            'data' => $variants->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0))->values(),
+        ]);
+    }
+
+    /** ملخص كل مجموعة متغيرات: الاسم، العدد، مدى السعر، ومجموع المخزون */
+    private function groups(array $parentIds, CashRegister $register): array
+    {
+        if (! $parentIds) {
+            return [];
+        }
+        $branchId = (int) $register->branch_id;
+        $variants = Product::with('branchPrices')->whereIn('parent_id', $parentIds)->where('is_active', true)->get();
+        $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
+        $names = Product::withoutGlobalScope('templates')->whereIn('id', $parentIds)->pluck('name', 'id');
+
+        return $variants->groupBy('parent_id')->map(function ($list, $parentId) use ($branchId, $stock, $names) {
+            $prices = $list->map(fn ($p) => $p->salePrice(null, $branchId));
+
+            return [
+                'parent_id' => (int) $parentId, 'name' => $names[$parentId] ?? '', 'count' => $list->count(),
+                'price_min' => (float) $prices->min(), 'price_max' => (float) $prices->max(),
+                'stock' => round((float) $list->sum(fn ($p) => $stock[$p->id] ?? 0), 3),
+            ];
+        })->all();
+    }
+
     public function barcode(Request $request, string $code): JsonResponse
     {
         $register = $this->register($request);
@@ -74,7 +115,7 @@ class CatalogController extends Controller
 
         return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_customer', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
-            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number'])]);
+            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points'])]);
     }
 
     private function product(Product $p, CashRegister $register, $stock): array

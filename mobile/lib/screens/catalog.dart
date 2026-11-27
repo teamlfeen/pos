@@ -250,6 +250,7 @@ class ProductTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (p.group != null) return _GroupTile(p.group!);
     final app = context.watch<AppState>();
     final c = Theme.of(context).colorScheme;
     final inCart = app.qtyOf(p);
@@ -341,6 +342,207 @@ class ProductTile extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// كرت صنف بمتغيرات: الاسم، عدد المتغيرات، مدى السعر والمخزون، والضغط يفتح اختيار المتغير
+class _GroupTile extends StatelessWidget {
+  const _GroupTile(this.g);
+
+  final VariantGroup g;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final c = Theme.of(context).colorScheme;
+    final inCart = app.cart.where((l) => l.product.parentId == g.parentId).fold<double>(0, (s, l) => s + l.quantity * l.unit.factor);
+    final out = g.stock <= 0;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showVariantPicker(context, g.parentId),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.style_outlined, color: c.onSurface),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(g.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                const SizedBox(height: 4),
+                Wrap(spacing: 8, runSpacing: 2, children: [
+                  Text('${g.count} متغير', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
+                  Text(out ? 'نفد من المعرض' : 'متوفر ${qty(g.stock)}',
+                      style: TextStyle(fontSize: 12, color: out ? c.error : c.onSurfaceVariant, fontWeight: out ? FontWeight.w700 : null)),
+                ]),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(g.priceMin == g.priceMax ? money(g.priceMin) : 'من ${money(g.priceMin)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              inCart > 0
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: c.primary, borderRadius: BorderRadius.circular(999)),
+                      child: Text('× ${qty(inCart)}', style: TextStyle(color: c.onPrimary, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    )
+                  : Icon(Icons.tune_rounded, color: c.onSurfaceVariant),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showVariantPicker(BuildContext context, int parentId) => showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _VariantSheet(parentId),
+    );
+
+class _VariantSheet extends StatefulWidget {
+  const _VariantSheet(this.parentId);
+
+  final int parentId;
+
+  @override
+  State<_VariantSheet> createState() => _VariantSheetState();
+}
+
+class _VariantSheetState extends State<_VariantSheet> {
+  VariantSet? _set;
+  String? _error;
+  final Map<String, String> _picked = {};
+  int _qty = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final app = context.read<AppState>();
+    try {
+      final set = await app.api.variants(widget.parentId, app.register!.id);
+      if (!mounted) return;
+      setState(() {
+        _set = set;
+        // لو كل خيار له قيمة وحدة، نختارها مباشرة
+        for (final o in set.options) {
+          if (o.values.length == 1) _picked[o.name] = o.values.first;
+        }
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final set = _set;
+    final v = set?.match(_picked);
+    final out = v != null && v.stock != null && v.stock! < _qty;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+        child: set == null
+            ? SizedBox(height: 160, child: Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator(strokeWidth: 2.4)))
+            : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(set.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('اختر ${set.options.map((o) => o.name).join(' و')}', style: TextStyle(color: c.onSurfaceVariant)),
+                for (final o in set.options) ...[
+                  const SizedBox(height: 14),
+                  Text(o.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final val in o.values)
+                      _ValueChip(
+                        label: val,
+                        selected: _picked[o.name] == val,
+                        available: set.available(o.name, val, _picked),
+                        onTap: () => setState(() => _picked[o.name] == val ? _picked.remove(o.name) : _picked[o.name] = val),
+                      ),
+                  ]),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(14)),
+                  child: v == null
+                      ? Text('اختر ${set.options.where((o) => _picked[o.name] == null).map((o) => o.name).join(' و')} لعرض السعر والرصيد',
+                          style: TextStyle(color: c.onSurfaceVariant))
+                      : Row(children: [
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(v.variantLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 2),
+                              Text('${v.sku}  ·  ${v.stock == null ? 'خدمة' : v.stock! <= 0 ? 'نفد من المعرض' : 'متوفر ${qty(v.stock!)} ${v.unit}'}',
+                                  style: TextStyle(fontSize: 12, color: v.stock != null && v.stock! <= 0 ? c.error : c.onSurfaceVariant)),
+                            ]),
+                          ),
+                          Text(money(v.price), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        ]),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  IconButton.outlined(tooltip: 'إنقاص', onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_rounded)),
+                  SizedBox(width: 44, child: Text('$_qty', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                  IconButton.outlined(tooltip: 'زيادة', onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add_rounded)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: v == null
+                          ? null
+                          : () {
+                              context.read<AppState>().add(v, qty: _qty.toDouble());
+                              Navigator.pop(context);
+                              toast(context, 'أُضيف ${v.name}${out ? ' — الرصيد أقل من الكمية' : ''}');
+                            },
+                      icon: const Icon(Icons.add_shopping_cart_rounded),
+                      label: Text(v == null ? 'أضف للسلة' : 'أضف · ${money(v.price * _qty)}'),
+                    ),
+                  ),
+                ]),
+              ]),
+      ),
+    );
+  }
+}
+
+class _ValueChip extends StatelessWidget {
+  const _ValueChip({required this.label, required this.selected, required this.available, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final bool available;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label,
+          style: TextStyle(
+            color: selected ? c.onPrimary : (available ? c.onSurface : c.onSurfaceVariant),
+            fontWeight: selected ? FontWeight.w700 : null,
+            decoration: available || selected ? null : TextDecoration.lineThrough,
+          )),
+      tooltip: available ? null : 'غير متوفر مع الاختيار الحالي',
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => onTap(),
     );
   }
 }

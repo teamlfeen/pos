@@ -133,4 +133,33 @@ class AppApiTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->postJson('/api/v1/quotations', [], ['Authorization' => 'Bearer '.$employee])->assertForbidden();
     }
+
+    public function test_catalog_groups_variants_and_lists_them_with_options_stock_and_price(): void
+    {
+        $auth = ['Authorization' => 'Bearer '.$this->login()];
+        $register = CashRegister::whereHas('openSession')->first();
+        $shoe = \App\Models\Product::withoutGlobalScope('templates')->where('sku', 'SHOE')->firstOrFail();
+
+        // بدون تجميع: 15 متغير، ومع التجميع: كرت واحد بملخص المجموعة
+        $flat = collect($this->getJson('/api/v1/products?per_page=100&register_id='.$register->id, $auth)->assertOk()->json('data'))->where('parent_id', $shoe->id);
+        $this->assertCount(15, $flat);
+        $grouped = collect($this->getJson('/api/v1/products?grouped=1&per_page=100&register_id='.$register->id, $auth)->assertOk()->json('data'))->where('parent_id', $shoe->id);
+        $this->assertCount(1, $grouped);
+        $group = $grouped->first()['group'];
+        $this->assertSame(['parent_id' => $shoe->id, 'name' => 'حذاء رياضي', 'count' => 15], array_intersect_key($group, array_flip(['parent_id', 'name', 'count'])));
+        $this->assertEqualsWithDelta(239, $group['price_min'], 0.001);
+        $this->assertEqualsWithDelta(259, $group['price_max'], 0.001);
+        $this->assertEqualsWithDelta($flat->sum('stock'), $group['stock'], 0.001);
+        // البحث يرجّع المتغيرات نفسها حتى مع التجميع
+        $this->assertCount(15, collect($this->getJson('/api/v1/products?grouped=1&per_page=100&q='.urlencode('حذاء').'&register_id='.$register->id, $auth)->json('data')));
+
+        $res = $this->getJson('/api/v1/products/'.$shoe->id.'/variants?register_id='.$register->id, $auth)->assertOk();
+        $this->assertSame(['اللون', 'المقاس'], array_column($res->json('parent.options'), 'name'));
+        $v44 = collect($res->json('data'))->first(fn ($v) => $v['variant']['المقاس'] === '44');
+        $this->assertEqualsWithDelta(259, $v44['price'], 0.001);
+        $this->getJson('/api/v1/products/999999/variants?register_id='.$register->id, $auth)->assertNotFound();
+
+        // العملاء يرجعون برصيد النقاط
+        $this->assertArrayHasKey('loyalty_points', $this->getJson('/api/v1/customers', $auth)->assertOk()->json('data.0'));
+    }
 }

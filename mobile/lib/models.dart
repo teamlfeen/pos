@@ -118,6 +118,9 @@ class Product {
     required this.barcodes,
     required this.units,
     this.warrantyMonths,
+    this.parentId,
+    this.variant = const {},
+    this.group,
   });
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
@@ -133,6 +136,9 @@ class Product {
         barcodes: ((j['barcodes'] ?? []) as List).map((e) => '$e').toList(),
         units: ((j['units'] ?? []) as List).map((e) => ProductUnit.fromJson(e)).toList(),
         warrantyMonths: j['warranty_months'] as int?,
+        parentId: j['parent_id'] as int?,
+        variant: j['variant'] is Map ? (j['variant'] as Map).map((k, v) => MapEntry('$k', '$v')) : const {},
+        group: j['group'] == null ? null : VariantGroup.fromJson(j['group']),
       );
 
   final int id;
@@ -147,6 +153,13 @@ class Product {
   final List<String> barcodes;
   final List<ProductUnit> units;
   final int? warrantyMonths;
+  /// متغير من صنف أب (اللون/المقاس…)
+  final int? parentId;
+  final Map<String, String> variant;
+  /// في القائمة المجمّعة: الكرت يمثل كل متغيرات الأب
+  final VariantGroup? group;
+
+  String get variantLabel => variant.values.join(' / ');
 
   /// الوحدة الأساسية أولاً ثم العلب/الكراتين
   List<ProductUnit> get allUnits => [ProductUnit(id: null, name: unit, factor: 1, price: price), ...units];
@@ -154,16 +167,68 @@ class Product {
   ProductUnit unitById(int? id) => allUnits.firstWhere((u) => u.id == id, orElse: () => allUnits.first);
 }
 
+class VariantGroup {
+  VariantGroup({required this.parentId, required this.name, required this.count, required this.priceMin, required this.priceMax, required this.stock});
+
+  factory VariantGroup.fromJson(Map<String, dynamic> j) => VariantGroup(
+      parentId: j['parent_id'], name: '${j['name']}', count: j['count'] ?? 0, priceMin: _d(j['price_min']), priceMax: _d(j['price_max']), stock: _d(j['stock']));
+
+  final int parentId;
+  final String name;
+  final int count;
+  final double priceMin;
+  final double priceMax;
+  final double stock;
+}
+
+class VariantOption {
+  VariantOption(this.name, this.values);
+
+  factory VariantOption.fromJson(Map<String, dynamic> j) => VariantOption('${j['name']}', ((j['values'] ?? []) as List).map((e) => '$e').toList());
+
+  final String name;
+  final List<String> values;
+}
+
+/// كل متغيرات صنف أب مع خياراته
+class VariantSet {
+  VariantSet(this.parentId, this.name, this.options, this.variants);
+
+  factory VariantSet.fromJson(Map<String, dynamic> j) => VariantSet(
+        j['parent']['id'],
+        '${j['parent']['name']}',
+        ((j['parent']['options'] ?? []) as List).map((e) => VariantOption.fromJson(e)).toList(),
+        ((j['data'] ?? []) as List).map((e) => Product.fromJson(e)).toList(),
+      );
+
+  final int parentId;
+  final String name;
+  final List<VariantOption> options;
+  final List<Product> variants;
+
+  /// المتغير المطابق لكل الاختيارات
+  Product? match(Map<String, String> picked) =>
+      variants.where((v) => options.every((o) => v.variant[o.name] == picked[o.name])).firstOrNull;
+
+  /// هل فيه متغير متوفر بهذه القيمة مع باقي الاختيارات الحالية؟
+  bool available(String option, String value, Map<String, String> picked) => variants.any((v) =>
+      v.variant[option] == value &&
+      (v.stock == null || v.stock! > 0) &&
+      options.every((o) => o.name == option || picked[o.name] == null || v.variant[o.name] == picked[o.name]));
+}
+
 class Customer {
-  Customer(this.id, this.name, this.phone, this.vatNumber);
+  Customer(this.id, this.name, this.phone, this.vatNumber, {this.loyaltyPoints = 0});
 
   factory Customer.fromJson(Map<String, dynamic> j) =>
-      Customer(j['id'], '${j['name']}', j['phone']?.toString(), j['vat_number']?.toString());
+      Customer(j['id'], '${j['name']}', j['phone']?.toString(), j['vat_number']?.toString(), loyaltyPoints: (j['loyalty_points'] as num?)?.toInt() ?? 0);
 
   final int id;
   final String name;
   final String? phone;
   final String? vatNumber;
+  /// رصيد نقاط الولاء (يُستبدل عند الصندوق)
+  final int loyaltyPoints;
 }
 
 class RequestItem {

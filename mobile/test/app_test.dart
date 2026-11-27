@@ -126,4 +126,33 @@ void main() {
     expect(minutesLabel(s.monthLate), '1 س 15 د');
     expect(s.leaveBalance, 39.6);
   });
+
+  test('variant set matches the picked options and greys out unavailable values', () {
+    Map<String, dynamic> v(int id, String color, String size, double stock, double price) =>
+        {'id': id, 'sku': 'SHOE-$id', 'name': 'حذاء $color $size', 'unit': 'زوج', 'price': price, 'stock': stock, 'parent_id': 7, 'variant': {'اللون': color, 'المقاس': size}};
+    final set = VariantSet.fromJson({
+      'parent': {
+        'id': 7,
+        'name': 'حذاء رياضي',
+        'options': [
+          {'name': 'اللون', 'values': ['أسود', 'أبيض']},
+          {'name': 'المقاس', 'values': ['42', '44']},
+        ],
+      },
+      'data': [v(1, 'أسود', '42', 3, 239), v(2, 'أسود', '44', 0, 259), v(3, 'أبيض', '42', 0, 239), v(4, 'أبيض', '44', 5, 259)],
+    });
+    expect(set.match({'اللون': 'أسود'}), isNull);
+    expect(set.match({'اللون': 'أبيض', 'المقاس': '44'})!.id, 4);
+    expect(set.match({'اللون': 'أبيض', 'المقاس': '44'})!.variantLabel, 'أبيض / 44');
+    // بعد اختيار الأسود: 44 نافد، و42 متوفر
+    expect(set.available('المقاس', '44', {'اللون': 'أسود'}), isFalse);
+    expect(set.available('المقاس', '42', {'اللون': 'أسود'}), isTrue);
+    // بدون اختيار: كل قيمة لها متغير متوفر
+    expect(set.available('اللون', 'أبيض', {}), isTrue);
+
+    final grouped = Product.fromJson({...v(1, 'أسود', '42', 3, 239), 'group': {'parent_id': 7, 'name': 'حذاء رياضي', 'count': 4, 'price_min': 239, 'price_max': 259, 'stock': 8}});
+    expect(grouped.group!.count, 4);
+    expect(grouped.group!.priceMax, 259);
+    expect(Customer.fromJson({'id': 1, 'name': 'محمد', 'loyalty_points': 679}).loyaltyPoints, 679);
+  });
 }
