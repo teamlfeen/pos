@@ -20,9 +20,11 @@ Future<void> _open(BuildContext context, String url) async {
   if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && context.mounted) toast(context, 'تعذّر فتح الرابط');
 }
 
-/// حسابات العملاء: بحث بالاسم/الجوال، والرصيد ظاهر في القائمة
+/// حسابات العملاء (أو الموردين مع suppliers): بحث بالاسم/الجوال، والرصيد ظاهر في القائمة
 class CustomersScreen extends StatefulWidget {
-  const CustomersScreen({super.key});
+  const CustomersScreen({super.key, this.suppliers = false});
+
+  final bool suppliers;
 
   @override
   State<CustomersScreen> createState() => _CustomersScreenState();
@@ -50,7 +52,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Future<void> _load(String q) async {
     setState(() => _loading = true);
     try {
-      final list = await context.read<AppState>().api.customers(q);
+      final api = context.read<AppState>().api;
+      final list = widget.suppliers ? await api.suppliers(q) : await api.customers(q);
       if (mounted) setState(() => (_list = list, _error = null));
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -62,7 +65,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('حسابات العملاء')),
+      appBar: AppBar(title: Text(widget.suppliers ? 'حسابات الموردين' : 'حسابات العملاء')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -74,13 +77,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
             decoration: const InputDecoration(hintText: 'الاسم أو الجوال أو الرقم الضريبي', prefixIcon: Icon(Icons.search_rounded)),
           ),
         ),
-        if (context.read<AppState>().user!.can('collect')) CollectionsSummaryCard(key: _summary),
+        if (!widget.suppliers && context.read<AppState>().user!.can('collect')) CollectionsSummaryCard(key: _summary),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: _error != null
               ? ListView(padding: const EdgeInsets.all(16), children: [ErrorBox(_error!)])
               : _list.isEmpty && !_loading
-                  ? const EmptyState(icon: Icons.person_search_outlined, title: 'لا يوجد عميل بهذا البحث')
+                  ? EmptyState(icon: Icons.person_search_outlined, title: widget.suppliers ? 'لا يوجد مورد بهذا البحث' : 'لا يوجد عميل بهذا البحث')
                   : ListView.separated(
                       itemCount: _list.length,
                       separatorBuilder: (_, _) => const Divider(indent: 16, endIndent: 16),
@@ -93,10 +96,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                               ? null
                               : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                                   Text(money(cu.balance.abs()), style: const TextStyle(fontWeight: FontWeight.w700)),
-                                  Text(cu.balance > 0 ? 'عليه' : 'له', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                                  Text(widget.suppliers ? (cu.balance < 0 ? 'مستحق له' : 'لنا عنده') : (cu.balance > 0 ? 'عليه' : 'له'), style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
                                 ]),
                           onTap: () async {
-                            await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerAccountScreen(cu.id, cu.name)));
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerAccountScreen(cu.id, cu.name, supplier: widget.suppliers)));
                             _summary.currentState?.reload(); // بعد تحصيل دفعة تتحدث العهدة
                           },
                         );
@@ -110,10 +113,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
 /// حساب عميل: الرصيد والائتمان، أعمار الرصيد، الفواتير المفتوحة، آخر الحركات، ومشاركة الكشف والتذكير بالواتساب
 class CustomerAccountScreen extends StatefulWidget {
-  const CustomerAccountScreen(this.id, this.name, {super.key});
+  const CustomerAccountScreen(this.id, this.name, {super.key, this.supplier = false});
 
   final int id;
   final String name;
+  final bool supplier;
 
   @override
   State<CustomerAccountScreen> createState() => _CustomerAccountScreenState();
@@ -132,7 +136,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
   Future<void> _load() async {
     try {
-      final a = await context.read<AppState>().api.customerAccount(widget.id);
+      final a = await context.read<AppState>().api.customerAccount(widget.id, supplier: widget.supplier);
       if (mounted) setState(() => (_a = a, _error = null));
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -214,7 +218,9 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
   }
 
   Widget _body(BuildContext context, ColorScheme c, Map<String, dynamic> a) {
-    final balance = _d(a['balance']);
+    // المورد: الرصيد السالب = مستحق له، فنقلب الإشارة للعرض (موجب = علينا)
+    final supplier = widget.supplier;
+    final balance = supplier ? -_d(a['balance']) : _d(a['balance']);
     final overdue = _d(a['overdue']);
     final buckets = (a['buckets'] as List).cast<Map<String, dynamic>>();
     final docs = (a['open_documents'] as List).cast<Map<String, dynamic>>();
@@ -226,7 +232,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(balance > 0 ? 'مستحق على العميل' : balance < 0 ? 'رصيد للعميل' : 'الحساب مسدد',
+            Text(supplier ? (balance > 0 ? 'مستحق للمورد' : balance < 0 ? 'رصيد لنا عند المورد' : 'الحساب مسدد') : (balance > 0 ? 'مستحق على العميل' : balance < 0 ? 'رصيد للعميل' : 'الحساب مسدد'),
                 style: TextStyle(color: balance > 0 ? c.onPrimary.withValues(alpha: .8) : c.onSurfaceVariant)),
             const SizedBox(height: 4),
             Text(money(balance.abs()), style: TextStyle(color: balance > 0 ? c.onPrimary : c.onSurface, fontSize: 26, fontWeight: FontWeight.w800)),
@@ -252,7 +258,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         ),
       ],
       const SizedBox(height: 8),
-      Row(children: [
+      if (!supplier) Row(children: [
         Expanded(
           child: (a['collect'] != null ? OutlinedButton.icon : FilledButton.icon)(
             onPressed: _sharing ? null : () => _share(whatsapp: a['phone'] != null),
@@ -276,7 +282,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(onPressed: () => _open(context, a['statement_url']), icon: const Icon(Icons.open_in_new_rounded, size: 16), label: const Text('فتح الكشف')),
         ),
-      if (balance > 0) ...[
+      if (balance > 0 && a['side'] != null) ...[
         const SizedBox(height: 12),
         const Text('أعمار الرصيد', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -306,7 +312,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
       ],
       if (docs.isNotEmpty) ...[
         const SizedBox(height: 16),
-        Text('الفواتير المفتوحة (${docs.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text('${supplier ? 'فواتير المشتريات المفتوحة' : 'الفواتير المفتوحة'} (${docs.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
         Card(
           child: Column(children: [
             for (final d in docs)
@@ -333,18 +339,21 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         Card(
           child: Column(children: [
             for (final m in moves)
-              ListTile(
-                dense: true,
-                onTap: m['url'] == null ? null : () => _open(context, m['url']),
-                // فاتورة مدفوع جزء منها: الأثر على الرصيد = الصافي، والمدفوع يظهر جنبها
-                title: Text(_d(m['debit']) > 0 && _d(m['credit']) > 0 && _d(m['credit']) < _d(m['debit']) ? '${m['description']} · دُفع ${money(_d(m['credit']))}' : '${m['description']}'),
-                subtitle: Text([_date(m['date']), if (m['document'] != null) '\u2066${m['document']}\u2069'].join(' · ')),
-                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(_d(m['debit']) > 0 && _d(m['debit']) == _d(m['credit']) ? 'مسددة' : _d(m['debit']) >= _d(m['credit']) ? '+${money(_d(m['debit']) - _d(m['credit']))}' : '−${money(_d(m['credit']) - _d(m['debit']))}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text('الرصيد ${money(_d(m['balance']))}', style: muted),
-                ]),
-              ),
+              // inc = اللي يزيد المستحق (فاتورة البيع للعميل / فاتورة الشراء للمورد)، dec = السداد
+              (() {
+                final inc = _d(m[supplier ? 'credit' : 'debit']), dec = _d(m[supplier ? 'debit' : 'credit']);
+                return ListTile(
+                  dense: true,
+                  onTap: m['url'] == null ? null : () => _open(context, m['url']),
+                  // فاتورة مدفوع جزء منها: الأثر على الرصيد = الصافي، والمدفوع يظهر جنبها
+                  title: Text(inc > 0 && dec > 0 && dec < inc ? '${m['description']} · دُفع ${money(dec)}' : '${m['description']}'),
+                  subtitle: Text([_date(m['date']), if (m['document'] != null) '\u2066${m['document']}\u2069'].join(' · ')),
+                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(inc > 0 && inc == dec ? 'مسددة' : inc >= dec ? '+${money(inc - dec)}' : '−${money(dec - inc)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('الرصيد ${money(supplier ? -_d(m['balance']) : _d(m['balance']))}', style: muted),
+                  ]),
+                );
+              })(),
           ]),
         ),
     ]);

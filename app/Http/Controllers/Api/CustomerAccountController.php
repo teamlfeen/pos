@@ -20,7 +20,9 @@ class CustomerAccountController extends Controller
     {
         $this->authorizeParty($request, $party);
         $aging = Aging::forParty($party);
+        // الأعمار لأي طرف عليه رصيد: مستحق لنا (عميل) أو علينا (مورد)
         $receivable = $aging && $aging['side'] === 'customers';
+        $customer = $party->is_customer && $this->canCustomers($request->user());
         $rows = PartyStatement::rows($party, true);
 
         return response()->json(['data' => [
@@ -29,23 +31,24 @@ class CustomerAccountController extends Controller
             'credit_limit' => (float) $party->credit_limit ?: null,
             'available_credit' => (float) $party->credit_limit > 0 ? round(max(0, (float) $party->credit_limit - (float) $party->balance), 2) : null,
             'payment_terms_days' => $party->payment_terms_days,
-            'overdue' => $receivable ? $aging['overdue'] : 0,
-            'buckets' => collect(Aging::BUCKETS)->map(fn ($label, $k) => ['key' => $k, 'label' => $label, 'amount' => $receivable ? $aging['buckets'][$k] : 0])->values(),
-            'open_documents' => $receivable ? collect($aging['docs'])->map(fn ($d) => collect($d)->only(['number', 'date', 'due', 'open', 'days']))->values() : [],
+            'side' => $aging['side'] ?? null, 'is_customer' => (bool) $party->is_customer, 'is_supplier' => (bool) $party->is_supplier,
+            'overdue' => $aging ? $aging['overdue'] : 0,
+            'buckets' => collect(Aging::BUCKETS)->map(fn ($label, $k) => ['key' => $k, 'label' => $label, 'amount' => $aging ? $aging['buckets'][$k] : 0])->values(),
+            'open_documents' => $aging ? collect($aging['docs'])->map(fn ($d) => collect($d)->only(['number', 'date', 'due', 'open', 'days']))->values() : [],
             'movements' => $rows->reverse()->take(30)->map(fn ($r) => [
                 'date' => $r['date']->toIso8601String(), 'document' => $r['doc'], 'description' => $r['desc'],
                 'debit' => $r['debit'], 'credit' => $r['credit'], 'balance' => $r['balance'], 'url' => $r['url'],
             ])->values(),
-            'statement_url' => $party->statementUrl(),
-            'reminder_url' => $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->name) : null,
-            'collect' => $this->collectOptions($request),
+            'statement_url' => $customer ? $party->statementUrl() : null,
+            'reminder_url' => $customer && $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->name) : null,
+            'collect' => $customer ? $this->collectOptions($request) : null,
         ]]);
     }
 
     /** تحصيل دفعة من العميل (صلاحية collect): النقد عهدة على المحصّل حتى يسلّمه للصندوق */
     public function collect(Request $request, Party $party, CustomerCollection $collections): JsonResponse
     {
-        $this->authorizeParty($request, $party);
+        $this->authorizeParty($request, $party, true);
         abort_unless($request->user()->can('collect'), 403);
         $data = $request->validate([
             'method' => ['required', 'in:cash,card,transfer'],
@@ -130,7 +133,7 @@ class CustomerAccountController extends Controller
     /** ينشئ رابط الكشف لو ما فيه (renew=1 يبدّله) ويرجّعه مع رسالة واتساب جاهزة */
     public function statementLink(Request $request, Party $party): JsonResponse
     {
-        $this->authorizeParty($request, $party);
+        $this->authorizeParty($request, $party, true);
         $url = $party->statement_token && ! $request->boolean('renew') ? $party->statementUrl() : $party->issueStatementToken();
         $phone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
         $text = 'السلام عليكم '.$party->name.'، كشف حسابكم لدى '.$party->establishment->name.' (الرصيد الحالي '.number_format(abs((float) $party->balance), 2).' ر.س): '.$url;
@@ -138,10 +141,35 @@ class CustomerAccountController extends Controller
         return response()->json(['data' => ['statement_url' => $url, 'whatsapp_url' => $phone ? 'https://wa.me/'.$phone.'?text='.rawurlencode($text) : null]]);
     }
 
-    private function authorizeParty(Request $request, Party $party): void
+    /** الموردين بأرصدتهم (المشتريات/أمين المستودع): balance سالب = مستحق للمورد */
+    public function suppliers(Request $request): JsonResponse
+    {
+        abort_unless($this->canSuppliers($request->user()), 403);
+        $q = trim((string) $request->query('q'));
+
+        return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_supplier', true)
+            ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
+            ->orderByRaw('balance = 0')->orderBy('balance')->orderBy('name')->limit(50)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'balance'])
+            ->map(fn ($p) => $p->only(['id', 'name', 'kind', 'phone', 'vat_number']) + ['balance' => (float) $p->balance])]);
+    }
+
+    /** العميل: البيع/العروض/الصندوق/التحصيل؛ المورد: المشتريات أو طلبات الشراء أو الصندوق. الكشف العام والتحصيل للعملاء فقط */
+    private function authorizeParty(Request $request, Party $party, bool $customerOnly = false): void
     {
         $user = $request->user();
-        abort_unless($user->can('sell') || $user->can('quote') || $user->can('manage-cash') || $user->can('collect'), 403);
-        abort_unless($party->establishment_id === $user->establishment_id && $party->is_customer, 404);
+        abort_unless($party->establishment_id === $user->establishment_id, 404);
+        $asCustomer = $party->is_customer && $this->canCustomers($user);
+        $asSupplier = ! $customerOnly && $party->is_supplier && $this->canSuppliers($user);
+        abort_unless($asCustomer || $asSupplier, $party->is_customer || $party->is_supplier ? 403 : 404);
+    }
+
+    private function canCustomers($user): bool
+    {
+        return $user->can('sell') || $user->can('quote') || $user->can('manage-cash') || $user->can('collect');
+    }
+
+    private function canSuppliers($user): bool
+    {
+        return $user->can('purchase') || $user->can('request-purchase') || $user->can('manage-cash');
     }
 }

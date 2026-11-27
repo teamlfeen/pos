@@ -38,6 +38,8 @@
 - النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
 - `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
 
+`GET /suppliers?q=` (purchase | request-purchase | manage-cash) ← الموردين بالرصيد (سالب = مستحق للمورد، الأكبر أول). `GET /suppliers/{id}/account` = نفس شكل حساب العميل مع `side`/`is_supplier`، والأعمار وفواتير المشتريات المفتوحة؛ `collect`/`statement_url`/`reminder_url` = null للمورد.
+
 `GET /collections/mine?days=1..31` (صلاحية collect) ← `{today: {count, total, by_method[{method, label, amount}]}, custody: {amount, count, oldest_at, balance, limit}, days, items[{id, amount, method, method_label, reference, at, party{id,name}, via, status: custody|settled|direct, status_label, settlement{number,date}|null}]}`
 - `custody.amount` = التحصيلات الميدانية في العهدة، و`balance` = رصيد العهدة كامل (مع نقد التوصيل)، و`limit` = حد العهدة (null = بدون حد). `GET customers/{id}/account` يرجّع `collect.custody {balance, limit, available}`؛ التحصيل النقدي فوق الحد ← 422 على `amount` (الشبكة والتحويل ما يتأثرون).
 - القائمة = تحصيلاتك الميدانية في آخر `days` يوم + أي نقد لسه في عهدتك مهما كان قديم. يتسلّم من «عهدة المندوبين» على الويب فيصير `settled` برقم سند التسليم. تقرير الويب: «تحصيلات المحصّلين» (`/reports/collector-collections`).

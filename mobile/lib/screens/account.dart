@@ -62,6 +62,19 @@ class AccountScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
+        if (u.can('purchase') || u.can('request-purchase') || u.can('manage-cash')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.local_shipping_outlined),
+              title: const Text('حسابات الموردين'),
+              subtitle: const Text('المستحق لكل مورد وأعماره وفواتير المشتريات المفتوحة'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomersScreen(suppliers: true))),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (u.can('collect')) ...[
           Card(
             clipBehavior: Clip.antiAlias,
