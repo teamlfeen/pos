@@ -121,6 +121,7 @@ class Product {
     this.parentId,
     this.variant = const {},
     this.group,
+    this.bundle = const [],
   });
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
@@ -139,6 +140,7 @@ class Product {
         parentId: j['parent_id'] as int?,
         variant: j['variant'] is Map ? (j['variant'] as Map).map((k, v) => MapEntry('$k', '$v')) : const {},
         group: j['group'] == null ? null : VariantGroup.fromJson(j['group']),
+        bundle: ((j['bundle'] ?? []) as List).map((e) => BundlePart(name: '${e['name']}', quantity: _d(e['quantity']))).toList(),
       );
 
   final int id;
@@ -158,6 +160,10 @@ class Product {
   final Map<String, String> variant;
   /// في القائمة المجمّعة: الكرت يمثل كل متغيرات الأب
   final VariantGroup? group;
+  /// طقم/باقة: مكوناته (المخزون = أطقم متاحة من مكونات موقع الصندوق)
+  final List<BundlePart> bundle;
+
+  bool get isBundle => bundle.isNotEmpty;
 
   String get variantLabel => variant.values.join(' / ');
 
@@ -165,6 +171,13 @@ class Product {
   List<ProductUnit> get allUnits => [ProductUnit(id: null, name: unit, factor: 1, price: price), ...units];
 
   ProductUnit unitById(int? id) => allUnits.firstWhere((u) => u.id == id, orElse: () => allUnits.first);
+}
+
+class BundlePart {
+  const BundlePart({required this.name, required this.quantity});
+
+  final String name;
+  final double quantity;
 }
 
 class VariantGroup {

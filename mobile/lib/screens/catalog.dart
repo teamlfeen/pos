@@ -274,17 +274,25 @@ class ProductTile extends StatelessWidget {
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-              child: Text(p.name.characters.first, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              child: p.isBundle
+                  ? Icon(Icons.inventory_2_outlined, color: c.onSurfaceVariant)
+                  : Text(p.name.characters.first, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                if (p.isBundle)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('طقم: ${p.bundle.map((b) => '${qty(b.quantity)} × ${b.name}').join(' + ')}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.35, color: c.onSurfaceVariant)),
+                  ),
                 const SizedBox(height: 4),
                 Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(p.sku, style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
                   if (p.stock != null)
-                    Text(out ? 'نفد من المعرض' : 'متوفر ${qty(p.stock!)} ${p.unit}',
+                    Text(out ? (p.isBundle ? 'المكونات غير متوفرة' : 'نفد من المعرض') : 'متوفر ${qty(p.stock!)} ${p.isBundle ? 'طقم' : p.unit}',
                         style: TextStyle(fontSize: 12, color: out ? c.error : c.onSurfaceVariant, fontWeight: out ? FontWeight.w700 : null)),
                   if (p.stock == null) Text('خدمة', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
                   if (p.units.isNotEmpty)
