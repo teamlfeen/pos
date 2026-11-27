@@ -198,6 +198,31 @@
         </form>
     </dialog>
 
+    @can('stock')
+    {{-- صنف جديد من البحث: البحث ما لقى الصنف → إضافة سريعة وينضاف للفاتورة مباشرة --}}
+    <dialog id="newDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="nTitle">
+        <form id="newForm" class="space-y-4 p-5" novalidate>
+            <div class="flex items-center justify-between gap-3"><h3 id="nTitle" class="text-lg font-bold">صنف جديد</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="النوع">
+                <label class="pk-seg"><input type="radio" name="type" value="stock" class="sr-only" checked><span>صنف مخزني</span></label>
+                <label class="pk-seg"><input type="radio" name="type" value="service" class="sr-only"><span>خدمة</span></label>
+            </div>
+            <div><label class="label" for="nName">اسم الصنف</label><input id="nName" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="label" for="nPrice">سعر البيع <span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? 'شامل الضريبة' : 'قبل الضريبة' }})</span></label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
+                <div><label class="label" for="nCost">التكلفة <span class="text-xs font-normal text-slate-500">(اختياري)</span></label><input id="nCost" name="cost" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
+                <div><label class="label" for="nBarcode">الباركود</label><input id="nBarcode" name="barcode" class="input tabular-nums" dir="ltr" maxlength="64" placeholder="امسحه أو اتركه"><p class="pk-err" data-err="barcodes"></p></div>
+                <div><label class="label" for="nUnit">الوحدة</label><input id="nUnit" name="unit" class="input" maxlength="20" placeholder="حبة" list="nUnits"><datalist id="nUnits">@foreach (['حبة', 'علبة', 'كرتون', 'كجم', 'لتر', 'متر', 'باكت'] as $u)<option value="{{ $u }}">@endforeach</datalist><p class="pk-err" data-err="unit"></p></div>
+                <div class="col-span-2" data-n-stock><label class="label" for="nQty">الكمية المتوفرة في «{{ $register->location?->name }}»</label><input id="nQty" name="opening_qty" type="number" step="any" min="0" class="input tabular-nums" dir="ltr" placeholder="0"><p class="pk-err" data-err="opening_qty"></p>
+                    @unless ($allowNegative)<p class="mt-1 text-xs text-slate-500">تنضاف لرصيد الموقع (تعبئة يدوية). بدونها ما يتباع لأن البيع بالسالب مقفول.</p>@endunless
+                </div>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span class="text-slate-500">السعر للعميل</span><b id="nShown" class="text-lg tabular-nums">0.00</b></div>
+            <button id="nSave" class="btn btn-primary w-full">حفظ وإضافة للفاتورة</button>
+        </form>
+    </dialog>
+    @endcan
+
     <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
         <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
@@ -368,14 +393,15 @@
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
-        const SCALE = @json($scale), byCode = {}, byPlu = {};
-        products.forEach(p => {
+        const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
+        const indexProduct = p => {
             byCode[p.sku] = {p, qty: 1};
             p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
             if (p.plu) byPlu[p.plu] = p;
-        });
+        };
+        products.forEach(indexProduct);
         // باركود الميزان (نفس ScaleBarcode::parse): البادئة + رقم الصنف + الوزن بالجرام أو السعر بالهللة + رقم تحقق
         function scaleHit(v) {
             if (!SCALE.enabled || !/^\d{13}$/.test(v) || !v.startsWith(SCALE.prefix)) return null;
@@ -484,7 +510,7 @@
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
             box.classList.toggle('hidden', !open); $('scan').setAttribute('aria-expanded', open);
             if (!open) return;
-            if (!hitList.length) { box.innerHTML = `<div class="px-3 py-3 text-sm text-slate-500">لا يوجد صنف بـ«${esc(q)}» — Enter يبحث بالرقم التسلسلي</div>`; return; }
+            if (!hitList.length) { box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">لا يوجد صنف بـ«${esc(q)}»</span>${CAN_ADD ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">+ إضافة «${esc(q.length > 24 ? q.slice(0, 24) + '…' : q)}» كصنف جديد <kbd class="kbd">Enter</kbd></button>` : ''}</div>`; return; }
             const stockTxt = p => !p.stocked ? '<span class="text-slate-400">خدمة</span>' : `<span class="${p.stock <= 0 ? 'font-semibold text-rose-600' : ''}">متوفر ${p.stock} ${esc(p.unit)}</span>${p.reserved ? ` · محجوز ${p.reserved}` : ''}`;
             box.innerHTML = hitList.map((p, i) => `
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
@@ -1491,6 +1517,7 @@
             if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(`ملصق ميزان لصنف رقم ${sc.miss} — ما فيه صنف موزون بهذا الرقم`); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
+            if (!m && v && CAN_ADD) return newProduct(v); // البحث ما لقى شي: إضافة سريعة
             if (!m) return v && flash(`لا يوجد صنف بالرمز «${v}»`);
             if (!(times > 0)) return flash('الكمية غير صحيحة');
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
@@ -1510,7 +1537,43 @@
         $('scan').addEventListener('input', () => { hi = 0; renderHits(); });
         $('scan').addEventListener('focus', renderHits);
         $('hits').addEventListener('mousedown', e => e.preventDefault()); // الخانة تبقى مركّزة
-        $('hits').addEventListener('click', e => { const r = e.target.closest('[data-hit]'); if (r) pickHit(+r.dataset.hit); });
+        $('hits').addEventListener('click', e => { if (e.target.closest('[data-new]')) return newProduct($('scan').value.trim().replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '')); const r = e.target.closest('[data-hit]'); if (r) pickHit(+r.dataset.hit); });
+        // صنف جديد: الأرقام الطويلة تروح للباركود والباقي للاسم، والحفظ يضيفه للفهرس وللفاتورة
+        function newProduct(q) {
+            const f = $('newForm'); if (!f) return;
+            f.reset(); f.querySelectorAll('.pk-err').forEach(p => p.textContent = '');
+            if (/^\d{6,}$/.test(q)) f.barcode.value = q; else f.name.value = q;
+            $('scan').value = ''; renderHits(); newShown();
+            $('newDlg').showModal(); (f.name.value ? f.price : f.name).focus();
+        }
+        function newShown() {
+            const f = $('newForm'), pr = +f.price.value || 0, stocked = f.type.value === 'stock';
+            f.querySelector('[data-n-stock]').hidden = !stocked;
+            $('nShown').textContent = money(INCL ? pr : pr * (1 + VAT / 100));
+        }
+        $('newForm')?.addEventListener('input', newShown);
+        $('newForm')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const f = e.target, btn = $('nSave'), err = (k, m) => { f.querySelector(`[data-err="${k}"]`).textContent = m; };
+            f.querySelectorAll('.pk-err').forEach(p => p.textContent = '');
+            if (!f.name.value.trim()) { err('name', 'اكتب اسم الصنف.'); return f.name.focus(); }
+            if (f.price.value === '') { err('price', 'اكتب سعر البيع.'); return f.price.focus(); }
+            btn.disabled = true; btn.textContent = 'جاري الحفظ…';
+            try {
+                const r = await fetch(@json(route('pos.products.quick', $register)), {method: 'POST', credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
+                    body: JSON.stringify({type: f.type.value, name: f.name.value.trim(), price: f.price.value, cost: f.cost.value || null, barcode: f.barcode.value.trim() || null, unit: f.unit.value.trim() || null, opening_qty: f.type.value === 'stock' ? (f.opening_qty.value || null) : null})});
+                const d = await r.json().catch(() => ({}));
+                if (r.ok) {
+                    products.push(d.product); indexProduct(d.product);
+                    $('newDlg').close(); add(d.product); $('scan').focus();
+                    return;
+                }
+                Object.entries(d.errors || {}).forEach(([k, v]) => err(f.querySelector(`[data-err="${k}"]`) ? k : 'name', v[0]));
+                if (!d.errors) err('name', d.message || 'ما انحفظ — حاول مرة ثانية.');
+            } catch { err('name', 'ما فيه اتصال بالخادم — إضافة الأصناف تحتاج إنترنت.'); }
+            finally { btn.disabled = false; btn.textContent = 'حفظ وإضافة للفاتورة'; }
+        });
         document.addEventListener('click', e => { if (!e.target.closest('#hits, #scan')) $('hits').classList.add('hidden'); });
         function pickVariant(parentId) {
             const vs = products.filter(p => p.parent_id === parentId).sort((a, b) => a.vsort - b.vsort);

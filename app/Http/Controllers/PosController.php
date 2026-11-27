@@ -322,6 +322,36 @@ class PosController extends Controller
 
     /** فحص الاتصال لنقطة البيع: يرجّع رمز CSRF الحالي (لو انتهت الصفحة المخزّنة) ووقت الخادم */
     /** فحص السعر: توفر الصنف في كل مواقع المنشأة (عشان الكاشير يوجّه العميل لفرع ثاني) */
+    /**
+     * إضافة صنف جديد من نقطة البيع (البحث ما لقاه): ينشأ بنفس الإضافة السريعة للأصناف،
+     * والكمية المتوفرة (اختياري) تنضاف تعبئة يدوية في موقع الصندوق عشان يتباع على طول.
+     * يرجع الصنف بنفس شكل أصناف الشاشة.
+     */
+    public function quickProduct(Request $request, CashRegister $register, \App\Services\StockService $stock): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('stock'), 403, 'إضافة الأصناف تحتاج صلاحية المخزون.');
+        abort_unless($user->branchIds()->contains($register->branch_id), 404);
+        $request->validate(['opening_qty' => ['nullable', 'numeric', 'min:0', 'max:1000000']], [], ['opening_qty' => 'الكمية المتوفرة']);
+        $res = app(ProductController::class)->quick($request);
+        $product = Product::findOrFail($res->getData(true)['product']['id']);
+        $qty = round((float) $request->input('opening_qty'), 3);
+        if ($qty > 0 && $product->isStocked()) {
+            DB::transaction(fn () => $stock->move((int) $register->location_id, $product, $qty, 'manual_fill', null, $user, (float) $product->cost));
+        }
+        $product->load('barcodes');
+        $est = $user->establishment;
+
+        return response()->json(['product' => [
+            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => null, 'price' => $product->salePrice(null, (int) $register->branch_id),
+            'unit' => Product::unitLabel($product->unit), 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
+            'vat' => \App\Services\Tax::forSale($product, $est)['vat_rate'], 'category' => null, 'category_id' => null,
+            'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
+            'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,
+            'barcodes' => $product->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null])->values(),
+        ]], 201);
+    }
+
     public function availability(Request $request, Product $product): JsonResponse
     {
         $user = $request->user();
