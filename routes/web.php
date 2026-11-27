@@ -315,6 +315,14 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
     Route::get('/warranty-agents', [WarrantyController::class, 'agents'])->name('warranty.agents');
+    Route::controller(\App\Http\Controllers\RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{recall}', 'show')->name('show');
+        Route::post('/{recall}/refresh', 'refresh')->name('refresh');
+        Route::post('/{recall}/toggle', 'toggle')->name('toggle');
+        Route::put('/{recall}/contacts/{contact}', 'contact')->name('contact');
+    });
     Route::post('/warranty/agents', [WarrantyController::class, 'store'])->name('warranty.agents.store');
     Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
 

@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\OnlineOrder;
 use App\Models\PrepaidExpense;
+use App\Models\ProductRecallContact;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
@@ -81,6 +82,12 @@ class Alerts
         if ($u->can('sell') || $u->can('manage-cash')) {
             $expired = CustomerDeposit::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('status', 'open')->whereNotNull('expires_on')->where('expires_on', '<', $today);
             $add('deposits_expired', 'warn', 'عربون منتهي الصلاحية ولم يُستخدم', 'استخدمه في فاتورة أو رده للعميل', $expired->count(), route('deposits.index'));
+        }
+
+        if ($u->can('sell') || $u->can('stock')) {
+            // استدعاءات مفتوحة فيها عملاء ما تواصلنا معهم
+            $recallPending = ProductRecallContact::where('status', 'pending')->whereHas('recall', fn ($q) => $q->where('establishment_id', $est)->where('status', 'open'));
+            $add('recall_pending', 'bad', 'عملاء متأثرون باستدعاء منتج', 'تواصل معهم لإرجاع القطعة أو معالجتها', $recallPending->count(), route('recalls.index', ['status' => 'open']));
         }
 
         if ($u->can('manage-cash')) {

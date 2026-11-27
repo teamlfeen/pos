@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Establishment;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -181,6 +182,11 @@ class SaleService
         }
         $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        // استدعاء مفتوح بإيقاف البيع (عيب مصنعي/سلامة)
+        if ($blocked = RecallService::blocking($est->id, $products->values())) {
+            $p = $products[array_key_first($blocked)];
+            throw ValidationException::withMessages(['items' => "«{$p->name}» عليه استدعاء مفتوح ({$blocked[$p->id]}) — البيع موقوف لين يتقفل الاستدعاء."]);
+        }
         $running = Promotions::running($est->id, $branchId, $at);
 
         $lines = [];
@@ -273,7 +279,7 @@ class SaleService
         }
         $service = app(GiftCardService::class);
         $card = ! empty($p['gift_card_id']) && empty($p['gift_card'])
-            ? \App\Models\GiftCard::where('establishment_id', $establishmentId)->findOrFail($p['gift_card_id'])
+            ? GiftCard::where('establishment_id', $establishmentId)->findOrFail($p['gift_card_id'])
             : $service->find($establishmentId, $p['gift_card'] ?? null, $p['gift_card_pin'] ?? null);
         if ($problem = GiftCardService::problem($card)) {
             throw ValidationException::withMessages(['payments' => $card->maskedCode().': '.$problem]);
@@ -338,7 +344,7 @@ class SaleService
 
         $points = array_sum(array_map(fn ($p) => $p['method'] === 'points' ? $p['amount'] : 0, $payments));
         if ($points > 0) {
-            app(Loyalty::class)->pointsFor($party, $points, $total, $party ? \App\Models\Establishment::find($party->establishment_id) : new \App\Models\Establishment);
+            app(Loyalty::class)->pointsFor($party, $points, $total, $party ? Establishment::find($party->establishment_id) : new Establishment);
         }
 
         // الباقي يُخصم من النقد المستلم
