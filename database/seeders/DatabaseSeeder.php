@@ -241,6 +241,11 @@ class DatabaseSeeder extends Seeder
                 });
         }
 
+        // أعياد ميلاد تجريبية: عميل اليوم، وعميل بعد 3 أيام، وعميل بعد 20 يوم
+        $tzNow = now(config('app.display_timezone'));
+        Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'individual')->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->limit(3)->get()
+            ->each(fn ($c, $i) => $c->update(['birth_date' => $tzNow->copy()->addDays([0, 3, 20][$i])->subYears([29, 35, 41][$i])->toDateString()]));
+
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
         foreach (['1001' => 'الصين', '1002' => 'الصين', '1003' => 'الصين', '1004' => 'ألمانيا', 'PHONE-A15' => 'كوريا', 'SHOE' => 'فيتنام', 'DATES-1KG' => 'السعودية'] as $sku => $country) {

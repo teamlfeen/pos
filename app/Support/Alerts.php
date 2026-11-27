@@ -60,6 +60,8 @@ class Alerts
             $online = \App\Models\OnlineOrder::where('establishment_id', $est)->whereIn('branch_id', $branches);
             $add('online_new', 'bad', 'طلبات أونلاين جديدة بانتظار القبول', 'اقبلها لحجز الكمية وبدء التجهيز', (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
             $add('online_ready', 'info', 'طلبات أونلاين جاهزة للتسليم', 'حصّلها من نقطة البيع عند الاستلام', (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
+            $bd = \App\Services\Birthdays::upcoming($est, 0)->where('greeted', false)->count();
+            $add('birthdays', 'info', 'أعياد ميلاد عملاء اليوم', 'هنّئهم برسالة واتساب جاهزة', $bd, route('customers', ['tab' => 'birthdays']));
             $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');
             $add('zatca_rejected', 'bad', 'فواتير رفضتها هيئة الزكاة', 'راجعها وأعد إرسالها', $rejected->count(), route('invoices.index', ['zatca_status' => 'rejected']));
         }

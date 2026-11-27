@@ -132,6 +132,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::post('/parties/quick', [PartyController::class, 'quick'])->middleware('throttle:30,1')->name('parties.quick');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
+    Route::post('/parties/{party}/birthday-greeted', [PartyController::class, 'birthdayGreeted'])->name('parties.birthday-greeted');
+    Route::put('/customers/birthday-message', [PartyController::class, 'birthdayMessage'])->name('customers.birthday-message');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
     Route::post('/parties/{party}/statement-link', [PartyController::class, 'shareStatement'])->name('parties.statement-link');
     Route::delete('/parties/{party}/statement-link', [PartyController::class, 'revokeStatement'])->name('parties.statement-link.revoke');

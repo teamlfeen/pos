@@ -43,12 +43,16 @@ class PartyController extends Controller
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
+        // أعياد الميلاد خلال 7 أيام (شارة في كل التابات)، وتابها يعرض 30 يوم مرتبة بالأقرب
+        $birthdays = \App\Services\Birthdays::upcoming($estId, $tab === 'birthdays' ? 30 : 7)->keyBy(fn ($r) => $r['party']->id);
         $parties = $this->search($request, Party::with('priceList:id,name', 'group.priceList:id,name', 'addresses')->where('establishment_id', $estId)->where('is_customer', true))
             ->when($request->query('group'), fn ($q, $g) => $q->where('customer_group_id', (int) $g))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
             ->when($tab === 'debtors', fn ($q) => $q->where('balance', '>', 0))
             ->when($tab === 'over-limit', fn ($q) => $q->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit'))
+            ->when($tab === 'birthdays', fn ($q) => $q->whereIn('id', $birthdays->keys()->all() ?: [0])
+                ->when($birthdays->isNotEmpty(), fn ($q) => $q->orderByRaw('CASE id '.$birthdays->keys()->map(fn ($id, $i) => 'WHEN '.(int) $id.' THEN '.$i)->implode(' ').' END')))
             ->withCount(['invoices as sales_count' => $sales])->withSum(['invoices as sales_total' => $sales], 'total')
             ->withMax(['invoices as last_sale_at' => $sales], 'issued_at')
             ->orderBy('code');
@@ -63,7 +67,9 @@ class PartyController extends Controller
         $monthSales = Invoice::where('establishment_id', $estId)->whereNotNull('party_id')->where('kind', 'sale')->where('status', 'issued')
             ->where('issued_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
 
-        return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'summary' => [
+        return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'),
+            'birthdays' => $birthdays, 'birthdaysWeek' => $tab === 'birthdays' ? $birthdays->where('days', '<=', 7)->count() : $birthdays->count(),
+            'birthdayTemplate' => \App\Services\Birthdays::template($request->user()->establishment), 'summary' => [
             'count' => (clone $all)->count(),
             'companies' => (clone $all)->where('kind', 'company')->count(),
             'receivable' => (float) (clone $all)->where('balance', '>', 0)->sum('balance'),
@@ -72,6 +78,27 @@ class PartyController extends Controller
             'month' => (float) (clone $monthSales)->sum('total'),
             'month_count' => (clone $monthSales)->count(),
         ]]);
+    }
+
+    /** فتح واتساب التهنئة يسجّل إنها انرسلت هالسنة (تختفي من التنبيه) */
+    public function birthdayGreeted(Request $request, Party $party): Response
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id && $party->is_customer, 404);
+        $party->forceFill(['birthday_greeted_on' => now(config('app.display_timezone'))->toDateString()])->save();
+        \App\Support\Alerts::forget($request->user());
+
+        return response()->noContent();
+    }
+
+    /** نص رسالة التهنئة ({name} الاسم الأول، {full_name} الاسم الكامل، {store} اسم المنشأة) */
+    public function birthdayMessage(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $data = $request->validate(['birthday_message' => ['nullable', 'string', 'max:500']]);
+        $est = $request->user()->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['birthday_message' => trim((string) ($data['birthday_message'] ?? '')) ?: null])]);
+
+        return back()->with('status', 'تم حفظ رسالة التهنئة.');
     }
 
     /** الموردين (تحت المشتريات): المستحقات والمشتريات */

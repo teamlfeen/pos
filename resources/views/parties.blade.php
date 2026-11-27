@@ -2,11 +2,14 @@
     $customer = $role === 'customer';
     $route = $customer ? 'customers' : 'suppliers';
     $tabs = $customer
-        ? ['' => 'كل العملاء', 'individuals' => 'أفراد', 'companies' => 'شركات', 'debtors' => 'عليهم مبالغ', 'over-limit' => 'تجاوزوا حد الائتمان']
+        ? ['' => 'كل العملاء', 'individuals' => 'أفراد', 'companies' => 'شركات', 'debtors' => 'عليهم مبالغ', 'over-limit' => 'تجاوزوا حد الائتمان', 'birthdays' => '🎂 أعياد الميلاد'.(($birthdaysWeek ?? 0) ? ' ('.$birthdaysWeek.')' : '')]
         : ['' => 'كل الموردين', 'companies' => 'شركات', 'individuals' => 'أفراد', 'payable' => 'لهم مستحقات'];
     $f = fn ($v) => number_format((float) $v, 2);
     $dlg = $customer ? 'dlg-customer' : 'dlg-supplier';
     $edit = fn ($party) => json_encode($party->formValues($role));
+    $birthdays ??= collect();
+    $est = auth()->user()->establishment;
+    $bdWhen = fn ($b) => $b['days'] === 0 ? 'اليوم' : ($b['days'] === 1 ? 'بكرة' : 'بعد '.$b['days'].' أيام').' · '.$b['date']->format('m-d');
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
     <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">استيراد</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
@@ -39,6 +42,24 @@
         <div data-cols-slot="{{ $customer ? 'customers' : 'suppliers' }}"></div>
     </div>
 
+    @if ($customer && $tab === 'birthdays')
+        <div class="card mb-4 grid gap-4 !p-4 lg:grid-cols-2">
+            <div>
+                <h2 class="font-semibold">أعياد ميلاد العملاء خلال 30 يوم</h2>
+                <p class="mt-1 text-sm text-slate-500">من تاريخ الميلاد في بيانات العميل (الأفراد). زر «تهنئة واتساب» يفتح الرسالة جاهزة باسم العميل ويسجّل إنها انرسلت، وتنبيه «أعياد ميلاد اليوم» يطلع في الجرس كل صباح.</p>
+            </div>
+            @can('settings')
+                <form method="POST" action="{{ route('customers.birthday-message') }}" class="space-y-2">@csrf @method('PUT')
+                    <label class="label" for="bd-msg">نص الرسالة</label>
+                    <textarea id="bd-msg" name="birthday_message" rows="3" maxlength="500" class="input">{{ $birthdayTemplate }}</textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs text-slate-500">{name} الاسم الأول · {full_name} الاسم الكامل · {store} اسم المنشأة</span><button class="btn btn-primary">حفظ</button></div>
+                </form>
+            @else
+                <div class="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">{{ $birthdayTemplate }}</div>
+            @endcan
+        </div>
+    @endif
+
     <div class="card overflow-x-auto">
         <table class="table" data-cols="{{ $customer ? 'customers' : 'suppliers' }}">
             <thead><tr>
@@ -58,6 +79,7 @@
                     <td class="font-medium">
                         <a href="{{ route('parties.show', $party) }}" class="hover:underline">{{ $party->name }}</a>
                         @if ($party->is_customer && $party->is_supplier)<span class="badge ms-1">{{ $customer ? 'ومورد' : 'وعميل' }}</span>@endif
+                        @if ($customer && ($bd = $birthdays->get($party->id)))<span @class(['badge ms-1 whitespace-nowrap', 'badge-warn' => $bd['days'] === 0])>🎂 {{ $bdWhen($bd) }}{{ $bd['age'] ? ' · '.$bd['age'].' سنة' : '' }}{{ $bd['greeted'] ? ' · ✓ تمت التهنئة' : '' }}</span>@endif
                         @if ($cfList = \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $customer ? 'customer' : 'supplier'), $party->custom_fields, true))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect($cfList)->map(fn ($v, $k) => $k.': '.$v)->join(' · ') }}</div>@endif
                         @if ($customer && ($party->priceList || $party->group))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect([$party->group?->name, $party->priceList ? 'قائمة: '.$party->priceList->name : ($party->group?->priceList ? 'قائمة: '.$party->group->priceList->name : null)])->filter()->join(' · ') }}</div>@endif
                     </td>
@@ -79,6 +101,9 @@
                         <td @class(['text-end font-semibold tabular-nums', 'text-rose-600' => $party->balance < 0])>{{ $f(max(0, -$party->balance)) }}</td>
                     @endif
                     <td class="whitespace-nowrap text-end">
+                        @if ($customer && ($bd = $birthdays->get($party->id)) && ($wa = \App\Services\Birthdays::whatsappUrl($est, $party)))
+                            <a href="{{ $wa }}" target="_blank" rel="noopener" class="btn btn-ghost !px-2.5 !py-1 me-2 text-xs" onclick="fetch('{{ route('parties.birthday-greeted', $party, false) }}', {method: 'POST', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}})">تهنئة واتساب</a>
+                        @endif
                         <a href="{{ route('parties.show', $party) }}" class="text-sm text-slate-500 hover:text-brand-600">كشف الحساب</a>
                         <button type="button" class="ms-2 text-sm text-slate-500 hover:text-brand-600" onclick='openForm("{{ $dlg }}", {{ $edit($party) }}, "{{ route('parties.update', $party) }}")'>تعديل</button>
                     </td>
