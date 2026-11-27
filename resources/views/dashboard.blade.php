@@ -177,8 +177,9 @@
                     @endforeach
                 </div>
             </div>
-            <div class="ms-14 mt-2 flex gap-[2px] text-[10px] text-slate-400">
-                @foreach ($chart as $i => $row)<div class="flex-1 text-center">{{ $i % $step === 0 ? $row['label'] : '' }}</div>@endforeach
+            <div class="ms-14 mt-2 flex gap-[2px] overflow-hidden text-[10px] text-slate-400">
+                {{-- على الجوال يظهر نصف التسميات حتى لا تتلاصق --}}
+                @foreach ($chart as $i => $row)<div @class(['min-w-0 flex-1 whitespace-nowrap text-center', 'max-sm:invisible' => $i % ($step * 2) !== 0])>{{ $i % $step === 0 ? $row['label'] : '' }}</div>@endforeach
             </div>
         </div>
 
