@@ -11,6 +11,7 @@ use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
+use App\Models\Location;
 use App\Models\Product;
 use App\Models\RegisterSession;
 use App\Models\Role;
@@ -137,6 +138,26 @@ class DatabaseSeeder extends Seeder
 
         if (! app()->runningUnitTests()) {
             $this->seedSalesHistory($cashier);
+            $this->seedTransfers($owner);
+        }
+    }
+
+    /** تحويلات تجريبية: واحد مستلم بعجز، وواحد بين الفروع بانتظار الاستلام */
+    private function seedTransfers(User $owner): void
+    {
+        $svc = app(\App\Services\StockTransferService::class);
+        $locations = Location::with('branch')->where('is_active', true)->get();
+        $wh = $locations->firstWhere('type', 'warehouse');
+        $showroom = $locations->first(fn ($l) => $l->branch_id === $wh->branch_id && $l->id !== $wh->id && $l->is_sellable);
+        $other = $locations->first(fn ($l) => $l->branch_id !== $wh->branch_id && $l->is_sellable);
+        $products = Product::where('type', 'stock')->skip(2)->take(3)->get(); // أول صنفين تحت حد الطلب
+
+        $t = $svc->transfer(['from_location_id' => $wh->id, 'to_location_id' => $showroom->id, 'notes' => 'تعبئة رفوف المعرض',
+            'items' => $products->map(fn ($p) => ['product_id' => $p->id, 'quantity' => 5])->all()], $owner);
+        $svc->receive($t, [$products->first()->id => 4], 'كرتون تالف أثناء النقل', $owner);
+        if ($other) {
+            $svc->transfer(['from_location_id' => $wh->id, 'to_location_id' => $other->id, 'notes' => 'دعم مخزون الفرع',
+                'items' => $products->take(2)->map(fn ($p) => ['product_id' => $p->id, 'quantity' => 6])->all()], $owner);
         }
     }
 

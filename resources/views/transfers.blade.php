@@ -2,31 +2,39 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="التحويلات" :value="$stats['count']" :hint="$range->label()" />
         <x-stat label="الكميات المحوّلة" :value="(float) $stats['units']" :hint="$stats['lines'].' سطر صنف'" />
-        <x-stat label="بين الفروع" :value="$stats['inter']" hint="من فرع إلى فرع آخر" />
-        <x-stat label="داخل الفرع" :value="$stats['count'] - $stats['inter']" hint="معرض ↔ مستودع" />
+        <x-stat label="بانتظار الاستلام" :value="$stats['incoming']" :tone="$stats['incoming'] ? 'warn' : null" hint="واردة لمواقعك ولم تُستلم" />
+        <x-stat label="عجز الاستلام" :value="(float) $stats['shortage']" :tone="$stats['shortage'] > 0 ? 'bad' : null" :hint="$stats['inter'].' تحويل بين الفروع'" />
     </div>
     <x-filter-bar :range="$range" search="رقم التحويل">
         <div><label class="label !text-xs">الصنف</label><select name="product" class="input !w-48"><option value="">كل الأصناف</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(request('product') == $p->id)>{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label !text-xs">من</label><select name="from_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('from_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">الحالة</label><select name="status" class="input !w-40"><option value="">كل الحالات</option>@foreach (['sent' => 'بانتظار الاستلام', 'received' => 'مستلم', 'cancelled' => 'ملغي'] as $k => $l)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $l }}</option>@endforeach</select></div>
         <div><label class="label !text-xs">إلى</label><select name="to_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('to_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
     </x-filter-bar>
     <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ تحويل جديد</button></div>
     <div>
         <div class="card overflow-x-auto">
             <table class="table">
-                <thead><tr><th>الرقم</th><th>التاريخ</th><th>من</th><th>إلى</th><th>الأصناف</th><th>بواسطة</th></tr></thead>
+                <thead><tr><th>سند الصرف</th><th>التاريخ</th><th>من</th><th>إلى</th><th>الأصناف</th><th>الحالة</th><th>سند الاستلام</th><th>بواسطة</th><th></th></tr></thead>
                 <tbody>
                 @forelse ($transfers as $t)
                     <tr>
-                        <td dir="ltr" class="text-start">{{ $t->number }}</td>
-                        <td class="tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                        <td dir="ltr" class="whitespace-nowrap text-start"><a href="{{ route('transfers.show', $t) }}" class="font-medium hover:underline">{{ $t->number }}</a></td>
+                        <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                         <td>{{ $t->fromLocation->branch->name }} · {{ $t->fromLocation->name }}</td>
                         <td>{{ $t->toLocation->branch->name }} · {{ $t->toLocation->name }}</td>
                         <td class="text-sm">{{ count($t->items) }} صنف · <span class="tabular-nums">{{ (float) collect($t->items)->sum('quantity') }}</span> وحدة</td>
+                        <td><span @class(['badge whitespace-nowrap', 'badge-warn' => $t->status === 'sent', 'badge-good' => $t->status === 'received', 'badge-bad' => $t->status === 'cancelled'])>{{ $t->status === 'sent' ? 'بانتظار الاستلام' : \App\Models\StockTransfer::STATUSES[$t->status] }}</span></td>
+                        <td dir="ltr" class="whitespace-nowrap text-start text-slate-500">{{ $t->receipt_number ?? '—' }}</td>
                         <td>{{ $t->creator?->name }}</td>
+                        <td class="whitespace-nowrap text-end">
+                            <a href="{{ route('transfers.voucher', [$t, 'issue']) }}" target="_blank" class="text-sm text-slate-500 hover:text-brand-600">سند الصرف</a>
+                            @if ($t->status === 'received')<a href="{{ route('transfers.voucher', [$t, 'receipt']) }}" target="_blank" class="ms-2 text-sm text-slate-500 hover:text-brand-600">سند الاستلام</a>
+                            @elseif ($t->status === 'sent')<a href="{{ route('transfers.show', $t) }}" class="ms-2 text-sm font-medium hover:text-brand-600">استلام</a>@endif
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد تحويلات.</td></tr>
+                    <tr><td colspan="9" class="py-6 text-center text-slate-500">لا توجد تحويلات.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -41,7 +49,9 @@
             <div><label class="label">إلى</label><select name="to_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             <div id="tItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addTItem()">+ صنف</button>
-            <button class="btn btn-primary w-full">تحويل</button>
+            <div><label class="label">ملاحظات (تظهر في السند)</label><textarea name="notes" rows="2" class="input" placeholder="مثلاً: تعبئة رفوف المعرض"></textarea></div>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="receive_now" value="1" class="mt-1"> <span>استلام فوري <span class="block text-xs text-slate-500">للتحويل داخل نفس الفرع. بدونه يخرج من المصدر الآن ويبقى «بانتظار الاستلام» حتى يستلمه أمين الوجهة ويصدر سند الاستلام.</span></span></label>
+            <button class="btn btn-primary w-full">إصدار سند الصرف</button>
         </form>
         </dialog>
         @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif

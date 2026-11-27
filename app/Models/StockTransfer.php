@@ -14,7 +14,7 @@ class StockTransfer extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'received_at' => 'datetime'];
+        return ['items' => 'array', 'received_at' => 'datetime', 'cancelled_at' => 'datetime'];
     }
 
     public function fromLocation(): BelongsTo
@@ -25,6 +25,29 @@ class StockTransfer extends Model
     public function toLocation(): BelongsTo
     {
         return $this->belongsTo(Location::class, 'to_location_id');
+    }
+
+    public function receiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /** إجمالي الكميات المرسلة/المستلمة وقيمتها بالتكلفة */
+    public function totals(): array
+    {
+        $items = collect($this->items);
+
+        return [
+            'sent' => (float) $items->sum('quantity'),
+            'received' => (float) $items->sum(fn ($i) => $i['received_quantity'] ?? 0),
+            'value' => round((float) $items->sum(fn ($i) => ($i['cost'] ?? 0) * $i['quantity']), 2),
+            'shortage' => round((float) $items->sum(fn ($i) => isset($i['received_quantity']) ? $i['quantity'] - $i['received_quantity'] : 0), 3),
+        ];
     }
 
     public function creator(): BelongsTo

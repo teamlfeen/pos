@@ -284,11 +284,63 @@ class SalesFlowTest extends TestCase
 
         $this->actingAs($this->owner)->post(route('transfers.store'), [
             'from_location_id' => $warehouse->id, 'to_location_id' => $this->register->location_id,
-            'items' => [['product_id' => $p->id, 'quantity' => 4]],
+            'items' => [['product_id' => $p->id, 'quantity' => 4]], 'receive_now' => 1,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame($before - 4, $this->stock($p, $warehouse->id));
         $this->assertSame(14.0, $this->stock($p));
+        $t = \App\Models\StockTransfer::first();
+        $this->assertSame('received', $t->status);
+        $this->assertStringStartsWith('GR-', $t->receipt_number);
+    }
+
+    public function test_transfer_two_steps_issue_and_receipt_vouchers_with_shortage(): void
+    {
+        $p = $this->product();
+        $warehouse = Location::where('branch_id', $this->register->branch_id)->where('type', 'warehouse')->first();
+        $before = $this->stock($p, $warehouse->id);
+
+        $this->actingAs($this->owner)->post(route('transfers.store'), [
+            'from_location_id' => $warehouse->id, 'to_location_id' => $this->register->location_id,
+            'items' => [['product_id' => $p->id, 'quantity' => 3], ['product_id' => $p->id, 'quantity' => 2]], 'notes' => 'تعبئة رفوف',
+        ])->assertRedirect();
+        $t = \App\Models\StockTransfer::first();
+        $this->assertSame('sent', $t->status);
+        $this->assertCount(1, $t->items); // الصنف المكرر يتجمع
+        $this->assertSame($before - 5, $this->stock($p, $warehouse->id));
+        $this->assertSame(10.0, $this->stock($p)); // ما دخل الوجهة قبل الاستلام
+
+        $this->get(route('transfers.voucher', [$t, 'issue']))->assertOk()->assertSee('سند صرف مخزني')->assertSee($t->number)->assertSee('تعبئة رفوف');
+        $this->get(route('transfers.voucher', [$t, 'receipt']))->assertNotFound();
+
+        // عجز بدون سبب يرفض
+        $this->post(route('transfers.receive', $t), ['received' => [$p->id => 4]])->assertSessionHasErrors('receive_notes');
+        $this->post(route('transfers.receive', $t), ['received' => [$p->id => 6], 'receive_notes' => 'x'])->assertSessionHasErrors('received');
+        $this->post(route('transfers.receive', $t), ['received' => [$p->id => 4], 'receive_notes' => 'كرتون تالف'])->assertSessionHasNoErrors();
+
+        $t->refresh();
+        $this->assertSame('received', $t->status);
+        $this->assertSame(14.0, $this->stock($p));
+        $this->assertSame(1.0, $t->totals()['shortage']);
+        $this->get(route('transfers.voucher', [$t, 'receipt']))->assertOk()->assertSee('سند استلام مخزني')->assertSee($t->receipt_number)->assertSee('كرتون تالف');
+        $this->get(route('transfers.show', $t))->assertOk()->assertSee('طباعة سند الاستلام');
+        $this->post(route('transfers.cancel', $t))->assertSessionHasErrors('transfer');
+    }
+
+    public function test_cancelled_transfer_returns_stock_to_source(): void
+    {
+        $p = $this->product();
+        $warehouse = Location::where('branch_id', $this->register->branch_id)->where('type', 'warehouse')->first();
+        $before = $this->stock($p, $warehouse->id);
+        $this->actingAs($this->owner)->post(route('transfers.store'), [
+            'from_location_id' => $warehouse->id, 'to_location_id' => $this->register->location_id,
+            'items' => [['product_id' => $p->id, 'quantity' => 2]],
+        ]);
+        $t = \App\Models\StockTransfer::first();
+        $this->post(route('transfers.cancel', $t))->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $t->refresh()->status);
+        $this->assertSame($before, $this->stock($p, $warehouse->id));
+        $this->post(route('transfers.receive', $t))->assertSessionHasErrors('transfer');
     }
 
     public function test_invoice_outputs_thermal_a4_pdf_and_public_link(): void

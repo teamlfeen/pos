@@ -14,6 +14,7 @@ class DocumentNumber
         'purchase_return' => 'PR',
         'invoice_request' => 'REQ',
         'transfer' => 'TR',
+        'transfer_receipt' => 'GR',
         'stock_fill' => 'SF',
         'stock_production' => 'MO',
         'stock_waste' => 'WS',

@@ -36,6 +36,14 @@ class Product extends Model
 
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
 
+    /** رموز الوحدات القديمة → اسمها؛ أي نص آخر يظهر كما هو */
+    public const UNIT_CODES = ['pcs' => 'حبة', 'box' => 'علبة', 'carton' => 'كرتون', 'kg' => 'كجم', 'g' => 'جرام', 'l' => 'لتر', 'm' => 'متر'];
+
+    public static function unitLabel(?string $unit): string
+    {
+        return self::UNIT_CODES[$unit] ?? (string) $unit;
+    }
+
     public function warrantyAgent(): BelongsTo
     {
         return $this->belongsTo(WarrantyAgent::class);

@@ -27,13 +27,18 @@ class StockTransferController extends Controller
             ->when($request->integer('from_location'), fn ($q, $v) => $q->where('from_location_id', $v))
             ->when($request->integer('to_location'), fn ($q, $v) => $q->where('to_location_id', $v))
             ->when($request->integer('product'), fn ($q, $v) => $q->where(fn ($q) => $q->where('items', 'like', '%"product_id":'.$v.',%')->orWhere('items', 'like', '%"product_id":"'.$v.'"%')))
-            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where('number', 'like', "%{$v}%"));
-        $all = (clone $filtered)->with('fromLocation:id,branch_id', 'toLocation:id,branch_id')->get(['id', 'from_location_id', 'to_location_id', 'items']);
+            ->when(in_array($request->query('status'), ['sent', 'received', 'cancelled'], true), fn ($q) => $q->where('status', $request->query('status')))
+            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('receipt_number', 'like', "%{$v}%")));
+        $all = (clone $filtered)->with('fromLocation:id,branch_id', 'toLocation:id,branch_id')->get(['id', 'from_location_id', 'to_location_id', 'items', 'status']);
+        // بانتظار الاستلام في فروعي (بغض النظر عن الفترة)
+        $incoming = StockTransfer::where('establishment_id', $user->establishment_id)->where('status', 'sent')->whereIn('to_location_id', $ids)->count();
 
         return view('transfers', [
             'range' => $range,
             'stats' => [
                 'count' => $all->count(),
+                'incoming' => $incoming,
+                'shortage' => $all->sum(fn ($t) => collect($t->items)->sum(fn ($i) => isset($i['received_quantity']) ? $i['quantity'] - $i['received_quantity'] : 0)),
                 'units' => $all->sum(fn ($t) => collect($t->items)->sum('quantity')),
                 'lines' => $all->sum(fn ($t) => count($t->items)),
                 'inter' => $all->filter(fn ($t) => $t->fromLocation?->branch_id !== $t->toLocation?->branch_id)->count(),
@@ -46,19 +51,81 @@ class StockTransferController extends Controller
 
     public function store(Request $request, StockTransferService $service): RedirectResponse
     {
-        abort_unless($request->user()->can('stock'), 403);
+        $user = $request->user();
+        abort_unless($user->can('stock'), 403);
         $data = $request->validate([
             'from_location_id' => ['required', 'integer'],
             'to_location_id' => ['required', 'integer'],
             'items' => ['required', 'array'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'receive_now' => ['nullable', 'boolean'],
         ]);
-        $allowed = Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id');
+        $allowed = Location::whereIn('branch_id', $user->branchIds())->pluck('id');
         abort_unless($allowed->contains((int) $data['from_location_id']), 403);
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
-        $t = $service->transfer($data, $request->user());
+        // الاستلام الفوري لمن له صلاحية على الوجهة (مثلاً مستودع ↔ معرض نفس الفرع)
+        $receiveNow = $request->boolean('receive_now') && $allowed->contains((int) $data['to_location_id']);
+        $t = $service->transfer($data, $user, $receiveNow);
 
-        return redirect()->route('transfers.index')->with('status', 'تم التحويل '.$t->number.'.');
+        return redirect()->route('transfers.show', $t)->with('status', $receiveNow
+            ? 'تم التحويل والاستلام '.$t->number.'.'
+            : 'تم إرسال التحويل '.$t->number.'؛ يخرج من المصدر الآن ويدخل الوجهة عند الاستلام.');
+    }
+
+    public function show(Request $request, StockTransfer $transfer): View
+    {
+        $this->authorizeView($request, $transfer);
+        $transfer->load('fromLocation.branch', 'toLocation.branch', 'creator', 'receiver', 'canceller');
+        $branchIds = $request->user()->branchIds();
+
+        return view('transfer', [
+            't' => $transfer,
+            'canReceive' => $transfer->status === 'sent' && $branchIds->contains($transfer->toLocation->branch_id),
+            'canCancel' => $transfer->status === 'sent' && $branchIds->contains($transfer->fromLocation->branch_id),
+        ]);
+    }
+
+    public function receive(Request $request, StockTransfer $transfer, StockTransferService $service): RedirectResponse
+    {
+        $this->authorizeView($request, $transfer);
+        abort_unless($request->user()->branchIds()->contains($transfer->toLocation->branch_id), 403);
+        $data = $request->validate([
+            'received' => ['nullable', 'array'],
+            'received.*' => ['nullable', 'numeric', 'min:0'],
+            'receive_notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        $received = array_map('floatval', array_filter($data['received'] ?? [], fn ($v) => $v !== null && $v !== ''));
+        $t = $service->receive($transfer, $received, $data['receive_notes'] ?? null, $request->user());
+
+        return back()->with('status', 'تم الاستلام وصدر سند الاستلام '.$t->receipt_number.'.');
+    }
+
+    public function cancel(Request $request, StockTransfer $transfer, StockTransferService $service): RedirectResponse
+    {
+        $this->authorizeView($request, $transfer);
+        abort_unless($request->user()->branchIds()->contains($transfer->fromLocation->branch_id), 403);
+        $service->cancel($transfer, $request->user());
+
+        return back()->with('status', 'تم إلغاء التحويل ورجعت الكميات للمصدر.');
+    }
+
+    /** سند صرف (issue) أو سند استلام (receipt) للطباعة */
+    public function voucher(Request $request, StockTransfer $transfer, string $type): View
+    {
+        $this->authorizeView($request, $transfer);
+        abort_if($type === 'receipt' && $transfer->status !== 'received', 404);
+        $transfer->load('fromLocation.branch', 'toLocation.branch', 'creator', 'receiver');
+
+        return view('transfers-voucher', ['t' => $transfer, 'type' => $type, 'est' => $request->user()->establishment]);
+    }
+
+    private function authorizeView(Request $request, StockTransfer $transfer): void
+    {
+        $user = $request->user();
+        abort_unless($transfer->establishment_id === $user->establishment_id && $user->can('stock'), 404);
+        $transfer->loadMissing('fromLocation', 'toLocation');
+        abort_unless($user->branchIds()->intersect([$transfer->fromLocation->branch_id, $transfer->toLocation->branch_id])->isNotEmpty(), 404);
     }
 }
