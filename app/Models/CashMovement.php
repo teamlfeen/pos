@@ -16,6 +16,7 @@ class CashMovement extends Model
         'sale_return' => 'مرتجع مبيعات',
         'purchase' => 'مشتريات',
         'expense' => 'مصروف',
+        'income' => 'دخل آخر',
         'deposit' => 'إيداع',
         'withdrawal' => 'سحب',
         'transfer' => 'تحويل بين حسابات',
@@ -23,10 +24,25 @@ class CashMovement extends Model
         'supplier_payment' => 'سند صرف لمورد',
     ];
 
+    /** أنواع المصروفات والدخل اليدوي (لتقرير الأقسام) */
+    public const EXPENSE_TYPES = [
+        'rent' => 'إيجار', 'salaries' => 'رواتب', 'utilities' => 'كهرباء وماء', 'maintenance' => 'صيانة',
+        'transport' => 'نقل وتوصيل', 'marketing' => 'تسويق', 'hospitality' => 'ضيافة', 'supplies' => 'مستلزمات تشغيل',
+        'government' => 'رسوم حكومية', 'other' => 'أخرى',
+    ];
+
+    public const INCOME_TYPES = ['service' => 'خدمات', 'commission' => 'عمولات', 'rent' => 'إيجار', 'other' => 'أخرى'];
+
     protected $guarded = ['id'];
 
     protected static function booted(): void
     {
+        // القسم الافتراضي = قسم الصندوق
+        static::creating(function (CashMovement $m) {
+            if (! $m->department_id && $m->cash_register_id) {
+                $m->department_id = CashRegister::whereKey($m->cash_register_id)->value('department_id');
+            }
+        });
         // رصيد الحساب يمشي مع كل حركة
         static::created(function (CashMovement $m) {
             FinancialAccount::whereKey($m->financial_account_id)->increment('balance', $m->signedAmount());
@@ -36,6 +52,11 @@ class CashMovement extends Model
     protected function casts(): array
     {
         return ['amount' => 'decimal:2'];
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     public function cashRegister(): BelongsTo

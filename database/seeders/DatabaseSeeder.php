@@ -112,6 +112,7 @@ class DatabaseSeeder extends Seeder
                 $register = CashRegister::create([
                     'branch_id' => $branch->id, 'location_id' => $showroom->id, 'cash_account_id' => $cash->id,
                     'code' => 'POS'.$n, 'name' => 'صندوق '.$n,
+                    'department_id' => $branch->departments()->where('code', 'D'.$n)->value('id') ?? $branch->departments()->value('id'),
                 ]);
                 PaymentTerminal::create([
                     'branch_id' => $branch->id, 'cash_register_id' => $register->id,
@@ -130,10 +131,40 @@ class DatabaseSeeder extends Seeder
         $this->seedCatalog($est);
         $this->seedParties($est);
         $this->seedStockOrders($est, $owner);
+        $this->seedPurchasesAndExpenses($est, $owner);
         $this->seedTodayMovements($est, $owner);
 
         if (! app()->runningUnitTests()) {
             $this->seedSalesHistory($cashier);
+        }
+    }
+
+    /** مشتريات آجلة من المورد ومصروفات للأقسام عشان تقارير الضريبة والأقسام */
+    private function seedPurchasesAndExpenses(Establishment $est, User $owner): void
+    {
+        $purchases = app(\App\Services\PurchaseService::class);
+        $supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->first();
+        $warehouse = $est->locations()->where('type', 'warehouse')->first();
+        foreach (Product::where('establishment_id', $est->id)->where('type', 'stock')->take(4)->get()->chunk(2) as $i => $chunk) {
+            $purchases->create([
+                'party_id' => $supplier->id, 'location_id' => $warehouse->id, 'supplier_invoice_number' => 'SUP-'.(7001 + $i),
+                'purchase_date' => now()->subDays(5 - $i * 3)->toDateString(),
+                'items' => $chunk->map(fn ($p) => ['product_id' => $p->id, 'quantity' => 20, 'unit_cost' => round((float) $p->cost, 2)])->values()->all(),
+            ], $owner);
+        }
+        $types = ['rent' => 1200, 'salaries' => 2500, 'utilities' => 380, 'marketing' => 250];
+        foreach (CashRegister::with('branch')->get() as $k => $register) {
+            foreach ($types as $type => $amount) {
+                if (($k + strlen($type)) % 2) {
+                    continue;
+                }
+                \App\Models\CashMovement::create([
+                    'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id,
+                    'direction' => 'out', 'method' => 'transfer', 'amount' => $amount, 'financial_account_id' => FinancialAccount::where('type', 'bank')->value('id'),
+                    'reference' => 'TRX-'.rand(10000, 99999), 'category' => 'expense', 'expense_type' => $type,
+                    'description' => \App\Models\CashMovement::EXPENSE_TYPES[$type].' — '.$register->branch->name, 'user_id' => $owner->id,
+                ]);
+            }
         }
     }
 

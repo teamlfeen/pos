@@ -27,10 +27,11 @@ class SalesAnalytics
     /**
      * @return Collection<int, array{key:string,label:string,from:string,to:string,sales:float,returns:float,net:float,count:int,vat:float,profit:float}>
      */
-    public function series(int $estId, Collection $branchIds, CarbonImmutable $from, CarbonImmutable $to, string $group = 'day'): Collection
+    public function series(int $estId, Collection $branchIds, CarbonImmutable $from, CarbonImmutable $to, string $group = 'day', ?\Closure $scope = null): Collection
     {
         $base = fn () => DB::table('invoices')->where('invoices.establishment_id', $estId)->whereIn('invoices.branch_id', $branchIds)
-            ->where('invoices.status', 'issued')->whereBetween('invoices.issued_at', [$from->startOfDay(), $to->endOfDay()]);
+            ->where('invoices.status', 'issued')->whereBetween('invoices.issued_at', [$from->startOfDay(), $to->endOfDay()])
+            ->when($scope, fn ($q) => $scope($q));
 
         $daily = $base()->selectRaw('DATE(issued_at) d, kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('d', 'kind')->get();
         $cogs = $base()->join('invoice_items', 'invoice_items.invoice_id', '=', 'invoices.id')

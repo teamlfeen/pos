@@ -11,6 +11,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\RegisterController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RegisterSessionController;
 use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
@@ -74,6 +75,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
+
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
+    Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'csv|pdf'])->name('reports.export');
 
     Route::get('/stock-orders', [StockOrderController::class, 'index'])->name('stock-orders.index');
     Route::post('/stock-orders', [StockOrderController::class, 'store'])->name('stock-orders.store');

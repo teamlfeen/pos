@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Department;
 use App\Models\FinancialAccount;
 use App\Models\PaymentTerminal;
 use Illuminate\Http\RedirectResponse;
@@ -17,13 +18,16 @@ class CashMovementController extends Controller
     public function index(Request $request): View
     {
         $estId = $request->user()->establishment_id;
-        $filters = $request->only(['direction', 'method', 'cash_register_id', 'from', 'to']);
+        $filters = $request->only(['direction', 'method', 'cash_register_id', 'from', 'to', 'department_id', 'category']);
 
         $query = CashMovement::with(['cashRegister.branch', 'financialAccount', 'terminal', 'user'])
             ->where('establishment_id', $estId)
             ->when($filters['direction'] ?? null, fn ($q, $v) => $q->where('direction', $v))
             ->when($filters['method'] ?? null, fn ($q, $v) => $q->where('method', $v))
+            ->whereIn('branch_id', $request->user()->branchIds())
             ->when($filters['cash_register_id'] ?? null, fn ($q, $v) => $q->where('cash_register_id', $v))
+            ->when($filters['department_id'] ?? null, fn ($q, $v) => $q->where('department_id', $v))
+            ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v));
 
@@ -40,6 +44,7 @@ class CashMovementController extends Controller
             'summary' => $summary,
             'filters' => $filters,
             'registers' => $this->registers($estId),
+            'departments' => Department::with('branch')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->get(),
             'accounts' => FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $this->branchIds($estId))->where('is_active', true)->get(),
         ]);
@@ -53,7 +58,9 @@ class CashMovementController extends Controller
             'cash_register_id' => ['required', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $this->branchIds($estId))],
             'direction' => ['required', Rule::in(['in', 'out'])],
             'method' => ['required', Rule::in(array_keys(CashMovement::METHODS))],
-            'category' => ['required', Rule::in(['expense', 'deposit', 'withdrawal'])],
+            'category' => ['required', Rule::in(['expense', 'income', 'deposit', 'withdrawal'])],
+            'expense_type' => ['nullable', Rule::in(array_keys(CashMovement::EXPENSE_TYPES + CashMovement::INCOME_TYPES))],
+            'department_id' => ['nullable', 'integer'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'financial_account_id' => ['nullable', Rule::exists('financial_accounts', 'id')->where('establishment_id', $estId)],
             'payment_terminal_id' => ['nullable', 'required_if:method,card', Rule::exists('payment_terminals', 'id')->whereIn('branch_id', $this->branchIds($estId))],
@@ -65,6 +72,20 @@ class CashMovementController extends Controller
         ]);
 
         $register = CashRegister::with('openSession')->findOrFail($data['cash_register_id']);
+        // المصروف طالع دائماً والدخل داخل، ونوعه إلزامي
+        if (in_array($data['category'], ['expense', 'income'], true)) {
+            $data['direction'] = $data['category'] === 'expense' ? 'out' : 'in';
+            $types = $data['category'] === 'expense' ? CashMovement::EXPENSE_TYPES : CashMovement::INCOME_TYPES;
+            if (! isset($types[$data['expense_type'] ?? ''])) {
+                return back()->withErrors(['expense_type' => 'اختر نوع '.($data['category'] === 'expense' ? 'المصروف' : 'الدخل').'.'])->withInput();
+            }
+        } else {
+            $data['expense_type'] = null;
+        }
+        // القسم لازم يكون من فرع الصندوق (فاضي = قسم الصندوق)
+        if (! empty($data['department_id']) && ! Department::where('branch_id', $register->branch_id)->whereKey($data['department_id'])->exists()) {
+            return back()->withErrors(['department_id' => 'القسم ليس من فرع هذا الصندوق.'])->withInput();
+        }
         $terminal = isset($data['payment_terminal_id']) ? PaymentTerminal::find($data['payment_terminal_id']) : null;
 
         // الحساب: النقد لحساب الصندوق، والشبكة لحساب الجهاز، والتحويل للحساب المختار

@@ -18,7 +18,7 @@
 
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="xl:col-span-2">
-            <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-5">
+            <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-4">
                 <select name="cash_register_id" class="input">
                     <option value="">كل الصناديق</option>
                     @foreach ($registers as $r)
@@ -28,6 +28,14 @@
                 <select name="method" class="input">
                     <option value="">كل الطرق</option>
                     @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(($filters['method'] ?? '') === $k)>{{ $l }}</option>@endforeach
+                </select>
+                <select name="department_id" class="input">
+                    <option value="">كل الأقسام</option>
+                    @foreach ($departments as $d)<option value="{{ $d->id }}" @selected(($filters['department_id'] ?? '') == $d->id)>{{ $d->branch->code }} · {{ $d->name }}</option>@endforeach
+                </select>
+                <select name="category" class="input">
+                    <option value="">كل الأنواع</option>
+                    @foreach ($categories as $k => $l)<option value="{{ $k }}" @selected(($filters['category'] ?? '') === $k)>{{ $l }}</option>@endforeach
                 </select>
                 <select name="direction" class="input">
                     <option value="">داخل وطالع</option>
@@ -49,7 +57,7 @@
                         <tr>
                             <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $m->created_at->format('Y-m-d H:i') }}</td>
                             <td>{{ $m->cashRegister?->name ?? '—' }}</td>
-                            <td>{{ $categories[$m->category] ?? $m->category }}<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
+                            <td>{{ $categories[$m->category] ?? $m->category }}@if ($m->expense_type) · {{ (App\Models\CashMovement::EXPENSE_TYPES + App\Models\CashMovement::INCOME_TYPES)[$m->expense_type] ?? '' }}@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
                             <td>{{ $methods[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
                             <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
                             <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
@@ -76,7 +84,14 @@
             <div>
                 <label class="label">الصندوق</label>
                 <select name="cash_register_id" class="input" required>
-                    @foreach ($registers as $r)<option value="{{ $r->id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach
+                    @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" data-department="{{ $r->department_id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach
+                </select>
+            </div>
+            <div>
+                <label class="label">القسم</label>
+                <select name="department_id" class="input" id="deptSel">
+                    <option value="">قسم الصندوق (افتراضي)</option>
+                    @foreach ($departments as $d)<option value="{{ $d->id }}" data-branch="{{ $d->branch_id }}" @selected(old('department_id') == $d->id)>{{ $d->name }}</option>@endforeach
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
@@ -86,10 +101,18 @@
                 </div>
                 <div>
                     <label class="label">النوع</label>
-                    <select name="category" class="input">
-                        @foreach (['deposit', 'withdrawal', 'expense'] as $c)<option value="{{ $c }}" @selected(old('category') === $c)>{{ $categories[$c] }}</option>@endforeach
+                    <select name="category" class="input" id="catSel">
+                        @foreach (['expense', 'income', 'deposit', 'withdrawal'] as $c)<option value="{{ $c }}" @selected(old('category') === $c)>{{ $categories[$c] }}</option>@endforeach
                     </select>
                 </div>
+            </div>
+            <div data-cat="expense">
+                <label class="label">نوع المصروف</label>
+                <select name="expense_type" class="input">@foreach (App\Models\CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('expense_type') === $k)>{{ $l }}</option>@endforeach</select>
+            </div>
+            <div data-cat="income">
+                <label class="label">نوع الدخل</label>
+                <select name="expense_type" class="input">@foreach (App\Models\CashMovement::INCOME_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('expense_type') === $k)>{{ $l }}</option>@endforeach</select>
             </div>
             <div>
                 <label class="label">الطريقة</label>
@@ -133,5 +156,15 @@
         const sync = () => document.querySelectorAll('[data-for]').forEach(el => el.hidden = el.dataset.for !== method.value);
         method.addEventListener('change', sync);
         sync();
+        // نوع المصروف/الدخل حسب الفئة (الحقل المخفي يتعطّل عشان ما ينرسل)، والأقسام حسب فرع الصندوق
+        const cat = document.getElementById('catSel'), reg = document.querySelector('[name=cash_register_id]'), dept = document.getElementById('deptSel');
+        const syncCat = () => document.querySelectorAll('[data-cat]').forEach(el => { el.hidden = el.dataset.cat !== cat.value; el.querySelector('select').disabled = el.hidden; });
+        const syncDept = () => {
+            const b = reg.selectedOptions[0]?.dataset.branch;
+            [...dept.options].forEach(o => { if (o.value) o.hidden = o.dataset.branch !== b; });
+            if (dept.selectedOptions[0]?.hidden) dept.value = '';
+        };
+        cat.addEventListener('change', syncCat); reg.addEventListener('change', syncDept);
+        syncCat(); syncDept();
     </script>
 </x-layouts.app>

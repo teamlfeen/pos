@@ -16,6 +16,9 @@ class Invoice extends Model
         static::creating(function (Invoice $invoice) {
             $invoice->uuid ??= (string) Str::uuid();
             $invoice->public_token ??= Str::random(40);
+            if (! $invoice->department_id && $invoice->cash_register_id) {
+                $invoice->department_id = CashRegister::whereKey($invoice->cash_register_id)->value('department_id');
+            }
         });
     }
 

@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Reports\Sales;
+
+use App\Reports\Report;
+use App\Reports\ReportContext;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** الأصناف (أو التصنيفات) المباعة: الكمية الصافية بعد المرتجع، المبيعات قبل الضريبة، التكلفة والربح */
+class SalesByProduct extends Report
+{
+    public static function key(): string { return 'sales-by-product'; }
+
+    public static function title(): string { return 'المبيعات حسب الصنف'; }
+
+    public static function group(): string { return 'sales'; }
+
+    public static function description(): string { return 'الكمية المباعة وصافي المبيعات والتكلفة والربح وهامش كل صنف.'; }
+
+    protected bool $byCategory = false;
+
+    public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category', 'product']; }
+
+    public function columns(ReportContext $ctx): array
+    {
+        return ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']])
+            + ['qty' => ['الكمية', 'qty'], 'net_ex' => ['المبيعات قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['شامل الضريبة', 'money'],
+                'cost' => ['التكلفة', 'money'], 'profit' => ['الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من المبيعات', 'percent']];
+    }
+
+    public function rows(ReportContext $ctx): Collection
+    {
+        $s = ReportContext::sign();
+        $key = $this->byCategory ? 'categories.id' : 'invoice_items.product_id';
+        $rows = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
+            ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id')
+            ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+            ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v))
+            ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
+            ->groupBy($key)
+            ->selectRaw(($this->byCategory ? "COALESCE(MAX(categories.name), 'بدون تصنيف') name" : 'MAX(invoice_items.name) name, MAX(products.sku) sku, MAX(categories.name) category')
+                ." , SUM($s * invoice_items.quantity) qty, SUM($s * (invoice_items.line_total - invoice_items.vat)) net_ex, SUM($s * invoice_items.vat) vat,"
+                ." SUM($s * invoice_items.line_total) total, SUM($s * invoice_items.quantity * invoice_items.unit_cost) cost")
+            ->orderByDesc('net_ex')->get();
+        $all = max(0.01, (float) $rows->sum('net_ex'));
+
+        return $rows->map(function ($r) use ($all) {
+            $r = (array) $r;
+            foreach (['qty', 'net_ex', 'vat', 'total', 'cost'] as $k) {
+                $r[$k] = round((float) $r[$k], $k === 'qty' ? 3 : 2);
+            }
+            $r['profit'] = round($r['net_ex'] - $r['cost'], 2);
+            $r['margin'] = self::margin($r['profit'], $r['net_ex']);
+            $r['share'] = round($r['net_ex'] / $all * 100, 1);
+
+            return $r;
+        });
+    }
+
+    public function totals(ReportContext $ctx, Collection $rows): ?array
+    {
+        $t = parent::totals($ctx, $rows);
+        if ($t) {
+            $t['margin'] = self::margin($t['profit'], $t['net_ex']);
+            $t['share'] = 100;
+        }
+
+        return $t;
+    }
+
+    public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
+    {
+        if (! $t) {
+            return [];
+        }
+
+        return [
+            [$this->byCategory ? 'تصنيفات مباعة' : 'أصناف مباعة', $rows->count(), 'int', null],
+            ['الكمية', $t['qty'], 'qty', null],
+            ['المبيعات قبل الضريبة', $t['net_ex'], 'money', null],
+            ['الربح', $t['profit'], 'money', 'good'],
+            ['الأعلى مبيعاً', $rows->first()['name'] ?? '—', 'text', null],
+        ];
+    }
+}

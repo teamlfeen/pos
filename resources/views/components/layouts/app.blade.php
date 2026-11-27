@@ -31,6 +31,7 @@
     ] : [
         '' => [
             ['dashboard', 'لوحة المعلومات', 'M3 12l9-9 9 9M5 10v10h14V10', true],
+            ['reports.index', 'التقارير', 'M4 20V10M10 20V4M16 20v-7M22 20H2', $u->can('reports')],
         ],
         'المبيعات' => [
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
@@ -55,7 +56,7 @@
     $isActive = fn ($route) => request()->routeIs($route, str_replace('.index', '.*', $route));
 @endphp
 <div class="flex min-h-screen">
-    <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
+    <aside class="print:!hidden sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
             <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
             <div class="min-w-0">
@@ -86,7 +87,7 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/80 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+        <header class="print:hidden sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/80 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
             <h1 class="truncate text-lg font-bold">{{ $title ?? 'لوحة المعلومات' }}</h1>
             @if ($canSettings)
                 <div class="flex rounded-xl border border-slate-200 p-1 text-sm dark:border-slate-700">
@@ -102,7 +103,7 @@
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn btn-ghost">خروج</button></form>
             </div>
         </header>
-        <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+        <nav class="print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
                 <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ $label }}</a>
             @endforeach

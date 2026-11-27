@@ -270,7 +270,7 @@ class SalesFlowTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame($before + 10, $this->stock($p, $warehouse->id));
-        $this->assertSame('-275.00', $supplier->fresh()->balance); // 575 − 300 مدفوع
+        $this->assertEqualsWithDelta(-275, (float) $supplier->fresh()->balance - (float) $supplier->balance, 0.001); // 575 − 300 مدفوع
         $this->assertEqualsWithDelta(-300, (float) $bank->fresh()->balance - (float) $bank->balance, 0.001);
 
         $this->actingAs($this->cashier)->get(route('purchases.index'))->assertForbidden();
