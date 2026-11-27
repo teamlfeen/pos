@@ -65,7 +65,7 @@
                 <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">الملف</a>@endif</div>
                 <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
                 @if ($order->zone_name)<div><span class="text-slate-500">المنطقة:</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ $order->eta_minutes }} دقيقة توصيل@endif</div>@endif
-                @if ($order->address)<div><span class="text-slate-500">العنوان:</span> {{ $order->address }} · <a href="https://maps.google.com/?q={{ rawurlencode($order->address) }}" target="_blank" class="underline">الخريطة</a></div>@endif
+                @if ($order->address)<div><span class="text-slate-500">العنوان:</span> {{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> الموقع الدقيق@else الخريطة@endif</a></div>@endif
                 @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">ملاحظة العميل: {{ $order->notes }}</div>@endif
                 @if ($order->processor)<div class="text-xs text-slate-500">آخر إجراء: {{ $order->processor->name }}</div>@endif
             </div>
@@ -79,6 +79,7 @@
                         <div>{{ $order->driver->name }}@if ($order->driver->phone) · <a href="tel:{{ $order->driver->phone }}" class="tabular-nums underline" dir="ltr">{{ $order->driver->phone }}</a>@endif</div>
                         <div class="text-xs text-slate-500">
                             @if ($order->assigned_at)تعيّن {{ $order->assigned_at->format('H:i') }}@endif
+                            @if ($order->arrived_at) · وصل عند العميل {{ $order->arrived_at->format('H:i') }}@endif
                             @if ($order->delivered_at) · سلّم {{ $order->delivered_at->format('H:i') }} وحصّل <span class="tabular-nums">{{ number_format((float) $order->collected_amount, 2) }}</span>@endif
                             @if ($order->settlement) · <a href="{{ route('account-transfers.voucher', $order->settlement) }}" class="underline">سند {{ $order->settlement->number }}</a>@endif
                         </div>

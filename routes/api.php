@@ -57,6 +57,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/deliveries', [\App\Http\Controllers\Api\DeliveryController::class, 'index']);
         Route::get('/deliveries/{order}', [\App\Http\Controllers\Api\DeliveryController::class, 'show'])->whereNumber('order');
         Route::post('/deliveries/{order}/pickup', [\App\Http\Controllers\Api\DeliveryController::class, 'pickup'])->whereNumber('order');
+        Route::post('/deliveries/{order}/arrived', [\App\Http\Controllers\Api\DeliveryController::class, 'arrived'])->whereNumber('order');
         Route::post('/deliveries/{order}/deliver', [\App\Http\Controllers\Api\DeliveryController::class, 'deliver'])->whereNumber('order');
 
         Route::get('/attendance', [AttendanceController::class, 'show']);

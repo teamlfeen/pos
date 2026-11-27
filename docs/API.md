@@ -85,9 +85,10 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطريقة | المسار | الوصف |
 |---|---|---|
-| GET | `/deliveries` | `data` الطلبات المعيّنة لي (مقبولة/جاهزة/مع المندوب)، `done` اللي سلّمتها اليوم + النقد اللي لسه في عهدتي، `custody {amount, count, balance}`، `terminals` أجهزة الشبكة (غير المربوطة) في فروعي |
-| GET | `/deliveries/{id}` | تفاصيل الطلب: العميل والجوال والمنطقة والعنوان و`map_url` والأصناف و`total` (المطلوب تحصيله) و`eta_at` |
+| GET | `/deliveries` | `data` الطلبات المعيّنة لي مرتبة: اللي معي في الطريق أول (حسب ترتيب المنطقة ثم الأقدم خروجاً) ثم الجاهزة ثم قيد التجهيز، مع `late` (تعدّى مدة المنطقة) و`can_arrive`، `done` اللي سلّمتها اليوم + النقد اللي لسه في عهدتي، `custody {amount, count, balance}`، `terminals` أجهزة الشبكة (غير المربوطة) في فروعي |
+| GET | `/deliveries/{id}` | تفاصيل الطلب: العميل والجوال والمنطقة والعنوان و`map_url` (بالإحداثيات لو `pinned`، و`lat`/`lng`) والأصناف و`total` (المطلوب تحصيله) و`eta_at` |
 | POST | `/deliveries/{id}/pickup` | استلمت الطلب من الفرع وطلعت (accepted/ready → out_for_delivery) |
+| POST | `/deliveries/{id}/arrived` | وصلت عند العميل (out_for_delivery فقط، مرة وحدة): يسجّل `arrived_at` (يظهر للعميل في صفحة التتبع) ويرجّع `whatsapp_url` برسالة جاهزة فيها رقم الطلب والمبلغ |
 | POST | `/deliveries/{id}/deliver` | `method` = `cash` أو `card` (+ `payment_terminal_id`). تصدر الفاتورة فوراً من صندوق المتجر (أو أي صندوق مفتوح في الفرع)؛ النقد يدخل حساب عهدة المندوب، والشبكة على الجهاز |
 
 - الطلب لمندوب ثاني = 404. بدون صلاحية `deliver` = 403.

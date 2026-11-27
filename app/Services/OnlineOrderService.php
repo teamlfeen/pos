@@ -40,8 +40,14 @@ class OnlineOrderService
             throw ValidationException::withMessages(['fulfilment' => 'طريقة الاستلام غير متاحة في هذا المتجر.']);
         }
         $zone = $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
-        if ($fulfilment === 'delivery' && blank($data['address'] ?? null)) {
-            throw ValidationException::withMessages(['address' => 'اكتب عنوان التوصيل.']);
+        $pin = null;
+        if ($fulfilment === 'delivery') {
+            $pin = isset($data['lat'], $data['lng']) && abs((float) $data['lat']) <= 90 && abs((float) $data['lng']) <= 180
+                ? [round((float) $data['lat'], 7), round((float) $data['lng'], 7)]
+                : OnlineOrder::coordsFrom($data['address'] ?? null);
+            if (blank($data['address'] ?? null) && ! $pin) {
+                throw ValidationException::withMessages(['address' => 'اكتب عنوان التوصيل أو حدّد موقعك.']);
+            }
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).']);
 
@@ -78,7 +84,7 @@ class OnlineOrderService
         $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $lines, $subtotal, $fee, $feeTotal) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal) {
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
@@ -93,7 +99,9 @@ class OnlineOrderService
                 'customer_name' => trim($data['name']),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
-                'address' => $fulfilment === 'delivery' ? trim((string) $data['address']) : null,
+                'address' => $fulfilment === 'delivery' ? (trim((string) ($data['address'] ?? '')) ?: 'الموقع المحدد على الخريطة') : null,
+                'lat' => $pin[0] ?? null,
+                'lng' => $pin[1] ?? null,
                 'zone_id' => $zone?->id,
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,

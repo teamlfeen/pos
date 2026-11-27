@@ -71,6 +71,8 @@ class StorefrontController extends Controller
             'fulfilment' => ['required', 'in:pickup,delivery'],
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:'.OnlineOrderService::MAX_LINES],
             'items.*.product_id' => ['required', 'integer'],

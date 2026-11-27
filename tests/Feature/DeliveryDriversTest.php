@@ -172,7 +172,7 @@ class DeliveryDriversTest extends TestCase
         $this->assertTrue($list->json('data.0.can_pickup'));
         $this->assertFalse($list->json('data.0.can_deliver'));
         $this->assertEquals(60, $list->json('data.0.total'));
-        $this->assertStringContainsString('maps.google.com', $list->json('data.0.map_url'));
+        $this->assertStringContainsString('google.com/maps', $list->json('data.0.map_url'));
 
         $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'cash'])->assertUnprocessable();
         $this->postJson("/api/v1/deliveries/{$o->id}/pickup")->assertOk()->assertJsonPath('data.status', 'out_for_delivery');
@@ -189,5 +189,28 @@ class DeliveryDriversTest extends TestCase
         $this->app['auth']->forgetGuards();
         \Laravel\Sanctum\Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
         $this->getJson('/api/v1/deliveries')->assertForbidden();
+    }
+
+    public function test_driver_list_puts_orders_on_the_road_first_and_arrival_prepares_a_whatsapp_message(): void
+    {
+        $waiting = $this->svc->place($this->store, ['name' => 'سلمى', 'phone' => '0559998887', 'fulfilment' => 'delivery', 'address' => 'حي الياسمين', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]]);
+        $this->svc->accept($waiting, $this->owner);
+        $this->svc->assign($waiting, $this->owner, $this->driver->id);
+        $later = $this->outOrder();
+        $first = $this->outOrder();
+        $first->update(['out_at' => now()->subMinutes(30)]);
+        \Laravel\Sanctum\Sanctum::actingAs($this->driver);
+
+        $list = $this->getJson('/api/v1/deliveries')->assertOk();
+        $this->assertSame([$first->id, $later->id, $waiting->id], collect($list->json('data'))->pluck('id')->all());
+        $this->assertTrue($list->json('data.0.can_arrive'));
+
+        $this->postJson("/api/v1/deliveries/{$waiting->id}/arrived")->assertUnprocessable(); // لسا ما طلع
+        $res = $this->postJson("/api/v1/deliveries/{$first->id}/arrived")->assertOk();
+        $this->assertNotNull($first->fresh()->arrived_at);
+        $this->assertFalse($res->json('data.can_arrive'));
+        $this->assertStringStartsWith('https://wa.me/966551234567?text=', $res->json('whatsapp_url'));
+        $this->assertStringContainsString(rawurlencode($first->number), $res->json('whatsapp_url'));
+        $this->get(route('store.track', $first->public_token))->assertOk()->assertSee('المندوب وصل عند موقعك');
     }
 }

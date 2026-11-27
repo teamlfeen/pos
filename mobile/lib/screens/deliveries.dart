@@ -58,6 +58,17 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     }
   }
 
+  Future<void> _arrived(Map<String, dynamic> o) async {
+    try {
+      final r = await context.read<AppState>().api.arrivedDelivery(o['id']);
+      if (!mounted) return;
+      _load();
+      await _open(context, '${r['whatsapp_url']}');
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
   Future<void> _deliver(Map<String, dynamic> o) async {
     final done = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
@@ -109,7 +120,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                         const EmptyState(icon: Icons.delivery_dining_outlined, title: 'ما عليك توصيلات الآن', subtitle: 'لما يعيّنك الفرع على طلب يوصلك إشعار ويظهر هنا بالعنوان والمبلغ المطلوب تحصيله.')
                       else
                         for (final o in _active) ...[
-                          _OrderCard(o, onPickup: () => _pickup(o), onDeliver: () => _deliver(o)),
+                          _OrderCard(o, onPickup: () => _pickup(o), onDeliver: () => _deliver(o), onArrived: () => _arrived(o)),
                           const SizedBox(height: 10),
                         ],
                       if (_done.isNotEmpty) ...[
@@ -143,10 +154,10 @@ Future<void> _open(BuildContext context, String url) async {
 String _wa(String phone) => 'https://wa.me/966${phone.replaceFirst(RegExp(r'^0'), '')}';
 
 class _OrderCard extends StatelessWidget {
-  const _OrderCard(this.o, {required this.onPickup, required this.onDeliver});
+  const _OrderCard(this.o, {required this.onPickup, required this.onDeliver, required this.onArrived});
 
   final Map<String, dynamic> o;
-  final VoidCallback onPickup, onDeliver;
+  final VoidCallback onPickup, onDeliver, onArrived;
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +173,8 @@ class _OrderCard extends StatelessWidget {
             Row(children: [
               Text('\u2066${o['number']}\u2069', style: const TextStyle(fontWeight: FontWeight.w700)),
               const Spacer(),
-              StatusChip(out ? 'ordered' : 'pending', '${o['status_label']}'),
+              if (o['late'] == true) ...[StatusChip('late', 'متأخر'), const SizedBox(width: 6)],
+              StatusChip(out ? 'ordered' : 'pending', o['arrived_at'] != null ? 'وصلت ${_time(o['arrived_at'])}' : '${o['status_label']}'),
             ]),
             const SizedBox(height: 10),
             Text('${o['customer']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -190,7 +202,11 @@ class _OrderCard extends StatelessWidget {
               IconButton.outlined(tooltip: 'واتساب', onPressed: () => _open(context, _wa('${o['phone']}')), icon: const Icon(Icons.chat_outlined)),
               if (o['map_url'] != null) ...[
                 const SizedBox(width: 6),
-                IconButton.outlined(tooltip: 'الخريطة', onPressed: () => _open(context, '${o['map_url']}'), icon: const Icon(Icons.map_outlined)),
+                IconButton.outlined(
+                  tooltip: o['pinned'] == true ? 'الموقع الدقيق' : 'الخريطة (بالعنوان)',
+                  onPressed: () => _open(context, '${o['map_url']}'),
+                  icon: Icon(o['pinned'] == true ? Icons.location_on_rounded : Icons.map_outlined),
+                ),
               ],
               const SizedBox(width: 10),
               Expanded(
@@ -199,6 +215,15 @@ class _OrderCard extends StatelessWidget {
                     : FilledButton.tonalIcon(onPressed: o['can_pickup'] == true ? onPickup : null, icon: const Icon(Icons.delivery_dining_rounded), label: const Text('استلمته وطلعت')),
               ),
             ]),
+            if (o['can_arrive'] == true) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: onArrived,
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                icon: const Icon(Icons.where_to_vote_outlined),
+                label: const Text('وصلت — أبلغ العميل بواتساب'),
+              ),
+            ],
           ]),
         ),
       ),

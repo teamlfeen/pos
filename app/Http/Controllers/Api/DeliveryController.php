@@ -21,7 +21,12 @@ class DeliveryController extends Controller
         abort_unless($user->can('deliver'), 403);
         $today = now(config('app.display_timezone'))->startOfDay()->utc();
         $mine = OnlineOrder::with('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token')->where('driver_id', $user->id);
-        $active = (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->orderBy('assigned_at')->get();
+        // الترتيب: اللي معه في الطريق أول (حسب المنطقة ثم الأقدم خروجاً)، بعدها الجاهز ثم قيد التجهيز
+        $rank = ['out_for_delivery' => 0, 'ready' => 1, 'accepted' => 2];
+        $zones = \App\Models\OnlineStoreZone::whereIn('id', (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->pluck('zone_id')->filter())->pluck('sort', 'id');
+        $active = (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->get()
+            ->sortBy([fn ($a, $b) => $rank[$a->status] <=> $rank[$b->status], fn ($a, $b) => ($zones[$a->zone_id] ?? PHP_INT_MAX) <=> ($zones[$b->zone_id] ?? PHP_INT_MAX),
+                fn ($a, $b) => ($a->out_at ?? $a->assigned_at) <=> ($b->out_at ?? $b->assigned_at), fn ($a, $b) => $a->id <=> $b->id]);
         $done = (clone $mine)->where('status', 'completed')->where(fn ($q) => $q->where('delivered_at', '>=', $today)->orWhere(fn ($w) => $w->where('collected_method', 'cash')->whereNull('driver_settlement_id')))
             ->latest('delivered_at')->get();
         $custody = $done->filter->inCustody();
@@ -64,6 +69,18 @@ class DeliveryController extends Controller
         return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token'))]);
     }
 
+    /** المندوب وصل عند العميل: يتسجل الوقت (يظهر للعميل في التتبع) ويرجع رابط واتساب برسالة جاهزة */
+    public function arrived(Request $request, OnlineOrder $order): JsonResponse
+    {
+        $this->own($request, $order);
+        abort_unless($order->status === 'out_for_delivery', 422, 'الطلب مو في الطريق.');
+        $order->arrived_at ??= now();
+        $order->save();
+
+        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token')),
+            'whatsapp_url' => $order->arrivalWhatsappUrl($request->user()->name)]);
+    }
+
     private function own(Request $request, OnlineOrder $order): void
     {
         abort_unless($request->user()->can('deliver') && $order->driver_id === $request->user()->id, 404);
@@ -74,13 +91,15 @@ class DeliveryController extends Controller
         return [
             'id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status],
             'customer' => $o->customer_name, 'phone' => $o->customer_phone, 'address' => $o->address, 'zone' => $o->zone_name, 'notes' => $o->notes,
-            'map_url' => $o->address ? 'https://maps.google.com/?q='.rawurlencode($o->address) : null,
+            'map_url' => $o->mapUrl(), 'lat' => $o->lat, 'lng' => $o->lng, 'pinned' => $o->hasPin(),
             'store' => $o->store?->name, 'branch' => $o->branch?->name,
             'total' => (float) $o->total, 'delivery_fee' => (float) $o->delivery_fee,
             'items' => $o->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'unit' => $i->unit_name, 'total' => (float) $i->line_total])->values(),
             'assigned_at' => $o->assigned_at?->toIso8601String(), 'out_at' => $o->out_at?->toIso8601String(),
             'eta_at' => $o->out_at && $o->eta_minutes ? $o->out_at->copy()->addMinutes($o->eta_minutes)->toIso8601String() : null,
-            'delivered_at' => $o->delivered_at?->toIso8601String(),
+            'delivered_at' => $o->delivered_at?->toIso8601String(), 'arrived_at' => $o->arrived_at?->toIso8601String(),
+            'late' => $o->status === 'out_for_delivery' && $o->out_at && $o->eta_minutes && $o->out_at->copy()->addMinutes($o->eta_minutes)->isPast(),
+            'can_arrive' => $o->status === 'out_for_delivery' && ! $o->arrived_at,
             'collected_method' => $o->collected_method, 'collected_amount' => $o->collected_amount !== null ? (float) $o->collected_amount : null,
             'in_custody' => $o->inCustody(), 'settled' => (bool) $o->driver_settlement_id,
             'can_pickup' => in_array($o->status, ['accepted', 'ready'], true),

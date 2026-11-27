@@ -43,8 +43,52 @@ class OnlineOrder extends Model
         return [
             'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2',
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
-            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
+            'lat' => 'float', 'lng' => 'float',
+            'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function hasPin(): bool
+    {
+        return $this->lat !== null && $this->lng !== null;
+    }
+
+    /** رابط الخريطة: بالإحداثيات لو العميل حدد موقعه، وإلا بنص العنوان */
+    public function mapUrl(): ?string
+    {
+        if ($this->hasPin()) {
+            return 'https://www.google.com/maps/search/?api=1&query='.round($this->lat, 6).','.round($this->lng, 6);
+        }
+
+        return $this->address ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($this->address) : null;
+    }
+
+    /** يطلع الإحداثيات من نص فيه رابط خرائط أو «lat,lng» (مشاركة الموقع من واتساب/خرائط Google) */
+    public static function coordsFrom(?string $text): ?array
+    {
+        if (blank($text)) {
+            return null;
+        }
+        $patterns = ['~[@=/](-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})~', '~!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)~', '~(?<![\d.])(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})~'];
+        foreach ($patterns as $re) {
+            if (preg_match($re, urldecode($text), $m)) {
+                [$lat, $lng] = [(float) $m[1], (float) $m[2]];
+                if (abs($lat) <= 90 && abs($lng) <= 180 && ($lat || $lng)) {
+                    return [round($lat, 7), round($lng, 7)];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
+    public function arrivalWhatsappUrl(?string $driverName = null): string
+    {
+        $msg = 'مرحباً '.$this->customer_name.'، معك '.($driverName ?: 'المندوب').' من '.($this->store?->name ?? 'المتجر').'. وصلت عند موقعك بطلبك '.$this->number
+            .'. المبلغ المطلوب '.number_format((float) $this->total, 2).' ر.س (نقد أو شبكة).';
+
+        return 'https://wa.me/966'.ltrim(substr((string) $this->customer_phone, 1), '0').'?text='.rawurlencode($msg);
     }
 
     public function store(): BelongsTo

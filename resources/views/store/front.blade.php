@@ -79,7 +79,14 @@
                             <div id="zoneInfo" class="mt-1 hidden text-xs text-slate-500"></div>
                         </div>
                         @endif
-                        <div id="addrBox" class="hidden"><label class="label" for="c-addr">عنوان التوصيل</label><textarea id="c-addr" name="address" rows="2" class="input" maxlength="500" placeholder="الحي، الشارع، رقم المبنى، أقرب معلم"></textarea></div>
+                        <div id="addrBox" class="hidden"><label class="label" for="c-addr">عنوان التوصيل</label><textarea id="c-addr" name="address" rows="2" class="input" maxlength="500" placeholder="الحي، الشارع، رقم المبنى، أقرب معلم — أو الصق رابط موقعك"></textarea>
+                            <input type="hidden" name="lat" id="c-lat"><input type="hidden" name="lng" id="c-lng">
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <button type="button" id="locBtn" class="btn btn-ghost text-sm" onclick="S.locate()"><x-pin /> <span id="locTxt">استخدم موقعي</span></button>
+                                <span id="locInfo" class="text-xs text-slate-500">يساعد المندوب يوصل لك بالضبط.</span>
+                                <button type="button" id="locClear" class="hidden text-xs text-slate-500 underline" onclick="S.clearLoc()">إلغاء الموقع</button>
+                            </div>
+                        </div>
                         <div><label class="label" for="c-notes">ملاحظات (اختياري)</label><input id="c-notes" name="notes" class="input" maxlength="500" placeholder="مثال: تغليف هدية"></div>
                         <input name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
 
@@ -244,7 +251,7 @@
         // التوصيل: المنطقة (لو للمتجر مناطق) والعنوان إلزاميين
         function syncFulfilment() {
             const del = fulfilment() === 'delivery';
-            $('addrBox').classList.toggle('hidden', !del); $('c-addr').required = del;
+            $('addrBox').classList.toggle('hidden', !del); $('c-addr').required = del && !$('c-lat')?.value;
             if ($('zoneBox')) { $('zoneBox').classList.toggle('hidden', !del); $('c-zone').required = del; }
         }
         function zoneInfo() {
@@ -257,7 +264,27 @@
         $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
 
         // بيانات العميل تنحفظ على جهازه للطلب الجاي
-        try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && me[k]) el.value = me[k]; }); } catch {}
+        try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id', 'lat', 'lng'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && me[k]) el.value = me[k]; }); } catch {}
+
+        // الموقع الدقيق: GPS الجهاز (يحتاج https) — والبديل لصق رابط الموقع في العنوان
+        function showLoc() {
+            const lat = $('c-lat')?.value, lng = $('c-lng')?.value;
+            if (!$('locInfo')) return;
+            $('locClear').classList.toggle('hidden', !lat); syncFulfilment();
+            $('locTxt').textContent = lat ? 'تحديث موقعي' : 'استخدم موقعي';
+            $('locInfo').innerHTML = lat ? `✓ تم تحديد موقعك — <a class="underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">تأكد على الخريطة</a>` : 'يساعد المندوب يوصل لك بالضبط.';
+        }
+        function locate() {
+            const fail = msg => { $('locInfo').textContent = msg; $('locBtn').disabled = false; };
+            if (!window.isSecureContext || !navigator.geolocation) return fail('المتصفح ما يسمح بتحديد الموقع هنا — الصق رابط موقعك من خرائط Google في خانة العنوان.');
+            $('locBtn').disabled = true; $('locInfo').textContent = 'جارٍ تحديد موقعك…';
+            navigator.geolocation.getCurrentPosition(p => {
+                $('c-lat').value = p.coords.latitude.toFixed(7); $('c-lng').value = p.coords.longitude.toFixed(7);
+                $('locBtn').disabled = false; showLoc();
+            }, err => fail(err.code === 1 ? 'رفضت إذن الموقع — فعّله من إعدادات المتصفح أو الصق رابط موقعك في العنوان.' : 'تعذر تحديد الموقع — حاول مرة ثانية أو اكتب العنوان.'), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+        }
+        function clearLoc() { $('c-lat').value = ''; $('c-lng').value = ''; showLoc(); }
+        showLoc();
         if ($('c-zone') && !ZONES.some(z => z.id === +$('c-zone').value)) $('c-zone').value = '';
         zoneInfo();
 
@@ -265,13 +292,14 @@
             e.preventDefault();
             const form = e.target, fd = new FormData(form), btn = $('sendBtn');
             const body = Object.fromEntries(fd.entries());
+            if (body.fulfilment !== 'delivery' || !body.lat) { delete body.lat; delete body.lng; }
             body.items = Object.entries(cart).map(([id, q]) => ({product_id: +id, quantity: q}));
             btn.disabled = true; btn.textContent = 'جارٍ الإرسال…'; $('err').classList.add('hidden');
             try {
                 const res = await fetch(`{{ route('store.order', $store->slug) }}`, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(res.status === 429 ? 'طلبات كثيرة — انتظر دقيقة وحاول مرة ثانية.' : res.status === 419 ? 'انتهت الجلسة — حدّث الصفحة.' : Object.values(data.errors || {}).flat().join(' ') || data.message || 'تعذر إرسال الطلب.');
-                localStorage.setItem(ME, JSON.stringify({name: body.name, phone: body.phone, address: body.address || '', zone_id: body.zone_id || ''}));
+                localStorage.setItem(ME, JSON.stringify({name: body.name, phone: body.phone, address: body.address || '', zone_id: body.zone_id || '', lat: body.lat || '', lng: body.lng || ''}));
                 localStorage.removeItem(KEY);
                 location.href = data.url;
             } catch (err) {
@@ -283,7 +311,7 @@
         const closeCart = () => { $('cartPanel').classList.add('hidden'); renderCart(); };
         if ($('grid')) { syncFulfilment(); renderGrid(); refresh(); }
 
-        return {submit, openCart, closeCart};
+        return {submit, openCart, closeCart, locate, clearLoc};
     })();
     </script>
 </body>

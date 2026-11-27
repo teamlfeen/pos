@@ -33,6 +33,7 @@
             @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">استلمنا طلبك، وبنأكده خلال دقائق.</p>
             @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">نجهّز طلبك الآن — حوالي {{ $store->prep_minutes }} دقيقة.</p>
             @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وبيطلع مع المندوب قريباً.' : 'طلبك جاهز — تفضّل استلمه من '.$store->branch->name.'.' }}</p>
+            @elseif ($order->status === 'out_for_delivery' && $order->arrived_at)<p class="mt-3 text-sm font-semibold">🛵 المندوب وصل عند موقعك — جهّز المبلغ (نقد أو شبكة).</p>
             @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">طلبك مع المندوب في الطريق إليك.@if ($order->eta_minutes && $order->out_at) يوصل تقريباً {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('g:i') }} {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('A') === 'AM' ? 'ص' : 'م' }}.@endif</p>
             @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">أُلغي الطلب — {{ $order->cancel_reason }}</p>
             @else<p class="mt-3 text-sm text-slate-500">شكراً لك! تم التسليم.</p>@endif
@@ -53,7 +54,7 @@
 
         <div class="card">
             <div class="mb-2 flex justify-between text-sm"><b>{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</b><span class="text-slate-500">الدفع عند الاستلام</span></div>
-            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif{{ $order->address }}</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($store->branch->address) — {{ is_array($store->branch->address) ? implode('، ', array_filter($store->branch->address)) : $store->branch->address }}@endif</div>@endif
+            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($store->branch->address) — {{ is_array($store->branch->address) ? implode('، ', array_filter($store->branch->address)) : $store->branch->address }}@endif</div>@endif
             @foreach ($order->items as $i)
                 <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
                     <span>{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} × {{ $i->name }}@if ($i->promotion_name)<span class="block text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</span>@endif</span>

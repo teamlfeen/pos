@@ -156,6 +156,9 @@ class Api {
 
   Future<Map<String, dynamic>> pickupDelivery(int id) async => (await post('/deliveries/$id/pickup'))['data'];
 
+  /// وصلت عند العميل: يرجع الطلب + رابط واتساب برسالة جاهزة
+  Future<Map<String, dynamic>> arrivedDelivery(int id) async => post('/deliveries/$id/arrived');
+
   Future<Map<String, dynamic>> deliverOrder(int id, String method, {int? terminalId}) async =>
       (await post('/deliveries/$id/deliver', {'method': method, 'payment_terminal_id': ?terminalId}))['data'];
 

@@ -249,4 +249,29 @@ class OnlineOrdersTest extends TestCase
         $this->assertNull($near->fresh());
         $this->get(route('online-stores.index'))->assertOk()->assertSee('شمال الرياض');
     }
+
+    public function test_delivery_keeps_the_exact_location_from_gps_or_a_pasted_maps_link(): void
+    {
+        $gps = OnlineOrder::where('number', $this->order(2, ['fulfilment' => 'delivery', 'lat' => 24.7136123, 'lng' => 46.6752987])->json('number'))->first();
+        $this->assertEqualsWithDelta(24.7136123, $gps->lat, 1e-6);
+        $this->assertSame('الموقع المحدد على الخريطة', $gps->address);
+        $this->assertSame('https://www.google.com/maps/search/?api=1&query=24.713612,46.675299', $gps->mapUrl());
+
+        $link = OnlineOrder::where('number', $this->order(2, ['fulfilment' => 'delivery', 'address' => 'حي الملقا https://www.google.com/maps/place/x/@24.8001234,46.6107654,17z'])->json('number'))->first();
+        $this->assertEqualsWithDelta(46.6107654, $link->lng, 1e-6);
+        $this->assertTrue($link->hasPin());
+
+        $text = OnlineOrder::where('number', $this->order(2, ['fulfilment' => 'delivery', 'address' => 'حي النرجس، شارع 12'])->json('number'))->first();
+        $this->assertFalse($text->hasPin());
+        $this->assertStringContainsString(rawurlencode('حي النرجس'), $text->mapUrl());
+
+        $pickup = OnlineOrder::where('number', $this->order(2, ['lat' => 24.7, 'lng' => 46.6])->json('number'))->first();
+        $this->assertNull($pickup->lat); // الاستلام من الفرع ما يحتاج موقع
+
+        $this->order(2, ['fulfilment' => 'delivery', 'lat' => 95, 'lng' => 46.6])->assertUnprocessable()->assertJsonValidationErrors('lat');
+        $this->order(2, ['fulfilment' => 'delivery', 'lat' => 24.7])->assertUnprocessable()->assertJsonValidationErrors('lng');
+
+        $this->actingAs($this->owner)->get(route('online-orders.show', $gps))->assertOk()->assertSee('الموقع الدقيق');
+        $this->get(route('store.track', $gps->public_token))->assertOk()->assertSee('موقعك المحدد');
+    }
 }

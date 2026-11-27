@@ -992,7 +992,7 @@ class DatabaseSeeder extends Seeder
         $svc = app(\App\Services\OnlineOrderService::class);
         $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
             'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);
-        $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن', 'zone_id' => $zones[1]->id];
+        $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن', 'zone_id' => $zones[1]->id, 'lat' => 24.8295391, 'lng' => 46.6408732];
 
         $done = $place('سارة العتيبي', '0551112233', 'pickup', [[0, 2], [1, 1]]);
         $svc->accept($done, $cashier);
