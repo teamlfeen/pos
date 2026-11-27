@@ -393,6 +393,34 @@ class _CollectSheetState extends State<_CollectSheet> {
   DateTime _due = DateTime.now();
   bool _busy = false;
   String? _error;
+  // فواتير محددة يسددها التحصيل (بترتيب الاختيار)، وإلا يتوزع على الأقدم
+  final List<int> _picked = [];
+
+  List<Map<String, dynamic>> get _docs => ((widget.account['open_documents'] as List?) ?? []).cast<Map<String, dynamic>>().where((d) => d['id'] != null).toList();
+
+  void _toggle(Map<String, dynamic> d, bool on) {
+    setState(() {
+      on ? _picked.add(d['id'] as int) : _picked.remove(d['id']);
+      if (_picked.isNotEmpty) {
+        final sum = _docs.where((x) => _picked.contains(x['id'])).fold<double>(0, (t, x) => t + _d(x['open']));
+        _amount.text = sum.toStringAsFixed(2);
+      }
+    });
+  }
+
+  /// المبلغ يتوزع على المختارة بترتيب اختيارها (الأخيرة ممكن جزئياً)
+  Map<String, double> _allocations(double amount) {
+    final out = <String, double>{};
+    var left = amount;
+    for (final id in _picked) {
+      if (left <= 0.004) break;
+      final open = _d(_docs.firstWhere((x) => x['id'] == id)['open']);
+      final v = left < open ? left : open;
+      out['$id'] = double.parse(v.toStringAsFixed(2));
+      left -= v;
+    }
+    return out;
+  }
 
   List<Map<String, dynamic>> get _terminals => ((widget.account['collect'] as Map)['terminals'] as List).cast<Map<String, dynamic>>();
   Map<String, dynamic>? get _custody => (widget.account['collect'] as Map)['custody'] as Map<String, dynamic>?;
@@ -435,6 +463,7 @@ class _CollectSheetState extends State<_CollectSheet> {
         if (_method == 'transfer') ...{'financial_account_id': _bank, 'reference': _ref.text.trim()},
         if (_method == 'cheque') ...{'cheque_number': _chqNo.text.trim(), 'cheque_bank': _chqBank.text.trim(), 'due_date': _ymd(_due)},
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+        if (_picked.isNotEmpty) 'allocations': _allocations(amount),
       });
       if (mounted) Navigator.pop(context, r);
     } on ApiException catch (e) {
@@ -523,6 +552,29 @@ class _CollectSheetState extends State<_CollectSheet> {
             ),
             const SizedBox(height: 8),
             Text('الشيك يدخل «تحت التحصيل» ويتابعه المكتب لين يتحصّل في البنك — سلّم الورقة للكاشير.', textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
+          ],
+          if (_docs.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                title: Text(_picked.isEmpty ? 'تسديد فواتير محددة' : 'تسديد ${_picked.length} فاتورة', style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(_picked.isEmpty ? 'وإلا يتوزع المبلغ على الأقدم' : 'الباقي من المبلغ على الأقدم', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                children: [
+                  for (final d in _docs)
+                    CheckboxListTile(
+                      dense: true,
+                      value: _picked.contains(d['id']),
+                      onChanged: (v) => _toggle(d, v ?? false),
+                      title: Text('\u2066${d['number']}\u2069'),
+                      subtitle: Text(_d(d['days']) > 0 ? 'متأخرة ${d['days']} يوم' : 'تستحق \u2066${d['due']}\u2069',
+                          style: TextStyle(color: _d(d['days']) > 0 ? c.error : c.onSurfaceVariant, fontWeight: _d(d['days']) > 0 ? FontWeight.w600 : null)),
+                      secondary: Text(money(_d(d['open'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                ],
+              ),
+            ),
           ],
           const SizedBox(height: 12),
           TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),

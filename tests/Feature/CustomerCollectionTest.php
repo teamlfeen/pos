@@ -104,6 +104,37 @@ class CustomerCollectionTest extends TestCase
         $this->assertEqualsWithDelta(400, collect($mine->json('data.today.by_method'))->firstWhere('method', 'cheque')['amount'], 0.001);
     }
 
+    public function test_collector_can_settle_chosen_invoices(): void
+    {
+        $make = function (string $no, float $total, int $daysAgo) {
+            $p = \App\Models\Product::where('type', 'stock')->first();
+            $p->update(['price' => $total]);
+            \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->update(['quantity' => 50]);
+            $id = $this->actingAs($this->owner)->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'party_id' => $this->client->id,
+                'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'credit', 'amount' => $total]]])->assertCreated()->json('id');
+            $inv = \App\Models\Invoice::findOrFail($id);
+            $inv->forceFill(['issued_at' => now()->subDays($daysAgo), 'due_date' => now()->subDays($daysAgo)->toDateString()])->save();
+
+            return $inv;
+        };
+        $this->client->update(['balance' => 0]);
+        $old = $make('T-OLD', 300, 30);
+        $new = $make('T-NEW', 200, 2);
+        Sanctum::actingAs($this->collector);
+        $docs = collect($this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertOk()->json('data.open_documents'));
+        $this->assertEquals([$old->id, $new->id], $docs->pluck('id')->all());
+
+        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 200,
+            'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $this->register->branch_id)->where('integration', '!=', 'integrated')->value('id'),
+            'allocations' => [$new->id => 200]])->assertCreated()->json('data.id');
+        $this->assertSame([[$new->number, 200.0]], collect(CashMovement::find($id)->allocations)->map(fn ($a) => [$a['number'], (float) $a['applied']])->all());
+        $this->assertEqualsWithDelta(200, (float) $new->fresh()->allocated, 0.001);
+        $open = collect($this->getJson('/api/v1/customers/'.$this->client->id.'/account')->json('data.open_documents'));
+        $this->assertEquals([$old->number], $open->pluck('number')->all());
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 50, 'allocations' => [$new->id => 50]])
+            ->assertUnprocessable()->assertJsonValidationErrors('allocations');
+    }
+
     public function test_cheque_paper_must_reach_the_office_before_deposit(): void
     {
         Sanctum::actingAs($this->collector);

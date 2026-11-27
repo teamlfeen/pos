@@ -27,7 +27,8 @@ class CustomerCollection
         $register = $this->register($user, $data['register_id'] ?? null, $terminalBranch);
         $payment = ['method' => $data['method'], 'amount' => round((float) $data['amount'], 2), 'reference' => $data['reference'] ?? null,
             'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null,
-            'cheque_number' => $data['cheque_number'] ?? null, 'cheque_bank' => $data['cheque_bank'] ?? null, 'due_date' => $data['due_date'] ?? null];
+            'cheque_number' => $data['cheque_number'] ?? null, 'cheque_bank' => $data['cheque_bank'] ?? null, 'due_date' => $data['due_date'] ?? null,
+            'allocations' => $data['allocations'] ?? []];
         if ($data['method'] === 'cash') {
             $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
             if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {

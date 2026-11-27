@@ -28,13 +28,13 @@
 `GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي، ومع كل عميل `price_list` (قائمته أو قائمة مجموعته، أو null) و`balance` (موجب = عليه).
 
 ### حساب العميل (صلاحية `sell` أو `quote` أو `manage-cash`)
-`GET /customers/{id}/account` ← `{id, code, name, phone, vat_number, balance, credit_limit, available_credit, payment_terms_days, overdue, buckets[{key, label, amount}], open_documents[{number, date, due, open, days}], movements[30 الأحدث أولاً: {date, document, description, debit, credit, balance, url}], statement_url, reminder_url}`
+`GET /customers/{id}/account` ← `{id, code, name, phone, vat_number, balance, credit_limit, available_credit, payment_terms_days, overdue, buckets[{key, label, amount}], open_documents[{id, number, date, due, open, days}], movements[30 الأحدث أولاً: {date, document, description, debit, credit, balance, url}], statement_url, reminder_url}`
 - `days` > 0 = متأخر بالأيام، 0 = يستحق اليوم، سالب = باقي. `url` في الحركة = رابط الفاتورة العام. `reminder_url` = واتساب جاهز بالمتأخرات (null لو ما فيه متأخر أو جوال).
 `POST /customers/{id}/statement-link` (`renew`: true يبدّل الرابط ويبطل القديم) ← `{statement_url, whatsapp_url}` — رابط الكشف العام `/st/{token}` (بدون دخول، طباعة وPDF).
 
 ### تحصيل دفعة من العميل (صلاحية `collect`)
 - `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id}], accounts[{id, name, type}]}` لمن عنده الصلاحية، وإلا null.
-`POST /customers/{id}/payments` `{method: cash|card|transfer|cheque, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), cheque_number + cheque_bank + due_date (للشيك — يدخل «تحت التحصيل» مو العهدة), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, voucher_number (RV-…), voucher_url (رابط السند العام A4/حراري/PDF), receipt_whatsapp_url}`
+`POST /customers/{id}/payments` `{method: cash|card|transfer|cheque, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), cheque_number + cheque_bank + due_date (للشيك — يدخل «تحت التحصيل» مو العهدة), allocations?: {<open_documents.id>: amount} (فواتير محددة، الباقي على الأقدم), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, voucher_number (RV-…), voucher_url (رابط السند العام A4/حراري/PDF), receipt_whatsapp_url}`
 - النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
 - `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
 

@@ -34,7 +34,7 @@ class CustomerAccountController extends Controller
             'side' => $aging['side'] ?? null, 'is_customer' => (bool) $party->is_customer, 'is_supplier' => (bool) $party->is_supplier,
             'overdue' => $aging ? $aging['overdue'] : 0,
             'buckets' => collect(Aging::BUCKETS)->map(fn ($label, $k) => ['key' => $k, 'label' => $label, 'amount' => $aging ? $aging['buckets'][$k] : 0])->values(),
-            'open_documents' => $aging ? collect($aging['docs'])->map(fn ($d) => collect($d)->only(['number', 'date', 'due', 'open', 'days']))->values() : [],
+            'open_documents' => $aging ? collect($aging['docs'])->map(fn ($d) => collect($d)->only(['id', 'number', 'date', 'due', 'open', 'days']))->values() : [],
             'movements' => $rows->reverse()->take(30)->map(fn ($r) => [
                 'date' => $r['date']->toIso8601String(), 'document' => $r['doc'], 'description' => $r['desc'],
                 'debit' => $r['debit'], 'credit' => $r['credit'], 'balance' => $r['balance'], 'url' => $r['url'],
@@ -61,6 +61,9 @@ class CustomerAccountController extends Controller
             'cheque_bank' => ['nullable', 'string', 'max:100', 'required_if:method,cheque'],
             'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
             'note' => ['nullable', 'string', 'max:200'],
+            // فواتير محددة يسددها التحصيل: [id => المبلغ] (الباقي على الأقدم)
+            'allocations' => ['nullable', 'array', 'max:200'],
+            'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ], ['payment_terminal_id.required_if' => 'اختر جهاز الشبكة.', 'financial_account_id.required_if' => 'اختر الحساب المحوَّل إليه.', 'reference.required_if' => 'اكتب رقم التحويل.']
             + \App\Services\PartyVoucherService::PAYMENT_MESSAGES);
         $movement = $collections->collect($party, $request->user(), $data);
