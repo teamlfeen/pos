@@ -42,7 +42,7 @@ class ReportController extends Controller
         Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesReturns::class, Reports\Sales\DiscountApprovals::class, Reports\Sales\PosVoids::class, Reports\Sales\OnlineOrders::class, Reports\Sales\DriverDeliveries::class,
         Reports\Finance\DepartmentProfit::class, Reports\Finance\Expenses::class, Reports\Finance\AccountsSummary::class, Reports\Finance\CollectorCollections::class, Reports\Finance\ChequesMaturity::class,
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
-        Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class,
+        Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class, Reports\Stock\StockPlanning::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class, Reports\Purchases\SupplierPerformance::class,
         Reports\Parties\PartyBalances::class, Reports\Parties\ReceivablesAging::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
     ];
@@ -87,6 +87,9 @@ class ReportController extends Controller
                 'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', \App\Models\CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
                 'collection_channel' => $need('collection_channel') ? Reports\Finance\CollectorCollections::CHANNELS : null,
                 'collection_view' => $need('collection_view') ? Reports\Finance\CollectorCollections::VIEWS : null,
+                'plan_view' => $need('plan_view') ? Reports\Stock\StockPlanning::VIEWS : null,
+                'plan_days' => $need('plan_days') ? \App\Services\StockPlanning::DAYS : null,
+                'plan_target' => $need('plan_target') ? \App\Services\StockPlanning::TARGETS : null,
                 'void_action' => $need('void_action') ? \App\Models\PosVoid::ACTIONS : null,
                 'void_view' => $need('void_view') ? Reports\Sales\PosVoids::VIEWS : null,
                 'cheque_view' => $need('cheque_view') ? Reports\Finance\ChequesMaturity::VIEWS : null,

@@ -1,14 +1,15 @@
 @php
     use App\Support\ReportFormat as F;
     $labels = ['branch' => 'الفرع', 'department' => 'القسم', 'cashier' => 'الكاشير', 'register' => 'الصندوق', 'location' => 'الموقع', 'category' => 'التصنيف',
-        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض'];
-    $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view'];
+        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض', 'plan_view' => 'العرض', 'plan_days' => 'حسب بيع', 'plan_target' => 'يغطي'];
+    $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view', 'plan_view', 'plan_days', 'plan_target'];
     $exportQuery = request()->query();
 @endphp
 <x-layouts.app :title="$report::title()">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">التقارير</a><span>/</span><span>{{ App\Http\Controllers\ReportController::GROUPS[$report::group()][0] }}</span></div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+            @foreach ($report->actions($ctx) as [$label, $url])<a href="{{ $url }}" class="btn btn-primary">{{ $label }}</a>@endforeach
             <a href="{{ route('reports.export', [$report::key(), 'csv'] + $exportQuery) }}" class="btn btn-ghost">تصدير Excel</a>
             <a href="{{ route('reports.export', [$report::key(), 'pdf'] + $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" onclick="window.print()" class="btn btn-primary">طباعة</button>

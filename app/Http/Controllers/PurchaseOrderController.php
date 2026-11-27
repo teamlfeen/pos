@@ -58,6 +58,14 @@ class PurchaseOrderController extends Controller
             $po->location_id = $loc->id;
             $rows = array_map(fn ($s) => ['product_id' => $s['product_id'], 'quantity' => $s['quantity']], PurchaseOrderService::suggestions($loc->id));
         }
+        // من تخطيط المخزون: حسب سرعة البيع وأيام التغطية بعد خصم المطلوب في أوامر مفتوحة
+        if ($request->filled('plan') && ($loc = Location::whereIn('branch_id', $request->user()->branchIds())->find($request->integer('plan')))) {
+            $po->location_id = $loc->id;
+            $days = in_array($request->integer('days'), array_keys(\App\Services\StockPlanning::DAYS), true) ? $request->integer('days') : 30;
+            $target = in_array($request->integer('target'), array_keys(\App\Services\StockPlanning::TARGETS), true) ? $request->integer('target') : 30;
+            $rows = \App\Services\StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
+            $request->attributes->set('plan_note', 'الكميات مقترحة حسب بيع آخر '.$days.' يوم لتغطي '.$target.' يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.');
+        }
         if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
             $po->fill($src->only(['party_id', 'location_id', 'payment_terms', 'notes', 'terms']));
             $rows = $src->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all();

@@ -12,7 +12,7 @@
                     <select id="po-sup" name="party_id" class="input" required><option value="">— اختر —</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id', $po->party_id) == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select></div>
                 <div><label class="label" for="po-loc">يستلم في</label>
                     <select id="po-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $po->location_id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select>
-                    @unless ($editing)<button type="button" id="po-low" class="mt-1 text-xs text-brand-600 hover:underline">املأ من الأصناف اللي وصلت حد الطلب في هذا الموقع</button>@endunless</div>
+                    @unless ($editing)<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><button type="button" id="po-low" class="text-brand-600 hover:underline">املأ من الأصناف اللي وصلت حد الطلب</button><button type="button" id="po-plan" class="text-brand-600 hover:underline" title="حسب بيع آخر 30 يوم، يغطي شهر، بعد خصم المطلوب في أوامر مفتوحة">املأ حسب سرعة البيع (يغطي شهر)</button></div>@endunless</div>
             </div>
 
             <div class="card">
@@ -54,6 +54,7 @@
                     <datalist id="po-terms"><option value="نقداً عند الاستلام"><option value="آجل 30 يوم"><option value="آجل 60 يوم"><option value="50% مقدم و50% عند الاستلام"></datalist></div>
             </div>
             <div class="card space-y-1.5 text-sm">
+                @if (request()->attributes->get('plan_note'))<div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">{{ request()->attributes->get('plan_note') }}</div>@endif
                 @if ($fromRequests->isNotEmpty())
                     <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">من طلبات الشراء: @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r->id) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last)، @endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — تتحول لـ«تم الطلب» عند الحفظ.</div>
                 @endif
@@ -164,12 +165,12 @@
         };
         search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
         search.addEventListener('change', pick);
-        if (document.getElementById('po-low')) document.getElementById('po-low').onclick = () => {
+        ['low', 'plan'].forEach(k => { const b = document.getElementById('po-' + k); if (b) b.onclick = () => {
             const url = new URL(@js(route('purchase-orders.create')), location.origin);
-            url.searchParams.set('low', document.getElementById('po-loc').value);
+            url.searchParams.set(k, document.getElementById('po-loc').value);
             const sup = document.getElementById('po-sup').value; if (sup) url.searchParams.set('supplier', sup);
             location.href = url;
-        };
+        }; });
         poInitial.forEach(v => { const p = poProducts.find(p => p.id === +v.product_id); if (p) addRow(p, v); });
         renumber(); calc(); loadLastCosts();
     </script>

@@ -45,6 +45,12 @@ abstract class Report
         return $sum->mapWithKeys(fn ($k) => [$k => $rows->sum($k)])->all();
     }
 
+    /** أزرار إجراء فوق التقرير: [[label, url], ...] */
+    public function actions(ReportContext $ctx): array
+    {
+        return [];
+    }
+
     /** مؤشرات فوق الجدول: [label, value, type, tone] */
     public function cards(ReportContext $ctx, Collection $rows, ?array $totals): array
     {
