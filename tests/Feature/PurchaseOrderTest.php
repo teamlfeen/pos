@@ -62,7 +62,7 @@ class PurchaseOrderTest extends TestCase
         $this->assertEqualsWithDelta(253, $po->total, 0.001);
         $this->assertNotNull($po->public_token);
 
-        $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee($po->number);
+        $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee($po->number)->assertSee('data-tabs="po"', false)->assertSee('data-panel="receipts"', false);
         $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء');
         $this->get(route('purchase-orders.pdf', $po))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         auth()->logout();

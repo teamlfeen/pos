@@ -72,7 +72,7 @@
         <div class="mt-4">{{ $products->links() }}</div>
     </div>
 
-    <x-form-dialog id="dlg-product" label="صنف" :action="route('products.store')" hint="الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري." wide>
+    <x-form-dialog id="dlg-product" label="صنف" :action="route('products.store')" hint="الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري." wide tabs>
         <div class="fd-sec">البيانات الأساسية</div>
         <div><label class="label">اسم الصنف</label><input name="name" class="input" required></div>
         <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>

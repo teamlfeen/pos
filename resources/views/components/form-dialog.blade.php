@@ -1,7 +1,7 @@
-@props(['id', 'label', 'action', 'wide' => false, 'hint' => null])
+@props(['id', 'label', 'action', 'wide' => false, 'hint' => null, 'tabs' => false])
 {{-- نافذة إضافة/تعديل: openForm('id') للإضافة، openForm('id', {...}, url) للتعديل.
-     رأس وتذييل ثابتين والمحتوى يتمرر، وداخلها <div class="fd-sec">عنوان القسم</div> يقسمها أقساماً --}}
-<dialog id="{{ $id }}" data-label="{{ $label }}" class="fd m-auto w-full {{ $wide ? 'max-w-2xl' : 'max-w-lg' }} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+     رأس وتذييل ثابتين والمحتوى يتمرر، وداخلها <div class="fd-sec">عنوان القسم</div> يقسمها أقساماً، ومع :tabs="true" تصير الأقسام تابات --}}
+<dialog id="{{ $id }}" data-label="{{ $label }}" @if ($tabs) data-sec-tabs @endif class="fd m-auto w-full {{ $wide ? 'max-w-2xl' : 'max-w-lg' }} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
     <form method="POST" action="{{ $action }}" data-store-action="{{ $action }}" class="flex max-h-[90vh] flex-col">
         @csrf
         <input type="hidden" name="_method" value="POST">
@@ -12,7 +12,7 @@
             </div>
             <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
         </div>
-        <div class="grid flex-1 gap-3 overflow-y-auto px-6 py-5 sm:grid-cols-2">{{ $slot }}</div>
+        <div class="grid flex-1 content-start gap-3 overflow-y-auto px-6 py-5 sm:grid-cols-2" data-fd-body>{{ $slot }}</div>
         <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
             <span class="hidden text-xs text-slate-400 sm:inline"><span class="text-rose-500">*</span> حقول مطلوبة · <span class="kbd">Esc</span> إغلاق</span>
             <div class="flex gap-2 ms-auto">

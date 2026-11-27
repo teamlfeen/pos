@@ -1,7 +1,13 @@
 @php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+@php $canReturn = $isSale && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
 <x-layouts.app :title="$view['title'].' '.$invoice->number">
+    <x-slot:actions>
+        <a href="{{ route('invoices.index') }}" class="btn btn-ghost">→ الفواتير</a>
+        @if ($canReturn)<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-return').showModal()">مرتجع (إشعار دائن)</button>@endif
+        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary">طباعة</a>
+    </x-slot:actions>
     <div class="grid gap-6 xl:grid-cols-3">
-        <div class="space-y-4 xl:col-span-2">
+        <div class="min-w-0 space-y-4 xl:col-span-2">
             <div class="card">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -22,7 +28,16 @@
                 <div class="mt-4 text-sm">العميل: <b>{{ $invoice->buyer_name ?? 'عميل نقدي' }}</b> @if ($invoice->buyer_vat_number)<span class="text-slate-500">· ض {{ $invoice->buyer_vat_number }}</span>@endif</div>
             </div>
 
-            <div class="card overflow-x-auto">
+            <div class="card min-w-0 !pt-2" data-tabs="invoice">
+                <div class="tabs mb-4" role="tablist" aria-label="أقسام الفاتورة">
+                    <button type="button" role="tab" class="tab" data-tab="items">الأصناف <span class="tab-count">{{ $invoice->items->count() }}</span></button>
+                    <button type="button" role="tab" class="tab" data-tab="payments">الدفعات <span class="tab-count">{{ $invoice->payments->count() }}</span></button>
+                    @if ($view['prepaid']->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="prepaid">الدفعات المقدمة <span class="tab-count">{{ $view['prepaid']->count() }}</span></button>@endif
+                    @if ($creditNotes->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="returns">المرتجعات <span class="tab-count">{{ $creditNotes->count() }}</span></button>@endif
+                    <button type="button" role="tab" class="tab" data-tab="zatca">الفوترة الإلكترونية</button>
+                </div>
+
+                <section data-panel="items" role="tabpanel" class="overflow-x-auto">
                 <table class="table">
                     <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر قبل الضريبة</th><th>الخصم</th><th>الضريبة</th><th class="text-end">الإجمالي</th>@if ($isSale)<th>مُرتجع</th>@endif</tr></thead>
                     <tbody>
@@ -39,10 +54,9 @@
                     @endforeach
                     </tbody>
                 </table>
-            </div>
+                </section>
 
-            <div class="card">
-                <div class="mb-2 font-bold">الدفعات</div>
+                <section data-panel="payments" role="tabpanel" hidden>
                 @foreach ($invoice->payments as $p)
                     <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
                         <span>{{ $methods[$p->method] ?? $p->method }}
@@ -55,10 +69,10 @@
                     </div>
                 @endforeach
                 @if ((float) $invoice->change_due > 0)<div class="mt-2 text-sm text-slate-500">الباقي للعميل: {{ V::money($invoice->change_due) }}</div>@endif
-            </div>
+                </section>
 
-            @if ($view['prepaid']->isNotEmpty())
-                <div class="card">
+                @if ($view['prepaid']->isNotEmpty())
+                <section data-panel="prepaid" role="tabpanel" hidden>
                     <div class="mb-2 font-bold">الدفعات المقدمة المخصومة</div>
                     @foreach ($view['prepaid'] as $pp)
                         <div class="flex justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
@@ -67,17 +81,43 @@
                         </div>
                     @endforeach
                     <div class="mt-2 flex justify-between text-sm font-bold"><span>المستحق بعد الدفعات المقدمة</span><span class="tabular-nums">{{ V::money((float) $invoice->total - $view['prepaidTotal']) }}</span></div>
-                </div>
-            @endif
+                </section>
+                @endif
 
-            @if ($creditNotes->isNotEmpty())
-                <div class="card">
-                    <div class="mb-2 font-bold">إشعارات دائنة على الفاتورة</div>
+                @if ($creditNotes->isNotEmpty())
+                <section data-panel="returns" role="tabpanel" hidden>
+                    <p class="mb-2 text-sm text-slate-500">إشعارات دائنة صدرت على هذه الفاتورة.</p>
                     @foreach ($creditNotes as $cn)
                         <a href="{{ route('invoices.show', $cn) }}" class="flex justify-between py-1 text-sm hover:text-brand-600"><span dir="ltr">{{ $cn->number }}</span><span class="tabular-nums text-rose-600">{{ V::money($cn->total) }}</span></a>
                     @endforeach
-                </div>
-            @endif
+                </section>
+                @endif
+
+                <section data-panel="zatca" role="tabpanel" hidden class="space-y-2 text-sm">
+            @php [$zl, $zc] = $invoice->zatcaBadge(); $zr = $invoice->zatca_response ?? []; @endphp
+            <div class="card space-y-2 text-sm">
+                <div class="flex items-center justify-between"><span class="font-bold">الهيئة (فاتورة)</span><span class="badge {{ $zc }}">{{ $zl }}</span></div>
+                @if ($invoice->zatca_xml)
+                    <dl class="grid grid-cols-2 gap-2 text-xs">
+                        <div><dt class="text-slate-500">العدّاد ICV</dt><dd class="tabular-nums">{{ $invoice->zatca_icv }}</dd></div>
+                        <div><dt class="text-slate-500">المحاولات</dt><dd class="tabular-nums">{{ $invoice->zatca_attempts }}</dd></div>
+                        <div class="col-span-2"><dt class="text-slate-500">البصمة</dt><dd class="truncate font-mono" dir="ltr" title="{{ $invoice->zatca_hash }}">{{ $invoice->zatca_hash }}</dd></div>
+                        @if ($invoice->zatca_reported_at)<div class="col-span-2"><dt class="text-slate-500">وقت القبول</dt><dd>{{ $invoice->zatca_reported_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</dd></div>@endif
+                    </dl>
+                    @foreach (array_merge($zr['errors'] ?? [], $zr['warnings'] ?? []) as $m)
+                        <div @class(['rounded-lg px-2 py-1 text-xs', 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => in_array($m, $zr['errors'] ?? [], true), 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200' => ! in_array($m, $zr['errors'] ?? [], true)]) dir="auto">{{ $m }}</div>
+                    @endforeach
+                    <div class="flex gap-2 pt-1">
+                        <a href="{{ route('invoices.zatca-xml', $invoice) }}" class="btn btn-ghost flex-1">تحميل XML</a>
+                        @if (auth()->user()->can('settings') && in_array($invoice->zatca_status, ['rejected', 'pending_report', 'pending_clearance'], true))
+                            <form method="POST" action="{{ route('invoices.zatca-resubmit', $invoice) }}" class="flex-1">@csrf<button class="btn btn-primary w-full">إعادة الإرسال</button></form>
+                        @endif
+                    </div>
+                @else
+                    <p class="text-xs text-slate-500">الفرع غير مفعّل على المرحلة الثانية — الفاتورة بـ QR المرحلة الأولى.@can('settings') <a href="{{ route('zatca.index') }}" class="underline">تفعيل الفوترة الإلكترونية</a>@endcan</p>
+                @endif
+                </section>
+            </div>
         </div>
 
         <div class="space-y-4">
@@ -102,37 +142,16 @@
                 </div>
                 <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
             </div>
+        </div>
+    </div>
 
-            {{-- الفوترة الإلكترونية (المرحلة الثانية) --}}
-            @php [$zl, $zc] = $invoice->zatcaBadge(); $zr = $invoice->zatca_response ?? []; @endphp
-            <div class="card space-y-2 text-sm">
-                <div class="flex items-center justify-between"><span class="font-bold">الهيئة (فاتورة)</span><span class="badge {{ $zc }}">{{ $zl }}</span></div>
-                @if ($invoice->zatca_xml)
-                    <dl class="grid grid-cols-2 gap-2 text-xs">
-                        <div><dt class="text-slate-500">العدّاد ICV</dt><dd class="tabular-nums">{{ $invoice->zatca_icv }}</dd></div>
-                        <div><dt class="text-slate-500">المحاولات</dt><dd class="tabular-nums">{{ $invoice->zatca_attempts }}</dd></div>
-                        <div class="col-span-2"><dt class="text-slate-500">البصمة</dt><dd class="truncate font-mono" dir="ltr" title="{{ $invoice->zatca_hash }}">{{ $invoice->zatca_hash }}</dd></div>
-                        @if ($invoice->zatca_reported_at)<div class="col-span-2"><dt class="text-slate-500">وقت القبول</dt><dd>{{ $invoice->zatca_reported_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</dd></div>@endif
-                    </dl>
-                    @foreach (array_merge($zr['errors'] ?? [], $zr['warnings'] ?? []) as $m)
-                        <div @class(['rounded-lg px-2 py-1 text-xs', 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => in_array($m, $zr['errors'] ?? [], true), 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200' => ! in_array($m, $zr['errors'] ?? [], true)]) dir="auto">{{ $m }}</div>
-                    @endforeach
-                    <div class="flex gap-2 pt-1">
-                        <a href="{{ route('invoices.zatca-xml', $invoice) }}" class="btn btn-ghost flex-1">تحميل XML</a>
-                        @if (auth()->user()->can('settings') && in_array($invoice->zatca_status, ['rejected', 'pending_report', 'pending_clearance'], true))
-                            <form method="POST" action="{{ route('invoices.zatca-resubmit', $invoice) }}" class="flex-1">@csrf<button class="btn btn-primary w-full">إعادة الإرسال</button></form>
-                        @endif
-                    </div>
-                @else
-                    <p class="text-xs text-slate-500">الفرع غير مفعّل على المرحلة الثانية — الفاتورة بـ QR المرحلة الأولى.@can('settings') <a href="{{ route('zatca.index') }}" class="underline">تفعيل الفوترة الإلكترونية</a>@endcan</p>
-                @endif
-            </div>
-
-            @if ($isSale && auth()->user()->can('return'))
-                <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="card space-y-3">
+    @if ($canReturn)
+        <dialog id="dlg-return" class="{{ $dlgClass }}">
+            <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
+                <div class="flex items-center justify-between gap-3"><h3 class="text-lg font-bold">مرتجع (إشعار دائن) — <span dir="ltr">{{ $invoice->number }}</span></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
                     @csrf
                     <div class="flex items-center justify-between">
-                        <div class="font-bold">مرتجع (إشعار دائن)</div>
+                        <div class="font-semibold text-sm">الأصناف والكميات</div>
                         <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="this.form.querySelectorAll('input[name$=\'[quantity]\']:not(:disabled)').forEach(i => i.value = i.max)">إرجاع الكل</button>
                     </div>
                     <p class="text-xs text-slate-500">اختر كمية لكل صنف، أو «إرجاع الكل» لإرجاع كامل المتبقي من الفاتورة.</p>
@@ -159,8 +178,8 @@
                     <input name="refund[reference]" class="input" placeholder="مرجع العملية (اختياري)">
                     <input name="reason" class="input" placeholder="سبب الإرجاع">
                     <button class="btn btn-primary w-full" onclick="return confirm('تأكيد إصدار إشعار دائن؟')">إصدار المرتجع</button>
-                </form>
-            @endif
-        </div>
-    </div>
+            </form>
+        </dialog>
+        @if ($errors->any() && old('items') !== null)<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
+    @endif
 </x-layouts.app>

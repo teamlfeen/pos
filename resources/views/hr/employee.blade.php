@@ -26,8 +26,17 @@
         <a href="{{ route('hr.eos') }}" class="block"><x-stat label="مكافأة نهاية الخدمة" :value="$eos[0]['amount']" money :hint="'بالاستقالة '.number_format($eos[1]['amount'], 2).' · المخصص '.number_format($eosBalance, 2)" class="h-full hover:border-slate-400" /></a>
     </div>
 
-    <div class="mb-6 grid gap-6 xl:grid-cols-3">
-        <div class="card">
+    <div class="card min-w-0 !p-0" data-tabs="employee">
+        <div class="tabs px-4 pt-2" role="tablist" aria-label="ملف الموظف">
+            <button type="button" role="tab" class="tab" data-tab="info">البيانات والوثائق</button>
+            <button type="button" role="tab" class="tab" data-tab="attendance">الحضور والراتب</button>
+            <button type="button" role="tab" class="tab" data-tab="advances">السلف @if ($advances->isNotEmpty())<span class="tab-count">{{ $advances->count() }}</span>@endif</button>
+            <button type="button" role="tab" class="tab" data-tab="leaves">الإجازات @if ($leaves->isNotEmpty())<span class="tab-count">{{ $leaves->count() }}</span>@endif</button>
+            <button type="button" role="tab" class="tab" data-tab="slips">قسائم الرواتب @if ($slips->isNotEmpty())<span class="tab-count">{{ $slips->count() }}</span>@endif</button>
+        </div>
+
+        <section data-panel="info" role="tabpanel" class="grid gap-6 p-4 sm:p-6 xl:grid-cols-3">
+            <div>
             <h2 class="mb-3 font-bold">البيانات الشخصية</h2>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <dt class="text-slate-500">الجنسية</dt><dd>{{ $e->nationalityLabel() }}</dd>
@@ -41,9 +50,8 @@
                 <dt class="text-slate-500">الإجازة الأسبوعية</dt><dd>{{ collect($e->weeklyOff())->map(fn ($d) => Employee::DAYS[$d] ?? $d)->join('، ') }}</dd>
                 @if ($e->end_date)<dt class="text-slate-500">انتهاء الخدمة</dt><dd><span dir="ltr">{{ $e->end_date->format('Y-m-d') }}</span> — {{ $e->end_reason }}</dd>@endif
             </dl>
-        </div>
-
-        <div class="card">
+            </div>
+            <div>
             <h2 class="mb-3 font-bold">الوثائق والتأمين</h2>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                 <dt class="text-slate-500">{{ Employee::ID_TYPES[$e->id_type] ?? 'الهوية' }}</dt><dd dir="ltr" class="text-end">{{ $e->id_number ?? '—' }}</dd>
@@ -61,9 +69,8 @@
                         <span @class(['badge', 'badge-bad' => $left < 0, 'badge-warn' => $left >= 0 && $left <= 60, 'badge-good' => $left > 60])>{{ $left < 0 ? 'منتهية' : ($left <= 60 ? 'بعد '.$left.' يوم' : 'سارية') }}</span></div>
                 @endforeach
             </div>
-        </div>
-
-        <div class="card">
+            </div>
+            <div>
             <h2 class="mb-3 font-bold">الراتب والتأمينات</h2>
             <dl class="space-y-1.5 text-sm">
                 @foreach (['basic_salary' => 'الأساسي', 'housing_allowance' => 'بدل السكن', 'transport_allowance' => 'بدل النقل', 'other_allowance' => 'بدلات أخرى'] as $f => $l)
@@ -75,17 +82,17 @@
                 <div class="flex justify-between"><dt class="text-slate-500">تكلفة الموظف على المنشأة</dt><dd class="tabular-nums font-semibold">{{ number_format($e->gross() + $gosiEst, 2) }}</dd></div>
                 @if ($e->iban)<div class="flex justify-between pt-1"><dt class="text-slate-500">{{ $e->bank_name ?? 'الآيبان' }}</dt><dd dir="ltr" class="text-xs tabular-nums">{{ $e->iban }}</dd></div>@endif
             </dl>
-        </div>
-    </div>
+            </div>
+        </section>
 
-    <div class="mb-6 grid gap-6 xl:grid-cols-3">
-        <div class="card overflow-x-auto !p-0 xl:col-span-2">
+        <section data-panel="attendance" role="tabpanel" hidden class="grid gap-6 xl:grid-cols-3">
+            <div class="min-w-0 overflow-x-auto xl:col-span-2">
             <div class="flex flex-wrap items-center justify-between gap-2 p-4">
                 <h2 class="font-bold">الحضور والانصراف</h2>
                 <div class="flex items-center gap-1">
-                    <a href="?month={{ $prev }}" class="btn btn-ghost !px-2" aria-label="الشهر السابق">→</a>
-                    <form method="GET"><input type="month" name="month" value="{{ $month }}" class="input !w-40 !py-1.5" onchange="this.form.submit()"></form>
-                    <a href="?month={{ $next }}" class="btn btn-ghost !px-2" aria-label="الشهر التالي">←</a>
+                    <a href="?month={{ $prev }}#tab-attendance" class="btn btn-ghost !px-2" aria-label="الشهر السابق">→</a>
+                    <form method="GET" action="#tab-attendance"><input type="month" name="month" value="{{ $month }}" class="input !w-40 !py-1.5" onchange="this.form.submit()"></form>
+                    <a href="?month={{ $next }}#tab-attendance" class="btn btn-ghost !px-2" aria-label="الشهر التالي">←</a>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2 px-4 pb-3 text-center text-sm sm:grid-cols-5">
@@ -118,10 +125,8 @@
                 @endforeach
                 </tbody>
             </table>
-        </div>
-
-        <div class="space-y-6">
-            <div class="card">
+            </div>
+            <div class="p-4 sm:p-6 xl:border-s xl:border-slate-100 xl:dark:border-slate-800">
                 <h2 class="mb-1 font-bold">راتب {{ \App\Models\PayrollRun::make(['month' => $month])->monthLabel() }} (تقديري)</h2>
                 <p class="mb-3 text-xs text-slate-500">حسب الحضور المسجّل حتى اليوم</p>
                 <dl class="space-y-1.5 text-sm">
@@ -134,16 +139,17 @@
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold dark:border-slate-800"><dt>الصافي</dt><dd class="tabular-nums">{{ number_format($summary['net'], 2) }}</dd></div>
                 </dl>
             </div>
+        </section>
 
-            <div class="card">
+        <section data-panel="advances" role="tabpanel" hidden class="p-4 sm:p-6">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                    <h2 class="font-bold">السلف</h2>
+                    <p class="text-sm text-slate-500">السلف تنخصم أقساطها من الرواتب تلقائياً.</p>
                     @if ($e->isActive())<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick="openForm('dlg-advance'); advPlan()">+ سلفة</button>@endif
                 </div>
                 @php $openAdv = $advances->where('status', 'active'); @endphp
                 @if ($openAdv->isNotEmpty())<p class="mb-2 text-sm">الرصيد القائم <b class="tabular-nums">{{ number_format($openAdv->sum(fn ($a) => $a->remaining()), 2) }}</b></p>@endif
                 <div class="divide-y divide-slate-100 dark:divide-slate-800">
-                    @forelse ($advances->take(6) as $a)
+                    @forelse ($advances->take(12) as $a)
                         <div class="py-2 text-sm">
                             <div class="flex items-center justify-between gap-2">
                                 <a href="{{ route('hr.advances.voucher', $a) }}" class="font-medium hover:underline"><bdi dir="ltr">{{ $a->number }}</bdi> · {{ number_format((float) $a->amount, 2) }}</a>
@@ -156,11 +162,10 @@
                         <p class="py-4 text-center text-sm text-slate-500">لا توجد سلف.</p>
                     @endforelse
                 </div>
-                @if ($advances->count() > 6)<a href="{{ route('hr.advances', ['employee' => $e->id, 'status' => 'all']) }}" class="mt-2 block text-sm text-slate-500 hover:underline">كل السلف ←</a>@endif
-            </div>
+                @if ($advances->count() > 12)<a href="{{ route('hr.advances', ['employee' => $e->id, 'status' => 'all']) }}" class="mt-2 block text-sm text-slate-500 hover:underline">كل السلف ←</a>@endif
+        </section>
 
-            <div class="card">
-                <h2 class="mb-3 font-bold">الإجازات</h2>
+        <section data-panel="leaves" role="tabpanel" hidden class="p-4 sm:p-6">
                 <div class="divide-y divide-slate-100 dark:divide-slate-800">
                     @forelse ($leaves->take(8) as $l)
                         <div class="flex items-center justify-between gap-2 py-2 text-sm">
@@ -171,10 +176,9 @@
                         <p class="py-4 text-center text-sm text-slate-500">لا توجد إجازات.</p>
                     @endforelse
                 </div>
-            </div>
+        </section>
 
-            <div class="card">
-                <h2 class="mb-3 font-bold">قسائم الرواتب</h2>
+        <section data-panel="slips" role="tabpanel" hidden class="p-4 sm:p-6">
                 <div class="divide-y divide-slate-100 dark:divide-slate-800">
                     @forelse ($slips as $s)
                         <a href="{{ route('hr.payroll.slips', [$s->run, 'employee' => $e->id]) }}" target="_blank" class="flex items-center justify-between py-2 text-sm hover:opacity-80">
@@ -185,8 +189,7 @@
                         <p class="py-4 text-center text-sm text-slate-500">لم يدخل في مسير رواتب بعد.</p>
                     @endforelse
                 </div>
-            </div>
-        </div>
+        </section>
     </div>
 
     @include('hr._form')

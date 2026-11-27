@@ -77,8 +77,62 @@
     </div>
 
     @php $canCash = auth()->user()->can('manage-cash'); $AK = \App\Models\PurchaseOrderAdvance::KINDS; @endphp
-    @if ($advance['paid'] > 0 || ($canReceive && $canCash))
-        <div class="card mb-4 !p-0">
+    @php $showAdv = ($advance['paid'] > 0 || ($canReceive && $canCash)); @endphp
+    <div class="card min-w-0 !p-0" data-tabs="po">
+        <div class="tabs px-4 pt-2" role="tablist" aria-label="أقسام أمر الشراء">
+            <button type="button" role="tab" class="tab" data-tab="items">الأصناف <span class="tab-count">{{ $po->items->count() }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="receipts">الاستلامات <span class="tab-count">{{ $po->purchases->count() }}</span></button>
+            @if ($showAdv)<button type="button" role="tab" class="tab" data-tab="advance">الدفعة المقدمة @if ($advance['paid'] > 0)<span class="tab-count">{{ $f($advance['balance']) }}</span>@endif</button>@endif
+        </div>
+
+        <section data-panel="items" role="tabpanel" class="overflow-x-auto">
+        <table class="table">
+            <thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th class="text-end">المطلوب</th><th class="text-end">المستلم</th><th class="text-end">الباقي</th><th class="text-end">التكلفة</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th></tr></thead>
+            <tbody>
+                @foreach ($po->items as $i)
+                    <tr>
+                        <td class="tabular-nums text-slate-400">{{ $loop->iteration }}</td>
+                        <td><div class="font-medium">{{ $i->name }}</div>@if ($i->description)<div class="text-xs text-slate-500">{{ $i->description }}</div>@endif</td>
+                        <td class="whitespace-nowrap">{{ $i->unit_name }}</td>
+                        <td class="text-end tabular-nums">{{ $q($i->quantity) }}</td>
+                        <td class="text-end tabular-nums">{{ $q($i->received_quantity) }}</td>
+                        <td @class(['text-end tabular-nums', 'font-semibold text-amber-600' => $i->remaining() > 0 && $canReceive, 'text-slate-400' => $i->remaining() <= 0])>{{ $q($i->remaining()) }}</td>
+                        <td class="text-end tabular-nums">{{ $f($i->unit_cost) }}</td>
+                        <td class="text-end tabular-nums text-slate-500">{{ $q($i->vat_rate) }}%</td>
+                        <td class="text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                <tr><td colspan="8" class="text-end text-slate-500">قبل الضريبة</td><td class="text-end tabular-nums">{{ $f($po->subtotal) }}</td></tr>
+                <tr><td colspan="8" class="text-end text-slate-500">الضريبة</td><td class="text-end tabular-nums">{{ $f($po->vat) }}</td></tr>
+                <tr><td colspan="8" class="text-end font-bold">الإجمالي</td><td class="text-end font-bold tabular-nums">{{ $f($po->total) }}</td></tr>
+            </tfoot>
+        </table>
+        </section>
+
+        <section data-panel="receipts" role="tabpanel" hidden class="overflow-x-auto">
+            <table class="table">
+                <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>فاتورة المورد</th><th>استلمها</th><th class="text-end">الإجمالي</th><th>الدفع</th></tr></thead>
+                <tbody>
+                    @forelse ($po->purchases as $p)
+                        <tr>
+                            <td><a href="{{ route('purchases.show', $p) }}" class="font-medium hover:underline" dir="ltr">{{ $p->number }}</a></td>
+                            <td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($p->purchase_date)->toDateString() }}</td>
+                            <td dir="ltr" class="text-end sm:text-start">{{ $p->supplier_invoice_number ?? '—' }}</td>
+                            <td>{{ $p->user?->name }}</td>
+                            <td class="text-end tabular-nums">{{ $f($p->total) }}</td>
+                            <td><span class="badge">{{ ['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->advance_applied > 0)<div class="mt-0.5 text-xs text-slate-500">منها دفعة مقدمة {{ $f($p->advance_applied) }}</div>@endif</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — تقدر تستلم على دفعات.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </section>
+
+        @if ($showAdv)
+        <section data-panel="advance" role="tabpanel" hidden>
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 dark:border-slate-800">
                 <div class="font-semibold">الدفعة المقدمة للمورد</div>
                 @if ($canCash)
@@ -116,7 +170,11 @@
             @else
                 <p class="p-4 text-sm text-slate-500">لو المورد طلب دفعة قبل التوريد سجّلها هنا — تنصرف من الصندوق أو الحساب، وتنخصم تلقائياً من فاتورة الاستلام.</p>
             @endif
-        </div>
+        </section>
+        @endif
+    </div>
+
+    @if ($showAdv)
         @if ($canCash)
             <dialog id="dlg-advance" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
                 <form method="POST" action="{{ route('purchase-orders.advance', $po) }}" class="space-y-4 p-6">
@@ -149,55 +207,6 @@
             </script>
         @endif
     @endif
-
-    <div class="card mb-4 overflow-x-auto !p-0">
-        <table class="table">
-            <thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th class="text-end">المطلوب</th><th class="text-end">المستلم</th><th class="text-end">الباقي</th><th class="text-end">التكلفة</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th></tr></thead>
-            <tbody>
-                @foreach ($po->items as $i)
-                    <tr>
-                        <td class="tabular-nums text-slate-400">{{ $loop->iteration }}</td>
-                        <td><div class="font-medium">{{ $i->name }}</div>@if ($i->description)<div class="text-xs text-slate-500">{{ $i->description }}</div>@endif</td>
-                        <td class="whitespace-nowrap">{{ $i->unit_name }}</td>
-                        <td class="text-end tabular-nums">{{ $q($i->quantity) }}</td>
-                        <td class="text-end tabular-nums">{{ $q($i->received_quantity) }}</td>
-                        <td @class(['text-end tabular-nums', 'font-semibold text-amber-600' => $i->remaining() > 0 && $canReceive, 'text-slate-400' => $i->remaining() <= 0])>{{ $q($i->remaining()) }}</td>
-                        <td class="text-end tabular-nums">{{ $f($i->unit_cost) }}</td>
-                        <td class="text-end tabular-nums text-slate-500">{{ $q($i->vat_rate) }}%</td>
-                        <td class="text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-            <tfoot>
-                <tr><td colspan="8" class="text-end text-slate-500">قبل الضريبة</td><td class="text-end tabular-nums">{{ $f($po->subtotal) }}</td></tr>
-                <tr><td colspan="8" class="text-end text-slate-500">الضريبة</td><td class="text-end tabular-nums">{{ $f($po->vat) }}</td></tr>
-                <tr><td colspan="8" class="text-end font-bold">الإجمالي</td><td class="text-end font-bold tabular-nums">{{ $f($po->total) }}</td></tr>
-            </tfoot>
-        </table>
-    </div>
-
-    <div class="card !p-0">
-        <div class="border-b border-slate-100 p-4 font-semibold dark:border-slate-800">الاستلامات (فواتير المشتريات) <span class="text-sm font-normal text-slate-400">{{ $po->purchases->count() }}</span></div>
-        <div class="overflow-x-auto">
-            <table class="table">
-                <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>فاتورة المورد</th><th>استلمها</th><th class="text-end">الإجمالي</th><th>الدفع</th></tr></thead>
-                <tbody>
-                    @forelse ($po->purchases as $p)
-                        <tr>
-                            <td><a href="{{ route('purchases.show', $p) }}" class="font-medium hover:underline" dir="ltr">{{ $p->number }}</a></td>
-                            <td class="tabular-nums">{{ \Illuminate\Support\Carbon::parse($p->purchase_date)->toDateString() }}</td>
-                            <td dir="ltr" class="text-end sm:text-start">{{ $p->supplier_invoice_number ?? '—' }}</td>
-                            <td>{{ $p->user?->name }}</td>
-                            <td class="text-end tabular-nums">{{ $f($p->total) }}</td>
-                            <td><span class="badge">{{ ['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->advance_applied > 0)<div class="mt-0.5 text-xs text-slate-500">منها دفعة مقدمة {{ $f($p->advance_applied) }}</div>@endif</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — تقدر تستلم على دفعات.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
 
     @if ($canReceive)
         <dialog id="dlg-receive" class="m-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">

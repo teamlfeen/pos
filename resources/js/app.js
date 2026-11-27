@@ -479,3 +479,45 @@ const productFinder = (() => {
     return { open, attach };
 })();
 window.productFinder = productFinder;
+
+// نوافذ x-form-dialog الطويلة (:tabs="true"): كل .fd-sec يصير تاب، والحقل المطلوب الفاضي يفتح تابه عند الحفظ
+const secTabs = (dlg) => {
+    const body = dlg.querySelector('[data-fd-body]'), secs = [...body.children].filter((c) => c.classList.contains('fd-sec'));
+    if (secs.length < 2) return;
+    const groups = secs.map(() => []);
+    let g = -1;
+    [...body.children].forEach((c) => { if (c.classList.contains('fd-sec')) g++; else if (g >= 0) groups[g].push(c); else groups[0].push(c); });
+    const bar = document.createElement('div');
+    bar.className = 'tabs fd-tabs'; bar.setAttribute('role', 'tablist');
+    bar.innerHTML = secs.map((s, i) => `<button type="button" role="tab" class="tab" data-i="${i}">${s.textContent.trim()}<span class="tab-count hidden" data-err-count></span></button>`).join('');
+    body.before(bar);
+    const show = (i) => {
+        bar.querySelectorAll('[role=tab]').forEach((t) => { const on = +t.dataset.i === i; t.classList.toggle('tab-on', on); t.setAttribute('aria-selected', on); });
+        groups.forEach((els, k) => els.forEach((el) => el.classList.toggle('fd-off', k !== i)));
+        body.scrollTop = 0;
+        const on = bar.querySelector('.tab-on'); if (on) bar.scrollLeft += on.getBoundingClientRect().left < bar.getBoundingClientRect().left || on.getBoundingClientRect().right > bar.getBoundingClientRect().right ? on.getBoundingClientRect().left - bar.getBoundingClientRect().left - 16 : 0;
+    };
+    bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(+t.dataset.i); });
+    // التحقق بأنفسنا (المتصفح يشتكي من الحقول المطلوبة في تاب مخفي): أول حقل ناقص يفتح تابه، والتابات اللي فيها نواقص تتعلّم
+    const form = dlg.querySelector('form');
+    form.noValidate = true;
+    form.addEventListener('submit', (e) => {
+        if (form.checkValidity()) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const bad = [...form.elements].filter((el) => el.willValidate && !el.validity.valid);
+        groups.forEach((els, k) => bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.toggle('hidden', !bad.some((el) => els.some((g) => g.contains(el)))));
+        bar.querySelectorAll('[data-err-count]').forEach((c) => (c.textContent = '!'));
+        const k = groups.findIndex((els) => els.some((g) => g.contains(bad[0])));
+        if (k >= 0) show(k);
+        bad[0].reportValidity();
+    }, true);
+    dlg.querySelector('form').addEventListener('input', (e) => {
+        const k = groups.findIndex((els) => els.some((el) => el.contains(e.target)));
+        if (k >= 0 && !groups[k].some((el) => el.querySelector(':invalid'))) bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.add('hidden');
+    });
+    // كل فتح للنافذة يبدأ من أول تاب
+    new MutationObserver(() => { if (dlg.open) { show(0); bar.querySelectorAll('[data-err-count]').forEach((c) => c.classList.add('hidden')); } }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    show(0);
+};
+const bootSecTabs = () => document.querySelectorAll('dialog[data-sec-tabs]').forEach(secTabs);
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootSecTabs) : bootSecTabs();

@@ -68,7 +68,7 @@ class HrTest extends TestCase
         $this->assertEquals([609.38, 734.38], $e->gosi());
 
         $this->actingAs($this->owner)->get(route('hr.index'))->assertOk()->assertSee('سارة الدوسري')->assertSee('تنبيهات الوثائق');
-        $this->actingAs($this->owner)->get(route('hr.employees.show', $e))->assertOk()->assertSee('1098765432');
+        $this->actingAs($this->owner)->get(route('hr.employees.show', $e))->assertOk()->assertSee('1098765432')->assertSee('data-tabs="employee"', false)->assertSee('#tab-attendance', false);
     }
 
     public function test_staff_without_hr_permission_is_blocked(): void
