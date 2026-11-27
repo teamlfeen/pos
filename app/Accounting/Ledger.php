@@ -13,6 +13,7 @@ use App\Models\LedgerAccount;
 use App\Models\PayrollRun;
 use App\Models\Purchase;
 use App\Models\StockMovement;
+use App\Models\VatReturn;
 use App\Support\DocumentNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -75,6 +76,7 @@ class Ledger
             $source instanceof CashMovement => $this->movement($source),
             $source instanceof PayrollRun => $this->payroll($source),
             $source instanceof FixedAsset => $this->fixedAsset($source),
+            $source instanceof VatReturn => $this->vatReturn($source),
             $source instanceof DepreciationRun => $this->depreciation($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
@@ -110,6 +112,7 @@ class Ledger
             $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
             $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
             $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
+            $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
             $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
             $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
             $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -201,6 +204,7 @@ class Ledger
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
             'advance' => 'employee_advances',
+            'vat' => 'vat_payable',
             'purchase', 'supplier_payment' => 'payable',
             'expense' => match (true) {
                 $m->source_type === 'payroll_run' => 'salaries_payable',
@@ -219,6 +223,17 @@ class Ledger
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,
                 [$counter, -$signed, 'party_id' => $party] + $ctx,
             ], $m->user_id);
+    }
+
+    /** تقديم الإقرار: يقفل رصيد ضريبة المخرجات والمدخلات حتى نهاية الفترة إلى صافي المستحق للهيئة */
+    public function vatReturn(VatReturn $r): void
+    {
+        $this->write($r, 'vat_settlement', $r->establishment_id, null, $r->period_end,
+            'تسوية إقرار ضريبة القيمة المضافة — '.$r->label().($r->reference ? ' (إقرار '.$r->reference.')' : ''), $r->reference ?: 'VAT-'.$r->period_start->format('Y-m'), [
+                ['vat_output', (float) $r->books_output],
+                ['vat_input', -(float) $r->books_input],
+                ['vat_payable', -$r->booksNet()],
+            ], $r->user_id);
     }
 
     /** شراء الأصل (من حساب أو رصيد افتتاحي) واستبعاده (بيع/إتلاف) */

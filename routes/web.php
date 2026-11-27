@@ -150,6 +150,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
         Route::get('/cost-centers', 'costCenters')->name('cost-centers');
+        Route::get('/vat', 'vat')->name('vat');
+        Route::post('/vat', 'fileVat')->name('vat.file');
+        Route::match(['post', 'put'], '/vat/{vatReturn}/pay', 'payVat')->name('vat.pay');
+        Route::delete('/vat/{vatReturn}', 'undoVat')->name('vat.undo');
         Route::get('/assets', 'assets')->name('assets');
         Route::post('/assets', 'storeAsset')->name('assets.store');
         Route::post('/assets/depreciate', 'depreciate')->name('assets.depreciate');

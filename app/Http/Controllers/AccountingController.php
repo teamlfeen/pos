@@ -6,6 +6,7 @@ use App\Accounting\Chart;
 use App\Accounting\Journal;
 use App\Accounting\Ledger;
 use App\Accounting\Statements;
+use App\Accounting\VatFiling;
 use App\Accounting\YearEnd;
 use App\Models\Branch;
 use App\Models\DepreciationRun;
@@ -15,6 +16,7 @@ use App\Services\FixedAssetService;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\Party;
+use App\Models\VatReturn;
 use App\Support\DateRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -283,6 +285,61 @@ class AccountingController extends Controller
         }
 
         return view('accounting.cost-centers', ['report' => $report, 'by' => $by, 'range' => $range, 'branches' => $this->branches($request)]);
+    }
+
+    // ───────────────────────── إقرارات الضريبة ─────────────────────────
+
+    public function vat(Request $request, VatFiling $vat): View
+    {
+        $estId = $this->est($request);
+        $frequency = $request->query('frequency') === 'monthly' ? 'monthly' : (VatReturn::where('establishment_id', $estId)->latest('period_end')->value('frequency') ?? 'quarterly');
+        $filed = VatReturn::with(['entry', 'payments', 'user'])->where('establishment_id', $estId)->get()->keyBy(fn ($r) => $r->period_start->toDateString());
+        $periods = collect($vat->periods($estId, $frequency))->map(function ($p) use ($filed, $vat, $request) {
+            $p['return'] = $filed[$p['start']] ?? null;
+            $p['summary'] = $vat->summary($request->user(), $p['start'], $p['end']);
+
+            return $p;
+        });
+
+        return view('accounting.vat', [
+            'periods' => $periods, 'frequency' => $frequency,
+            'unsettled' => ['output' => $vat->books($estId, 'vat_output', null, now(config('app.display_timezone'))->toDateString()), 'input' => $vat->books($estId, 'vat_input', null, now(config('app.display_timezone'))->toDateString()), 'payable' => $vat->books($estId, 'vat_payable', null, now(config('app.display_timezone'))->toDateString())],
+            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'lastFiled' => $filed->sortByDesc(fn ($r) => $r->period_end)->first(),
+        ]);
+    }
+
+    public function fileVat(Request $request, VatFiling $vat): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate([
+            'frequency' => ['required', Rule::in(['quarterly', 'monthly'])], 'period_start' => ['required', 'date'],
+            'reference' => ['nullable', 'string', 'max:60'], 'filed_on' => ['required', 'date', 'before_or_equal:'.now(config('app.display_timezone'))->toDateString()],
+            'notes' => ['nullable', 'string', 'max:500'], 'lock' => ['nullable', 'boolean'],
+        ]);
+        $r = $vat->file($request->user(), $data['frequency'], $data['period_start'], $data);
+
+        return redirect()->route('accounting.vat', ['frequency' => $r->frequency])->with('status', 'سُجّل إقرار '.$r->label().' — '.($r->booksNet() >= 0 ? 'مستحق للهيئة ' : 'مسترد من الهيئة ').number_format(abs($r->booksNet()), 2).'.');
+    }
+
+    public function payVat(Request $request, VatReturn $vatReturn, VatFiling $vat): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner() && $vatReturn->establishment_id === $this->est($request), 403);
+        $data = $request->validate([
+            'financial_account_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'min:0.01'],
+            'paid_on' => ['required', 'date', 'before_or_equal:'.now(config('app.display_timezone'))->toDateString()], 'reference' => ['nullable', 'string', 'max:60'],
+        ]);
+        $m = $vat->pay($vatReturn, (int) $data['financial_account_id'], (float) $data['amount'], $data['paid_on'], $request->user(), $data['reference'] ?? null);
+
+        return back()->with('status', ($m->direction === 'out' ? 'سُجّل سداد ' : 'سُجّل استلام مسترد ').number_format((float) $m->amount, 2).' — '.$vatReturn->label().'.');
+    }
+
+    public function undoVat(Request $request, VatReturn $vatReturn, VatFiling $vat): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner() && $vatReturn->establishment_id === $this->est($request), 403);
+        $vat->undo($vatReturn);
+
+        return back()->with('status', 'أُلغي تسجيل إقرار '.$vatReturn->label().'.');
     }
 
     // ───────────────────────── الأصول الثابتة ─────────────────────────

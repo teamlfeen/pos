@@ -18,7 +18,7 @@ class JournalEntry extends Model
         'purchase' => 'فاتورة مشتريات', 'purchase_return' => 'مردود مشتريات', 'cash' => 'حركة صندوق/حساب',
         'payroll' => 'استحقاق رواتب', 'stock' => 'حركة مخزون', 'opening_cash' => 'رصيد افتتاحي لحساب مالي',
         'opening_stock' => 'مخزون افتتاحي',
-        'asset_purchase' => 'إضافة أصل ثابت', 'asset_disposal' => 'استبعاد أصل ثابت', 'depreciation' => 'إهلاك الأصول',
+        'asset_purchase' => 'إضافة أصل ثابت', 'asset_disposal' => 'استبعاد أصل ثابت', 'depreciation' => 'إهلاك الأصول', 'vat_settlement' => 'تسوية إقرار الضريبة',
     ];
 
     protected $guarded = ['id'];
@@ -79,6 +79,7 @@ class JournalEntry extends Model
             'fiscal_year' => route('accounting.years'),
             'fixed_asset' => route('accounting.assets.show', $this->source_id),
             'depreciation_run' => route('accounting.assets'),
+            'vat_return' => route('accounting.vat'),
             default => null,
         };
     }

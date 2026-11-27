@@ -61,6 +61,7 @@ class Chart
                     ['2103', 'الرواتب المستحقة', 'Salaries payable', 'liability', false, 'salaries_payable'],
                     ['2104', 'التأمينات الاجتماعية المستحقة', 'GOSI payable', 'liability', false, 'gosi_payable'],
                     ['2105', 'مصروفات مستحقة', 'Accrued expenses', 'liability', false, null],
+                    ['2106', 'ضريبة القيمة المضافة — صافي مستحق للهيئة', 'VAT payable (net)', 'liability', false, 'vat_payable'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],

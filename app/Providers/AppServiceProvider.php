@@ -38,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
             'employee_advance' => \App\Models\EmployeeAdvance::class,
             'fixed_asset' => \App\Models\FixedAsset::class,
             'depreciation_run' => \App\Models\DepreciationRun::class,
+            'vat_return' => \App\Models\VatReturn::class,
             'user' => User::class,
         ]);
 

@@ -35,6 +35,13 @@ class VatReturn extends Report
             ->whereBetween('purchases.purchase_date', $ctx->range->dates())
             ->groupBy('purchases.kind', 'purchase_items.tax_category', 'purchase_items.tax_exemption_code')
             ->selectRaw('purchases.kind k, purchase_items.tax_category c, purchase_items.tax_exemption_code x, SUM(purchase_items.line_total - purchase_items.vat) a, SUM(purchase_items.vat) v')->get();
+        // الأصول الثابتة المشتراة بضريبة (مشتريات خاضعة للنسبة الأساسية)
+        $assets = DB::table('fixed_assets')->where('establishment_id', $ctx->estId)->where('funding', 'account')->where('vat', '>', 0)
+            ->where(fn ($q) => $q->whereIn('branch_id', $ctx->branchIds)->when(! $ctx->int('branch'), fn ($w) => $w->orWhereNull('branch_id')))
+            ->whereBetween('acquired_on', $ctx->range->dates())->selectRaw("'purchase' k, 'S' c, NULL x, SUM(cost) a, SUM(vat) v")->first();
+        if ($assets && $assets->v) {
+            $purchases->push($assets);
+        }
 
         // بنود نموذج الإقرار: الصفرية تنقسم (مواطنين صحة/تعليم، صادرات، محلية)، وخارج النطاق ما يدخل الإقرار
         $box = function ($r): ?string {
@@ -66,6 +73,17 @@ class VatReturn extends Report
         return collect([...$sales1, $s6, ...$purch, $p12,
             ['no' => '13', 'name' => 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة الحالية', 'amount' => null, 'adjustment' => null, 'vat' => round($s6['vat'] - $p12['vat'], 2), '_bold' => true],
         ]);
+    }
+
+    /** أرقام الإقرار لفترة (للمنشأة كاملة) */
+    public static function figures(\App\Models\User $user, string $from, string $to): array
+    {
+        $tz = config('app.display_timezone');
+        $range = new \App\Support\DateRange(\Carbon\CarbonImmutable::parse($from, $tz)->startOfDay(), \Carbon\CarbonImmutable::parse($to, $tz)->endOfDay());
+        $rows = (new self)->rows(new ReportContext(\Illuminate\Http\Request::create('/'), $user, $range))->keyBy('no');
+
+        return ['output' => round((float) $rows['6']['vat'], 2), 'input' => round((float) $rows['12']['vat'], 2), 'net' => round((float) $rows['13']['vat'], 2),
+            'sales' => round((float) $rows['6']['amount'] + (float) $rows['6']['adjustment'], 2), 'purchases' => round((float) $rows['12']['amount'] + (float) $rows['12']['adjustment'], 2)];
     }
 
     public function totals(ReportContext $ctx, Collection $rows): ?array
