@@ -93,4 +93,13 @@ class StockPlanningTest extends TestCase
             ->assertSee('الكميات مقترحة حسب بيع آخر 30 يوم')->assertSee('"product_id":'.$this->a->id, false);
         $this->get(route('purchase-orders.create', ['plan' => $this->loc->id]))->assertOk()->assertSee('املأ حسب سرعة البيع');
     }
+
+    public function test_runout_alert_for_items_ending_within_a_week(): void
+    {
+        DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 3]); // يكفي 3 أيام
+        \App\Support\Alerts::forget($this->owner);
+        $alert = collect(\App\Support\Alerts::for($this->owner->fresh()))->firstWhere('key', 'stock_runout');
+        $this->assertNotNull($alert);
+        $this->assertGreaterThanOrEqual(1, $alert['count']);
+    }
 }

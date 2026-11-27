@@ -120,6 +120,10 @@ class Alerts
             $poLate = \App\Models\PurchaseOrder::whereIn('branch_id', $branches)->whereIn('status', \App\Models\PurchaseOrder::OPEN)->whereNotNull('expected_on')->where('expected_on', '<', $today)->count();
             $prPending = \App\Models\PurchaseRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count();
             $add('pr_pending', 'info', 'طلبات شراء داخلية بانتظار الاعتماد', 'اعتمدها أو ارفضها ثم حوّلها لأمر شراء', $prPending, route('purchase-requests.index', ['tab' => 'pending']));
+            // تخلص خلال أسبوع حسب سرعة البيع (ولسه ما انطلبت كفاية في أوامر مفتوحة)
+            $locs = \Illuminate\Support\Facades\DB::table('locations')->whereIn('branch_id', $branches)->pluck('id');
+            $runout = rescue(fn () => \App\Services\StockPlanning::plan($est, $locs)->filter(fn ($r) => $r->stock > 0 && $r->cover !== null && $r->cover < 7 && $r->suggested > 0)->count(), 0, true);
+            $add('stock_runout', 'warn', 'أصناف تخلص خلال أسبوع حسب سرعة البيع', 'اطلبها الحين — المقترح محسوب بعد خصم أوامر الشراء المفتوحة', $runout, route('reports.show', 'stock-planning'));
             $add('po_late', 'warn', 'أوامر شراء متأخرة عن موعد التسليم', 'تابعها مع المورد أو أغلق الباقي', $poLate, route('purchase-orders.index', ['tab' => 'late']));
         }
 
