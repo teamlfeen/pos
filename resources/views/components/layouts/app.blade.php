@@ -56,7 +56,7 @@
             ['gift-cards.index', 'بطاقات الهدايا والقسائم', 'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1s3.5 1 5 1c1.5 0 5 1.5 5-1s-3.5-2-5 1', $u->can('sell') || $u->can('manage-cash')],
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
             ['price-lists.index', 'قوائم الأسعار والمجموعات', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $u->can('settings')],
-            ['warranty.index', 'الضمان والوكلاء', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
+            ['warranty.index', 'الضمانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
         ],
         'المشتريات' => [
             ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
@@ -94,6 +94,7 @@
             ['labels.index', 'ملصقات الباركود', 'M4 6v12M7 6v12M10 6v12M13 6v12M17 6v12M20 6v12', $u->can('stock') || $u->can('purchase')],
             ['serials.index', 'الأرقام التسلسلية', 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zm2 15h4M10 7h4m-4 3h4', $u->can('stock') || $u->can('sell')],
             ['batches.index', 'الدفعات والصلاحية', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zm7 9v3m0-3h.01', $u->can('stock')],
+            ['warranty.agents', 'الوكلاء ومراكز الصيانة', 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', $u->can('stock') || $u->can('sell')],
             ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock')],
         ],
     ];

@@ -68,4 +68,30 @@ class WarrantyTest extends TestCase
         $this->post(route('warranty.agents.store'), ['name' => 'وكيل', 'cr_number' => '123'])->assertSessionHasErrors('cr_number');
         $this->post(route('warranty.agents.store'), ['name' => 'وكيل جديد', 'phone' => '0550000000', 'is_active' => 1])->assertSessionHasNoErrors();
     }
+
+    public function test_agents_page_is_separate_with_linked_products_and_live_warranties(): void
+    {
+        $register = CashRegister::whereHas('openSession')->first();
+        $headset = Product::where('name', 'سماعة بلوتوث')->first();
+        $agent = $headset->warrantyAgent;
+        DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 20]);
+        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+            'cash_register_id' => $register->id, 'items' => [['product_id' => $headset->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 500]],
+        ])->assertSuccessful();
+        WarrantyAgent::create(['establishment_id' => $agent->establishment_id, 'name' => 'وكيل موقوف', 'is_active' => false]);
+
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $page = $this->actingAs($owner)->get(route('warranty.agents'))->assertOk()->assertSee($agent->name)->assertSee('وكيل موقوف');
+        $row = collect($page->viewData('agents')->items())->firstWhere('id', $agent->id);
+        $this->assertSame(Product::where('warranty_agent_id', $agent->id)->count(), $row->products_count);
+        $this->assertSame(1, $row->live_count);
+        $this->assertSame('https://wa.me/966550000001', (new WarrantyAgent(['phone' => '055 000 0001']))->whatsappUrl());
+
+        $this->get(route('warranty.agents', ['tab' => 'active']))->assertOk()->assertDontSee('وكيل موقوف');
+        $this->get(route('warranty.agents', ['q' => 'موقوف']))->assertOk()->assertSee('وكيل موقوف')->assertDontSee($agent->name);
+        // صفحة الضمانات ما فيها إدارة الوكلاء، وفلتر المسؤول شغال
+        $this->get(route('warranty.index'))->assertOk()->assertDontSee('dlg-agent', false)->assertSee(route('warranty.agents'), false);
+        $this->get(route('warranty.index', ['by' => 'store']))->assertOk()->assertDontSee($headset->name);
+        $this->get(route('products', ['agent' => $agent->id]))->assertOk()->assertSee($headset->name);
+    }
 }

@@ -66,6 +66,7 @@ class ProductController extends Controller
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
+            ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
                 ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))

@@ -314,6 +314,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/transfers/{transfer}/voucher/{type}', [StockTransferController::class, 'voucher'])->whereIn('type', ['issue', 'receipt'])->name('transfers.voucher');
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
+    Route::get('/warranty-agents', [WarrantyController::class, 'agents'])->name('warranty.agents');
     Route::post('/warranty/agents', [WarrantyController::class, 'store'])->name('warranty.agents.store');
     Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
 
