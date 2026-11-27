@@ -96,6 +96,12 @@ class Invoice extends Model
         return $this->belongsTo(Party::class);
     }
 
+    /** المدير اللي وافق برمزه على خصم فوق حد الكاشير */
+    public function discountApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'discount_approved_by');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -97,6 +97,7 @@
                 </div>
 
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
+                <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div class="mt-4 space-y-2" id="pays"></div>
                 <div class="mt-2 flex flex-wrap gap-2">
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('cash')">+ نقد</button>
@@ -124,6 +125,17 @@
             </div>
         </section>
     </div>
+
+    <dialog id="apDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="apTitle">
+        <form id="apForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="apTitle" class="text-lg font-bold">موافقة المدير</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <p id="apInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
+            <div><label class="label" for="apPin">رمز المدير</label><input id="apPin" type="password" class="input text-center text-2xl tracking-[0.5em]" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
+            <div><label class="label" for="apReason">السبب (اختياري)</label><input id="apReason" class="input" maxlength="200" placeholder="عميل دائم، تلف بسيط…"></div>
+            <div id="apErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button id="apBtn" class="btn btn-primary">موافقة</button></div>
+        </form>
+    </dialog>
 
     <dialog id="giftDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
         <form id="giftForm" class="space-y-3">
@@ -282,6 +294,7 @@
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
+        const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const byCode = {};
@@ -292,6 +305,7 @@
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
         });
         const HAS_IMG = products.some(p => p.img);
+        let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -444,7 +458,7 @@
             return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + (hold[p.id] || 0) + 0.0005).map(p => [p.id, p]));
         }
         function render() {
-            reprice();
+            reprice(); renderApproval();
             const short = shortages();
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
@@ -691,7 +705,7 @@
             render();
         }
 
-        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
+        function clear() { approval = null; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائياً) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -717,12 +731,50 @@
             if ($('payDlg').open) $('payDlg').close();
         }
 
+        // حد الخصم: نسبة الخصم اليدوي من قيمة السطر، وفوق الحد يحتاج رمز المدير (نفس حساب الخادم)
+        const discPct = l => { const g = l.qty * l.price; return g > 0 ? Math.round((+l.discount || 0) / g * 10000) / 100 : 0; };
+        const maxDisc = () => Math.max(0, ...cart.map(discPct));
+        const pctTxt = v => String(Math.round(v * 100) / 100);
+        const needsApproval = () => DISC_LIMIT !== null && maxDisc() > DISC_LIMIT + 0.005 && !(approval && maxDisc() <= approval.percent + 0.005);
+        function renderApproval() {
+            const b = $('apBadge'); if (!b) return;
+            b.classList.toggle('hidden', !approval); b.classList.toggle('flex', !!approval);
+            if (approval) b.innerHTML = `<span>🔑</span><span class="flex-1">خصم بموافقة <b>${esc(approval.approver)}</b> حتى <bdi class="whitespace-nowrap tabular-nums">${pctTxt(approval.percent)}%</bdi></span><button type="button" class="text-slate-400" onclick="POS.dropApproval()" title="إلغاء الموافقة" aria-label="إلغاء الموافقة">✕</button>`;
+        }
+        function askApproval(i = null, prev = 0) {
+            apPending = i === null ? null : {i, prev};
+            const l = i === null ? cart.reduce((a, x) => discPct(x) > discPct(a) ? x : a, cart[0]) : cart[i];
+            $('apInfo').innerHTML = `خصم «${esc(l.name)}» <bdi class="font-semibold tabular-nums">${pctTxt(discPct(l))}%</bdi> أعلى من حدك (<bdi class="tabular-nums">${pctTxt(DISC_LIMIT)}%</bdi>). اطلب من المدير إدخال رمزه للموافقة.`;
+            $('apPin').value = ''; $('apErr').classList.add('hidden');
+            $('apDlg').showModal(); $('apPin').focus();
+        }
+        $('apDlg').addEventListener('close', () => {
+            // ما تمت الموافقة: الخصم يرجع لقيمته قبل التعديل
+            if (apPending && cart[apPending.i]) { cart[apPending.i].discount = apPending.prev; render(); }
+            apPending = null; $('scan').focus();
+        });
+        $('apForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            $('apBtn').disabled = true; $('apErr').classList.add('hidden');
+            try {
+                let res;
+                try { res = await post(`{{ route('pos.approve') }}`, {cash_register_id: register, pin: $('apPin').value, percent: maxDisc(), amount: cart.reduce((s, l) => s + (+l.discount || 0), 0), reason: $('apReason').value || null}); } catch { throw new Error('موافقة المدير تحتاج اتصال بالخادم.'); }
+                const data = await res.json();
+                if (!res.ok) throw new Error(errText(data));
+                approval = data; apPending = null; $('apReason').value = '';
+                $('apDlg').close(); render();
+            } catch (err) { $('apErr').textContent = err.message; $('apErr').classList.remove('hidden'); $('apPin').select(); }
+            finally { $('apBtn').disabled = false; }
+        });
+
         async function submit() {
             if (!cart.length || !OPEN) return;
+            if (needsApproval()) { if ($('payDlg').open) $('payDlg').close(); askApproval(); return; }
             $('payBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             const body = {
                 client_uuid: uuid(),
                 cash_register_id: register,
+                approval_token: approval?.token || null,
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
@@ -986,7 +1038,7 @@
         function park(silent = false) {
             if (!cart.length) return silent || flash('لا يوجد أصناف لتعليقها');
             const t = totals().total, party = $('party').selectedOptions[0];
-            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
+            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), approval, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
             clear(); renderHits();
             if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
             $('scan').focus();
@@ -1017,6 +1069,7 @@
             if (cart.length) park(true);
             clear();
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
+            approval = x.approval || null;
             // القطع المباعة بعد التعليق ما ترجع
             const lost = [];
             cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
@@ -1141,7 +1194,12 @@
             $('variantDlg').showModal();
         }
         $('vList').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { add(products.find(p => p.id === +b.dataset.v)); $('variantDlg').close(); } });
-        $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
+        $('cart').addEventListener('change', e => {
+            const i = e.target.dataset.i, f = e.target.dataset.f; if (i === undefined) return;
+            const prev = cart[i][f];
+            cart[i][f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render();
+            if (f === 'discount' && needsApproval()) askApproval(+i, prev);
+        });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
@@ -1203,7 +1261,7 @@
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
         @endif
-        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck};
+        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\PosApprovalService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -121,12 +123,25 @@ class UserController extends Controller
             'branches.*' => [Rule::exists('branches', 'id')->where('establishment_id', $estId)],
             'is_active' => ['boolean'],
             'custody_limit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'pos_pin' => ['nullable', 'digits_between:4,6'],
+            'clear_pin' => ['boolean'],
         ], [
+            'pos_pin.digits_between' => 'رمز الموافقة من 4 إلى 6 أرقام.',
             'branches.required' => 'اختر فرعاً واحداً على الأقل.',
             'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
         ]);
         $data['is_active'] = $request->boolean('is_active');
         $data['branches'] ??= [];
+        // رمز الموافقة: فاضي = بدون تغيير، ولازم يكون مختلف عن رموز باقي المستخدمين (يتعرف المدير من رمزه)
+        if (! empty($data['pos_pin']) && PosApprovalService::byPin($estId, $data['pos_pin'], $user?->id)) {
+            throw ValidationException::withMessages(['pos_pin' => 'رمز الموافقة مستخدم لمستخدم آخر — اختر رمزاً مختلفاً.']);
+        }
+        if ($request->boolean('clear_pin')) {
+            $data['pos_pin'] = null;
+        } elseif (empty($data['pos_pin'])) {
+            unset($data['pos_pin']);
+        }
+        unset($data['clear_pin']);
 
         return $data;
     }
@@ -137,7 +152,9 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->where('establishment_id', $request->user()->establishment_id)->ignore($role?->id)],
             'permissions' => ['nullable', 'array'],
             'permissions.*' => [Rule::in(Role::keys())],
+            'max_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
+        $data['max_discount_percent'] = $data['max_discount_percent'] ?? null;
         $data['permissions'] = array_values($data['permissions'] ?? []);
 
         return $data;

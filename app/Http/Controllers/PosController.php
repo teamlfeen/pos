@@ -8,13 +8,16 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
 use App\Models\Product;
+use App\Services\PosApprovalService;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PosController extends Controller
@@ -78,6 +81,7 @@ class PosController extends Controller
             // قوائم الأسعار السارية للفرع (الشاشة تحسب بنفس خوارزمية الخادم)
             'priceLists' => $register ? \App\Services\PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
             'canPriceList' => $user->can('price-override'),
+            'discountLimit' => PosApprovalService::limit($user),
             'vatRate' => (float) $user->establishment->vat_rate,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
@@ -108,9 +112,7 @@ class PosController extends Controller
             unset($data['price_list_id']); // اختيار القائمة يدوياً مثل تعديل السعر؛ قائمة العميل تنطبق تلقائياً
             $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
         }
-        if (! $request->user()->can('discount') && collect($data['items'])->sum(fn ($i) => (float) ($i['discount'] ?? 0)) > 0) {
-            abort(422, 'ليس لديك صلاحية الخصم.');
-        }
+        $data['enforce_discount_limit'] = true; // بدون صلاحية الخصم الحد صفر، وفوق الحد موافقة مدير
         $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
         $est = $request->user()->establishment_id;
         // نفس الفاتورة وصلت قبل (الرد ضاع مع انقطاع الشبكة، أو مزامنة مكررة) → نرجّعها بدل ما تتكرر
@@ -134,6 +136,38 @@ class PosController extends Controller
         }
 
         return response()->json(self::invoicePayload($invoice), 201);
+    }
+
+    /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */
+    public function approve(Request $request, PosApprovalService $approvals): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'pin' => ['required', 'digits_between:4,6'],
+            'percent' => ['required', 'numeric', 'gt:0', 'max:100'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'reason' => ['nullable', 'string', 'max:200'],
+        ], ['pin.digits_between' => 'الرمز من 4 إلى 6 أرقام.']);
+        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $key = 'pos-approve:'.$request->user()->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw ValidationException::withMessages(['pin' => 'محاولات كثيرة — انتظر '.RateLimiter::availableIn($key).' ثانية.']);
+        }
+        try {
+            [$approval, $token] = $approvals->authorize($register, $request->user(), $data['pin'], (float) $data['percent'], (float) ($data['amount'] ?? 0), $data['reason'] ?? null);
+        } catch (ValidationException $e) {
+            RateLimiter::hit($key, 60);
+            throw $e;
+        }
+        RateLimiter::clear($key);
+
+        return response()->json([
+            'token' => $token,
+            'approver' => $approval->approver->name,
+            'percent' => (float) $approval->percent,
+            'expires_at' => $approval->expires_at->toIso8601String(),
+        ]);
     }
 
     /** طلب أونلاين بشكل طلب الموظف في الشاشة: البنود بسعرها المثبّت + رسوم التوصيل، والمحجوز له (يرجع متاح لما يتحمل) */
@@ -222,6 +256,7 @@ class PosController extends Controller
         return [
             'cash_register_id' => ['required', 'integer'],
             'client_uuid' => ['nullable', 'uuid'],
+            'approval_token' => ['nullable', 'string', 'size:40'],
             // بيع بدون اتصال: يُقبل خلال 72 ساعة (زاتكا تطلب الإبلاغ خلال 24 ساعة من المزامنة)
             'offline_at' => ['nullable', 'date', 'after:-72 hours', 'before:+5 minutes'],
             'expected_total' => ['nullable', 'numeric', 'min:0'],

@@ -12,7 +12,8 @@ class Role extends Model
     public const PERMISSIONS = [
         'المبيعات' => [
             'sell' => 'البيع من نقطة البيع',
-            'discount' => 'إعطاء خصم على الأصناف',
+            'discount' => 'إعطاء خصم على الأصناف (ضمن حد الدور)',
+            'approve' => 'الموافقة على خصم الكاشير فوق حده (برمز سري في نقطة البيع)',
             'price-override' => 'تعديل سعر البيع',
             'return' => 'عمل مرتجع (إشعار دائن)',
             'request-invoice' => 'إرسال طلب فاتورة للصندوق',
@@ -39,18 +40,21 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
+        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
         'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
         'مندوب توصيل' => ['deliver', 'collect', 'request-invoice'],
     ];
 
+    /** حد الخصم الافتراضي للأدوار الجاهزة (%) — الباقي بدون حد */
+    public const DEFAULT_DISCOUNT_LIMITS = ['كاشير' => 10];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['permissions' => 'array', 'is_system' => 'boolean'];
+        return ['permissions' => 'array', 'is_system' => 'boolean', 'max_discount_percent' => 'decimal:2'];
     }
 
     public static function keys(): array
@@ -69,7 +73,7 @@ class Role extends Model
         foreach (self::DEFAULTS as $name => $permissions) {
             $out[$name] = self::firstOrCreate(
                 ['establishment_id' => $establishmentId, 'name' => $name],
-                ['permissions' => $permissions, 'is_system' => true],
+                ['permissions' => $permissions, 'is_system' => true, 'max_discount_percent' => self::DEFAULT_DISCOUNT_LIMITS[$name] ?? null],
             );
         }
 

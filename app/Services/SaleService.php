@@ -57,6 +57,10 @@ class SaleService
         if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
             throw ValidationException::withMessages(['expected_total' => 'الإجمالي تغيّر عند المزامنة ('.number_format((float) $data['expected_total'], 2).' على الجهاز، '.number_format($total, 2).' الآن).']);
         }
+        // نقطة البيع: خصم فوق حد الكاشير يحتاج موافقة مدير (قبل خصم الشبكة)
+        $approval = ! empty($data['enforce_discount_limit'])
+            ? app(PosApprovalService::class)->check($register, $user, array_values($data['items']), $lines, $data['approval_token'] ?? null)
+            : null;
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
         if (! empty($extra['custody_account_id'])) {
             // نقد يحصّله المندوب: يدخل حساب عهدته بدل درج الصندوق
@@ -91,7 +95,7 @@ class SaleService
             }
         }
 
-        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra) {
+        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval) {
             $invoice = Invoice::create([
                 'establishment_id' => $est->id,
                 'branch_id' => $register->branch_id,
@@ -112,9 +116,13 @@ class SaleService
                 'total' => $total,
                 'notes' => $data['notes'] ?? null,
                 'user_id' => $user->id,
+                'discount_approved_by' => $approval?->approver_id,
                 'issued_at' => now(),
                 ...array_diff_key($extra, ['custody_account_id' => 1]),
             ]);
+            if ($approval) {
+                app(PosApprovalService::class)->consume($approval, $invoice->id);
+            }
 
             foreach ($lines as $line) {
                 $product = $line['product'];

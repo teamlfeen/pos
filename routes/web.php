@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
     Route::get('/pos/ping',[PosController::class, 'ping'])->name('pos.ping');

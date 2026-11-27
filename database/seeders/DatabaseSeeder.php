@@ -93,6 +93,17 @@ class DatabaseSeeder extends Seeder
             'password' => 'Cashier@123',
         ]);
 
+        // مشرف الفرع: يوافق برمزه على خصم الكاشير فوق 10%
+        $manager = User::create([
+            'establishment_id' => $est->id,
+            'name' => 'مشرف الفرع',
+            'email' => 'manager@sabeel.test',
+            'role' => 'manager',
+            'role_id' => $roles['مدير فرع']->id,
+            'password' => 'Manager@123',
+            'pos_pin' => '1234',
+        ]);
+
         $employee = User::create([
             'establishment_id' => $est->id,
             'name' => 'موظف الصالة',
@@ -143,7 +154,7 @@ class DatabaseSeeder extends Seeder
                 'code' => $code, 'name' => $name, 'phone' => '011000000'.$i,
             ]);
             $branch->users()->attach([
-                $owner->id => ['role' => 'owner'], $cashier->id => ['role' => 'cashier'],
+                $owner->id => ['role' => 'owner'], $cashier->id => ['role' => 'cashier'], $manager->id => ['role' => 'manager'],
                 $employee->id => ['role' => 'employee'], $storekeeper->id => ['role' => 'storekeeper'],
             ] + ($i === 0 ? [$driver->id => ['role' => 'employee']] : []));
 
@@ -511,6 +522,12 @@ class DatabaseSeeder extends Seeder
         if ($register && $cable) {
             app(SaleService::class)->create($register, ['party_id' => $trader->id, 'type' => 'standard',
                 'items' => [['product_id' => $cable->id, 'quantity' => 12]], 'payments' => [['method' => 'cash', 'amount' => 300]]], $cashier);
+            // خصم 20% فوق حد الكاشير بموافقة مشرف الفرع برمزه
+            $approvals = app(\App\Services\PosApprovalService::class);
+            [, $token] = $approvals->authorize($register, $cashier, '1234', 20, 0, 'عميل جملة دائم');
+            app(SaleService::class)->create($register, ['enforce_discount_limit' => true, 'approval_token' => $token,
+                'items' => [['product_id' => $cable->id, 'quantity' => 2, 'discount' => round((float) $cable->price * 2 * 0.2, 2)]], 'payments' => [['method' => 'cash', 'amount' => 300]]], $cashier);
+            \App\Models\PosApproval::latest('id')->first()->update(['amount' => round((float) $cable->price * 2 * 0.2, 2)]);
         }
     }
 

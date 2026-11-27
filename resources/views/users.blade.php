@@ -23,7 +23,7 @@
                     @foreach ($users as $u)
                         <tr>
                             <td><div class="font-medium">{{ $u->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $u->email }}</div></td>
-                            <td><span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ $u->roleName() }}</span></td>
+                            <td><span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ $u->roleName() }}</span>@if ($u->pos_pin && $u->hasPermission('approve'))<span class="badge ms-1 border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="يوافق على خصم الكاشير فوق حده برمزه">🔑 رمز موافقة</span>@endif</td>
                             <td class="text-sm text-slate-500">{{ $u->isOwner() ? 'كل الفروع' : $u->branches->pluck('code')->join('، ') }}</td>
                             <td>@if ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">موقوف</span>@endif</td>
                             <td class="text-sm tabular-nums text-slate-500">{{ $u->last_login_at?->diffForHumans() ?? '—' }}</td>
@@ -44,6 +44,7 @@
         <div><label class="label">كلمة المرور</label><input name="password" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="8 أحرف وأرقام — فاضي = بدون تغيير"></div>
         <div><label class="label">الدور</label><select name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
         <div><label class="label">حد العهدة النقدية</label><input name="custody_limit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="فاضي = بدون حد"><p class="mt-1 text-xs text-slate-500">للمندوب والمحصّل: يوقف التحصيل النقدي الميداني لين يسلّم للصندوق.</p></div>
+        <div><label class="label">رمز الموافقة في نقطة البيع</label><input name="pos_pin" type="password" inputmode="numeric" maxlength="6" class="input" dir="ltr" autocomplete="new-password" placeholder="4–6 أرقام — فاضي = بدون تغيير"><p class="mt-1 text-xs text-slate-500">للمدير: يوافق به على خصم الكاشير فوق حد دوره. <label class="inline-flex items-center gap-1"><input type="hidden" name="clear_pin" value="0"><input type="checkbox" name="clear_pin" value="1"> حذف الرمز</label></p></div>
         <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> نشط</label>
         <div class="sm:col-span-2"><label class="label">الفروع</label>
             <div class="flex flex-wrap gap-3">@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
