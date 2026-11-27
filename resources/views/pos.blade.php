@@ -14,7 +14,8 @@
             <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
             <span class="text-sm text-slate-500">البيع من: {{ $register->location?->name }}</span>
             <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
-            <button type="button" class="btn btn-ghost ms-auto" onclick="POS.display()" title="تفتح نافذة تسحبها لشاشة العميل">شاشة العميل</button>
+            @can('return')<button type="button" class="btn btn-ghost ms-auto" onclick="POS.returns()" title="امسح باركود الإيصال">مرتجع / استبدال <kbd class="kbd">F10</kbd></button>@endcan
+            <button type="button" @class(['btn btn-ghost', 'ms-auto' => ! auth()->user()->can('return')]) onclick="POS.display()" title="تفتح نافذة تسحبها لشاشة العميل">شاشة العميل</button>
             <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">الوردية / الإغلاق</a>
         @else
             <form method="POST" action="{{ route('sessions.open', $register) }}" class="ms-auto flex items-center gap-2">
@@ -86,6 +87,7 @@
                     <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span id="tTotal" class="tabular-nums">0.00</span></div>
                 </div>
 
+                <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div class="mt-4 space-y-2" id="pays"></div>
                 <div class="mt-2 flex flex-wrap gap-2">
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('cash')">+ نقد</button>
@@ -171,12 +173,48 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر'], ['F10', 'مرتجع / استبدال'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
         <p class="mt-3 text-xs text-slate-500">في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.</p>
     </dialog>
+
+    @can('return')
+    <dialog id="retDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
+        <div class="mb-3 flex items-center justify-between"><h3 id="rTitle" class="text-lg font-bold">مرتجع / استبدال</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <form id="rFind" class="flex gap-2">
+            <input id="rQ" class="input text-lg" dir="ltr" placeholder="INV-MAIN-000035" autocomplete="off" aria-label="رقم الفاتورة أو باركود الإيصال">
+            <button class="btn btn-ghost whitespace-nowrap">بحث</button>
+        </form>
+        <p id="rHint" class="mt-1 text-xs text-slate-500">امسح باركود الإيصال أو QR الرابط، أو اكتب رقم الفاتورة (يكفي آخر رقم لو ما يتكرر).</p>
+        <div id="rErr" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+        <form id="rForm" class="mt-3 hidden space-y-3">
+            <div id="rHead" class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+            <div class="max-h-[38vh] space-y-2 overflow-y-auto" id="rItems"></div>
+            <div class="grid gap-2 sm:grid-cols-2">
+                <div><label class="label" for="rReason">السبب</label><select id="rReason" class="input">@foreach (\App\Http\Controllers\PosReturnController::REASONS as $r)<option>{{ $r }}</option>@endforeach<option value="">أخرى…</option></select></div>
+                <div id="rReasonOther" class="hidden"><label class="label" for="rReasonText">اكتب السبب</label><input id="rReasonText" class="input" maxlength="255"></div>
+            </div>
+            <div>
+                <div class="label">طريقة الرد</div>
+                <div id="rMethods" class="grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist"></div>
+            </div>
+            <div id="rCard" class="hidden grid-cols-2 gap-2">
+                <select id="rTerm" class="input" aria-label="جهاز الشبكة">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}</option>@endforeach</select>
+                <input id="rCardRef" class="input" dir="ltr" placeholder="رقم العملية" autocomplete="off">
+            </div>
+            <div id="rTransfer" class="hidden grid-cols-2 gap-2">
+                <select id="rAcc" class="input" aria-label="من حساب">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select>
+                <input id="rTrRef" class="input" dir="ltr" placeholder="رقم التحويل" autocomplete="off">
+            </div>
+            <p id="rNote" class="text-xs text-slate-500"></p>
+            <div class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><span class="font-semibold">المبلغ المرتجع</span><b id="rTotal" class="text-2xl tabular-nums">0.00</b></div>
+            <button id="rBtn" class="btn btn-primary w-full py-3 text-base">تنفيذ المرتجع</button>
+        </form>
+        <div id="rDone" class="mt-3 hidden text-center"></div>
+    </dialog>
+    @endcan
 
     <dialog id="syncDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="sTitle">
         <div class="mb-1 flex items-center justify-between"><h3 id="sTitle" class="text-lg font-bold">فواتير على الجهاز</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
@@ -391,6 +429,7 @@
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
             if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(t.total);
+            applyExchange();
             renderPays();
         }
 
@@ -504,6 +543,125 @@
             } catch (err) { $('gErr').textContent = err.message; $('gErr').classList.remove('hidden'); }
         });
 
+
+        // ===== المرتجع والاستبدال السريع =====
+        let rInv = null, rM = 'exchange', exCredit = null;
+        const RM = [{k: 'exchange', n: 'استبدال'}, {k: 'cash', n: 'نقد'}, {k: 'card', n: 'شبكة'}, {k: 'transfer', n: 'تحويل'}, {k: 'credit', n: 'على الحساب'}, {k: 'gift_card', n: 'قسيمة رصيد'}];
+        const qty3 = n => String(Math.round(n * 1000) / 1000);
+        function returns() {
+            if (!$('retDlg')) return;
+            rInv = null; $('rFind').reset(); ['rErr', 'rForm', 'rDone'].forEach(id => $(id).classList.add('hidden')); $('rFind').classList.remove('hidden'); $('rHint').classList.remove('hidden');
+            $('retDlg').showModal(); $('rQ').focus();
+        }
+        $('rFind')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const q = $('rQ').value.trim(); if (!q) return;
+            $('rErr').classList.add('hidden');
+            try {
+                const res = await fetch(`{{ route('pos.returns.lookup') }}?q=${encodeURIComponent(q)}`, {headers: {'Accept': 'application/json'}});
+                const data = await res.json();
+                if (!res.ok) throw new Error(errText(data));
+                rInv = data; rM = 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
+                $('rItems').querySelector('input[data-rq]:not([disabled])')?.focus();
+            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? 'المرتجع يحتاج اتصال بالخادم.' : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
+        });
+        function renderReturn() {
+            const v = rInv;
+            $('rHead').innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><a href="${v.show_url}" target="_blank" class="font-bold" dir="ltr">${esc(v.number)}</a><b class="tabular-nums">${money(v.total)}</b></div>
+                <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${esc(v.issued_at)}</bdi> · ${v.age_days === 0 ? 'اليوم' : 'منذ ' + v.age_days + ' يوم'} · ${esc(v.branch || '')} · ${esc(v.party?.name || v.buyer || 'عميل نقدي')}</div>
+                ${v.returns.length ? `<div class="mt-1 text-xs">مرتجعات سابقة: ${v.returns.map(r => `<a href="${r.url}" target="_blank" dir="ltr" class="underline">${esc(r.number)}</a> (${money(r.total)})`).join('، ')}</div>` : ''}`;
+            $('rItems').innerHTML = v.items.map((it, i) => `<div class="rounded-xl border border-slate-200 p-2.5 text-sm dark:border-slate-700 ${it.available <= 0 ? 'opacity-50' : ''}">
+                <div class="flex items-center gap-3">
+                    <div class="min-w-0 flex-1"><div class="font-medium">${esc(it.name)}</div><div class="text-xs text-slate-500">المباع ${qty3(it.quantity)}${it.returned ? ' · رجع ' + qty3(it.returned) : ''} · <span class="tabular-nums">${money(it.unit_refund)}</span> للحبة</div></div>
+                    ${it.track ? '' : `<div class="flex items-center gap-1"><input type="number" min="0" max="${it.available}" step="any" value="0" data-rq="${i}" ${it.available <= 0 ? 'disabled' : ''} aria-label="كمية المرتجع" class="input w-20 !px-2 !py-1 text-center tabular-nums"><button type="button" data-rall="${i}" class="btn btn-ghost !px-2 !py-1 text-xs" ${it.available <= 0 ? 'disabled' : ''}>الكل ${qty3(it.available)}</button></div>`}
+                </div>
+                ${it.track ? `<div class="mt-2 flex flex-wrap gap-1.5" dir="ltr">${it.serials.length ? it.serials.map(sn => `<label class="badge cursor-pointer gap-1 font-mono has-[:checked]:bg-brand-600 has-[:checked]:text-on-brand"><input type="checkbox" data-rsn="${i}" value="${esc(sn)}" class="sr-only">${esc(sn)}</label>`).join('') : '<span class="text-xs text-slate-500">رجعت كل القطع</span>'}</div>` : ''}
+            </div>`).join('');
+            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length};
+            if (off[rM]) rM = 'exchange';
+            $('rMethods').innerHTML = RM.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (x.k === 'credit' ? 'الفاتورة بدون عميل' : 'غير متاح') + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
+            $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
+            $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
+            const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? 'النقاط' : 'بطاقة الهدية');
+            $('rNote').textContent = ({exchange: 'يصدر إشعار دائن ويتحول المبلغ رصيداً يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.', gift_card: 'يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقاً.', credit: 'ينقص المبلغ من رصيد العميل.', cash: 'يُصرف من درج هذا الصندوق.', card: 'يُسجَّل رداً على البطاقة من جهاز الشبكة.', transfer: 'يُسجَّل تحويلاً من الحساب المختار.'}[rM])
+                + (pre.length ? ` ما انسدد بـ${pre.join(' و')} يرجع لها تلقائياً بنسبته.` : '');
+            rSum();
+        }
+        function rLines() {
+            return rInv.items.map((it, i) => {
+                const sn = [...document.querySelectorAll(`#rItems input[data-rsn="${i}"]:checked`)].map(x => x.value);
+                const q = it.track ? sn.length : Math.min(it.available, Math.max(0, num(document.querySelector(`#rItems input[data-rq="${i}"]`)?.value || 0)));
+                return {invoice_item_id: it.id, quantity: q, serials: it.track ? sn : undefined, refund: q * it.unit_refund};
+            }).filter(l => l.quantity > 0);
+        }
+        function rSum() { const ls = rLines(); $('rTotal').textContent = money(ls.reduce((s, l) => s + l.refund, 0)); $('rBtn').disabled = !ls.length; $('rBtn').textContent = rM === 'exchange' ? 'تنفيذ الاستبدال' : 'تنفيذ المرتجع'; }
+        $('rItems')?.addEventListener('input', rSum);
+        $('rItems')?.addEventListener('change', rSum);
+        $('rItems')?.addEventListener('click', e => { const b = e.target.closest('[data-rall]'); if (b) { const i = +b.dataset.rall; document.querySelector(`#rItems input[data-rq="${i}"]`).value = rInv.items[i].available; rSum(); } });
+        $('rMethods')?.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b && !b.disabled) { rM = b.dataset.rm; const keep = rLines(); renderReturn(); keep.forEach(l => { const i = rInv.items.findIndex(x => x.id === l.invoice_item_id); const el = document.querySelector(`#rItems input[data-rq="${i}"]`); if (el) el.value = l.quantity; (l.serials || []).forEach(sn => { const c = [...document.querySelectorAll(`#rItems input[data-rsn="${i}"]`)].find(x => x.value === sn); if (c) c.checked = true; }); }); rSum(); } });
+        $('rReason')?.addEventListener('change', e => $('rReasonOther').classList.toggle('hidden', e.target.value !== ''));
+        $('rForm')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const items = rLines(); if (!items.length) return;
+            if (!OPEN) { $('rErr').textContent = 'افتح وردية على الصندوق أولاً.'; return $('rErr').classList.remove('hidden'); }
+            const refund = {method: rM};
+            if (rM === 'card') Object.assign(refund, {payment_terminal_id: +$('rTerm').value, reference: $('rCardRef').value || null});
+            if (rM === 'transfer') Object.assign(refund, {financial_account_id: +$('rAcc').value, reference: $('rTrRef').value || null});
+            const reason = $('rReason').value || $('rReasonText').value.trim() || null;
+            $('rBtn').disabled = true; $('rErr').classList.add('hidden');
+            try {
+                const res = await post(`{{ route('pos.returns.store') }}`, {cash_register_id: register, invoice_id: rInv.id, items: items.map(({refund, ...l}) => l), refund, reason});
+                const data = await res.json();
+                if (!res.ok) throw new Error(errText(data));
+                // المخزون المعروض يرجع (الصنف من موقع هذا الصندوق)
+                items.forEach(l => {
+                    const it = rInv.items.find(x => x.id === l.invoice_item_id), p = it && products.find(x => x.id === it.product_id);
+                    if (!p) return;
+                    if (p.stocked) p.stock = Math.round((p.stock + l.quantity * it.factor) * 1000) / 1000;
+                    if (p.track) p.sn = [...new Set([...p.sn, ...(l.serials || [])])];
+                });
+                renderGrid();
+                const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'على الحساب', points: 'نقاط', gift_card: 'قسيمة'};
+                $('rForm').classList.add('hidden'); $('rFind').classList.add('hidden');
+                $('rDone').innerHTML = `<div class="text-lg font-bold">تم إصدار إشعار دائن <a href="${data.show_url}" target="_blank" dir="ltr" class="underline">${esc(data.number)}</a></div>
+                    <div class="mt-1 text-3xl font-bold tabular-nums">${money(data.total)}</div>
+                    <div class="mt-1 text-sm text-slate-500">${data.refunds.filter(r => r.amount > 0).map(r => names[r.method] + ' ' + money(r.amount)).join(' · ')}</div>
+                    ${data.credit ? `<div class="mx-auto mt-3 max-w-sm rounded-xl border border-dashed border-slate-400 p-3 text-sm dark:border-slate-500">القسيمة <b dir="ltr">${esc(data.credit.masked)}</b> · الرصيد <b class="tabular-nums">${money(data.credit.balance)}</b>${data.credit.pin ? ` · الرمز <b dir="ltr">${esc(data.credit.pin)}</b>` : ''}${data.exchange ? '<div class="mt-1 text-xs text-slate-500">أُضيفت للسلة — أضف الأصناف البديلة ثم ادفع.</div>' : ''}</div>` : ''}
+                    <div class="mt-4 grid grid-cols-2 gap-2"><a href="${data.print_url}" target="_blank" class="btn btn-primary">طباعة الإشعار</a>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">طباعة القسيمة</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
+                    <button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('retDlg').close()">${data.exchange ? 'متابعة الاستبدال' : 'تم'} <kbd class="kbd">Esc</kbd></button>`;
+                $('rDone').classList.remove('hidden');
+                if (data.exchange && data.credit) {
+                    exCredit = {...data.credit, from: rInv.number, added: false};
+                    if (data.party_id && !$('party').value && !cart.length) { $('party').value = data.party_id; $('party').dispatchEvent(new Event('change')); }
+                    render();
+                }
+            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? 'المرتجع يحتاج اتصال بالخادم.' : err.message; $('rErr').classList.remove('hidden'); }
+            finally { $('rBtn').disabled = false; }
+        });
+        // رصيد الاستبدال: دفعة بطاقة على السلة بالأقل من رصيدها والإجمالي، والنقد غير المعدّل يأخذ الباقي
+        function applyExchange() {
+            const b = $('exBadge');
+            if (!exCredit) { b?.classList.add('hidden'); b?.classList.remove('flex'); return; }
+            let p = pays.find(x => x.method === 'gift_card' && x.gift_card === exCredit.code);
+            if (!p && exCredit.added) { exCredit = null; return applyExchange(); } // الكاشير شالها من الدفعات = تبقى رصيداً على القسيمة
+            const t = totals().total, others = pays.filter(x => x !== p && !['cash'].includes(x.method)).reduce((s, x) => s + (+x.amount || 0), 0);
+            const amt = Math.floor(Math.min(exCredit.balance, Math.max(0, t - others)) * 100) / 100;
+            if (!p && amt > 0) { p = {method: 'gift_card', gift_card: exCredit.code, gift_card_pin: exCredit.pin, masked: exCredit.masked, balance: exCredit.balance, touched: true}; pays.unshift(p); exCredit.added = true; }
+            if (p) p.amount = money(amt);
+            const cash = pays.filter(x => x.method === 'cash');
+            if (cash.length === 1 && !cash[0].touched) cash[0].amount = money(Math.max(0, t - amt - others));
+            const rest = t > exCredit.balance + 0.004 ? `يدفع العميل الفرق <b class="tabular-nums">${money(t - exCredit.balance)}</b>` : t > 0 ? `يبقى على القسيمة <b class="tabular-nums">${money(exCredit.balance - amt)}</b>` : 'أضف الأصناف البديلة';
+            b.innerHTML = `<div class="min-w-0 flex-1"><div class="font-semibold">استبدال من <bdi dir="ltr" class="whitespace-nowrap">${esc(exCredit.from)}</bdi></div><div class="text-xs text-slate-500">رصيد <b class="tabular-nums">${money(exCredit.balance)}</b> · ${rest}</div></div><button type="button" class="text-slate-400" onclick="POS.dropExchange()" aria-label="إلغاء الاستبدال" title="إلغاء الاستبدال (يبقى الرصيد على القسيمة)">✕</button>`;
+            b.classList.remove('hidden'); b.classList.add('flex');
+        }
+        function dropExchange() {
+            if (!exCredit) return;
+            flash(`الرصيد باقٍ على القسيمة ${exCredit.masked}`);
+            pays = pays.filter(x => !(x.method === 'gift_card' && x.gift_card === exCredit.code)); exCredit = null;
+            if (!pays.length) pays = [{method: 'cash', amount: '0.00'}];
+            render();
+        }
+
         function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائياً) =====
@@ -523,6 +681,7 @@
             if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
             if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
             if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
+            if (exCredit && pays.some(p => p.method === 'gift_card' && p.gift_card === exCredit.code)) exCredit = null;
             const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
             clear(); renderGrid();
             screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكراً» لين يبدأ صنف جديد
@@ -929,15 +1088,15 @@
                 if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
-            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit}[e.key];
+            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit, F10: returns}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
-        ['offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id).addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderGrid(); saveParked(parkedList()); renderNet(); syncNow();
-        return {syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
+        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
     })();
     </script>
     @endif

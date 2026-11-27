@@ -79,6 +79,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
+    Route::get('/pos/returns/lookup', [\App\Http\Controllers\PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
+    Route::post('/pos/returns', [\App\Http\Controllers\PosReturnController::class, 'store'])->name('pos.returns.store');
 
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
