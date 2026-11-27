@@ -27,6 +27,17 @@
     .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
     .toolbar .primary { background: #09090b; color: #fff; border-color: #09090b; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
+    .url { word-break: break-all; }
+    @unless ($forPdf)
+    /* الرابط العام يفتحه العميل من جواله: الأقسام فوق بعض، وجدول الأصناف يمرر أفقياً */
+    @media screen and (max-width: 640px) {
+        .page { padding: 16px; }
+        .toolbar { padding: 0 12px; }
+        .page > table:not(.items) > tbody > tr > td { display: block; width: 100% !important; padding: 0 !important; text-align: right !important; margin-bottom: 10px; }
+        .items { display: block; overflow-x: auto; }
+        .brand { font-size: 17px; }
+    }
+    @endunless
 </style>
 </head>
 <body>
@@ -155,7 +166,7 @@
 
     <table style="margin-top:18px">
         <tr>
-            <td class="muted">رابط الفاتورة الإلكترونية:<br><span dir="ltr" style="font-size:10px">{{ $publicUrl }}</span></td>
+            <td class="muted">رابط الفاتورة الإلكترونية:<br><span dir="ltr" class="url" style="font-size:10px">{{ $publicUrl }}</span></td>
             <td style="text-align:left"><img src="{{ $linkQr }}" style="width:70px;height:70px" alt="link"></td>
         </tr>
     </table>

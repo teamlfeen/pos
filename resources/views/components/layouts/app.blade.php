@@ -129,7 +129,7 @@
                 </details>
             </div>
         </header>
-        <nav class="print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+        <nav id="mobileNav" class="print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
                 <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ $label }}</a>
             @endforeach
@@ -157,6 +157,8 @@
     </div>
 </div>
 <script>
+    // قائمة الجوال: نخلي الصفحة الحالية ظاهرة في الشريط
+    document.querySelector('#mobileNav .active')?.scrollIntoView({inline: 'center', block: 'nearest'});
     // تعبئة نافذة الإضافة/التعديل: التعديل = معه رابط، والقيم بدون رابط = إضافة بقيم مبدئية
     function openForm(id, values = null, action = null) {
         const dialog = document.getElementById(id), form = dialog.querySelector('form');

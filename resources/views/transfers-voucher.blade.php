@@ -42,6 +42,15 @@
     .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
     .toolbar .primary { background: #09090b; color: #fff; border-color: #09090b; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
+    @media screen and (max-width: 640px) {
+        .page { padding: 16px; }
+        .toolbar { padding: 0 12px; }
+        .head td { display: block; width: 100% !important; text-align: right !important; margin-bottom: 10px; }
+        .grid { grid-template-columns: 1fr; }
+        .items { display: block; overflow-x: auto; }
+        .amount { flex-direction: column; align-items: flex-start; }
+        .sign { grid-template-columns: 1fr 1fr; }
+    }
 </style>
 </head>
 <body>
