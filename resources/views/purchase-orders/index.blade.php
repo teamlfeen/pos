@@ -30,7 +30,7 @@
     </div>
 
     <div class="card overflow-x-auto !p-0">
-        <table class="table">
+        <table class="table" data-cols="purchase-orders">
             <thead><tr><th>الأمر</th><th>المورد</th><th>يستلم في</th><th>التسليم المتوقع</th><th>الاستلام</th><th class="text-end">الإجمالي</th><th>الحالة</th></tr></thead>
             <tbody>
                 @forelse ($orders as $o)

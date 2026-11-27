@@ -538,3 +538,72 @@ const secTabs = (dlg) => {
 };
 const bootSecTabs = () => document.querySelectorAll('dialog[data-sec-tabs]').forEach(secTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootSecTabs) : bootSecTabs();
+
+// تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا فوق الجدول)
+// يخفي/يظهر الأعمدة بعناوينها، والاختيار ينحفظ على حساب المستخدم (window.TABLE_COLS من الخادم). أول عمود ثابت، و th[data-col-fixed] ما يتخفى.
+const colTables = () => document.querySelectorAll('table[data-cols]').forEach((table) => {
+    if (table.dataset.colsReady || !table.tHead) return;
+    table.dataset.colsReady = '1';
+    const key = table.dataset.cols;
+    const heads = [...table.tHead.rows[0].cells];
+    const labels = heads.map((th) => (th.dataset.colLabel || th.innerText || th.textContent).trim().replace(/\s+/g, ' '));
+    const hidden = new Set(((window.TABLE_COLS || {})[key] || []).filter((l) => labels.includes(l)));
+    const style = document.createElement('style');
+    document.head.append(style);
+    const box = document.createElement('details');
+    box.className = 'relative print:hidden';
+    box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>الأعمدة<span data-n class="tab-count hidden"></span></summary>'
+        + '<div class="absolute end-0 z-30 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"><div data-list></div>'
+        + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">إظهار كل الأعمدة</button></div>';
+    const list = box.querySelector('[data-list]'), n = box.querySelector('[data-n]');
+    const checks = [];
+    let timer;
+    const save = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fetch('/me/table-columns', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+            body: JSON.stringify({ table: key, hidden: [...hidden] }),
+        }).then(() => { (window.TABLE_COLS ||= {})[key] = [...hidden]; }), 400);
+    };
+    const apply = () => {
+        style.textContent = labels.map((l, i) => (hidden.has(l) ? `table[data-cols="${key}"] tr > :nth-child(${i + 1}){display:none}` : '')).join('');
+        n.textContent = hidden.size ? `${hidden.size} مخفي` : '';
+        n.classList.toggle('hidden', !hidden.size);
+        checks.forEach(([cb, l]) => (cb.checked = !hidden.has(l)));
+        place(); // عرض الزر يتغير مع عدد المخفي
+    };
+    labels.forEach((l, i) => {
+        if (i === 0 || !l || heads[i].hasAttribute('data-col-fixed') || labels.indexOf(l) !== i) return;
+        const row = document.createElement('label');
+        row.className = 'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800';
+        row.innerHTML = '<input type="checkbox" class="size-4"><span class="truncate"></span>';
+        row.querySelector('span').textContent = l;
+        const cb = row.querySelector('input');
+        cb.addEventListener('change', () => { cb.checked ? hidden.delete(l) : hidden.add(l); apply(); save(); });
+        checks.push([cb, l]);
+        list.append(row);
+    });
+    if (!checks.length) return;
+    box.querySelector('[data-reset]').addEventListener('click', () => { hidden.clear(); apply(); save(); });
+    document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
+    // القائمة تفتح لجهة فيها مساحة (ما تطلع برا الشاشة على الجوال)
+    const place = () => {
+        const menu = box.lastElementChild;
+        menu.style.insetInlineStart = menu.style.insetInlineEnd = '';
+        if (!box.open) return;
+        const r = menu.getBoundingClientRect();
+        if (r.left < 8 || r.right > innerWidth - 8) { menu.style.insetInlineEnd = 'auto'; menu.style.insetInlineStart = '0'; }
+    };
+    box.addEventListener('toggle', place);
+    const slot = document.querySelector(`[data-cols-slot="${key}"]`);
+    if (slot) slot.append(box);
+    else {
+        const bar = document.createElement('div');
+        bar.className = 'mb-2 flex justify-end print:hidden';
+        bar.append(box);
+        (table.closest('.card') || table).before(bar);
+    }
+    apply();
+});
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();

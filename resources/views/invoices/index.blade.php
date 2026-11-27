@@ -16,7 +16,7 @@
     </form>
 
     <div class="card overflow-x-auto">
-        <table class="table">
+        <table class="table" data-cols="invoices">
             <thead><tr><th>الرقم</th><th>التاريخ</th><th>النوع</th><th>العميل</th><th>الفرع / الصندوق</th><th>الكاشير</th><th>الدفع</th><th>الهيئة</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
             <tbody>
             @forelse ($invoices as $inv)

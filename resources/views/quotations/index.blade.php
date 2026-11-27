@@ -31,7 +31,7 @@
     </form>
 
     <div class="card overflow-x-auto">
-        <table class="table">
+        <table class="table" data-cols="quotations">
             <thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>صالح حتى / التسليم</th><th class="text-end">الإجمالي</th><th>الحالة</th><th>بواسطة</th><th></th></tr></thead>
             <tbody>
             @forelse ($list as $q)

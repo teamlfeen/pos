@@ -11,6 +11,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body data-home="{{ route('dashboard', [], false) }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">

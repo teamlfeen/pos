@@ -14,7 +14,7 @@
     </x-filter-bar>
     <div>
         <div class="card overflow-x-auto">
-            <table class="table">
+            <table class="table" data-cols="purchases">
                 <thead><tr><th>الرقم</th><th>التاريخ</th><th>المورد</th><th>المستلم في</th><th>الدفع</th><th class="text-end">الإجمالي</th></tr></thead>
                 <tbody>
                 @forelse ($purchases as $p)

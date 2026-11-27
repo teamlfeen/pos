@@ -112,6 +112,9 @@ Route::middleware('auth')->group(function () {
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
+    // الأعمدة المخفية في جداول القوائم (لكل مستخدم)
+    Route::post('/me/table-columns', [\App\Http\Controllers\UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');
+
     Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/template/{type}.{format}', 'template')->name('template');

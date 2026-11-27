@@ -36,10 +36,11 @@
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
         <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'export' => 'csv'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير</a>
+        <div data-cols-slot="{{ $customer ? 'customers' : 'suppliers' }}"></div>
     </div>
 
     <div class="card overflow-x-auto">
-        <table class="table">
+        <table class="table" data-cols="{{ $customer ? 'customers' : 'suppliers' }}">
             <thead><tr>
                 <th>الرمز</th><th>الاسم</th><th>النوع</th><th>الجوال</th><th>الرقم الضريبي</th>
                 @if ($customer)

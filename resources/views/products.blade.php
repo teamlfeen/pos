@@ -17,10 +17,11 @@
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) onchange="this.form.submit()"> وصل حد الطلب</label>
             <button class="btn btn-ghost">بحث</button>
         </form>
+        <div data-cols-slot="products"></div>
     </div>
 
     <div class="card overflow-x-auto">
-        <table class="table">
+        <table class="table" data-cols="products">
             <thead>
             <tr>
                 <th>الصنف</th><th>التصنيف</th><th>الباركود</th><th class="text-end">السعر</th><th class="text-end">التكلفة</th>

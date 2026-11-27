@@ -229,6 +229,18 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // رموز للأطراف التجريبية اللي انضافت بدون رمز (C-/S- بالتسلسل)
+        foreach (['C-' => true, 'S-' => false] as $prefix => $customer) {
+            $n = Party::where('establishment_id', $est->id)->where('code', 'like', $prefix.'%')->count();
+            Party::where('establishment_id', $est->id)->whereNull('code')->where($customer ? 'is_customer' : 'is_supplier', true)->orderBy('id')->get()
+                ->each(function ($p) use ($prefix, &$n) {
+                    do {
+                        $code = $prefix.str_pad((string) ++$n, 4, '0', STR_PAD_LEFT);
+                    } while (Party::where('establishment_id', $p->establishment_id)->where('code', $code)->exists());
+                    $p->update(['code' => $code]);
+                });
+        }
+
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
         foreach (['1001' => 'الصين', '1002' => 'الصين', '1003' => 'الصين', '1004' => 'ألمانيا', 'PHONE-A15' => 'كوريا', 'SHOE' => 'فيتنام', 'DATES-1KG' => 'السعودية'] as $sku => $country) {

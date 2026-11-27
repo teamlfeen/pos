@@ -47,6 +47,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'ui_prefs' => 'array',
             'pos_pin' => 'hashed',
             'is_active' => 'boolean',
             'custody_limit' => 'decimal:2',
