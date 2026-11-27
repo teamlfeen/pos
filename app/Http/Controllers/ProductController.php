@@ -352,4 +352,16 @@ class ProductController extends Controller
             $product->barcodes()->create($row + ['establishment_id' => $product->establishment_id]);
         }
     }
+
+    /** حدود الطلب لموقع من سرعة البيع (من تقرير تخطيط المخزون) */
+    public function autoReorder(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        $loc = \App\Models\Location::whereIn('branch_id', $request->user()->branchIds())->findOrFail($request->integer('location'));
+        $days = in_array($request->integer('days'), array_keys(\App\Services\StockPlanning::DAYS), true) ? $request->integer('days') : 30;
+        $n = \App\Services\StockPlanning::applyReorderLevels($request->user()->establishment_id, $loc->id, $days);
+        \App\Support\Alerts::forget($request->user());
+
+        return back()->with('status', $n ? "تم ضبط حد الطلب لـ {$n} صنف في «{$loc->name}» حسب بيع آخر {$days} يوم." : 'حدود الطلب مضبوطة أصلاً — ما فيه تغيير.');
+    }
 }

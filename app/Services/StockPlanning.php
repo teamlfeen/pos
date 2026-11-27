@@ -59,6 +59,24 @@ class StockPlanning
             });
     }
 
+    /**
+     * حد الطلب من سرعة البيع: يغطي مدة التوريد + أيام أمان. الأصناف اللي ما انباعت ما يتغير حدها.
+     * @return int عدد الأصناف اللي تغيّر حدها
+     */
+    public static function applyReorderLevels(int $estId, int $locationId, int $days = 30, int $leadDays = 7, int $safetyDays = 3): int
+    {
+        $n = 0;
+        foreach (self::plan($estId, collect([$locationId]), $days)->where('velocity', '>', 0) as $r) {
+            $level = (float) ceil($r->velocity * ($leadDays + $safetyDays));
+            if (abs($level - (float) $r->reorder_level) > 0.0005) {
+                DB::table('stock_levels')->where(['location_id' => $locationId, 'product_id' => $r->product_id])->update(['reorder_level' => $level, 'updated_at' => now()]);
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
     /** أسطر أمر الشراء المقترحة لموقع */
     public static function suggestions(int $estId, int $locationId, int $days = 30, int $target = 30): array
     {

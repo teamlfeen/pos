@@ -397,6 +397,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/serials/{serial}', [SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
     Route::get('/batches', [StockBatchController::class, 'index'])->name('batches.index');
     Route::match(['post', 'put'], '/batches/{batch}/dispose', [StockBatchController::class, 'dispose'])->name('batches.dispose');
+    Route::post('/stock-planning/reorder-levels', [ProductController::class, 'autoReorder'])->name('stock-planning.reorder-levels');
     Route::get('/stock-counts', [StockCountController::class, 'index'])->name('stock-counts.index');
     Route::post('/stock-counts', [StockCountController::class, 'store'])->name('stock-counts.store');
     Route::get('/stock-counts/{count}', [StockCountController::class, 'show'])->name('stock-counts.show');

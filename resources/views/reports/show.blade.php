@@ -9,7 +9,13 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">التقارير</a><span>/</span><span>{{ App\Http\Controllers\ReportController::GROUPS[$report::group()][0] }}</span></div>
         <div class="flex flex-wrap gap-2">
-            @foreach ($report->actions($ctx) as [$label, $url])<a href="{{ $url }}" class="btn btn-primary">{{ $label }}</a>@endforeach
+            @foreach ($report->actions($ctx) as $a)
+                @if (($a[2] ?? 'get') === 'post')
+                    <form method="POST" action="{{ $a[1] }}" @if (! empty($a[3])) onsubmit="return confirm({{ json_encode($a[3]) }})" @endif>@csrf<button class="btn btn-ghost">{{ $a[0] }}</button></form>
+                @else
+                    <a href="{{ $a[1] }}" class="btn btn-primary">{{ $a[0] }}</a>
+                @endif
+            @endforeach
             <a href="{{ route('reports.export', [$report::key(), 'csv'] + $exportQuery) }}" class="btn btn-ghost">تصدير Excel</a>
             <a href="{{ route('reports.export', [$report::key(), 'pdf'] + $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" onclick="window.print()" class="btn btn-primary">طباعة</button>

@@ -102,4 +102,16 @@ class StockPlanningTest extends TestCase
         $this->assertNotNull($alert);
         $this->assertGreaterThanOrEqual(1, $alert['count']);
     }
+
+    public function test_auto_reorder_levels_from_velocity(): void
+    {
+        $this->actingAs($this->owner)->get(route('reports.show', ['stock-planning', 'location' => $this->loc->id]))->assertSee('اضبط حدود الطلب من سرعة البيع');
+        $this->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id, 'days' => 30])->assertRedirect()->assertSessionHas('status');
+        $lvl = fn ($p) => (float) DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $p->id])->value('reorder_level');
+        $this->assertEquals(10, $lvl($this->a)); // 1 باليوم × 10 أيام
+        $this->assertEquals(0, $lvl($this->b)); // ما انباع ← ما يتغير
+        $this->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertSessionHas('status', 'حدود الطلب مضبوطة أصلاً — ما فيه تغيير.');
+
+        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertForbidden();
+    }
 }

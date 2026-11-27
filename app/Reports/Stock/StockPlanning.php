@@ -103,11 +103,19 @@ class StockPlanning extends Report
     public function actions(ReportContext $ctx): array
     {
         $loc = $ctx->int('location');
-        if ($this->view($ctx) !== 'buy' || ! $loc || ! $ctx->user->can('purchase')) {
+        if ($this->view($ctx) !== 'buy' || ! $loc) {
             return [];
         }
+        $out = [];
+        if ($ctx->user->can('stock')) {
+            $out[] = ['اضبط حدود الطلب من سرعة البيع', route('stock-planning.reorder-levels', ['location' => $loc, 'days' => $this->days($ctx)]), 'post',
+                'حد الطلب لكل صنف انباع في الفترة يصير = بيع 10 أيام (7 توريد + 3 أمان). الأصناف اللي ما انباعت ما تتغير. متأكد؟'];
+        }
+        if ($ctx->user->can('purchase')) {
+            $out[] = ['أمر شراء بالمقترح لهذا الموقع', route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])];
+        }
 
-        return [['أمر شراء بالمقترح لهذا الموقع', route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])]];
+        return $out;
     }
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
