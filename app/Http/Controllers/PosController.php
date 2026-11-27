@@ -82,6 +82,9 @@ class PosController extends Controller
             // قوائم الأسعار السارية للفرع (الشاشة تحسب بنفس خوارزمية الخادم)
             'priceLists' => $register ? \App\Services\PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
             'canPriceList' => $user->can('price-override'),
+            // حسابات الطرف الثاني لسحب/إيداع الدرج (خزنة، بنك، صندوق آخر) — بدون درج هذا الصندوق
+            // الترتيب: خزنة (نقدية غير مربوطة بصندوق) ثم البنوك والمحافظ ثم أدراج الصناديق الثانية؛ عهد المحصّلين لها شاشتها
+            'drawerAccounts' => $register && $user->can('manage-cash') ? self::drawerAccounts($user->establishment_id, $register) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
             'vatRate' => (float) $user->establishment->vat_rate,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
@@ -140,6 +143,88 @@ class PosController extends Controller
     }
 
     /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */
+    /**
+     * حركة نقدية من شاشة البيع أثناء الوردية: سحب من الدرج لخزنة/بنك، إيداع فكة في الدرج (تحويل بين الحسابات)،
+     * أو مصروف نثري من الدرج. كلها تنربط بوردية هذا الصندوق فالنقد المتوقع عند الإغلاق يطلع صحيح.
+     */
+    public function cash(Request $request, \App\Services\AccountTransferService $transfers): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('manage-cash'), 403);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense'])],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'account_id' => ['nullable', 'required_unless:kind,expense', 'integer'],
+            'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(\App\Models\CashMovement::EXPENSE_TYPES))],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ], ['account_id.required_unless' => 'اختر الحساب.', 'expense_type.required_if' => 'اختر نوع المصروف.']);
+        $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        if (! $register->openSession) {
+            throw ValidationException::withMessages(['amount' => 'افتح الوردية أول.']);
+        }
+        if (! $register->cash_account_id) {
+            throw ValidationException::withMessages(['amount' => 'الصندوق غير مربوط بحساب نقدية — اضبطه من الإعدادات.']);
+        }
+        $amount = round((float) $data['amount'], 2);
+        $notes = trim((string) ($data['notes'] ?? '')) ?: null;
+
+        if ($data['kind'] === 'expense') {
+            $cash = FinancialAccount::find($register->cash_account_id);
+            if ($amount - (float) $cash->balance > 0.004) {
+                throw ValidationException::withMessages(['amount' => 'رصيد «'.$cash->name.'» ('.number_format((float) $cash->balance, 2).') ما يكفي.']);
+            }
+            $overruns = rescue(fn () => app(\App\Accounting\Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
+                $register->branch_id, $register->department_id, $amount), [], true);
+            if (collect($overruns)->contains('control', 'block')) {
+                throw ValidationException::withMessages(['amount' => 'المصروف يتجاوز الموازنة المعتمدة والموازنة تمنع التجاوز — اطلب من المحاسب تسجيله.']);
+            }
+            $over = $overruns ? max(array_column($overruns, 'over')) : null;
+            $m = \App\Models\CashMovement::create([
+                'establishment_id' => $user->establishment_id, 'branch_id' => $register->branch_id,
+                'cash_register_id' => $register->id, 'register_session_id' => $register->openSession->id,
+                'direction' => 'out', 'method' => 'cash', 'category' => 'expense', 'expense_type' => $data['expense_type'],
+                'amount' => $amount, 'financial_account_id' => $register->cash_account_id,
+                'description' => $notes ?? 'مصروف نثري من نقطة البيع', 'user_id' => $user->id,
+                'budget_overrun' => $over, 'budget_override_by' => $over ? $user->id : null,
+            ]);
+            $label = 'مصروف '.\App\Models\CashMovement::EXPENSE_TYPES[$data['expense_type']].' من الدرج';
+            $ref = null;
+        } else {
+            $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id']);
+            if (! $other) {
+                throw ValidationException::withMessages(['account_id' => 'اختر حساب ثاني غير درج الصندوق.']);
+            }
+            $drop = $data['kind'] === 'drop';
+            $t = $transfers->create([
+                'cash_register_id' => $register->id,
+                'from_account_id' => $drop ? $register->cash_account_id : $other->id,
+                'to_account_id' => $drop ? $other->id : $register->cash_account_id,
+                'amount' => $amount,
+                'notes' => trim(($drop ? 'سحب من درج ' : 'إيداع في درج ').$register->name.' (نقطة البيع)'.($notes ? ' — '.$notes : '')),
+            ], $user);
+            $label = ($drop ? 'سحب إلى ' : 'إيداع من ').$other->name;
+            $ref = $t->number;
+            $over = null;
+        }
+        $summary = app(\App\Services\RegisterSessionService::class)->summary($register->openSession);
+
+        return response()->json([
+            'message' => $label.' · '.number_format($amount, 2).($ref ? ' — سند '.$ref : ''),
+            'expected_cash' => $summary['expected_cash'],
+            'warning' => $over ? 'المصروف تجاوز موازنة الشهر بـ '.number_format($over, 2).' ر.س.' : null,
+        ], 201);
+    }
+
+    private static function drawerAccounts(int $estId, CashRegister $register)
+    {
+        $drawers = CashRegister::whereNotNull('cash_account_id')->pluck('cash_account_id')->flip();
+
+        return FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->whereNull('custodian_id')
+            ->when($register->cash_account_id, fn ($q, $id) => $q->whereKeyNot($id))->orderBy('name')->get(['id', 'name', 'type'])
+            ->sortBy(fn ($a) => $a->type === 'cash' ? (isset($drawers[$a->id]) ? 3 : 0) : ($a->type === 'bank' ? 1 : 2))->values();
+    }
+
     /** سجل رقابة: أحداث الحذف/المسح من الجهاز (دفعة، وتتكرر بأمان بنفس المعرّف لو الجهاز كان أوفلاين) */
     public function voids(Request $request): JsonResponse
     {

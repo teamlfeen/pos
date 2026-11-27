@@ -137,6 +137,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
     Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');
+    Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');

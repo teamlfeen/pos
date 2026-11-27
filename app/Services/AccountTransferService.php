@@ -19,9 +19,14 @@ use Illuminate\Validation\ValidationException;
  */
 class AccountTransferService
 {
+    /** الصندوق اللي طلب التحويل (نقطة البيع): يتقدم على أول صندوق مفتوح يشارك نفس حساب النقدية */
+    private ?int $preferRegister = null;
+
     /** $system: تحويل من النظام (تحصيل/صرف شيك) — يسمح بحسابات الشيكات الوسيطة */
     public function create(array $data, User $user, bool $system = false): AccountTransfer
     {
+        $this->preferRegister = isset($data['cash_register_id']) ? (int) $data['cash_register_id'] : null;
+
         return DB::transaction(function () use ($data, $user, $system) {
             $accounts = FinancialAccount::where('establishment_id', $user->establishment_id)
                 ->whereIn('id', [$data['from_account_id'], $data['to_account_id']])->lockForUpdate()->get()->keyBy('id');
@@ -101,7 +106,8 @@ class AccountTransferService
     private function movement(AccountTransfer $t, FinancialAccount $account, FinancialAccount $other, string $direction, float $amount, string $category, string $label, User $user, ?string $expenseType = null): void
     {
         $register = $account->type === 'cash'
-            ? CashRegister::with('openSession')->where('cash_account_id', $account->id)->get()->first(fn ($r) => $r->openSession)
+            ? CashRegister::with('openSession')->where('cash_account_id', $account->id)->get()
+                ->sortByDesc(fn ($r) => $r->id === $this->preferRegister)->first(fn ($r) => $r->openSession)
             : null;
         $branchId = $account->branch_id ?? $register?->branch_id ?? $other->branch_id
             ?? DB::table('branches')->where('establishment_id', $t->establishment_id)->orderBy('id')->value('id');

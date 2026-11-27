@@ -15,6 +15,7 @@
             <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
             <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
             @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="امسح باركود الإيصال">مرتجع / استبدال <kbd class="kbd">F10</kbd></button>@endcan
+            @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="سحب أو إيداع نقدي أو مصروف من الدرج">حركة نقدية <kbd class="kbd">F12</kbd></button>@endcan
             <button type="button" class="btn btn-ghost" onclick="POS.display()" title="تفتح نافذة تسحبها لشاشة العميل">شاشة العميل</button>
             <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">الوردية / الإغلاق</a>
         @else
@@ -127,6 +128,29 @@
         </form>
     </dialog>
 
+    @can('manage-cash')
+    <dialog id="cashDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cashTitle">
+        <form id="cashForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="cashTitle" class="text-lg font-bold">حركة نقدية على الدرج</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="نوع الحركة">
+                @foreach (['drop' => 'سحب من الدرج', 'pay_in' => 'إيداع في الدرج', 'expense' => 'مصروف نثري'] as $k => $l)
+                    <label class="cursor-pointer"><input type="radio" name="kind" value="{{ $k }}" class="peer sr-only" @checked($k === 'drop')><span class="block whitespace-nowrap rounded-lg px-1 py-1.5 text-center max-sm:text-xs peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:peer-checked:bg-slate-950">{{ $l }}</span></label>
+                @endforeach
+            </div>
+            <p id="cashHint" class="text-xs text-slate-500"></p>
+            <div><label class="label" for="cashAmt">المبلغ</label><input id="cashAmt" type="number" min="0.01" step="0.01" class="input text-lg tabular-nums" inputmode="decimal" required></div>
+            <div id="cashAccBox"><label class="label" for="cashAcc" id="cashAccLbl">إلى</label>
+                <select id="cashAcc" class="input">@foreach ($drawerAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }} · {{ \App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type }}</option>@endforeach</select></div>
+            <div id="cashExpBox" class="hidden"><label class="label" for="cashExp">نوع المصروف</label>
+                <select id="cashExp" class="input">@foreach (\App\Models\CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected($k === 'hospitality')>{{ $l }}</option>@endforeach</select></div>
+            <div><label class="label" for="cashNote">ملاحظة</label><input id="cashNote" class="input" maxlength="255" placeholder="مثال: تسليم للخزنة، فكة من الإدارة، ماء للمحل"></div>
+            <div id="cashErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+            <div id="cashOk" class="hidden rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-600"></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إغلاق</button><button id="cashBtn" class="btn btn-primary">تسجيل</button></div>
+        </form>
+    </dialog>
+    @endcan
+
     <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
         <form id="clrForm" class="space-y-3">
             <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">مسح الفاتورة الحالية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
@@ -225,7 +249,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -1195,6 +1219,34 @@
             if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
         });
 
+        // حركة نقدية على الدرج أثناء الوردية
+        const cashKind = () => document.querySelector('#cashForm [name=kind]:checked')?.value || 'drop';
+        function cashSync() {
+            const k = cashKind();
+            $('cashAccBox').classList.toggle('hidden', k === 'expense'); $('cashExpBox').classList.toggle('hidden', k !== 'expense');
+            $('cashAccLbl').textContent = k === 'drop' ? 'إلى' : 'من';
+            $('cashHint').textContent = {drop: 'تطلع النقدية من الدرج لخزنة أو بنك (تسليم زيادة الدرج) — تنقص من النقد المتوقع.', pay_in: 'تدخل نقدية للدرج (فكة أو تعزيز) — تزيد النقد المتوقع.', expense: 'مصروف بسيط يُدفع من الدرج ويتسجل على الوردية والقسم.'}[k];
+        }
+        function cashDlg() {
+            if (!OPEN || !$('cashDlg')) return;
+            $('cashForm').reset(); $('cashErr').classList.add('hidden'); $('cashOk').classList.add('hidden'); cashSync();
+            $('cashDlg').showModal(); $('cashAmt').focus();
+        }
+        $('cashForm')?.addEventListener('change', e => { if (e.target.name === 'kind') cashSync(); });
+        $('cashForm')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const k = cashKind(), btn = $('cashBtn'); btn.disabled = true; $('cashErr').classList.add('hidden'); $('cashOk').classList.add('hidden');
+            try {
+                const r = await post(`{{ route('pos.cash') }}`, {cash_register_id: register, kind: k, amount: $('cashAmt').value,
+                    account_id: k === 'expense' ? null : +$('cashAcc').value, expense_type: k === 'expense' ? $('cashExp').value : null, notes: $('cashNote').value});
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || 'تعذر التسجيل.'));
+                $('cashOk').innerHTML = `<div class="font-semibold">✓ ${esc(d.message)}</div><div class="mt-1 text-slate-500">النقد المتوقع في الدرج الآن: <span class="font-semibold tabular-nums text-slate-900 dark:text-white">${money(d.expected_cash)}</span></div>${d.warning ? `<div class="mt-1 text-amber-700 dark:text-amber-400">${esc(d.warning)}</div>` : ''}`;
+                $('cashOk').classList.remove('hidden'); $('cashAmt').value = ''; $('cashNote').value = '';
+            } catch (err) { $('cashErr').textContent = err.message; $('cashErr').classList.remove('hidden'); }
+            btn.disabled = false;
+        });
+
         function clearAsk() {
             if (!cart.length) { clear(); renderHits(); return $('scan').focus(); }
             $('clrInfo').textContent = `${cart.length} صنف بإجمالي ${money(totals().total)} — الفاتورة ما راح تتسجل.`;
@@ -1279,13 +1331,15 @@
             const l = cart[cart.length - 1];
             if (!l) return;
             if (d > 0 && l.track) return addSerial(products.find(p => p.id === l.id));
+            const before = snap(l);
             if (l.track) { if (l.loose) l.loose--; else l.serials.pop(); l.qty = l.serials.length + l.loose; }
             else l.qty = Math.round((+l.qty + d) * 1000) / 1000;
             if (l.qty <= 0) cart.pop();
+            if (d < 0) auditLine({...l, qty: Math.max(0, l.qty)}, before);
             render();
         }
         $('scan').addEventListener('keydown', e => {
-            if (!e.target.value && ['+', '-', 'Delete'].includes(e.key) && cart.length) { e.preventDefault(); return e.key === 'Delete' ? (cart.pop(), render()) : bumpLast(e.key === '+' ? 1 : -1); }
+            if (!e.target.value && ['+', '-', 'Delete'].includes(e.key) && cart.length) { e.preventDefault(); return e.key === 'Delete' ? (l => { const before = snap(l); cart.pop(); auditLine({...l, qty: 0}, before); render(); })(cart[cart.length - 1]) : bumpLast(e.key === '+' ? 1 : -1); }
             const listOpen = !$('hits').classList.contains('hidden') && hitList.length;
             if (listOpen && ['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + hitList.length) % hitList.length; return renderHits(); }
             if (e.key === 'Escape' && !$('hits').classList.contains('hidden')) { e.preventDefault(); return $('hits').classList.add('hidden'); }
@@ -1370,12 +1424,12 @@
                 if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
-            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck}[e.key];
+            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
-        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
@@ -1404,7 +1458,7 @@
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
         @endif
-        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, dropApproval: () => { approval = null; render(); }};
+        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif
