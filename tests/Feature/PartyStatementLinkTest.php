@@ -137,7 +137,7 @@ class PartyStatementLinkTest extends TestCase
         $this->assertSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link')->json('data.statement_url'));
         $this->assertNotSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link', ['renew' => true])->json('data.statement_url'));
 
-        Sanctum::actingAs(User::where('email', 'driver@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
         $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertForbidden();
     }
 }

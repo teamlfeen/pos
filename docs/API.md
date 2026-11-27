@@ -32,6 +32,12 @@
 - `days` > 0 = متأخر بالأيام، 0 = يستحق اليوم، سالب = باقي. `url` في الحركة = رابط الفاتورة العام. `reminder_url` = واتساب جاهز بالمتأخرات (null لو ما فيه متأخر أو جوال).
 `POST /customers/{id}/statement-link` (`renew`: true يبدّل الرابط ويبطل القديم) ← `{statement_url, whatsapp_url}` — رابط الكشف العام `/st/{token}` (بدون دخول، طباعة وPDF).
 
+### تحصيل دفعة من العميل (صلاحية `collect`)
+- `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id}], accounts[{id, name, type}]}` لمن عنده الصلاحية، وإلا null.
+`POST /customers/{id}/payments` `{method: cash|card|transfer, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, receipt_whatsapp_url}`
+- النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
+- `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
+
 قوائم الأسعار: أضف `party_id=` لـ `/products` و`/products/barcode/{code}` و`/products/{parent}/variants` فيرجع `price` حسب قائمة العميل (لكمية 1) و`base_price` = سعر التجزئة. شرائح الكمية تنحسب عند الإصدار، و`estimated_total` في الطلب يطبّق القائمة.
 
 ## طلب إصدار فاتورة للصندوق

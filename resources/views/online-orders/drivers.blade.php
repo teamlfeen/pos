@@ -1,8 +1,8 @@
 @php
     $f = fn ($v) => number_format((float) $v, 2);
-    $totalCustody = $drivers->sum(fn ($d) => $d['custody']->sum('collected_amount'));
+    $totalCustody = $drivers->sum(fn ($d) => $d['custody']->sum('collected_amount') + $d['payments']->sum('amount'));
 @endphp
-<x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل اللي حصّلها المندوبون ولسه ما سلّموه للصندوق، وطلباتهم اللي في الطريق. الاستلام يصدر سند تحويل من عهدة المندوب لنقدية الصندوق ويدخل في الوردية.">
+<x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل وتحصيلات العملاء من التطبيق اللي لسه ما تسلّمت للصندوق، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة لنقدية الصندوق ويدخل في الوردية.">
     <x-slot:actions>
         @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">أداء المندوبين</a>@endcan
         <a href="{{ route('online-orders.index', ['tab' => 'out_for_delivery']) }}" class="btn btn-ghost">طلبات مع المندوب</a>
@@ -11,14 +11,14 @@
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
     <div class="mb-4 grid gap-3 sm:grid-cols-3">
-        <x-stat label="نقد في عهدة المندوبين" :value="$totalCustody" money :tone="$totalCustody > 0 ? 'warn' : null" />
+        <x-stat label="نقد في العهد" :value="$totalCustody" money :tone="$totalCustody > 0 ? 'warn' : null" />
         <x-stat label="طلبات في الطريق" :value="$drivers->sum(fn ($d) => $d['out']->count())" />
         <x-stat label="سلّموا اليوم" :value="$drivers->sum('today')" hint="طلب" />
     </div>
 
     <div class="grid gap-4 lg:grid-cols-2">
         @forelse ($drivers as $d)
-            @php $u = $d['user']; $sum = $d['custody']->sum('collected_amount'); @endphp
+            @php $u = $d['user']; $sum = $d['custody']->sum('collected_amount') + $d['payments']->sum('amount'); @endphp
             <div class="card">
                 <div class="flex flex-wrap items-start gap-x-3 gap-y-1">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold dark:bg-slate-800">{{ mb_substr($u->name, 0, 1) }}</div>
@@ -44,13 +44,17 @@
                     </div>
                 @endif
 
-                @if ($d['custody']->isNotEmpty())
+                @if ($d['custody']->isNotEmpty() || $d['payments']->isNotEmpty())
                     <form method="POST" action="{{ route('online-orders.drivers.settle', $u) }}" class="mt-3 border-t border-slate-200 pt-2 dark:border-slate-800" data-settle>@csrf
-                        <div class="mb-1 text-xs font-semibold text-slate-500">نقد حصّله ({{ $d['custody']->count() }})</div>
+                        <div class="mb-1 text-xs font-semibold text-slate-500">نقد حصّله ({{ $d['custody']->count() + $d['payments']->count() }})</div>
                         <ul class="space-y-1 text-sm">
                             @foreach ($d['custody'] as $o)
                                 <li><label class="flex flex-wrap items-center gap-x-2"><input type="checkbox" name="orders[]" value="{{ $o->id }}" data-amount="{{ (float) $o->collected_amount }}" checked>
                                     <span class="font-mono text-xs">{{ $o->number }}</span><span class="min-w-0 flex-1 truncate">{{ $o->customer_name }}</span><span class="text-xs text-slate-500">{{ $o->delivered_at?->format('H:i') }}</span><b class="tabular-nums">{{ $f($o->collected_amount) }}</b></label></li>
+                            @endforeach
+                            @foreach ($d['payments'] as $m)
+                                <li><label class="flex flex-wrap items-center gap-x-2"><input type="checkbox" name="payments[]" value="{{ $m->id }}" data-amount="{{ (float) $m->amount }}" checked>
+                                    <span class="badge">تحصيل</span>@if ($m->party)<a href="{{ route('parties.show', $m->party_id) }}" class="min-w-0 flex-1 truncate underline">{{ $m->party->name }}</a>@else<span class="flex-1"></span>@endif<span class="text-xs text-slate-500">{{ $m->created_at->timezone(config('app.display_timezone'))->format('m-d H:i') }}</span><b class="tabular-nums">{{ $f($m->amount) }}</b></label></li>
                             @endforeach
                         </ul>
                         @can('manage-cash')
@@ -66,7 +70,7 @@
                     </form>
                 @endif
 
-                @if ($d['out']->isEmpty() && $d['custody']->isEmpty())
+                @if ($d['out']->isEmpty() && $d['custody']->isEmpty() && $d['payments']->isEmpty())
                     <div class="mt-3 border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800">ما عليه طلبات ولا عهدة.</div>
                 @endif
             </div>
@@ -99,7 +103,7 @@
 
     <script>
         document.querySelectorAll('[data-settle]').forEach(f => f.addEventListener('change', () => {
-            const sum = [...f.querySelectorAll('input[name="orders[]"]:checked')].reduce((s, c) => s + +c.dataset.amount, 0);
+            const sum = [...f.querySelectorAll('input[type=checkbox]:checked')].reduce((s, c) => s + +c.dataset.amount, 0);
             const t = f.querySelector('[data-total]'); if (t) t.textContent = sum.toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             const b = f.querySelector('button'); if (b) b.disabled = !sum;
         }));

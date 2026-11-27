@@ -155,6 +155,7 @@ class Api {
   Future<Map<String, dynamic>> customerAccount(int id) async => (await get('/customers/$id/account'))['data'];
   Future<Map<String, dynamic>> customerStatementLink(int id, {bool renew = false}) async =>
       (await post('/customers/$id/statement-link', {if (renew) 'renew': true}))['data'];
+  Future<Map<String, dynamic>> collectPayment(int customerId, Map<String, dynamic> data) async => (await post('/customers/$customerId/payments', data))['data'];
   Future<Map<String, dynamic>> deliveries() => get('/deliveries');
 
   Future<Map<String, dynamic>> pickupDelivery(int id) async => (await post('/deliveries/$id/pickup'))['data'];

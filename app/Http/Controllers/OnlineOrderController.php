@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccountTransfer;
+use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
-use App\Models\PaymentTerminal;
-use App\Models\User;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
+use App\Models\PaymentTerminal;
+use App\Models\User;
 use App\Services\OnlineOrderService;
 use App\Support\Barcode;
 use Illuminate\Http\JsonResponse;
@@ -91,9 +93,14 @@ class OnlineOrderController extends Controller
         $orders = OnlineOrder::with('invoice:id,number')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->whereNotNull('driver_id')
             ->where(fn ($q) => $q->where('status', 'out_for_delivery')->orWhere(fn ($w) => $w->where('collected_method', 'cash')->whereNull('driver_settlement_id')))
             ->orderBy('delivered_at')->get()->groupBy('driver_id');
+        // تحصيلات العملاء النقدية من التطبيق على حسابات العهد (ما تسلّمت للصندوق)
+        $custodyAccounts = FinancialAccount::where('establishment_id', $user->establishment_id)->whereNotNull('custodian_id')->pluck('custodian_id', 'id');
+        $payments = CashMovement::with('party:id,name')->whereIn('financial_account_id', $custodyAccounts->keys())->whereIn('branch_id', $branchIds)
+            ->where('category', 'customer_payment')->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
+            ->groupBy(fn ($m) => $custodyAccounts[$m->financial_account_id]);
         // مندوبو فروعي + أي موظف عليه طلبات أو عهدة (حتى لو تغيّرت صلاحيته)
         $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))
-            ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys())->get())->unique('id')->sortBy('name')->values();
+            ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys()->merge($payments->keys()))->get())->unique('id')->sortBy('name')->values();
         $accounts = FinancialAccount::whereIn('custodian_id', $drivers->pluck('id'))->get()->keyBy('custodian_id');
         $today = now(config('app.display_timezone'))->startOfDay()->utc();
 
@@ -102,12 +109,14 @@ class OnlineOrderController extends Controller
                 'user' => $d,
                 'out' => ($orders[$d->id] ?? collect())->where('status', 'out_for_delivery')->values(),
                 'custody' => ($orders[$d->id] ?? collect())->filter->inCustody()->values(),
+                'payments' => $payments[$d->id] ?? collect(),
                 'balance' => (float) ($accounts[$d->id]->balance ?? 0),
                 'account' => $accounts[$d->id] ?? null,
                 'today' => OnlineOrder::where('driver_id', $d->id)->where('delivered_at', '>=', $today)->count(),
             ]),
             'registers' => CashRegister::whereIn('branch_id', $branchIds)->where('is_active', true)->whereHas('openSession')->with('branch:id,name')->get(),
-            'settlements' => \App\Models\AccountTransfer::whereIn('id', OnlineOrder::whereIn('branch_id', $branchIds)->whereNotNull('driver_settlement_id')->distinct()->pluck('driver_settlement_id'))
+            'settlements' => AccountTransfer::whereIn('id', OnlineOrder::whereIn('branch_id', $branchIds)->whereNotNull('driver_settlement_id')->distinct()->pluck('driver_settlement_id')
+                ->merge(CashMovement::whereIn('branch_id', $branchIds)->whereNotNull('custody_transfer_id')->distinct()->pluck('custody_transfer_id')))
                 ->with('from.custodian:id,name', 'to:id,name', 'user:id,name')->latest()->take(15)->get(),
         ]);
     }
@@ -116,9 +125,10 @@ class OnlineOrderController extends Controller
     {
         $user = $request->user();
         abort_unless($driver->establishment_id === $user->establishment_id, 404);
-        $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['required', 'array', 'min:1'], 'orders.*' => ['integer']], ['orders.required' => 'اختر الطلبات اللي استلمت نقدها.']);
+        $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['array', 'required_without:payments'], 'orders.*' => ['integer'], 'payments' => ['array'], 'payments.*' => ['integer']],
+            ['orders.required_without' => 'اختر الطلبات أو التحصيلات اللي استلمت نقدها.']);
         $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
-        $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders']), $user);
+        $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
         return redirect()->route('online-orders.drivers')->with('status', 'استلمت '.number_format((float) $transfer->amount, 2).' من '.$driver->name.' في '.$register->name.' — سند '.$transfer->number.'.');
     }

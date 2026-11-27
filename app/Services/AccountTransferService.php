@@ -6,6 +6,7 @@ use App\Models\AccountTransfer;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
+use App\Models\OnlineOrder;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,8 @@ class AccountTransferService
                 $this->movement($transfer, $from, $to, 'in', (float) $transfer->fee, 'expense', 'عكس رسوم تحويل '.$transfer->number, $user, 'other');
             }
             // إلغاء سند استلام عهدة مندوب: طلباته ترجع في عهدته
-            \App\Models\OnlineOrder::where('driver_settlement_id', $transfer->id)->update(['driver_settlement_id' => null, 'settled_at' => null]);
+            OnlineOrder::where('driver_settlement_id', $transfer->id)->update(['driver_settlement_id' => null, 'settled_at' => null]);
+            CashMovement::where('custody_transfer_id', $transfer->id)->update(['custody_transfer_id' => null]);
             $transfer->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
 
             return $transfer;

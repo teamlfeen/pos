@@ -33,6 +33,7 @@ use App\Models\User;
 use App\Models\WarrantyAgent;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
+use App\Services\CustomerCollection;
 use App\Services\EndOfServiceService;
 use App\Services\FixedAssetService;
 use App\Services\GiftCardService;
@@ -1066,6 +1067,10 @@ class DatabaseSeeder extends Seeder
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
         $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
+        // تحصيل المندوب من شركة الأفق (نقد في عهدته لين يسلّمه للكاشير)
+        if ($company = Party::where('establishment_id', $est->id)->where('balance', '>', 300)->where('kind', 'company')->orderBy('id')->first()) {
+            app(CustomerCollection::class)->collect($company, $driver, ['method' => 'cash', 'amount' => 300, 'note' => 'دفعة من المتأخرات']);
+        }
     }
 
     private function seedParties(Establishment $est): void

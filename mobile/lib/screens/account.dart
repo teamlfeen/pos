@@ -48,7 +48,7 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 12),
         const AttendanceCard(),
         const SizedBox(height: 12),
-        if (u.can('sell') || u.can('quote') || u.can('manage-cash')) ...[
+        if (u.can('sell') || u.can('quote') || u.can('manage-cash') || u.can('collect')) ...[
           Card(
             clipBehavior: Clip.antiAlias,
             child: ListTile(

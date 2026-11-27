@@ -152,6 +152,44 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     }
   }
 
+  Future<void> _collect(Map<String, dynamic> a) async {
+    final done = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _CollectSheet(account: a),
+    );
+    if (done == null || !mounted) return;
+    _load();
+    final receipt = done['receipt_whatsapp_url'];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.check_circle_rounded, size: 40),
+        title: Text('استلمت ${money(_d(done['amount']))}'),
+        content: Text(
+          [
+            done['in_custody'] == true ? 'المبلغ في عهدتك — سلّمه للكاشير.' : 'سُجّل ${done['method_label']} على حسابه.',
+            _d(done['balance']) > 0 ? 'المتبقي على العميل ${money(_d(done['balance']))}' : 'الحساب مسدد بالكامل.',
+          ].join('\n'),
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+          if (receipt != null)
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _open(context, receipt);
+              },
+              icon: const Icon(Icons.send_rounded, size: 18),
+              label: const Text('إيصال واتساب'),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -198,10 +236,19 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
           ]),
         ),
       ),
+      if (a['collect'] != null) ...[
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: () => _collect(a),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          icon: const Icon(Icons.price_check_rounded),
+          label: const Text('تحصيل دفعة'),
+        ),
+      ],
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
-          child: FilledButton.icon(
+          child: (a['collect'] != null ? OutlinedButton.icon : FilledButton.icon)(
             onPressed: _sharing ? null : () => _share(whatsapp: a['phone'] != null),
             icon: const Icon(Icons.ios_share_rounded, size: 18),
             label: Text(a['phone'] != null ? 'إرسال الكشف' : 'نسخ رابط الكشف'),
@@ -295,5 +342,125 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
           ]),
         ),
     ]);
+  }
+}
+
+/// تحصيل دفعة: نقد (عهدة) أو شبكة (جهاز الفرع) أو تحويل (حساب + رقم العملية)
+class _CollectSheet extends StatefulWidget {
+  const _CollectSheet({required this.account});
+
+  final Map<String, dynamic> account;
+
+  @override
+  State<_CollectSheet> createState() => _CollectSheetState();
+}
+
+class _CollectSheetState extends State<_CollectSheet> {
+  String _method = 'cash';
+  int? _terminal, _bank;
+  late final TextEditingController _amount, _ref = TextEditingController(), _note = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  List<Map<String, dynamic>> get _terminals => ((widget.account['collect'] as Map)['terminals'] as List).cast<Map<String, dynamic>>();
+  List<Map<String, dynamic>> get _banks => ((widget.account['collect'] as Map)['accounts'] as List).cast<Map<String, dynamic>>();
+
+  @override
+  void initState() {
+    super.initState();
+    final a = widget.account;
+    // الافتراضي: المتأخر لو فيه، وإلا الرصيد كامل
+    final suggest = _d(a['overdue']) > 0 ? _d(a['overdue']) : _d(a['balance']);
+    _amount = TextEditingController(text: suggest > 0 ? suggest.toStringAsFixed(2) : '');
+    if (_terminals.isNotEmpty) _terminal = _terminals.first['id'] as int;
+    if (_banks.isNotEmpty) _bank = _banks.first['id'] as int;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _ref.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final amount = double.tryParse(_amount.text.trim().replaceAll(',', ''));
+    if (amount == null || amount <= 0) return setState(() => _error = 'اكتب المبلغ المستلم.');
+    setState(() => (_busy = true, _error = null));
+    try {
+      final r = await context.read<AppState>().api.collectPayment(widget.account['id'], {
+        'method': _method,
+        'amount': amount,
+        if (_method == 'card') 'payment_terminal_id': _terminal,
+        if (_method == 'transfer') ...{'financial_account_id': _bank, 'reference': _ref.text.trim()},
+        if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+      });
+      if (mounted) Navigator.pop(context, r);
+    } on ApiException catch (e) {
+      setState(() => (_error = e.message, _busy = false));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final a = widget.account;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('تحصيل دفعة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text('${a['name']} · عليه ${money(_d(a['balance']))}', style: TextStyle(color: c.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(labelText: 'المبلغ المستلم', suffixText: 'ر.س'),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            segments: [
+              const ButtonSegment(value: 'cash', icon: Icon(Icons.payments_outlined), label: Text('نقد')),
+              ButtonSegment(value: 'card', icon: const Icon(Icons.credit_card_rounded), label: const Text('شبكة'), enabled: _terminals.isNotEmpty),
+              ButtonSegment(value: 'transfer', icon: const Icon(Icons.account_balance_outlined), label: const Text('تحويل'), enabled: _banks.isNotEmpty),
+            ],
+            selected: {_method},
+            onSelectionChanged: (v) => setState(() => _method = v.first),
+          ),
+          const SizedBox(height: 12),
+          if (_method == 'cash')
+            Text('المبلغ يُسجّل في عهدتك لين تسلّمه للكاشير.', textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant)),
+          if (_method == 'card')
+            DropdownButtonFormField<int>(
+              initialValue: _terminal,
+              decoration: const InputDecoration(labelText: 'جهاز الشبكة'),
+              items: [for (final t in _terminals) DropdownMenuItem(value: t['id'] as int, child: Text('${t['name']} · ${t['terminal_id']}'))],
+              onChanged: (v) => setState(() => _terminal = v),
+            ),
+          if (_method == 'transfer') ...[
+            DropdownButtonFormField<int>(
+              initialValue: _bank,
+              decoration: const InputDecoration(labelText: 'الحساب المحوَّل إليه'),
+              items: [for (final b in _banks) DropdownMenuItem(value: b['id'] as int, child: Text('${b['name']}'))],
+              onChanged: (v) => setState(() => _bank = v),
+            ),
+            const SizedBox(height: 12),
+            TextField(controller: _ref, decoration: const InputDecoration(labelText: 'رقم التحويل')),
+          ],
+          const SizedBox(height: 12),
+          TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+          if (_error != null) ...[const SizedBox(height: 12), ErrorBox(_error!)],
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _busy ? null : _submit,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : const Text('تأكيد الاستلام'),
+          ),
+        ]),
+      ),
+    );
   }
 }

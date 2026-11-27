@@ -2,15 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\AccountTransfer;
+use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
-use App\Notifications\StaffUpdate;
 use App\Models\Invoice;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\StaffUpdate;
 use App\Support\Alerts;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -219,42 +221,47 @@ class OnlineOrderService
     }
 
     /**
-     * استلام العهدة: الكاشير يستلم نقد طلبات مختارة من المندوب ← سند تحويل من حساب عهدته لنقدية الصندوق
-     * (يدخل في الوردية المفتوحة)، والطلبات تتعلّم «مسوّاة».
+     * استلام العهدة: الكاشير يستلم نقد طلبات مختارة وتحصيلات عملاء من المندوب/المحصّل ← سند تحويل من حساب عهدته
+     * لنقدية الصندوق (يدخل في الوردية المفتوحة)، والطلبات والتحصيلات تتعلّم «مسوّاة».
      *
      * @param  list<int>  $orderIds
+     * @param  list<int>  $paymentIds  حركات customer_payment النقدية على حساب عهدته
      */
-    public function settle(User $driver, CashRegister $register, array $orderIds, User $user): \App\Models\AccountTransfer
+    public function settle(User $driver, CashRegister $register, array $orderIds, User $user, array $paymentIds = []): AccountTransfer
     {
         $register->loadMissing('openSession');
         if (! $register->openSession) {
             throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
         }
 
-        return DB::transaction(function () use ($driver, $register, $orderIds, $user) {
+        return DB::transaction(function () use ($driver, $register, $orderIds, $paymentIds, $user) {
+            $account = FinancialAccount::where('custodian_id', $driver->id)->where('establishment_id', $user->establishment_id)->firstOrFail();
             $orders = OnlineOrder::where('driver_id', $driver->id)->where('establishment_id', $user->establishment_id)->whereIn('id', $orderIds)
                 ->where('collected_method', 'cash')->whereNull('driver_settlement_id')->lockForUpdate()->get();
-            if ($orders->isEmpty() || $orders->count() !== count(array_unique($orderIds))) {
-                throw ValidationException::withMessages(['orders' => 'اختر طلبات نقدية ما تسلّمت للصندوق بعد.']);
+            $payments = CashMovement::where('financial_account_id', $account->id)->whereIn('id', $paymentIds)
+                ->where('category', 'customer_payment')->where('direction', 'in')->whereNull('custody_transfer_id')->lockForUpdate()->get();
+            if ($orders->isEmpty() && $payments->isEmpty() || $orders->count() !== count(array_unique($orderIds)) || $payments->count() !== count(array_unique($paymentIds))) {
+                throw ValidationException::withMessages(['orders' => 'اختر طلبات أو تحصيلات نقدية ما تسلّمت للصندوق بعد.']);
             }
-            $account = FinancialAccount::where('custodian_id', $driver->id)->where('establishment_id', $user->establishment_id)->firstOrFail();
-            $amount = round((float) $orders->sum('collected_amount'), 2);
+            $amount = round((float) $orders->sum('collected_amount') + (float) $payments->sum('amount'), 2);
+            $docs = $orders->pluck('number')->merge($payments->map(fn ($m) => 'تحصيل '.($m->party?->name ?? '#'.$m->id)));
             $transfer = app(AccountTransferService::class)->create([
                 'from_account_id' => $account->id, 'to_account_id' => $register->cash_account_id, 'amount' => $amount,
                 'reference' => 'عهدة '.$driver->name,
-                'notes' => 'تسليم عهدة المندوب '.$driver->name.': '.$orders->pluck('number')->join('، '),
+                'notes' => 'تسليم عهدة '.$driver->name.': '.$docs->join('، '),
             ], $user);
             OnlineOrder::whereIn('id', $orders->pluck('id'))->update(['driver_settlement_id' => $transfer->id, 'settled_at' => now()]);
+            CashMovement::whereIn('id', $payments->pluck('id'))->update(['custody_transfer_id' => $transfer->id]);
 
             return $transfer;
         });
     }
 
-    /** حساب عهدة نقدية للمندوب (ينشأ أول مرة تحت النقدية) */
+    /** حساب العهدة النقدية لموظف (مندوب أو محصّل؛ ينشأ أول مرة تحت النقدية) */
     public static function custodyAccount(User $driver, int $branchId): FinancialAccount
     {
         return FinancialAccount::firstOrCreate(['establishment_id' => $driver->establishment_id, 'custodian_id' => $driver->id],
-            ['type' => 'cash', 'name' => 'عهدة المندوب — '.$driver->name, 'branch_id' => $branchId, 'is_active' => true]);
+            ['type' => 'cash', 'name' => 'عهدة نقدية — '.$driver->name, 'branch_id' => $branchId, 'is_active' => true]);
     }
 
     /** صندوق فواتير التوصيل: صندوق المتجر لو وردّيته مفتوحة، وإلا أول صندوق مفتوح في الفرع */
