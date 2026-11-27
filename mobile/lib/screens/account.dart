@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'purchase_requests.dart';
 import 'registers.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -42,6 +43,19 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 12),
         const AttendanceCard(),
         const SizedBox(height: 12),
+        if (u.can('request-purchase')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('طلبات الشراء'),
+              subtitle: const Text('اطلب الأصناف اللي نقصت في فرعك وتابع اعتمادها'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseRequestsScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
@@ -66,6 +80,7 @@ class AccountScreen extends StatelessWidget {
                 if (u.can('request-invoice')) 'طلب فاتورة',
                 if (u.can('discount')) 'الخصم',
                 if (u.can('sell')) 'البيع',
+                if (u.can('request-purchase')) 'طلب شراء',
               ].join(' · ').ifEmpty('عرض فقط')),
             ),
           ]),

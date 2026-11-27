@@ -106,7 +106,8 @@ String dateTime(DateTime? d) => d == null ? '—' : '\u2066${DateFormat('yyyy-MM
 ({Color bg, Color fg, IconData icon}) statusStyle(BuildContext context, String status) {
   final c = Theme.of(context).colorScheme;
   return switch (status) {
-    'accepted' => (bg: c.primary, fg: c.onPrimary, icon: Icons.check_circle_rounded),
+    'accepted' || 'approved' => (bg: c.primary, fg: c.onPrimary, icon: Icons.check_circle_rounded),
+    'ordered' => (bg: c.primary, fg: c.onPrimary, icon: Icons.local_shipping_rounded),
     'rejected' => (bg: c.error.withValues(alpha: .12), fg: c.error, icon: Icons.cancel_rounded),
     'cancelled' => (bg: c.surfaceContainerHigh, fg: c.onSurfaceVariant, icon: Icons.block_rounded),
     _ => (bg: c.surfaceContainerHighest, fg: c.onSurface, icon: Icons.schedule_rounded),

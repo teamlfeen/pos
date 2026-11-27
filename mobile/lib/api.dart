@@ -144,4 +144,13 @@ class Api {
 
   Future<InvoiceRequest> cancelRequest(int id) async =>
       InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
+
+  // طلبات الشراء الداخلية (احتياج الفرع)
+  Future<Map<String, dynamic>> purchaseRequests({int page = 1}) => get('/purchase-requests', {'page': page});
+
+  Future<List<dynamic>> purchaseRequestLocations() async => (await get('/purchase-requests/locations'))['data'] as List;
+
+  Future<Map<String, dynamic>> submitPurchaseRequest(Map<String, dynamic> data) async => (await post('/purchase-requests', data))['data'];
+
+  Future<Map<String, dynamic>> cancelPurchaseRequest(int id) async => (await post('/purchase-requests/$id/cancel'))['data'];
 }
