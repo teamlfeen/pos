@@ -102,4 +102,32 @@ class ReportsTest extends TestCase
     {
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('reports.index'))->assertForbidden();
     }
+
+    public function test_sales_by_parent_product_groups_variants_with_their_best_seller(): void
+    {
+        $register = CashRegister::whereHas('openSession')->first();
+        \Illuminate\Support\Facades\DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 50]);
+        $shoe = \App\Models\Product::withoutGlobalScope('templates')->where('sku', 'SHOE')->firstOrFail();
+        $pick = fn ($color, $size) => $shoe->variants()->get()->first(fn ($v) => $v->variant_values['اللون'] === $color && $v->variant_values['المقاس'] === $size);
+        $black44 = $pick('أسود', '44');
+        $white40 = $pick('أبيض', '40');
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $register->id,
+            'items' => [['product_id' => $black44->id, 'quantity' => 2], ['product_id' => $white40->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 2000]],
+        ])->assertCreated();
+        $q = ['from' => '2020-01-01', 'to' => now()->toDateString()];
+
+        $rows = $this->get(route('reports.show', ['sales-by-product-group'] + $q))->assertOk()->assertSee('حذاء رياضي')->viewData('rows');
+        $row = $rows->firstWhere('name', 'حذاء رياضي');
+        $this->assertSame(3.0, (float) $row['qty']);
+        $this->assertSame(2, $row['variants']);
+        $this->assertSame('أسود / 44', $row['top_variant']);
+        $this->assertSame('SHOE', $row['sku']);
+        // نفس الإجمالي في تقرير الأصناف (المتغيرات سطرين هناك)
+        $byProduct = $this->get(route('reports.show', ['sales-by-product'] + $q))->viewData('rows');
+        $this->assertEqualsWithDelta($byProduct->whereIn('name', [$black44->name, $white40->name])->sum('net_ex'), $row['net_ex'], 0.01);
+        $this->assertEqualsWithDelta($byProduct->sum('net_ex'), $rows->sum('net_ex'), 0.01);
+        $this->assertSame($byProduct->count() - 1, $rows->count());
+    }
 }

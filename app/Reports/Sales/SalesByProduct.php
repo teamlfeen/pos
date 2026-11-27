@@ -20,11 +20,15 @@ class SalesByProduct extends Report
 
     protected bool $byCategory = false;
 
+    /** المتغيرات (لون/مقاس…) تتجمع تحت الصنف الأب */
+    protected bool $byGroup = false;
+
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category', 'product']; }
 
     public function columns(ReportContext $ctx): array
     {
         return ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']])
+            + ($this->byGroup ? ['variants' => ['المتغيرات المباعة', 'int'], 'top_variant' => ['الأكثر مبيعاً', 'text']] : [])
             + ['qty' => ['الكمية', 'qty'], 'net_ex' => ['المبيعات قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['شامل الضريبة', 'money'],
                 'cost' => ['التكلفة', 'money'], 'profit' => ['الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من المبيعات', 'percent']];
     }
@@ -32,21 +36,33 @@ class SalesByProduct extends Report
     public function rows(ReportContext $ctx): Collection
     {
         $s = ReportContext::sign();
-        $key = $this->byCategory ? 'categories.id' : 'invoice_items.product_id';
+        $key = $this->byCategory ? 'categories.id' : ($this->byGroup ? DB::raw('COALESCE(products.parent_id, invoice_items.product_id)') : 'invoice_items.product_id');
         $rows = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
             ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id')
+            ->leftJoin('products as parents', 'parents.id', '=', 'products.parent_id')
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v))
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
             ->groupBy($key)
-            ->selectRaw(($this->byCategory ? "COALESCE(MAX(categories.name), 'بدون تصنيف') name" : 'MAX(invoice_items.name) name, MAX(products.sku) sku, MAX(categories.name) category')
+            ->selectRaw(match (true) {
+                $this->byCategory => "COALESCE(MAX(categories.name), 'بدون تصنيف') name",
+                $this->byGroup => 'COALESCE(products.parent_id, invoice_items.product_id) group_id, MAX(products.parent_id) parent_id, COALESCE(MAX(parents.name), MAX(invoice_items.name)) name,'
+                    .' COALESCE(MAX(parents.sku), MAX(products.sku)) sku, MAX(categories.name) category, COUNT(DISTINCT invoice_items.product_id) variants',
+                default => 'MAX(invoice_items.name) name, MAX(products.sku) sku, MAX(categories.name) category',
+            }
                 ." , SUM($s * invoice_items.quantity * invoice_items.unit_factor) qty, SUM($s * (invoice_items.line_total - invoice_items.vat)) net_ex, SUM($s * invoice_items.vat) vat,"
                 ." SUM($s * invoice_items.line_total) total, SUM($s * invoice_items.quantity * invoice_items.unit_cost) cost")
             ->orderByDesc('net_ex')->get();
         $all = max(0.01, (float) $rows->sum('net_ex'));
+        $top = $this->byGroup ? $this->topVariants($ctx, $rows->pluck('parent_id')->filter()->all()) : [];
 
-        return $rows->map(function ($r) use ($all) {
+        return $rows->map(function ($r) use ($all, $top) {
             $r = (array) $r;
+            if ($this->byGroup) {
+                $r['variants'] = $r['parent_id'] ? (int) $r['variants'] : 0;
+                $r['top_variant'] = $top[$r['parent_id']] ?? '—';
+                unset($r['group_id'], $r['parent_id']);
+            }
             foreach (['qty', 'net_ex', 'vat', 'total', 'cost'] as $k) {
                 $r[$k] = round((float) $r[$k], $k === 'qty' ? 3 : 2);
             }
@@ -56,6 +72,23 @@ class SalesByProduct extends Report
 
             return $r;
         });
+    }
+
+    /** لكل صنف أب: المتغير الأعلى مبيعاً (بالقيمة) */
+    private function topVariants(ReportContext $ctx, array $parentIds): array
+    {
+        if (! $parentIds) {
+            return [];
+        }
+        $s = ReportContext::sign();
+        $sales = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
+            ->join('products', 'products.id', '=', 'invoice_items.product_id')->whereIn('products.parent_id', $parentIds)
+            ->groupBy('invoice_items.product_id')
+            ->selectRaw("MAX(products.parent_id) parent_id, invoice_items.product_id, SUM($s * (invoice_items.line_total - invoice_items.vat)) net")
+            ->get()->sortByDesc('net')->unique('parent_id');
+        $labels = \App\Models\Product::whereIn('id', $sales->pluck('product_id'))->get()->mapWithKeys(fn ($p) => [$p->id => $p->variantLabel()]);
+
+        return $sales->mapWithKeys(fn ($r) => [$r->parent_id => $labels[$r->product_id] ?? '—'])->all();
     }
 
     public function totals(ReportContext $ctx, Collection $rows): ?array
