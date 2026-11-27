@@ -21,12 +21,35 @@ class InvoiceItem extends Model
             'vat' => 'decimal:2',
             'line_total' => 'decimal:2',
             'unit_cost' => 'decimal:4',
+            'warranty_ends_on' => 'date',
         ];
     }
 
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function warrantyAgent(): BelongsTo
+    {
+        return $this->belongsTo(WarrantyAgent::class);
+    }
+
+    public function hasWarranty(): bool
+    {
+        return (int) $this->warranty_months > 0;
+    }
+
+    /** نص الضمان على الفاتورة */
+    public function warrantyText(): string
+    {
+        if (! $this->hasWarranty()) {
+            return '';
+        }
+        $m = (int) $this->warranty_months;
+        $period = $m % 12 === 0 ? ($m / 12 === 1 ? 'سنة' : ($m / 12 === 2 ? 'سنتان' : ($m / 12).' سنوات')) : $m.' شهر';
+
+        return 'ضمان '.$period.' حتى '."\u{200E}".$this->warranty_ends_on?->format('Y-m-d')."\u{200E}".' — على '.($this->warranty_by === 'agent' ? 'الوكيل' : 'المحل');
     }
 
     public function product(): BelongsTo

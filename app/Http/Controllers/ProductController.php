@@ -19,7 +19,7 @@ class ProductController extends Controller
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
-        $products = Product::with(['category', 'barcodes', 'locations.branch', 'components'])
+        $products = Product::with(['category', 'barcodes', 'locations.branch', 'components', 'warrantyAgent'])
             ->where('establishment_id', $est->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
@@ -50,6 +50,7 @@ class ProductController extends Controller
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
             'search' => $search,
+            'agents' => \App\Models\WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
             'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
         ]);
     }
@@ -155,6 +156,12 @@ class ProductController extends Controller
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['boolean'],
+            'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
+            'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
+            'warranty_terms' => ['nullable', 'string', 'max:500'],
+        ], [
+            'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
         ]);
     }
 
@@ -165,6 +172,10 @@ class ProductController extends Controller
             'establishment_id' => $request->user()->establishment_id,
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
+            // بدون مدة = بدون ضمان، والوكيل فقط لما يكون الضمان عليه
+            ...((int) ($data['warranty_months'] ?? 0) > 0
+                ? ['warranty_agent_id' => ($data['warranty_by'] ?? null) === 'agent' ? $data['warranty_agent_id'] : null]
+                : ['warranty_months' => null, 'warranty_by' => null, 'warranty_agent_id' => null, 'warranty_terms' => null]),
         ];
     }
 

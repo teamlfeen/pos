@@ -25,7 +25,7 @@
                     <tbody>
                     @foreach ($invoice->items as $item)
                         <tr>
-                            <td>{{ $item->name }}</td>
+                            <td>{{ $item->name }}@if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
                             <td class="tabular-nums">{{ V::qty($item->quantity) }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>

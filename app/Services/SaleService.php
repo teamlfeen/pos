@@ -97,6 +97,9 @@ class SaleService
             foreach ($lines as $line) {
                 $product = $line['product'];
                 unset($line['product'], $line['net']);
+                if ($line['warranty_months']) {
+                    $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
+                }
                 $invoice->items()->create($line);
                 $this->stock->move($locationId, $product, -$line['quantity'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative);
             }
@@ -149,6 +152,12 @@ class SaleService
                 'line_total' => $calc['line_total'],
                 'unit_cost' => (float) $product->cost,
                 'net' => $calc['net'],
+                // نسخة الضمان وقت البيع
+                'warranty_months' => $product->hasWarranty() ? (int) $product->warranty_months : null,
+                'warranty_by' => $product->hasWarranty() ? ($product->warranty_by ?: 'store') : null,
+                'warranty_agent_id' => $product->hasWarranty() && $product->warranty_by === 'agent' ? $product->warranty_agent_id : null,
+                'warranty_ends_on' => $product->hasWarranty() ? now(config('app.display_timezone'))->addMonthsNoOverflow((int) $product->warranty_months)->toDateString() : null,
+                'serial_number' => isset($item['serial_number']) ? (mb_substr(trim((string) $item['serial_number']), 0, 100) ?: null) : null,
             ];
         }
 

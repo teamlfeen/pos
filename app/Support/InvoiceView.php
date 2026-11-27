@@ -10,7 +10,7 @@ class InvoiceView
 {
     public static function data(Invoice $invoice, bool $forPdf = false): array
     {
-        $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party', 'user', 'items', 'payments.terminal', 'payments.financialAccount', 'originalInvoice');
+        $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party', 'user', 'items.warrantyAgent', 'items.product:id,warranty_terms', 'payments.terminal', 'payments.financialAccount', 'originalInvoice');
         $isCredit = $invoice->kind === 'credit_note';
 
         return [

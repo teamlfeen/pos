@@ -202,6 +202,9 @@ class DatabaseSeeder extends Seeder
                 $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['items' => $items, 'payments' => $payments], $cashier);
                 $when = now()->subDays(rand(1, 13))->setTime(rand(10, 22), rand(0, 59));
                 $invoice->update(['issued_at' => $when, 'created_at' => $when]);
+                foreach ($invoice->items()->whereNotNull('warranty_months')->get() as $item) {
+                    $item->update(['warranty_ends_on' => $when->copy()->addMonthsNoOverflow((int) $item->warranty_months)->toDateString()]);
+                }
                 CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->update(['created_at' => $when]);
             }
             $sessions->close($session->fresh(), (float) $sessions->summary($session)['expected_cash'], $cashier);
@@ -236,6 +239,19 @@ class DatabaseSeeder extends Seeder
                 }
             }
         }
+
+        // الضمان: وكلاء + أصناف بضمان على المحل أو الوكيل
+        $agent = \App\Models\WarrantyAgent::create([
+            'establishment_id' => $est->id, 'name' => 'شركة الإلكترونيات المتحدة', 'brand' => 'سامسونج', 'phone' => '920000123',
+            'city' => 'الرياض', 'address' => 'طريق الملك فهد', 'service_center' => 'مركز صيانة سامسونج — طريق الملك فهد، الرياض', 'cr_number' => '1010123456',
+        ]);
+        $agent2 = \App\Models\WarrantyAgent::create([
+            'establishment_id' => $est->id, 'name' => 'مؤسسة الأجهزة المنزلية', 'brand' => 'فيليبس', 'phone' => '0112345678',
+            'city' => 'جدة', 'service_center' => 'مركز فيليبس — شارع التحلية، جدة',
+        ]);
+        Product::where('establishment_id', $est->id)->where('name', 'سماعة بلوتوث')->update(['warranty_months' => 12, 'warranty_by' => 'agent', 'warranty_agent_id' => $agent->id, 'warranty_terms' => 'لا يشمل الكسر أو دخول السوائل']);
+        Product::where('establishment_id', $est->id)->where('name', 'غلاية كهربائية')->update(['warranty_months' => 24, 'warranty_by' => 'agent', 'warranty_agent_id' => $agent2->id]);
+        Product::where('establishment_id', $est->id)->where('name', 'like', 'شاحن%')->update(['warranty_months' => 6, 'warranty_by' => 'store', 'warranty_terms' => 'استبدال خلال 6 أشهر مع الفاتورة']);
 
         // صنف مصنّع: سلة هدية = غلاية + طقم أكواب، ينتج بأمر إنتاج
         $gift = Product::create([

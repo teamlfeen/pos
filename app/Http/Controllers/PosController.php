@@ -33,6 +33,7 @@ class PosController extends Controller
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price,
                     'category' => $p->category?->name, 'stocked' => $p->isStocked(),
                     'stock' => (float) ($stock[$p->id] ?? 0),
+                    'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                 ]);
         }
@@ -97,6 +98,7 @@ class PosController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'items.*.serial_number' => ['nullable', 'string', 'max:100'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
             'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],

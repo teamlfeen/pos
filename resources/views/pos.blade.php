@@ -141,14 +141,14 @@
 
         function add(p, qty = 1, price = null) {
             const found = cart.find(l => l.id === p.id && l.price === (price ?? p.price));
-            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0});
+            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0, warranty: p.warranty, serial: ''});
             render();
         }
 
         function render() {
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div><div class="text-xs text-slate-500">${money(l.price)}</div></td>
+                    <td><div class="font-medium">${esc(l.name)}</div><div class="text-xs text-slate-500">${money(l.price)}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
                     <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
@@ -197,7 +197,7 @@
                 cash_register_id: register,
                 party_id: $('party').value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, quantity: +l.qty, discount: +l.discount || 0})),
+                items: cart.map(l => ({product_id: l.id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.serial || null})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
             };
             const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
@@ -239,6 +239,7 @@
         $('grid').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(products.find(p => p.id === +b.dataset.id)); });
         $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat === 'الكل' ? null : b.dataset.cat; renderGrid(); } });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
+        $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });

@@ -18,6 +18,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TerminalChargeController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WarrantyController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -75,6 +76,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
+
+    Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
+    Route::post('/warranty/agents', [WarrantyController::class, 'store'])->name('warranty.agents.store');
+    Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');

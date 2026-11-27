@@ -35,7 +35,7 @@
             @forelse ($products as $product)
                 @php $stock = $product->locations->keyBy('id'); @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
+                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums">{{ number_format($product->price, 2) }}</td>
@@ -51,7 +51,7 @@
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) $product->locations->sum('pivot.quantity') }}</td>
-                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "vat_rate", "is_active"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
+                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "vat_rate", "is_active", "warranty_months", "warranty_by", "warranty_agent_id", "warranty_terms"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
@@ -73,7 +73,21 @@
         <div><label class="label">نسبة ضريبة خاصة %</label><input name="vat_rate" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="فاضي = نسبة المنشأة"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
         <div class="sm:col-span-2"><label class="label">الباركودات (كل سطر باركود، وللكرتون: 6281234567890×12)</label><textarea name="barcodes" rows="3" class="input" dir="ltr"></textarea></div>
+        <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700">
+            <legend class="px-1 text-sm font-semibold">الضمان</legend>
+            <div><label class="label">مدة الضمان (شهر)</label><input name="warranty_months" type="number" min="0" max="120" class="input" dir="ltr" placeholder="فاضي = بدون ضمان" oninput="syncWarranty(this.form)"></div>
+            <div data-w><label class="label">المسؤول عن الضمان</label><select name="warranty_by" class="input" onchange="syncWarranty(this.form)" data-on-open>@foreach (App\Models\Product::WARRANTY_BY as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
+            <div data-w data-agent><label class="label">الوكيل</label><select name="warranty_agent_id" class="input"><option value="">اختر…</option>@foreach ($agents as $a)<option value="{{ $a->id }}">{{ $a->name }}{{ $a->brand ? ' — '.$a->brand : '' }}</option>@endforeach</select>@if ($agents->isEmpty())<a href="{{ route('warranty.index') }}" class="mt-1 block text-xs underline">أضف وكيلاً أولاً</a>@endif</div>
+            <div data-w class="sm:col-span-3"><label class="label">شروط الضمان (تطبع على الفاتورة)</label><input name="warranty_terms" class="input" maxlength="500" placeholder="مثال: لا يشمل سوء الاستخدام أو الكسر"></div>
+        </fieldset>
     </x-form-dialog>
+    <script>
+        function syncWarranty(f) {
+            const on = +f.warranty_months.value > 0;
+            f.querySelectorAll('[data-w]').forEach(el => el.hidden = !on);
+            f.querySelector('[data-agent]').hidden = !on || f.warranty_by.value !== 'agent';
+        }
+    </script>
 
     <x-form-dialog id="dlg-category" label="تصنيف" :action="route('categories.store')">
         <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required></div>

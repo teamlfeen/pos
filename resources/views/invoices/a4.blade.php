@@ -100,6 +100,22 @@
         </tbody>
     </table>
 
+    @php $warranties = $invoice->kind === 'sale' ? $invoice->items->filter->hasWarranty() : collect(); @endphp
+    @if ($warranties->isNotEmpty())
+        <div class="box" style="margin-top:10px">
+            <b>الضمان</b>
+            @foreach ($warranties as $item)
+                <div style="margin-top:4px">
+                    <b>{{ $item->name }}</b>@if ($item->serial_number) <span class="muted" dir="ltr">S/N {{ $item->serial_number }}</span>@endif — {{ $item->warrantyText() }}
+                    @if ($item->warranty_by === 'agent' && $item->warrantyAgent)
+                        <div class="muted">الوكيل: {{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) · <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @if ($item->warrantyAgent->service_center ?: $item->warrantyAgent->address) · {{ $item->warrantyAgent->service_center ?: trim($item->warrantyAgent->city.' '.$item->warrantyAgent->address) }}@endif</div>
+                    @endif
+                    @if ($item->product?->warranty_terms)<div class="muted">الشروط: {{ $item->product->warranty_terms }}</div>@endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <table style="margin-top:12px">
         <tr>
             <td style="width:55%;vertical-align:top">

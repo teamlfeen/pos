@@ -53,6 +53,10 @@
                 <td>{{ V::qty($item->quantity) }} × {{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}@if ((float) $item->discount > 0) <span>(خصم {{ V::money($item->discount) }})</span>@endif</td>
                 <td class="n">{{ V::money($item->line_total) }}</td>
             </tr>
+            @if ($invoice->kind === 'sale' && $item->hasWarranty())
+                <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
+                    @if ($item->warranty_by === 'agent' && $item->warrantyAgent)<br>{{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @endif</td></tr>
+            @endif
         @endforeach
     </table>
     <hr>

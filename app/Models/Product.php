@@ -34,6 +34,18 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
+
+    public function warrantyAgent(): BelongsTo
+    {
+        return $this->belongsTo(WarrantyAgent::class);
+    }
+
+    public function hasWarranty(): bool
+    {
+        return (int) $this->warranty_months > 0;
+    }
+
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class);
