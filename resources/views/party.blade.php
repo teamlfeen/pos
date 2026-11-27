@@ -194,6 +194,28 @@
             <select id="pT" hidden name="payment_terminal_id" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
             <select id="pA" hidden name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
             <input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required placeholder="المبلغ" value="{{ abs((float) $party->balance) ?: '' }}">
+            @if ($aging && count($aging['docs']))
+                <details class="rounded-xl border border-slate-200 p-2 text-sm dark:border-slate-700" id="pDocs">
+                    <summary class="cursor-pointer font-medium">تسديد فواتير محددة <span class="text-xs font-normal text-slate-500" data-hint>(وإلا يتوزع على الأقدم)</span></summary>
+                    <div class="mt-2 max-h-48 space-y-1 overflow-auto">
+                        @foreach ($aging['docs'] as $d)
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" class="h-4 w-4 shrink-0" data-open="{{ $d['open'] }}" onchange="const a=this.parentElement.querySelector('[type=number]');a.disabled=!this.checked;a.value=this.checked?this.dataset.open:'';pDocsSum()">
+                                <span class="min-w-0 flex-1"><bdi dir="ltr" class="font-medium">{{ $d['number'] }}</bdi> <span @class(['text-xs', 'font-semibold text-rose-600' => $d['days'] > 0, 'text-slate-500' => $d['days'] <= 0])>{{ $d['days'] > 0 ? 'متأخرة '.$d['days'].' يوم' : 'تستحق '.$d['due'] }}</span></span>
+                                <input type="number" name="allocations[{{ $d['id'] }}]" step="0.01" min="0.01" max="{{ $d['open'] }}" disabled class="input !w-28 !py-1 text-end" dir="ltr" placeholder="{{ $f($d['open']) }}" oninput="pDocsSum()">
+                            </label>
+                        @endforeach
+                    </div>
+                </details>
+                <script>
+                    function pDocsSum() {
+                        const box = document.getElementById('pDocs'), picked = [...box.querySelectorAll('input[type=number]:not(:disabled)')];
+                        const sum = picked.reduce((t, i) => t + (+i.value || 0), 0);
+                        box.closest('form').amount.value = picked.length ? sum.toFixed(2) : @js(abs((float) $party->balance) ?: '');
+                        box.querySelector('[data-hint]').textContent = picked.length ? '(' + picked.length + ' فاتورة · ' + sum.toFixed(2) + ')' : '(وإلا يتوزع على الأقدم)';
+                    }
+                </script>
+            @endif
             <input name="reference" class="input" placeholder="رقم العملية / التحويل">
             <input name="description" class="input" placeholder="البيان">
             <button class="btn btn-primary w-full">تسجيل وطباعة السند</button>

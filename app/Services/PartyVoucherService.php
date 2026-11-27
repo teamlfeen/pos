@@ -35,6 +35,9 @@ class PartyVoucherService
             'cheque_bank' => ['nullable', 'string', 'max:100', 'required_if:method,cheque'],
             'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
             'description' => ['nullable', 'string', 'max:255'],
+            // اختيار الفواتير يدوياً: [رقم المستند => المبلغ]
+            'allocations' => ['nullable', 'array', 'max:200'],
+            'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ];
     }
 
@@ -51,7 +54,7 @@ class PartyVoucherService
         return DB::transaction(function () use ($party, $register, $direction, $payment, $user, $description, $channel) {
             $locked = Party::lockForUpdate()->findOrFail($party->id);
             $amount = round((float) $payment['amount'], 2);
-            $allocations = self::allocate($locked, $direction, $amount);
+            $allocations = self::allocate($locked, $direction, $amount, $payment['allocations'] ?? []);
             $movement = $this->recorder->record($register, $direction, $payment, $direction === 'in' ? 'customer_payment' : 'supplier_payment',
                 $user, null, $locked->id, $description ?: $locked->name);
             $register->loadMissing('branch');
@@ -71,6 +74,7 @@ class PartyVoucherService
                 'voucher_token' => Str::random(40),
                 'allocations' => $allocations ?: null,
             ])->save();
+            self::applyManual($allocations, 1);
             // العميل: موجب = مستحق لنا، فالقبض ينقصه. المورد: سالب = مستحق له، فالصرف يزيده نحو الصفر
             $locked->increment('balance', $direction === 'in' ? -$amount : $amount);
             $party->setRawAttributes($locked->fresh()->getAttributes(), true);
@@ -80,26 +84,56 @@ class PartyVoucherService
     }
 
     /**
-     * توزيع المبلغ على المستندات المفتوحة من الأقدم (قبل تسجيل السند).
+     * توزيع المبلغ على المستندات المفتوحة (قبل تسجيل السند): المختارة يدوياً أول بمبالغها (manual)، والباقي على الأقدم.
      *
-     * @return list<array{type: string, id: int, number: string, date: string, due: string, open: float, applied: float}>
+     * @param  array<int|string, float|string|null>  $manual  [رقم المستند => المبلغ]
+     * @return list<array{type: string, id: int, number: string, date: string, due: string, open: float, applied: float, manual?: bool}>
      */
-    public static function allocate(Party $party, string $direction, float $amount): array
+    public static function allocate(Party $party, string $direction, float $amount, array $manual = []): array
     {
         $side = $direction === 'in' ? 'customers' : 'suppliers';
-        $aging = Aging::parties($party->establishment_id, $side, $party->id)->first();
-        $left = $amount;
+        $docs = collect(Aging::parties($party->establishment_id, $side, $party->id)->first()['docs'] ?? [])->keyBy('id');
+        $manual = collect($manual)->map(fn ($v) => round((float) $v, 2))->filter(fn ($v) => $v > 0);
         $rows = [];
-        foreach ($aging['docs'] ?? [] as $d) {
+        foreach ($manual as $id => $applied) {
+            $d = $docs->get((int) $id);
+            if (! $d) {
+                throw ValidationException::withMessages(['allocations' => 'الفاتورة المختارة مو مفتوحة على '.$party->name.' (يمكن تسددت أو تحدثت الصفحة).']);
+            }
+            if ($applied - $d['open'] > 0.004) {
+                throw ValidationException::withMessages(['allocations' => 'المبلغ على '.$d['number'].' أكبر من المتبقي فيها ('.number_format($d['open'], 2).').']);
+            }
+            $rows[] = ['type' => $d['type'], 'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'open' => $d['open'], 'applied' => $applied, 'manual' => true];
+        }
+        $left = round($amount - $manual->sum(), 2);
+        if ($left < -0.004) {
+            throw ValidationException::withMessages(['allocations' => 'مجموع المبالغ على الفواتير ('.number_format($manual->sum(), 2).') أكبر من مبلغ السند.']);
+        }
+        foreach ($docs as $d) { // الأقدم أول
             if ($left <= 0.004) {
                 break;
             }
-            $applied = round(min($left, $d['open']), 2);
+            $open = round($d['open'] - (float) ($manual[$d['id']] ?? 0), 2);
+            if ($open <= 0.004) {
+                continue;
+            }
+            $applied = round(min($left, $open), 2);
             $left = round($left - $applied, 2);
-            $rows[] = ['type' => $d['type'], 'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'open' => $d['open'], 'applied' => $applied];
+            $rows[] = ['type' => $d['type'], 'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'open' => $open, 'applied' => $applied];
         }
 
         return $rows;
+    }
+
+    /** المبالغ المختارة يدوياً تُربط بالمستند (allocated)، و$sign = -1 عند إلغاء السند */
+    private static function applyManual(array $allocations, int $sign): void
+    {
+        foreach ($allocations as $a) {
+            if (! empty($a['manual'])) {
+                DB::table($a['type'] === 'invoice' ? 'invoices' : 'purchases')->where('id', $a['id'])
+                    ->update(['allocated' => DB::raw('CASE WHEN allocated + '.($x = $sign * (float) $a['applied']).' > 0 THEN allocated + '.$x.' ELSE 0 END')]);
+            }
+        }
     }
 
     /** $chequeStatus: حالة الشيك المربوط بعد الإلغاء (cancelled، أو bounced من شاشة الشيكات) */
@@ -138,6 +172,7 @@ class PartyVoucherService
             // نفس المدخلات (العهدة، الجهاز، الحساب المحوَّل) = نفس الحساب المالي للسند الأصلي
             $reversal->forceFill(['reversal_of_id' => $m->id, 'channel' => $m->channel])->save();
             $m->forceFill(['cancelled_at' => now(), 'cancelled_by' => $user->id, 'cancel_reason' => $reason])->save();
+            self::applyManual($m->allocations ?? [], -1);
             Party::whereKey($m->party_id)->increment('balance', $m->direction === 'in' ? (float) $m->amount : -(float) $m->amount);
             $cheque?->update($chequeStatus === 'bounced'
                 ? ['status' => 'bounced', 'bounced_at' => now(), 'bounce_reason' => $reason, 'settled_by' => $user->id]

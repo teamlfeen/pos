@@ -71,6 +71,23 @@ class PartyVoucherController extends Controller
             ->with('print_voucher', $voucher->id);
     }
 
+    /** المستندات المفتوحة على الطرف لاختيار الفواتير في السند (أعمار الذمم، الأقدم أول) */
+    public function openDocs(Request $request, Party $party): \Illuminate\Http\JsonResponse
+    {
+        $u = $request->user();
+        abort_unless($u->can('manage-cash') && $party->establishment_id === $u->establishment_id, 404);
+        $side = $request->query('direction') === 'out' ? 'suppliers' : 'customers';
+        $aging = \App\Services\Aging::parties($party->establishment_id, $side, $party->id)->first();
+
+        return response()->json(['data' => [
+            'balance' => $aging['total'] ?? 0, 'unlinked' => $aging['unlinked'] ?? 0,
+            'docs' => collect($aging['docs'] ?? [])->map(fn ($d) => [
+                'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'days' => $d['days'],
+                'total' => $d['total'], 'open' => $d['open'],
+            ])->values(),
+        ]]);
+    }
+
     public function show(Request $request, CashMovement $voucher): View|Response
     {
         $u = $request->user();

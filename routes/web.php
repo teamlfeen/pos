@@ -121,6 +121,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
     Route::get('/vouchers', [PartyVoucherController::class, 'index'])->name('vouchers.index');
     Route::post('/vouchers', [PartyVoucherController::class, 'store'])->name('vouchers.store');
+    Route::get('/vouchers/open-docs/{party}', [PartyVoucherController::class, 'openDocs'])->name('vouchers.open-docs');
     Route::get('/vouchers/{voucher}', [PartyVoucherController::class, 'show'])->name('vouchers.show');
     Route::post('/vouchers/{voucher}/cancel', [PartyVoucherController::class, 'cancel'])->name('vouchers.cancel');
     Route::get('/cheques', [\App\Http\Controllers\ChequeController::class, 'index'])->name('cheques.index');

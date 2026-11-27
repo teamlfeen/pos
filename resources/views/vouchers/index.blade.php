@@ -87,17 +87,64 @@
             <x-form-dialog :id="'dlg-'.$px" :label="$label" :action="route('vouchers.store')" wide>
                 <input type="hidden" name="direction" value="{{ $dir }}">
                 <div class="sm:col-span-2"><label class="label" for="{{ $px }}-party">{{ $who }}</label>
-                    <select id="{{ $px }}-party" name="party_id" class="input" required onchange="const o = this.selectedOptions[0]; const d = +(o?.dataset.due || 0); this.form.amount.value = d > 0 ? d.toFixed(2) : ''; document.getElementById('{{ $px }}-due').textContent = o?.value ? (d > 0 ? 'المستحق: ' + d.toLocaleString('en', {minimumFractionDigits: 2}) + ' ر.س' : 'لا يوجد مستحق — يُسجل دفعة على الحساب') : ''">
+                    <select id="{{ $px }}-party" name="party_id" class="input" required onchange="vchParty('{{ $px }}', '{{ $dir }}', this)">
                         <option value="">اختر {{ $who }}…</option>
                         @foreach ($parties as $p)@php $due = round($sign * (float) $p->balance, 2); @endphp<option value="{{ $p->id }}" data-due="{{ max($due, 0) }}" @selected(old('party_id') == $p->id && old('direction') === $dir)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $due > 0 ? ' — مستحق '.$f($due) : '' }}</option>@endforeach
                     </select>
                     <div id="{{ $px }}-due" class="mt-1 text-xs text-slate-500"></div></div>
                 <div><label class="label" for="{{ $px }}-amount">المبلغ</label><input id="{{ $px }}-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('direction') === $dir ? old('amount') : '' }}"></div>
                 <div><label class="label" for="{{ $px }}-desc">البيان</label><input id="{{ $px }}-desc" name="description" class="input" maxlength="255" placeholder="{{ $dir === 'in' ? 'سداد دفعة من الحساب' : 'سداد مستحقات' }}"></div>
+                <div id="{{ $px }}-docs" class="sm:col-span-2" hidden>
+                    <div class="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                        <span class="label !mb-0">{{ $dir === 'in' ? 'الفواتير المفتوحة' : 'فواتير المشتريات المفتوحة' }}</span>
+                        <span class="text-xs text-slate-500" data-hint>اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.</span>
+                    </div>
+                    <div class="max-h-56 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                        <table class="table !text-sm"><thead><tr><th class="w-8"></th><th>الفاتورة</th><th>الاستحقاق</th><th class="text-end">المتبقي</th><th class="w-32 text-end">يُسدد</th></tr></thead><tbody data-rows></tbody></table>
+                    </div>
+                </div>
                 @include('partials.pay-fields', ['prefix' => $px, 'cheque' => true])
-                <p class="text-xs text-slate-500 sm:col-span-2">المبلغ يتوزع تلقائياً على أقدم الفواتير المفتوحة ويظهر التوزيع في السند، والزائد يبقى دفعة على الحساب.</p>
+                <p class="text-xs text-slate-500 sm:col-span-2">الفواتير المختارة تُسدد بمبالغها، والباقي من المبلغ يتوزع على الأقدم، والزائد يبقى دفعة على الحساب. التوزيع يظهر في السند وكشف الحساب.</p>
             </x-form-dialog>
         @endforeach
+
+        <script>
+            const vchDocsUrl = @js(route('vouchers.open-docs', '__ID__'));
+            const vchMoney = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            async function vchParty(px, dir, sel, keep = false) {
+                const o = sel.selectedOptions[0], d = +(o?.dataset.due || 0), box = document.getElementById(px + '-docs'), rows = box.querySelector('[data-rows]');
+                if (!keep) sel.form.amount.value = d > 0 ? d.toFixed(2) : '';
+                document.getElementById(px + '-due').textContent = o?.value ? (d > 0 ? 'المستحق: ' + vchMoney(d) + ' ر.س' : 'لا يوجد مستحق — يُسجل دفعة على الحساب') : '';
+                box.hidden = true; rows.innerHTML = '';
+                if (!o?.value || d <= 0) return;
+                const res = await fetch(vchDocsUrl.replace('__ID__', o.value) + '?direction=' + dir, {headers: {Accept: 'application/json'}});
+                if (!res.ok || sel.value !== o.value) return;
+                const {data} = await res.json();
+                for (const doc of data.docs) {
+                    const tr = document.createElement('tr');
+                    const late = doc.days > 0 ? '<div class="text-xs font-semibold text-rose-600">متأخرة ' + doc.days + ' يوم</div>' : '';
+                    tr.innerHTML = '<td><input type="checkbox" class="h-4 w-4" aria-label="اختيار ' + doc.number + '"></td>'
+                        + '<td class="whitespace-nowrap"><bdi dir="ltr" class="font-medium">' + doc.number + '</bdi><div class="text-xs text-slate-500" dir="ltr">' + doc.date + '</div></td>'
+                        + '<td class="whitespace-nowrap"><bdi dir="ltr">' + doc.due + '</bdi>' + late + '</td>'
+                        + '<td class="whitespace-nowrap text-end tabular-nums" dir="ltr">' + vchMoney(doc.open) + '</td>'
+                        + '<td><input type="number" step="0.01" min="0.01" max="' + doc.open + '" class="input !py-1 text-end" dir="ltr" disabled name="allocations[' + doc.id + ']"></td>';
+                    const [chk, amt] = tr.querySelectorAll('input');
+                    chk.onchange = () => { amt.disabled = !chk.checked; amt.value = chk.checked ? doc.open.toFixed(2) : ''; vchSum(px, d); };
+                    amt.oninput = () => vchSum(px, d);
+                    rows.append(tr);
+                }
+                if (data.unlinked > 0.004) rows.insertAdjacentHTML('beforeend', '<tr><td></td><td colspan="2" class="text-xs text-slate-500">رصيد غير مرتبط بفاتورة (افتتاحي/تسوية)</td><td class="text-end tabular-nums" dir="ltr">' + vchMoney(data.unlinked) + '</td><td></td></tr>');
+                box.hidden = !data.docs.length;
+            }
+            function vchSum(px, due) {
+                const box = document.getElementById(px + '-docs'), picked = [...box.querySelectorAll('input[type=number]:not(:disabled)')];
+                const sum = picked.reduce((t, i) => t + (+i.value || 0), 0);
+                document.getElementById(px + '-amount').value = picked.length ? sum.toFixed(2) : (due > 0 ? due.toFixed(2) : '');
+                box.querySelector('[data-hint]').textContent = picked.length ? picked.length + ' فاتورة · ' + vchMoney(sum) + ' ر.س' : 'اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.';
+            }
+            // بعد خطأ تحقق: يرجع جدول الفواتير بدون ما يغيّر المبلغ المكتوب
+            addEventListener('DOMContentLoaded', () => [['rv', 'in'], ['pv', 'out']].forEach(([px, dir]) => { const s = document.getElementById(px + '-party'); if (s?.value) vchParty(px, dir, s, true); }));
+        </script>
 
         <x-form-dialog id="dlg-cancel" label="إلغاء سند" :action="'#'">
             <div class="sm:col-span-2 text-sm">السند: <b id="cvNo"></b></div>

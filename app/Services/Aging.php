@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * أعمار الذمم: رصيد العميل (مستحق لنا) أو المورد (مستحق علينا) موزّع على مستنداته الآجلة.
+ * المفتوح من المستند = الإجمالي − المدفوع − المخصص له بسندات (اختيار يدوي للفواتير).
  * التوزيع FIFO: السداد يقفل الأقدم أول، فالرصيد القائم = آخر المبالغ الآجلة. الباقي اللي ما يغطيه
  * مستند (رصيد افتتاحي أو تسوية) يظهر «غير مرتبط بفاتورة».
  * العمر بالأيام من تاريخ الاستحقاق (بدونه = تاريخ المستند + مدة سداد الطرف).
@@ -42,13 +43,13 @@ class Aging
         // المستندات الآجلة (غير المسددة بالكامل) الأحدث أول
         $docs = ($side === 'customers'
             ? DB::table('invoices')->where('establishment_id', $estId)->where('kind', 'sale')->where('status', 'issued')
-                ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid > 0.004')
+                ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid - allocated > 0.004')
                 ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
-                ->selectRaw("id, party_id, number, issued_at doc_date, due_date, total, total - paid open, 'invoice' type")
+                ->selectRaw("id, party_id, number, issued_at doc_date, due_date, total, total - paid - allocated open, 'invoice' type")
             : DB::table('purchases')->where('establishment_id', $estId)->where('kind', 'purchase')
-                ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid > 0.004')
+                ->whereIn('party_id', $parties->pluck('id'))->whereRaw('total - paid - allocated > 0.004')
                 ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
-                ->selectRaw("id, party_id, number, purchase_date doc_date, due_date, total, total - paid open, 'purchase' type"))
+                ->selectRaw("id, party_id, number, purchase_date doc_date, due_date, total, total - paid - allocated open, 'purchase' type"))
             ->orderByDesc('doc_date')->orderByDesc('id')->get()->groupBy('party_id');
 
         return $parties->map(function ($p) use ($docs, $today) {

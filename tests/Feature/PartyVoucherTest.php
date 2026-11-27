@@ -88,6 +88,39 @@ class PartyVoucherTest extends TestCase
         $this->assertSame(route('vouchers.show', $v), $row['url']);
     }
 
+    public function test_receipt_can_settle_chosen_invoices_instead_of_oldest(): void
+    {
+        $old = $this->creditSale(100, 40);
+        $mid = $this->creditSale(200, 20);
+        $new = $this->creditSale(250, 5);
+        $this->actingAs($this->owner)->getJson(route('vouchers.open-docs', $this->client))->assertOk()
+            ->assertJsonPath('data.docs.0.number', $old->number)->assertJsonPath('data.docs.2.open', 250);
+
+        $post = fn (float $amount, array $alloc) => $this->actingAs($this->owner)->post(route('vouchers.store'), ['direction' => 'in', 'party_id' => $this->client->id,
+            'cash_register_id' => $this->register->id, 'method' => 'cash', 'amount' => $amount, 'allocations' => $alloc]);
+        // أكثر من المتبقي في الفاتورة، أو المجموع أكبر من السند
+        $post(300, [$new->id => 260])->assertSessionHasErrors('allocations');
+        $post(100, [$new->id => 150])->assertSessionHasErrors('allocations');
+        $this->assertEqualsWithDelta(550, (float) $this->client->fresh()->balance, 0.001);
+
+        // 250 كاملة على الأحدث + 30 تتوزع على الأقدم
+        $post(280, [$new->id => 250, $mid->id => ''])->assertSessionHasNoErrors();
+        $v = CashMovement::whereNotNull('voucher_number')->latest('id')->first();
+        $this->assertSame([[$new->number, 250.0, true], [$old->number, 30.0, false]], collect($v->allocations)->map(fn ($a) => [$a['number'], (float) $a['applied'], ! empty($a['manual'])])->all());
+        $this->assertEqualsWithDelta(250, (float) $new->fresh()->allocated, 0.001);
+        $this->assertEqualsWithDelta(0, (float) $new->fresh()->paid, 0.001); // الكشف ما يتأثر
+
+        // الأعمار: الأحدث مسددة، والمتبقي على الأقدم والوسطى
+        $docs = collect(\App\Services\Aging::forParty($this->client->fresh())['docs'])->pluck('open', 'number')->all();
+        $this->assertEquals([$old->number => 70.0, $mid->number => 200.0], $docs);
+        $this->assertEqualsWithDelta(270, (float) $this->client->fresh()->balance, 0.001);
+
+        // إلغاء السند يفك الربط
+        $this->post(route('vouchers.cancel', $v), ['reason' => 'خطأ'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(0, (float) $new->fresh()->allocated, 0.001);
+        $this->assertCount(3, \App\Services\Aging::forParty($this->client->fresh())['docs']);
+    }
+
     public function test_extra_amount_stays_on_account_and_list_filters_work(): void
     {
         $inv = $this->creditSale(80, 3);
