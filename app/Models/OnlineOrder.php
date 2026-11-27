@@ -82,6 +82,12 @@ class OnlineOrder extends Model
         return null;
     }
 
+    /** مع المندوب وتعدّى مدة المنطقة */
+    public function isLate(): bool
+    {
+        return $this->status === 'out_for_delivery' && $this->out_at && $this->eta_minutes && $this->out_at->copy()->addMinutes($this->eta_minutes)->isPast();
+    }
+
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
     public function arrivalWhatsappUrl(?string $driverName = null): string
     {

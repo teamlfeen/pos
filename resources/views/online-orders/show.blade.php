@@ -19,7 +19,7 @@
         <section class="space-y-4 xl:col-span-2">
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span>
+                    <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">متأخر عن مدة المنطقة</span>@endif
                     <span class="badge">{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</span>
                     <span class="badge">الدفع عند الاستلام</span>
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif

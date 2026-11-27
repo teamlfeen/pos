@@ -98,7 +98,7 @@ class DeliveryController extends Controller
             'assigned_at' => $o->assigned_at?->toIso8601String(), 'out_at' => $o->out_at?->toIso8601String(),
             'eta_at' => $o->out_at && $o->eta_minutes ? $o->out_at->copy()->addMinutes($o->eta_minutes)->toIso8601String() : null,
             'delivered_at' => $o->delivered_at?->toIso8601String(), 'arrived_at' => $o->arrived_at?->toIso8601String(),
-            'late' => $o->status === 'out_for_delivery' && $o->out_at && $o->eta_minutes && $o->out_at->copy()->addMinutes($o->eta_minutes)->isPast(),
+            'late' => $o->isLate(),
             'can_arrive' => $o->status === 'out_for_delivery' && ! $o->arrived_at,
             'collected_method' => $o->collected_method, 'collected_amount' => $o->collected_amount !== null ? (float) $o->collected_amount : null,
             'in_custody' => $o->inCustody(), 'settled' => (bool) $o->driver_settlement_id,

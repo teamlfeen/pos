@@ -47,7 +47,7 @@
                     <td class="text-sm">{{ OnlineOrder::FULFILMENTS[$o->fulfilment] }}@if ($o->zone_name) · {{ $o->zone_name }}@endif @if ($o->driver)<div class="text-xs">🛵 {{ $o->driver->name }}</div>@endif @if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}">@if ($o->hasPin())<x-pin class="inline-block h-3.5 w-3.5 align-[-2px]" /> @endif{{ $o->address }}</div>@endif</td>
                     <td class="max-w-72 text-sm">{{ $o->items->take(3)->map(fn ($i) => (float) $i->quantity.' × '.$i->name)->implode('، ') }}@if ($o->items->count() > 3)<span class="text-slate-500"> +{{ $o->items->count() - 3 }}</span>@endif</td>
                     <td class="text-end font-bold tabular-nums">{{ $f($o->total) }}</td>
-                    <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ OnlineOrder::STATUSES[$o->status] }}</span>@if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>
+                    <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ OnlineOrder::STATUSES[$o->status] }}</span>@if ($o->isLate()) <span class="badge badge-bad">متأخر</span>@elseif ($o->arrived_at && $o->status === 'out_for_delivery') <span class="badge">وصل</span>@endif @if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>
                     <td class="whitespace-nowrap text-end">
                         @if ($o->status === 'new')
                             <form method="POST" action="{{ route('online-orders.action', [$o, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">قبول</button></form>
