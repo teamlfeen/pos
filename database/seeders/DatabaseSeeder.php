@@ -1078,6 +1078,17 @@ class DatabaseSeeder extends Seeder
             $svc->settle($driver, $register, [], $cashier, [$old->id]);
             $col->collect($company, $driver, ['method' => 'cash', 'amount' => 300, 'note' => 'دفعة من المتأخرات']);
         }
+        // سندات من المكتب: قبض بتحويل بنكي، صرف لمورد، وسند مكرر ملغي (لشاشة «سندات القبض والصرف»)
+        $vouchers = app(\App\Services\PartyVoucherService::class);
+        $bank = \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id');
+        if ($company && $bank && (float) $company->fresh()->balance > 400) {
+            $vouchers->create($company, $register, 'in', ['method' => 'transfer', 'amount' => 400, 'financial_account_id' => $bank, 'reference' => 'SARIE-88231'], $cashier, 'سداد فواتير سبتمبر');
+            $dup = $vouchers->create($company, $register, 'in', ['method' => 'transfer', 'amount' => 400, 'financial_account_id' => $bank, 'reference' => 'SARIE-88231'], $cashier, 'سداد فواتير سبتمبر');
+            $vouchers->cancel($dup, $cashier, 'تسجيل مكرر لنفس التحويل');
+        }
+        if ($supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->where('balance', '<', -500)->orderBy('id')->first()) {
+            $vouchers->create($supplier, $register, 'out', ['method' => $bank ? 'transfer' : 'cash', 'amount' => 500, 'financial_account_id' => $bank, 'reference' => $bank ? 'TRF-5521' : null], $cashier, 'دفعة على الحساب');
+        }
     }
 
     private function seedParties(Establishment $est): void

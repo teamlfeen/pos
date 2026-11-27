@@ -13,14 +13,13 @@ use App\Reports\Purchases\SupplierPerformance;
 use App\Reports\ReportContext;
 use App\Services\Aging;
 use App\Services\PartyStatement;
-use App\Services\PaymentRecorder;
+use App\Services\PartyVoucherService;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -195,7 +194,7 @@ class PartyController extends Controller
     }
 
     /** سند قبض من عميل (يخفّض رصيده) أو سند صرف لمورد (يخفّض المستحق له) */
-    public function payment(Request $request, Party $party, PaymentRecorder $recorder): RedirectResponse
+    public function payment(Request $request, Party $party, PartyVoucherService $vouchers): RedirectResponse
     {
         $user = $request->user();
         abort_unless($party->establishment_id === $user->establishment_id && $user->can('manage-cash'), 403);
@@ -211,14 +210,10 @@ class PartyController extends Controller
         ], ['reference.required_if' => 'اكتب رقم التحويل.']);
 
         $register = CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']);
-        DB::transaction(function () use ($recorder, $register, $data, $party, $user) {
-            $category = $data['direction'] === 'in' ? 'customer_payment' : 'supplier_payment';
-            $recorder->record($register, $data['direction'], $data, $category, $user, null, $party->id, $data['description'] ?? $party->name);
-            // العميل: موجب = مستحق لنا، فالقبض ينقصه. المورد: سالب = مستحق له، فالصرف يزيده نحو الصفر
-            $party->increment('balance', $data['direction'] === 'in' ? -$data['amount'] : $data['amount']);
-        });
+        $voucher = $vouchers->create($party, $register, $data['direction'], $data, $user, $data['description'] ?? null);
 
-        return back()->with('status', ($data['direction'] === 'in' ? 'تم تسجيل سند القبض' : 'تم تسجيل سند الصرف').' بمبلغ '.number_format((float) $data['amount'], 2).'.');
+        return back()->with('status', 'تم تسجيل '.$voucher->voucherTitle().' '.$voucher->voucher_number.' بمبلغ '.number_format((float) $data['amount'], 2).'.')
+            ->with('print_voucher', $voucher->id);
     }
 
     private function validated(Request $request, ?Party $party = null): array

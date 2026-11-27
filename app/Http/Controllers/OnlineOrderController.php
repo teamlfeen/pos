@@ -96,7 +96,7 @@ class OnlineOrderController extends Controller
         // تحصيلات العملاء النقدية من التطبيق على حسابات العهد (ما تسلّمت للصندوق)
         $custodyAccounts = FinancialAccount::where('establishment_id', $user->establishment_id)->whereNotNull('custodian_id')->pluck('custodian_id', 'id');
         $payments = CashMovement::with('party:id,name')->whereIn('financial_account_id', $custodyAccounts->keys())->whereIn('branch_id', $branchIds)
-            ->where('category', 'customer_payment')->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
+            ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
             ->groupBy(fn ($m) => $custodyAccounts[$m->financial_account_id]);
         // مندوبو فروعي + أي موظف عليه طلبات أو عهدة (حتى لو تغيّرت صلاحيته)
         $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))

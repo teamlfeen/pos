@@ -65,6 +65,8 @@ class CustomerAccountController extends Controller
             'id' => $movement->id, 'amount' => (float) $movement->amount, 'method' => $movement->method, 'method_label' => CashMovement::METHODS[$movement->method],
             'in_custody' => $movement->register_session_id === null && $movement->method === 'cash',
             'balance' => (float) $party->balance,
+            'voucher_number' => $movement->voucher_number,
+            'voucher_url' => $movement->voucherPublicUrl(),
             'receipt_whatsapp_url' => CustomerCollection::receiptWhatsapp($party, $movement),
         ]], 201);
     }
@@ -82,7 +84,7 @@ class CustomerAccountController extends Controller
         $today = now($tz)->startOfDay()->utc();
         $from = now($tz)->startOfDay()->subDays($days - 1)->utc();
         $mine = CashMovement::where('establishment_id', $user->establishment_id)->where('user_id', $user->id)
-            ->where('category', 'customer_payment')->where('direction', 'in')->where('channel', 'app');
+            ->where('category', 'customer_payment')->active()->where('direction', 'in')->where('channel', 'app');
         $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');
         $inCustody = fn ($m) => $m->method === 'cash' && $custodyIds->contains($m->financial_account_id) && ! $m->custody_transfer_id;
         $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name')

@@ -191,8 +191,10 @@
             <input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required placeholder="المبلغ" value="{{ abs((float) $party->balance) ?: '' }}">
             <input name="reference" class="input" placeholder="رقم العملية / التحويل">
             <input name="description" class="input" placeholder="البيان">
-            <button class="btn btn-primary w-full">تسجيل</button>
+            <button class="btn btn-primary w-full">تسجيل وطباعة السند</button>
+            <a href="{{ route('vouchers.index', ['q' => $party->name, 'from' => now(config('app.display_timezone'))->subYear()->toDateString()]) }}" class="block text-center text-sm text-slate-500 hover:underline">كل سندات {{ $party->name }}</a>
         </form>
         @endcan
+        @if (session('print_voucher'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(route('vouchers.show', session('print_voucher'), false)), '_blank'))</script>@endif
     </div>
 </x-layouts.app>

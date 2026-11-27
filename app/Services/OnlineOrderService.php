@@ -239,7 +239,7 @@ class OnlineOrderService
             $orders = OnlineOrder::where('driver_id', $driver->id)->where('establishment_id', $user->establishment_id)->whereIn('id', $orderIds)
                 ->where('collected_method', 'cash')->whereNull('driver_settlement_id')->lockForUpdate()->get();
             $payments = CashMovement::where('financial_account_id', $account->id)->whereIn('id', $paymentIds)
-                ->where('category', 'customer_payment')->where('direction', 'in')->whereNull('custody_transfer_id')->lockForUpdate()->get();
+                ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->lockForUpdate()->get();
             if ($orders->isEmpty() && $payments->isEmpty() || $orders->count() !== count(array_unique($orderIds)) || $payments->count() !== count(array_unique($paymentIds))) {
                 throw ValidationException::withMessages(['orders' => 'اختر طلبات أو تحصيلات نقدية ما تسلّمت للصندوق بعد.']);
             }

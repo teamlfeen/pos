@@ -34,7 +34,7 @@ class DeliveryController extends Controller
         $custody = $done->filter->inCustody();
         // تحصيلات عملاء نقدية من التطبيق في عهدته (ما تسلّمت للصندوق)
         $collections = CashMovement::whereIn('financial_account_id', FinancialAccount::where('custodian_id', $user->id)->pluck('id'))
-            ->where('category', 'customer_payment')->whereNull('custody_transfer_id')->get(['id', 'amount']);
+            ->where('category', 'customer_payment')->active()->whereNull('custody_transfer_id')->get(['id', 'amount']);
 
         return response()->json([
             'data' => $active->map(fn ($o) => $this->payload($o))->values(),

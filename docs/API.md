@@ -34,7 +34,7 @@
 
 ### تحصيل دفعة من العميل (صلاحية `collect`)
 - `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id}], accounts[{id, name, type}]}` لمن عنده الصلاحية، وإلا null.
-`POST /customers/{id}/payments` `{method: cash|card|transfer, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, receipt_whatsapp_url}`
+`POST /customers/{id}/payments` `{method: cash|card|transfer, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, voucher_number (RV-…), voucher_url (رابط السند العام A4/حراري/PDF), receipt_whatsapp_url}`
 - النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
 - `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
 

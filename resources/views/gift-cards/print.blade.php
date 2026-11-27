@@ -13,7 +13,7 @@
 <style>
     @unless ($forPdf) @page { size: {{ $thermal ? $w.'mm auto' : 'A4' }}; margin: {{ $thermal ? '0' : '10mm' }}; } @endunless
     * { box-sizing: border-box; }
-    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" }}; color: #000; }
+    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
     .toolbar { text-align: center; padding: 10px; }
     .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .toolbar a.on { background: #000; color: #fff; border-color: #000; }

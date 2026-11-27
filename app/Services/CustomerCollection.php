@@ -7,7 +7,6 @@ use App\Models\CashRegister;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -16,7 +15,7 @@ use Illuminate\Validation\ValidationException;
  */
 class CustomerCollection
 {
-    public function __construct(private readonly PaymentRecorder $recorder) {}
+    public function __construct(private readonly PartyVoucherService $vouchers) {}
 
     /** @param array{method: string, amount: float|string, register_id?: int|null, payment_terminal_id?: int|null, financial_account_id?: int|null, reference?: string|null, note?: string|null} $data */
     public function collect(Party $party, User $user, array $data): CashMovement
@@ -36,16 +35,8 @@ class CustomerCollection
             $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
         }
 
-        return DB::transaction(function () use ($party, $user, $register, $payment, $data) {
-            $locked = Party::lockForUpdate()->findOrFail($party->id);
-            $movement = $this->recorder->record($register, 'in', $payment, 'customer_payment', $user, null, $locked->id,
-                trim('تحصيل '.$user->name.' — '.$locked->name.(empty($data['note']) ? '' : ' — '.$data['note'])));
-            $movement->forceFill(['channel' => 'app'])->save();
-            $locked->decrement('balance', $payment['amount']);
-            $party->setRawAttributes($locked->fresh()->getAttributes(), true);
-
-            return $movement;
-        });
+        return $this->vouchers->create($party, $register, 'in', $payment, $user,
+            trim('تحصيل '.$user->name.' — '.$party->name.(empty($data['note']) ? '' : ' — '.$data['note'])), 'app');
     }
 
     /** الصندوق المرجعي للحركة (الفرع وأجهزة الشبكة): المختار في التطبيق، وإلا أول صندوق في فروع الموظف */
@@ -65,9 +56,10 @@ class CustomerCollection
             return null;
         }
         $bal = (float) $party->balance;
-        $text = 'السلام عليكم '.$party->name."،\nاستلمنا منكم ".number_format((float) $m->amount, 2).' ر.س ('.CashMovement::METHODS[$m->method].') بتاريخ '
+        $text = 'السلام عليكم '.$party->name."،\nاستلمنا منكم ".number_format((float) $m->amount, 2).' ر.س ('.CashMovement::METHODS[$m->method].')'.($m->voucher_number ? ' بسند قبض '.$m->voucher_number : '').' بتاريخ '
             .$m->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').".\n"
             .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' ر.س.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' ر.س.' : 'تم سداد الحساب بالكامل.'))
+            .($m->voucher_token ? "\nالسند: ".$m->voucherPublicUrl() : '')
             .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكراً لكم — ".$party->establishment->name;
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);

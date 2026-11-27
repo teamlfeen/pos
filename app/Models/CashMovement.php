@@ -47,6 +47,8 @@ class CashMovement extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['voucher_token'];
+
     protected static function booted(): void
     {
         // القسم الافتراضي = قسم الصندوق
@@ -63,7 +65,7 @@ class CashMovement extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2'];
+        return ['amount' => 'decimal:2', 'allocations' => 'array', 'cancelled_at' => 'datetime'];
     }
 
     public function department(): BelongsTo
@@ -110,6 +112,45 @@ class CashMovement extends Model
     public function source(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /** الحركة العكسية لسند ملغي */
+    public function reversal(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /** سند قبض/صرف لطرف (له رقم وطباعة)، مو حركته العكسية */
+    public function isVoucher(): bool
+    {
+        return $this->voucher_number !== null;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
+    }
+
+    public function voucherTitle(): string
+    {
+        return $this->direction === 'in' ? 'سند قبض' : 'سند صرف';
+    }
+
+    /** رابط السند العام (للعميل/المورد بدون دخول) */
+    public function voucherPublicUrl(): ?string
+    {
+        return $this->voucher_token ? route('vouchers.public', $this->voucher_token) : null;
+    }
+
+    /** السندات الفعّالة فقط (بدون الملغية وحركاتها العكسية) */
+    public function scopeActive($q)
+    {
+        return $q->whereNull('cancelled_at')->whereNull('reversal_of_id');
     }
 
     public function signedAmount(): float

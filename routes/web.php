@@ -17,6 +17,7 @@ use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\ManageController;
 use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\PartyController;
+use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
@@ -73,6 +74,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/po/{token}/pdf', [PurchaseOrderController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public.pdf');
     Route::get('/st/{token}', [PartyController::class, 'publicStatement'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement');
     Route::get('/st/{token}/pdf', [PartyController::class, 'publicStatementPdf'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement.pdf');
+    Route::get('/v/{token}', [PartyVoucherController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('vouchers.public');
     Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
@@ -117,6 +119,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties/{party}/statement-link', [PartyController::class, 'shareStatement'])->name('parties.statement-link');
     Route::delete('/parties/{party}/statement-link', [PartyController::class, 'revokeStatement'])->name('parties.statement-link.revoke');
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
+    Route::get('/vouchers', [PartyVoucherController::class, 'index'])->name('vouchers.index');
+    Route::post('/vouchers', [PartyVoucherController::class, 'store'])->name('vouchers.store');
+    Route::get('/vouchers/{voucher}', [PartyVoucherController::class, 'show'])->name('vouchers.show');
+    Route::post('/vouchers/{voucher}/cancel', [PartyVoucherController::class, 'cancel'])->name('vouchers.cancel');
     Route::post('/parties/{party}/loyalty', [LoyaltyController::class, 'adjust'])->name('parties.loyalty');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');

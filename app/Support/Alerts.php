@@ -86,7 +86,7 @@ class Alerts
             $add('custody_over_limit', 'bad', 'عهدة نقدية تجاوزت الحد', 'استلم النقد من المندوب/المحصّل — بمبلغ '.number_format((float) $over->sum('balance'), 2), $over->count(), route('online-orders.drivers'));
             $staleCut = now()->subDay();
             $stale = $custodians->reject(fn ($a) => $over->contains('id', $a->id))->filter(fn ($a) => \App\Models\CashMovement::where('financial_account_id', $a->id)->where('direction', 'in')
-                ->where('category', 'customer_payment')->whereNull('custody_transfer_id')->where('created_at', '<', $staleCut)->exists()
+                ->where('category', 'customer_payment')->active()->whereNull('custody_transfer_id')->where('created_at', '<', $staleCut)->exists()
                 || \App\Models\OnlineOrder::where('driver_id', $a->custodian_id)->where('collected_method', 'cash')->whereNull('driver_settlement_id')->where('delivered_at', '<', $staleCut)->exists());
             $add('custody_stale', 'warn', 'نقد في العهدة من أكثر من يوم', 'سلّمه للصندوق من «عهدة المندوبين»', $stale->count(), route('online-orders.drivers'));
 

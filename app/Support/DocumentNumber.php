@@ -36,6 +36,8 @@ class DocumentNumber
         'gift_card_batch' => 'GCB',
         'purchase_request' => 'PRQ', // طلب شراء داخلي (PR مستخدم لمردود المشتريات)
         'online_order' => 'WEB', // طلب من المتجر الإلكتروني
+        'receipt_voucher' => 'RV', // سند قبض من عميل
+        'payment_voucher' => 'PV', // سند صرف لمورد
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

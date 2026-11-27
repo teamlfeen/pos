@@ -48,7 +48,7 @@ class CollectorCollections extends Report
     private function base(ReportContext $ctx)
     {
         return CashMovement::where('establishment_id', $ctx->estId)->whereIn('branch_id', $ctx->branchIds)
-            ->where('category', 'customer_payment')->where('direction', 'in')
+            ->where('category', 'customer_payment')->active()->where('direction', 'in')
             ->when($ctx->int('collector'), fn ($q, $v) => $q->where('user_id', $v))
             ->when($ctx->str('collection_channel', array_keys(self::CHANNELS)), fn ($q, $v) => $v === 'app' ? $q->where('channel', 'app') : $q->whereNull('channel'));
     }
