@@ -29,8 +29,9 @@
         <div class="card mb-6">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div><div class="font-semibold">أعمار الرصيد</div><div class="text-xs text-slate-500">مدة السداد: {{ $party->payment_terms_days ? $party->payment_terms_days.' يوم' : 'فوري (يستحق يوم الفاتورة)' }} · السداد يقفل الأقدم أولاً</div></div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 whitespace-nowrap">
                     @if ($aging['overdue'] > 0)<span class="badge">متأخر {{ $f($aging['overdue']) }}</span>@endif
+                    @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->name))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">تذكير بالسداد</a>@endif
                     <a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">تقرير الأعمار</a>
                 </div>
             </div>

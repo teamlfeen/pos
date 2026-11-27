@@ -36,7 +36,7 @@ class ReceivablesAgingTest extends TestCase
         $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-AGE', 'name' => 'شركة الأعمار',
-            'vat_number' => '311111111100003', 'is_customer' => true, 'payment_terms_days' => 30]);
+            'vat_number' => '311111111100003', 'phone' => '0551112233', 'is_customer' => true, 'payment_terms_days' => 30]);
     }
 
     private function creditSale(float $amount): Invoice
@@ -107,7 +107,10 @@ class ReceivablesAgingTest extends TestCase
         $this->actingAs($this->owner)->get(route('reports.show', ['receivables-aging', 'party_type' => 'customers']))->assertOk()->assertSee('شركة الأعمار')->assertSee('أكثر من 90');
         $this->get(route('reports.show', ['receivables-aging', 'party_type' => 'suppliers']))->assertOk();
         $this->get(route('reports.show', ['receivables-aging', 'party_type' => 'customers', 'export' => 'csv']))->assertOk();
-        $this->get(route('parties.show', $this->client))->assertOk()->assertSee('أعمار الرصيد')->assertSee('متأخر 100 يوم');
+        $this->get(route('parties.show', $this->client))->assertOk()->assertSee('أعمار الرصيد')->assertSee('متأخر 100 يوم')->assertSee('تذكير بالسداد');
+        $aging = Aging::forParty($this->client->fresh());
+        $this->assertStringContainsString('wa.me/966', Aging::reminderUrl($this->client->fresh(), $aging, 'سبيل') ?? '');
+        $this->assertNull(Aging::reminderUrl($this->client->fresh(), ['overdue' => 0] + $aging, 'سبيل'));
 
         Alerts::forget($this->owner);
         $alert = collect(Alerts::for($this->owner))->firstWhere('key', 'receivables_overdue');

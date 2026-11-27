@@ -76,6 +76,25 @@ class Aging
         })->sortByDesc(fn ($r) => [$r['overdue'], $r['total']])->values();
     }
 
+    /** رسالة واتساب جاهزة تذكّر العميل بالمتأخر (أقدم 5 فواتير برقمها واستحقاقها) */
+    public static function reminderUrl(Party $party, array $aging, string $from): ?string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $party->phone);
+        if (! $phone || $aging['side'] !== 'customers' || $aging['overdue'] <= 0) {
+            return null;
+        }
+        if (str_starts_with($phone, '05')) {
+            $phone = '966'.substr($phone, 1);
+        }
+        $late = collect($aging['docs'])->where('days', '>', 0);
+        $lines = $late->take(5)->map(fn ($d) => "• {$d['number']} — ".number_format($d['open'], 2)." ر.س (استحقت {$d['due']})")->implode("\n");
+        $more = $late->count() > 5 ? "\nو".($late->count() - 5).' فواتير أخرى' : '';
+        $text = "السلام عليكم {$party->name}،\nنذكّركم بمبالغ متأخرة السداد لدى {$from} بإجمالي ".number_format($aging['overdue'], 2)." ر.س:\n{$lines}{$more}\n"
+            .'إجمالي الرصيد المستحق: '.number_format($aging['total'], 2)." ر.س.\nشاكرين تعاونكم.";
+
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
+    }
+
     /** ملخص طرف واحد لصفحته */
     public static function forParty(Party $party): ?array
     {
