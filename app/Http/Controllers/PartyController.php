@@ -108,6 +108,10 @@ class PartyController extends Controller
                 'desc' => CashMovement::CATEGORIES[$m->category].' — '.CashMovement::METHODS[$m->method],
                 'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
             ]))
+            ->merge(\App\Models\PurchaseOrderAdvance::with('purchaseOrder:id,number')->where('party_id', $party->id)->where('kind', 'credited')->get()->map(fn ($a) => [
+                'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => route('purchase-orders.show', $a->purchase_order_id),
+                'desc' => 'تحويل دفعة مقدمة لرصيد المورد', 'debit' => (float) $a->amount, 'credit' => 0,
+            ]))
             ->sortBy('date')->values();
 
         $running = 0;

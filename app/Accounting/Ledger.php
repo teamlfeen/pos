@@ -15,6 +15,7 @@ use App\Models\LedgerAccount;
 use App\Models\PayrollRun;
 use App\Models\PrepaidAmortization;
 use App\Models\Purchase;
+use App\Models\PurchaseOrderAdvance;
 use App\Models\StockMovement;
 use App\Models\VatReturn;
 use App\Support\DocumentNumber;
@@ -79,6 +80,7 @@ class Ledger
             $source instanceof Invoice => $this->invoice($source),
             $source instanceof Purchase => $this->purchase($source),
             $source instanceof CashMovement => $this->movement($source),
+            $source instanceof PurchaseOrderAdvance => $this->purchaseOrderAdvance($source),
             $source instanceof PayrollRun => $this->payroll($source),
             $source instanceof FixedAsset => $this->fixedAsset($source),
             $source instanceof VatReturn => $this->vatReturn($source),
@@ -118,6 +120,7 @@ class Ledger
                 $run(Invoice::where('establishment_id', $establishmentId), fn ($r) => $this->invoice($r));
                 $run(Purchase::where('establishment_id', $establishmentId), fn ($r) => $this->purchase($r));
                 $run(CashMovement::where('establishment_id', $establishmentId), fn ($r) => $this->movement($r));
+                $run(PurchaseOrderAdvance::where('establishment_id', $establishmentId), fn ($r) => $this->purchaseOrderAdvance($r));
                 $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
                 $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
                 $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
@@ -258,7 +261,27 @@ class Ledger
                 ['inventory_adjustment', $residual, 'description' => 'فرق تخصيص الخصم/التقريب'] + $ctx,
                 ['vat_input', $s * $vat] + $ctx,
                 ['payable', -$s * $total, 'party_id' => $p->party_id] + $ctx,
+                // المخصوم من الدفعة المقدمة لأمر الشراء يسدّد جزء من الفاتورة
+                ['payable', (float) $p->advance_applied, 'party_id' => $p->party_id, 'description' => 'خصم من الدفعة المقدمة'] + $ctx,
+                ['supplier_advances', -(float) $p->advance_applied, 'party_id' => $p->party_id] + $ctx,
             ], $p->user_id);
+    }
+
+    /** تحويل باقي الدفعة المقدمة لرصيد المورد (الصرف والاسترداد قيود حركات الصندوق) */
+    public function purchaseOrderAdvance(PurchaseOrderAdvance $a): void
+    {
+        if ($a->kind !== 'credited') {
+            $this->remove($a, 'supplier_advance');
+
+            return;
+        }
+        $ctx = ['branch_id' => $a->branch_id];
+        $po = $a->purchaseOrder;
+        $this->write($a, 'supplier_advance', $a->establishment_id, $a->branch_id, $a->created_at,
+            'تحويل دفعة مقدمة لرصيد المورد — '.$po?->number, $po?->number, [
+                ['payable', (float) $a->amount, 'party_id' => $a->party_id] + $ctx,
+                ['supplier_advances', -(float) $a->amount, 'party_id' => $a->party_id] + $ctx,
+            ], $a->user_id);
     }
 
     public function movement(CashMovement $m): void
@@ -277,6 +300,7 @@ class Ledger
             'customer_payment' => 'receivable',
             'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
             'prepaid_expense' => 'prepaid_expenses',
+            'supplier_advance', 'supplier_advance_refund' => 'supplier_advances',
             'advance' => 'employee_advances',
             'vat' => 'vat_payable',
             'purchase', 'supplier_payment' => 'payable',
@@ -291,7 +315,7 @@ class Ledger
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
-        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits'], true) ? $m->party_id : null;
+        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances'], true) ? $m->party_id : null;
         $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
             (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,

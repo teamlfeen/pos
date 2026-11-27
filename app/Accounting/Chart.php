@@ -46,6 +46,7 @@ class Chart
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
                     ['1140', 'سلف وعهد الموظفين', 'Employee advances', 'asset', false, 'employee_advances'],
                     ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, 'prepaid_expenses'],
+                    ['1160', 'دفعات مقدمة للموردين', 'Supplier advances', 'asset', false, 'supplier_advances'],
                 ]],
                 ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
                     ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, 'asset_furniture'],

@@ -22,7 +22,7 @@
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">{{ $isReturn ? 'التسوية' : 'الدفع' }}</div>
             <div class="mt-2"><span @class(['badge', 'badge-good' => $p->payment_status === 'paid', 'badge-warn' => in_array($p->payment_status, ['partial', 'unpaid']), 'badge' => $p->payment_status === 'credit'])>{{ $isReturn ? Purchase::REFUND_METHODS[$p->refund_method] ?? '—' : $statusLabels[$p->payment_status] ?? $p->payment_status }}</span></div>
-            @unless ($isReturn)<div class="mt-2 text-xs text-slate-500 tabular-nums">مدفوع {{ $f($p->paid) }} · متبقي {{ $f($p->total - $p->paid) }}</div>@endunless
+            @unless ($isReturn)<div class="mt-2 text-xs text-slate-500 tabular-nums">مدفوع {{ $f($p->paid) }} · متبقي {{ $f($p->total - $p->paid) }}</div>@if ($p->advance_applied > 0)<div class="text-xs text-slate-500 tabular-nums">منها خصم من الدفعة المقدمة {{ $f($p->advance_applied) }}</div>@endif @endunless
         </div>
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">المورد</div>

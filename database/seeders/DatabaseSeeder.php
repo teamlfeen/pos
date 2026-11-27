@@ -369,6 +369,13 @@ class DatabaseSeeder extends Seeder
         $late = $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'order_date' => now($tz)->subDays(10)->toDateString(), 'expected_on' => now($tz)->subDays(3)->toDateString(),
             'payment_terms' => 'نقداً عند الاستلام', 'items' => [['product_id' => $h['غلاية كهربائية'] ?? 0, 'quantity' => 24], ['product_id' => $h['طقم أكواب 6 قطع'] ?? 0, 'quantity' => 36]]], $owner);
         $svc->send($late);
+        // دفعة مقدمة 30% بتحويل بنكي — تنخصم عند الاستلام
+        $reg = \App\Models\CashRegister::where('branch_id', $loc->branch_id)->first() ?? \App\Models\CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
+        $bank = \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->first();
+        if ($reg && $bank && $reg->branch_id === $late->branch_id) {
+            $svc->payAdvance($late, ['cash_register_id' => $reg->id, 'method' => 'transfer', 'financial_account_id' => $bank->id, 'reference' => 'TRX-40917',
+                'amount' => round($late->total * 0.3, 2), 'note' => 'شرط المورد لحجز الكمية'], $owner);
+        }
 
         $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'expected_on' => now($tz)->addDays(7)->toDateString(),
             'items' => [['product_id' => $p['سماعة بلوتوث'] ?? 0, 'quantity' => 30]]], $owner);

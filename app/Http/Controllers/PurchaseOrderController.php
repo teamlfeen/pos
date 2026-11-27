@@ -150,12 +150,13 @@ class PurchaseOrderController extends Controller
     public function show(Request $request, PurchaseOrder $purchaseOrder): View
     {
         $this->own($request, $purchaseOrder);
-        $po = $purchaseOrder->load('items.product:id,track_batches,sku', 'supplier', 'location.branch', 'user', 'purchases.user');
+        $po = $purchaseOrder->load('items.product:id,track_batches,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
 
         return view('purchase-orders.show', [
             'po' => $po,
+            'advance' => ['balance' => $po->advanceBalance(), 'paid' => $po->advancePaid(), 'applied' => round((float) $po->purchases->sum('advance_applied'), 2), 'limit' => $this->service->advanceLimit($po)],
             'link' => $po->public_token ? route('purchase-orders.public', $po->public_token) : null,
-            'registers' => CashRegister::with('openSession')->where('branch_id', $po->branch_id)->where('is_active', true)->get(),
+            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $po->branch_id)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $po->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
         ]);
     }
@@ -183,6 +184,7 @@ class PurchaseOrderController extends Controller
             'financial_account_id' => ['nullable', 'required_if:pay_method,transfer', 'integer'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:300'],
+            'use_advance' => ['nullable', 'boolean'],
         ], [], ['purchase_date' => 'تاريخ الاستلام']);
         if (! $request->user()->can('settings')) {
             unset($d['costs']); // تغيير التكلفة عن الأمر للمدير
@@ -196,6 +198,31 @@ class PurchaseOrderController extends Controller
         $purchase = $this->service->receive($purchaseOrder, $d['lines'], $d, $request->user());
 
         return redirect()->route('purchase-orders.show', $purchaseOrder)->with('status', 'تم الاستلام وصدرت فاتورة المشتريات '.$purchase->number.' — دخلت الكميات '.$purchaseOrder->location->name.'.');
+    }
+
+    /** دفعة مقدمة / استرداد / تحويل لرصيد المورد — صرف الفلوس يحتاج manage-cash */
+    public function advance(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        $this->own($request, $purchaseOrder);
+        $user = $request->user();
+        $d = $request->validate([
+            'action' => ['required', Rule::in(['pay', 'refund', 'credit'])],
+            'amount' => ['required_unless:action,credit', 'nullable', 'numeric', 'gt:0', 'max:9999999'],
+            'cash_register_id' => ['required_unless:action,credit', 'nullable', 'integer'],
+            'method' => ['required_unless:action,credit', 'nullable', Rule::in(['cash', 'card', 'transfer'])],
+            'financial_account_id' => ['nullable', 'integer', 'required_if:method,transfer'],
+            'payment_terminal_id' => ['nullable', 'integer'],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ], ['financial_account_id.required_if' => 'اختر الحساب.'], ['amount' => 'المبلغ', 'cash_register_id' => 'الصندوق']);
+        abort_unless($user->can('manage-cash'), 403);
+        $a = match ($d['action']) {
+            'pay' => $this->service->payAdvance($purchaseOrder, $d, $user),
+            'refund' => $this->service->refundAdvance($purchaseOrder, $d, $user),
+            'credit' => $this->service->creditAdvance($purchaseOrder, isset($d['amount']) ? (float) $d['amount'] : null, $d['note'] ?? null, $user),
+        };
+
+        return back()->with('status', \App\Models\PurchaseOrderAdvance::KINDS[$a->kind].' بمبلغ '.number_format($a->amount, 2).' — المتبقي على الأمر '.number_format($purchaseOrder->advanceBalance(), 2).'.');
     }
 
     public function cancel(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse

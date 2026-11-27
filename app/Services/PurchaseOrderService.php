@@ -7,6 +7,8 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderAdvance;
+use App\Models\CashRegister;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,78 @@ use Illuminate\Validation\ValidationException;
  */
 class PurchaseOrderService
 {
-    public function __construct(private readonly PurchaseService $purchases) {}
+    public function __construct(private readonly PurchaseService $purchases, private readonly PaymentRecorder $recorder) {}
+
+    /**
+     * دفعة مقدمة للمورد: $d {cash_register_id, method cash|card|transfer, amount, financial_account_id?, payment_terminal_id?, reference?, note?}.
+     * الحد = قيمة الأمر اللي ما استُلمت بعد − الدفعة المتبقية الحالية.
+     */
+    public function payAdvance(PurchaseOrder $po, array $d, User $user): PurchaseOrderAdvance
+    {
+        if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
+            throw ValidationException::withMessages(['advance' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — ما فيه دفعة مقدمة.']);
+        }
+        $amount = round((float) $d['amount'], 2);
+        $max = $this->advanceLimit($po);
+        if ($amount - $max > 0.009) {
+            throw ValidationException::withMessages(['amount' => 'أقصى دفعة مقدمة على هذا الأمر '.number_format($max, 2).' (قيمة الباقي اللي ما استُلم).']);
+        }
+
+        return $this->advanceMove($po, 'paid', 'out', 'supplier_advance', $amount, $d, $user);
+    }
+
+    public function advanceLimit(PurchaseOrder $po): float
+    {
+        return max(0, round($po->total - (float) $po->purchases()->sum('total') - $po->advanceBalance(), 2));
+    }
+
+    /** استرداد جزء/كل الباقي من المورد لصندوق أو حساب */
+    public function refundAdvance(PurchaseOrder $po, array $d, User $user): PurchaseOrderAdvance
+    {
+        $amount = round((float) $d['amount'], 2);
+        $this->assertBalance($po, $amount);
+
+        return $this->advanceMove($po, 'refunded', 'in', 'supplier_advance_refund', $amount, $d, $user);
+    }
+
+    /** الباقي يصير رصيد لنا عند المورد (يخفض المستحق له في الفواتير القادمة) */
+    public function creditAdvance(PurchaseOrder $po, ?float $amount, ?string $note, User $user): PurchaseOrderAdvance
+    {
+        $amount = round($amount ?? $po->advanceBalance(), 2);
+        $this->assertBalance($po, $amount);
+
+        return DB::transaction(function () use ($po, $amount, $note, $user) {
+            $po->supplier->increment('balance', $amount); // سالب = مستحق للمورد، فرصيدنا عنده يزيده
+            return $po->advances()->create([
+                'establishment_id' => $po->establishment_id, 'party_id' => $po->party_id, 'branch_id' => $po->branch_id,
+                'kind' => 'credited', 'amount' => $amount, 'note' => $note, 'user_id' => $user->id,
+            ]);
+        });
+    }
+
+    private function assertBalance(PurchaseOrder $po, float $amount): void
+    {
+        $balance = $po->advanceBalance();
+        if ($amount <= 0 || $amount - $balance > 0.009) {
+            throw ValidationException::withMessages(['amount' => 'الدفعة المقدمة المتبقية على الأمر '.number_format($balance, 2).'.']);
+        }
+    }
+
+    private function advanceMove(PurchaseOrder $po, string $kind, string $direction, string $category, float $amount, array $d, User $user): PurchaseOrderAdvance
+    {
+        $register = CashRegister::with('branch', 'openSession')->where('branch_id', $po->branch_id)->where('is_active', true)->find($d['cash_register_id'] ?? 0)
+            ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوق من فرع '.$po->branch->name.'.']);
+
+        return DB::transaction(function () use ($po, $kind, $direction, $category, $amount, $d, $user, $register) {
+            $movement = $this->recorder->record($register, $direction, ['amount' => $amount] + $d, $category, $user, $po, $po->party_id,
+                ($kind === 'paid' ? 'دفعة مقدمة على ' : 'استرداد دفعة مقدمة ').$po->number.' — '.$po->supplier->name);
+
+            return $po->advances()->create([
+                'establishment_id' => $po->establishment_id, 'party_id' => $po->party_id, 'branch_id' => $po->branch_id,
+                'kind' => $kind, 'amount' => $amount, 'cash_movement_id' => $movement->id, 'note' => $d['note'] ?? null, 'user_id' => $user->id,
+            ]);
+        });
+    }
 
     public function save(?PurchaseOrder $po, array $d, User $user): PurchaseOrder
     {
@@ -140,7 +213,9 @@ class PurchaseOrderService
                 'supplier_invoice_number' => $extra['supplier_invoice_number'] ?? null,
                 'purchase_date' => $extra['purchase_date'] ?? null,
                 'notes' => trim('استلام أمر الشراء '.$po->number.'. '.($extra['notes'] ?? '')),
-                'items' => $items, 'payments' => $extra['payments'] ?? [],
+                'items' => $items,
+                // الدفعة المقدمة أولاً (تلقائي: الأقل من المتاح والإجمالي)، والباقي حسب الدفع المختار
+                'payments' => array_merge(! empty($extra['use_advance']) && $po->advanceBalance() > 0 ? [['method' => 'advance', 'amount' => null]] : [], $extra['payments'] ?? []),
             ], $user);
             foreach ($items as $row) {
                 $po->items->firstWhere('id', $row['purchase_order_item_id'])->increment('received_quantity', $row['quantity']);

@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\Purchase;
+use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,20 @@ class PurchaseService
         }
 
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
+        // advance: خصم من الدفعة المقدمة لأمر الشراء (المبلغ الفاضي = الأقل من المتاح والإجمالي)
+        foreach ($data['payments'] ?? [] as $k => $p) {
+            if (($p['method'] ?? null) !== 'advance') {
+                continue;
+            }
+            $po = PurchaseOrder::where('establishment_id', $estId)->find($data['purchase_order_id'] ?? 0)
+                ?? throw ValidationException::withMessages(['payments' => 'الخصم من الدفعة المقدمة لفواتير أوامر الشراء فقط.']);
+            $available = $po->advanceBalance();
+            $want = isset($p['amount']) && $p['amount'] !== '' ? round((float) $p['amount'], 2) : min($available, $total);
+            if ($want - $available > 0.009) {
+                throw ValidationException::withMessages(['payments' => 'الدفعة المقدمة المتاحة على '.$po->number.' هي '.number_format($available, 2).' فقط.']);
+            }
+            $data['payments'][$k]['amount'] = $want;
+        }
         $payments = array_values(array_filter($data['payments'] ?? [], fn ($p) => (float) ($p['amount'] ?? 0) > 0));
         $sum = array_sum(array_map(fn ($p) => (float) $p['amount'], $payments));
         if ($sum - $total > 0.009) {
@@ -104,6 +119,12 @@ class PurchaseService
             $paid = 0;
             foreach ($payments as $p) {
                 $amount = round((float) $p['amount'], 2);
+                if ($p['method'] === 'advance') {
+                    $purchase->increment('advance_applied', $amount);
+                    $paid += $amount;
+
+                    continue;
+                }
                 if ($p['method'] === 'credit') {
                     $supplier->decrement('balance', $amount); // سالب = مستحق للمورد
 

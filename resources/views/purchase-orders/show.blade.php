@@ -76,6 +76,80 @@
         </div>
     </div>
 
+    @php $canCash = auth()->user()->can('manage-cash'); $AK = \App\Models\PurchaseOrderAdvance::KINDS; @endphp
+    @if ($advance['paid'] > 0 || ($canReceive && $canCash))
+        <div class="card mb-4 !p-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 dark:border-slate-800">
+                <div class="font-semibold">الدفعة المقدمة للمورد</div>
+                @if ($canCash)
+                    <div class="flex flex-wrap gap-2">
+                        @if ($canReceive && $advance['limit'] > 0)<button type="button" class="btn btn-ghost text-sm" onclick="advDlg('pay', {{ $advance['limit'] }})">دفع مقدم</button>@endif
+                        @if ($advance['balance'] > 0)
+                            <button type="button" class="btn btn-ghost text-sm" onclick="advDlg('refund', {{ $advance['balance'] }})">استرداد من المورد</button>
+                            <form method="POST" action="{{ route('purchase-orders.advance', $po) }}" onsubmit="return confirm(@js('تحويل '.$f($advance['balance']).' لرصيد المورد؟ تنخصم من المستحق له في الفواتير القادمة.'))">@csrf<input type="hidden" name="action" value="credit"><button class="btn btn-ghost text-sm">تحويل الباقي لرصيد المورد</button></form>
+                        @endif
+                    </div>
+                @endif
+            </div>
+            <div class="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100 text-center dark:divide-slate-800 dark:border-slate-800">
+                <div class="p-3"><div class="text-xs text-slate-500">المدفوع مقدماً</div><div class="text-lg font-bold tabular-nums">{{ $f($advance['paid']) }}</div></div>
+                <div class="p-3"><div class="text-xs text-slate-500">خُصم من الاستلامات</div><div class="text-lg font-bold tabular-nums">{{ $f($advance['applied']) }}</div></div>
+                <div class="p-3"><div class="text-xs text-slate-500">المتبقي لدى المورد</div><div class="text-lg font-bold tabular-nums">{{ $f($advance['balance']) }}</div></div>
+            </div>
+            @if ($po->advances->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="table text-sm">
+                        <thead><tr><th>التاريخ</th><th>العملية</th><th>الطريقة</th><th>بواسطة</th><th class="text-end">المبلغ</th></tr></thead>
+                        <tbody>
+                            @foreach ($po->advances as $a)
+                                <tr>
+                                    <td class="whitespace-nowrap tabular-nums">{{ $a->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                                    <td>{{ $AK[$a->kind] }}{{ $a->note ? ' — '.$a->note : '' }}</td>
+                                    <td class="whitespace-nowrap">{{ $a->movement ? \App\Models\CashMovement::METHODS[$a->movement->method].($a->movement->reference ? ' · '.$a->movement->reference : '') : 'قيد على حساب المورد' }}</td>
+                                    <td class="whitespace-nowrap">{{ $a->user->name }}</td>
+                                    <td @class(['text-end tabular-nums', 'text-rose-600' => $a->kind !== 'paid'])>{{ $a->kind === 'paid' ? '' : '−' }}{{ $f($a->amount) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <p class="p-4 text-sm text-slate-500">لو المورد طلب دفعة قبل التوريد سجّلها هنا — تنصرف من الصندوق أو الحساب، وتنخصم تلقائياً من فاتورة الاستلام.</p>
+            @endif
+        </div>
+        @if ($canCash)
+            <dialog id="dlg-advance" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                <form method="POST" action="{{ route('purchase-orders.advance', $po) }}" class="space-y-4 p-6">
+                    @csrf
+                    <input type="hidden" name="action" value="pay">
+                    <div class="flex items-center justify-between"><h3 data-title class="text-lg font-bold">دفعة مقدمة</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label">المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" class="input tabular-nums" dir="ltr" required><p data-hint class="mt-1 text-xs text-slate-500"></p></div>
+                        <div><label class="label">الصندوق</label><select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach</select></div>
+                        <div><label class="label">الطريقة</label><select name="method" class="input" onchange="this.form.querySelectorAll('[data-m]').forEach(el => el.hidden = el.dataset.m !== this.value)"><option value="transfer">تحويل بنكي</option><option value="cash">نقداً</option><option value="card">شبكة</option></select></div>
+                        <div data-m="transfer"><label class="label">الحساب</label><select name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+                        <div data-m="card" hidden><label class="label">جهاز الشبكة</label><select name="payment_terminal_id" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select></div>
+                        <div><label class="label">المرجع</label><input name="reference" class="input" dir="ltr" maxlength="100" placeholder="رقم التحويل"></div>
+                        <div class="sm:col-span-2"><label class="label">ملاحظة</label><input name="note" class="input" maxlength="255"></div>
+                    </div>
+                    @if ($errors->hasAny(['amount', 'advance', 'cash_register_id', 'financial_account_id', 'payments']))<div class="rounded-lg bg-rose-50 p-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
+                    <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">حفظ</button></div>
+                </form>
+            </dialog>
+            <script>
+                function advDlg(action, max) {
+                    const d = document.getElementById('dlg-advance'), f = d.querySelector('form');
+                    f.elements.action.value = action;
+                    f.elements.amount.max = max; f.elements.amount.value = action === 'refund' ? max : '';
+                    d.querySelector('[data-title]').textContent = action === 'pay' ? 'دفعة مقدمة للمورد' : 'استرداد دفعة مقدمة من المورد';
+                    d.querySelector('[data-hint]').textContent = (action === 'pay' ? 'الحد الأقصى ' : 'المتبقي لدى المورد ') + Number(max).toFixed(2);
+                    d.showModal();
+                }
+                @if ($errors->hasAny(['amount', 'advance', 'financial_account_id']) && old('action'))addEventListener('DOMContentLoaded', () => advDlg(@js(old('action')), {{ old('action') === 'pay' ? $advance['limit'] : $advance['balance'] }}));@endif
+            </script>
+        @endif
+    @endif
+
     <div class="card mb-4 overflow-x-auto !p-0">
         <table class="table">
             <thead><tr><th>#</th><th>الصنف</th><th>الوحدة</th><th class="text-end">المطلوب</th><th class="text-end">المستلم</th><th class="text-end">الباقي</th><th class="text-end">التكلفة</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th></tr></thead>
@@ -115,7 +189,7 @@
                             <td dir="ltr" class="text-end sm:text-start">{{ $p->supplier_invoice_number ?? '—' }}</td>
                             <td>{{ $p->user?->name }}</td>
                             <td class="text-end tabular-nums">{{ $f($p->total) }}</td>
-                            <td><span class="badge">{{ ['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span></td>
+                            <td><span class="badge">{{ ['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->advance_applied > 0)<div class="mt-0.5 text-xs text-slate-500">منها دفعة مقدمة {{ $f($p->advance_applied) }}</div>@endif</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — تقدر تستلم على دفعات.</td></tr>
@@ -149,6 +223,9 @@
                         </tbody>
                     </table>
                 </div>
+                @if ($advance['balance'] > 0)
+                    <label class="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700"><input type="checkbox" name="use_advance" value="1" checked class="size-4"> خصم من الدفعة المقدمة — المتاح <b class="tabular-nums">{{ $f($advance['balance']) }}</b> <span class="text-slate-500">(الباقي حسب طريقة الدفع)</span></label>
+                @endif
                 <div class="grid gap-3 sm:grid-cols-3">
                     <div><label class="label">رقم فاتورة المورد</label><input name="supplier_invoice_number" class="input" dir="ltr" maxlength="50"></div>
                     <div><label class="label">تاريخ الاستلام</label><input name="purchase_date" type="date" class="input" dir="ltr" value="{{ now(config('app.display_timezone'))->toDateString() }}" max="{{ now(config('app.display_timezone'))->toDateString() }}"></div>

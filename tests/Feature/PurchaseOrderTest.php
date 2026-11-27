@@ -126,6 +126,48 @@ class PurchaseOrderTest extends TestCase
         $this->assertSame('partial', $p->payment_status);
     }
 
+    public function test_supplier_advance_paid_deducted_on_receipt_then_refunded_and_credited(): void
+    {
+        $po = $this->order(); // 253
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $this->loc->branch_id)->first();
+        $bank = \App\Models\FinancialAccount::where('establishment_id', $this->owner->establishment_id)->where('type', 'bank')->first();
+        $balance = (float) $this->supplier->fresh()->balance;
+        $pay = ['action' => 'pay', 'cash_register_id' => $register->id, 'method' => 'transfer', 'financial_account_id' => $bank->id, 'reference' => 'TRX-9'];
+
+        $this->post(route('purchase-orders.advance', $po), $pay + ['amount' => 300])->assertSessionHasErrors('amount'); // أكثر من قيمة الأمر
+        $this->post(route('purchase-orders.advance', $po), $pay + ['amount' => 100])->assertRedirect();
+        $this->assertEqualsWithDelta(100, $po->advanceBalance(), 0.001);
+        $m = \App\Models\CashMovement::where('category', 'supplier_advance')->latest('id')->first();
+        $this->assertSame(['out', 100.0, $bank->id], [$m->direction, (float) $m->amount, $m->financial_account_id]);
+        $this->assertEqualsWithDelta($balance, (float) $this->supplier->fresh()->balance, 0.001); // الدفعة المقدمة مو على حساب المورد الجاري
+
+        // استلام 4 × 12 + ضريبة = 55.20 كلها من الدفعة المقدمة
+        $ia = $po->items->first();
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 4], 'use_advance' => 1])->assertRedirect();
+        $p = Purchase::where('purchase_order_id', $po->id)->first();
+        $this->assertEqualsWithDelta(55.2, (float) $p->advance_applied, 0.001);
+        $this->assertSame('paid', $p->payment_status);
+        $this->assertEqualsWithDelta($balance, (float) $this->supplier->fresh()->balance, 0.001);
+        $this->assertEqualsWithDelta(44.8, $po->advanceBalance(), 0.001);
+        $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee('الدفعة المقدمة للمورد')->assertSee('44.80');
+
+        // استرداد أكثر من المتبقي ممنوع، ثم استرداد 20 نقداً وتحويل الباقي لرصيد المورد عند الإغلاق
+        $this->post(route('purchase-orders.advance', $po), ['action' => 'refund', 'amount' => 50, 'cash_register_id' => $register->id, 'method' => 'cash'])->assertSessionHasErrors('amount');
+        $this->post(route('purchase-orders.advance', $po), ['action' => 'refund', 'amount' => 20, 'cash_register_id' => $register->id, 'method' => 'cash'])->assertRedirect();
+        $this->post(route('purchase-orders.cancel', $po))->assertRedirect();
+        $this->post(route('purchase-orders.advance', $po), ['action' => 'credit'])->assertRedirect();
+        $this->assertEqualsWithDelta(0, $po->advanceBalance(), 0.001);
+        $this->assertEqualsWithDelta($balance + 24.8, (float) $this->supplier->fresh()->balance, 0.001);
+        $this->get(route('parties.show', $this->supplier))->assertOk()->assertSee('تحويل دفعة مقدمة لرصيد المورد');
+
+        // المحاسبة: حساب الدفعات المقدمة للموردين يتصفّر
+        app(\App\Accounting\Ledger::class)->rebuild($this->owner->establishment_id);
+        $acc = \App\Models\LedgerAccount::where('establishment_id', $this->owner->establishment_id)->where('system_key', 'supplier_advances')->firstOrFail();
+        $lines = \App\Models\JournalLine::where('ledger_account_id', $acc->id)->where('party_id', $this->supplier->id);
+        $this->assertEqualsWithDelta(100, (float) (clone $lines)->sum('debit'), 0.001);
+        $this->assertEqualsWithDelta(100, (float) $lines->sum('credit'), 0.001);
+    }
+
     public function test_low_stock_suggestions_index_tabs_and_permissions(): void
     {
         DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 2, 'reorder_level' => 10]);

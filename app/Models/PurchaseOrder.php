@@ -65,6 +65,25 @@ class PurchaseOrder extends Model
         return $this->hasMany(Purchase::class);
     }
 
+    public function advances(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderAdvance::class)->latest('id');
+    }
+
+    /** الدفعة المقدمة المتبقية لدى المورد = المدفوع − المسترد − المحوّل لرصيده − المخصوم من فواتير الاستلام */
+    public function advanceBalance(): float
+    {
+        $by = $this->advances()->selectRaw('kind, SUM(amount) s')->groupBy('kind')->pluck('s', 'kind');
+        $applied = (float) $this->purchases()->sum('advance_applied');
+
+        return round((float) ($by['paid'] ?? 0) - (float) ($by['refunded'] ?? 0) - (float) ($by['credited'] ?? 0) - $applied, 2);
+    }
+
+    public function advancePaid(): float
+    {
+        return round((float) $this->advances()->where('kind', 'paid')->sum('amount'), 2);
+    }
+
     public function isEditable(): bool
     {
         return in_array($this->status, ['draft', 'sent'], true) && ! $this->items->contains(fn ($i) => $i->received_quantity > 0);

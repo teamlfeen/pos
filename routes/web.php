@@ -117,6 +117,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{purchaseOrder}/send', 'send')->name('send');
         Route::post('/{purchaseOrder}/receive', 'receive')->name('receive');
         Route::post('/{purchaseOrder}/cancel', 'cancel')->name('cancel');
+        Route::post('/{purchaseOrder}/advance', 'advance')->name('advance');
         Route::get('/{purchaseOrder}/print', 'print')->name('print');
         Route::get('/{purchaseOrder}/pdf', 'pdf')->name('pdf');
     });

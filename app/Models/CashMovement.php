@@ -25,6 +25,8 @@ class CashMovement extends Model
         'prepaid_expense' => 'مصروف مدفوع مقدماً',
         'customer_payment' => 'سند قبض من عميل',
         'supplier_payment' => 'سند صرف لمورد',
+        'supplier_advance' => 'دفعة مقدمة لمورد',
+        'supplier_advance_refund' => 'استرداد دفعة مقدمة من مورد',
         'advance' => 'سلفة موظف',
         'asset' => 'أصول ثابتة',
         'vat' => 'ضريبة القيمة المضافة (الهيئة)',
