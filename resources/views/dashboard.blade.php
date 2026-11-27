@@ -98,6 +98,13 @@
         <x-stat label="طلبات فواتير بانتظار الصندوق" :value="$pendingRequests" :tone="$pendingRequests ? 'warn' : null" />
     </div>
 
+    @if (count($alerts = \App\Support\Alerts::for(auth()->user())))
+        <div class="card mb-6 !p-3" id="alerts">
+            <div class="mb-1 px-3 pt-1 font-bold">يحتاج انتباهك</div>
+            <div class="grid gap-x-4 md:grid-cols-2 xl:grid-cols-3">@include('partials.alerts-list')</div>
+        </div>
+    @endif
+
     <div class="mb-6 grid gap-6 xl:grid-cols-3">
         {{-- اتجاه المبيعات: فلتر خاص (فترة/تجميع/مؤشر)، والمؤشر المختار سلسلة واحدة --}}
         @php

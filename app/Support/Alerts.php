@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\CustomerDeposit;
+use App\Models\EmployeeLeave;
+use App\Models\Invoice;
+use App\Models\InvoiceRequest;
+use App\Models\PrepaidExpense;
+use App\Models\Quotation;
+use App\Models\RegisterSession;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * مركز التنبيهات: أشياء تحتاج إجراء الآن، حسب صلاحيات المستخدم وفروعه.
+ * كل تنبيه: level (bad|warn|info)، title، detail، count، url.
+ */
+class Alerts
+{
+    /** @return list<array{key:string, level:string, title:string, detail:string, count:int, url:string}> */
+    public static function for(User $u): array
+    {
+        return Cache::remember('alerts:'.$u->id, 20, fn () => self::build($u));
+    }
+
+    public static function forget(User $u): void
+    {
+        Cache::forget('alerts:'.$u->id);
+    }
+
+    private static function build(User $u): array
+    {
+        $tz = config('app.display_timezone');
+        $today = now($tz)->toDateString();
+        $branches = $u->branchIds()->all();
+        $est = $u->establishment_id;
+        $out = [];
+        $add = function (string $key, string $level, string $title, string $detail, int $count, string $url) use (&$out) {
+            if ($count > 0) {
+                $out[] = compact('key', 'level', 'title', 'detail', 'count', 'url');
+            }
+        };
+
+        if ($u->can('quote')) {
+            $q = fn () => Quotation::where('establishment_id', $est)->whereIn('branch_id', $branches);
+            $late = $q()->where('status', 'ordered')->whereNotNull('delivery_on')->where('delivery_on', '<', $today);
+            $add('orders_late', 'bad', 'أوامر بيع تأخر تسليمها', 'قيمتها '.number_format((float) (clone $late)->sum('total'), 2).' — سلّمها أو حدّث الموعد', (clone $late)->count(), route('quotations.index', ['tab' => 'ordered']));
+            $soon = $q()->where('status', 'ordered')->whereBetween('delivery_on', [$today, now($tz)->addDay()->toDateString()]);
+            $add('orders_due', 'warn', 'أوامر بيع تسليمها اليوم أو غداً', 'جهّزها من المستودع', $soon->count(), route('quotations.index', ['tab' => 'ordered']));
+            $accepted = $q()->where('status', 'accepted')->where(fn ($w) => $w->whereNull('valid_until')->orWhere('valid_until', '>=', $today));
+            $add('quotes_accepted', 'warn', 'عروض وافق عليها العميل ولم تتأكد', 'أكّدها أوامر بيع لحجز الكمية', $accepted->count(), route('quotations.index'));
+            $expiring = $q()->where('status', 'sent')->whereBetween('valid_until', [$today, now($tz)->addDays(3)->toDateString()]);
+            $add('quotes_expiring', 'info', 'عروض تنتهي خلال 3 أيام بدون رد', 'تابع العميل أو مدّد الصلاحية', $expiring->count(), route('quotations.index'));
+        }
+
+        if ($u->can('sell')) {
+            $add('requests', 'warn', 'طلبات فواتير بانتظار الصندوق', 'من تطبيق الموظفين', InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
+            $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');
+            $add('zatca_rejected', 'bad', 'فواتير رفضتها هيئة الزكاة', 'راجعها وأعد إرسالها', $rejected->count(), route('invoices.index', ['zatca_status' => 'rejected']));
+        }
+
+        if ($u->can('sell') || $u->can('manage-cash')) {
+            $expired = CustomerDeposit::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('status', 'open')->whereNotNull('expires_on')->where('expires_on', '<', $today);
+            $add('deposits_expired', 'warn', 'عربون منتهي الصلاحية ولم يُستخدم', 'استخدمه في فاتورة أو رده للعميل', $expired->count(), route('deposits.index'));
+        }
+
+        if ($u->can('manage-cash')) {
+            $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))
+                ->whereHas('cashRegister', fn ($w) => $w->whereIn('branch_id', $branches));
+            $add('sessions_long', 'warn', 'ورديات مفتوحة أكثر من 14 ساعة', 'أغلقها وطابق النقد', $long->count(), route('sessions.index'));
+        }
+
+        if ($u->can('stock')) {
+            $low = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')->join('products', 'products.id', '=', 'stock_levels.product_id')
+                ->whereIn('locations.branch_id', $branches)->where('products.type', 'stock')->where('products.is_active', true)
+                ->where('stock_levels.reorder_level', '>', 0)->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count();
+            $add('low_stock', 'info', 'أصناف وصلت حد الطلب', 'اطلبها من المورد أو حوّلها من مستودع آخر', $low, route('products', ['low' => 1]));
+        }
+
+        if ($u->can('accounting')) {
+            $ending = PrepaidExpense::where('establishment_id', $est)->where('status', 'active')->get()
+                ->filter(fn ($p) => $p->endMonth() <= now($tz)->addMonths(2)->format('Y-m'));
+            $add('prepaid_ending', 'info', 'مصروفات مقدمة تنتهي خلال شهرين', $ending->pluck('description')->take(2)->implode('، ').' — جدّد العقد', $ending->count(), route('accounting.prepaids'));
+        }
+
+        if ($u->can('hr')) {
+            $leaves = EmployeeLeave::where('establishment_id', $est)->where('status', 'pending')->whereHas('employee', fn ($w) => $w->whereIn('branch_id', $branches));
+            $add('leaves', 'info', 'إجازات بانتظار الاعتماد', 'اعتمدها أو ارفضها', $leaves->count(), route('hr.leaves'));
+        }
+
+        $rank = ['bad' => 0, 'warn' => 1, 'info' => 2];
+        usort($out, fn ($a, $b) => $rank[$a['level']] <=> $rank[$b['level']]);
+
+        return $out;
+    }
+}
