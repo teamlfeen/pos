@@ -172,6 +172,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     if (done == null || !mounted) return;
     _load();
     final receipt = done['receipt_whatsapp_url'];
+    final voucher = done['voucher_url'];
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -179,6 +180,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         title: Text('استلمت ${money(_d(done['amount']))}'),
         content: Text(
           [
+            if (done['voucher_number'] != null) 'سند قبض \u2066${done['voucher_number']}\u2069',
             done['in_custody'] == true ? 'المبلغ في عهدتك — سلّمه للكاشير.' : 'سُجّل ${done['method_label']} على حسابه.',
             _d(done['balance']) > 0 ? 'المتبقي على العميل ${money(_d(done['balance']))}' : 'الحساب مسدد بالكامل.',
           ].join('\n'),
@@ -186,6 +188,15 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+          if (voucher != null)
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _open(context, voucher);
+              },
+              icon: const Icon(Icons.receipt_long_rounded, size: 18),
+              label: const Text('السند'),
+            ),
           if (receipt != null)
             FilledButton.icon(
               onPressed: () {
