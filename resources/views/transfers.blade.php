@@ -74,9 +74,10 @@
         function addTItem() {
             const i = tN++, row = document.createElement('div');
             row.className = 'space-y-1'; row.dataset.i = i;
-            row.innerHTML = `<div class="flex gap-2"><select name="items[${i}][product_id]" class="input">${tProducts.map(p => `<option value="${p.id}">${p.name.replace(/</g, '&lt;')}${p.track_serials ? ' (أرقام تسلسلية)' : ''}</option>`).join('')}</select><input data-qty name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-24"></div><div data-sn hidden class="rounded-xl border border-dashed border-slate-300 p-2 dark:border-slate-700"></div>`;
+            row.innerHTML = `<div class="flex gap-2"><select name="items[${i}][product_id]" class="input" data-picker="product" data-picker-add="0">${tProducts.map(p => `<option value="${p.id}">${p.name.replace(/</g, '&lt;')}${p.sku ? ' · #' + p.sku : ''}${p.track_serials ? ' · أرقام تسلسلية' : ''}</option>`).join('')}</select><input data-qty name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-24"></div><div data-sn hidden class="rounded-xl border border-dashed border-slate-300 p-2 dark:border-slate-700"></div>`;
             row.querySelector('select').onchange = () => tSerialBox(row);
             document.getElementById('tItems').append(row);
+            window.picker?.enhance(row.querySelector('select'));
             tSerialBox(row);
         }
         document.querySelector('#dlg-new [name=from_location_id]').addEventListener('change', () => document.querySelectorAll('#tItems > div').forEach(tSerialBox));

@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Location;
+use App\Models\Party;
 use App\Models\Product;
 use App\Services\StockService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +77,43 @@ class ProductController extends Controller
         }
 
         return back()->with('status', 'تمت إضافة الصنف «'.$data['name'].'».');
+    }
+
+    /**
+     * إضافة صنف سريعة من نافذة البحث في المحررات (عرض سعر، أمر شراء، طلب شراء/تحويل): الاسم والسعر والتكلفة والوحدة والباركود،
+     * والرمز يتولّد لو فاضي. يرجع الصنف بكل الحقول اللي تستخدمها المحررات عشان يضاف للسطر مباشرة.
+     */
+    public function quick(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('stock'), 403, 'إضافة الأصناف تحتاج صلاحية المخزون.');
+        $estId = $request->user()->establishment_id;
+        $sku = trim((string) $request->input('sku'));
+        if ($sku === '') {
+            $n = Product::where('establishment_id', $estId)->count() + 1;
+            do {
+                $sku = 'P'.str_pad((string) $n++, 5, '0', STR_PAD_LEFT);
+            } while (Product::where('establishment_id', $estId)->where('sku', $sku)->exists());
+        }
+        $request->merge([
+            'sku' => $sku, 'unit' => trim((string) $request->input('unit')) ?: 'حبة',
+            'type' => $request->input('type') === 'service' ? 'service' : 'stock', 'is_active' => true,
+            'barcodes' => preg_replace('/\s+/', '', (string) $request->input('barcode')),
+        ]);
+        $data = $this->validated($request);
+        $product = DB::transaction(function () use ($request, $data) {
+            $product = Product::create($this->attributes($request, $data));
+            $this->syncBarcodes($product, $data['barcodes'] ?? '');
+
+            return $product;
+        });
+        $est = $request->user()->establishment;
+
+        return response()->json(['product' => [
+            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'barcode' => $data['barcodes'] ?: null, 'type' => $product->type,
+            'price' => (float) $product->price, 'cost' => (float) $product->cost, 'unit' => Product::unitLabel($product->unit), 'units' => [],
+            'vat' => \App\Services\Tax::forPurchase($product, $est, new Party(['vat_number' => 'x']))['vat_rate'],
+            'stock' => 0, 'reorder' => 0, 'src' => 0, 'dst' => 0, 'track_serials' => false, 'batches' => false, 'serials' => false,
+        ]], 201);
     }
 
     public function update(Request $request, Product $product): RedirectResponse

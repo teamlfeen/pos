@@ -12,7 +12,6 @@
                 </div>
                 <label class="label" for="pr-search">أضف صنفاً</label>
                 <input id="pr-search" class="input" list="pr-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
-                <datalist id="pr-products">@foreach ($products as $p)<option value="{{ $p['name'] }}{{ $p['sku'] ? ' · '.$p['sku'] : '' }}"></option>@endforeach</datalist>
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
                         <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="w-28">الوحدة</th><th class="w-20">الكمية</th><th class="min-w-36">ملاحظة</th><th></th></tr></thead>
@@ -73,18 +72,12 @@
             });
             document.getElementById('pr-empty').hidden = body.children.length > 0;
         }
-        const search = document.getElementById('pr-search');
-        const pick = () => {
-            const v = search.value.trim().toLowerCase();
-            if (!v) return;
-            const p = prProducts.find(p => (p.name + (p.sku ? ' · ' + p.sku : '')).toLowerCase() === v) ?? prProducts.find(p => p.sku?.toLowerCase() === v) ?? prProducts.find(p => p.name.toLowerCase().includes(v));
-            if (!p) return;
+        const pick = p => {
             const same = [...body.children].find(tr => +tr.dataset.id === p.id);
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
-            search.value = '';
         };
-        search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
-        search.addEventListener('change', pick);
+        addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('pr-search'), {items: prProducts, onPick: pick, add: @js(auth()->user()->can('stock') ? 'stock' : false),
+            meta: p => [p.sku && '#' + p.sku, p.unit, 'المتوفر ' + (+p.stock || 0), p.reorder ? 'حد الطلب ' + p.reorder : null].filter(Boolean).join(' · ')}));
         document.getElementById('pr-low').onclick = () => { location.href = @js(route('purchase-requests.create')) + '?low=' + document.getElementById('pr-loc').value; };
         document.getElementById('pr-loc').addEventListener('change', e => { if (!body.children.length) location.href = @js(route('purchase-requests.create')) + '?location=' + e.target.value; });
         prInitial.forEach(v => { const p = prProducts.find(p => p.id === +v.product_id); if (p) addRow(p, v); });

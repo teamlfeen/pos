@@ -74,7 +74,7 @@
         function addPItem() {
             const i = pN++, row = document.createElement('div');
             row.className = 'grid grid-cols-6 gap-2 sm:grid-cols-8';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-6 sm:col-span-3">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-6 sm:col-span-3" data-picker="product" data-picker-add="0">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}${p.sku ? ' · #' + p.sku : ''}</option>`).join('')}</select>
                 <select name="items[${i}][unit_id]" class="input col-span-2" title="وحدة الشراء"></select>
                 <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input col-span-2 sm:col-span-1" title="الكمية" placeholder="الكمية" dir="ltr">
                 <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="تكلفة الوحدة قبل الضريبة" placeholder="التكلفة" dir="ltr">
@@ -117,6 +117,7 @@
             us.onchange = () => { cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2); countSerials(); };
             fillUnits();
             document.getElementById('pItems').append(row);
+            window.picker?.enhance(ps);
         }
         // الإجمالي التقديري: ضريبة كل صنف، والمورد غير المسجل بدون ضريبة
         const pTotal = () => {

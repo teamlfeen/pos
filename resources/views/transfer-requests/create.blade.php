@@ -13,7 +13,6 @@
                 </div>
                 <label class="label" for="tq-search">أضف صنفاً</label>
                 <input id="tq-search" class="input" list="tq-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
-                <datalist id="tq-products">@foreach ($products as $p)<option value="{{ $p['name'] }}{{ $p['sku'] ? ' · '.$p['sku'] : '' }}"></option>@endforeach</datalist>
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
                         <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="text-end">عند المصدر</th><th class="text-end max-sm:hidden">عندك</th><th class="w-24">الكمية</th><th class="min-w-32">ملاحظة</th><th></th></tr></thead>
@@ -74,18 +73,12 @@
             });
             document.getElementById('tq-empty').hidden = body.children.length > 0;
         }
-        const search = document.getElementById('tq-search');
-        const pick = () => {
-            const v = search.value.trim().toLowerCase();
-            if (!v) return;
-            const p = tqProducts.find(p => (p.name + (p.sku ? ' · ' + p.sku : '')).toLowerCase() === v) ?? tqProducts.find(p => p.sku?.toLowerCase() === v) ?? tqProducts.find(p => p.name.toLowerCase().includes(v));
-            if (!p) return;
+        const pick = p => {
             const same = [...body.children].find(tr => +tr.dataset.id === p.id);
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
-            search.value = '';
         };
-        search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
-        search.addEventListener('change', pick);
+        addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('tq-search'), {items: tqProducts, onPick: pick, add: false,
+            meta: p => [p.sku && '#' + p.sku, p.unit, 'عند المصدر ' + (+p.src || 0), 'عند الطالب ' + (+p.dst || 0)].filter(Boolean).join(' · ')}));
         // تغيير الموقع يعيد تحميل الأرصدة (بدون ما يضيع اللي أضفته)
         ['tq-to', 'tq-from'].forEach(id => document.getElementById(id).addEventListener('change', () => {
             const q = new URLSearchParams({to: document.getElementById('tq-to').value, from: document.getElementById('tq-from').value});

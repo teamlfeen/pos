@@ -38,8 +38,7 @@
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-end gap-2">
                     <div class="min-w-56 flex-1"><label class="label" for="q-search">أضف صنفاً</label>
-                        <input id="q-search" class="input" list="q-products" placeholder="اسم الصنف أو الرمز أو الباركود ثم Enter" autocomplete="off">
-                        <datalist id="q-products">@foreach ($products as $p)<option value="{{ $p['name'] }}{{ $p['sku'] ? ' · '.$p['sku'] : '' }}"></option>@endforeach</datalist></div>
+                        <input id="q-search" class="input" list="q-products" placeholder="اسم الصنف أو الرمز أو الباركود ثم Enter" autocomplete="off"></div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="table min-w-[46rem]">
@@ -177,20 +176,12 @@
         body.addEventListener('input', schedule);
         body.addEventListener('change', schedule);
 
-        const search = document.getElementById('q-search');
-        const pick = () => {
-            const v = search.value.trim().toLowerCase();
-            if (!v) return;
-            const p = qProducts.find(p => (p.name + (p.sku ? ' · ' + p.sku : '')).toLowerCase() === v)
-                ?? qProducts.find(p => p.sku?.toLowerCase() === v || p.barcode === v) ?? qProducts.find(p => p.name.toLowerCase().includes(v));
-            if (!p) return;
+        const pick = p => {
             const same = [...body.children].find(tr => +tr.querySelector('[data-f="product_id"]').value === p.id && !tr.querySelector('[data-f="unit_id"]').value);
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
-            search.value = '';
             schedule();
         };
-        search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
-        search.addEventListener('change', pick);
+        addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('q-search'), {items: qProducts, onPick: pick, add: @js(auth()->user()->can('stock') ? 'any' : false)}));
 
         // العميل المسجل يخفي حقول الاسم والجوال، والمستودع حسب الفرع
         const party = document.getElementById('q-party'), branch = document.getElementById('q-branch'), loc = document.getElementById('q-loc');

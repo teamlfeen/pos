@@ -17,8 +17,7 @@
 
             <div class="card">
                 <div class="mb-3"><label class="label" for="po-search">أضف صنفاً</label>
-                    <input id="po-search" class="input" list="po-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
-                    <datalist id="po-products">@foreach ($products as $p)<option value="{{ $p['name'] }}{{ $p['sku'] ? ' · '.$p['sku'] : '' }}"></option>@endforeach</datalist></div>
+                    <input id="po-search" class="input" list="po-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off"></div>
                 <div class="overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
                         <thead><tr><th class="w-8">#</th><th class="min-w-40">الصنف</th><th class="w-36">الوحدة</th><th class="w-24">الكمية</th><th class="w-28">التكلفة قبل الضريبة</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
@@ -153,18 +152,13 @@
         body.addEventListener('input', calc);
         document.getElementById('po-sup').addEventListener('change', () => { calc(); loadLastCosts(); });
 
-        const search = document.getElementById('po-search');
-        const pick = () => {
-            const v = search.value.trim().toLowerCase();
-            if (!v) return;
-            const p = poProducts.find(p => (p.name + (p.sku ? ' · ' + p.sku : '')).toLowerCase() === v) ?? poProducts.find(p => p.sku?.toLowerCase() === v) ?? poProducts.find(p => p.name.toLowerCase().includes(v));
-            if (!p) return;
+        const pick = p => {
             const same = [...body.children].find(tr => +tr.dataset.id === p.id);
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
-            search.value = ''; calc();
+            calc();
         };
-        search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick(); } });
-        search.addEventListener('change', pick);
+        addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('po-search'), {items: poProducts, onPick: pick, add: @js(auth()->user()->can('stock') ? 'stock' : false),
+            meta: p => [p.sku && '#' + p.sku, p.unit, 'التكلفة ' + money(p.cost), 'المتوفر ' + (+p.stock || 0)].filter(Boolean).join(' · ')}));
         ['low', 'plan'].forEach(k => { const b = document.getElementById('po-' + k); if (b) b.onclick = () => {
             const url = new URL(@js(route('purchase-orders.create')), location.origin);
             url.searchParams.set(k, document.getElementById('po-loc').value);

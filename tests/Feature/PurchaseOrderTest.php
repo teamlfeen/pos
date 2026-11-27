@@ -171,7 +171,7 @@ class PurchaseOrderTest extends TestCase
     public function test_low_stock_suggestions_index_tabs_and_permissions(): void
     {
         DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 2, 'reorder_level' => 10]);
-        $this->actingAs($this->owner)->get(route('purchase-orders.create', ['low' => $this->loc->id]))->assertOk()->assertSee($this->a->name);
+        $this->actingAs($this->owner)->get(route('purchase-orders.create', ['low' => $this->loc->id]))->assertOk()->assertSee(trim(json_encode($this->a->name), '"'), false);
         $s = collect(\App\Services\PurchaseOrderService::suggestions($this->loc->id))->firstWhere('product_id', $this->a->id);
         $this->assertEquals(18, $s['quantity']);
 
