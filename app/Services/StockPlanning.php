@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * تخطيط المخزون من الحركة الفعلية: الاستهلاك (بيع − مرتجع + استخدام في الإنتاج) خلال آخر N يوم،
  * سرعة البيع اليومية، أيام التغطية، والكمية المطلوبة في أوامر شراء مفتوحة للموقع.
- * المقترح = يغطي «target» يوم (أو يرجّع الرصيد لضعف حد الطلب لو أعلى) ناقص المتوفر والمطلوب.
+ * المقترح = يغطي «target» يوم × معامل الموسم (أو يرجّع الرصيد لضعف حد الطلب لو أعلى) ناقص المتوفر والمطلوب.
  */
 class StockPlanning
 {
@@ -32,21 +32,24 @@ class StockPlanning
         $lastSale = DB::table('stock_movements')->whereIn('location_id', $locationIds)->where('reason', 'sale')
             ->groupBy('location_id', 'product_id')->selectRaw('location_id, product_id, MAX(created_at) as at')
             ->get()->keyBy(fn ($r) => $r->location_id.':'.$r->product_id);
+        $season = rescue(fn () => app(Seasonality::class)->factors($estId, $locationIds, $days, $target), [], false);
 
         return DB::table('stock_levels as s')->join('products as p', 'p.id', '=', 's.product_id')
             ->join('locations as l', 'l.id', '=', 's.location_id')->join('branches as b', 'b.id', '=', 'l.branch_id')
             ->where('p.establishment_id', $estId)->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.has_variants', false)
             ->whereIn('s.location_id', $locationIds)
             ->when($categoryId, fn ($q, $v) => $q->where('p.category_id', $v))
-            ->get(['s.location_id', 's.product_id', 'p.name', 'p.sku', 'p.cost', 'p.unit', 'b.code', 'l.name as loc', 's.quantity', 's.reorder_level'])
-            ->map(function ($r) use ($demand, $onOrder, $lastSale, $days, $target) {
+            ->get(['s.location_id', 's.product_id', 'p.parent_id', 'p.name', 'p.sku', 'p.cost', 'p.unit', 'b.code', 'l.name as loc', 's.quantity', 's.reorder_level'])
+            ->map(function ($r) use ($demand, $onOrder, $lastSale, $days, $target, $season) {
                 $k = $r->location_id.':'.$r->product_id;
                 $stock = (float) $r->quantity;
                 $used = max(0, (float) ($demand[$k]->qty ?? 0));
                 $velocity = $used / $days;
                 $ordered = round((float) ($onOrder[$k]->qty ?? 0), 3);
                 $reorder = (float) $r->reorder_level;
-                $need = max($velocity * $target, $reorder > 0 && $stock <= $reorder ? 2 * $reorder : 0);
+                // معامل الموسم: قبل الذروة يكبر الاقتراح وقبل الركود يصغر (Seasonality)
+                $r->season = $season[$r->parent_id ?? $r->product_id] ?? 1.0;
+                $need = max($velocity * $target * $r->season, $reorder > 0 && $stock <= $reorder ? 2 * $reorder : 0);
                 $r->stock = $stock;
                 $r->used = $used;
                 $r->velocity = round($velocity, 3);

@@ -17,14 +17,14 @@ class DriverDeliveries extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'لكل مندوب: الطلبات المسلّمة، متوسط دقائق التوصيل من الخروج، نسبة التسليم ضمن مدة المنطقة، المحصّل نقداً وبالشبكة، والنقد اللي لسه في عهدته.'; }
+    public static function description(): string { return 'لكل مندوب: الطلبات المسلّمة، متوسط دقائق التوصيل من الخروج، نسبة التسليم ضمن مدة المنطقة، المحصّل نقدًا وبالشبكة، والنقد الذي ما زال في عهدته.'; }
 
     public function filters(): array { return ['range', 'branch']; }
 
     public function columns(ReportContext $ctx): array
     {
         return ['driver' => ['المندوب', 'text'], 'orders' => ['المسلّمة', 'int'], 'avg' => ['متوسط التوصيل (دقيقة)', 'text'], 'on_time' => ['ضمن المدة', 'text'],
-            'fees' => ['رسوم التوصيل', 'money'], 'cash' => ['نقداً', 'money'], 'card' => ['شبكة', 'money'], 'total' => ['المحصّل', 'money'], 'custody' => ['في عهدته الآن', 'money']];
+            'fees' => ['رسوم التوصيل', 'money'], 'cash' => ['نقدًا', 'money'], 'card' => ['شبكة', 'money'], 'total' => ['المحصّل', 'money'], 'custody' => ['في عهدته الآن', 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection

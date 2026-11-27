@@ -4,7 +4,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
 @endphp
-<x-layouts.app title="طلبات المتجر الإلكتروني" subtitle="طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصير فاتورة.">
+<x-layouts.app title="طلبات المتجر الإلكتروني" subtitle="طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصبح فاتورة.">
     <x-slot:actions>
         <a href="{{ route('online-orders.drivers') }}" class="btn btn-ghost">عهدة المندوبين</a>
         @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">التقرير</a>@endcan
@@ -13,7 +13,7 @@
     </x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="بانتظار القبول" :value="$counts['new'] ?? 0" :tone="($counts['new'] ?? 0) ? 'warn' : null" hint="الأقدم أولاً" />
+        <x-stat label="بانتظار القبول" :value="$counts['new'] ?? 0" :tone="($counts['new'] ?? 0) ? 'warn' : null" hint="الأقدم أولًا" />
         <x-stat label="قيد التجهيز والجاهزة" :value="($counts['accepted'] ?? 0) + ($counts['ready'] ?? 0)" hint="الكمية محجوزة لها في المخزون" />
         <x-stat label="طلبات اليوم" :value="$today['count']" />
         <x-stat label="مبيعات اليوم من المتجر" :value="$today['sales']" money />

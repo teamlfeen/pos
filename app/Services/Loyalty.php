@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
  * - الاستبدال: طريقة دفع «نقاط» بقيمة point_value للنقطة، بحد أدنى للرصيد وحد أقصى % من الفاتورة.
  *   الفاتورة تبقى بسعرها والضريبة كاملة (النقاط وسيلة سداد)، والقيمة تُقفل من التزام النقاط.
  * - المرتجع: يلغي النقاط المكتسبة بنسبة المرتجع، ويرجّع النقاط المستبدلة بنسبتها (قبل النقد).
- * - الانتهاء: كل إضافة تنتهي بعد expiry_months، والخصومات تستهلك الأقرب انتهاءً أولاً.
+ * - الانتهاء: كل إضافة تنتهي بعد expiry_months، والخصومات تستهلك الأقرب انتهاءً أولًا.
  * القيد: الكسب من ح/مصروف الولاء إلى ح/التزام النقاط، والاستبدال من الالتزام إلى ح/العملاء.
  */
 class Loyalty
@@ -112,7 +112,7 @@ class Loyalty
 
     /**
      * المرتجع: يلغي حصة المرتجع من النقاط المكتسبة على الأصل.
-     * يرجع مبلغ النقاط المستبدلة اللي يُرد للعميل نقاطاً (والباقي بطريقة الرد المختارة).
+     * يرجع مبلغ النقاط المستبدلة اللي يُرد للعميل نقاطًا (والباقي بطريقة الرد المختارة).
      */
     public function pointsRefundShare(Invoice $original, float $returnTotal): float
     {
@@ -173,7 +173,7 @@ class Loyalty
         return DB::transaction(fn () => $this->record($party, 'adjust', $points, abs($points) * $s['point_value'], $user, null, $s['point_value'], $this->expiry($s), $note));
     }
 
-    /** ينهي النقاط اللي فات تاريخها (أمر loyalty:expire يومياً) */
+    /** ينهي النقاط اللي فات تاريخها (أمر loyalty:expire يوميًا) */
     public function expire(?int $establishmentId = null): int
     {
         $today = now(config('app.display_timezone'))->toDateString();
@@ -202,7 +202,7 @@ class Loyalty
     }
 
     /**
-     * هدية عيد الميلاد (أمر loyalty:birthday يومياً): العملاء الأفراد اللي عيدهم اليوم ياخذون birthday_points نقطة،
+     * هدية عيد الميلاد (أمر loyalty:birthday يوميًا): العملاء الأفراد اللي عيدهم اليوم ياخذون birthday_points نقطة،
      * مرة وحدة في السنة (مصروف ولاء ↔ التزام النقاط، وتنتهي مثل باقي النقاط).
      */
     public function birthdayGifts(?int $establishmentId = null): int
@@ -269,7 +269,7 @@ class Loyalty
         return $tx;
     }
 
-    /** يستهلك الدفعات الأقرب انتهاءً أولاً (اللي بدون انتهاء آخراً) */
+    /** يستهلك الدفعات الأقرب انتهاءً أولًا (اللي بدون انتهاء آخرًا) */
     private function consume(Party $party, int $points): void
     {
         $lots = LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)

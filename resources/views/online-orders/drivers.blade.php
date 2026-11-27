@@ -2,7 +2,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $totalCustody = $drivers->sum(fn ($d) => $d['custody']->sum('collected_amount') + $d['payments']->sum('amount'));
 @endphp
-<x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل وتحصيلات العملاء من التطبيق اللي لسه ما تسلّمت للصندوق، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة لنقدية الصندوق ويدخل في الوردية.">
+<x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل وتحصيلات العملاء من التطبيق التي لم تُسلَّم إلى الصندوق بعد، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة إلى نقدية الصندوق ويُسجَّل في الوردية.">
     <x-slot:actions>
         @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">أداء المندوبين</a><a href="{{ route('reports.show', 'collector-collections') }}" class="btn btn-ghost">تحصيلات المحصّلين</a>@endcan
         <a href="{{ route('online-orders.index', ['tab' => 'out_for_delivery']) }}" class="btn btn-ghost">طلبات مع المندوب</a>
@@ -78,11 +78,11 @@
                 @endif
 
                 @if ($d['out']->isEmpty() && $d['custody']->isEmpty() && $d['payments']->isEmpty())
-                    <div class="mt-3 border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800">ما عليه طلبات ولا عهدة.</div>
+                    <div class="mt-3 border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800">لا توجد عليه طلبات ولا عهدة.</div>
                 @endif
             </div>
         @empty
-            <div class="card text-center text-slate-500 lg:col-span-2">ما فيه مندوبين. من «المستخدمين» أعطِ الموظف دور «مندوب توصيل» واربطه بالفرع — بعدها يظهر للتعيين في الطلبات ويستلم توصيلاته في تطبيق الموظفين.</div>
+            <div class="card text-center text-slate-500 lg:col-span-2">لا يوجد مندوبون. من «المستخدمين» أعطِ الموظف دور «مندوب توصيل» واربطه بالفرع — بعدها يظهر للتعيين في الطلبات ويستلم توصيلاته في تطبيق الموظفين.</div>
         @endforelse
     </div>
 

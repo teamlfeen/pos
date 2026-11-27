@@ -71,12 +71,12 @@ class StockBatchesTest extends TestCase
         $this->assertEqualsWithDelta(5, $this->batch('L-10'), 0.001);
         $this->assertSame('2026-12-05', StockBatch::where('batch_no', 'L-10')->first()->expires_on->toDateString());
 
-        // البيع: الأقرب انتهاءً أولاً
+        // البيع: الأقرب انتهاءً أولًا
         $this->sell(7)->assertCreated();
         $this->assertEqualsWithDelta(0, $this->batch('L-10'), 0.001);
         $this->assertEqualsWithDelta(8, $this->batch('L-60'), 0.001);
 
-        // المرتجع يرجع لنفس الدفعة (الأقرب أولاً بحد ما أُخذ منها)
+        // المرتجع يرجع لنفس الدفعة (الأقرب أولًا بحد ما أُخذ منها)
         $inv = Invoice::where('kind', 'sale')->latest('id')->first();
         app(ReturnService::class)->create($inv, $this->register, ['items' => [['invoice_item_id' => $inv->items->first()->id, 'quantity' => 2]], 'refund' => ['method' => 'cash']], $this->owner);
         $this->assertEqualsWithDelta(2, $this->batch('L-10'), 0.001);

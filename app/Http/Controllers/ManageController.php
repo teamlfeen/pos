@@ -79,7 +79,7 @@ class ManageController extends Controller
             'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
         ], [
             'address.short_address.regex' => 'العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.',
-            'address.business_category_en.regex' => 'اكتب النشاط بالإنجليزي، مثل Retail.',
+            'address.business_category_en.regex' => 'اكتب النشاط بالإنجليزية، مثل Retail.',
         ]);
         $est = $request->user()->establishment;
         $address = array_merge((array) $est->address, $data['address'] ?? []);
@@ -103,7 +103,7 @@ class ManageController extends Controller
             'scale.plu_digits' => ['nullable', 'integer', 'between:4,6'],
             'scale.mode' => ['nullable', Rule::in(array_keys(ScaleBarcode::MODES))],
         ], [
-            'scale.prefix.required_if' => 'حدد بادئة باركود الميزان (غالباً 2 أو 20).',
+            'scale.prefix.required_if' => 'حدد بادئة باركود الميزان (غالبًا 2 أو 20).',
         ]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
@@ -220,7 +220,7 @@ class ManageController extends Controller
 
         $rules += $active;
         $data = $request->validate($rules, [
-            'iban.regex' => 'الآيبان لازم يبدأ بـ SA ويتبعه 22 رقم.',
+            'iban.regex' => 'يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.',
             'driver.required_if' => 'اختر مزود الربط.',
         ]);
 

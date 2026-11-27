@@ -30,12 +30,12 @@ class PurchaseOrderService
     public function payAdvance(PurchaseOrder $po, array $d, User $user): PurchaseOrderAdvance
     {
         if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['advance' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — ما فيه دفعة مقدمة.']);
+            throw ValidationException::withMessages(['advance' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن تسجيل دفعة مقدمة.']);
         }
         $amount = round((float) $d['amount'], 2);
         $max = $this->advanceLimit($po);
         if ($amount - $max > 0.009) {
-            throw ValidationException::withMessages(['amount' => 'أقصى دفعة مقدمة على هذا الأمر '.number_format($max, 2).' (قيمة الباقي اللي ما استُلم).']);
+            throw ValidationException::withMessages(['amount' => 'أقصى دفعة مقدمة على هذا الأمر '.number_format($max, 2).' (قيمة الباقي الذي لم يُستلم).']);
         }
 
         return $this->advanceMove($po, 'paid', 'out', 'supplier_advance', $amount, $d, $user);
@@ -81,7 +81,7 @@ class PurchaseOrderService
     private function advanceMove(PurchaseOrder $po, string $kind, string $direction, string $category, float $amount, array $d, User $user): PurchaseOrderAdvance
     {
         $register = CashRegister::with('branch', 'openSession')->where('branch_id', $po->branch_id)->where('is_active', true)->find($d['cash_register_id'] ?? 0)
-            ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوق من فرع '.$po->branch->name.'.']);
+            ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقًا من فرع '.$po->branch->name.'.']);
 
         return DB::transaction(function () use ($po, $kind, $direction, $category, $amount, $d, $user, $register) {
             $movement = $this->recorder->record($register, $direction, ['amount' => $amount] + $d, $category, $user, $po, $po->party_id,
@@ -97,7 +97,7 @@ class PurchaseOrderService
     public function save(?PurchaseOrder $po, array $d, User $user): PurchaseOrder
     {
         if ($po && ! $po->isEditable()) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — ما يتعدل.']);
+            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن تعديله.']);
         }
         $estId = $user->establishment_id;
         $location = Location::with('branch.establishment')->whereIn('branch_id', $user->branchIds())->findOrFail($d['location_id']);
@@ -140,7 +140,7 @@ class PurchaseOrderService
     {
         $items = array_values(array_filter($items, fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
         }
         $products = Product::with('taxRate', 'units')->where('establishment_id', $est->id)->where('type', 'stock')
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
@@ -186,7 +186,7 @@ class PurchaseOrderService
     public function receive(PurchaseOrder $po, array $qty, array $extra, User $user): Purchase
     {
         if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — ما فيه استلام.']);
+            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن الاستلام.']);
         }
         $po->load('items');
         $items = [];
@@ -218,7 +218,7 @@ class PurchaseOrderService
                 'purchase_date' => $extra['purchase_date'] ?? null,
                 'notes' => trim('استلام أمر الشراء '.$po->number.'. '.($extra['notes'] ?? '')),
                 'items' => $items,
-                // الدفعة المقدمة أولاً (تلقائي: الأقل من المتاح والإجمالي)، والباقي حسب الدفع المختار
+                // الدفعة المقدمة أولًا (تلقائي: الأقل من المتاح والإجمالي)، والباقي حسب الدفع المختار
                 'payments' => array_merge(! empty($extra['use_advance']) && $po->advanceBalance() > 0 ? [['method' => 'advance', 'amount' => null]] : [], $extra['payments'] ?? []),
             ], $user);
             foreach ($items as $row) {

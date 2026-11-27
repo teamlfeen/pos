@@ -42,6 +42,6 @@ class CustomerGroupController extends Controller
             'name' => ['required', 'string', 'max:120', Rule::unique('customer_groups')->where('establishment_id', $estId)->ignore($group?->id)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['name.unique' => 'فيه مجموعة بنفس الاسم.']);
+        ], ['name.unique' => 'توجد مجموعة بنفس الاسم.']);
     }
 }

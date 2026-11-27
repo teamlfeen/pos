@@ -27,7 +27,7 @@ class InvoiceRequestService
         }
         foreach ($data['items'] as $i) {
             if ((float) ($i['quantity'] ?? 0) <= 0) {
-                throw ValidationException::withMessages(['items' => 'الكمية لازم تكون أكبر من صفر.']);
+                throw ValidationException::withMessages(['items' => 'يجب أن تكون الكمية أكبر من صفر.']);
             }
             if (! empty($i['unit_id']) && ! $products[(int) $i['product_id']]->units->contains('id', (int) $i['unit_id'])) {
                 throw ValidationException::withMessages(['items' => 'وحدة غير صحيحة للصنف.']);
@@ -56,7 +56,7 @@ class InvoiceRequestService
         return DB::transaction(function () use ($request, $payments, $cashier, $overrides) {
             $locked = InvoiceRequest::whereKey($request->id)->lockForUpdate()->first();
             if ($locked->status !== 'pending') {
-                throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقاً.']);
+                throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقًا.']);
             }
             $invoice = $this->sales->create($locked->cashRegister, [
                 'party_id' => $overrides['party_id'] ?? $locked->party_id,
@@ -77,7 +77,7 @@ class InvoiceRequestService
     public function reject(InvoiceRequest $request, string $reason, User $cashier): InvoiceRequest
     {
         if ($request->status !== 'pending') {
-            throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقاً.']);
+            throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقًا.']);
         }
         $request->update(['status' => 'rejected', 'processed_by' => $cashier->id, 'processed_at' => now(), 'reject_reason' => $reason]);
         StaffUpdate::send($request->requester, $cashier, new StaffUpdate('invoice_request.rejected', 'رُفض طلب الفاتورة '.$request->number, 'السبب: '.$reason.' — '.$cashier->name, 'invoice_request', $request->id, 'bad'));

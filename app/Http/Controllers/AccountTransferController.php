@@ -48,7 +48,7 @@ class AccountTransferController extends Controller
             'transfer_date' => ['nullable', 'date', 'before_or_equal:today'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['to_account_id.different' => 'الحساب المحوَّل إليه لازم يختلف عن المصدر.']);
+        ], ['to_account_id.different' => 'الحساب المحوَّل إليه يجب أن يختلف عن المصدر.']);
         $t = $service->create($data, $request->user());
 
         return redirect()->route('account-transfers.index')->with('status', 'تم التحويل '.$t->number.' بمبلغ '.number_format((float) $t->amount, 2).'.')->with('print', $t->id);

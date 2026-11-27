@@ -30,7 +30,7 @@ class SalesByProduct extends Report
     public function columns(ReportContext $ctx): array
     {
         return ($this->byBrand ? ['name' => ['الماركة', 'text'], 'products' => ['الأصناف المباعة', 'int']] : ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']]))
-            + ($this->byGroup ? ['variants' => ['المتغيرات المباعة', 'int'], 'top_variant' => ['الأكثر مبيعاً', 'text']] : [])
+            + ($this->byGroup ? ['variants' => ['المتغيرات المباعة', 'int'], 'top_variant' => ['الأكثر مبيعًا', 'text']] : [])
             + ['qty' => ['الكمية', 'qty'], 'net_ex' => ['المبيعات قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['شامل الضريبة', 'money'],
                 'cost' => ['التكلفة', 'money'], 'profit' => ['الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من المبيعات', 'percent']];
     }
@@ -78,7 +78,7 @@ class SalesByProduct extends Report
         });
     }
 
-    /** لكل صنف أب: المتغير الأعلى مبيعاً (بالقيمة) */
+    /** لكل صنف أب: المتغير الأعلى مبيعًا (بالقيمة) */
     private function topVariants(ReportContext $ctx, array $parentIds): array
     {
         if (! $parentIds) {
@@ -117,7 +117,7 @@ class SalesByProduct extends Report
             ['الكمية', $t['qty'], 'qty', null],
             ['المبيعات قبل الضريبة', $t['net_ex'], 'money', null],
             ['الربح', $t['profit'], 'money', 'good'],
-            ['الأعلى مبيعاً', $rows->first()['name'] ?? '—', 'text', null],
+            ['الأعلى مبيعًا', $rows->first()['name'] ?? '—', 'text', null],
         ];
     }
 }

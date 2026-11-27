@@ -20,7 +20,7 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="رصيد المخصص (2202)" :value="$stats['provision']" money :hint="$stats['count'].' موظف على رأس العمل'" />
         <x-stat label="الالتزام الفعلي اليوم" :value="$stats['liability']" money :hint="abs($unaccrued) >= 0.01 ? 'غير مرحّل '.$fmt($unaccrued) : 'مطابق للمخصص'" :tone="abs($unaccrued) >= 0.01 ? 'warn' : 'good'" />
-        <x-stat label="آخر ترحيل" :value="$stats['last'] ? $stats['last']->monthLabel() : 'لم يُرحّل'" :hint="$stats['last'] ? 'مصروف '.$fmt($stats['last_total']).' · التالي '.\App\Models\PayrollRun::monthName($nextMonth) : 'أول ترحيل: الخدمة السابقة تنزل أرصدة افتتاحية'" />
+        <x-stat label="آخر ترحيل" :value="$stats['last'] ? $stats['last']->monthLabel() : 'لم يُرحّل'" :hint="$stats['last'] ? 'مصروف '.$fmt($stats['last_total']).' · التالي '.\App\Models\PayrollRun::monthName($nextMonth) : 'أول ترحيل: تُسجَّل الخدمة السابقة أرصدةً افتتاحية'" />
         <x-stat label="مخالصات مصروفة" :value="$stats['paid']" money :hint="$settlements->where('status', 'paid')->count().' مخالصة'" />
     </div>
 
@@ -54,7 +54,7 @@
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">لا يوجد موظفين.</td></tr>
+                <tr><td colspan="7" class="py-10 text-center text-slate-500">لا يوجد موظفون.</td></tr>
             @endforelse
             </tbody>
         </table>
@@ -140,7 +140,7 @@
                 if (!res.ok) { const j = await res.json().catch(() => ({})); box.innerHTML = '<span class="text-rose-600">' + (Object.values(j.errors || {})[0] || 'تعذّر الحساب') + '</span>'; return; }
                 const q = await res.json(), n = v => (+v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
                 if (f.elements.leave_days.value === '') f.elements.leave_days.placeholder = q.leave_balance + ' (الرصيد)';
-                const ratio = q.ratio >= 0.999 ? 'كاملة' : q.ratio <= 0 ? 'لا شيء' : (q.ratio < 0.5 ? 'الثلث' : 'الثلثين');
+                const ratio = q.ratio >= 0.999 ? 'كاملة' : q.ratio <= 0 ? 'لا شيء' : (q.ratio < 0.5 ? 'الثلث' : 'الثلثان');
                 const row = (l, v, cls = '') => '<div class="flex justify-between gap-3 py-0.5 ' + cls + '"><span>' + l + '</span><span class="tabular-nums">' + v.split(' · ').map(x => '<bdi dir="ltr">' + x + '</bdi>').join(' · ') + '</span></div>';
                 box.innerHTML = '<div class="flex justify-between gap-3 py-0.5 text-slate-500"><span>مدة الخدمة</span><span class="tabular-nums">' + q.years + ' سنة (' + q.service_days + ' يوم)</span></div>'
                     + row('المكافأة الكاملة على أجر ' + n(q.wage), n(q.full_award), 'text-slate-500')

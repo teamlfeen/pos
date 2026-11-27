@@ -15,7 +15,7 @@
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">في الطريق بين الفروع</div>
             <div class="mt-2 text-3xl font-bold tabular-nums text-amber-600">{{ number_format($c('in_transit')) }}</div>
-            <div class="text-sm text-slate-500">تحويلات ما استُلمت</div>
+            <div class="text-sm text-slate-500">تحويلات لم تُستلم</div>
         </div>
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">مباعة للعملاء</div>

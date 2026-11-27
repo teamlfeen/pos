@@ -61,7 +61,7 @@ class StockPlanning extends Report
             return $plan->filter(fn ($r) => $r->stock > 0 && $r->used <= 0)
                 ->map(fn ($r) => ['product' => $r->name, 'sku' => $r->sku, 'location' => $loc($r), 'qty' => $r->stock,
                     'value' => round($r->stock * (float) $r->cost, 2), 'last_sale' => $r->last_sale ?? '—',
-                    'idle' => $r->last_sale ? (string) (int) \Illuminate\Support\Carbon::parse($r->last_sale)->diffInDays(now()) : 'ما انباع أبداً'])
+                    'idle' => $r->last_sale ? (string) (int) \Illuminate\Support\Carbon::parse($r->last_sale)->diffInDays(now()) : 'لم يُبع إطلاقًا'])
                 ->sortByDesc('value')->values();
         }
 
@@ -109,7 +109,7 @@ class StockPlanning extends Report
         $out = [];
         if ($ctx->user->can('stock')) {
             $out[] = ['اضبط حدود الطلب من سرعة البيع', route('stock-planning.reorder-levels', ['location' => $loc, 'days' => $this->days($ctx)]), 'post',
-                'حد الطلب لكل صنف انباع في الفترة يصير = بيع 10 أيام (7 توريد + 3 أمان). الأصناف اللي ما انباعت ما تتغير. متأكد؟'];
+                'يصبح حد الطلب لكل صنف بِيع في الفترة = مبيعات 10 أيام (7 توريد + 3 أمان). الأصناف التي لم تُبع لن تتغير. هل أنت متأكد؟'];
         }
         if ($ctx->user->can('purchase')) {
             $out[] = ['أمر شراء بالمقترح لهذا الموقع', route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])];
@@ -124,7 +124,7 @@ class StockPlanning extends Report
             'dead' => [
                 ['أصناف راكدة', $rows->count(), 'int', null],
                 ['قيمة مجمّدة', $rows->sum('value'), 'money', 'bad'],
-                ['ما انباعت أبداً', $rows->where('last_sale', '—')->count(), 'int', null],
+                ['لم تُبع إطلاقًا', $rows->where('last_sale', '—')->count(), 'int', null],
             ],
             'abc' => [
                 ['فئة A', $rows->where('class', 'A')->count(), 'int', null],

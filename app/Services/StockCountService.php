@@ -28,7 +28,7 @@ class StockCountService
                 ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->where(fn ($w) => $w->where('scope', 'full')->orWhere('category_id', $data['category_id'] ?? 0)))
                 ->value('number');
             if ($open) {
-                throw ValidationException::withMessages(['location_id' => "يوجد جرد مفتوح على هذا الموقع ({$open})؛ اعتمده أو ألغه أولاً."]);
+                throw ValidationException::withMessages(['location_id' => "يوجد جرد مفتوح على هذا الموقع ({$open})؛ اعتمده أو ألغه أولًا."]);
             }
 
             $products = Product::where('establishment_id', $location->branch->establishment_id)->where('type', 'stock')->where('is_active', true)

@@ -3,7 +3,7 @@
 <x-form-dialog id="dlg-employee" label="موظف" :action="route('hr.employees.store')" wide>
     <h4 class="sm:col-span-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">البيانات الأساسية</h4>
     <div><label class="label">الاسم الكامل</label><input name="name" class="input" required></div>
-    <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
+    <div><label class="label">الاسم بالإنجليزية</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">الجنسية</label><select name="nationality" class="input" required>@foreach (Employee::NATIONALITIES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
     <div class="grid grid-cols-2 gap-2">
         <div><label class="label">الجنس</label><select name="gender" class="input">@foreach (Employee::GENDERS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>

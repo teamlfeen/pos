@@ -27,7 +27,7 @@
     <form method="GET" action="{{ route('purchase-orders.create') }}" id="pr-merge">
         @if ($reviewer && $tab === 'approved' && $requests->count())
             <div class="card mb-3 flex flex-wrap items-center justify-between gap-2 !py-3 text-sm">
-                <span class="text-slate-500">اختر طلبات معتمدة لنفس الموقع وحوّلها لأمر شراء واحد — الأصناف المتكررة تنجمع.</span>
+                <span class="text-slate-500">اختر طلبات معتمدة للموقع نفسه وحوّلها إلى أمر شراء واحد — تُجمع الأصناف المتكررة.</span>
                 <button class="btn btn-primary" id="pr-merge-btn" disabled>إنشاء أمر شراء من المحدد</button>
             </div>
         @endif
@@ -49,7 +49,7 @@
                             <td><span class="badge {{ PR::TONES[$r->status] }} whitespace-nowrap">{{ PR::STATUSES[$r->status] }}</span>@if ($r->purchaseOrder)<div class="text-xs"><a href="{{ route('purchase-orders.show', $r->purchaseOrder) }}" class="text-slate-500 hover:underline" dir="ltr">{{ $r->purchaseOrder->number }}</a></div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد طلبات{{ $tab !== 'all' ? ' هنا' : '' }}. الموظف يطلب الأصناف اللي يحتاجها فرعه (من هنا أو من التطبيق)، ومسؤول المشتريات يعتمدها ويحوّلها لأمر شراء للمورد.</td></tr>
+                        <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد طلبات{{ $tab !== 'all' ? ' هنا' : '' }}. يطلب الموظف الأصناف التي يحتاجها فرعه (من هنا أو من التطبيق)، ويعتمدها مسؤول المشتريات ويحوّلها إلى أمر شراء للمورد.</td></tr>
                     @endforelse
                 </tbody>
             </table>

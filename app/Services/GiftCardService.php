@@ -77,7 +77,7 @@ class GiftCardService
     {
         $register->loadMissing('branch.establishment', 'openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
         }
         $amount = $this->amount($d['amount'] ?? 0);
         $qty = max(1, min(100, (int) ($d['quantity'] ?? 1)));
@@ -196,7 +196,7 @@ class GiftCardService
 
     /**
      * رد مبلغ في مرتجع: للبطاقة اللي انسدد منها لو ما انتهت/انلغت، وإلا رصيد استرجاع جديد.
-     * card_id = null → رصيد استرجاع جديد دائماً.
+     * card_id = null → رصيد استرجاع جديد دائمًا.
      */
     public function refund(Invoice $note, ?int $cardId, float $amount, User $user): GiftCard
     {
@@ -227,7 +227,7 @@ class GiftCardService
         }
         $register->loadMissing('branch', 'openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
         }
         $amount = $this->amount($d['amount'] ?? 0);
         if ((float) $card->balance + $amount > self::MAX_AMOUNT) {
@@ -251,10 +251,10 @@ class GiftCardService
     public function cancel(GiftCard $card, User $user, string $note, ?CashRegister $register = null, array $pay = []): GiftCard
     {
         if (in_array($card->status, ['cancelled', 'expired'], true)) {
-            throw ValidationException::withMessages(['note' => 'البطاقة '.GiftCard::STATUSES[$card->status].' مسبقاً.']);
+            throw ValidationException::withMessages(['note' => 'البطاقة '.GiftCard::STATUSES[$card->status].' مسبقًا.']);
         }
         if ($register && $card->type === 'promo') {
-            throw ValidationException::withMessages(['method' => 'القسيمة الترويجية ما يُرد رصيدها نقداً.']);
+            throw ValidationException::withMessages(['method' => 'لا يُرد رصيد القسيمة الترويجية نقدًا.']);
         }
 
         return DB::transaction(function () use ($card, $user, $note, $register, $pay) {
@@ -264,7 +264,7 @@ class GiftCardService
             if ($balance > 0 && $register) {
                 $register->loadMissing('branch', 'openSession');
                 if (! $register->openSession) {
-                    throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+                    throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
                 }
                 $extra['cash_movement_id'] = $this->payments->record($register, 'out', ['amount' => $balance] + $pay, 'gift_card_refund', $user, $card, $card->party_id,
                     'استرداد رصيد بطاقة '.$card->maskedCode().' — '.$note)->id;
@@ -293,7 +293,7 @@ class GiftCardService
         return $card;
     }
 
-    /** إنهاء البطاقات اللي فات تاريخها وعليها رصيد (يومياً) */
+    /** إنهاء البطاقات اللي فات تاريخها وعليها رصيد (يوميًا) */
     public function expire(?int $establishmentId = null): int
     {
         $today = now($this->tz())->toDateString();

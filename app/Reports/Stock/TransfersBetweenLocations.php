@@ -20,7 +20,7 @@ class TransfersBetweenLocations extends Report
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'لكل مسار: عدد التحويلات، اللي في الطريق، قيمة المرسل والمستلم والعجز والمرفوض، متوسط مدة الوصول، ونسبة تلبية طلبات التحويل.'; }
+    public static function description(): string { return 'لكل مسار: عدد التحويلات، ما هو في الطريق، قيمة المرسل والمستلم والعجز والمرفوض، متوسط مدة الوصول، ونسبة تلبية طلبات التحويل.'; }
 
     public function filters(): array { return ['range', 'branch', 'location']; }
 

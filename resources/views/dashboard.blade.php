@@ -90,7 +90,7 @@
                 <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
                     <div><div class="text-slate-500">الوتيرة</div><div @class(['font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $target['pace'] >= 100, 'text-amber-600 dark:text-amber-400' => $target['pace'] < 100])>{{ number_format($target['pace'], 0) }}% من المتوقع</div></div>
                     <div><div class="text-slate-500">المتبقي</div><div class="font-semibold tabular-nums">{{ $target['remaining'] > 0 ? $f($target['remaining']) : 'تحقق الهدف ✓' }}</div></div>
-                    <div><div class="text-slate-500">المطلوب يومياً</div><div class="font-semibold tabular-nums">{{ $target['remaining'] > 0 ? $f($target['per_day']) : '—' }} <span class="font-normal text-slate-400">({{ $target['days_left'] }} يوم)</span></div></div>
+                    <div><div class="text-slate-500">المطلوب يوميًا</div><div class="font-semibold tabular-nums">{{ $target['remaining'] > 0 ? $f($target['per_day']) : '—' }} <span class="font-normal text-slate-400">({{ $target['days_left'] }} يوم)</span></div></div>
                 </div>
             @endif
         </div>
@@ -197,7 +197,7 @@
                             </span>
                         </div>
                         <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-2 rounded-full bg-brand-600" style="width: {{ $m['in'] / $methodMax * 100 }}%"></div></div>
-                        @if ($m['out'] > 0)<div class="mt-1 text-xs text-slate-500">طالع {{ $f($m['out']) }} · صافي <bdi dir="ltr">{{ $f($m['in'] - $m['out']) }}</bdi></div>@endif
+                        @if ($m['out'] > 0)<div class="mt-1 text-xs text-slate-500">خارج {{ $f($m['out']) }} · صافي <bdi dir="ltr">{{ $f($m['in'] - $m['out']) }}</bdi></div>@endif
                     </div>
                 @endforeach
             </div>
@@ -221,7 +221,7 @@
             </tbody></table>
         </div>
         <div class="card">
-            <h2 class="mb-3 font-bold">الأصناف الأكثر مبيعاً</h2>
+            <h2 class="mb-3 font-bold">الأصناف الأكثر مبيعًا</h2>
             <table class="table"><tbody>
                 @forelse ($topProducts as $r)<tr><td>{{ $r->n }}</td><td class="text-slate-500 tabular-nums">{{ (float) $r->q }}</td><td class="text-end font-semibold tabular-nums">{{ $f($r->t) }}</td></tr>
                 @empty<tr><td class="py-4 text-center text-slate-500">لا توجد مبيعات في الفترة.</td></tr>@endforelse
@@ -272,7 +272,7 @@
                     <div class="text-[11px] text-slate-400">صنف في موقع</div>
                 </a>
                 <a @if ($repOk) href="{{ $rep('dead') }}" @endif class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
-                    <div class="text-xs text-slate-500">راكد (بدون بيع 30 يوم)</div>
+                    <div class="text-xs text-slate-500">راكد (دون بيع 30 يومًا)</div>
                     <div class="mt-1 text-xl font-bold tabular-nums">{{ $h['dead'] }}</div>
                     <div class="text-[11px] tabular-nums text-slate-400">قيمته {{ $f($h['dead_value']) }}</div>
                 </a>
@@ -289,7 +289,7 @@
                     <span @class(['badge shrink-0 whitespace-nowrap', 'badge-bad' => $r->stock <= 0 || $r->cover < 2, 'badge-warn' => $r->stock > 0 && $r->cover >= 2])>{{ $r->stock <= 0 ? 'نفد' : ($r->cover < 1 ? 'أقل من يوم' : 'يكفي '.floor($r->cover).' يوم') }}</span>
                 </div>
             @empty
-                <div class="py-2 text-sm text-slate-500">ما فيه صنف قريب من النفاد حسب بيع آخر 30 يوم.</div>
+                <div class="py-2 text-sm text-slate-500">لا يوجد صنف قريب من النفاد حسب مبيعات آخر 30 يومًا.</div>
             @endforelse
             @if ($h['runout'] && $repOk && auth()->user()->can('purchase'))<a href="{{ $rep('buy') }}" class="btn btn-ghost mt-3 w-full text-sm">أمر شراء بالمقترح ←</a>@endif
         </div>
@@ -302,7 +302,7 @@
             @foreach ($branches as $b)
                 <div><label class="label">{{ $b->name }}</label><input name="targets[{{ $b->id }}]" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0.00" value="{{ isset($targetsByBranch[$b->id]) ? (float) $targetsByBranch[$b->id] : '' }}"></div>
             @endforeach
-            <p class="sm:col-span-2 text-xs text-slate-500">الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). هدف المنشأة مجموع الفروع، واترك الحقل فارغاً لحذف هدف الفرع.</p>
+            <p class="sm:col-span-2 text-xs text-slate-500">الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). هدف المنشأة مجموع الفروع، واترك الحقل فارغًا لحذف هدف الفرع.</p>
         </x-form-dialog>
     @endcan
 </x-layouts.app>

@@ -87,7 +87,7 @@ class ReportsTest extends TestCase
             'expense_type' => 'rent', 'amount' => 1000, 'description' => 'إيجار',
         ])->assertSessionHasNoErrors();
         $m = CashMovement::latest('id')->first();
-        $this->assertSame('out', $m->direction, 'المصروف طالع دائماً');
+        $this->assertSame('out', $m->direction, 'المصروف طالع دائمًا');
         $this->assertSame($dept, $m->department_id);
 
         $this->post(route('cash.store'), ['cash_register_id' => $register->id, 'direction' => 'out', 'method' => 'cash', 'category' => 'expense', 'amount' => 5])

@@ -45,7 +45,7 @@ class AccountTransferService
             $fee = round((float) ($data['fee'] ?? 0), 2);
             // النقد ما يطلع أكثر من الموجود؛ البنك والمحفظة ممكن يكون عليهم تسهيلات
             if ($from->type === 'cash' && $amount + $fee - (float) $from->balance > 0.004) {
-                throw ValidationException::withMessages(['amount' => 'رصيد «'.$from->name.'» ('.number_format((float) $from->balance, 2).') ما يكفي.']);
+                throw ValidationException::withMessages(['amount' => 'رصيد «'.$from->name.'» ('.number_format((float) $from->balance, 2).') غير كافٍ.']);
             }
 
             $transfer = AccountTransfer::create([
@@ -85,7 +85,7 @@ class AccountTransferService
             }
             $to = FinancialAccount::lockForUpdate()->findOrFail($transfer->to_account_id);
             if ($to->type === 'cash' && (float) $transfer->amount - (float) $to->balance > 0.004) {
-                throw ValidationException::withMessages(['transfer' => 'رصيد «'.$to->name.'» ما يكفي لعكس التحويل.']);
+                throw ValidationException::withMessages(['transfer' => 'رصيد «'.$to->name.'» غير كافٍ لعكس التحويل.']);
             }
             $from = FinancialAccount::findOrFail($transfer->from_account_id);
             $label = 'إلغاء تحويل '.$transfer->number;

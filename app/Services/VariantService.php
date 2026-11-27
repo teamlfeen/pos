@@ -27,7 +27,7 @@ class VariantService
         ])->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
 
         if ($options->isEmpty()) {
-            throw ValidationException::withMessages(['options' => 'أضف خياراً واحداً على الأقل بقيمه (مثل: اللون — أسود، أبيض).']);
+            throw ValidationException::withMessages(['options' => 'أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).']);
         }
         if ($options->count() > self::MAX_OPTIONS || $options->pluck('name')->unique()->count() !== $options->count()) {
             throw ValidationException::withMessages(['options' => 'حتى '.self::MAX_OPTIONS.' خيارات بأسماء مختلفة.']);
@@ -36,7 +36,7 @@ class VariantService
             throw ValidationException::withMessages(['options' => 'عدد التركيبات أكثر من '.self::MAX_VARIANTS.' — قسّم الصنف.']);
         }
         if (! $parent->has_variants && $this->hasHistory($parent)) {
-            throw ValidationException::withMessages(['options' => 'الصنف عليه حركات مخزون أو فواتير — أنشئ صنفاً جديداً بمتغيرات بدل تحويله.']);
+            throw ValidationException::withMessages(['options' => 'الصنف عليه حركات مخزون أو فواتير — أنشئ صنفًا جديدًا بمتغيرات بدل تحويله.']);
         }
 
         DB::transaction(function () use ($parent, $options) {

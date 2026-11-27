@@ -7,7 +7,7 @@
     $in = $dir === 'in';
     $labels = $in ? Cheque::STATUSES : Cheque::OUT_STATUSES;
 @endphp
-<x-layouts.app title="الشيكات" subtitle="الشيكات المستلمة من العملاء والصادرة للموردين: تُسجل بسند قبض/صرف بطريقة «شيك»، تقعد تحت التحصيل لين تاريخ الاستحقاق، ثم تُحصّل في البنك أو تُسجل مرتدة فيرجع المبلغ على الطرف.">
+<x-layouts.app title="الشيكات" subtitle="الشيكات المستلمة من العملاء والصادرة للموردين: تُسجل بسند قبض/صرف بطريقة «شيك»، تبقى تحت التحصيل حتى تاريخ الاستحقاق، ثم تُحصّل في البنك أو تُسجل مرتدة فيعود المبلغ على الطرف.">
     @if ($canCash)
         <x-slot:actions>
             @can('reports')<a href="{{ route('reports.show', 'cheques-maturity') }}" class="btn btn-ghost">تقرير الاستحقاق</a>@endcan
@@ -18,9 +18,9 @@
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="شيكات مستلمة تحت التحصيل" :value="$summary['in']->sum" money :hint="$summary['in']->count.' شيك'.($summary['held']->count ? ' · '.$summary['held']->count.' مع المحصّلين' : '').($summary['bounced'] ? ' · '.$summary['bounced'].' مرتد هذا الشهر' : '')" />
- <x-stat label="مستلمة تستحق خلال 7 أيام أو فاتت" :value="$summary['in_due']->sum" money :tone="$summary['in_due']->count ? 'warn' : null" :hint="$summary['in_due']->count.' شيك — جهّزها للإيداع'" />
+ <x-stat label="مستلمة تستحق خلال 7 أيام أو فات استحقاقها" :value="$summary['in_due']->sum" money :tone="$summary['in_due']->count ? 'warn' : null" :hint="$summary['in_due']->count.' شيك — جهّزها للإيداع'" />
         <x-stat label="شيكات صادرة لم تُصرف" :value="$summary['out']->sum" money :hint="$summary['out']->count.' شيك'" />
-        <x-stat label="صادرة تستحق خلال 7 أيام أو فاتت" :value="$summary['out_due']->sum" money :tone="$summary['out_due']->count ? 'warn' : null" :hint="$summary['out_due']->count.' شيك — تأكد من رصيد البنك'" />
+        <x-stat label="صادرة تستحق خلال 7 أيام أو فات استحقاقها" :value="$summary['out_due']->sum" money :tone="$summary['out_due']->count ? 'warn' : null" :hint="$summary['out_due']->count.' شيك — تأكد من رصيد البنك'" />
     </div>
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -40,7 +40,7 @@
         <div class="card mb-4">
             <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <h3 class="font-semibold">أوراق شيكات مع المحصّلين</h3>
-                <p class="text-xs text-slate-500">استلمها في المكتب قبل الإيداع — ما يتحصّل الشيك وورقته لسه مع المحصّل.</p>
+                <p class="text-xs text-slate-500">استلمها في المكتب قبل الإيداع — لا يُحصَّل الشيك وورقته ما زالت مع المحصّل.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @foreach ($holders as $h)
@@ -72,19 +72,19 @@
                 <div @class(['flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 py-2 text-sm first-of-type:border-0 dark:border-slate-800', 'opacity-60' => ! $b->is_active])>
                     <div class="min-w-40 flex-1"><div class="font-medium">{{ $b->account?->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $b->format((int) $b->first_number) }} – {{ $b->format((int) $b->last_number) }}</div></div>
                     <div class="w-40"><div class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full bg-slate-900 dark:bg-white" style="width: {{ round(100 * $used / max(1, $size)) }}%"></div></div>
-                        <div @class(['mt-1 text-xs', 'font-semibold text-amber-600' => $b->is_active && $left <= 5, 'text-slate-500' => ! ($b->is_active && $left <= 5)])>{{ $left ? 'باقي '.$left.' ورقة · التالي '.$b->format((int) $b->next_number) : 'خلص الدفتر' }}</div></div>
+                        <div @class(['mt-1 text-xs', 'font-semibold text-amber-600' => $b->is_active && $left <= 5, 'text-slate-500' => ! ($b->is_active && $left <= 5)])>{{ $left ? 'متبقٍ '.$left.' ورقة · التالي '.$b->format((int) $b->next_number) : 'انتهى الدفتر' }}</div></div>
                     <span class="badge">{{ $b->is_active ? 'فعّال' : 'موقوف' }}</span>
                     @if ($canCash && $left)<form method="POST" action="{{ route('cheques.books.toggle', $b) }}">@csrf<button class="text-xs hover:underline">{{ $b->is_active ? 'إيقاف' : 'تفعيل' }}</button></form>@endif
                 </div>
             @empty
-                <p class="text-sm text-slate-500">سجّل دفتر الشيكات لكل حساب بنكي، وسند الصرف بشيك ياخذ رقم الورقة التالية تلقائياً.</p>
+                <p class="text-sm text-slate-500">سجّل دفتر الشيكات لكل حساب بنكي، وسند الصرف بشيك يأخذ رقم الورقة التالية تلقائيًا.</p>
             @endforelse
         </div>
     @endif
 
     <x-filter-bar search="رقم الشيك، البنك، الطرف، الجوال" :keep="['dir' => $dir, 'status' => $status]">
         <div><label class="label !text-xs" for="cf-due">الاستحقاق</label><select id="cf-due" name="due" class="input !w-40">
-            @foreach (['' => 'كل التواريخ', 'overdue' => 'جا تاريخه', 'week' => 'خلال 7 أيام'] as $k => $l)<option value="{{ $k }}" @selected(request('due', '') === $k)>{{ $l }}</option>@endforeach
+            @foreach (['' => 'كل التواريخ', 'overdue' => 'حلّ تاريخه', 'week' => 'خلال 7 أيام'] as $k => $l)<option value="{{ $k }}" @selected(request('due', '') === $k)>{{ $l }}</option>@endforeach
         </select></div>
         @if ($in)
             <div><label class="label !text-xs" for="cf-holder">الورقة</label><select id="cf-holder" name="holder" class="input !w-40">
@@ -102,7 +102,7 @@
                 <tr @class(['opacity-60' => $c->status === 'cancelled' || ($c->status === 'bounced' && $c->representation)])>
                     <td class="whitespace-nowrap"><div class="font-medium tabular-nums" dir="ltr">{{ $c->number }}</div><div class="text-xs text-slate-500">{{ $c->bank_name }} · {{ $c->branch?->code }}</div></td>
                     <td class="whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ $c->due_date->format('Y-m-d') }}</bdi>
-                        @if ($c->status === 'pending')<div @class(['text-xs', 'font-semibold text-rose-600' => $days < 0, 'font-semibold text-amber-600' => $days >= 0 && $days <= 7, 'text-slate-500' => $days > 7])>{{ $days < 0 ? 'فات من '.abs($days).' يوم' : ($days === 0 ? 'يستحق اليوم' : 'بعد '.$days.' يوم') }}</div>@endif</td>
+                        @if ($c->status === 'pending')<div @class(['text-xs', 'font-semibold text-rose-600' => $days < 0, 'font-semibold text-amber-600' => $days >= 0 && $days <= 7, 'text-slate-500' => $days > 7])>{{ $days < 0 ? 'متأخر '.abs($days).' يوم' : ($days === 0 ? 'يستحق اليوم' : 'بعد '.$days.' يوم') }}</div>@endif</td>
                     <td class="min-w-32">@if ($c->party)<a href="{{ route('parties.show', $c->party) }}" class="font-medium hover:underline">{{ $c->party->name }}</a>@if ($c->party->phone)<div class="text-xs text-slate-500" dir="ltr">{{ $c->party->phone }}</div>@endif @endif</td>
                     <td class="whitespace-nowrap text-sm">@if ($c->voucher)<a href="{{ route('vouchers.show', $c->voucher) }}" target="_blank" class="hover:underline" dir="ltr">{{ $c->voucher->voucher_number }}</a><div class="text-xs text-slate-500"><bdi dir="ltr">{{ $c->voucher->created_at->timezone($tz)->format('Y-m-d') }}</bdi></div>@endif</td>
                     <td class="min-w-36 text-sm">
@@ -162,13 +162,13 @@
         <x-form-dialog id="dlg-represent" label="إعادة تقديم شيك مرتد" :action="'#'">
             <div class="sm:col-span-2 text-sm">الشيك: <b data-chq></b></div>
             <div><label class="label" for="cr-due">تاريخ الاستحقاق الجديد</label><input id="cr-due" name="due_date" type="date" class="input" required dir="ltr" value="{{ now($tz)->addDays(3)->toDateString() }}"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">يُسجل سند قبض جديد بنفس الشيك فينقص رصيد العميل مرة ثانية، والشيك يرجع «تحت التحصيل» لين يتحصّل أو يرتد.</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">يُسجل سند قبض جديد بالشيك نفسه فينقص رصيد العميل مرة أخرى، ويعود الشيك «تحت التحصيل» حتى يُحصَّل أو يرتد.</p>
         </x-form-dialog>
 
         <x-form-dialog id="dlg-bounce" label="تسجيل ارتداد شيك" :action="'#'">
             <div class="sm:col-span-2 text-sm">الشيك: <b data-chq></b></div>
             <div class="sm:col-span-2"><label class="label" for="cb-reason">سبب الارتداد</label><input id="cb-reason" name="reason" class="input" required maxlength="200" placeholder="مثال: عدم كفاية الرصيد / توقيع غير مطابق"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">يُلغى السند بحركة عكسية ويرجع المبلغ على حساب {{ $in ? 'العميل (مستحق لنا)' : 'المورد (مستحق له)' }}. لو كان الشيك محصّلاً يُعكس تحويل البنك أولاً.</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">يُلغى السند بحركة عكسية ويعود المبلغ على حساب {{ $in ? 'العميل (مستحق لنا)' : 'المورد (مستحق له)' }}. إذا كان الشيك محصّلًا يُعكس تحويل البنك أولًا.</p>
         </x-form-dialog>
         <script>
             function chqOpen(id, action, label) {

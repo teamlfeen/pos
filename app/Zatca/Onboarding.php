@@ -61,7 +61,7 @@ class Onboarding
         if ($status >= 300 || empty($json['binarySecurityToken'])) {
             $egs->forceFill(['last_error' => ['step' => 'otp', 'status' => $status, 'message' => self::message($json)]])->save();
             throw ValidationException::withMessages(['otp' => self::isOtpError($status, $json)
-                ? 'رمز OTP مرفوض أو منتهي؛ أصدر رمزاً جديداً من بوابة فاتورة.'
+                ? 'رمز OTP مرفوض أو منتهي؛ أصدر رمزًا جديدًا من بوابة فاتورة.'
                 : 'رفضت الهيئة الطلب: '.self::message($json)]);
         }
 
@@ -79,7 +79,7 @@ class Onboarding
     public function complianceChecks(ZatcaEgsUnit $egs): array
     {
         if ($egs->status !== 'compliance_pending' || ! $egs->compliance_token) {
-            throw ValidationException::withMessages(['egs' => 'أدخل OTP أولاً.']);
+            throw ValidationException::withMessages(['egs' => 'أدخل OTP أولًا.']);
         }
         $cert = new Certificate($egs->compliance_token);
         $creds = [$egs->compliance_token, $egs->compliance_secret];
@@ -110,7 +110,7 @@ class Onboarding
     public function activate(ZatcaEgsUnit $egs): ZatcaEgsUnit
     {
         if ($egs->status !== 'compliance_ready') {
-            throw ValidationException::withMessages(['egs' => 'أكمل فحوصات الامتثال أولاً.']);
+            throw ValidationException::withMessages(['egs' => 'أكمل فحوصات الامتثال أولًا.']);
         }
         [$status, $json] = $this->api($egs)->productionCsid([$egs->compliance_token, $egs->compliance_secret], $egs->compliance_request_id);
         if ($status >= 300 || empty($json['binarySecurityToken'])) {
@@ -174,7 +174,7 @@ class Onboarding
             $out[] = 'العنوان المختصر (مثل RRRD2929)';
         }
         if (blank($a['business_category_en'] ?? null) || preg_match('/[^\x20-\x7E]/', $a['business_category_en'])) {
-            $out[] = 'النشاط بالإنجليزي';
+            $out[] = 'النشاط بالإنجليزية';
         }
 
         return $out;
@@ -183,7 +183,7 @@ class Onboarding
     private function requireSellerData(Branch $branch): void
     {
         if ($missing = self::missing($branch)) {
-            throw ValidationException::withMessages(['egs' => 'أكمل بيانات البائع أولاً: '.implode('، ', $missing).'.']);
+            throw ValidationException::withMessages(['egs' => 'أكمل بيانات البائع أولًا: '.implode('، ', $missing).'.']);
         }
     }
 

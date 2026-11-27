@@ -181,7 +181,7 @@ class TransferRequestController extends Controller
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['items.required' => 'أضف صنفاً واحداً على الأقل.'], ['needed_by' => 'مطلوب قبل']);
+        ], ['items.required' => 'أضف صنفًا واحدًا على الأقل.'], ['needed_by' => 'مطلوب قبل']);
     }
 
     private function own(Request $request, TransferRequest $r): void

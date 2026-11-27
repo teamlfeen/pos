@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 /**
  * بوابة فاتورة (gw-fatoora): الامتثال والشهادات والإبلاغ والاعتماد.
  * كل نداء يرجع [status, json] — status = 0 لو انقطع الاتصال أو انتهت المهلة.
- * ردود الشهادات (token/secret) ما تنكتب في السجلات أبداً.
+ * ردود الشهادات (token/secret) ما تنكتب في السجلات أبدًا.
  */
 class ApiClient
 {

@@ -38,7 +38,7 @@ class PartyVoucherService
             'cheque_bank' => ['exclude_with:cheque_book_id', 'nullable', 'string', 'max:100', 'required_if:method,cheque'],
             'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
             'description' => ['nullable', 'string', 'max:255'],
-            // اختيار الفواتير يدوياً: [رقم المستند => المبلغ]
+            // اختيار الفواتير يدويًا: [رقم المستند => المبلغ]
             'allocations' => ['nullable', 'array', 'max:200'],
             'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ];
@@ -94,7 +94,7 @@ class PartyVoucherService
     }
 
     /**
-     * توزيع المبلغ على المستندات المفتوحة (قبل تسجيل السند): المختارة يدوياً أول بمبالغها (manual)، والباقي على الأقدم.
+     * توزيع المبلغ على المستندات المفتوحة (قبل تسجيل السند): المختارة يدويًا أول بمبالغها (manual)، والباقي على الأقدم.
      *
      * @param  array<int|string, float|string|null>  $manual  [رقم المستند => المبلغ]
      * @return list<array{type: string, id: int, number: string, date: string, due: string, open: float, applied: float, manual?: bool}>
@@ -108,7 +108,7 @@ class PartyVoucherService
         foreach ($manual as $id => $applied) {
             $d = $docs->get((int) $id);
             if (! $d) {
-                throw ValidationException::withMessages(['allocations' => 'الفاتورة المختارة مو مفتوحة على '.$party->name.' (يمكن تسددت أو تحدثت الصفحة).']);
+                throw ValidationException::withMessages(['allocations' => 'الفاتورة المختارة ليست مفتوحة على '.$party->name.' (ربما سُدّدت؛ حدّث الصفحة).']);
             }
             if ($applied - $d['open'] > 0.004) {
                 throw ValidationException::withMessages(['allocations' => 'المبلغ على '.$d['number'].' أكبر من المتبقي فيها ('.number_format($d['open'], 2).').']);
@@ -140,7 +140,7 @@ class PartyVoucherService
     {
         $book = ChequeBook::with('account')->where('establishment_id', $estId)->lockForUpdate()->find($bookId);
         if (! $book || ! $book->is_active || $book->remaining() < 1) {
-            throw ValidationException::withMessages(['cheque_book_id' => 'دفتر الشيكات المختار خلصت أوراقه أو موقوف.']);
+            throw ValidationException::withMessages(['cheque_book_id' => 'دفتر الشيكات المختار نفدت أوراقه أو موقوف.']);
         }
         $book->next_number++;
         $book->is_active = $book->remaining() > 0;
@@ -149,7 +149,7 @@ class PartyVoucherService
         return $book;
     }
 
-    /** المبالغ المختارة يدوياً تُربط بالمستند (allocated)، و$sign = -1 عند إلغاء السند */
+    /** المبالغ المختارة يدويًا تُربط بالمستند (allocated)، و$sign = -1 عند إلغاء السند */
     private static function applyManual(array $allocations, int $sign): void
     {
         foreach ($allocations as $a) {
@@ -172,15 +172,15 @@ class PartyVoucherService
                 throw ValidationException::withMessages(['voucher' => 'السند ملغي بالفعل.']);
             }
             if ($m->custody_transfer_id) {
-                throw ValidationException::withMessages(['voucher' => 'النقد تسلّم للصندوق بسند '.$m->custodyTransfer?->number.'. ألغِ سند الاستلام أولاً.']);
+                throw ValidationException::withMessages(['voucher' => 'سُلّم النقد للصندوق بسند '.$m->custodyTransfer?->number.'. ألغِ سند الاستلام أولًا.']);
             }
             $cheque = Cheque::where('cash_movement_id', $m->id)->lockForUpdate()->first();
             if ($cheque && $cheque->status !== 'pending') {
-                throw ValidationException::withMessages(['voucher' => 'الشيك '.$cheque->number.' '.$cheque->statusLabel().' — '.($cheque->status === 'collected' ? 'سجّل ارتداده من شاشة الشيكات.' : 'ما يمكن إلغاء سنده.')]);
+                throw ValidationException::withMessages(['voucher' => 'الشيك '.$cheque->number.' '.$cheque->statusLabel().' — '.($cheque->status === 'collected' ? 'سجّل ارتداده من شاشة الشيكات.' : 'لا يمكن إلغاء سنده.')]);
             }
             $account = FinancialAccount::lockForUpdate()->findOrFail($m->financial_account_id);
             if ($m->direction === 'in' && $account->type === 'cash' && (float) $m->amount - (float) $account->balance > 0.004) {
-                throw ValidationException::withMessages(['voucher' => 'رصيد «'.$account->name.'» ما يكفي لعكس السند.']);
+                throw ValidationException::withMessages(['voucher' => 'رصيد «'.$account->name.'» غير كافٍ لعكس السند.']);
             }
             $register = CashRegister::with('branch', 'openSession')->findOrFail($m->cash_register_id);
             $payment = ['method' => $m->method, 'amount' => $m->amount, 'payment_terminal_id' => $m->payment_terminal_id,

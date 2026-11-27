@@ -218,7 +218,7 @@ class AccountingTest extends TestCase
         $this->assertEqualsWithDelta(0, $this->balance($rent) - $before, 0.001);
         $this->post(route('accounting.entries.reverse', $entry), ['reason' => 'مرة ثانية'])->assertSessionHasErrors('entry');
 
-        // القيد التلقائي ما ينعكس يدوياً
+        // القيد التلقائي ما ينعكس يدويًا
         $auto = JournalEntry::where('kind', 'auto')->first();
         $this->post(route('accounting.entries.reverse', $auto), ['reason' => 'x'])->assertSessionHasErrors('entry');
 

@@ -17,12 +17,12 @@
 </x-form-dialog>
 <x-form-dialog id="dlg-repay" label="سداد سلفة" :action="'#'">
     <div><label class="label" for="rep-amount">المبلغ</label><input id="rep-amount" name="amount" type="number" step="0.01" min="0.01" class="input" dir="ltr" required></div>
-    <div><label class="label" for="rep-acc">يدخل حساب</label><select id="rep-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::LABELS[$a->type] ?? $a->type }}</option>@endforeach</select></div>
+    <div><label class="label" for="rep-acc">يُودع في حساب</label><select id="rep-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::LABELS[$a->type] ?? $a->type }}</option>@endforeach</select></div>
     <div class="sm:col-span-2"><label class="label" for="rep-note">ملاحظة</label><input id="rep-note" name="note" maxlength="120" class="input" placeholder="اختياري"></div>
 </x-form-dialog>
 <script>
     function advPlan() {
         const a = +document.getElementById('adv-amount').value || 0, n = Math.max(1, +document.getElementById('adv-inst').value || 1);
-        document.getElementById('adv-plan').textContent = a > 0 ? 'القسط الشهري ' + (Math.round(a / n * 100) / 100).toFixed(2) + ' × ' + n + ' — يُستقطع تلقائياً من مسير الرواتب.' : '';
+        document.getElementById('adv-plan').textContent = a > 0 ? 'القسط الشهري ' + (Math.round(a / n * 100) / 100).toFixed(2) + ' × ' + n + ' — يُستقطع تلقائيًا من مسير الرواتب.' : '';
     }
 </script>

@@ -26,14 +26,14 @@ class Spreadsheet
         // حذف الصفوف الفاضية والأعمدة الفاضية في آخر العناوين
         $rows = array_values(array_filter($rows, fn ($r) => implode('', array_map('trim', $r)) !== ''));
         if (! $rows) {
-            throw new RuntimeException('الملف فاضي.');
+            throw new RuntimeException('الملف فارغ.');
         }
         $headers = array_map(fn ($h) => trim((string) $h), array_shift($rows));
         while ($headers && end($headers) === '') {
             array_pop($headers);
         }
         if (! $headers) {
-            throw new RuntimeException('أول صف لازم يكون عناوين الأعمدة.');
+            throw new RuntimeException('يجب أن يحتوي الصف الأول على عناوين الأعمدة.');
         }
         if (count($rows) > self::MAX_ROWS) {
             throw new RuntimeException('الحد '.self::MAX_ROWS.' صف في الملف الواحد — قسّم الملف.');
@@ -100,7 +100,7 @@ class Spreadsheet
         $ws = $xml($sheet);
         $zip->close();
         if (! $ws) {
-            throw new RuntimeException('ما لقيت ورقة بيانات في ملف Excel.');
+            throw new RuntimeException('لم يُعثر على ورقة بيانات في ملف Excel.');
         }
         $rows = [];
         foreach ($ws->sheetData->row as $row) {

@@ -188,7 +188,7 @@ class TransferRequestTest extends TestCase
         // السند A4 بعد الاستلام: المستلم والمرفوض وسببه، والـ PDF
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->mainKeeper)->get(route('transfer-requests.show', $r))->assertSee('طباعة السند');
-        $this->get(route('transfer-requests.print', $r))->assertOk()->assertSee('سند تحويل مخزون — تسليم واستلام')->assertSee('منتهي الصلاحية')->assertSee('رجع للمصدر')->assertSee('حبة ناقصة');
+        $this->get(route('transfer-requests.print', $r))->assertOk()->assertSee('سند تحويل مخزون — تسليم واستلام')->assertSee('منتهي الصلاحية')->assertSee('أُعيد للمصدر')->assertSee('حبة ناقصة');
         $this->get(route('transfer-requests.pdf', $r))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         // قائمة التجهيز للطلب المعلّق، ومن خارج الفروع ما يشوفه
         $p = $this->submit();

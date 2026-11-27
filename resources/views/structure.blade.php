@@ -7,7 +7,7 @@
     $scale = \App\Support\ScaleBarcode::settings($est);
     $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false]
         + collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all();
-    $yes = fn ($on) => $on ? 'مفعّل' : 'مقفول';
+    $yes = fn ($on) => $on ? 'مفعّل' : 'غير مفعّل';
 @endphp
 <x-layouts.app title="المنشأة والفروع">
     <div class="card mb-6">
@@ -88,7 +88,7 @@
         <div class="fd-sec">البيانات</div>
         <div><label class="label">الاسم</label><input name="name" class="input" required></div>
         <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
-        <div><label class="label">الرقم الضريبي (15 رقم)</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
+        <div><label class="label">الرقم الضريبي (15 رقمًا)</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
         <div><label class="label">السجل التجاري</label><input name="cr_number" class="input" dir="ltr"></div>
         <div><label class="label">النشاط بالإنجليزي (للهيئة)</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
         <div class="fd-sec">العنوان الوطني</div>
@@ -103,8 +103,8 @@
 
     <x-form-dialog id="dlg-sales" label="إعدادات البيع والميزان" :action="route('manage.sales-settings')" wide :tabs="true">
         <div class="fd-sec">البيع</div>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">السماح بالبيع بدون رصيد</span><span class="text-xs text-slate-500">الرصيد ينزل تحت الصفر لين يوصل الشراء</span></span></label>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">منع البيع بأقل من التكلفة</span><span class="text-xs text-slate-500">السعر بعد الخصم ما ينزل تحت تكلفة الصنف إلا بموافقة مدير</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">السماح بالبيع بدون رصيد</span><span class="text-xs text-slate-500">يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">منع البيع بأقل من التكلفة</span><span class="text-xs text-slate-500">لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير</span></span></label>
         <div class="fd-sec">الميزان</div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="scale[enabled]" value="0"><input type="checkbox" name="scale[enabled]" value="1"><span><span class="block font-medium">قراءة باركود الميزان</span><span class="text-xs text-slate-500">ملصق الميزان (13 رقم): البادئة + رقم الصنف + الوزن أو السعر + رقم تحقق</span></span></label>
         <div><label class="label">بادئة الباركود</label><input name="scale[prefix]" class="input" dir="ltr" inputmode="numeric" maxlength="2" placeholder="2"></div>

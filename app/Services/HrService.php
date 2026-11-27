@@ -53,7 +53,7 @@ class HrService
                 $row->fill(['branch_id' => $branchId ?? $employee->branch_id, 'check_in_at' => $now, 'source' => $source, 'recorded_by' => $by?->id]);
             } else {
                 if (! $row?->check_in_at) {
-                    throw ValidationException::withMessages(['attendance' => 'سجّل الحضور أولاً.']);
+                    throw ValidationException::withMessages(['attendance' => 'سجّل الحضور أولًا.']);
                 }
                 if ($row->check_out_at) {
                     throw ValidationException::withMessages(['attendance' => 'تم تسجيل الانصراف اليوم الساعة '.$row->check_out_at->timezone($this->tz())->format('H:i').'.']);
@@ -122,7 +122,7 @@ class HrService
         $overlap = $employee->leaves()->whereIn('status', ['pending', 'approved'])
             ->where('starts_on', '<=', $to->toDateString())->where('ends_on', '>=', $from->toDateString())->exists();
         if ($overlap) {
-            throw ValidationException::withMessages(['starts_on' => 'عند الموظف إجازة في نفس الفترة.']);
+            throw ValidationException::withMessages(['starts_on' => 'لدى الموظف إجازة في الفترة نفسها.']);
         }
         $days = (int) $from->diffInDays($to) + 1;
         if ($data['type'] === 'annual' && $days > $employee->leaveBalance()['balance']) {
@@ -141,7 +141,7 @@ class HrService
     public function decideLeave(EmployeeLeave $leave, string $decision, User $by, ?string $note = null): EmployeeLeave
     {
         if ($leave->status !== 'pending' && ! ($decision === 'cancelled' && $leave->status === 'approved')) {
-            throw ValidationException::withMessages(['leave' => 'تم البت في الطلب مسبقاً.']);
+            throw ValidationException::withMessages(['leave' => 'تم البت في الطلب مسبقًا.']);
         }
         $leave->update(['status' => $decision, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
 
@@ -212,7 +212,7 @@ class HrService
             $workDays++;
             $tracked = $trackingStart && $d >= $trackingStart && $d <= $today;
             if (isset($attendance[$d]) || (! $leave && ! $tracked && $d <= $today)) {
-                $present++; // قبل بداية تتبّع الحضور: حاضر افتراضاً
+                $present++; // قبل بداية تتبّع الحضور: حاضر افتراضًا
             } elseif (! $leave && $tracked) {
                 $absent++;
             }

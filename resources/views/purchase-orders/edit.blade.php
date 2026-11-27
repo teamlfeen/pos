@@ -9,17 +9,17 @@
         <div class="space-y-4 xl:col-span-2">
             <div class="card grid gap-3 sm:grid-cols-2">
                 <div><label class="label" for="po-sup">المورد</label>
-                    <select id="po-sup" name="party_id" class="input" required data-picker="supplier"><option value="">— اختر —</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id', $po->party_id) == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select></div>
+                    <select id="po-sup" name="party_id" class="input" required data-picker="supplier"><option value="">— اختر —</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id', $po->party_id) == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبيًا)' }}</option>@endforeach</select></div>
                 <div><label class="label" for="po-loc">يستلم في</label>
                     <select id="po-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $po->location_id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select>
-                    @unless ($editing)<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><button type="button" id="po-low" class="text-brand-600 hover:underline">املأ من الأصناف اللي وصلت حد الطلب</button><button type="button" id="po-plan" class="text-brand-600 hover:underline" title="حسب بيع آخر 30 يوم، يغطي شهر، بعد خصم المطلوب في أوامر مفتوحة">املأ حسب سرعة البيع (يغطي شهر)</button></div>@endunless</div>
+                    @unless ($editing)<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><button type="button" id="po-low" class="text-brand-600 hover:underline">املأ من الأصناف التي وصلت حد الطلب</button><button type="button" id="po-plan" class="text-brand-600 hover:underline" title="حسب مبيعات آخر 30 يومًا، ليغطي شهرًا، بعد خصم المطلوب في الأوامر المفتوحة">املأ حسب سرعة البيع (يغطي شهرًا)</button></div>@endunless</div>
                 <div id="po-sb-box" class="sm:col-span-2" hidden><label class="label" for="po-sb">فرع المورد</label>
                     <select id="po-sb" name="supplier_branch_id" class="input"></select>
                     <p class="mt-1 truncate text-xs text-slate-500" id="po-sb-line"></p></div>
             </div>
 
             <div class="card">
-                <div class="mb-3"><label class="label" for="po-search">أضف صنفاً</label>
+                <div class="mb-3"><label class="label" for="po-search">أضف صنفًا</label>
                     <input id="po-search" class="input" list="po-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off"></div>
                 <div class="overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
@@ -53,17 +53,17 @@
                 </div>
                 <div><label class="label">رقم عرض المورد (اختياري)</label><input name="supplier_reference" class="input" dir="ltr" maxlength="60" value="{{ old('supplier_reference', $po->supplier_reference) }}"></div>
                 <div><label class="label">شروط الدفع</label><input name="payment_terms" class="input" maxlength="120" list="po-terms" value="{{ old('payment_terms', $po->payment_terms) }}" placeholder="مثال: آجل 30 يوم">
-                    <datalist id="po-terms"><option value="نقداً عند الاستلام"><option value="آجل 30 يوم"><option value="آجل 60 يوم"><option value="50% مقدم و50% عند الاستلام"></datalist></div>
+                    <datalist id="po-terms"><option value="نقدًا عند الاستلام"><option value="آجل 30 يوم"><option value="آجل 60 يوم"><option value="50% مقدم و50% عند الاستلام"></datalist></div>
             </div>
             <div class="card space-y-1.5 text-sm">
                 @if (request()->attributes->get('plan_note'))<div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">{{ request()->attributes->get('plan_note') }}</div>@endif
                 @if ($fromRequests->isNotEmpty())
-                    <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">من طلبات الشراء: @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r->id) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last)، @endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — تتحول لـ«تم الطلب» عند الحفظ.</div>
+                    <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">من طلبات الشراء: @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r->id) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last)، @endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — تتحول إلى «تم الطلب» عند الحفظ.</div>
                 @endif
                 <div class="flex justify-between"><span class="text-slate-500">قبل الضريبة</span><span id="t-sub" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">ضريبة المدخلات</span><span id="t-vat" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-700"><span>الإجمالي</span><span id="t-total" class="tabular-nums">0.00</span></div>
-                <p class="pt-1 text-xs text-slate-500">الضريبة حسب الصنف؛ المورد غير المسجل بدون ضريبة. التكلفة الافتراضية = آخر سعر من نفس المورد، وإن لم يوجد فمتوسط التكلفة الحالي.</p>
+                <p class="pt-1 text-xs text-slate-500">الضريبة حسب الصنف؛ المورد غير المسجل بدون ضريبة. التكلفة الافتراضية = آخر سعر من المورد نفسه، وإن لم يوجد فمتوسط التكلفة الحالي.</p>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
                 <div class="grid gap-2 pt-2">
                     <button name="then" value="send" class="btn btn-primary">حفظ وتجهيز للإرسال</button>
@@ -153,7 +153,7 @@
             document.getElementById('t-total').textContent = money(sub + vat);
         }
         body.addEventListener('input', calc);
-        // فروع المورد المختار: الافتراضي يُختار تلقائياً، والمورد بدون فروع يخفي الحقل
+        // فروع المورد المختار: الافتراضي يُختار تلقائيًا، والمورد بدون فروع يخفي الحقل
         const poBranches = @json($branches), sbSel = document.getElementById('po-sb'), sbLine = document.getElementById('po-sb-line');
         let sbPick = @json(old('supplier_branch_id', $po->supplier_branch_id));
         const syncSb = () => {

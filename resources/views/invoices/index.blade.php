@@ -1,5 +1,5 @@
 <x-layouts.app title="الفواتير">
-    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير الفواتير بنفس الفلتر لإكسل">تصدير Excel</a></x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير الفواتير بالتصفية نفسها إلى Excel">تصدير Excel</a></x-slot:actions>
     @php $sale = $totals['sale'] ?? null; $cn = $totals['credit_note'] ?? null; @endphp
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
         <div class="card"><div class="text-sm text-slate-500">المبيعات</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ (int) ($sale->c ?? 0) }} فاتورة · ضريبة {{ number_format((float) ($sale->v ?? 0), 2) }}</div></div>
@@ -24,7 +24,7 @@
                 <tr>
                     <td dir="ltr" class="whitespace-nowrap text-start font-medium"><a class="text-brand-600 hover:underline" href="{{ route('invoices.show', $inv) }}">{{ $inv->number }}</a></td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
-                    <td>@if ($inv->kind === 'credit_note')<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">مرتجع</span>@elseif ($inv->kind === 'prepayment')<span class="badge whitespace-nowrap bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">دفعة مقدمة</span>@elseif ($inv->kind === 'prepayment_refund')<span class="badge whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">رد دفعة مقدمة</span>@else<span class="badge bg-slate-100 dark:bg-slate-800">{{ $inv->type === 'standard' ? 'ضريبية' : 'مبسطة' }}</span>@endif @if ($inv->offline_at)<span class="badge whitespace-nowrap border border-slate-300 dark:border-slate-600" title="انباعت بدون اتصال">بدون اتصال</span>@endif</td>
+                    <td>@if ($inv->kind === 'credit_note')<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">مرتجع</span>@elseif ($inv->kind === 'prepayment')<span class="badge whitespace-nowrap bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">دفعة مقدمة</span>@elseif ($inv->kind === 'prepayment_refund')<span class="badge whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">رد دفعة مقدمة</span>@else<span class="badge bg-slate-100 dark:bg-slate-800">{{ $inv->type === 'standard' ? 'ضريبية' : 'مبسطة' }}</span>@endif @if ($inv->offline_at)<span class="badge whitespace-nowrap border border-slate-300 dark:border-slate-600" title="بِيعت دون اتصال">بدون اتصال</span>@endif</td>
                     <td>{{ $inv->buyer_name ?? 'عميل نقدي' }}</td>
                     <td class="text-slate-500">{{ $inv->branch->name }} · {{ $inv->cashRegister?->name }}</td>
                     <td>{{ $inv->user->name }}</td>

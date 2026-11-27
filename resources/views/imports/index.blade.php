@@ -3,9 +3,9 @@
     use App\Services\DataImporter;
     $back = ['products' => 'products', 'customers' => 'customers', 'suppliers' => 'suppliers'];
     $hints = [
-        'products' => 'الصنف الموجود يتعرّف برمزه أو باركوده. التصنيف الجديد ينضاف تلقائياً، والكمية الافتتاحية تدخل موقع المخزون اللي تختاره بتكلفة الصنف (قيد رصيد افتتاحي).',
-        'customers' => 'العميل الموجود يتعرّف برمزه أو جواله أو رقمه الضريبي. الجوال يتوحّد لصيغة 05xxxxxxxx، والرصيد الافتتاحي يتسجل قيد في الدفاتر.',
-        'suppliers' => 'المورد الموجود يتعرّف برمزه أو جواله أو رقمه الضريبي. العنوان يصير «الفرع الرئيسي» للمورد، والرصيد الافتتاحي = المستحق له.',
+        'products' => 'يُتعرَّف على الصنف الموجود برمزه أو باركوده. يُضاف التصنيف الجديد تلقائيًا، وتدخل الكمية الافتتاحية موقع المخزون الذي تختاره بتكلفة الصنف (قيد رصيد افتتاحي).',
+        'customers' => 'يُتعرَّف على العميل الموجود برمزه أو جواله أو رقمه الضريبي. يُوحَّد الجوال بصيغة 05xxxxxxxx، ويُسجَّل الرصيد الافتتاحي قيدًا في الدفاتر.',
+        'suppliers' => 'يُتعرَّف على المورد الموجود برمزه أو جواله أو رقمه الضريبي. يصبح العنوان «الفرع الرئيسي» للمورد، والرصيد الافتتاحي = المستحق له.',
     ];
     $tone = ['draft' => '', 'completed' => 'badge-good'];
 @endphp
@@ -32,14 +32,14 @@
                 </label>
                 @error('file')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs text-slate-500">بعد الرفع تشوف معاينة لكل صف قبل ما ينحفظ أي شي.</span>
+                    <span class="text-xs text-slate-500">بعد الرفع تظهر معاينة لكل صف قبل حفظ أي شيء.</span>
                     <button class="btn btn-primary">رفع ومعاينة</button>
                 </div>
             </form>
         </div>
         <div class="card lg:col-span-2">
             <h2 class="mb-1 font-semibold">القالب</h2>
-            <p class="mb-3 text-sm text-slate-500">عبّه في إكسل أو استخدم ملفك — الأعمدة تنربط تلقائياً بالاسم (عربي أو إنجليزي) وتقدر تعدّل الربط.</p>
+            <p class="mb-3 text-sm text-slate-500">املأه في Excel أو استخدم ملفك — تُربط الأعمدة تلقائيًا بالاسم (عربي أو إنجليزي) ويمكنك تعديل الربط.</p>
             <div class="mb-4 flex flex-wrap gap-2">
                 <a href="{{ route('imports.template', [$active, 'xlsx']) }}" class="btn btn-ghost">تحميل قالب Excel</a>
                 <a href="{{ route('imports.template', [$active, 'csv']) }}" class="btn btn-ghost">CSV</a>
@@ -57,7 +57,7 @@
         <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700"><h2 class="font-semibold">سجل الاستيراد</h2><span class="text-xs text-slate-500">{{ $imports->total() }} ملف</span></div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th>الرقم</th><th>النوع</th><th>الملف</th><th>بواسطة</th><th>التاريخ</th><th class="text-end">الصفوف</th><th class="text-end">جديد</th><th class="text-end">تحديث</th><th class="text-end">ما انضاف</th><th>الحالة</th></tr></thead>
+                <thead><tr><th>الرقم</th><th>النوع</th><th>الملف</th><th>بواسطة</th><th>التاريخ</th><th class="text-end">الصفوف</th><th class="text-end">جديد</th><th class="text-end">تحديث</th><th class="text-end">لم يُضف</th><th>الحالة</th></tr></thead>
                 <tbody>
                 @forelse ($imports as $imp)
                     <tr>
@@ -73,7 +73,7 @@
                         <td><span class="badge {{ $tone[$imp->status] ?? '' }}">{{ $imp->status === 'completed' ? 'منفّذ' : 'بانتظار التنفيذ' }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="py-8 text-center text-slate-500">ما فيه استيراد سابق.</td></tr>
+                    <tr><td colspan="10" class="py-8 text-center text-slate-500">لا يوجد استيراد سابق.</td></tr>
                 @endforelse
                 </tbody>
             </table>

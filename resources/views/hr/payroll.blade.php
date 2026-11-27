@@ -29,7 +29,7 @@
             <h2 class="font-bold">مسير جديد</h2>
             <div><label class="label">الشهر</label><input type="month" name="month" value="{{ old('month', $defaultMonth) }}" class="input" required></div>
             <div><label class="label">الفرع</label><select name="branch_id" class="input"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} — {{ $b->name }}</option>@endforeach</select></div>
-            <p class="text-xs leading-relaxed text-slate-500">يُحسب لكل موظف: الراتب بنسبة أيام خدمته في الشهر، وخصم الغياب بدون عذر والإجازة بدون راتب (الأجر اليومي = الإجمالي ÷ 30)، وخصم دقائق التأخير، والإضافي (أجر الساعة + 50% من الأساسي)، وحصة التأمينات. تقدر تضيف مكافأة أو سلفة لكل موظف قبل الاعتماد.</p>
+            <p class="text-xs leading-relaxed text-slate-500">يُحسب لكل موظف: الراتب بنسبة أيام خدمته في الشهر، وخصم الغياب بدون عذر والإجازة بدون راتب (الأجر اليومي = الإجمالي ÷ 30)، وخصم دقائق التأخير، والإضافي (أجر الساعة + 50% من الأساسي)، وحصة التأمينات. ويمكنك إضافة مكافأة أو سلفة لكل موظف قبل الاعتماد.</p>
             <button class="btn btn-primary w-full">إنشاء المسير</button>
         </form>
     </div>

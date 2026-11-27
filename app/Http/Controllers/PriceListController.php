@@ -52,7 +52,7 @@ class PriceListController extends Controller
     {
         $list = PriceList::create($this->validated($request) + ['establishment_id' => $request->user()->establishment_id]);
 
-        return redirect()->route('price-lists.show', $list)->with('status', 'تمت إضافة القائمة «'.$list->name.'» — أضف الأسعار الخاصة أو سعّر تصنيفاً كاملاً.');
+        return redirect()->route('price-lists.show', $list)->with('status', 'تمت إضافة القائمة «'.$list->name.'» — أضف الأسعار الخاصة أو سعّر تصنيفًا كاملًا.');
     }
 
     public function update(Request $request, PriceList $priceList): RedirectResponse
@@ -310,7 +310,7 @@ class PriceListController extends Controller
             'starts_on' => ['nullable', 'date'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['name.unique' => 'فيه قائمة بنفس الاسم.', 'ends_on.after_or_equal' => 'نهاية القائمة لازم تكون بعد بدايتها.']);
+        ], ['name.unique' => 'توجد قائمة بنفس الاسم.', 'ends_on.after_or_equal' => 'يجب أن تكون نهاية القائمة بعد بدايتها.']);
         $ids = array_values(array_map('intval', $d['branch_ids'] ?? []));
 
         return [

@@ -1,12 +1,12 @@
 @php use App\Models\EmployeeAdvance; $fmt = fn ($v) => number_format((float) $v, 2); @endphp
-<x-layouts.app title="سلف الموظفين" subtitle="تُصرف من الصندوق أو البنك وتُسترد أقساطاً من الرواتب تلقائياً أو نقداً">
+<x-layouts.app title="سلف الموظفين" subtitle="تُصرف من الصندوق أو البنك وتُسترد أقساطًا من الرواتب تلقائيًا أو نقدًا">
     <x-slot:actions>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-advance'); advPlan()">+ صرف سلفة</button>
     </x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="الرصيد القائم" :value="$stats['outstanding']" money :hint="$stats['count'].' سلفة · '.$stats['employees'].' موظف'" />
-        <x-stat label="أقساط هذا الشهر" :value="$stats['due_month']" money hint="تنزل في مسير الشهر" />
+        <x-stat label="أقساط هذا الشهر" :value="$stats['due_month']" money hint="تُخصم في مسير الشهر" />
         <x-stat label="صُرف هذا الشهر" :value="$stats['this_month']" money />
         <x-stat label="الحساب في الدفاتر" value="1140" hint="سلف وعهد الموظفين" />
     </div>
@@ -38,7 +38,7 @@
                         @if ($a->status === 'active')
                             <button type="button" class="text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-repay", {amount: {{ json_encode(max(0, round($a->remaining() - $sch, 2))) }}}, "{{ route('hr.advances.repay', $a) }}"); document.querySelector("#dlg-repay [data-title]").textContent = "سداد السلفة {{ $a->number }}"'>سداد</button>
                             @if ($a->recoveries->isEmpty())
-                                · <form method="POST" action="{{ route('hr.advances.cancel', $a) }}" class="inline" onsubmit="return confirm('إلغاء السلفة {{ $a->number }}؟ يرجع المبلغ لنفس الحساب.')">@csrf<button class="text-rose-600 hover:underline">إلغاء</button></form>
+                                · <form method="POST" action="{{ route('hr.advances.cancel', $a) }}" class="inline" onsubmit="return confirm('إلغاء السلفة {{ $a->number }}؟ سيعود المبلغ إلى الحساب نفسه.')">@csrf<button class="text-rose-600 hover:underline">إلغاء</button></form>
                             @endif
                             ·
                         @endif

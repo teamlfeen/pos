@@ -4,27 +4,27 @@
     $fmt = fn ($v) => number_format((float) $v, 2);
     $thisMonth = now(config('app.display_timezone'))->format('Y-m');
 @endphp
-<x-layouts.app title="المصروفات المدفوعة مقدماً" subtitle="إيجار سنوي، تأمين، اشتراكات وتراخيص: تُدفع مرة وتُوزّع على أشهرها بالتساوي — كل شهر قيد إطفاء تلقائي على حساب المصروف وقسمه">
+<x-layouts.app title="المصروفات المدفوعة مقدمًا" subtitle="إيجار سنوي، تأمين، اشتراكات وتراخيص: تُدفع مرة وتُوزّع على أشهرها بالتساوي — كل شهر قيد إطفاء تلقائي على حساب المصروف وقسمه">
     <x-slot:actions>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-prepaid', {start_month: '{{ $thisMonth }}', months: 12}); ppPlan()">+ مصروف مقدم</button>
     </x-slot:actions>
     @include('accounting._tabs')
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="رصيد المصروفات المقدمة (1150)" :value="$summary['balance']" money hint="الجزء اللي ما استُهلك بعد" />
+        <x-stat label="رصيد المصروفات المقدمة (1150)" :value="$summary['balance']" money hint="الجزء الذي لم يُستهلك بعد" />
         <x-stat label="إطفاء هذا الشهر" :value="$summary['month']" money />
         <x-stat label="قيد الإطفاء" :value="$summary['active']" />
         <x-stat label="تنتهي خلال شهرين" :value="$summary['ending']" :tone="$summary['ending'] ? 'warn' : null" hint="جهّز التجديد (إيجار، تأمين…)" />
     </div>
 
     <form method="GET" class="card mb-4 flex flex-wrap items-end gap-2 !p-3">
-        <div><label class="label !text-xs" for="pp-st">الحالة</label><select id="pp-st" name="status" class="input !w-40">@foreach (['active' => 'قيد الإطفاء', 'completed' => 'مكتملة', 'closed' => 'منتهية مبكراً', 'all' => 'الكل'] as $k => $l)<option value="{{ $k }}" @selected($status === $k)>{{ $l }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs" for="pp-st">الحالة</label><select id="pp-st" name="status" class="input !w-40">@foreach (['active' => 'قيد الإطفاء', 'completed' => 'مكتملة', 'closed' => 'منتهية مبكرًا', 'all' => 'الكل'] as $k => $l)<option value="{{ $k }}" @selected($status === $k)>{{ $l }}</option>@endforeach</select></div>
         <button class="btn btn-primary">عرض</button>
     </form>
 
     <div class="card overflow-x-auto !p-0">
         <table class="table">
-            <thead><tr><th>المصروف</th><th>النوع</th><th>مركز التكلفة</th><th>الفترة</th><th class="text-end">المبلغ</th><th class="text-end">شهرياً</th><th class="text-end">المُطفأ</th><th class="text-end">المتبقي</th><th class="min-w-32">التقدم</th><th>الحالة</th></tr></thead>
+            <thead><tr><th>المصروف</th><th>النوع</th><th>مركز التكلفة</th><th>الفترة</th><th class="text-end">المبلغ</th><th class="text-end">شهريًا</th><th class="text-end">المُطفأ</th><th class="text-end">المتبقي</th><th class="min-w-32">التقدم</th><th>الحالة</th></tr></thead>
             <tbody>
             @forelse ($list as $p)
                 @php $pct = (float) $p->amount > 0 ? min(100, round((float) $p->amortized_amount / (float) $p->amount * 100)) : 0; @endphp
@@ -48,7 +48,7 @@
         <div class="p-4">{{ $list->links() }}</div>
     </div>
 
-    <x-form-dialog id="dlg-prepaid" label="مصروف مدفوع مقدماً" :action="route('accounting.prepaids.store')" wide>
+    <x-form-dialog id="dlg-prepaid" label="مصروف مدفوع مقدمًا" :action="route('accounting.prepaids.store')" wide>
         <div class="sm:col-span-2"><label class="label" for="pp-desc">البيان</label><input id="pp-desc" name="description" class="input" maxlength="255" required placeholder="مثال: إيجار معرض العليا — عقد 2027" value="{{ old('description') }}"></div>
         <div><label class="label" for="pp-type">نوع المصروف</label><select id="pp-type" name="expense_type" class="input">@foreach (CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('expense_type', 'rent') === $k)>{{ $l }}</option>@endforeach</select></div>
         <div><label class="label" for="pp-dept">القسم</label><select id="pp-dept" name="department_id" class="input"><option value="">قسم الصندوق (افتراضي)</option>@foreach ($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id') == $d->id)>{{ $d->branch->code }} · {{ $d->name }}</option>@endforeach</select></div>

@@ -13,7 +13,7 @@
         <x-stat label="التكلفة" :value="$a->cost" money :hint="(float) $a->vat ? 'ضريبة مدخلات '.$fmt($a->vat) : null" />
         <x-stat label="مجمع الإهلاك" :value="$a->accumulated()" money :hint="(float) $a->opening_accumulated ? 'منه سابق للنظام '.$fmt($a->opening_accumulated) : null" />
         <x-stat label="القيمة الدفترية" :value="$a->status === 'disposed' ? 0 : $a->bookValue()" money :hint="$a->status === 'active' ? 'الخردة '.$fmt($a->salvage_value) : null" />
-        <x-stat label="الحالة" :value="$a->statusLabel()" :hint="$a->status === 'active' && ! $a->fullyDepreciated() ? 'باقي '.$a->remainingMonths().' شهر × '.$fmt($a->monthly()) : null" />
+        <x-stat label="الحالة" :value="$a->statusLabel()" :hint="$a->status === 'active' && ! $a->fullyDepreciated() ? 'المتبقي '.$a->remainingMonths().' شهر × '.$fmt($a->monthly()) : null" />
     </div>
 
     <div class="grid gap-4 lg:grid-cols-3">
@@ -33,12 +33,12 @@
                         <td class="whitespace-nowrap text-xs">{{ $r['posted'] ? 'مرحّل ✓' : 'متوقع' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-6 text-center text-slate-500">ما فيه إهلاك (الأصل مُهلك بالكامل أو قيمته تساوي الخردة).</td></tr>
+                    <tr><td colspan="5" class="py-6 text-center text-slate-500">لا يوجد إهلاك (الأصل مُهلك بالكامل أو قيمته تساوي قيمة الخردة).</td></tr>
                 @endforelse
                 </tbody>
             </table>
             @if ($future > 12)
-                <button type="button" class="w-full border-t border-slate-200 p-3 text-sm text-slate-500 hover:underline print:hidden dark:border-slate-800" onclick="document.querySelectorAll('[data-more]').forEach(r => r.classList.remove('hidden')); this.remove()">عرض باقي الجدول ({{ $future - 12 }} شهر)</button>
+                <button type="button" class="w-full border-t border-slate-200 p-3 text-sm text-slate-500 hover:underline print:hidden dark:border-slate-800" onclick="document.querySelectorAll('[data-more]').forEach(r => r.classList.remove('hidden')); this.remove()">عرض بقية الجدول ({{ $future - 12 }} شهر)</button>
             @endif
         </div>
 
@@ -81,7 +81,7 @@
         <div><label class="label" for="ae-dept">القسم</label><select id="ae-dept" name="department_id" class="input"><option value="">—</option>@foreach ($departments as $d)<option value="{{ $d->id }}">{{ $d->label }}</option>@endforeach</select></div>
         <div><label class="label" for="ae-branch">الفرع</label><select id="ae-branch" name="branch_id" class="input"><option value="">المنشأة</option>@foreach ($allBranches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label" for="ae-notes">ملاحظات</label><input id="ae-notes" name="notes" maxlength="500" class="input"></div>
-        <p class="text-xs text-slate-500 sm:col-span-2">التكلفة والعمر والتمويل ثابتة بعد الإضافة. نقل الأصل لقسم ثاني يأثر على توزيع الإهلاك من الترحيل الجاي.</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">التكلفة والعمر والتمويل ثابتة بعد الإضافة. ونقل الأصل إلى قسم آخر يؤثر في توزيع الإهلاك بدءًا من الترحيل التالي.</p>
     </x-form-dialog>
 
     @if ($a->status === 'active')
@@ -89,7 +89,7 @@
             <div><label class="label" for="ds-type">النوع</label><select id="ds-type" name="disposal_type" class="input" onchange="dsType(this)">@foreach (FixedAsset::DISPOSALS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
             <div><label class="label" for="ds-date">التاريخ</label><input id="ds-date" name="disposed_on" type="date" value="{{ $tzNow->toDateString() }}" max="{{ $tzNow->toDateString() }}" class="input" required></div>
             <div data-sale><label class="label" for="ds-amount">مبلغ البيع</label><input id="ds-amount" name="disposal_amount" type="number" step="0.01" min="0" class="input" dir="ltr" oninput="dsResult()"></div>
-            <div data-sale><label class="label" for="ds-acc">دخل في حساب</label><select id="ds-acc" name="disposal_account_id" class="input">@foreach ($accounts as $acc)<option value="{{ $acc->id }}">{{ $acc->name }}</option>@endforeach</select></div>
+            <div data-sale><label class="label" for="ds-acc">أُودع في حساب</label><select id="ds-acc" name="disposal_account_id" class="input">@foreach ($accounts as $acc)<option value="{{ $acc->id }}">{{ $acc->name }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label" for="ds-note">ملاحظة</label><input id="ds-note" name="disposal_note" maxlength="255" class="input" placeholder="المشتري، سبب الإتلاف…"></div>
             <p id="ds-result" class="text-sm text-slate-500 sm:col-span-2"></p>
         </x-form-dialog>

@@ -17,7 +17,7 @@ class PosVoids extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'كل صنف انحذف أو نقصت كميته، وكل فاتورة انمسحت أو تعليق انحذف في نقطة البيع قبل الإصدار: مين وإيش والقيمة والسبب. «حسب الكاشير» يقارن الإلغاءات بمبيعاته.'; }
+    public static function description(): string { return 'كل صنف حُذف أو نقصت كميته، وكل فاتورة مُسحت أو فاتورة معلقة حُذفت في نقطة البيع قبل الإصدار: من نفّذ العملية، وما الذي حُذف، والقيمة، والسبب. «حسب الكاشير» يقارن الإلغاءات بمبيعاته.'; }
 
     public function filters(): array { return ['range', 'branch', 'register', 'cashier', 'void_action', 'void_view']; }
 

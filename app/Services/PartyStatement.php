@@ -28,7 +28,7 @@ class PartyStatement
             ]))
             ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
                 'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => $p->isReturn() ? 'مردود مشتريات' : 'فاتورة مشتريات',
-                // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقداً منه يلغي أثره
+                // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقدًا منه يلغي أثره
                 'debit' => (float) ($p->isReturn() ? $p->total : $p->paid), 'credit' => (float) ($p->isReturn() ? $p->paid : $p->total),
             ]))
             ->merge(CashMovement::with('cheque')->where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [

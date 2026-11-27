@@ -4,7 +4,7 @@
     $tz = config('app.display_timezone');
     $track = route('store.track', $order->public_token);
     $wa = '966'.substr($order->customer_phone, 1);
-    $waText = 'مرحباً '.$order->customer_name.'، طلبك '.$order->number.' من '.$order->store->name.' — '.OnlineOrder::STATUSES[$order->status].'. تتبّع الطلب: '.$track;
+    $waText = 'مرحبًا '.$order->customer_name.'، طلبك '.$order->number.' من '.$order->store->name.' — '.OnlineOrder::STATUSES[$order->status].'. تتبّع الطلب: '.$track;
     $reached = array_search($order->status, array_column($order->timeline(), 0), true);
 @endphp
 <x-layouts.app :title="'طلب '.$order->number" :subtitle="$order->store->name.' · '.$order->branch->name.' · التجهيز من '.$order->location->name">
@@ -78,21 +78,21 @@
                     @if ($order->driver)
                         <div>{{ $order->driver->name }}@if ($order->driver->phone) · <a href="tel:{{ $order->driver->phone }}" class="tabular-nums underline" dir="ltr">{{ $order->driver->phone }}</a>@endif</div>
                         <div class="text-xs text-slate-500">
-                            @if ($order->assigned_at)تعيّن {{ $order->assigned_at->format('H:i') }}@endif
-                            @if ($order->arrived_at) · وصل عند العميل {{ $order->arrived_at->format('H:i') }}@endif
+                            @if ($order->assigned_at)عُيّن {{ $order->assigned_at->format('H:i') }}@endif
+                            @if ($order->arrived_at) · وصل إلى العميل {{ $order->arrived_at->format('H:i') }}@endif
                             @if ($order->delivered_at) · سلّم {{ $order->delivered_at->format('H:i') }} وحصّل <span class="tabular-nums">{{ number_format((float) $order->collected_amount, 2) }}</span>@endif
                             @if ($order->settlement) · <a href="{{ route('account-transfers.voucher', $order->settlement) }}" class="underline">سند {{ $order->settlement->number }}</a>@endif
                         </div>
                     @else
-                        <div class="text-slate-500">ما تعيّن مندوب بعد.</div>
+                        <div class="text-slate-500">لم يُعيَّن مندوب بعد.</div>
                     @endif
                     @if ($order->isOpen() && $drivers->isNotEmpty())
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'assign']) }}" class="flex gap-2 print:hidden">@csrf
-                            <select name="driver_id" class="input !py-1.5" required aria-label="المندوب"><option value="">اختر مندوب</option>@foreach ($drivers as $d)<option value="{{ $d->id }}" @selected($order->driver_id === $d->id)>{{ $d->name }}</option>@endforeach</select>
+                            <select name="driver_id" class="input !py-1.5" required aria-label="المندوب"><option value="">اختر مندوبًا</option>@foreach ($drivers as $d)<option value="{{ $d->id }}" @selected($order->driver_id === $d->id)>{{ $d->name }}</option>@endforeach</select>
                             <button class="btn btn-ghost !py-1.5 whitespace-nowrap">{{ $order->driver ? 'تغيير' : 'تعيين' }}</button>
                         </form>
                     @elseif ($order->isOpen())
-                        <div class="text-xs text-slate-500">أعطِ موظف دور «مندوب توصيل» (أو صلاحية التوصيل) في فرع {{ $order->branch->name }} عشان يظهر هنا وفي تطبيقه.</div>
+                        <div class="text-xs text-slate-500">أعطِ موظفًا دور «مندوب توصيل» (أو صلاحية التوصيل) في فرع {{ $order->branch->name }} لكي يظهر هنا وفي تطبيقه.</div>
                     @endif
                 </div>
             @endif
@@ -122,11 +122,11 @@
                             </div>
                             <select name="payment_terminal_id" class="input" data-term hidden aria-label="جهاز الشبكة">@foreach ($terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
                             <button class="btn btn-primary w-full">تم التسليم وإصدار الفاتورة</button>
-                            <div class="text-xs text-slate-500">عادةً يسجّله المندوب من تطبيقه. النقد يدخل عهدته لين يسلّمه للصندوق من «عهدة المندوبين».</div>
+                            <div class="text-xs text-slate-500">يسجّله المندوب عادةً من تطبيقه. يدخل النقد في عهدته حتى يسلّمه إلى الصندوق من «عهدة المندوبين».</div>
                         </form>
                     @endif
                     <div class="border-t border-slate-200 pt-2 dark:border-slate-800">
-                        <div class="mb-1 text-xs text-slate-500">التسليم والتحصيل يصدر فاتورة بنفس الأسعار من صندوق الفرع:</div>
+                        <div class="mb-1 text-xs text-slate-500">التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:</div>
                         @forelse ($registers as $r)
                             <a href="{{ route('pos', ['register' => $r->id, 'online' => $order->id]) }}" class="btn btn-primary mb-1 w-full">تحصيل في {{ $r->name }}</a>
                         @empty
@@ -149,8 +149,8 @@
             <h3 class="text-lg font-bold">إلغاء الطلب {{ $order->number }}</h3>
             <div><label class="label" for="cn-reason">السبب (يظهر للعميل)</label>
                 <input id="cn-reason" name="reason" class="input" required maxlength="255" list="cn-reasons" placeholder="اختر أو اكتب">
-                <datalist id="cn-reasons"><option value="الصنف غير متوفر حالياً"><option value="العنوان خارج نطاق التوصيل"><option value="تعذر التواصل مع العميل"><option value="طلب العميل الإلغاء"></datalist></div>
-            <p class="text-xs text-slate-500">يُفك حجز الكمية فوراً.</p>
+                <datalist id="cn-reasons"><option value="الصنف غير متوفر حاليًا"><option value="العنوان خارج نطاق التوصيل"><option value="تعذر التواصل مع العميل"><option value="طلب العميل الإلغاء"></datalist></div>
+            <p class="text-xs text-slate-500">يُفك حجز الكمية فورًا.</p>
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn btn-primary">إلغاء الطلب</button></div>
         </form>
     </dialog>

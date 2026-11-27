@@ -24,7 +24,7 @@ class StockOrderService
         $location = Location::whereIn('branch_id', $user->branchIds())->findOrFail($data['location_id']);
         $items = array_values(array_filter($data['items'] ?? [], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
         }
         $products = Product::with('components')->where('establishment_id', $estId)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');

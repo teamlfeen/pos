@@ -227,6 +227,7 @@ class DatabaseSeeder extends Seeder
             $this->seedInvoiceRequests($est, $cashier, $employee);
             $this->seedTransferRequests($est, $owner, $employee);
             $this->seedSerials($est, $owner, $cashier);
+            $this->seedImportedSalesHistory($est);
             $this->seedBundles($est, $cashier);
             $this->seedGiftCards($est, $owner, $cashier);
             $this->seedOnlineStore($est, $cashier);
@@ -274,6 +275,39 @@ class DatabaseSeeder extends Seeder
         }
     }
 
+    /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */
+    private function seedImportedSalesHistory(Establishment $est): void
+    {
+        $tz = config('app.display_timezone');
+        // [الاسم => [المتوسط الشهري, [الشهر => المعامل]]]
+        $patterns = [
+            'شماغ' => [180, [11 => 2.4, 12 => 2.8, 1 => 2.2, 2 => 1.4, 6 => 0.4, 7 => 0.3, 8 => 0.4]],
+            'غلاية كهربائية' => [85, [11 => 1.6, 12 => 2.0, 1 => 1.8, 6 => 0.5, 7 => 0.5]],
+            'تيشيرت قطن' => [240, [5 => 1.5, 6 => 2.1, 7 => 2.3, 8 => 1.8, 12 => 0.4, 1 => 0.4]],
+            'حذاء رياضي' => [70, [8 => 2.6, 9 => 2.2, 1 => 1.3, 3 => 0.6, 4 => 0.6]],
+            'سلة هدية منزلية' => [50, [12 => 2.5, 1 => 2.2, 4 => 1.6, 7 => 0.4]],
+            'تمر سكري 1 كجم' => [320, [2 => 2.0, 3 => 2.4, 6 => 1.4, 9 => 0.5, 10 => 0.6]],
+            'سماعة بلوتوث' => [120, [11 => 1.9, 12 => 1.3, 3 => 0.7]],
+            'كيبل USB-C' => [360, []],
+        ];
+        $ids = Product::where('establishment_id', $est->id)->whereNull('parent_id')->whereIn('name', array_keys($patterns))->pluck('id', 'name');
+        $start = now($tz)->startOfMonth()->subMonthsNoOverflow(24);
+        $rows = [];
+        mt_srand(27);
+        foreach ($patterns as $name => [$base, $factors]) {
+            if (! isset($ids[$name])) {
+                continue;
+            }
+            for ($d = $start, $i = 0; $i < 24; $i++, $d = $d->copy()->addMonthNoOverflow()) {
+                // نمو بسيط سنويًا + تفاوت ±12%
+                $q = $base * ($factors[(int) $d->format('n')] ?? 1) * (1 + $i * 0.006) * (0.88 + mt_rand(0, 24) / 100);
+                $rows[] = ['establishment_id' => $est->id, 'product_id' => $ids[$name], 'location_id' => null, 'month' => $d->format('Y-m'),
+                    'quantity' => round($q), 'created_at' => now(), 'updated_at' => now()];
+            }
+        }
+        DB::table('sales_history')->insert($rows);
+    }
+
     /** موازنة الأقسام للسنة الحالية: أرقام الشهر الحالي الفعلية كخطة شهرية (مبيعات +12%، مصروفات −5%، مع تفاوت بسيط)، معتمدة */
     private function seedBudget(Establishment $est, User $owner): void
     {
@@ -315,7 +349,7 @@ class DatabaseSeeder extends Seeder
     }
 
     /** أصول ثابتة: ديكور وأثاث قائم قبل النظام، وأجهزة كاشير وكاميرات مشتراة من البنك، وإهلاك حتى الشهر الماضي */
-    /** عربون عملاء (قائم ومنتهي الصلاحية ومستخدم جزئياً بالرد) + إيجار سنوي وتأمين مدفوعين مقدماً */
+    /** عربون عملاء (قائم ومنتهي الصلاحية ومستخدم جزئيًا بالرد) + إيجار سنوي وتأمين مدفوعين مقدمًا */
     private function seedPrepayments(Establishment $est, User $owner, User $cashier): void
     {
         $svc = app(PrepaymentService::class);
@@ -371,7 +405,7 @@ class DatabaseSeeder extends Seeder
         $company = $customers->firstWhere('vat_number', '!=', null) ?? $customers[0];
         $make = function (array $items, array $d, User $by) use ($svc, $main, $tz) {
             return $svc->save(null, $d + ['branch_id' => $main->branch_id, 'location_id' => $main->location_id, 'valid_until' => now($tz)->addDays(14)->toDateString(),
-                'terms' => "الأسعار شاملة ضريبة القيمة المضافة.\nالعرض صالح 14 يوماً والكميات حسب التوفر وقت التأكيد.\nالتسليم خلال 3 أيام عمل من تأكيد الطلب ودفع العربون.",
+                'terms' => "الأسعار شاملة ضريبة القيمة المضافة.\nالعرض صالح 14 يومًا والكميات حسب التوفر وقت التأكيد.\nالتسليم خلال 3 أيام عمل من تأكيد الطلب ودفع العربون.",
                 'items' => $items], $by);
         };
         $line = fn (int $i, float $qty, array $x = []) => ['product_id' => $products[$i], 'quantity' => $qty] + $x;
@@ -432,8 +466,8 @@ class DatabaseSeeder extends Seeder
         $svc->depreciate($est->id, $lastMonth->format('Y-m'), $owner);
     }
 
-    /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
-    /** أوامر شراء: مستلم جزئياً، متأخر بانتظار المورد، ومسودة من النواقص */
+    /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجانًا، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
+    /** أوامر شراء: مستلم جزئيًا، متأخر بانتظار المورد، ومسودة من النواقص */
     /** طلبات شراء داخلية: عاجل بانتظار الاعتماد من الكاشير (من التطبيق)، ومعتمد بكمية مقلّلة جاهز لأمر شراء */
     /** طلبات تحويل: عاجل من التطبيق بانتظار الصرف من مستودع جدة، وآخر مصروف في الطريق */
     private function seedTransferRequests(Establishment $est, User $owner, User $employee): void
@@ -488,13 +522,13 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $svc->submit(['location_id' => $showroom->id, 'priority' => 'urgent', 'needed_by' => now(config('app.display_timezone'))->addDays(2)->toDateString(),
-            'notes' => 'العملاء يسألون عنها يومياً والرف فاضي', 'items' => [
+            'notes' => 'العملاء يسألون عنها يوميًا والرف فاضي', 'items' => [
                 ['product_id' => $p['كيبل USB-C'], 'quantity' => 30, 'note' => 'أبيض 1 متر'], ['product_id' => $p['سماعة بلوتوث'], 'quantity' => 12],
             ]], $cashier, 'app');
         $r = $svc->submit(['location_id' => $showroom->id, 'notes' => 'لعروض نهاية الأسبوع', 'items' => [
             ['product_id' => $p['طقم أكواب 6 قطع'], 'quantity' => 20], ['product_id' => $p['غلاية كهربائية'], 'quantity' => 10],
         ]], $cashier);
-        $svc->approve($r, $owner, [$r->items[0]->id => 15], 'نكتفي بـ15 طقم حالياً');
+        $svc->approve($r, $owner, [$r->items[0]->id => 15], 'نكتفي بـ15 طقم حاليًا');
     }
 
     private function seedPurchaseOrders(Establishment $est, User $owner): void
@@ -518,7 +552,7 @@ class DatabaseSeeder extends Seeder
 
         $h = $ids(['غلاية كهربائية', 'طقم أكواب 6 قطع']);
         $late = $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'order_date' => now($tz)->subDays(10)->toDateString(), 'expected_on' => now($tz)->subDays(3)->toDateString(),
-            'payment_terms' => 'نقداً عند الاستلام', 'items' => [['product_id' => $h['غلاية كهربائية'] ?? 0, 'quantity' => 24], ['product_id' => $h['طقم أكواب 6 قطع'] ?? 0, 'quantity' => 36]]], $owner);
+            'payment_terms' => 'نقدًا عند الاستلام', 'items' => [['product_id' => $h['غلاية كهربائية'] ?? 0, 'quantity' => 24], ['product_id' => $h['طقم أكواب 6 قطع'] ?? 0, 'quantity' => 36]]], $owner);
         $svc->send($late);
         // دفعة مقدمة 30% بتحويل بنكي — تنخصم عند الاستلام
         $reg = CashRegister::where('branch_id', $loc->branch_id)->first() ?? CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
@@ -538,7 +572,7 @@ class DatabaseSeeder extends Seeder
         $cat = fn ($name) => Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
         $prod = fn ($name) => Product::where('establishment_id', $est->id)->where('name', $name)->first();
         $wholesale = PriceList::create(['establishment_id' => $est->id, 'name' => 'الجملة', 'code' => 'WHOLESALE', 'adjust_pct' => -8, 'rounding' => 0.5,
-            'notes' => 'للتجار ومحلات التجزئة — الدفع نقداً أو تحويل.']);
+            'notes' => 'للتجار ومحلات التجزئة — الدفع نقدًا أو تحويل.']);
         $cable = $prod('كيبل USB-C');
         if ($cable) {
             $carton = $cable->units()->first();
@@ -597,7 +631,7 @@ class DatabaseSeeder extends Seeder
         $base = ['establishment_id' => $est->id, 'created_by' => $owner->id, 'is_active' => true];
         Promotion::create($base + ['name' => 'خصم الإلكترونيات 10%', 'type' => 'percent', 'value' => 10, 'scope' => 'categories', 'category_ids' => [$cat('إلكترونيات')],
             'starts_at' => now()->startOfMonth(), 'ends_at' => now()->endOfMonth()]);
-        Promotion::create($base + ['name' => 'اشترِ 2 والثالث مجاناً', 'type' => 'bxgy', 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100, 'scope' => 'products', 'product_ids' => [$prod('طقم أكواب 6 قطع')]]);
+        Promotion::create($base + ['name' => 'اشترِ 2 والثالث مجانًا', 'type' => 'bxgy', 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100, 'scope' => 'products', 'product_ids' => [$prod('طقم أكواب 6 قطع')]]);
         Promotion::create($base + ['name' => 'ساعة الخصم — نهاية الأسبوع', 'type' => 'percent', 'value' => 15, 'scope' => 'categories', 'category_ids' => [$cat('ملابس')],
             'weekdays' => [4, 5], 'time_from' => '16:00', 'time_to' => '18:00', 'starts_at' => now()->addDays(1)->startOfDay()]);
         Promotion::create($base + ['name' => 'اليوم الوطني', 'type' => 'fixed_price', 'value' => 99, 'scope' => 'products', 'product_ids' => [$prod('غلاية كهربائية')],
@@ -1029,7 +1063,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // منتجات موزونة بالكيلو (ملصق الميزان 2 + رقم الصنف 5 خانات + الجرامات): مثلاً 2010240012501 = طماطم 1.250 كجم
+        // منتجات موزونة بالكيلو (ملصق الميزان 2 + رقم الصنف 5 خانات + الجرامات): مثلًا 2010240012501 = طماطم 1.250 كجم
         foreach ([['VEG-TOM', 'طماطم', 6.5, 3.9, '1024'], ['NUT-ALM', 'لوز محمص', 89, 61, '2048']] as [$sku, $name, $price, $cost, $plu]) {
             $w = Product::create(['establishment_id' => $est->id, 'category_id' => $dates->category_id, 'sku' => $sku, 'name' => $name,
                 'price' => $price, 'cost' => $cost, 'unit' => 'كجم', 'is_weighed' => true, 'scale_code' => $plu]);
@@ -1100,7 +1134,7 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** بطاقة هدية مستخدمة جزئياً، بطاقة شركة بإصدار جماعي، وقسائم ترويجية */
+    /** بطاقة هدية مستخدمة جزئيًا، بطاقة شركة بإصدار جماعي، وقسائم ترويجية */
     private function seedGiftCards(Establishment $est, User $owner, User $cashier): void
     {
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
@@ -1112,7 +1146,7 @@ class DatabaseSeeder extends Seeder
         $service = app(GiftCardService::class);
         $gift = $service->sell($register, ['amount' => 500, 'method' => 'card', 'payment_terminal_id' => PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id'), 'reference' => '418823',
             'recipient_name' => 'نورة القحطاني', 'recipient_phone' => '0551234567', 'message' => 'كل عام وأنتِ بخير'], $cashier)->first();
-        // 120 من البطاقة والباقي نقداً (النقد الزائد يرجع باقي)
+        // 120 من البطاقة والباقي نقدًا (النقد الزائد يرجع باقي)
         app(SaleService::class)->create($register, ['items' => [['product_id' => $product->id, 'quantity' => 1]],
             'payments' => [['method' => 'gift_card', 'amount' => 120, 'gift_card' => $gift->code], ['method' => 'cash', 'amount' => max(50, (float) $product->price * 2)]]], $cashier);
         $company = Party::where('establishment_id', $est->id)->where('kind', 'company')->where('is_customer', true)->first();
@@ -1131,7 +1165,7 @@ class DatabaseSeeder extends Seeder
         $store = OnlineStore::create([
             'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'sabeel-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
-            'notice' => 'نستقبل الطلبات يومياً من 9 صباحاً إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
+            'notice' => 'نستقبل الطلبات يوميًا من 9 صباحًا إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
             'delivery_fee' => 15, 'free_delivery_over' => 400, 'min_order' => 20, 'prep_minutes' => 30, 'phone' => '0500000000',
         ]);
         $zones = collect([
@@ -1140,7 +1174,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'شرق الرياض', 'areas' => 'الروضة، النسيم، الريان، القدس', 'fee' => 20, 'min_order' => 60, 'eta_minutes' => 50],
             ['name' => 'جنوب وغرب الرياض', 'areas' => 'الشفا، العزيزية، السويدي، ظهرة لبن', 'fee' => 30, 'min_order' => 100, 'free_over' => 600, 'eta_minutes' => 70],
         ])->map(fn ($z, $i) => $store->zones()->create($z + ['sort' => $i]));
-        $store->zones()->create(['name' => 'الدرعية', 'areas' => 'متوقفة مؤقتاً', 'fee' => 40, 'min_order' => 150, 'eta_minutes' => 90, 'is_active' => false, 'sort' => 9]);
+        $store->zones()->create(['name' => 'الدرعية', 'areas' => 'متوقفة مؤقتًا', 'fee' => 40, 'min_order' => 150, 'eta_minutes' => 90, 'is_active' => false, 'sort' => 9]);
         $ids = OnlineOrderService::catalogQuery($store)->where('type', 'stock')->where('track_serials', false)
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->take(6)->pluck('id');
         if ($ids->count() < 6) {
@@ -1159,7 +1193,7 @@ class DatabaseSeeder extends Seeder
         $ready = $place('فهد الدوسري', '0564445566', 'pickup', [[2, 1], [3, 2]], ['notes' => 'بمر بعد العصر']);
         $svc->ready($ready, $cashier);
         $svc->accept($place('ريم الشهري', '0539998877', 'delivery', [[4, 3], [0, 1]], $address), $cashier);
-        // المندوب: طلب في الطريق، وطلبين سلّمهم نقداً (واحد في عهدته وواحد سلّمه للصندوق)، وواحد بالشبكة
+        // المندوب: طلب في الطريق، وطلبين سلّمهم نقدًا (واحد في عهدته وواحد سلّمه للصندوق)، وواحد بالشبكة
         $driver = User::where('email', 'driver@sabeel.test')->first();
         $center = ['address' => 'حي الملز، شارع الجامعة، عمارة 4 — الدور الثاني', 'zone_id' => $zones[0]->id];
         $out = fn ($o) => $svc->dispatch($svc->accept($o, $cashier), $cashier, $driver->id);

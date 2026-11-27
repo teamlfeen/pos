@@ -17,7 +17,7 @@
     <div class="card mb-4 flex flex-wrap items-center justify-between gap-3 !py-3">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2"><span class="font-semibold" dir="ltr">{{ $import->number }}</span><span class="truncate text-sm text-slate-500" dir="auto">{{ $import->file_name }}</span>
-                <span class="badge {{ $draft ? '' : 'badge-good' }}">{{ $draft ? 'معاينة — ما انحفظ شي' : 'منفّذ' }}</span></div>
+                <span class="badge {{ $draft ? '' : 'badge-good' }}">{{ $draft ? 'معاينة — لم يُحفظ شيء' : 'منفّذ' }}</span></div>
             <div class="mt-0.5 text-xs text-slate-500">{{ $import->total_rows }} صف · {{ count($import->headers) }} عمود · {{ $import->user?->name }} · <span dir="ltr">{{ ($import->completed_at ?? $import->created_at)->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span>@unless ($draft) · {{ DataImport::MODES[$import->mode] }}@endunless</div>
         </div>
         @if ($draft)
@@ -33,10 +33,10 @@
     @if ($draft && $missing)<div class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">اربط الأعمدة المطلوبة قبل الاستيراد: <b>{{ implode('، ', $missing) }}</b>.</div>@endif
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat :label="$draft ? 'بينضاف جديد' : 'انضاف جديد'" :value="$counts['create']" tone="good" />
-        <x-stat :label="$draft ? 'بيتحدّث' : 'اتحدّث'" :value="$counts['update']" :hint="$import->mode === 'upsert' ? 'الخلايا المعبّاة فقط' : 'التحديث مقفول'" />
+        <x-stat :label="$draft ? 'سيُضاف جديد' : 'أُضيف جديد'" :value="$counts['create']" tone="good" />
+        <x-stat :label="$draft ? 'سيُحدَّث' : 'حُدِّث'" :value="$counts['update']" :hint="$import->mode === 'upsert' ? 'الخلايا المعبّاة فقط' : 'التحديث معطّل'" />
         <x-stat label="تجاهل (موجود)" :value="$counts['skip']" :tone="$counts['skip'] ? 'warn' : null" />
-        <x-stat label="أخطاء" :value="$counts['error']" :tone="$counts['error'] ? 'bad' : null" :hint="$counts['error'] ? 'صحّحها في الملف وارفعه مرة ثانية' : 'كل الصفوف سليمة'" />
+        <x-stat label="أخطاء" :value="$counts['error']" :tone="$counts['error'] ? 'bad' : null" :hint="$counts['error'] ? 'صحّحها في الملف وارفعه مرة أخرى' : 'كل الصفوف سليمة'" />
     </div>
 
     @if ($draft)
@@ -49,7 +49,7 @@
                 <div class="border-t border-slate-200 p-4 dark:border-slate-700">
                     <div class="mb-4 grid gap-3 md:grid-cols-2">
                         <div>
-                            <div class="label">لو الصف موجود مسبقاً</div>
+                            <div class="label">إذا كان الصف موجودًا مسبقًا</div>
                             @foreach (DataImport::MODES as $k => $l)
                                 <label class="flex items-center gap-2 py-0.5 text-sm"><input type="radio" name="mode" value="{{ $k }}" @checked($import->mode === $k)> {{ $l }}</label>
                             @endforeach
@@ -103,11 +103,11 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">ما فيه صفوف هنا.</td></tr>
+                    <tr><td colspan="5" class="py-8 text-center text-slate-500">لا توجد صفوف هنا.</td></tr>
                 @endforelse
                 </tbody>
             </table>
         </div>
-        @if ($listTotal > $list->count())<div class="border-t border-slate-200 p-3 text-center text-xs text-slate-500 dark:border-slate-700">يعرض أول {{ $list->count() }} من {{ $listTotal }} — {{ $draft ? 'كلها بتنفّذ' : 'الباقي في ملف الصفوف المرفوضة' }}.</div>@endif
+        @if ($listTotal > $list->count())<div class="border-t border-slate-200 p-3 text-center text-xs text-slate-500 dark:border-slate-700">يعرض أول {{ $list->count() }} من {{ $listTotal }} — {{ $draft ? 'ستُنفَّذ كلها' : 'الباقي في ملف الصفوف المرفوضة' }}.</div>@endif
     </div>
 </x-layouts.app>

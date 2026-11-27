@@ -69,7 +69,7 @@ class PromotionTest extends TestCase
 
     public function test_buy_x_get_y_and_best_promotion_wins(): void
     {
-        $this->promo(['name' => 'اشتر 2 والثالث مجاناً', 'type' => 'bxgy', 'value' => 0, 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100]);
+        $this->promo(['name' => 'اشتر 2 والثالث مجانًا', 'type' => 'bxgy', 'value' => 0, 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100]);
         $p = $this->price();
         $this->assertEqualsWithDelta($p, (float) $this->sell([['product_id' => $this->product->id, 'quantity' => 3]])->items->first()->promotion_discount, 0.001);
         $this->assertEqualsWithDelta(2 * $p, (float) $this->sell([['product_id' => $this->product->id, 'quantity' => 7]])->items->first()->promotion_discount, 0.001);
@@ -77,7 +77,7 @@ class PromotionTest extends TestCase
 
         // عرض نسبة 5% على التصنيف كله: على 3 حبات (خصم حبة كاملة أفضل) يبقى bxgy
         $this->promo(['name' => 'تصنيف 5%', 'value' => 5, 'scope' => 'categories', 'product_ids' => null, 'category_ids' => [$this->product->category_id]]);
-        $this->assertSame('اشتر 2 والثالث مجاناً', $this->sell([['product_id' => $this->product->id, 'quantity' => 3]])->items->first()->promotion_name);
+        $this->assertSame('اشتر 2 والثالث مجانًا', $this->sell([['product_id' => $this->product->id, 'quantity' => 3]])->items->first()->promotion_name);
         $this->assertSame('تصنيف 5%', $this->sell([['product_id' => $this->product->id, 'quantity' => 1]])->items->first()->promotion_name);
     }
 

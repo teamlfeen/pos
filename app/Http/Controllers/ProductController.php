@@ -226,11 +226,11 @@ class ProductController extends Controller
         $rows = collect($data['components'] ?? [])->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
             ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
         if ($rows->has($product->id)) {
-            throw ValidationException::withMessages(['components' => 'الصنف لا يكون مكوّناً لنفسه.']);
+            throw ValidationException::withMessages(['components' => 'الصنف لا يكون مكوّنًا لنفسه.']);
         }
         $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->pluck('id');
         if ($valid->count() !== $rows->count()) {
-            throw ValidationException::withMessages(['components' => 'مكوّن غير صالح (لازم يكون صنفاً مخزنياً).']);
+            throw ValidationException::withMessages(['components' => 'مكوّن غير صالح (يجب أن يكون صنفًا مخزنيًا).']);
         }
         // منع الدوران: مكوّن يستخدم هذا الصنف في وصفته
         $loop = DB::table('product_components')->whereIn('product_id', $rows->keys())->where('component_id', $product->id)->exists();
@@ -252,7 +252,7 @@ class ProductController extends Controller
     public function uploadImage(Request $request, Product $product): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => 'الصورة أكبر من 8 ميجا.']);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => 'الصورة أكبر من 8 ميغابايت.']);
         ProductImage::store($product, $request->file('image'));
 
         return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', 'تم حفظ صورة «'.$product->name.'».');
@@ -321,9 +321,9 @@ class ProductController extends Controller
             'custom' => ['nullable', 'array'],
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
-            'scale_code.unique' => 'رقم الميزان مستخدم لصنف ثاني.',
-            'units.*.factor.required_with' => 'حدد كم وحدة أساسية في كل وحدة.',
-            'units.*.factor.gt' => 'معامل الوحدة لازم يكون أكبر من صفر.',
+            'scale_code.unique' => 'رقم الميزان مستخدم لصنف آخر.',
+            'units.*.factor.required_with' => 'حدد عدد الوحدات الأساسية في كل وحدة.',
+            'units.*.factor.gt' => 'يجب أن يكون معامل الوحدة أكبر من صفر.',
         ]);
     }
 
@@ -359,10 +359,10 @@ class ProductController extends Controller
         $base = Product::unitLabel($product->unit);
         $names = $rows->map(fn ($u) => trim($u['name']));
         if ($names->contains($base) || $names->unique()->count() !== $names->count()) {
-            throw ValidationException::withMessages(['units' => 'أسماء الوحدات لازم تكون مختلفة عن بعض وعن الوحدة الأساسية «'.$base.'».']);
+            throw ValidationException::withMessages(['units' => 'يجب أن تختلف أسماء الوحدات عن بعضها وعن الوحدة الأساسية «'.$base.'».']);
         }
         if ($rows->contains(fn ($u) => (float) $u['factor'] == 1.0)) {
-            throw ValidationException::withMessages(['units' => 'المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملاً مختلفاً.']);
+            throw ValidationException::withMessages(['units' => 'المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملًا مختلفًا.']);
         }
         $codes = $rows->pluck('barcode')->filter()->map(fn ($c) => trim($c));
         if ($codes->unique()->count() !== $codes->count()) {
@@ -457,6 +457,6 @@ class ProductController extends Controller
         $n = StockPlanning::applyReorderLevels($request->user()->establishment_id, $loc->id, $days);
         Alerts::forget($request->user());
 
-        return back()->with('status', $n ? "تم ضبط حد الطلب لـ {$n} صنف في «{$loc->name}» حسب بيع آخر {$days} يوم." : 'حدود الطلب مضبوطة أصلاً — ما فيه تغيير.');
+        return back()->with('status', $n ? "تم ضبط حد الطلب لـ {$n} صنف في «{$loc->name}» حسب بيع آخر {$days} يوم." : 'حدود الطلب مضبوطة مسبقًا — لا يوجد تغيير.');
     }
 }

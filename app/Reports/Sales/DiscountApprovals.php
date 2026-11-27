@@ -16,7 +16,7 @@ class DiscountApprovals extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات اللي ما انستخدمت.'; }
+    public static function description(): string { return 'كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.'; }
 
     public function filters(): array { return ['range', 'branch', 'cashier']; }
 

@@ -1,5 +1,5 @@
 @php use App\Models\FixedAsset; $fmt = fn ($v) => number_format((float) $v, 2); @endphp
-<x-layouts.app title="الأصول الثابتة" subtitle="سجل الأصول وإهلاكها الشهري بالقسط الثابت، والبيع والإتلاف — كلها تنزل في القيود تلقائياً">
+<x-layouts.app title="الأصول الثابتة" subtitle="سجل الأصول وإهلاكها الشهري بالقسط الثابت، والبيع والإتلاف — وتُقيَّد كلها تلقائيًا">
     <x-slot:actions>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-asset'); faPlan()">+ أصل ثابت</button>
     </x-slot:actions>
@@ -9,7 +9,7 @@
         <x-stat label="تكلفة الأصول القائمة" :value="$stats['cost']" money :hint="$stats['count'].' أصل'" />
         <x-stat label="مجمع الإهلاك" :value="$stats['accumulated']" money />
         <x-stat label="القيمة الدفترية" :value="$stats['book']" money />
-        <x-stat label="الإهلاك الشهري" :value="$stats['monthly']" money :hint="$lastRun ? 'آخر ترحيل '.$lastRun : 'ما رُحّل إهلاك بعد'" :tone="$stats['pending'] ? 'warn' : null" />
+        <x-stat label="الإهلاك الشهري" :value="$stats['monthly']" money :hint="$lastRun ? 'آخر ترحيل '.$lastRun : 'لم يُرحَّل إهلاك بعد'" :tone="$stats['pending'] ? 'warn' : null" />
     </div>
 
     <div class="grid gap-4 2xl:grid-cols-4">
@@ -22,7 +22,7 @@
             </form>
             <div class="card overflow-x-auto !p-0">
                 <table class="table">
-                    <thead><tr><th>الأصل</th><th>الفئة</th><th>الموقع</th><th class="text-end">التكلفة</th><th class="text-end">مجمع الإهلاك</th><th class="text-end">القيمة الدفترية</th><th class="text-end">شهرياً</th><th>الحالة</th></tr></thead>
+                    <thead><tr><th>الأصل</th><th>الفئة</th><th>الموقع</th><th class="text-end">التكلفة</th><th class="text-end">مجمع الإهلاك</th><th class="text-end">القيمة الدفترية</th><th class="text-end">شهريًا</th><th>الحالة</th></tr></thead>
                     <tbody>
                     @forelse ($assets as $a)
                         <tr>
@@ -36,7 +36,7 @@
                             <td class="whitespace-nowrap"><span class="{{ $a->statusBadge() }}">{{ $a->statusLabel() }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-10 text-center text-slate-500">لا توجد أصول. أضف الأثاث والأجهزة والسيارات والديكورات عشان تنحسب في الميزانية ويتوزع إهلاكها على الأقسام.</td></tr>
+                        <tr><td colspan="8" class="py-10 text-center text-slate-500">لا توجد أصول. أضف الأثاث والأجهزة والسيارات والديكورات لكي تُحتسب في الميزانية ويُوزَّع إهلاكها على الأقسام.</td></tr>
                     @endforelse
                     </tbody>
                 </table>
@@ -45,12 +45,12 @@
 
         <div class="card h-fit">
             <h2 class="mb-1 font-bold">ترحيل الإهلاك</h2>
-            <p class="mb-3 text-xs text-slate-500">يرحّل كل شهر ناقص حتى الشهر المختار بقيد واحد لكل شهر (مصروف الإهلاك / مجمع الإهلاك) موزّع على الأقسام.</p>
+            <p class="mb-3 text-xs text-slate-500">يُرحِّل كل شهر غير مُرحَّل حتى الشهر المختار بقيد واحد لكل شهر (مصروف الإهلاك / مجمع الإهلاك) موزّع على الأقسام.</p>
             <form method="POST" action="{{ route('accounting.assets.depreciate') }}" class="flex items-end gap-2">@csrf
                 <div class="flex-1 sm:max-w-xs"><label class="label !text-xs" for="dep-month">حتى شهر</label><input id="dep-month" name="month" type="month" value="{{ $month }}" max="{{ $month }}" class="input" required></div>
                 <button class="btn btn-primary">ترحيل</button>
             </form>
-            @if ($stats['pending'])<p class="mt-2 text-xs text-amber-600 dark:text-amber-400">فيه {{ $stats['pending'] }} شهر ما ترحّل إهلاكه.</p>@endif
+            @if ($stats['pending'])<p class="mt-2 text-xs text-amber-600 dark:text-amber-400">يوجد {{ $stats['pending'] }} شهر لم يُرحَّل إهلاكه.</p>@endif
             <div class="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
                 @forelse ($runs as $r)
                     <div class="flex items-center justify-between gap-2 py-2">

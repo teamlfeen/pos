@@ -15,7 +15,7 @@ class SalesSummary extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'المبيعات والمرتجعات والضريبة ومجمل الربح يومياً أو أسبوعياً أو شهرياً.'; }
+    public static function description(): string { return 'المبيعات والمرتجعات والضريبة ومجمل الربح يوميًا أو أسبوعيًا أو شهريًا.'; }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'register', 'invoice_type', 'group_by']; }
 

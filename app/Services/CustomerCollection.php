@@ -33,7 +33,7 @@ class CustomerCollection
             $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
             if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
                 throw ValidationException::withMessages(['amount' => 'تجاوزت حد عهدتك النقدية ('.number_format($limit, 2).' ر.س، في عهدتك الآن '.number_format($user->custodyBalance(), 2)
-                    .'). سلّم النقد للصندوق أول، أو حصّل بالشبكة أو التحويل.']);
+                    .'). سلّم النقد للصندوق أولًا، أو حصّل بالشبكة أو التحويل.']);
             }
             $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
         }
@@ -48,7 +48,7 @@ class CustomerCollection
         $registers = CashRegister::with('branch', 'openSession')->whereIn('branch_id', $branchId ? [$branchId] : $user->branchIds())->where('is_active', true)->orderBy('id');
         $register = $id ? (clone $registers)->find($id) : null;
 
-        return $register ?? $registers->first() ?? throw ValidationException::withMessages(['register_id' => 'ما فيه صندوق في فرعك تتسجل عليه الحركة.']);
+        return $register ?? $registers->first() ?? throw ValidationException::withMessages(['register_id' => 'لا يوجد صندوق في فرعك تُسجَّل عليه الحركة.']);
     }
 
     /** إيصال واتساب للعميل بالمبلغ والرصيد بعده ورابط كشفه (لو مُشارك) */
@@ -63,7 +63,7 @@ class CustomerCollection
             .$m->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').".\n"
             .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' ر.س.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' ر.س.' : 'تم سداد الحساب بالكامل.'))
             .($m->voucher_token ? "\nالسند: ".$m->voucherPublicUrl() : '')
-            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكراً لكم — ".$party->establishment->name;
+            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->name;
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

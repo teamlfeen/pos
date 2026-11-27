@@ -23,9 +23,9 @@
     <div><label class="label" for="cd-a-city">المدينة</label><input id="cd-a-city" name="primary[city]" class="input"></div>
     <div><label class="label" for="cd-a-dist">الحي</label><input id="cd-a-dist" name="primary[district]" class="input"></div>
     <div><label class="label" for="cd-a-street">الشارع</label><input id="cd-a-street" name="primary[street]" class="input"></div>
-    <div><label class="label" for="cd-a-phone">جوال المستلم</label><input id="cd-a-phone" name="primary[phone]" class="input" dir="ltr" inputmode="tel" placeholder="نفس جوال العميل"></div>
-    <div class="sm:col-span-2"><label class="label" for="cd-a-details">وصف أو رابط الموقع</label><input id="cd-a-details" name="primary[details]" class="input" placeholder="بجانب…، أو رابط خرائط قوقل"></div>
-    <p class="text-xs text-slate-500 sm:col-span-2">هذا العنوان الافتراضي. للعميل أكثر من عنوان؟ أضفها من صفحته ← تاب «العناوين»، وتختار منها في أمر البيع.</p>
+    <div><label class="label" for="cd-a-phone">جوال المستلم</label><input id="cd-a-phone" name="primary[phone]" class="input" dir="ltr" inputmode="tel" placeholder="جوال العميل نفسه"></div>
+    <div class="sm:col-span-2"><label class="label" for="cd-a-details">وصف أو رابط الموقع</label><input id="cd-a-details" name="primary[details]" class="input" placeholder="بجانب…، أو رابط خرائط Google"></div>
+    <p class="text-xs text-slate-500 sm:col-span-2">هذا العنوان الافتراضي. للعميل أكثر من عنوان؟ أضفها من صفحته ← تبويب «العناوين»، ويمكنك الاختيار منها في أمر البيع.</p>
 
     <div class="fd-sec">الآجل والأسعار</div>
     <div><label class="label" for="cd-limit">حد الائتمان</label><input id="cd-limit" name="credit_limit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0 = بدون حد"></div>
@@ -41,6 +41,6 @@
     @endif
     @include('partials.party-opening', ['p' => 'cd', 'debitFirst' => true])
     <div class="sm:col-span-2"><label class="label" for="cd-notes">ملاحظات</label><textarea id="cd-notes" name="notes" rows="2" class="input" placeholder="تظهر للموظفين فقط"></textarea></div>
-    <label class="fd-check sm:col-span-2"><input type="hidden" name="is_supplier" value="0"><input type="checkbox" name="is_supplier" value="1"><span><span class="block font-medium">نشتري منه أيضاً (مورد)</span><span class="text-xs text-slate-500">يظهر في المشتريات وأوامر الشراء، ورصيده واحد</span></span></label>
+    <label class="fd-check sm:col-span-2"><input type="hidden" name="is_supplier" value="0"><input type="checkbox" name="is_supplier" value="1"><span><span class="block font-medium">نشتري منه أيضًا (مورد)</span><span class="text-xs text-slate-500">يظهر في المشتريات وأوامر الشراء، ورصيده واحد</span></span></label>
     @include('partials.custom-fields', ['entity' => 'customer'])
 </x-form-dialog>

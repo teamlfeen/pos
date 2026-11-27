@@ -57,7 +57,7 @@
             <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <div class="font-bold">طلب فاتورة جديد</div>
-            <p class="text-xs text-slate-500">يوصل الطلب لشاشة الصندوق، والكاشير يحصّل المبلغ ويصدر الفاتورة.</p>
+            <p class="text-xs text-slate-500">يصل الطلب إلى شاشة الصندوق، ويحصّل الكاشير المبلغ ويصدر الفاتورة.</p>
             <select name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach</select>
             <select name="party_id" class="input" data-picker="customer"><option value="">بدون عميل</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select>
             <div id="reqItems" class="space-y-2"></div>

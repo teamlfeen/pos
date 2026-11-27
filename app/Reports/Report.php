@@ -34,7 +34,7 @@ abstract class Report
 
     abstract public function rows(ReportContext $ctx): Collection;
 
-    /** أعمدة تنجمع في سطر الإجمالي (افتراضياً كل المبالغ والكميات) */
+    /** أعمدة تنجمع في سطر الإجمالي (افتراضيًا كل المبالغ والكميات) */
     public function totals(ReportContext $ctx, Collection $rows): ?array
     {
         $sum = collect($this->columns($ctx))->filter(fn ($c) => in_array($c[1], ['money', 'qty', 'int'], true))->keys();

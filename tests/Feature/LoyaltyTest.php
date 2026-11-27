@@ -95,7 +95,7 @@ class LoyaltyTest extends TestCase
         $this->assertLiabilityMatches(20.7);
         $this->assertEqualsWithDelta(0, $this->balance('receivable', $this->customer->id), 0.001);
 
-        // مرتجع نصف الفاتورة: 11.5 ترجع نقاط (115 نقطة) و103.5 نقداً، ويُلغى 104 من النقاط المكتسبة
+        // مرتجع نصف الفاتورة: 11.5 ترجع نقاط (115 نقطة) و103.5 نقدًا، ويُلغى 104 من النقاط المكتسبة
         $item = $invoice->items()->first();
         $this->actingAs($this->owner)->post(route('invoices.returns', $invoice), [
             'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $item->id, 'quantity' => 1]],

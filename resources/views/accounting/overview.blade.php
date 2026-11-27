@@ -1,9 +1,9 @@
 @php use App\Support\Money; @endphp
-<x-layouts.app title="المحاسبة" subtitle="القيود تنزل تلقائياً من البيع والمرتجعات والمشتريات وحركات الصندوق والرواتب والمخزون — وتقدر تضيف قيود يدوية.">
+<x-layouts.app title="المحاسبة" subtitle="تُسجَّل القيود تلقائيًا من البيع والمرتجعات والمشتريات وحركات الصندوق والرواتب والمخزون — ويمكنك إضافة قيود يدوية.">
     <x-slot:actions>
         <a href="{{ route('accounting.journal', ['new' => 1]) }}" class="btn btn-primary">+ قيد يدوي</a>
         @if (auth()->user()->isOwner())
-            <form method="POST" action="{{ route('accounting.rebuild') }}" onsubmit="return confirm('إعادة ترحيل كل القيود التلقائية من المستندات؟ القيود اليدوية ما تتأثر.')">@csrf<button class="btn btn-ghost">إعادة الترحيل</button></form>
+            <form method="POST" action="{{ route('accounting.rebuild') }}" onsubmit="return confirm('إعادة ترحيل كل القيود التلقائية من المستندات؟ لن تتأثر القيود اليدوية.')">@csrf<button class="btn btn-ghost">إعادة الترحيل</button></form>
         @endif
     </x-slot:actions>
     @include('accounting._tabs')
@@ -99,7 +99,7 @@
             </div>
             <div class="card">
                 <h2 class="mb-1 font-bold">إقفال الدفاتر</h2>
-                <p class="mb-3 text-xs text-slate-500">بعد الإقفال ما ينضاف قيد يدوي ولا ينعكس بتاريخ قبل التاريخ المحدد (مثلاً بعد تقديم إقرار الضريبة).</p>
+                <p class="mb-3 text-xs text-slate-500">بعد الإقفال لا يمكن إضافة قيد يدوي أو عكس قيد بتاريخ يسبق التاريخ المحدد (مثلًا بعد تقديم إقرار الضريبة).</p>
                 @if (auth()->user()->isOwner())
                     <form method="POST" action="{{ route('accounting.lock') }}" class="flex flex-wrap items-end gap-2">@csrf
                         <div class="flex-1"><label class="label !text-xs">مقفلة حتى</label><input type="date" name="books_locked_until" value="{{ $locked ? \Illuminate\Support\Carbon::parse($locked)->toDateString() : '' }}" max="{{ now(config('app.display_timezone'))->toDateString() }}" class="input"></div>

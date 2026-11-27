@@ -60,7 +60,7 @@ class ProductRecallTest extends TestCase
         $this->assertEqualsWithDelta(3, (float) $recall->contacts()->sum('quantity'), 0.001);
 
         // البيع موقوف
-        $this->sell($p)->assertStatus(422)->assertJsonFragment(['items' => ["«{$p->name}» عليه استدعاء مفتوح ({$recall->number}) — البيع موقوف لين يتقفل الاستدعاء."]]);
+        $this->sell($p)->assertStatus(422)->assertJsonFragment(['items' => ["«{$p->name}» عليه استدعاء مفتوح ({$recall->number}) — البيع موقوف حتى يُغلق الاستدعاء."]]);
 
         // صفحة الاستدعاء: رابط واتساب برسالة فيها اسم الصنف، وتحديث الحالة
         $contact = $recall->contacts()->where('party_id', $customer->id)->first();

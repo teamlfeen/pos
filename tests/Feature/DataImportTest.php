@@ -58,7 +58,7 @@ class DataImportTest extends TestCase
         $this->assertSame([0 => 'name', 1 => 'sku', 2 => 'barcode', 3 => 'category', 4 => 'price', 5 => 'cost', 6 => 'tax', 7 => 'quantity'], $import->mapping());
         $this->assertNotNull($import->options['location_id']);
 
-        $this->get(route('imports.show', $import))->assertOk()->assertSee('اسم الصنف مطلوب')->assertSee('مكرر في الملف')->assertSee('موجود مسبقاً');
+        $this->get(route('imports.show', $import))->assertOk()->assertSee('اسم الصنف مطلوب')->assertSee('مكرر في الملف')->assertSee('موجود مسبقًا');
         $this->assertSame(0, Product::where('sku', 'MS-1')->count()); // المعاينة ما تحفظ
 
         $this->post(route('imports.run', $import))->assertRedirect();
@@ -102,7 +102,7 @@ class DataImportTest extends TestCase
 
         // نفس العميل مرة ثانية = تجاهل في وضع الإضافة
         $again = $this->upload('customers', $this->csv([['الاسم', 'الجوال'], ['سالم', '0551112233']]));
-        $this->get(route('imports.show', $again))->assertSee('موجود مسبقاً');
+        $this->get(route('imports.show', $again))->assertSee('موجود مسبقًا');
     }
 
     public function test_suppliers_from_xlsx_template_and_existing_customer_becomes_supplier(): void
@@ -129,7 +129,7 @@ class DataImportTest extends TestCase
         $this->actingAs($cashier)->post(route('imports.store'), ['type' => 'products', 'file' => $this->csv([['name'], ['x']])])->assertSessionHasErrors('type');
 
         $import = $this->upload('products', $this->csv([['name', 'price'], ['صنف', 'abc']]));
-        $this->assertStringContainsString('مو رقم صحيح', $this->get(route('imports.errors', $import))->assertOk()->streamedContent());
+        $this->assertStringContainsString('ليس رقمًا صحيحًا', $this->get(route('imports.errors', $import))->assertOk()->streamedContent());
         $this->get(route('imports.template', ['customers', 'xlsx']))->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 }

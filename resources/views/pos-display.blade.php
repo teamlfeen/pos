@@ -31,7 +31,7 @@
     {{-- الانتظار: ترحيب + العروض السارية --}}
     <main id="idle" class="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
         <div>
-            <div class="text-5xl font-bold">أهلاً بك</div>
+            <div class="text-5xl font-bold">أهلًا بك</div>
             <div class="mt-3 text-xl text-slate-500">في {{ $establishment->name }}</div>
         </div>
         @if ($promotions->isNotEmpty())
@@ -79,7 +79,7 @@
     <main id="done" class="hidden flex-1 items-center justify-center p-8">
         <div class="grid w-full max-w-4xl items-center gap-10 rounded-3xl border border-slate-200 bg-white p-10 md:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
             <div class="text-center md:text-start">
-                <div class="text-4xl font-bold">شكراً لك</div>
+                <div class="text-4xl font-bold">شكرًا لك</div>
                 <div class="mt-2 text-lg text-slate-500">فاتورة <span id="dNum" dir="ltr"></span></div>
                 <div class="mt-8 text-sm text-slate-500">الإجمالي</div>
                 <div id="dTotal" class="text-4xl font-bold tabular-nums"></div>
@@ -111,7 +111,7 @@
     tick(); setInterval(tick, 10000);
 
     function cart(s) {
-        if (!s.lines.length) { if (!$('done').classList.contains('hidden')) return; $('party').textContent = ''; return show('idle'); } // «شكراً» تبقى لين يبدأ صنف جديد
+        if (!s.lines.length) { if (!$('done').classList.contains('hidden')) return; $('party').textContent = ''; return show('idle'); } // «شكرًا» تبقى لين يبدأ صنف جديد
         clearTimeout(doneTimer);
         show('sale');
         $('party').textContent = s.party || '';

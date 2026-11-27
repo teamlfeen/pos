@@ -12,7 +12,7 @@ class StockMovements extends Report
 {
     public const REASONS = [
         'sale' => 'بيع', 'sale_return' => 'مرتجع بيع', 'purchase' => 'شراء', 'purchase_return' => 'مرتجع شراء',
-        'transfer_in' => 'تحويل وارد', 'transfer_out' => 'تحويل صادر', 'transfer_cancel' => 'إلغاء تحويل', 'transfer_reject' => 'مرفوض عند الاستلام (راجع للمرسل)', 'adjustment' => 'تعديل يدوي', 'count' => 'جرد مخزون',
+        'transfer_in' => 'تحويل وارد', 'transfer_out' => 'تحويل صادر', 'transfer_cancel' => 'إلغاء تحويل', 'transfer_reject' => 'مرفوض عند الاستلام (مُعاد للمرسل)', 'adjustment' => 'تعديل يدوي', 'count' => 'جرد مخزون',
         'manual_fill' => 'تعبئة يدوية', 'production' => 'إنتاج', 'production_use' => 'استهلاك في إنتاج', 'waste' => 'إتلاف',
     ];
 

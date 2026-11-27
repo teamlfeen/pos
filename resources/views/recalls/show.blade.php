@@ -8,13 +8,13 @@
     <x-slot:actions>
         <a href="{{ route('recalls.index') }}" class="btn btn-ghost">← الاستدعاءات</a>
         @if ($canManage)
-            @if ($recall->isOpen())<form method="POST" action="{{ route('recalls.refresh', $recall) }}">@csrf<button class="btn btn-ghost" title="يضيف العملاء اللي اشتروا من نفس النطاق بعد إنشاء الاستدعاء">تحديث العملاء</button></form>@endif
-            <form method="POST" action="{{ route('recalls.toggle', $recall) }}" @if ($recall->isOpen() && ($byStatus['pending'] ?? 0)) onsubmit="return confirm('فيه {{ $byStatus['pending'] ?? 0 }} عميل لسه ما تواصلت معهم. تقفل الاستدعاء؟')" @endif>@csrf<button @class(['btn', 'btn-primary' => $recall->isOpen(), 'btn-ghost' => ! $recall->isOpen()])>{{ $recall->isOpen() ? 'إغلاق الاستدعاء' : 'إعادة فتح' }}</button></form>
+            @if ($recall->isOpen())<form method="POST" action="{{ route('recalls.refresh', $recall) }}">@csrf<button class="btn btn-ghost" title="يضيف العملاء الذين اشتروا من النطاق نفسه بعد إنشاء الاستدعاء">تحديث العملاء</button></form>@endif
+            <form method="POST" action="{{ route('recalls.toggle', $recall) }}" @if ($recall->isOpen() && ($byStatus['pending'] ?? 0)) onsubmit="return confirm('يوجد {{ $byStatus['pending'] ?? 0 }} عميل لم تتواصل معهم بعد. هل تريد إغلاق الاستدعاء؟')" @endif>@csrf<button @class(['btn', 'btn-primary' => $recall->isOpen(), 'btn-ghost' => ! $recall->isOpen()])>{{ $recall->isOpen() ? 'إغلاق الاستدعاء' : 'إعادة فتح' }}</button></form>
         @endif
     </x-slot:actions>
 
     @if ($recall->isOpen() && $recall->block_sales)
-        <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">بيع «{{ $recall->product->name }}» ومتغيراته موقوف في نقطة البيع لين يتقفل الاستدعاء.</div>
+        <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">بيع «{{ $recall->product->name }}» ومتغيراته موقوف في نقطة البيع حتى يُغلق الاستدعاء.</div>
     @endif
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -61,7 +61,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-10 text-center text-slate-500">ما فيه مبيعات ضمن نطاق الاستدعاء{{ request('c') ? ' بهذه الحالة' : '' }}.</td></tr>
+                        <tr><td colspan="5" class="py-10 text-center text-slate-500">لا توجد مبيعات ضمن نطاق الاستدعاء{{ request('c') ? ' بهذه الحالة' : '' }}.</td></tr>
                     @endforelse
                     </tbody>
                 </table>

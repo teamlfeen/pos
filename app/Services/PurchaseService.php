@@ -56,13 +56,13 @@ class PurchaseService
             if ($product->track_serials) {
                 $pieces = $qty * ($unit ? (float) $unit->factor : 1.0);
                 if (abs($pieces - round($pieces)) > 0.0005 || count($serials) !== (int) round($pieces)) {
-                    throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: اكتب رقم لكل قطعة (".(int) round($pieces).' رقم، مكتوب '.count($serials).').']);
+                    throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: اكتب رقمًا لكل قطعة (".(int) round($pieces).' رقم، مكتوب '.count($serials).').']);
                 }
             }
             $lines[] = ['serials' => $serials, 'purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches || ($product->track_serials && $batchNo !== '') ? mb_substr($batchNo, 0, 40) : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
         }
 
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
@@ -141,7 +141,7 @@ class PurchaseService
                     continue;
                 }
                 $accountId = match ($p['method']) {
-                    'cash' => $register?->cash_account_id ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق اللي يصرف النقد.']),
+                    'cash' => $register?->cash_account_id ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق الذي يصرف النقد.']),
                     'transfer' => FinancialAccount::where('establishment_id', $estId)->selectable()->findOrFail($p['financial_account_id'] ?? 0)->id,
                     default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير مدعومة للمشتريات.']),
                 };
@@ -176,7 +176,7 @@ class PurchaseService
 
     /**
      * مردود مشتريات من فاتورة: lines [original_item_id => qty] بنفس وحدة الشراء وتكلفتها وضريبتها،
-     * يخرج من نفس الموقع، والتسوية: credit يخفض المستحق للمورد، cash يدخل صندوق الموقع، transfer يدخل حساباً.
+     * يخرج من نفس الموقع، والتسوية: credit يخفض المستحق للمورد، cash يدخل صندوق الموقع، transfer يدخل حسابًا.
      */
     public function createReturn(Purchase $original, array $data, User $user): Purchase
     {
@@ -212,11 +212,11 @@ class PurchaseService
             $accountId = null;
             if ($method === 'cash') {
                 $register = CashRegister::with('openSession')->where('branch_id', $original->branch_id)->find($data['cash_register_id'] ?? 0)
-                    ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق اللي يستلم النقد من المورد.']);
+                    ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق الذي يستلم النقد من المورد.']);
                 $accountId = $register->cash_account_id;
             } elseif ($method === 'transfer') {
                 $accountId = FinancialAccount::where('establishment_id', $original->establishment_id)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->find($data['financial_account_id'] ?? 0)?->id
-                    ?? throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب اللي استلم التحويل.']);
+                    ?? throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب الذي استلم التحويل.']);
             }
 
             $branch = $original->location->branch;

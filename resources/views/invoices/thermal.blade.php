@@ -88,7 +88,7 @@
     <div class="c"><img src="{{ $zatcaQr }}" style="width:{{ $w == 58 ? 30 : 36 }}mm;height:{{ $w == 58 ? 30 : 36 }}mm" alt="QR"></div>
     <div class="c"><img src="{{ $barcode }}" style="width:{{ $w - 14 }}mm;height:10mm" alt="{{ $invoice->number }}"></div>
     <div class="c" dir="ltr">{{ $invoice->number }}</div>
-    <div class="c" style="margin-top:4px">شكراً لزيارتكم</div>
+    <div class="c" style="margin-top:4px">شكرًا لزيارتكم</div>
 </div>
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>

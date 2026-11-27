@@ -78,14 +78,14 @@ class GiftCardsTest extends TestCase
         $card = $this->sell(300);
         $this->assertTrue(GiftCardService::validCode($card->code));
         $this->assertSame('active', $card->status);
-        $this->assertSame('2027-11-25', $card->expires_on->format('Y-m-d')); // 12 شهر افتراضياً
+        $this->assertSame('2027-11-25', $card->expires_on->format('Y-m-d')); // 12 شهر افتراضيًا
         $movement = CashMovement::where('category', 'gift_card')->latest('id')->first();
         $this->assertEqualsWithDelta(300, (float) $movement->amount, 0.001);
         $this->assertSame('gift_card', $movement->source_type);
         $this->assertEqualsWithDelta(300, $this->balance('gift_cards'), 0.001);
         $this->assertEqualsWithDelta(0, $this->balance('vat_output'), 0.001); // ما فيه ضريبة وقت بيع البطاقة
 
-        // فاتورة 230: 200 من البطاقة (رقم بمسافات كما يُكتب) و30 نقداً
+        // فاتورة 230: 200 من البطاقة (رقم بمسافات كما يُكتب) و30 نقدًا
         $res = $this->sale([['method' => 'gift_card', 'amount' => 200, 'gift_card' => $card->displayCode()], ['method' => 'cash', 'amount' => 30]])->assertCreated();
         $invoice = Invoice::find($res->json('id'));
         $this->assertEqualsWithDelta(100, (float) $card->fresh()->balance, 0.001);
@@ -100,7 +100,7 @@ class GiftCardsTest extends TestCase
         $wrong = substr($card->code, 0, 15).(((int) $card->code[15] + 1) % 10);
         $this->sale([['method' => 'gift_card', 'amount' => 10, 'gift_card' => $wrong], ['method' => 'cash', 'amount' => 220]])->assertStatus(422)->assertJsonFragment(['gift_card' => ['رقم البطاقة غير صحيح — تأكد من الأرقام.']]);
 
-        // مرتجع قطعة (115): نصيب البطاقة 100 يرجع لها، و15 نقداً
+        // مرتجع قطعة (115): نصيب البطاقة 100 يرجع لها، و15 نقدًا
         $item = $invoice->items()->first();
         $this->actingAs($this->owner)->post(route('invoices.returns', $invoice), [
             'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $item->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'],
@@ -172,7 +172,7 @@ class GiftCardsTest extends TestCase
         $this->sale([['method' => 'gift_card', 'amount' => 10, 'gift_card' => $promos->last()->code], ['method' => 'cash', 'amount' => 105]], 1)->assertStatus(422);
         $this->assertBooks();
 
-        // إلغاء رصيد الاسترجاع بدون رد → إيراد أرصدة غير مستخدمة، وبطاقة مباعة بالرد نقداً
+        // إلغاء رصيد الاسترجاع بدون رد → إيراد أرصدة غير مستخدمة، وبطاقة مباعة بالرد نقدًا
         $this->actingAs($this->owner)->post(route('gift-cards.cancel', $credit), ['note' => 'تنازل العميل', 'refund' => 'none'])->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(115, $this->balance('gift_card_breakage'), 0.001);
         $sold = $this->sell(80);

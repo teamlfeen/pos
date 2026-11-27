@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
-/** أصل ثابت: يُهلك بالقسط الثابت شهرياً من شهر البداية حتى تصل قيمته الدفترية لقيمة الخردة */
+/** أصل ثابت: يُهلك بالقسط الثابت شهريًا من شهر البداية حتى تصل قيمته الدفترية لقيمة الخردة */
 class FixedAsset extends Model
 {
     /** [الاسم، حساب الأصل، العمر الافتراضي بالأشهر] */
@@ -79,7 +79,7 @@ class FixedAsset extends Model
         return round($this->depreciable() / max(1, $this->useful_life_months), 2);
     }
 
-    /** مجمع الإهلاك (الافتتاحي + المرحّل)، اختيارياً حتى شهر */
+    /** مجمع الإهلاك (الافتتاحي + المرحّل)، اختياريًا حتى شهر */
     public function accumulated(?string $throughMonth = null): float
     {
         $posted = $this->relationLoaded('depreciations') && ! $throughMonth

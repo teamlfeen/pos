@@ -113,7 +113,7 @@ class InvoiceRequestController extends Controller
 
     private function authorizeRequests(Request $request): void
     {
-        abort_unless($request->user()->can('request-invoice'), 403, 'ما عندك صلاحية طلب الفواتير.');
+        abort_unless($request->user()->can('request-invoice'), 403, 'ليست لديك صلاحية طلب الفواتير.');
     }
 
     private function own(Request $request, InvoiceRequest $r): void

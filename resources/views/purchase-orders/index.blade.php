@@ -10,7 +10,7 @@
     </x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat label="بانتظار الاستلام" :value="($counts['sent'] ?? 0) + ($counts['partial'] ?? 0)" :hint="($counts['partial'] ?? 0).' مستلم جزئياً'" />
+        <x-stat label="بانتظار الاستلام" :value="($counts['sent'] ?? 0) + ($counts['partial'] ?? 0)" :hint="($counts['partial'] ?? 0).' مستلم جزئيًا'" />
         <x-stat label="قيمة الباقي من الموردين" :value="$pending" money hint="شامل الضريبة" />
         <x-stat label="متأخرة عن موعد التسليم" :value="$late" :tone="$late ? 'bad' : null" hint="تابعها مع المورد" />
         <x-stat label="مستلم هذا الشهر" :value="$month" money hint="فواتير مشتريات من أوامر" />
@@ -48,7 +48,7 @@
                         <td><span class="badge {{ PO::TONES[$o->status] }} whitespace-nowrap">{{ PO::STATUSES[$o->status] }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد أوامر{{ $tab !== 'all' ? ' هنا' : '' }}. أنشئ أمر شراء، أرسله للمورد برابط أو PDF، واستلم البضاعة على دفعات — كل استلام يصير فاتورة مشتريات ويدخل المخزون.</td></tr>
+                    <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد أوامر{{ $tab !== 'all' ? ' هنا' : '' }}. أنشئ أمر شراء، أرسله للمورد برابط أو PDF، واستلم البضاعة على دفعات — كل استلام يصبح فاتورة مشتريات ويدخل المخزون.</td></tr>
                 @endforelse
             </tbody>
         </table>

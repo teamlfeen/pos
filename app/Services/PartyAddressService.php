@@ -6,7 +6,7 @@ use App\Models\Party;
 use App\Models\PartyAddress;
 use Illuminate\Support\Facades\DB;
 
-/** عناوين العميل وفروع المورد: عنوان افتراضي واحد لكل نوع، وأول عنوان يصير افتراضي تلقائياً */
+/** عناوين العميل وفروع المورد: عنوان افتراضي واحد لكل نوع، وأول عنوان يصير افتراضي تلقائيًا */
 class PartyAddressService
 {
     public static function rules(): array
@@ -25,7 +25,7 @@ class PartyAddressService
         ];
     }
 
-    public const MESSAGES = ['phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).'];
+    public const MESSAGES = ['phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'];
 
     public function save(Party $party, string $kind, array $data, ?PartyAddress $address = null): PartyAddress
     {

@@ -65,7 +65,7 @@
                         @endforeach
                     </tr>
                 @empty
-                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">لا توجد بيانات لهذه الفلاتر.</td></tr>
+                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">لا توجد بيانات مطابقة لخيارات التصفية.</td></tr>
                 @endforelse
             </tbody>
             @if ($totals)

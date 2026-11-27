@@ -57,7 +57,7 @@ class PartyAddressesTest extends TestCase
         $this->post(route('parties.addresses.store', $p), ['kind' => 'address', 'label' => 'العمل', 'city' => 'الرياض'])->assertRedirect();
         $home = $p->addresses()->where('label', 'البيت')->first();
         $work = $p->addresses()->where('label', 'العمل')->first();
-        $this->assertTrue($home->is_default); // الأول افتراضي تلقائياً
+        $this->assertTrue($home->is_default); // الأول افتراضي تلقائيًا
         $this->assertFalse($work->is_default);
 
         $this->put(route('parties.addresses.update', [$p, $work]), ['label' => 'العمل', 'city' => 'الخبر', 'is_default' => 1])->assertRedirect();

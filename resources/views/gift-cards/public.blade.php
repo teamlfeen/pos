@@ -41,7 +41,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="text-center text-xs text-slate-500">قدّم البطاقة عند الدفع في أي فرع من فروع {{ $est->name }}. لا تُستبدل نقداً.</p>
+        <p class="text-center text-xs text-slate-500">قدّم البطاقة عند الدفع في أي فرع من فروع {{ $est->name }}. لا تُستبدل نقدًا.</p>
     </div>
 </body>
 </html>

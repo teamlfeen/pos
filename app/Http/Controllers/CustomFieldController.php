@@ -36,7 +36,7 @@ class CustomFieldController extends Controller
         $estId = $request->user()->establishment_id;
         $data = $this->validated($request);
         if (CustomField::where('establishment_id', $estId)->where('entity', $data['entity'])->count() >= 20) {
-            throw ValidationException::withMessages(['label' => 'الحد 20 حقل لكل قسم.']);
+            throw ValidationException::withMessages(['label' => 'الحد الأقصى 20 حقلًا لكل قسم.']);
         }
         $data['sort'] = (int) CustomField::where('establishment_id', $estId)->where('entity', $data['entity'])->max('sort') + 1;
         CustomField::create($data + ['establishment_id' => $estId]);
@@ -100,9 +100,9 @@ class CustomFieldController extends Controller
             'is_required' => ['boolean'],
             'show_in_list' => ['boolean'],
             'is_active' => ['boolean'],
-        ], ['label.unique' => 'فيه حقل بنفس الاسم.', 'options.required_if' => 'اكتب خيارات القائمة (كل خيار في سطر).']);
+        ], ['label.unique' => 'يوجد حقل بنفس الاسم.', 'options.required_if' => 'اكتب خيارات القائمة (كل خيار في سطر).']);
         if ($field && $field->type !== $data['type'] && $this->hasValues($field)) {
-            throw ValidationException::withMessages(['type' => 'الحقل فيه قيم محفوظة — ما يتغير نوعه. أنشئ حقل جديد.']);
+            throw ValidationException::withMessages(['type' => 'الحقل يحتوي على قيم محفوظة — لا يمكن تغيير نوعه. أنشئ حقلًا جديدًا.']);
         }
         $data['options'] = $data['type'] === 'select' ? $data['options'] : null;
         foreach (['is_required', 'show_in_list', 'is_active'] as $b) {

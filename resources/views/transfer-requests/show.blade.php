@@ -72,7 +72,7 @@
                     <button type="button" class="btn btn-ghost text-rose-600" onclick="document.getElementById('dlg-reject').showModal()">رفض</button>
                 </div>
             @elseif ($req->status === 'pending')
-                <p class="border-t border-slate-100 p-4 text-sm text-slate-500 dark:border-slate-800">بانتظار أمين مخزون {{ $req->fromLocation->branch->name }} يصرف الطلب.</p>
+                <p class="border-t border-slate-100 p-4 text-sm text-slate-500 dark:border-slate-800">بانتظار صرف الطلب من أمين مخزون {{ $req->fromLocation->branch->name }}.</p>
             @endif
         </form>
 

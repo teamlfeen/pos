@@ -64,7 +64,7 @@ class ChequeController extends Controller
         $data = $request->validate([
             'bank_account_id' => ['required', 'integer'],
             'settled_on' => ['required', 'date', 'before_or_equal:today'],
-        ], ['bank_account_id.required' => 'اختر الحساب البنكي.', 'settled_on.before_or_equal' => 'تاريخ التحصيل ما يكون في المستقبل.']);
+        ], ['bank_account_id.required' => 'اختر الحساب البنكي.', 'settled_on.before_or_equal' => 'لا يمكن أن يكون تاريخ التحصيل في المستقبل.']);
         $cheques->collect($cheque, (int) $data['bank_account_id'], $data['settled_on'], $u);
 
         return back()->with('status', ($cheque->direction === 'in' ? 'تم تحصيل الشيك ' : 'تم تسجيل صرف الشيك ').$cheque->number.' بمبلغ '.number_format((float) $cheque->amount, 2).'.');
@@ -82,7 +82,7 @@ class ChequeController extends Controller
             ->when(! empty($data['holder_id']), fn ($w) => $w->where('holder_id', $data['holder_id'])->withCollector()->where('status', 'pending'))
             ->get();
         if ($list->isEmpty()) {
-            return back()->withErrors(['cheque' => 'ما فيه شيكات مع المحصّل للاستلام.']);
+            return back()->withErrors(['cheque' => 'لا توجد شيكات لدى المحصّل للاستلام.']);
         }
         $n = $cheques->receive($list, $u);
 
@@ -95,7 +95,7 @@ class ChequeController extends Controller
         $data = $request->validate(['due_date' => ['required', 'date', 'after:2000-01-01', 'before:+5 years']], ['due_date.required' => 'حدد تاريخ الاستحقاق الجديد.']);
         $new = $cheques->represent($cheque, $data['due_date'], $u);
 
-        return redirect()->route('cheques.index', ['dir' => 'in'])->with('status', 'أُعيد تقديم الشيك '.$cheque->number.' بسند '.$new->voucher->voucher_number.' ورجع تحت التحصيل.');
+        return redirect()->route('cheques.index', ['dir' => 'in'])->with('status', 'أُعيد تقديم الشيك '.$cheque->number.' بسند '.$new->voucher->voucher_number.' وعاد تحت التحصيل.');
     }
 
     /** دفتر شيكات جديد لحساب بنكي */
@@ -131,7 +131,7 @@ class ChequeController extends Controller
         return back()->with('status', $book->is_active ? 'تم تفعيل الدفتر.' : 'تم إيقاف الدفتر.');
     }
 
-    /** طباعة الشيك الصادر على ورقة البنك (التاريخ، المستفيد، المبلغ رقماً وتفقيطاً) */
+    /** طباعة الشيك الصادر على ورقة البنك (التاريخ، المستفيد، المبلغ رقمًا وتفقيطًا) */
     public function print(Request $request, Cheque $cheque): View
     {
         $this->authorizeAction($request, $cheque);
@@ -146,7 +146,7 @@ class ChequeController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'اكتب سبب الارتداد.']);
         $cheques->bounce($cheque, $data['reason'], $u);
 
-        return back()->with('status', 'تم تسجيل ارتداد الشيك '.$cheque->number.' ورجع المبلغ على حساب '.$cheque->party?->name.'.');
+        return back()->with('status', 'تم تسجيل ارتداد الشيك '.$cheque->number.' وأُعيد المبلغ إلى حساب '.$cheque->party?->name.'.');
     }
 
     private function authorizeAction(Request $request, Cheque $cheque)

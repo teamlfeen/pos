@@ -104,7 +104,7 @@ class RecallController extends Controller
         $this->own($request, $recall, true);
         $n = $this->recalls->sync($recall);
 
-        return back()->with('status', $n ? "انضاف {$n} عميل متأثر جديد." : 'لا يوجد عملاء جدد متأثرين.');
+        return back()->with('status', $n ? "أُضيف {$n} عميل متأثر جديد." : 'لا يوجد عملاء جدد متأثرين.');
     }
 
     public function toggle(Request $request, ProductRecall $recall): RedirectResponse
@@ -113,7 +113,7 @@ class RecallController extends Controller
         $open = ! $recall->isOpen();
         $recall->update(['status' => $open ? 'open' : 'closed', 'closed_at' => $open ? null : now()]);
 
-        return back()->with('status', $open ? 'تمت إعادة فتح الاستدعاء.' : 'تم إغلاق الاستدعاء'.($recall->block_sales ? ' — البيع رجع متاح.' : '.'));
+        return back()->with('status', $open ? 'تمت إعادة فتح الاستدعاء.' : 'تم إغلاق الاستدعاء'.($recall->block_sales ? ' — عاد البيع متاحًا.' : '.'));
     }
 
     private function own(Request $request, ProductRecall $recall, bool $manage = false): void

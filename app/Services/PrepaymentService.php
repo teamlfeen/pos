@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  * - عربون العميل: قبض بالصندوق ← 2107 دفعات مقدمة من العملاء، ويُخصم من فواتيره (طريقة دفع «deposit») أو يُرد.
  *   المنشأة المسجلة في الضريبة: العربون الخاضع (دفعة على مبيعات) تصدر له فاتورة دفعة مقدمة ضريبية (زاتكا 386)
  *   والضريبة تستحق وقت القبض؛ الفاتورة النهائية تخصمه بسطر مرجعي، والرد إشعار دائن عليها. التأمين المسترد غير خاضع.
- * - المصروف المقدم: دفع بالصندوق ← 1150، ويُطفأ شهرياً على حساب نوع المصروف (قيد لكل شهر).
+ * - المصروف المقدم: دفع بالصندوق ← 1150، ويُطفأ شهريًا على حساب نوع المصروف (قيد لكل شهر).
  */
 class PrepaymentService
 {
@@ -131,11 +131,11 @@ class PrepaymentService
             ->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0) v')->value('v'), 2);
     }
 
-    /** خصم مبلغ من عربونات العميل لفاتورة: الأقدم أولاً */
+    /** خصم مبلغ من عربونات العميل لفاتورة: الأقدم أولًا */
     public function consume(Invoice $invoice, Party $party, float $amount, User $user): void
     {
         $left = round($amount, 2);
-        // عربون أمر البيع نفسه أولاً، ثم الأقدم
+        // عربون أمر البيع نفسه أولًا، ثم الأقدم
         $deposits = CustomerDeposit::where('party_id', $party->id)->where('status', 'open')
             ->when($invoice->quotation_id, fn ($q, $id) => $q->orderByRaw('CASE WHEN quotation_id = ? THEN 0 ELSE 1 END', [$id]))
             ->orderBy('received_on')->orderBy('id')->lockForUpdate()->get();
@@ -153,7 +153,7 @@ class PrepaymentService
             $left = round($left - $take, 2);
         }
         if ($left > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'رصيد العربون للعميل ما يكفي (المتاح '.number_format($amount - $left, 2).').']);
+            throw ValidationException::withMessages(['payments' => 'رصيد العربون للعميل غير كافٍ (المتاح '.number_format($amount - $left, 2).').']);
         }
     }
 
@@ -210,7 +210,7 @@ class PrepaymentService
         return $prepaid->fresh();
     }
 
-    /** إطفاء كل الأشهر المستحقة حتى الشهر الحالي (شاملاً) — يتكرر بدون ازدواج */
+    /** إطفاء كل الأشهر المستحقة حتى الشهر الحالي (شاملًا) — يتكرر بدون ازدواج */
     public function amortize(PrepaidExpense $p, ?Carbon $upTo = null): int
     {
         if ($p->status !== 'active') {
@@ -252,7 +252,7 @@ class PrepaymentService
     public function closeEarly(PrepaidExpense $p): void
     {
         if ($p->status !== 'active') {
-            throw ValidationException::withMessages(['prepaid' => 'المصروف المقدم مو قيد الإطفاء.']);
+            throw ValidationException::withMessages(['prepaid' => 'المصروف المقدم ليس قيد الإطفاء.']);
         }
         $this->amortize($p);
         $p->refresh();

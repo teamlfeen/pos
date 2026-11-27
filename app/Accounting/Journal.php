@@ -36,7 +36,7 @@ class Journal
         }
         foreach ($lines as $i => $l) {
             if ($l['debit'] > 0 && $l['credit'] > 0) {
-                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': إما مدين أو دائن، مو الاثنين.']);
+                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': إما مدين أو دائن، وليس الاثنين معًا.']);
             }
         }
         $debit = round($lines->sum('debit'), 2);
@@ -49,7 +49,7 @@ class Journal
         foreach ($lines as $i => $l) {
             $a = $accounts[$l['ledger_account_id']] ?? null;
             if (! $a || $a->is_group || ! $a->is_active) {
-                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': اختر حساباً فرعياً فعّالاً (المجموعات للعرض فقط).']);
+                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': اختر حسابًا فرعيًا فعّالًا (المجموعات للعرض فقط).']);
             }
         }
         $parties = $lines->pluck('party_id')->filter()->unique();
@@ -90,10 +90,10 @@ class Journal
     public function reverse(JournalEntry $entry, User $user, string $reason, ?string $date = null): JournalEntry
     {
         if ($entry->kind === 'closing') {
-            throw ValidationException::withMessages(['entry' => 'قيد الإقفال ما ينعكس: افتح السنة المالية من شاشة السنوات المالية.']);
+            throw ValidationException::withMessages(['entry' => 'لا يمكن عكس قيد الإقفال: افتح السنة المالية من شاشة السنوات المالية.']);
         }
         if ($entry->kind === 'auto') {
-            throw ValidationException::withMessages(['entry' => 'القيود التلقائية تتبع مستنداتها: ألغِ المستند أو اعمل له مرتجعاً.']);
+            throw ValidationException::withMessages(['entry' => 'القيود التلقائية تتبع مستنداتها: ألغِ المستند أو أنشئ له مرتجعًا.']);
         }
         if ($entry->status !== 'posted' || $entry->reversal_of_id) {
             throw ValidationException::withMessages(['entry' => 'القيد معكوس أو هو نفسه قيد عكس.']);
@@ -122,7 +122,7 @@ class Journal
     {
         $locked = Establishment::whereKey($establishmentId)->value('books_locked_until');
         if ($locked && $date <= Carbon::parse($locked)->toDateString()) {
-            throw ValidationException::withMessages(['entry_date' => 'الدفاتر مقفلة حتى '.Carbon::parse($locked)->toDateString().'؛ اختر تاريخاً بعده.']);
+            throw ValidationException::withMessages(['entry_date' => 'الدفاتر مقفلة حتى '.Carbon::parse($locked)->toDateString().'؛ اختر تاريخًا بعده.']);
         }
     }
 }

@@ -26,7 +26,7 @@ class ChequeService
                 throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
             }
             if ($c->isWithCollector()) {
-                throw ValidationException::withMessages(['cheque' => 'ورقة الشيك '.$c->number.' لسه مع المحصّل '.$c->holder?->name.'. سجّل استلامها في المكتب أول.']);
+                throw ValidationException::withMessages(['cheque' => 'ورقة الشيك '.$c->number.' ما زالت لدى المحصّل '.$c->holder?->name.'. سجّل استلامها في المكتب أولًا.']);
             }
             $bank = FinancialAccount::where('establishment_id', $c->establishment_id)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->where('is_active', true)->find($bankAccountId);
             if (! $bank) {
@@ -57,7 +57,7 @@ class ChequeService
             foreach ($cheques as $cheque) {
                 $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
                 if (! $c->isWithCollector()) {
-                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' مو مع محصّل (أو تسلّم قبل).']);
+                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' ليس لدى محصّل (أو سُلّم من قبل).']);
                 }
                 if ($c->status !== 'pending') {
                     throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
@@ -82,7 +82,7 @@ class ChequeService
                 throw ValidationException::withMessages(['cheque' => 'إعادة التقديم للشيكات المستلمة المرتدة فقط.']);
             }
             if (Cheque::where('represented_from_id', $c->id)->exists()) {
-                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' أُعيد تقديمه قبل.']);
+                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' أُعيد تقديمه من قبل.']);
             }
             $register = \App\Models\CashRegister::with('branch', 'openSession')->findOrFail($c->voucher->cash_register_id);
             $voucher = $this->vouchers->create($c->party, $register, 'in', ['method' => 'cheque', 'amount' => $c->amount, 'cheque_number' => $c->number,

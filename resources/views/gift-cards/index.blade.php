@@ -4,7 +4,7 @@
     $u = auth()->user();
     $tabs = ['active' => 'السارية', 'redeemed' => 'المستخدمة', 'expired' => 'المنتهية', 'cancelled' => 'الملغاة', 'all' => 'الكل'];
 @endphp
-<x-layouts.app title="بطاقات الهدايا والقسائم" subtitle="رصيد مدفوع مقدماً يستخدمه حامله في أي فرع كطريقة دفع. يبقى التزاماً على المنشأة حتى يُستخدم أو تنتهي صلاحيته.">
+<x-layouts.app title="بطاقات الهدايا والقسائم" subtitle="رصيد مدفوع مقدمًا يستخدمه حامله في أي فرع كطريقة دفع. يبقى التزامًا على المنشأة حتى يُستخدم أو تنتهي صلاحيته.">
     <x-slot:actions>
         @can('reports')<a href="{{ route('reports.show', 'gift-cards') }}" class="btn btn-ghost">التقرير</a>@endcan
         @can('settings')<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-gc-settings').showModal()">الإعدادات</button>@endcan
@@ -16,7 +16,7 @@
         <x-stat label="الأرصدة القائمة (التزام 2109)" :value="$summary['outstanding']" money :hint="$summary['active'].' بطاقة سارية'" />
         <x-stat label="المبيع والمشحون هذا الشهر" :value="$summary['sold_month']" money hint="دخل الصندوق بدون ضريبة — الضريبة على فاتورة الاستخدام" />
         <x-stat label="المستخدم في الفواتير هذا الشهر" :value="$summary['redeemed_month']" money />
-        <x-stat label="تنتهي خلال 30 يوم" :value="$summary['expiring']" :tone="$summary['expiring'] ? 'warn' : null" :hint="'أرصدة منتهية هذه السنة '.$f($summary['breakage_year'])" />
+        <x-stat label="تنتهي خلال 30 يومًا" :value="$summary['expiring']" :tone="$summary['expiring'] ? 'warn' : null" :hint="'أرصدة منتهية هذه السنة '.$f($summary['breakage_year'])" />
     </div>
 
     <form method="GET" action="{{ route('gift-cards.index') }}" class="card mb-4 flex flex-wrap items-end gap-3 !p-3" id="gc-check">
@@ -65,7 +65,7 @@
                 @foreach ([50, 100, 200, 300, 500, 1000] as $v)<button type="button" class="btn btn-ghost tabular-nums" onclick="this.closest('form').amount.value={{ $v }}">{{ $v }}</button>@endforeach
                 <input name="amount" type="number" step="0.01" min="1" max="{{ \App\Services\GiftCardService::MAX_AMOUNT }}" class="input !w-36 text-lg" required dir="ltr" value="{{ old('amount') }}" aria-label="القيمة">
             </div></div>
-        <div><label class="label" for="sl-qty">عدد البطاقات</label><input id="sl-qty" name="quantity" type="number" min="1" max="100" value="{{ old('quantity', 1) }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">أكثر من بطاقة = إصدار واحد يُطبع مع بعض (هدايا موظفين، شركات).</div></div>
+        <div><label class="label" for="sl-qty">عدد البطاقات</label><input id="sl-qty" name="quantity" type="number" min="1" max="100" value="{{ old('quantity', 1) }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">أكثر من بطاقة = إصدار واحد يُطبع معًا (هدايا موظفين، شركات).</div></div>
         <div><label class="label" for="sl-exp">صالحة حتى</label><input id="sl-exp" name="expires_on" type="date" class="input" min="{{ now()->addDay()->toDateString() }}" value="{{ old('expires_on') }}"><div class="mt-1 text-xs text-slate-500">{{ $settings['validity_months'] ? 'فارغ = '.$settings['validity_months'].' شهر من اليوم' : 'فارغ = بدون انتهاء' }}</div></div>
         @include('gift-cards.holder', ['px' => 'sl'])
         @include('partials.pay-fields', ['prefix' => 'sl'])
@@ -80,7 +80,7 @@
             <div><label class="label" for="pr-exp">صالحة حتى</label><input id="pr-exp" name="expires_on" type="date" class="input" min="{{ now()->addDay()->toDateString() }}"></div>
             <div class="sm:col-span-2"><label class="label" for="pr-note">سبب الإصدار</label><input id="pr-note" name="note" class="input" required maxlength="255" placeholder="مثال: حملة اليوم الوطني، تعويض عميل عن تأخير طلب"></div>
             @include('gift-cards.holder', ['px' => 'pr'])
-            <p class="text-xs text-slate-500 sm:col-span-2">بدون قبض: تُقيَّد مصروف قسائم ترويجية (5224) مقابل الالتزام. القسيمة اللي تنتهي بدون استخدام تعكس المصروف، وما يُرد رصيدها نقداً.</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">بدون قبض: تُقيَّد مصروف قسائم ترويجية (5224) مقابل الالتزام. القسيمة التي تنتهي دون استخدام تعكس المصروف، ولا يُرد رصيدها نقدًا.</p>
         </x-form-dialog>
     @endcan
 
@@ -88,7 +88,7 @@
         <dialog id="dlg-gc-settings" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
             <form method="POST" action="{{ route('gift-cards.settings') }}" class="space-y-4 p-6">@csrf @method('PUT')
                 <h3 class="text-lg font-bold">إعدادات بطاقات الهدايا</h3>
-                <div><label class="label" for="st-months">مدة الصلاحية الافتراضية (شهر)</label><input id="st-months" name="validity_months" type="number" min="0" max="120" value="{{ $settings['validity_months'] }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">0 = بدون انتهاء. الرصيد المنتهي يتحول لإيراد (4221) تلقائياً كل ليلة.</div></div>
+                <div><label class="label" for="st-months">مدة الصلاحية الافتراضية (شهر)</label><input id="st-months" name="validity_months" type="number" min="0" max="120" value="{{ $settings['validity_months'] }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">0 = بدون انتهاء. الرصيد المنتهي يتحول لإيراد (4221) تلقائيًا كل ليلة.</div></div>
                 <label class="flex items-start gap-2 text-sm"><input type="hidden" name="require_pin" value="0"><input type="checkbox" name="require_pin" value="1" @checked($settings['require_pin']) class="mt-1"> رمز سري من 4 أرقام لكل بطاقة جديدة (يُطلب عند الاستخدام، ويُطبع تحت طبقة الخدش أو يُرسل للحامل)</label>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">حفظ</button></div>
             </form>

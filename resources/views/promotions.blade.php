@@ -8,8 +8,8 @@
 <x-layouts.app title="العروض الترويجية">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-promo', {is_active: 1, scope: 'products', type: 'percent', get_percent: 100})">+ عرض جديد</button></x-slot:actions>
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat label="سارية الآن" :value="$counts['active'] ?? 0" tone="good" hint="تنطبق تلقائياً في نقطة البيع" />
-        <x-stat label="مجدولة" :value="$counts['scheduled'] ?? 0" hint="تبدأ لاحقاً" />
+        <x-stat label="سارية الآن" :value="$counts['active'] ?? 0" tone="good" hint="تنطبق تلقائيًا في نقطة البيع" />
+        <x-stat label="مجدولة" :value="$counts['scheduled'] ?? 0" hint="تبدأ لاحقًا" />
         <x-stat label="خصومات العروض" :value="$usage->sum('discount')" money :hint="$usage->sum('invoices').' فاتورة'" />
         <x-stat label="مبيعات بعروض" :value="$usage->sum('sales')" money hint="صافي السطور بعد الخصم" />
     </div>
@@ -62,7 +62,7 @@
                 </div>
             </div>
         @empty
-            <div class="card col-span-full py-10 text-center text-slate-500">لا توجد عروض{{ request('state') ? ' بهذه الحالة' : '' }}. أضف عرضاً ويطبق تلقائياً في نقطة البيع.</div>
+            <div class="card col-span-full py-10 text-center text-slate-500">لا توجد عروض{{ request('state') ? ' بهذه الحالة' : '' }}. أضف عرضًا ويُطبَّق تلقائيًا في نقطة البيع.</div>
         @endforelse
     </div>
 
@@ -73,7 +73,7 @@
         <div data-t="bxgy" class="hidden grid grid-cols-3 gap-2 sm:col-span-2">
             <div><label class="label">اشترِ (X)</label><input name="buy_qty" type="number" min="1" class="input" dir="ltr"></div>
             <div><label class="label">واحصل على (Y)</label><input name="get_qty" type="number" min="1" class="input" dir="ltr"></div>
-            <div><label class="label">خصم Y %</label><input name="get_percent" type="number" min="1" max="100" class="input" dir="ltr" placeholder="100 = مجاناً"></div>
+            <div><label class="label">خصم Y %</label><input name="get_percent" type="number" min="1" max="100" class="input" dir="ltr" placeholder="100 = مجانًا"></div>
         </div>
         <div data-t="value"><label class="label">أقل كمية (اختياري)</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="بالوحدة الأساسية"></div>
         <div><label class="label">ينطبق على</label><select name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
@@ -90,7 +90,7 @@
         <div><label class="label">إلى الساعة</label><input name="time_to" type="time" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">الفروع</label><div class="flex flex-wrap gap-2">@foreach ($branches as $b)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}" checked> {{ $b->name }}</label>@endforeach</div></div>
         <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
-        <p class="sm:col-span-2 text-xs text-slate-500">يطبق تلقائياً على كل سطر في نقطة البيع وطلبات الفواتير؛ لو أكثر من عرض ينطبق، يُختار الأفضل للعميل بدون تراكم. السعر المعدّل يدوياً لا يأخذ عرض.</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">يطبق تلقائيًا على كل سطر في نقطة البيع وطلبات الفواتير؛ إذا انطبق أكثر من عرض يُختار الأفضل للعميل بدون تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.</p>
     </x-form-dialog>
     <script>
         function promoType(t) {

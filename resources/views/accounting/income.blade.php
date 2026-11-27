@@ -48,6 +48,6 @@
             <tr @class(['border-y-4 border-double border-slate-900 text-xl font-bold dark:border-white'])><td>صافي الربح {{ $is['netProfit'] < 0 ? '(خسارة)' : '' }}</td><td class="text-end">{{ Money::show($is['netProfit'], false) }}</td><td class="text-end text-xs">{{ $is['netMargin'] !== null ? $is['netMargin'].'%' : '' }}</td><td class="text-end text-slate-500">{{ Money::show($prev['netProfit'], false) }}</td><td class="text-end">{!! $change($is['netProfit'], $prev['netProfit']) !!}</td></tr>
             </tbody>
         </table>
-        <p class="mt-3 text-xs text-slate-500">المبيعات صافية بعد الخصم وبدون الضريبة، ومردودات المبيعات تنزل منها. تكلفة المبيعات بمتوسط التكلفة وقت البيع.</p>
+        <p class="mt-3 text-xs text-slate-500">المبيعات صافية بعد الخصم وبدون الضريبة، وتُخصم منها مردودات المبيعات. تكلفة المبيعات بمتوسط التكلفة وقت البيع.</p>
     </div>
 </x-layouts.app>

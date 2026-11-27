@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * توزيع حركة مخزون الصنف المتتبَّع بالرقم التسلسلي على القطع (يُستدعى من StockService::move):
  * - الداخل: أرقام جديدة (الشراء)، أو نفس القطع اللي خرجت على مستند (restore_from: مرتجع بيع، استلام/رفض/إلغاء تحويل).
- * - الخارج: الأرقام المختارة، والباقي بالأقدم استلاماً أولاً، ثم الكمية «بدون رقم» (رصيد قبل التفعيل).
+ * - الخارج: الأرقام المختارة، والباقي بالأقدم استلامًا أولًا، ثم الكمية «بدون رقم» (رصيد قبل التفعيل).
  * - الحالة بعد الخروج حسب السبب: بيع ← مباع للعميل، تحويل ← في الطريق، مردود مشتريات ← للمورد، غيره ← مستبعد.
  *
  * $opt: ['serials' => [..], 'batch_no' => دفعة القطع الجديدة] و/أو ['restore_from' => مستند] و ['prefer_purchase' => رقم فاتورة الشراء].
@@ -28,7 +28,7 @@ class SerialService
     {
         $qty = abs((float) $m->quantity);
         if (abs($qty - round($qty)) > 0.0005) {
-            throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: الكمية لازم تكون عدد صحيح من القطع."]);
+            throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: يجب أن تكون الكمية عددًا صحيحًا من القطع."]);
         }
         $serials = SerialNumber::parse($opt['serials'] ?? []);
         if (count($serials) > (int) round($qty)) {
@@ -47,7 +47,7 @@ class SerialService
             if ($serials) {
                 $missing = array_diff($serials, $candidates->pluck('serial')->all());
                 if ($missing) {
-                    throw ValidationException::withMessages(['items' => 'الرقم '.implode('، ', $missing)." ما خرج على هذا المستند من «{$product->name}»."]);
+                    throw ValidationException::withMessages(['items' => 'الرقم '.implode('، ', $missing)." لم يخرج على هذا المستند من «{$product->name}»."]);
                 }
                 $candidates = $candidates->whereIn('serial', $serials);
             }
@@ -72,7 +72,7 @@ class SerialService
                 throw ValidationException::withMessages(['items' => "الرقم {$serial} مسجل على صنف آخر («{$s->product?->name}»)."]);
             }
             if ($s && in_array($s->status, ['in_stock', 'in_transit'], true)) {
-                throw ValidationException::withMessages(['items' => "الرقم {$serial} موجود في المخزون مسبقاً ({$s->statusLabel()})."]);
+                throw ValidationException::withMessages(['items' => "الرقم {$serial} موجود في المخزون مسبقًا ({$s->statusLabel()})."]);
             }
             $s ??= new SerialNumber(['establishment_id' => $product->establishment_id, 'product_id' => $product->id, 'serial' => $serial]);
             $s->fill([
@@ -98,7 +98,7 @@ class SerialService
             $missing = array_diff($serials, $available->pluck('serial')->all());
             if ($missing) {
                 $first = SerialNumber::where(['product_id' => $product->id])->where('serial', reset($missing))->first();
-                throw ValidationException::withMessages(['items' => 'الرقم '.reset($missing)." من «{$product->name}» ".($first ? "حالته «{$first->statusLabel()}»".($first->location_id && $first->location_id !== $m->location_id ? " في {$first->location?->name}" : '') : 'غير مسجل').' — ما ينفع يخرج من هذا الموقع.']);
+                throw ValidationException::withMessages(['items' => 'الرقم '.reset($missing)." من «{$product->name}» ".($first ? "حالته «{$first->statusLabel()}»".($first->location_id && $first->location_id !== $m->location_id ? " في {$first->location?->name}" : '') : 'غير مسجل').' — لا يمكن إخراجه من هذا الموقع.']);
             }
         }
         $chosen = $available->whereIn('serial', $serials);
@@ -106,7 +106,7 @@ class SerialService
         if (! empty($opt['prefer_purchase'])) {
             $rest = $rest->sortBy(fn ($s) => $s->purchase_id === (int) $opt['prefer_purchase'] ? 0 : 1);
         }
-        // الباقي بالأقدم استلاماً، والقطعة المرقمة قبل الكمية «بدون رقم» (عشان نعرف وين راحت)
+        // الباقي بالأقدم استلامًا، والقطعة المرقمة قبل الكمية «بدون رقم» (عشان نعرف وين راحت)
         $picked = $chosen->concat($rest->take($qty - $chosen->count()));
 
         $status = self::OUT_STATUS[$m->reason] ?? 'removed';

@@ -75,7 +75,7 @@ class PosQuickPayTest extends TestCase
         $this->actingAs($this->owner)->get(route('pos.display', ['register' => $this->register->id]))->assertOk()
             ->assertSee("new BroadcastChannel('pos-display-{$this->register->id}')", false)
             ->assertSee($this->register->branch->name)
-            ->assertSee('أهلاً بك');
+            ->assertSee('أهلًا بك');
 
         // صندوق فرع ما يتبع المستخدم = 404
         $cashier = User::where('email', 'cashier@sabeel.test')->first();

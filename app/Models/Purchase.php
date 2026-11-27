@@ -73,7 +73,7 @@ class Purchase extends Model
         return $this->kind === 'purchase_return';
     }
 
-    /** الكمية المرتجعة سابقاً لكل سطر من الفاتورة الأصلية [item_id => qty] */
+    /** الكمية المرتجعة سابقًا لكل سطر من الفاتورة الأصلية [item_id => qty] */
     public function returnedQuantities(): array
     {
         return PurchaseItem::whereIn('purchase_id', $this->returns()->select('id'))->whereNotNull('original_item_id')

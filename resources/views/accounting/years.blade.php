@@ -7,7 +7,7 @@
             <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <h2 class="font-bold">إقفال السنة {{ $suggest['name'] }}</h2>
-                    <p class="text-xs text-slate-500">من <bdi dir="ltr">{{ $suggest['start']->toDateString() }}</bdi> حتى <bdi dir="ltr">{{ $end->toDateString() }}</bdi>@unless ($yearOver) · السنة ما خلصت بعد، الأرقام حتى اليوم@endunless</p>
+                    <p class="text-xs text-slate-500">من <bdi dir="ltr">{{ $suggest['start']->toDateString() }}</bdi> حتى <bdi dir="ltr">{{ $end->toDateString() }}</bdi>@unless ($yearOver) · السنة لم تنتهِ بعد، والأرقام حتى اليوم@endunless</p>
                 </div>
                 <form method="GET" class="flex items-end gap-2">
                     <div><label class="label !text-xs" for="yr-end">نهاية السنة</label><input id="yr-end" type="date" name="end" value="{{ $end->toDateString() }}" min="{{ $suggest['start']->toDateString() }}" max="{{ $today->toDateString() }}" class="input !w-40"></div>
@@ -46,11 +46,11 @@
             </div>
 
             @if ($owner)
-                <form method="POST" action="{{ route('accounting.years.close') }}" class="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-800" onsubmit="return confirm('إقفال السنة المالية؟ الدفاتر تنقفل حتى {{ $end->toDateString() }}.')">@csrf
+                <form method="POST" action="{{ route('accounting.years.close') }}" class="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-800" onsubmit="return confirm('إقفال السنة المالية؟ ستُقفل الدفاتر حتى {{ $end->toDateString() }}.')">@csrf
                     <input type="hidden" name="end_date" value="{{ $end->toDateString() }}">
                     <div><label class="label" for="yr-name">اسم السنة</label><input id="yr-name" name="name" value="{{ old('name', $suggest['name']) }}" maxlength="60" class="input"></div>
                     <div><label class="label" for="yr-notes">ملاحظات</label><input id="yr-notes" name="notes" value="{{ old('notes') }}" maxlength="500" class="input" placeholder="اختياري"></div>
-                    <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="confirm" value="1" class="mt-1"> راجعت ميزان المراجعة والجرد والضريبة لهذه السنة، وأبي أقفلها حتى <bdi dir="ltr">{{ $end->toDateString() }}</bdi>.</label>
+                    <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="confirm" value="1" class="mt-1"> راجعت ميزان المراجعة والجرد والضريبة لهذه السنة، وأريد إقفالها حتى <bdi dir="ltr">{{ $end->toDateString() }}</bdi>.</label>
                     @error('end_date')<p class="text-sm text-rose-600 sm:col-span-2">{{ $message }}</p>@enderror
                     @error('confirm')<p class="text-sm text-rose-600 sm:col-span-2">{{ $message }}</p>@enderror
                     @error('name')<p class="text-sm text-rose-600 sm:col-span-2">{{ $message }}</p>@enderror
@@ -81,13 +81,13 @@
                         <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                             <span>@if ($y->entry)<a href="{{ route('accounting.entries.show', $y->entry) }}" class="font-medium text-slate-700 hover:underline dark:text-slate-300" dir="ltr">{{ $y->entry->number }}</a> · @endif{{ $y->closer?->name }} · {{ $y->closed_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span>
                             @if ($owner && $latest && $latest->id === $y->id)
-                                <form method="POST" action="{{ route('accounting.years.reopen', $y) }}" onsubmit="return confirm('فتح السنة {{ $y->name }}؟ ينحذف قيد الإقفال ويرجع تاريخ إقفال الدفاتر لما كان قبلها.')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">فتح السنة</button></form>
+                                <form method="POST" action="{{ route('accounting.years.reopen', $y) }}" onsubmit="return confirm('فتح السنة {{ $y->name }}؟ سيُحذف قيد الإقفال ويعود تاريخ إقفال الدفاتر إلى ما كان عليه قبلها.')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">فتح السنة</button></form>
                             @endif
                         </div>
                         @if ($y->notes)<p class="mt-1 text-xs text-slate-500">{{ $y->notes }}</p>@endif
                     </div>
                 @empty
-                    <p class="py-6 text-center text-sm text-slate-500">ما فيه سنة مقفلة بعد.</p>
+                    <p class="py-6 text-center text-sm text-slate-500">لا توجد سنة مقفلة بعد.</p>
                 @endforelse
             </div>
         </div>

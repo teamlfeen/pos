@@ -106,7 +106,7 @@ class Statements
         $gross = round($sales['total'] - $cost['total'], 2);
         $operating = round($gross - $opex['total'] - $bank['total'], 2);
         $netProfit = round($operating + $other['total'], 2);
-        // حسابات أُضيفت يدوياً خارج المجموعات المعروفة
+        // حسابات أُضيفت يدويًا خارج المجموعات المعروفة
         $known = ['41', '42', '51', '52', '53'];
         $extraRevenue = $accounts->filter(fn ($a) => ! $a->is_group && $a->type === 'revenue' && ! in_array(substr($a->code, 0, 2), $known, true))->sum(fn ($a) => $net($a));
         $extraExpense = $accounts->filter(fn ($a) => ! $a->is_group && $a->type === 'expense' && ! in_array(substr($a->code, 0, 2), $known, true))->sum(fn ($a) => $net($a));

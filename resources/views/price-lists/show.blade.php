@@ -27,7 +27,7 @@
                 <span class="badge {{ $stCls }}">{{ $stLabel }}</span>
             </div>
             <dl class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">باقي الأصناف</dt><dd>{{ $list->adjust_pct != 0 ? ($list->adjust_pct < 0 ? 'خصم ' : 'زيادة ').$pc(abs($list->adjust_pct)).'% على التجزئة' : 'بسعر التجزئة' }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">بقية الأصناف</dt><dd>{{ $list->adjust_pct != 0 ? ($list->adjust_pct < 0 ? 'خصم ' : 'زيادة ').$pc(abs($list->adjust_pct)).'% على التجزئة' : 'بسعر التجزئة' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">التقريب</dt><dd>{{ $list->rounding ? $f($list->rounding) : 'بدون' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">العروض الترويجية</dt><dd>{{ $list->with_promotions ? 'تجتمع معها' : 'لا تجتمع' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">الفروع</dt><dd>{{ $list->branch_ids ? $branches->whereIn('id', $list->branch_ids)->pluck('name')->join('، ') : 'كل الفروع' }}</dd></div>
@@ -45,7 +45,7 @@
                 @foreach ($customers as $c)<a href="{{ route('parties.show', $c) }}" class="badge badge-good">{{ $c->name }}</a>@endforeach
                 @if ($groups->isEmpty() && $customers->isEmpty())<p class="text-slate-500">لا أحد بعد — اربط عملاء هنا، أو حدد القائمة لمجموعة من <a href="{{ route('price-lists.index', ['tab' => 'groups']) }}" class="underline">مجموعات العملاء</a>.</p>@endif
             </div>
-            <p class="mt-3 text-xs text-slate-500">في نقطة البيع، من عنده صلاحية «تعديل سعر البيع» يقدر يختار القائمة يدوياً لعميل نقدي.</p>
+            <p class="mt-3 text-xs text-slate-500">في نقطة البيع، يمكن لمن لديه صلاحية «تعديل سعر البيع» اختيار القائمة يدويًا لعميل نقدي.</p>
         </div>
     </div>
 
@@ -86,7 +86,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ $q ? 'لا نتائج.' : 'لا توجد أسعار خاصة. أضف سعراً لصنف (مع شرائح كمية: 1+ و 12+ و 100+)، أو استخدم «تسعير جماعي» لتصنيف كامل بنسبة على التجزئة أو هامش فوق التكلفة.' }}</td></tr>
+                        <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ $q ? 'لا نتائج.' : 'لا توجد أسعار خاصة. أضف سعرًا لصنف (مع شرائح كمية: 1+ و 12+ و 100+)، أو استخدم «تسعير جماعي» لتصنيف كامل بنسبة على التجزئة أو هامش فوق التكلفة.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -113,14 +113,14 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">لا توجد. مثال: خصم 15% على تصنيف «المواد الغذائية» من 10 حبات.</td></tr>
+                        <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">لا توجد. مثال: خصم 15% على تصنيف «المواد الغذائية» من 10 قطع.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
     <div class="mt-4 flex justify-end">
-        <form method="POST" action="{{ route('price-lists.destroy', $list) }}" onsubmit="return confirm('حذف القائمة نهائياً؟')">@csrf @method('DELETE')<button class="text-sm text-rose-600 hover:underline">حذف القائمة</button></form>
+        <form method="POST" action="{{ route('price-lists.destroy', $list) }}" onsubmit="return confirm('حذف القائمة نهائيًا؟')">@csrf @method('DELETE')<button class="text-sm text-rose-600 hover:underline">حذف القائمة</button></form>
     </div>
 
     <x-form-dialog id="dlg-item" label="سعر خاص" :action="route('price-lists.items.store', $list)">
@@ -133,7 +133,7 @@
         <div data-it="product"><label class="label">طريقة التسعير</label><select name="mode" class="input" onchange="itemMode(this.value)"><option value="price">سعر ثابت</option><option value="pct">نسبة على التجزئة</option></select></div>
         <div data-mode="price"><label class="label">السعر ({{ $incl ? 'شامل الضريبة' : 'قبل الضريبة' }})</label><input name="price" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-mode="pct" class="hidden"><label class="label">النسبة %</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="−12.5 = خصم"></div>
-        <p class="text-xs text-slate-500 sm:col-span-2">الشريحة بوحدة السطر: سعر الكرتون من 5 كراتين مثلاً. سطر الوحدة الأساسية ينطبق على الكرتون أيضاً (× عدد الحبات) إذا ما فيه سطر للكرتون.</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">الشريحة بوحدة السطر: سعر الكرتون من 5 كراتين مثلًا. سطر الوحدة الأساسية ينطبق على الكرتون أيضًا (× عدد القطع) إذا لم يوجد سطر للكرتون.</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-bulk" label="تسعير جماعي" :action="route('price-lists.bulk', $list)">
@@ -144,7 +144,7 @@
         <div><label class="label">شريحة الكمية</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="units" value="1"> وحدات البيع الأخرى (كرتون…)</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="skip_existing" value="1" checked> لا تغيّر الأسعار الموجودة</label>
-        <p class="text-xs text-slate-500 sm:col-span-2">يكتب سعراً ثابتاً لكل صنف (تقدر تعدّله بعدين). «التكلفة + هامش» يتخطى الأصناف بدون تكلفة.{{ $incl ? ' الأسعار شاملة الضريبة: الهامش فوق التكلفة يُحسب على السعر الشامل.' : '' }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">يكتب سعرًا ثابتًا لكل صنف (يمكنك تعديله لاحقًا). «التكلفة + هامش» يتخطى الأصناف بدون تكلفة.{{ $incl ? ' الأسعار شاملة الضريبة: الهامش فوق التكلفة يُحسب على السعر الشامل.' : '' }}</p>
     </x-form-dialog>
 
     <dialog id="dlg-assign" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
@@ -189,7 +189,7 @@
         }
         function fillUnits(selected = '') {
             const p = plProducts.find(x => x.id === +dlgItem.querySelector('[name=product_id]').value), sel = dlgItem.querySelector('[name=product_unit_id]');
-            sel.innerHTML = p ? `<option value="">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}">${u.name} · ${u.factor} ${p.unit}</option>`).join('') : '<option value="">اختر الصنف أولاً</option>';
+            sel.innerHTML = p ? `<option value="">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}">${u.name} · ${u.factor} ${p.unit}</option>`).join('') : '<option value="">اختر الصنف أولًا</option>';
             sel.value = selected;
         }
     </script>

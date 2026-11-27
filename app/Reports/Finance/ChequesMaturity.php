@@ -15,7 +15,7 @@ class ChequesMaturity extends Report
 {
     public const VIEWS = ['maturity' => 'حسب الاستحقاق', 'details' => 'تفصيل الشيكات', 'party' => 'حسب الطرف'];
 
-    public const BUCKETS = ['overdue' => 'جا تاريخها أو فات', 'week' => 'خلال 7 أيام', 'd30' => '8 - 30 يوم', 'd60' => '31 - 60 يوم', 'd90' => '61 - 90 يوم', 'later' => 'أكثر من 90 يوم'];
+    public const BUCKETS = ['overdue' => 'حلّ تاريخها أو تجاوزته', 'week' => 'خلال 7 أيام', 'd30' => '8 - 30 يوم', 'd60' => '31 - 60 يوم', 'd90' => '61 - 90 يوم', 'later' => 'أكثر من 90 يوم'];
 
     public static function key(): string { return 'cheques-maturity'; }
 

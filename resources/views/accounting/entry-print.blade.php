@@ -50,7 +50,7 @@
 <body>
 <div class="toolbar">
     <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('accounting.entries.show', $entry) }}">رجوع للقيد</a>
+    <a href="{{ route('accounting.entries.show', $entry) }}">العودة إلى القيد</a>
 </div>
 <div class="page">
     <table class="head">

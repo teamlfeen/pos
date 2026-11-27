@@ -49,7 +49,7 @@
 <div class="panel">
     <h1>طباعة شيك {{ $c->number }} — {{ $c->bank_name }}</h1>
     <div class="muted">لـ{{ $c->party?->name }} بمبلغ {{ $amount }} ⃁ · استحقاق {{ $c->due_date->format('Y-m-d') }} · سند {{ $c->voucher?->voucher_number }}</div>
-    <div class="muted">حط ورقة الشيك في الطابعة (عرض 178مم)، واطبع بدون هوامش ومقاس 100%. لو الكتابة طلعت منحرفة عدّل الإزاحة — تنحفظ لهذا البنك على هذا الجهاز.</div>
+    <div class="muted">ضع ورقة الشيك في الطابعة (عرض 178مم)، واطبع دون هوامش وبمقاس 100%. إذا ظهرت الكتابة منحرفة فعدّل الإزاحة — تُحفظ لهذا البنك على هذا الجهاز.</div>
     <div class="row">
         <label>إزاحة أفقية (مم)<input type="number" id="dx" step="0.5" value="0"></label>
         <label>إزاحة رأسية (مم)<input type="number" id="dy" step="0.5" value="0"></label>

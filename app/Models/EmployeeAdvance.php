@@ -46,7 +46,7 @@ class EmployeeAdvance extends Model
         return $this->morphOne(CashMovement::class, 'source')->where('direction', 'out');
     }
 
-    /** المسترد فعلاً: نقداً + من مسيرات معتمدة/مصروفة */
+    /** المسترد فعلًا: نقدًا + من مسيرات معتمدة/مصروفة */
     public function recovered(): float
     {
         $rows = $this->relationLoaded('recoveries') ? $this->recoveries : $this->recoveries()->with('payrollItem.run')->get();

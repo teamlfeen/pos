@@ -15,7 +15,7 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <x-stat label="المتوقع حضورهم" :value="$stats['expected']" />
         <x-stat label="حضروا" :value="$stats['present']" tone="good" />
-        <x-stat label="متأخرين" :value="$stats['late']" :tone="$stats['late'] ? 'warn' : null" />
+        <x-stat label="متأخرون" :value="$stats['late']" :tone="$stats['late'] ? 'warn' : null" />
         <x-stat label="{{ $isToday ? 'لم يحضروا بعد' : 'غياب' }}" :value="$stats['absent']" :tone="$stats['absent'] ? 'bad' : null" />
         <x-stat label="في إجازة" :value="$stats['leave']" />
     </div>
@@ -51,12 +51,12 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-10 text-center text-slate-500">لا يوجد موظفين على رأس العمل في هذا الفرع.</td></tr>
+                <tr><td colspan="8" class="py-10 text-center text-slate-500">لا يوجد موظفون على رأس العمل في هذا الفرع.</td></tr>
             @endforelse
             </tbody>
         </table>
     </div>
-    <p class="mt-3 text-xs text-slate-500">التأخير يُحسب بعد {{ \App\Services\HrService::GRACE_MINUTES }} دقائق سماح من بداية دوام الموظف، والإضافي من {{ \App\Services\HrService::MIN_OVERTIME }} دقيقة بعد نهاية الدوام (أيام الراحة كلها إضافي). الموظف يقدر يسجّل حضوره من التطبيق.</p>
+    <p class="mt-3 text-xs text-slate-500">التأخير يُحسب بعد {{ \App\Services\HrService::GRACE_MINUTES }} دقائق سماح من بداية دوام الموظف، والإضافي من {{ \App\Services\HrService::MIN_OVERTIME }} دقيقة بعد نهاية الدوام (أيام الراحة كلها إضافي). ويمكن للموظف تسجيل حضوره من التطبيق.</p>
 
     <x-form-dialog id="dlg-day" label="دوام يوم" action="#">
         <div class="sm:col-span-2"><label class="label">التاريخ</label><input name="date" type="date" class="input" readonly></div>

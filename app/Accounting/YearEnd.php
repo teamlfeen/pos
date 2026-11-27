@@ -69,7 +69,7 @@ class YearEnd
         $today = now(config('app.display_timezone'))->toDateString();
         $last = $this->lastClosed($establishmentId);
         if ($end > $today) {
-            throw ValidationException::withMessages(['end_date' => 'ما تنقفل سنة قبل ما تخلص: تاريخ النهاية لازم يكون اليوم أو قبله.']);
+            throw ValidationException::withMessages(['end_date' => 'لا يمكن إقفال سنة قبل انتهائها: يجب أن يكون تاريخ النهاية اليوم أو قبله.']);
         }
         if ($last && $end <= $last->end_date->toDateString()) {
             throw ValidationException::withMessages(['end_date' => 'السنة المالية '.$last->name.' مقفلة حتى '.$last->end_date->toDateString().'؛ اختر نهاية بعدها.']);
@@ -133,7 +133,7 @@ class YearEnd
     {
         $last = $this->lastClosed($year->establishment_id);
         if (! $last || $last->id !== $year->id) {
-            throw ValidationException::withMessages(['year' => 'تنفتح آخر سنة مقفلة فقط ('.($last?->name).').']);
+            throw ValidationException::withMessages(['year' => 'يمكن فتح آخر سنة مقفلة فقط ('.($last?->name).').']);
         }
         DB::transaction(function () use ($year) {
             $est = Establishment::whereKey($year->establishment_id)->lockForUpdate()->firstOrFail();

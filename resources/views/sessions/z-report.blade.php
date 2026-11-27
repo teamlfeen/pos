@@ -71,7 +71,7 @@
     <table>
         @foreach ($summary['methods'] as $k => $row)
             <tr class="b"><td>{{ $m[$k] }}</td><td class="n">{{ $f($row['net']) }}</td></tr>
-            <tr class="sm"><td colspan="2">داخل {{ $f($row['in']) }} · طالع {{ $f($row['out']) }}</td></tr>
+            <tr class="sm"><td colspan="2">داخل {{ $f($row['in']) }} · خارج {{ $f($row['out']) }}</td></tr>
         @endforeach
     </table>
     <hr>

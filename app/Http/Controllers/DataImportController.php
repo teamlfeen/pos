@@ -67,7 +67,7 @@ class DataImportController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::in($this->types($request))],
             'file' => ['required', 'file', 'max:10240', 'extensions:xlsx,csv,txt'],
-        ], ['file.required' => 'اختر الملف.', 'file.extensions' => 'ارفع ملف Excel (xlsx) أو CSV.', 'file.max' => 'الملف أكبر من 10 ميجا.']);
+        ], ['file.required' => 'اختر الملف.', 'file.extensions' => 'ارفع ملف Excel (xlsx) أو CSV.', 'file.max' => 'الملف أكبر من 10 ميغابايت.']);
         try {
             $import = $importer->upload($request->user(), $data['type'], $request->file('file'));
         } catch (\RuntimeException $e) {
@@ -129,7 +129,7 @@ class DataImportController extends Controller
         $this->authorizeImport($request, $import);
         $import = $importer->run($import, $request->user());
 
-        return redirect()->route('imports.show', $import)->with('status', 'تم الاستيراد: '.$import->created_count.' جديد، '.$import->updated_count.' تحديث، '.$import->skipped_count.' ما انضاف.');
+        return redirect()->route('imports.show', $import)->with('status', 'تم الاستيراد: '.$import->created_count.' جديد، '.$import->updated_count.' تحديث، '.$import->skipped_count.' لم يُضف.');
     }
 
     public function destroy(Request $request, DataImport $import): RedirectResponse

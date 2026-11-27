@@ -45,7 +45,7 @@ class PurchaseRequestService
     {
         $items = array_values(array_filter($items, fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
         }
         $products = Product::with('units')->where('establishment_id', $estId)->where('type', 'stock')
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
@@ -76,7 +76,7 @@ class PurchaseRequestService
                 }
             }
             if ($req->items->every(fn ($i) => $i->fresh()->finalQuantity() <= 0)) {
-                throw ValidationException::withMessages(['quantities' => 'لا يمكن اعتماد طلب كل كمياته صفر — ارفضه بدلاً من ذلك.']);
+                throw ValidationException::withMessages(['quantities' => 'لا يمكن اعتماد طلب كل كمياته صفر — ارفضه بدلًا من ذلك.']);
             }
             $req->update(['status' => 'approved', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
             $reduced = $req->items->contains(fn ($i) => $i->fresh()->approved_quantity !== null);
@@ -119,7 +119,7 @@ class PurchaseRequestService
             throw ValidationException::withMessages(['requests' => 'اختر طلبات معتمدة فقط.']);
         }
         if ($reqs->pluck('location_id')->unique()->count() > 1) {
-            throw ValidationException::withMessages(['requests' => 'الطلبات لازم تكون لنفس الموقع عشان تنجمع في أمر شراء واحد.']);
+            throw ValidationException::withMessages(['requests' => 'يجب أن تكون الطلبات لنفس الموقع لتُجمع في أمر شراء واحد.']);
         }
         $rows = [];
         foreach ($reqs as $r) {
@@ -153,7 +153,7 @@ class PurchaseRequestService
     private function expect(PurchaseRequest $req, array $statuses): void
     {
         if (! in_array($req->status, $statuses, true)) {
-            throw ValidationException::withMessages(['request' => 'الطلب '.PurchaseRequest::STATUSES[$req->status].' — ما يمكن تنفيذ هذا الإجراء.']);
+            throw ValidationException::withMessages(['request' => 'الطلب '.PurchaseRequest::STATUSES[$req->status].' — لا يمكن تنفيذ هذا الإجراء.']);
         }
     }
 }

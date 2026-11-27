@@ -11,7 +11,7 @@
 <x-layouts.app title="الطلبيات الذكية">
     <x-slot:actions>
         @if ($withSupplier->count())
-            <form method="POST" action="{{ route('smart-reorder.store-all') }}" onsubmit="return confirm('ينعمل أمر شراء مسودة لكل مورد ({{ $withSupplier->count() }}) — تكمل؟')">@csrf
+            <form method="POST" action="{{ route('smart-reorder.store-all') }}" onsubmit="return confirm('سيُنشأ أمر شراء مسودة لكل مورد ({{ $withSupplier->count() }}). هل تريد المتابعة؟')">@csrf
                 <input type="hidden" name="location" value="{{ $location?->id }}"><input type="hidden" name="target" value="{{ $target }}">
                 <button class="btn btn-primary">إنشاء كل الأوامر ({{ $withSupplier->count() }})</button>
             </form>
@@ -20,7 +20,7 @@
 
     @if (session('wa'))
         <div class="card mb-4 flex flex-wrap items-center justify-between gap-2 !py-3">
-            <span class="text-sm">✓ أمر الشراء <b dir="ltr">{{ session('wa')['number'] }}</b> صار «مرسل» — افتح واتساب وأرسل الرابط للمورد.</span>
+            <span class="text-sm">✓ أمر الشراء <b dir="ltr">{{ session('wa')['number'] }}</b> أصبح «مرسل» — افتح واتساب وأرسل الرابط للمورد.</span>
             <a href="{{ session('wa')['url'] }}" target="_blank" rel="noopener" class="btn btn-primary">فتح واتساب</a>
         </div>
     @endif
@@ -30,7 +30,7 @@
         <x-stat label="أصناف تحتاج طلب" :value="$lines" :tone="$lines ? 'warn' : null" :hint="$drafted ? $drafted.' صنف في مسودات قائمة' : 'بعد خصم أوامر الشراء المفتوحة'" />
         <x-stat label="الموردين" :value="$withSupplier->pluck('supplier.id')->unique()->count()" :hint="$withSupplier->count().' أمر شراء مقترح'" />
         <x-stat label="التكلفة التقديرية" :value="$money($withSupplier->sum('total'))" hint="قبل الضريبة، بآخر سعر عند المورد" />
-        <x-stat label="بدون مورد" :value="$orphanCount" :tone="$orphanCount ? 'bad' : null" :hint="$orphanCount ? 'حدد المورد عشان تنطلب' : 'كل الأصناف لها مورد'" />
+        <x-stat label="بدون مورد" :value="$orphanCount" :tone="$orphanCount ? 'bad' : null" :hint="$orphanCount ? 'حدد المورد ليُطلب الصنف' : 'كل الأصناف لها مورد'" />
     </div>
 
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -47,7 +47,7 @@
                     @endforeach
                     <div class="flex items-end gap-2 pt-1"><div><label class="label">الكمية تكفي</label><select name="target" class="input !py-1.5">@foreach (SP::TARGETS as $d => $l)<option value="{{ $d }}" @selected($settings['target'] === $d)>{{ $l }}</option>@endforeach</select></div>
                         <button class="btn btn-primary">حفظ</button></div>
-                    <p class="text-xs text-slate-500">يشتغل كل يوم الساعة 7 الصبح. المسودات ما تتكرر لو الصنف عليه أمر مفتوح.</p>
+                    <p class="text-xs text-slate-500">يعمل يوميًا الساعة 7 صباحًا. لا تتكرر المسودات إذا كان على الصنف أمر مفتوح.</p>
                 </form>
             </details>
         @endif
@@ -81,9 +81,9 @@
                             <a href="{{ route('parties.show', $g['supplier']) }}" class="font-semibold hover:underline">{{ $g['supplier']->name }}</a>
                             @if ($g['phone'])<span class="ms-2 text-xs tabular-nums text-slate-500" dir="ltr">{{ $g['phone'] }}</span>@endif
                         @else
-                            <span class="font-semibold">أصناف بدون مورد</span> <span class="text-xs text-slate-500">— حدد المورد لكل صنف (ينحفظ كمورد مفضل)</span>
+                            <span class="font-semibold">أصناف بدون مورد</span> <span class="text-xs text-slate-500">— حدد المورد لكل صنف (يُحفظ موردًا مفضلًا)</span>
                         @endif
-                        <div class="text-xs text-slate-500">{{ $g['location']->branch->name }} · {{ $g['location']->name }} — {{ count($g['lines']) }} صنف @if ($g['request_ids'])· فيه {{ count($g['request_ids']) }} طلب داخلي @endif</div>
+                        <div class="text-xs text-slate-500">{{ $g['location']->branch->name }} · {{ $g['location']->name }} — {{ count($g['lines']) }} صنف @if ($g['request_ids'])· يشمل {{ count($g['request_ids']) }} طلب داخلي @endif</div>
                     </div>
                     @if ($sid)<div class="text-end"><div class="text-xs text-slate-500">الإجمالي قبل الضريبة</div><div class="text-lg font-bold tabular-nums" data-total>{{ $money($g['total']) }}</div></div>@endif
                 </div>
@@ -102,7 +102,7 @@
                                     @if ($sid)<td><input type="checkbox" name="pick[]" value="{{ $l['product_id'] }}" checked class="size-4 sr-pick" aria-label="تضمين {{ $l['name'] }}"></td>@endif
                                     <td class="min-w-32"><div class="font-medium">{{ $l['name'] }}</div><div class="text-xs text-slate-400"><span dir="ltr">{{ $l['sku'] }}</span><span class="sm:hidden"> · متوفر {{ $l['stock'] !== null ? $qty($l['stock']) : '—' }}</span></div>
                                         <div class="mt-1 md:hidden">@foreach ($l['reasons'] as $r)<span class="badge me-1 whitespace-nowrap text-[11px]">{{ $r }}</span>@endforeach</div></td>
-                                    <td class="hidden text-sm md:table-cell">@foreach ($l['reasons'] as $r)<span @class(['badge me-1 whitespace-nowrap', 'badge-bad' => str_starts_with($r, 'نفد'), 'badge-warn' => str_starts_with($r, 'يخلص')])>{{ $r }}</span>@endforeach</td>
+                                    <td class="hidden text-sm md:table-cell">@foreach ($l['reasons'] as $r)<span @class(['badge me-1 whitespace-nowrap', 'badge-bad' => str_starts_with($r, 'نفد'), 'badge-warn' => str_contains($r, 'خلال')])>{{ $r }}</span>@endforeach</td>
                                     <td class="hidden whitespace-nowrap text-end tabular-nums text-sm sm:table-cell">{{ $l['stock'] !== null ? $qty($l['stock']) : '—' }}@if ($l['cover'] !== null)<div class="text-xs text-slate-400">{{ $qty($l['cover']) }} يوم</div>@endif</td>
                                     <td>@if ($sid)<div class="flex items-center gap-1"><input name="qty[{{ $l['product_id'] }}]" type="number" step="any" min="0" value="{{ $qty($l['quantity']) }}" data-cost="{{ $l['unit_cost'] }}" class="input !w-16 sm:!w-20 !py-1 tabular-nums sr-qty" dir="ltr"><span class="hidden text-xs text-slate-500 sm:inline">{{ $l['unit_name'] }}</span></div>
                                         @if ($l['factor'] != 1)<div class="text-xs text-slate-400">= {{ $qty($l['quantity'] * $l['factor']) }} بالأساسية</div>@endif
@@ -122,9 +122,9 @@
                 </div>
                 @if ($sid)
                         <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700">
-                            <span class="me-auto text-xs text-slate-500">عدّل الكمية أو شيل علامة الصنف. الأمر ينحفظ مسودة تقدر تعدّلها قبل الإرسال.</span>
+                            <span class="me-auto text-xs text-slate-500">عدّل الكمية أو أزل تحديد الصنف. يُحفظ الأمر مسودةً يمكنك تعديلها قبل الإرسال.</span>
                             <button class="btn btn-ghost">إنشاء أمر شراء</button>
-                            <button name="then" value="send" class="btn btn-primary" @disabled(! $g['phone']) title="{{ $g['phone'] ? 'ينشئ الأمر ويرسله للمورد على واتساب' : 'المورد ما له جوال' }}">إنشاء وإرسال واتساب</button>
+                            <button name="then" value="send" class="btn btn-primary" @disabled(! $g['phone']) title="{{ $g['phone'] ? 'ينشئ الأمر ويرسله للمورد على واتساب' : 'لا يوجد جوال للمورد' }}">إنشاء وإرسال واتساب</button>
                         </div>
                     </form>
                 @endif
@@ -132,7 +132,7 @@
         @empty
             <div class="card py-12 text-center">
                 <div class="text-lg font-semibold">المخزون مغطّى ✓</div>
-                <p class="mt-1 text-sm text-slate-500">ما فيه صنف ناقص أو طلب داخلي معتمد ينتظر الطلب{{ $drafted ? ' — وفيه '.$drafted.' صنف في مسودات بانتظار الإرسال' : '' }}.<br>الصفحة تقترح الكمية من سرعة البيع آخر 30 يوم وحد الطلب، وتقسّمها حسب مورد كل صنف.</p>
+                <p class="mt-1 text-sm text-slate-500">لا يوجد صنف ناقص أو طلب داخلي معتمد ينتظر الطلب{{ $drafted ? ' — ويوجد '.$drafted.' صنف في مسودات بانتظار الإرسال' : '' }}.<br>الصفحة تقترح الكمية من سرعة البيع في آخر 30 يومًا وحد الطلب، وتقسّمها حسب مورد كل صنف.</p>
             </div>
         @endforelse
     </div>
@@ -149,7 +149,7 @@
                     if (on && line >= 0 && (parseFloat(q.value) || 0) > 0) { sum += line; n++; }
                 });
                 card.querySelector('[data-total]').textContent = fmt(sum);
-                f.querySelectorAll('button').forEach(b => b.disabled = !n || (b.value === 'send' && b.title.startsWith('المورد ما')));
+                f.querySelectorAll('button').forEach(b => b.disabled = !n || (b.value === 'send' && b.title.startsWith('لا يوجد جوال')));
             };
             f.addEventListener('input', sync); f.addEventListener('change', sync);
         });

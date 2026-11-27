@@ -14,8 +14,8 @@
     $stPhone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
     // تابات العناوين (للعميل) والفروع (للمورد) — الطرف اللي هو الاثنين يشوف التابين
     $addrTabs = array_filter([
-        'addresses' => $party->is_customer ? ['address', 'العناوين', 'عنوان', 'عناوين التوصيل — تختار منها في أمر البيع وعرض السعر'] : null,
-        'branches' => $party->is_supplier ? ['branch', 'الفروع', 'فرع', 'فروع المورد ونقاط التواصل — تختار منها في أمر الشراء'] : null,
+        'addresses' => $party->is_customer ? ['address', 'العناوين', 'عنوان', 'عناوين التوصيل — يُختار منها في أمر البيع وعرض السعر'] : null,
+        'branches' => $party->is_supplier ? ['branch', 'الفروع', 'فرع', 'فروع المورد ونقاط التواصل — يُختار منها في أمر الشراء'] : null,
     ]);
     $editRole = $party->is_customer ? 'customer' : 'supplier';
     $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100';
@@ -52,7 +52,7 @@
         <div class="card !p-4 sm:!p-5">
             <div class="text-xs font-medium text-slate-500">المتأخر عن الاستحقاق</div>
             <div @class(['mt-2 text-2xl font-bold tabular-nums sm:text-3xl', 'text-rose-600' => ($aging['overdue'] ?? 0) > 0])>{{ $f($aging['overdue'] ?? 0) }}</div>
-            <div class="mt-1 text-xs text-slate-500">{{ $aging ? count($aging['docs']).' مستند مفتوح' : 'ما فيه مستندات مفتوحة' }}</div>
+            <div class="mt-1 text-xs text-slate-500">{{ $aging ? count($aging['docs']).' مستند مفتوح' : 'لا توجد مستندات مفتوحة' }}</div>
         </div>
         <div class="card col-span-2 !p-4 sm:!p-5 xl:col-span-1">
             @if ($party->is_customer)
@@ -60,7 +60,7 @@
                 <div class="mt-2 text-2xl font-bold tabular-nums sm:text-3xl">{{ $f($depositBalance) }}</div>
                 <div class="mt-1 text-xs text-slate-500">عربون قائم @if ($showLoyalty)· {{ number_format($party->loyalty_points) }} نقطة ولاء @endif @if ($depositBalance > 0)· <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="underline">السندات</a>@endif</div>
             @else
-                <div class="text-xs font-medium text-slate-500">أداء المورد (12 شهر)</div>
+                <div class="text-xs font-medium text-slate-500">أداء المورد (12 شهرًا)</div>
                 <div class="mt-2 text-2xl font-bold sm:text-3xl">{{ $perf['rating'] ?? '—' }}</div>
                 <div class="mt-1 text-xs text-slate-500">{{ ($perf['orders'] ?? 0) }} أمر شراء{{ ! empty($perf['open']) ? ' · '.$perf['open'].' مفتوح' : '' }}</div>
             @endif
@@ -102,7 +102,7 @@
         @if ($aging)
             <section data-panel="aging" role="tabpanel" hidden>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div><div class="font-semibold">أعمار الرصيد</div><div class="text-xs text-slate-500">مدة السداد: {{ $party->payment_terms_days ? $party->payment_terms_days.' يوم' : 'فوري (يستحق يوم الفاتورة)' }} · السداد يقفل الأقدم أولاً</div></div>
+                    <div><div class="font-semibold">أعمار الرصيد</div><div class="text-xs text-slate-500">مدة السداد: {{ $party->payment_terms_days ? $party->payment_terms_days.' يوم' : 'فوري (يستحق يوم الفاتورة)' }} · يُسدَّد الأقدم أولًا</div></div>
                     <div class="flex flex-wrap items-center gap-2 whitespace-nowrap">
                         @if ($aging['overdue'] > 0)<span class="badge">متأخر {{ $f($aging['overdue']) }}</span>@endif
                         @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->name))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">تذكير بالسداد</a>@endif
@@ -126,7 +126,7 @@
                                         <td class="tabular-nums text-slate-500">{{ $d['date'] }}</td>
                                         <td class="tabular-nums">{{ $d['due'] }}</td>
                                         <td class="text-end tabular-nums">{{ $f($d['open']) }}</td>
-                                        <td>@if ($d['days'] > 0)<span @class(['badge', '!text-rose-600' => $d['days'] > 90])>متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)<span class="badge">يستحق اليوم</span>@else<span class="text-slate-500">باقي {{ -$d['days'] }} يوم</span>@endif</td>
+                                        <td>@if ($d['days'] > 0)<span @class(['badge', '!text-rose-600' => $d['days'] > 90])>متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)<span class="badge">يستحق اليوم</span>@else<span class="text-slate-500">يستحق بعد {{ -$d['days'] }} يوم</span>@endif</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -150,7 +150,7 @@
                             <td class="whitespace-nowrap"><span class="{{ \App\Models\Quotation::TONES[$st] }}">{{ \App\Models\Quotation::STATUSES[$st] }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">ما فيه عروض أسعار لهذا العميل. <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">أنشئ عرض سعر</a>.</td></tr>
+                        <tr><td colspan="4" class="py-6 text-center text-slate-500">لا توجد عروض أسعار لهذا العميل. <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">أنشئ عرض سعر</a>.</td></tr>
                     @endforelse
                     </tbody>
                 </table>
@@ -175,7 +175,7 @@
                             @foreach ($loyTx as $t)
                                 <tr>
                                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
-                                    <td>{{ $t->label() }}@if ($t->note)<span class="text-xs text-slate-500"> — {{ $t->note }}</span>@endif @if ($t->points > 0 && $t->expires_on)<div class="text-xs text-slate-500">تنتهي <span dir="ltr">{{ substr((string) $t->expires_on, 0, 10) }}</span>@if ($t->remaining < $t->points) · باقي {{ number_format($t->remaining) }}@endif</div>@endif</td>
+                                    <td>{{ $t->label() }}@if ($t->note)<span class="text-xs text-slate-500"> — {{ $t->note }}</span>@endif @if ($t->points > 0 && $t->expires_on)<div class="text-xs text-slate-500">تنتهي <span dir="ltr">{{ substr((string) $t->expires_on, 0, 10) }}</span>@if ($t->remaining < $t->points) · المتبقي {{ number_format($t->remaining) }}@endif</div>@endif</td>
                                     <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice_id) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
                                     <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->points > 0, 'text-rose-600 dark:text-rose-400' => $t->points < 0])><bdi dir="ltr">{{ ($t->points > 0 ? '+' : '').number_format($t->points) }}</bdi></td>
                                     <td class="text-end tabular-nums"><bdi dir="ltr">{{ number_format($t->balance_after) }}</bdi></td>
@@ -192,7 +192,7 @@
             @php $pct = fn ($v) => $v === null ? '—' : number_format($v, 1).'%'; @endphp
             <section data-panel="perf" role="tabpanel" hidden>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div><div class="font-semibold">أداء المورد</div><div class="text-xs text-slate-500">آخر 12 شهر · {{ $perf['orders'] }} أمر شراء{{ $perf['open'] ? ' · '.$perf['open'].' مفتوح' : '' }}</div></div>
+                    <div><div class="font-semibold">أداء المورد</div><div class="text-xs text-slate-500">آخر 12 شهرًا · {{ $perf['orders'] }} أمر شراء{{ $perf['open'] ? ' · '.$perf['open'].' مفتوح' : '' }}</div></div>
                     <div class="flex items-center gap-2">
                         <span class="badge">{{ $perf['rating'] }}</span>
                         @can('reports')<a href="{{ route('reports.show', ['supplier-performance', 'supplier' => $party->id, 'from' => $perf['range']->from->toDateString(), 'to' => $perf['range']->to->toDateString()]) }}" class="btn btn-ghost">التقرير</a>@endcan
@@ -254,7 +254,7 @@
                     <div class="mt-1 flex gap-2"><input id="st-link" class="input !py-1.5 text-xs sm:w-96" dir="ltr" readonly value="{{ $stUrl }}"><button type="button" class="btn btn-ghost !px-3 text-sm" onclick="navigator.clipboard?.writeText(document.getElementById('st-link').value).then(() => this.textContent = 'تم النسخ ✓')">نسخ</button></div>
                     <div class="mt-1 text-xs text-slate-500">يفتحه {{ $party->is_supplier && ! $party->is_customer ? 'المورد' : 'العميل' }} بدون دخول: الرصيد والفواتير المفتوحة والحركات، مع طباعة وPDF.</div>
                 @else
-                    <div class="text-xs text-slate-500">رابط آمن يرسل {{ $party->is_supplier && ! $party->is_customer ? 'للمورد' : 'للعميل' }} يعرض رصيده المحدّث دائماً وفواتيره المفتوحة وحركاته، مع طباعة وPDF.</div>
+                    <div class="text-xs text-slate-500">رابط آمن يرسل {{ $party->is_supplier && ! $party->is_customer ? 'للمورد' : 'للعميل' }} يعرض رصيده المحدّث دائمًا وفواتيره المفتوحة وحركاته، مع طباعة وPDF.</div>
                 @endif
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -274,15 +274,15 @@
     @foreach ($addrTabs as [$aKind, $aTitle, $aOne])
         <x-form-dialog :id="'dlg-'.$aKind" :label="$aOne" :action="route('parties.addresses.store', $party)" wide>
             <input type="hidden" name="kind" value="{{ $aKind }}">
-            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-label">{{ $aKind === 'branch' ? 'اسم الفرع' : 'التسمية' }}</label><input id="ad-{{ $aKind }}-label" name="label" class="input" required maxlength="100" placeholder="{{ $aKind === 'branch' ? 'فرع جدة، المستودع الرئيسي…' : 'البيت، العمل، المستودع…' }}"></div>
+            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-label">{{ $aKind === 'branch' ? 'اسم الفرع' : 'التسمية' }}</label><input id="ad-{{ $aKind }}-label" name="label" class="input" required maxlength="100" placeholder="{{ $aKind === 'branch' ? 'فرع جدة، المستودع الرئيسي…' : 'المنزل، العمل، المستودع…' }}"></div>
             <div><label class="label" for="ad-{{ $aKind }}-city">المدينة</label><input id="ad-{{ $aKind }}-city" name="city" class="input"></div>
             <div><label class="label" for="ad-{{ $aKind }}-dist">الحي</label><input id="ad-{{ $aKind }}-dist" name="district" class="input"></div>
             <div><label class="label" for="ad-{{ $aKind }}-street">الشارع</label><input id="ad-{{ $aKind }}-street" name="street" class="input"></div>
             <div class="grid grid-cols-2 gap-2"><div><label class="label" for="ad-{{ $aKind }}-bld">المبنى</label><input id="ad-{{ $aKind }}-bld" name="building" class="input" dir="ltr"></div><div><label class="label" for="ad-{{ $aKind }}-zip">الرمز البريدي</label><input id="ad-{{ $aKind }}-zip" name="postal_code" class="input" dir="ltr" inputmode="numeric" maxlength="5"></div></div>
             <div><label class="label" for="ad-{{ $aKind }}-contact">{{ $aKind === 'branch' ? 'مسؤول التواصل' : 'اسم المستلم' }}</label><input id="ad-{{ $aKind }}-contact" name="contact_name" class="input"></div>
             <div><label class="label" for="ad-{{ $aKind }}-phone">الجوال</label><input id="ad-{{ $aKind }}-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
-            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-details">وصف أو رابط الموقع</label><input id="ad-{{ $aKind }}-details" name="details" class="input" maxlength="255" placeholder="بجانب…، أو رابط خرائط قوقل"></div>
-            <label class="fd-check sm:col-span-2"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1"><span><span class="block font-medium">{{ $aKind === 'branch' ? 'الفرع الافتراضي' : 'العنوان الافتراضي' }}</span><span class="text-xs text-slate-500">يُختار تلقائياً في {{ $aKind === 'branch' ? 'أوامر الشراء' : 'أوامر البيع' }}</span></span></label>
+            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-details">وصف أو رابط الموقع</label><input id="ad-{{ $aKind }}-details" name="details" class="input" maxlength="255" placeholder="بجوار…، أو رابط خرائط Google"></div>
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1"><span><span class="block font-medium">{{ $aKind === 'branch' ? 'الفرع الافتراضي' : 'العنوان الافتراضي' }}</span><span class="text-xs text-slate-500">يُختار تلقائيًا في {{ $aKind === 'branch' ? 'أوامر الشراء' : 'أوامر البيع' }}</span></span></label>
         </x-form-dialog>
     @endforeach
 
@@ -291,7 +291,7 @@
         <x-form-dialog id="dlg-points" label="نقاط" :action="route('parties.loyalty', $party)">
             <div><label class="label">العملية</label><select name="direction" class="input"><option value="add">إضافة نقاط</option><option value="deduct">خصم نقاط</option></select></div>
             <div><label class="label">عدد النقاط</label><input name="points" type="number" min="1" class="input tabular-nums" required></div>
-            <div class="sm:col-span-2"><label class="label">السبب</label><input name="note" class="input" required maxlength="200" placeholder="مثلاً: تعويض عن تأخير طلب"></div>
+            <div class="sm:col-span-2"><label class="label">السبب</label><input name="note" class="input" required maxlength="200" placeholder="مثلًا: تعويض عن تأخير طلب"></div>
         </x-form-dialog>
     @endcan
     @endif
@@ -319,7 +319,7 @@
                 <input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required placeholder="المبلغ" value="{{ abs((float) $party->balance) ?: '' }}">
                 @if ($aging && count($aging['docs']))
                     <details class="rounded-xl border border-slate-200 p-2 text-sm dark:border-slate-700" id="pDocs">
-                        <summary class="cursor-pointer font-medium">تسديد فواتير محددة <span class="text-xs font-normal text-slate-500" data-hint>(وإلا يتوزع على الأقدم)</span></summary>
+                        <summary class="cursor-pointer font-medium">تسديد فواتير محددة <span class="text-xs font-normal text-slate-500" data-hint>(وإلا يُوزَّع على الأقدم)</span></summary>
                         <div class="mt-2 max-h-48 space-y-1 overflow-auto">
                             @foreach ($aging['docs'] as $d)
                                 <label class="flex items-center gap-2">
@@ -335,7 +335,7 @@
                             const box = document.getElementById('pDocs'), picked = [...box.querySelectorAll('input[type=number]:not(:disabled)')];
                             const sum = picked.reduce((t, i) => t + (+i.value || 0), 0);
                             box.closest('form').amount.value = picked.length ? sum.toFixed(2) : @js(abs((float) $party->balance) ?: '');
-                            box.querySelector('[data-hint]').textContent = picked.length ? '(' + picked.length + ' فاتورة · ' + sum.toFixed(2) + ')' : '(وإلا يتوزع على الأقدم)';
+                            box.querySelector('[data-hint]').textContent = picked.length ? '(' + picked.length + ' فاتورة · ' + sum.toFixed(2) + ')' : '(وإلا يُوزَّع على الأقدم)';
                         }
                     </script>
                 @endif

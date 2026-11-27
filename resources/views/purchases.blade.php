@@ -1,5 +1,5 @@
 <x-layouts.app title="المشتريات">
-    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير المشتريات بنفس الفترة والفلتر لإكسل">تصدير Excel</a><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ فاتورة مشتريات</button></x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير المشتريات إلى Excel بالفترة والتصفية الحاليتين">تصدير Excel</a><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ فاتورة مشتريات</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="فواتير المشتريات" :value="$stats['count']" :hint="$range->label()" />
         <x-stat label="إجمالي المشتريات" :value="$stats['total']" money />
@@ -27,7 +27,7 @@
                         <td @class(['text-end font-semibold tabular-nums', 'text-rose-600 dark:text-rose-400' => $p->kind === 'purchase_return'])><bdi dir="ltr">{{ $p->kind === 'purchase_return' ? '-' : '' }}{{ number_format((float) $p->total, 2) }}</bdi></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد مشتريات بهذه الفلاتر.</td></tr>
+                    <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد مشتريات مطابقة للتصفية.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -40,21 +40,21 @@
             @csrf
             <div class="font-bold">فاتورة مشتريات</div>
             <div class="grid grid-cols-2 gap-2">
-                <select name="party_id" class="input" required data-picker="supplier"><option value="">المورد…</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select>
+                <select name="party_id" class="input" required data-picker="supplier"><option value="">المورد…</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبيًا)' }}</option>@endforeach</select>
                 <input name="supplier_invoice_number" value="{{ old('supplier_invoice_number') }}" class="input" placeholder="رقم فاتورة المورد">
                 <select name="location_id" class="input col-span-2" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
                 <label class="text-xs text-slate-500">تاريخ الفاتورة<input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input mt-1"></label>
-                <label class="text-xs text-slate-500">تاريخ الاستحقاق <span class="text-slate-400">(فاضي = حسب مدة سداد المورد)</span><input type="date" name="due_date" value="{{ old('due_date') }}" class="input mt-1"></label>
+                <label class="text-xs text-slate-500">تاريخ الاستحقاق <span class="text-slate-400">(اتركه فارغًا ليُحسب من مدة سداد المورد)</span><input type="date" name="due_date" value="{{ old('due_date') }}" class="input mt-1"></label>
             </div>
             <div class="hidden grid-cols-8 gap-2 px-1 text-xs text-slate-500 sm:grid"><span class="col-span-3">الصنف</span><span class="col-span-2">الوحدة</span><span>الكمية</span><span class="col-span-2">تكلفة الوحدة</span></div>
             <div id="pItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addPItem()">+ صنف</button>
             <div class="flex justify-between text-sm font-semibold"><span>الإجمالي شامل الضريبة</span><span id="pTotal" class="tabular-nums">0.00</span></div>
             <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <div class="mb-2 text-sm font-medium">الدفع (الباقي يصير آجل على المورد)</div>
+                <div class="mb-2 text-sm font-medium">الدفع (يصبح الباقي آجلًا على المورد)</div>
                 <div class="grid grid-cols-2 gap-2">
                     <input type="hidden" name="payments[0][method]" value="cash">
-                    <input name="payments[0][amount]" type="number" step="0.01" min="0" class="input" placeholder="نقد من صندوق">
+                    <input name="payments[0][amount]" type="number" step="0.01" min="0" class="input" placeholder="نقدًا من الصندوق">
                     <select name="cash_register_id" class="input"><option value="">الصندوق…</option>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}</option>@endforeach</select>
                     <input type="hidden" name="payments[1][method]" value="transfer">
                     <input name="payments[1][amount]" type="number" step="0.01" min="0" class="input" placeholder="تحويل بنكي">
@@ -79,7 +79,7 @@
                 <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input col-span-2 sm:col-span-1" title="الكمية" placeholder="الكمية" dir="ltr">
                 <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="تكلفة الوحدة قبل الضريبة" placeholder="التكلفة" dir="ltr">
                 <div class="col-span-6 grid min-w-0 sm:col-span-8 grid-cols-1 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-2 dark:bg-slate-800/60" data-batch hidden>
-                    <input name="items[${i}][batch_no]" class="input !py-1.5" placeholder="رقم الدفعة (Lot)" maxlength="40" dir="ltr" aria-label="رقم الدفعة">
+                    <input name="items[${i}][batch_no]" class="input !py-1.5" placeholder="رقم الدفعة" maxlength="40" dir="ltr" aria-label="رقم الدفعة">
                     <label class="flex min-w-0 items-center gap-2 text-xs text-slate-500"><span class="shrink-0">ينتهي</span><input name="items[${i}][expires_on]" type="date" class="input min-w-0 flex-1 !py-1.5" aria-label="تاريخ الانتهاء"></label>
                 </div>
                 <div class="col-span-6 min-w-0 space-y-1 rounded-lg bg-slate-50 p-2 sm:col-span-8 dark:bg-slate-800/60" data-serials hidden>
@@ -92,12 +92,12 @@
                 const p = pProducts.find(x => x.id === +ps.value);
                 us.innerHTML = `<option value="" data-cost="${p.cost}">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}" data-cost="${u.cost}" ${u.default ? 'selected' : ''}>${u.name.replace(/</g, '&lt;')} · ${u.factor} ${p.unit}</option>`).join('');
                 us.classList.toggle('opacity-60', !p.units.length);
-                // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي، والمرقم تسلسلياً: الدفعة اختيارية (للاستدعاء بالدفعة)
+                // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي، والمرقم تسلسليًا: الدفعة اختيارية (للاستدعاء بالدفعة)
                 const b = row.querySelector('[data-batch]'), lot = b.querySelector('input');
                 b.hidden = !p.batches && !p.serials;
                 b.querySelectorAll('input').forEach(el => el.required = p.batches);
                 b.querySelector('label').hidden = !p.batches;
-                lot.placeholder = p.batches ? 'رقم الدفعة (Lot)' : 'رقم الدفعة / اللوت من المصنع (اختياري)';
+                lot.placeholder = p.batches ? 'رقم الدفعة' : 'رقم الدفعة من المصنع (اختياري)';
                 row.querySelector('[data-serials]').hidden = !p.serials;
                 row.querySelector('[data-serials] textarea').required = p.serials;
                 countSerials();

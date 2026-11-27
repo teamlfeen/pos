@@ -2,7 +2,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
     $bal = (float) $party->balance;
-    $periods = ['' => 'كل الحركات', now($tz)->startOfYear()->toDateString() => 'هذه السنة', now($tz)->subDays(90)->toDateString() => 'آخر 90 يوم', now($tz)->startOfMonth()->toDateString() => 'هذا الشهر'];
+    $periods = ['' => 'كل الحركات', now($tz)->startOfYear()->toDateString() => 'هذه السنة', now($tz)->subDays(90)->toDateString() => 'آخر 90 يومًا', now($tz)->startOfMonth()->toDateString() => 'هذا الشهر'];
     $cur = $from?->toDateString() ?? '';
     $pdf = route('parties.public-statement.pdf', array_filter(['token' => $token, 'from' => $cur]));
 @endphp
@@ -114,7 +114,7 @@
                     <td class="num" style="text-align:right">{{ $d['date'] }}</td>
                     <td class="num" style="text-align:right">{{ $d['due'] }}</td>
                     <td class="num">{{ $f($d['open']) }}</td>
-                    <td>@if ($d['days'] > 0)<span class="late">متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)يستحق اليوم@else<span class="muted">باقي {{ -$d['days'] }} يوم</span>@endif</td>
+                    <td>@if ($d['days'] > 0)<span class="late">متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)يستحق اليوم@else<span class="muted">يستحق بعد {{ -$d['days'] }} يوم</span>@endif</td>
                 </tr>
             @endforeach
             </tbody>

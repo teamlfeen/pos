@@ -4,7 +4,7 @@
         <x-stat label="حالة البرنامج" :value="$settings['enabled'] ? 'مفعّل' : 'موقوف'" :tone="$settings['enabled'] ? 'good' : 'warn'" :hint="$n($stats['members']).' عميل لديه رصيد'" />
         <x-stat label="التزام النقاط القائم" :value="$stats['liability']" money :hint="$n($stats['outstanding']).' نقطة غير مستبدلة (ح/2108)'" />
         <x-stat label="هذا الشهر" :value="'+'.$n($stats['earned_month'])" :hint="'مكتسبة · '.$n($stats['redeemed_month']).' مستبدلة'" />
-        <x-stat label="تنتهي خلال 30 يوم" :value="$n($stats['expiring'])" :tone="$stats['expiring'] ? 'warn' : null" :hint="$n($stats['expired']).' نقطة انتهت سابقاً'" />
+        <x-stat label="تنتهي خلال 30 يومًا" :value="$n($stats['expiring'])" :tone="$stats['expiring'] ? 'warn' : null" :hint="$n($stats['expired']).' نقطة انتهت سابقًا'" />
     </div>
 
     <div class="grid gap-6 xl:grid-cols-3">
@@ -23,7 +23,7 @@
                 <div class="col-span-2">
                     <label class="label">🎂 هدية عيد الميلاد (نقاط، 0 = بدون)</label>
                     <input name="birthday_points" type="number" min="0" class="input tabular-nums" value="{{ $settings['birthday_points'] }}">
-                    <p class="mt-1 text-xs text-slate-500">تنضاف تلقائياً صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة@if ($settings['birthday_points'] > 0) — قيمتها <span class="tabular-nums">{{ number_format($settings['birthday_points'] * $settings['point_value'], 2) }}</span> ريال@endif. اكتب {points} في رسالة التهنئة.</p>
+                    <p class="mt-1 text-xs text-slate-500">تُضاف تلقائيًا صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة@if ($settings['birthday_points'] > 0) — قيمتها <span class="tabular-nums">{{ number_format($settings['birthday_points'] * $settings['point_value'], 2) }}</span> ريال@endif. اكتب {points} في رسالة التهنئة.</p>
                 </div>
             </div>
             @php $back = $settings['earn_rate'] * $settings['point_value'] * 100; @endphp
@@ -31,7 +31,7 @@
                 فاتورة <b>100 ريال</b> تعطي <b class="tabular-nums">{{ $n(floor(100 * $settings['earn_rate'])) }}</b> نقطة = <b class="tabular-nums">{{ number_format($back, 2) }}</b> ريال
                 (<span dir="ltr">{{ rtrim(rtrim(number_format($back, 2), '0'), '.') }}%</span> استرداد).
                 النقاط تُكسب على المدفوع بغير النقاط، وتُستبدل في نقطة البيع كطريقة دفع والضريبة تبقى على كامل الفاتورة.
-                المرتجع يلغي نقاطه ويرجّع النقاط المستبدلة.
+                المرتجع يلغي نقاطه ويعيد النقاط المستبدلة.
             </div>
             <button class="btn btn-primary w-full">حفظ</button>
         </form>
@@ -60,7 +60,7 @@
 
     @if ($top->isNotEmpty())
         <div class="card mt-6 overflow-x-auto">
-            <div class="mb-3 font-bold">أعلى العملاء رصيداً</div>
+            <div class="mb-3 font-bold">أعلى العملاء رصيدًا</div>
             <table class="table">
                 <thead><tr><th>العميل</th><th>الجوال</th><th class="text-end">النقاط</th><th class="text-end">القيمة</th></tr></thead>
                 <tbody>

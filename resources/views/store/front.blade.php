@@ -10,7 +10,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $store->name }} — اطلب أونلاين</title>
+    <title>{{ $store->name }} — اطلب عبر الإنترنت</title>
     <meta name="description" content="{{ $store->tagline ?: 'اطلب من '.$store->name.' واستلم من الفرع'.($store->delivery ? ' أو بالتوصيل' : '') }}">
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -39,7 +39,7 @@
                 @if ($store->pickup)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">استلام من الفرع</span>@endif
                 @if ($store->delivery && $zones->isNotEmpty())<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل لـ {{ $zones->count() }} {{ $zones->count() > 2 ? 'مناطق' : 'منطقة' }} · {{ $deliveryFrom }}</span>
                 @elseif ($store->delivery)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل {{ (float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني' }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · مجاني فوق {{ $f($store->free_delivery_over) }}@endif</span>@endif
-                <span class="rounded-full border border-current px-2.5 py-1 opacity-80">التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريباً</span>
+                <span class="rounded-full border border-current px-2.5 py-1 opacity-80">التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span>
                 <span class="rounded-full border border-current px-2.5 py-1 opacity-80">الدفع عند الاستلام</span>
                 @if ((float) $store->min_order)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">أقل طلب {{ $f($store->min_order) }} ⃁</span>@endif
             </div>
@@ -47,7 +47,7 @@
         </div>
 
         @if (! $store->is_active)
-            <div class="card text-center"><div class="text-lg font-bold">المتجر مغلق حالياً</div><div class="mt-1 text-sm text-slate-500">نستقبل الطلبات قريباً.@if ($store->phone) للتواصل: <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div></div>
+            <div class="card text-center"><div class="text-lg font-bold">المتجر مغلق حاليًا</div><div class="mt-1 text-sm text-slate-500">نستقبل الطلبات قريبًا.@if ($store->phone) للتواصل: <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div></div>
         @else
         <div class="grid gap-5 lg:grid-cols-3">
             <section class="lg:col-span-2">
@@ -64,7 +64,7 @@
                 <div class="absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-white p-5 dark:bg-slate-900 lg:sticky lg:inset-auto lg:top-20 lg:max-h-none lg:rounded-2xl lg:border lg:border-slate-200 lg:dark:border-slate-800">
                     <div class="mb-3 flex items-center justify-between"><h2 class="text-lg font-bold">سلتك</h2><button type="button" class="text-slate-400 lg:hidden" onclick="S.closeCart()" aria-label="إغلاق">✕</button></div>
                     <div id="lines" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
-                    <div id="noLines" class="py-6 text-center text-sm text-slate-500">السلة فاضية — أضف أصناف من القائمة.</div>
+                    <div id="noLines" class="py-6 text-center text-sm text-slate-500">السلة فارغة — أضف أصنافًا من القائمة.</div>
 
                     <form id="checkout" class="mt-4 hidden space-y-3" onsubmit="S.submit(event)">
                         <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة الاستلام">
@@ -83,7 +83,7 @@
                             <input type="hidden" name="lat" id="c-lat"><input type="hidden" name="lng" id="c-lng">
                             <div class="mt-2 flex flex-wrap items-center gap-2">
                                 <button type="button" id="locBtn" class="btn btn-ghost text-sm" onclick="S.locate()"><x-pin /> <span id="locTxt">استخدم موقعي</span></button>
-                                <span id="locInfo" class="text-xs text-slate-500">يساعد المندوب يوصل لك بالضبط.</span>
+                                <span id="locInfo" class="text-xs text-slate-500">يساعد المندوب على الوصول إليك بدقة.</span>
                                 <button type="button" id="locClear" class="hidden text-xs text-slate-500 underline" onclick="S.clearLoc()">إلغاء الموقع</button>
                             </div>
                         </div>
@@ -156,7 +156,7 @@
                 ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-xl bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc((p.group || p.name).trim().charAt(0))}</div>`}
                 <div class="min-h-10 text-sm font-medium leading-5">${name}</div>
                 <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${money(p.price)} <span class="text-xs font-normal text-slate-500">⃁</span></span><span class="text-[11px] text-slate-500">${esc(p.unit)}</span></div>
-                <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-amber-600'}">${out ? 'نفدت الكمية' : low ? `باقي ${p.stock} فقط` : ''}</div>
+                <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-amber-600'}">${out ? 'نفدت الكمية' : low ? `بقي ${p.stock} فقط` : ''}</div>
                 <div class="mt-2">${out ? '<button class="btn btn-ghost w-full" disabled>غير متوفر</button>' : q
                     ? `<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="-1" aria-label="إنقاص">−</button><span class="flex-1 text-center font-bold tabular-nums">${q}</span><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>`
                     : `<button type="button" class="btn btn-primary w-full" data-d="${p.id}" data-v="1">أضف للسلة</button>`}</div>
@@ -182,7 +182,7 @@
             $('vTitle').textContent = vs[0]?.group || '';
             $('vList').innerHTML = vs.map(p => {
                 const q = cart[p.id] || 0, out = p.stock !== null && p.stock <= 0;
-                return `<div class="flex items-center gap-3 py-2.5 text-sm ${out ? 'opacity-50' : ''}"><div class="min-w-0 flex-1"><div class="font-medium">${esc(p.variant)}</div><div class="text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁${out ? ' · نفد' : p.stock !== null && p.stock <= 5 ? ` · باقي ${p.stock}` : ''}</div></div>
+                return `<div class="flex items-center gap-3 py-2.5 text-sm ${out ? 'opacity-50' : ''}"><div class="min-w-0 flex-1"><div class="font-medium">${esc(p.variant)}</div><div class="text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁${out ? ' · نفد' : p.stock !== null && p.stock <= 5 ? ` · بقي ${p.stock}` : ''}</div></div>
                     ${out ? '' : q ? `<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-6 text-center font-bold tabular-nums">${q}</span><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>` : `<button type="button" class="btn btn-primary !py-1.5" data-d="${p.id}" data-v="1">أضف</button>`}</div>`;
             }).join('');
         }
@@ -272,16 +272,16 @@
             if (!$('locInfo')) return;
             $('locClear').classList.toggle('hidden', !lat); syncFulfilment();
             $('locTxt').textContent = lat ? 'تحديث موقعي' : 'استخدم موقعي';
-            $('locInfo').innerHTML = lat ? `✓ تم تحديد موقعك — <a class="underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">تأكد على الخريطة</a>` : 'يساعد المندوب يوصل لك بالضبط.';
+            $('locInfo').innerHTML = lat ? `✓ تم تحديد موقعك — <a class="underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">تأكد على الخريطة</a>` : 'يساعد المندوب على الوصول إليك بدقة.';
         }
         function locate() {
             const fail = msg => { $('locInfo').textContent = msg; $('locBtn').disabled = false; };
-            if (!window.isSecureContext || !navigator.geolocation) return fail('المتصفح ما يسمح بتحديد الموقع هنا — الصق رابط موقعك من خرائط Google في خانة العنوان.');
+            if (!window.isSecureContext || !navigator.geolocation) return fail('المتصفح لا يسمح بتحديد الموقع هنا — الصق رابط موقعك من خرائط Google في خانة العنوان.');
             $('locBtn').disabled = true; $('locInfo').textContent = 'جارٍ تحديد موقعك…';
             navigator.geolocation.getCurrentPosition(p => {
                 $('c-lat').value = p.coords.latitude.toFixed(7); $('c-lng').value = p.coords.longitude.toFixed(7);
                 $('locBtn').disabled = false; showLoc();
-            }, err => fail(err.code === 1 ? 'رفضت إذن الموقع — فعّله من إعدادات المتصفح أو الصق رابط موقعك في العنوان.' : 'تعذر تحديد الموقع — حاول مرة ثانية أو اكتب العنوان.'), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+            }, err => fail(err.code === 1 ? 'رفضت إذن الموقع — فعّله من إعدادات المتصفح أو الصق رابط موقعك في العنوان.' : 'تعذر تحديد الموقع — حاول مرة أخرى أو اكتب العنوان.'), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
         }
         function clearLoc() { $('c-lat').value = ''; $('c-lng').value = ''; showLoc(); }
         showLoc();
@@ -298,7 +298,7 @@
             try {
                 const res = await fetch(`{{ route('store.order', $store->slug) }}`, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(res.status === 429 ? 'طلبات كثيرة — انتظر دقيقة وحاول مرة ثانية.' : res.status === 419 ? 'انتهت الجلسة — حدّث الصفحة.' : Object.values(data.errors || {}).flat().join(' ') || data.message || 'تعذر إرسال الطلب.');
+                if (!res.ok) throw new Error(res.status === 429 ? 'طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.' : res.status === 419 ? 'انتهت الجلسة — حدّث الصفحة.' : Object.values(data.errors || {}).flat().join(' ') || data.message || 'تعذر إرسال الطلب.');
                 localStorage.setItem(ME, JSON.stringify({name: body.name, phone: body.phone, address: body.address || '', zone_id: body.zone_id || '', lat: body.lat || '', lng: body.lng || ''}));
                 localStorage.removeItem(KEY);
                 location.href = data.url;

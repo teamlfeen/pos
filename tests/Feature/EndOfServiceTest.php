@@ -69,7 +69,7 @@ class EndOfServiceTest extends TestCase
         $oct = $this->emp->endOfService(false, Carbon::parse('2026-10-31', $tz))['full'];
         $this->assertEqualsWithDelta($opening, (float) $line->opening, 0.01, 'الخدمة السابقة افتتاحي');
         $this->assertEqualsWithDelta($oct - $opening, (float) $line->amount, 0.01, 'مصروف الشهر = أكتوبر فقط');
-        // نصف أجر سنوياً → 31 يوم × 2500/365 (وآخر يومين تخطّى 5 سنوات فصار بالأجر الكامل)
+        // نصف أجر سنويًا → 31 يوم × 2500/365 (وآخر يومين تخطّى 5 سنوات فصار بالأجر الكامل)
         $this->assertEqualsWithDelta(31 * 2500 / 365, (float) $line->amount, 10);
         $this->assertEqualsWithDelta((float) $run->total, $this->bal('eos_expense'), 0.01);
         $this->assertEqualsWithDelta((float) $run->total + (float) $run->opening, $this->bal('eos_provision'), 0.01);
@@ -81,7 +81,7 @@ class EndOfServiceTest extends TestCase
         $nov = EosRun::where('month', '2026-11')->firstOrFail();
         $this->assertEqualsWithDelta(0, (float) $nov->opening, 0.001, 'ما فيه افتتاحي بعد أول ترحيل');
 
-        // زيادة الراتب: نحذف آخر ترحيل ونعيده فيتسوّى المخصص على الأجر الجديد كاملاً
+        // زيادة الراتب: نحذف آخر ترحيل ونعيده فيتسوّى المخصص على الأجر الجديد كاملًا
         $before = (float) $nov->lines()->where('employee_id', $this->emp->id)->value('amount');
         $this->delete(route('hr.eos.runs.destroy', EosRun::where('month', '2026-10')->first()))->assertSessionHasErrors('run');
         $this->delete(route('hr.eos.runs.destroy', $nov))->assertSessionHasNoErrors();
@@ -129,7 +129,7 @@ class EndOfServiceTest extends TestCase
         $this->assertEqualsWithDelta((float) $s->award - $provision, (float) JournalLine::whereHas('entry', fn ($e) => $e->where('source_kind', 'eos_settlement'))
             ->where('ledger_account_id', LedgerAccount::where('system_key', 'eos_expense')->value('id'))->selectRaw('SUM(debit - credit) AS s')->value('s'), 0.01, 'فرق المكافأة على المصروف');
         $this->assertBalanced();
-        $this->get(route('hr.eos.voucher', $s))->assertOk()->assertSee('مخالصة نهائية')->assertSee('الثلثين');
+        $this->get(route('hr.eos.voucher', $s))->assertOk()->assertSee('مخالصة نهائية')->assertSee('الثلثان');
 
         // مخالصة ثانية لنفس الموظف ممنوعة، والترحيل التالي ما يشمله
         $this->post(route('hr.eos.settle', $this->emp->id), ['end_date' => '2026-11-20', 'reason' => 'resignation', 'financial_account_id' => $bank->id])->assertSessionHasErrors('employee');

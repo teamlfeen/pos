@@ -126,7 +126,7 @@
                 <th class="num" style="width:9%">المطلوب</th>
                 @if ($pending)
                     <th class="num" style="width:11%">المتوفر بالمصدر</th>
-                    <th class="num" style="width:11%">المصروف فعلاً</th>
+                    <th class="num" style="width:11%">المصروف فعلًا</th>
                     <th style="width:6%">✓</th>
                 @else
                     <th class="num" style="width:9%">المصروف</th>
@@ -135,7 +135,7 @@
                         <th class="num" style="width:9%">المرفوض</th>
                         <th class="num" style="width:8%">العجز</th>
                     @else
-                        <th class="num" style="width:12%">المستلم فعلاً</th>
+                        <th class="num" style="width:12%">المستلم فعلًا</th>
                     @endif
                 @endif
             </tr>
@@ -152,7 +152,7 @@
                     <td>
                         {{ $i->product->name }}@if ($i->product->sku) <span class="muted" dir="ltr">· {{ $i->product->sku }}</span>@endif
                         @if ($i->note)<div class="muted">{{ $i->note }}</div>@endif
-                        @if ($g && ($g['rejected_quantity'] ?? 0) > 0)<div class="muted">مرفوض: {{ $reasons[$g['reject_reason']] ?? $g['reject_reason'] }} — {{ ($g['reject_action'] ?? 'return') === 'waste' ? 'إتلاف' : 'رجع للمصدر' }}</div>@endif
+                        @if ($g && ($g['rejected_quantity'] ?? 0) > 0)<div class="muted">مرفوض: {{ $reasons[$g['reject_reason']] ?? $g['reject_reason'] }} — {{ ($g['reject_action'] ?? 'return') === 'waste' ? 'إتلاف' : 'أُعيد للمصدر' }}</div>@endif
                         @if ($g && ! empty($g['note']))<div class="muted">{{ $g['note'] }}</div>@endif
                     </td>
                     <td>{{ App\Models\Product::unitLabel($i->product->unit) }}</td>
@@ -199,9 +199,9 @@
     </table>
     <div class="muted" style="margin-top:12px">
         @if ($pending)
-            جهّز الكميات من {{ $from->name }} واكتب المصروف فعلاً، ثم اعتمد الصرف من النظام أو من التطبيق حتى تخرج الكميات بتحويل.
+            جهّز الكميات من {{ $from->name }} واكتب المصروف فعلًا، ثم اعتمد الصرف من النظام أو من التطبيق حتى تخرج الكميات بتحويل.
         @else
-            الكميات تخرج من المصدر عند الصرف وتدخل الوجهة عند الاستلام، والمرفوض يرجع للمصدر أو يُتلف حسب سببه.
+            الكميات تخرج من المصدر عند الصرف وتدخل الوجهة عند الاستلام، ويعود المرفوض إلى المصدر أو يُتلف حسب سببه.
         @endif
     </div>
 </div>

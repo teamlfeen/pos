@@ -131,7 +131,7 @@ class OnlineOrderController extends Controller
         $user = $request->user();
         abort_unless($driver->establishment_id === $user->establishment_id, 404);
         $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['array', 'required_without:payments'], 'orders.*' => ['integer'], 'payments' => ['array'], 'payments.*' => ['integer']],
-            ['orders.required_without' => 'اختر الطلبات أو التحصيلات اللي استلمت نقدها.']);
+            ['orders.required_without' => 'اختر الطلبات أو التحصيلات التي استلمت نقدها.']);
         $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
         $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
@@ -219,7 +219,7 @@ class OnlineOrderController extends Controller
             'free_over' => ['nullable', 'numeric', 'min:0'],
             'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
-        ], ['name.unique' => 'فيه منطقة بنفس الاسم في هذا المتجر.']);
+        ], ['name.unique' => 'توجد منطقة بنفس الاسم في هذا المتجر.']);
         $data['fee'] = (float) ($data['fee'] ?? 0);
         $data['sort'] = (int) ($data['sort'] ?? ($zone?->sort ?? $store->zones()->max('sort') + 1));
         $data['is_active'] = $request->boolean('is_active');

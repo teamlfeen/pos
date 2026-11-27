@@ -72,7 +72,7 @@ class StockTransferController extends Controller
         $allowed = Location::whereIn('branch_id', $user->branchIds())->pluck('id');
         abort_unless($allowed->contains((int) $data['from_location_id']), 403);
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
-        // الاستلام الفوري لمن له صلاحية على الوجهة (مثلاً مستودع ↔ معرض نفس الفرع)
+        // الاستلام الفوري لمن له صلاحية على الوجهة (مثلًا مستودع ↔ معرض نفس الفرع)
         $receiveNow = $request->boolean('receive_now') && $allowed->contains((int) $data['to_location_id']);
         $t = $service->transfer($data, $user, $receiveNow);
 
@@ -121,7 +121,7 @@ class StockTransferController extends Controller
         abort_unless($request->user()->branchIds()->contains($transfer->fromLocation->branch_id), 403);
         $service->cancel($transfer, $request->user());
 
-        return back()->with('status', 'تم إلغاء التحويل ورجعت الكميات للمصدر.');
+        return back()->with('status', 'تم إلغاء التحويل وأُعيدت الكميات إلى المصدر.');
     }
 
     /** سند صرف (issue) أو سند استلام (receipt) للطباعة */

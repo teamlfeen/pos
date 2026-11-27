@@ -147,7 +147,7 @@ class EndOfServiceController extends Controller
         $u = $this->ownSettlement($request, $settlement);
         $this->eos->cancel($settlement, $u);
 
-        return redirect()->route('hr.eos')->with('status', 'أُلغيت المخالصة '.$settlement->number.' ورجع الموظف لحالته.');
+        return redirect()->route('hr.eos')->with('status', 'أُلغيت المخالصة '.$settlement->number.' وعاد الموظف إلى حالته السابقة.');
     }
 
     public function voucher(Request $request, EosSettlement $settlement): View

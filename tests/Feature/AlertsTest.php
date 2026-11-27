@@ -34,7 +34,7 @@ class AlertsTest extends TestCase
         $this->assertContains('orders_late', $keys);
         $this->assertContains('quotes_accepted', $keys);
         $this->assertContains('deposits_expired', $keys);
-        $this->assertSame('orders_late', $keys[0]); // الأخطر أولاً
+        $this->assertSame('orders_late', $keys[0]); // الأخطر أولًا
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee('يحتاج انتباهك')->assertSee('أوامر بيع تأخر تسليمها');
 

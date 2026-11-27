@@ -15,7 +15,7 @@
                     <thead><tr><th>الصنف</th><th>الوحدة / الوزن</th><th>الدفعة</th><th class="w-24">النسخ</th><th class="text-end">السعر</th><th></th></tr></thead>
                     <tbody id="lblRows"></tbody>
                 </table>
-                <div id="lblEmpty" class="py-10 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو افتح الشاشة من فاتورة مشتريات أو صنف أو دفعة لتعبئتها تلقائياً.</div>
+                <div id="lblEmpty" class="py-10 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو افتح الشاشة من فاتورة مشتريات أو صنف أو دفعة لتعبئتها تلقائيًا.</div>
             </div>
         </div>
 
@@ -46,7 +46,7 @@
             </div>
             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 المجموع <b id="lblCount" class="tabular-nums">0</b> ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.
-                <div class="mt-1 text-xs">الصنف الموزون: اكتب وزن العبوة ويطلع ملصق بباركود الميزان (يقرأه الكاشير بالوزن والسعر)@unless ($scale['enabled']) — فعّل «باركود الميزان» من <a href="{{ route('structure') }}#tab-sales" class="underline">المنشأة ← البيع والميزان</a> أولاً@endunless، أو خلّه فاضي لملصق رف بسعر الكيلو.</div>
+                <div class="mt-1 text-xs">الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)@unless ($scale['enabled']) — فعّل «باركود الميزان» من <a href="{{ route('structure') }}#tab-sales" class="underline">المنشأة ← البيع والميزان</a> أولًا@endunless، أو اتركه فارغًا لملصق رف بسعر الكيلو.</div>
             </div>
             <button class="btn btn-primary w-full" id="lblPrint" disabled>معاينة وطباعة</button>
         </div>
@@ -73,7 +73,7 @@
                 const p = byId[r.product_id];
                 return `<tr>
                     <td><div class="font-medium">${esc(p.name)}</div><div class="text-xs text-slate-500" dir="ltr" style="text-align:start">${esc(p.barcode || p.sku)}</div></td>
-                    <td>${p.weighed ? `<div class="flex items-center gap-1"><input type="number" step="0.001" min="0" max="99.999" value="${r.weight || ''}" placeholder="للرف: فاضي" class="input !py-1 w-28 tabular-nums" data-i="${i}" data-f="weight" dir="ltr"><span class="text-xs text-slate-500">كجم</span></div>${r.weight && !(scale.enabled && p.scale_code) ? '<div class="mt-1 text-xs text-amber-600">باركود الميزان مقفول أو الصنف بدون رقم ميزان — بيطبع الباركود العادي</div>' : ''}` : p.units.length ? `<select class="input !py-1" data-i="${i}" data-f="unit_id"><option value="">الأساسية</option>${p.units.map(u => `<option value="${u.id}" ${+r.unit_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
+                    <td>${p.weighed ? `<div class="flex items-center gap-1"><input type="number" step="0.001" min="0" max="99.999" value="${r.weight || ''}" placeholder="للرف: فارغ" class="input !py-1 w-28 tabular-nums" data-i="${i}" data-f="weight" dir="ltr"><span class="text-xs text-slate-500">كجم</span></div>${r.weight && !(scale.enabled && p.scale_code) ? '<div class="mt-1 text-xs text-amber-600">باركود الميزان غير مفعّل أو الصنف بلا رقم ميزان — سيُطبع الباركود العادي</div>' : ''}` : p.units.length ? `<select class="input !py-1" data-i="${i}" data-f="unit_id"><option value="">الأساسية</option>${p.units.map(u => `<option value="${u.id}" ${+r.unit_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
                     <td>${p.batches.length ? `<select class="input !py-1" data-i="${i}" data-f="batch_id"><option value="">بدون</option>${p.batches.map(b => `<option value="${b.id}" ${+r.batch_id === b.id ? 'selected' : ''}>${esc(b.no)}${b.expires ? ' · ' + b.expires : ''}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
                     <td><input type="number" min="1" max="500" value="${r.copies}" class="input !py-1 tabular-nums" data-i="${i}" data-f="copies"></td>
                     <td class="text-end tabular-nums">${p.weighed ? (r.weight ? money(p.price * r.weight) + `<div class="text-xs text-slate-500">${money(p.price)} / كجم</div>` : money(p.price) + '<div class="text-xs text-slate-500">/ كجم</div>') : money(p.price)}</td>

@@ -49,8 +49,8 @@
             <div><label class="label">إلى</label><select name="to_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             <div id="tItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addTItem()">+ صنف</button>
-            <div><label class="label">ملاحظات (تظهر في السند)</label><textarea name="notes" rows="2" class="input" placeholder="مثلاً: تعبئة رفوف المعرض"></textarea></div>
-            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="receive_now" value="1" class="mt-1"> <span>استلام فوري <span class="block text-xs text-slate-500">للتحويل داخل نفس الفرع. بدونه يخرج من المصدر الآن ويبقى «بانتظار الاستلام» حتى يستلمه أمين الوجهة ويصدر سند الاستلام.</span></span></label>
+            <div><label class="label">ملاحظات (تظهر في السند)</label><textarea name="notes" rows="2" class="input" placeholder="مثلًا: تعبئة رفوف المعرض"></textarea></div>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="receive_now" value="1" class="mt-1"> <span>استلام فوري <span class="block text-xs text-slate-500">للتحويل داخل الفرع نفسه. بدونه تخرج الكمية من المصدر الآن وتبقى «بانتظار الاستلام» حتى يستلمها أمين الوجهة ويُصدر سند الاستلام.</span></span></label>
             <button class="btn btn-primary w-full">إصدار سند الصرف</button>
         </form>
         </dialog>
@@ -60,7 +60,7 @@
         const tProducts = @json($products), tSerials = @json($serials);
         const tFrom = () => document.querySelector('#dlg-new [name=from_location_id]').value;
         let tN = 0;
-        // الصنف المتتبَّع: قائمة القطع المتوفرة في المصدر، والكمية = المختار (بدون اختيار = الأقدم تلقائياً)
+        // الصنف المتتبَّع: قائمة القطع المتوفرة في المصدر، والكمية = المختار (بدون اختيار = الأقدم تلقائيًا)
         function tSerialBox(row) {
             const i = row.dataset.i, p = tProducts.find(x => x.id === +row.querySelector('select').value), box = row.querySelector('[data-sn]'), qty = row.querySelector('[data-qty]');
             const list = p?.track_serials ? (tSerials[p.id]?.[tFrom()] ?? []) : [];
@@ -68,7 +68,7 @@
             if (!p?.track_serials) { qty.readOnly = false; return; }
             box.innerHTML = `<div class="mb-1 flex justify-between text-xs text-slate-500"><span>اختر القطع (${list.length} متوفرة في المصدر)</span><span data-cnt></span></div>`
                 + (list.length ? `<div class="flex max-h-32 flex-wrap gap-1 overflow-y-auto">${list.map(s => `<label class="flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-xs has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" dir="ltr"><input type="checkbox" class="sr-only" name="items[${i}][serials][]" value="${s}">${s}</label>`).join('')}</div>` : '<div class="text-xs text-rose-600">لا توجد قطع بأرقام في هذا الموقع.</div>');
-            const sync = () => { const n = box.querySelectorAll(':checked').length; qty.readOnly = n > 0; if (n) qty.value = n; box.querySelector('[data-cnt]').textContent = n ? `مختار ${n}` : 'بدون اختيار = الأقدم'; };
+            const sync = () => { const n = box.querySelectorAll(':checked').length; qty.readOnly = n > 0; if (n) qty.value = n; box.querySelector('[data-cnt]').textContent = n ? `المختار: ${n}` : 'بدون اختيار = الأقدم'; };
             box.onchange = sync; sync();
         }
         function addTItem() {

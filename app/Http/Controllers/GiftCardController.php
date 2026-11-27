@@ -148,7 +148,7 @@ class GiftCardController extends Controller
         $data = $request->validate(['expires_on' => ['required', 'date', 'after_or_equal:today']], [], ['expires_on' => 'تاريخ الصلاحية']);
         $this->service->extend($giftCard, $data['expires_on'], $request->user());
 
-        return back()->with('status', 'صارت البطاقة صالحة حتى '.$data['expires_on'].'.');
+        return back()->with('status', 'أصبحت البطاقة صالحة حتى '.$data['expires_on'].'.');
     }
 
     public function cancel(Request $request, GiftCard $giftCard): RedirectResponse

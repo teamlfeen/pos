@@ -9,10 +9,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Carbon;
 
-/** مصروف مدفوع مقدماً (1150) يُطفأ شهرياً على حساب المصروف حسب نوعه */
+/** مصروف مدفوع مقدمًا (1150) يُطفأ شهريًا على حساب المصروف حسب نوعه */
 class PrepaidExpense extends Model
 {
-    public const STATUSES = ['active' => 'قيد الإطفاء', 'completed' => 'مكتمل', 'closed' => 'أُنهي مبكراً'];
+    public const STATUSES = ['active' => 'قيد الإطفاء', 'completed' => 'مكتمل', 'closed' => 'أُنهي مبكرًا'];
 
     public const TONES = ['active' => 'badge-warn', 'completed' => 'badge-good', 'closed' => 'badge'];
 

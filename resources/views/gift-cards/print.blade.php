@@ -69,7 +69,7 @@
             <hr>
             <div class="c"><img src="{{ $row['qr'] }}" style="width:24mm;height:24mm" alt=""></div>
             <div class="c" style="font-size:.9em">امسح الرمز لمعرفة الرصيد</div>
-            <div class="c" style="font-size:.85em;margin-top:3px">تُستخدم في جميع فروعنا كطريقة دفع، ولا تُستبدل نقداً. احتفظ بها — حاملها يستخدمها.</div>
+            <div class="c" style="font-size:.85em;margin-top:3px">تُستخدم في جميع فروعنا كطريقة دفع، ولا تُستبدل نقدًا. احتفظ بها — حاملها يستخدمها.</div>
         </div>
         @if (! $loop->last)<div class="cut"></div>@endif
     @endforeach
@@ -92,7 +92,7 @@
                     <table style="width:100%"><tr>
                         <td>
                             <div class="est">طريقة الاستخدام</div>
-                            <div class="terms">قدّم البطاقة عند الدفع في أي فرع، ويُخصم المبلغ من رصيدها والباقي يبقى للمرة القادمة. لا تُستبدل نقداً، وحاملها يستخدمها — احفظها مثل النقود.@if ($c->expires_on) صالحة حتى <bdi dir="ltr">{{ $c->expires_on->format('Y-m-d') }}</bdi>.@endif</div>
+                            <div class="terms">قدّم البطاقة عند الدفع في أي فرع، ويُخصم المبلغ من رصيدها والباقي يبقى للمرة القادمة. لا تُستبدل نقدًا، وحاملها يستخدمها — احفظها مثل النقود.@if ($c->expires_on) صالحة حتى <bdi dir="ltr">{{ $c->expires_on->format('Y-m-d') }}</bdi>.@endif</div>
                             @if ($c->pin)<div style="margin-top:1.5mm;font-size:8pt">الرمز السري: <b dir="ltr">{{ $c->pin }}</b></div>@endif
                         </td>
                         <td style="width:22mm;text-align:center"><img src="{{ $row['qr'] }}" style="width:20mm;height:20mm" alt=""><div style="font-size:6pt">الرصيد</div></td>

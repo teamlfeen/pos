@@ -109,7 +109,7 @@ class QuotationController extends Controller
 
     private function authorizeQuotes(Request $request)
     {
-        abort_unless($request->user()->can('quote'), 403, 'ما عندك صلاحية عروض الأسعار.');
+        abort_unless($request->user()->can('quote'), 403, 'ليست لديك صلاحية عروض الأسعار.');
 
         return $request->user();
     }

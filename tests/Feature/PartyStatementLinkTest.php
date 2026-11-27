@@ -128,7 +128,7 @@ class PartyStatementLinkTest extends TestCase
             ->assertJsonPath('data.statement_url', null)->assertJsonCount(2, 'data.open_documents')->assertJsonCount(2, 'data.movements');
         $this->assertSame($inv->number, $res->json('data.open_documents.0.number'));
         $this->assertStringStartsWith('https://wa.me/966551112244', $res->json('data.reminder_url'));
-        $this->assertSame(180.0, (float) $res->json('data.movements.0.balance')); // الأحدث أولاً
+        $this->assertSame(180.0, (float) $res->json('data.movements.0.balance')); // الأحدث أولًا
 
         $link = $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link')->assertOk()->json('data');
         $this->assertSame($this->client->refresh()->statementUrl(), $link['statement_url']);

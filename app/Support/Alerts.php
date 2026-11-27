@@ -61,7 +61,7 @@ class Alerts
             $late = $q()->where('status', 'ordered')->whereNotNull('delivery_on')->where('delivery_on', '<', $today);
             $add('orders_late', 'bad', 'أوامر بيع تأخر تسليمها', 'قيمتها '.number_format((float) (clone $late)->sum('total'), 2).' — سلّمها أو حدّث الموعد', (clone $late)->count(), route('quotations.index', ['tab' => 'ordered']));
             $soon = $q()->where('status', 'ordered')->whereBetween('delivery_on', [$today, now($tz)->addDay()->toDateString()]);
-            $add('orders_due', 'warn', 'أوامر بيع تسليمها اليوم أو غداً', 'جهّزها من المستودع', $soon->count(), route('quotations.index', ['tab' => 'ordered']));
+            $add('orders_due', 'warn', 'أوامر بيع تسليمها اليوم أو غدًا', 'جهّزها من المستودع', $soon->count(), route('quotations.index', ['tab' => 'ordered']));
             $accepted = $q()->where('status', 'accepted')->where(fn ($w) => $w->whereNull('valid_until')->orWhere('valid_until', '>=', $today));
             $add('quotes_accepted', 'warn', 'عروض وافق عليها العميل ولم تتأكد', 'أكّدها أوامر بيع لحجز الكمية', $accepted->count(), route('quotations.index'));
             $expiring = $q()->where('status', 'sent')->whereBetween('valid_until', [$today, now($tz)->addDays(3)->toDateString()]);
@@ -71,8 +71,8 @@ class Alerts
         if ($u->can('sell')) {
             $add('requests', 'warn', 'طلبات فواتير بانتظار الصندوق', 'من تطبيق الموظفين', InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
             $online = OnlineOrder::where('establishment_id', $est)->whereIn('branch_id', $branches);
-            $add('online_new', 'bad', 'طلبات أونلاين جديدة بانتظار القبول', 'اقبلها لحجز الكمية وبدء التجهيز', (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
-            $add('online_ready', 'info', 'طلبات أونلاين جاهزة للتسليم', 'حصّلها من نقطة البيع عند الاستلام', (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
+            $add('online_new', 'bad', 'طلبات إلكترونية جديدة بانتظار القبول', 'اقبلها لحجز الكمية وبدء التجهيز', (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
+            $add('online_ready', 'info', 'طلبات إلكترونية جاهزة للتسليم', 'حصّلها من نقطة البيع عند الاستلام', (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
             $bd = Birthdays::upcoming($est, 0)->where('greeted', false)->count();
             $add('birthdays', 'info', 'أعياد ميلاد عملاء اليوم', 'هنّئهم برسالة واتساب جاهزة', $bd, route('customers', ['tab' => 'birthdays']));
             $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');
@@ -116,11 +116,11 @@ class Alerts
 
             // الشيكات: المستلمة اللي جا تاريخها (أودعها)، والصادرة اللي تستحق خلال 3 أيام (جهّز رصيد البنك)
             $chq = fn ($d) => Cheque::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('direction', $d)->where('status', 'pending');
-            $add('cheques_in_due', 'warn', 'شيكات مستلمة جا تاريخ استحقاقها', 'أودعها في البنك وسجّل التحصيل', $chq('in')->whereDate('due_date', '<=', $today)->count(), route('cheques.index', ['dir' => 'in', 'due' => 'overdue']));
+            $add('cheques_in_due', 'warn', 'شيكات مستلمة حلّ تاريخ استحقاقها', 'أودعها في البنك وسجّل التحصيل', $chq('in')->whereDate('due_date', '<=', $today)->count(), route('cheques.index', ['dir' => 'in', 'due' => 'overdue']));
             $add('cheques_with_collector', 'warn', 'أوراق شيكات مع المحصّلين من أكثر من يوم', 'استلمها منهم في المكتب قبل الإيداع', $chq('in')->withCollector()->where('created_at', '<', $staleCut)->count(), route('cheques.index', ['dir' => 'in', 'holder' => 'collector']));
             $low = ChequeBook::where('establishment_id', $est)->where('is_active', true)->whereRaw('last_number - next_number + 1 <= 5')->count();
-            $add('cheque_book_low', 'info', 'دفتر شيكات قارب يخلص', 'باقي 5 أوراق أو أقل — اطلب دفتر جديد من البنك', $low, route('cheques.index', ['dir' => 'out']));
-            $add('cheques_out_due', 'info', 'شيكات صادرة تستحق خلال 3 أيام', 'تأكد إن رصيد البنك يغطيها', $chq('out')->whereDate('due_date', '<=', now($tz)->addDays(3)->toDateString())->count(), route('cheques.index', ['dir' => 'out', 'due' => 'week']));
+            $add('cheque_book_low', 'info', 'دفتر شيكات أوشك على النفاد', 'بقيت 5 أوراق أو أقل — اطلب دفترًا جديدًا من البنك', $low, route('cheques.index', ['dir' => 'out']));
+            $add('cheques_out_due', 'info', 'شيكات صادرة تستحق خلال 3 أيام', 'تأكد أن رصيد البنك يغطيها', $chq('out')->whereDate('due_date', '<=', now($tz)->addDays(3)->toDateString())->count(), route('cheques.index', ['dir' => 'out', 'due' => 'week']));
 
             $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))
                 ->whereHas('cashRegister', fn ($w) => $w->whereIn('branch_id', $branches));
@@ -131,10 +131,10 @@ class Alerts
             $low = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')->join('products', 'products.id', '=', 'stock_levels.product_id')
                 ->whereIn('locations.branch_id', $branches)->where('products.type', 'stock')->where('products.is_active', true)
                 ->where('stock_levels.reorder_level', '>', 0)->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count();
-            // الدفعات: المنتهي في المخزون (لازم يتلف) والقريب من الانتهاء خلال 30 يوم (بيعه أولاً أو ارجعه للمورد)
+            // الدفعات: المنتهي في المخزون (لازم يتلف) والقريب من الانتهاء خلال 30 يوم (بيعه أولًا أو ارجعه للمورد)
             $batches = fn () => DB::table('stock_batches')->join('locations', 'locations.id', '=', 'stock_batches.location_id')->whereIn('locations.branch_id', $branches)->where('stock_batches.quantity', '>', 0);
-            $add('batches_expired', 'bad', 'دفعات منتهية الصلاحية في المخزون', 'ما تنباع — أتلفها أو ارجعها للمورد', $batches()->where('stock_batches.expires_on', '<', $today)->count(), route('batches.index', ['state' => 'expired']));
-            $add('batches_soon', 'warn', 'دفعات تنتهي خلال 30 يوم', 'قدّمها في العرض أو اعمل عليها عرض ترويجي', $batches()->whereBetween('stock_batches.expires_on', [$today, now($tz)->addDays(StockBatch::SOON_DAYS)->toDateString()])->count(), route('batches.index', ['state' => 'soon']));
+            $add('batches_expired', 'bad', 'دفعات منتهية الصلاحية في المخزون', 'لا يمكن بيعها — أتلفها أو أرجعها للمورد', $batches()->where('stock_batches.expires_on', '<', $today)->count(), route('batches.index', ['state' => 'expired']));
+            $add('batches_soon', 'warn', 'دفعات تنتهي خلال 30 يوم', 'قدّمها في العرض أو أنشئ لها عرضًا ترويجيًا', $batches()->whereBetween('stock_batches.expires_on', [$today, now($tz)->addDays(StockBatch::SOON_DAYS)->toDateString()])->count(), route('batches.index', ['state' => 'soon']));
             $trq = TransferRequest::whereIn('from_branch_id', $branches)->where('status', 'pending');
             $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', 'طلبات تحويل مخزون مطلوب منك صرفها', 'من فروع/مواقع أخرى — اصرفها أو ارفضها', $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
             $add('low_stock', 'info', 'أصناف وصلت حد الطلب', 'اطلبها من المورد أو حوّلها من مستودع آخر', $low, route('products', ['low' => 1]));
@@ -147,7 +147,7 @@ class Alerts
             // تخلص خلال أسبوع حسب سرعة البيع (ولسه ما انطلبت كفاية في أوامر مفتوحة)
             $locs = DB::table('locations')->whereIn('branch_id', $branches)->pluck('id');
             $runout = rescue(fn () => StockPlanning::plan($est, $locs)->filter(fn ($r) => $r->stock > 0 && $r->cover !== null && $r->cover < 7 && $r->suggested > 0)->count(), 0, true);
-            $add('stock_runout', 'warn', 'أصناف تخلص خلال أسبوع حسب سرعة البيع', 'الطلبيات الذكية تجمعها حسب المورد — أمر شراء بضغطة', $runout, route('smart-reorder.index'));
+            $add('stock_runout', 'warn', 'أصناف تنفد خلال أسبوع حسب سرعة البيع', 'الطلبيات الذكية تجمعها حسب المورد — أمر شراء بضغطة', $runout, route('smart-reorder.index'));
             $add('po_late', 'warn', 'أوامر شراء متأخرة عن موعد التسليم', 'تابعها مع المورد أو أغلق الباقي', $poLate, route('purchase-orders.index', ['tab' => 'late']));
         }
 

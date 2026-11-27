@@ -1,4 +1,4 @@
-<x-layouts.app title="حركة الصندوق" subtitle="كل داخل وطالع بالنقد والشبكة والتحويل، وعلى أي حساب نزل">
+<x-layouts.app title="حركة الصندوق" subtitle="كل ما دخل وخرج بالنقد والشبكة والتحويل، والحساب الذي قُيِّد عليه">
     @php
         $methods = \App\Models\CashMovement::METHODS;
         $categories = \App\Models\CashMovement::CATEGORIES;
@@ -19,9 +19,9 @@
         <div class="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 p-4 text-sm dark:border-slate-800">
             <div><div class="text-xs text-slate-500">أول اليوم</div><div class="font-bold tabular-nums">{{ $m($cash['open']) }}</div></div>
             <span class="text-slate-400">+</span>
-            <div><div class="text-xs text-slate-500">الداخل نقداً</div><div class="font-bold tabular-nums text-emerald-600">{{ $m($cash['in']) }}</div></div>
+            <div><div class="text-xs text-slate-500">الداخل نقدًا</div><div class="font-bold tabular-nums text-emerald-600">{{ $m($cash['in']) }}</div></div>
             <span class="text-slate-400">−</span>
-            <div><div class="text-xs text-slate-500">الطالع نقداً</div><div class="font-bold tabular-nums text-rose-600">{{ $m($cash['out']) }}</div></div>
+            <div><div class="text-xs text-slate-500">الخارج نقدًا</div><div class="font-bold tabular-nums text-rose-600">{{ $m($cash['out']) }}</div></div>
             <span class="text-slate-400">=</span>
             <div class="rounded-xl bg-slate-100 px-3 py-1.5 dark:bg-slate-800"><div class="text-xs text-slate-500">الآن</div><div class="font-extrabold tabular-nums">{{ $m($cash['now']) }}</div></div>
         </div>
@@ -33,7 +33,7 @@
             <div class="card">
                 <div class="text-sm text-slate-500">{{ $label }}</div>
                 <div class="mt-2 flex justify-between text-sm"><span>داخل</span><span class="font-semibold text-emerald-600 tabular-nums">{{ number_format($s['in'], 2) }}</span></div>
-                <div class="flex justify-between text-sm"><span>طالع</span><span class="font-semibold text-rose-600 tabular-nums">{{ number_format($s['out'], 2) }}</span></div>
+                <div class="flex justify-between text-sm"><span>خارج</span><span class="font-semibold text-rose-600 tabular-nums">{{ number_format($s['out'], 2) }}</span></div>
                 <div class="mt-1 flex justify-between border-t border-slate-100 pt-1 font-bold dark:border-slate-800"><span>الصافي</span><span class="tabular-nums">{{ number_format($s['in'] - $s['out'], 2) }}</span></div>
             </div>
         @endforeach
@@ -61,9 +61,9 @@
                     @foreach ($categories as $k => $l)<option value="{{ $k }}" @selected(($filters['category'] ?? '') === $k)>{{ $l }}</option>@endforeach
                 </select>
                 <select name="direction" class="input">
-                    <option value="">داخل وطالع</option>
+                    <option value="">داخل وخارج</option>
                     <option value="in" @selected(($filters['direction'] ?? '') === 'in')>داخل</option>
-                    <option value="out" @selected(($filters['direction'] ?? '') === 'out')>طالع</option>
+                    <option value="out" @selected(($filters['direction'] ?? '') === 'out')>خارج</option>
                 </select>
                 <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input" title="من">
                 <div class="flex gap-2">
@@ -123,7 +123,7 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="label">الاتجاه</label>
-                    <select name="direction" class="input"><option value="in">داخل</option><option value="out" @selected(old('direction') === 'out')>طالع</option></select>
+                    <select name="direction" class="input"><option value="in">داخل</option><option value="out" @selected(old('direction') === 'out')>خارج</option></select>
                 </div>
                 <div>
                     <label class="label">النوع</label>

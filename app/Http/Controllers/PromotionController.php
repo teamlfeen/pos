@@ -87,9 +87,9 @@ class PromotionController extends Controller
             'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'is_active' => ['nullable', 'boolean'],
         ], [
-            'product_ids.required_if' => 'اختر صنفاً واحداً على الأقل.',
-            'category_ids.required_if' => 'اختر تصنيفاً واحداً على الأقل.',
-            'ends_at.after' => 'نهاية العرض لازم تكون بعد بدايته.',
+            'product_ids.required_if' => 'اختر صنفًا واحدًا على الأقل.',
+            'category_ids.required_if' => 'اختر تصنيفًا واحدًا على الأقل.',
+            'ends_at.after' => 'يجب أن تكون نهاية العرض بعد بدايته.',
         ]);
         if ($d['type'] === 'percent' && (float) $d['value'] > 100) {
             throw ValidationException::withMessages(['value' => 'النسبة لا تتجاوز 100%.']);

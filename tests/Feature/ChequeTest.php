@@ -168,7 +168,7 @@ class ChequeTest extends TestCase
         $this->post(route('cheques.bounce', $bad), ['reason' => 'رصيد غير كافٍ'])->assertSessionHasNoErrors();
 
         $rows = collect($this->get(route('reports.show', 'cheques-maturity'))->assertOk()->assertSee('صافي التدفق المتوقع')->viewData('rows'))->keyBy('bucket');
-        $this->assertSame([1, 200.0], [$rows['جا تاريخها أو فات']['in_count'], $rows['جا تاريخها أو فات']['in']]);
+        $this->assertSame([1, 200.0], [$rows['حلّ تاريخها أو تجاوزته']['in_count'], $rows['حلّ تاريخها أو تجاوزته']['in']]);
         $this->assertEqualsWithDelta(300, $rows['خلال 7 أيام']['in'], 0.001);
         $this->assertEqualsWithDelta(-450, $rows['31 - 60 يوم']['net'], 0.001);
 
@@ -207,7 +207,7 @@ class ChequeTest extends TestCase
         $this->assertFalse($book->fresh()->is_active);
         $pay()->assertSessionHasErrors('cheque_book_id');
         $this->assertSame(0, $book->fresh()->remaining());
-        $this->get(route('cheques.index', ['dir' => 'out']))->assertSee('خلص الدفتر');
+        $this->get(route('cheques.index', ['dir' => 'out']))->assertSee('انتهى الدفتر');
     }
 
     public function test_book_low_alert(): void

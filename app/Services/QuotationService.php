@@ -50,17 +50,17 @@ class QuotationService
     public function save(?Quotation $q, array $d, User $user): Quotation
     {
         if ($q && ! $q->isEditable()) {
-            throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].' — ما يتعدل. انسخه لعرض جديد.']);
+            throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].' — لا يمكن تعديله. انسخه إلى عرض جديد.']);
         }
         $branch = Branch::with('establishment')->where('establishment_id', $user->establishment_id)->findOrFail($q?->branch_id ?? $d['branch_id']);
         if (! $user->canAccessBranch($branch->id)) {
-            throw ValidationException::withMessages(['branch_id' => 'ما عندك صلاحية على هذا الفرع.']);
+            throw ValidationException::withMessages(['branch_id' => 'ليست لديك صلاحية على هذا الفرع.']);
         }
         $party = ! empty($d['party_id']) ? Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->find($d['party_id']) : null;
         if (! $party && empty($d['buyer_name'])) {
             throw ValidationException::withMessages(['party_id' => 'اختر العميل أو اكتب اسمه.']);
         }
-        // عنوان التسليم من عناوين العميل نفسه فقط، وينحفظ نصه وقت الحفظ (لو تعدل العنوان لاحقاً يبقى المستند كما هو)
+        // عنوان التسليم من عناوين العميل نفسه فقط، وينحفظ نصه وقت الحفظ (لو تعدل العنوان لاحقًا يبقى المستند كما هو)
         $address = $party && ! empty($d['delivery_address_id']) ? PartyAddress::where('party_id', $party->id)->where('kind', 'address')->find($d['delivery_address_id']) : null;
         $location = ! empty($d['location_id']) ? Location::where('branch_id', $branch->id)->find($d['location_id']) : null;
         $location ??= Location::where('branch_id', $branch->id)->where('is_active', true)->orderByRaw("CASE WHEN type = 'warehouse' THEN 0 ELSE 1 END")->orderBy('id')->first();
@@ -123,7 +123,7 @@ class QuotationService
     public function accept(Quotation $q, string $via = 'staff'): Quotation
     {
         if (! in_array($q->status, ['draft', 'sent'], true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => 'العرض ما يقبل الموافقة الآن.']);
+            throw ValidationException::withMessages(['quotation' => 'لا يمكن قبول العرض الآن.']);
         }
         if ($q->isExpired()) {
             throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ أو انسخه لعرض جديد.']);
@@ -136,7 +136,7 @@ class QuotationService
     public function reject(Quotation $q, ?string $reason, string $via = 'staff'): Quotation
     {
         if (! in_array($q->status, Quotation::OPEN, true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => 'العرض ما يقبل الرفض الآن.']);
+            throw ValidationException::withMessages(['quotation' => 'لا يمكن رفض العرض الآن.']);
         }
         $q->update(['status' => 'rejected', 'close_reason' => $reason ? mb_substr($reason, 0, 255) : null, 'closed_at' => now()]);
 
@@ -176,7 +176,7 @@ class QuotationService
                 throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ أو حوّله لأمر بيع مسودة.']);
             }
             if (! $q->location_id) {
-                throw ValidationException::withMessages(['location_id' => 'حدد المستودع اللي يُحجز منه.']);
+                throw ValidationException::withMessages(['location_id' => 'حدد المستودع الذي يُحجز منه.']);
             }
             $this->assertStock($q);
             $q->update([
@@ -211,8 +211,8 @@ class QuotationService
     }
 
     /**
-     * إصدار فاتورة من العرض/الأمر بالأسعار المثبتة. أمر البيع يقبل تسليماً جزئياً ($quantities: item_id => كمية)،
-     * والدفع: deposit_amount من العربون (عربون الأمر أولاً) والباقي بـ method.
+     * إصدار فاتورة من العرض/الأمر بالأسعار المثبتة. أمر البيع يقبل تسليمًا جزئيًا ($quantities: item_id => كمية)،
+     * والدفع: deposit_amount من العربون (عربون الأمر أولًا) والباقي بـ method.
      */
     public function invoice(Quotation $q, CashRegister $register, array $pay, User $user, string $type = 'simplified', ?array $quantities = null): Invoice
     {
@@ -222,7 +222,7 @@ class QuotationService
                 throw ValidationException::withMessages(['quotation' => 'أكّد العرض (قبول أو أمر بيع) قبل الفوترة.']);
             }
             if ($register->branch_id !== $q->branch_id) {
-                throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقاً من فرع العرض.']);
+                throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقًا من فرع العرض.']);
             }
             if ($quantities !== null && $q->status !== 'ordered') {
                 throw ValidationException::withMessages(['quantities' => 'التسليم الجزئي لأوامر البيع المؤكدة فقط.']);
@@ -277,7 +277,7 @@ class QuotationService
         });
     }
 
-    /** دفعات الفاتورة: من العربون أولاً ثم الباقي بالطريقة المختارة (النقد يقبل مبلغ مستلم أكبر) */
+    /** دفعات الفاتورة: من العربون أولًا ثم الباقي بالطريقة المختارة (النقد يقبل مبلغ مستلم أكبر) */
     private function payments(array $pay, float $total): array
     {
         if (isset($pay[0]['method'])) {
@@ -307,7 +307,7 @@ class QuotationService
             throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
         }
         $q->loadMissing('items');
-        // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوتراً بما سُلّم
+        // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوترًا بما سُلّم
         $partly = $q->isPartlyDelivered();
         $q->update(['status' => $partly ? 'invoiced' : 'cancelled', 'closed_at' => now(),
             'close_reason' => mb_substr(($partly ? 'أُلغي الباقي بدون تسليم' : '').($partly && $reason ? ': ' : '').($reason ?? ''), 0, 255) ?: null]);

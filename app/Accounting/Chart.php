@@ -8,7 +8,7 @@ use App\Models\LedgerAccount;
 
 /**
  * دليل الحسابات الافتراضي (على نمط الدليل الموحد للمنشآت الصغيرة في السعودية).
- * الحسابات اللي لها system_key يرحّل عليها النظام تلقائياً، وكل حساب مالي
+ * الحسابات اللي لها system_key يرحّل عليها النظام تلقائيًا، وكل حساب مالي
  * (صندوق/بنك/محفظة) حساب فرعي تحت مجموعته.
  */
 class Chart
@@ -48,7 +48,7 @@ class Chart
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
                     ['1140', 'سلف وعهد الموظفين', 'Employee advances', 'asset', false, 'employee_advances'],
-                    ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, 'prepaid_expenses'],
+                    ['1150', 'مصروفات مدفوعة مقدمًا', 'Prepaid expenses', 'asset', false, 'prepaid_expenses'],
                     ['1160', 'دفعات مقدمة للموردين', 'Supplier advances', 'asset', false, 'supplier_advances'],
                 ]],
                 ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
@@ -80,7 +80,7 @@ class Chart
             ]],
             ['3', 'حقوق الملكية', 'Equity', 'equity', true, null, [
                 ['3101', 'رأس المال', 'Capital', 'equity', false, 'capital'],
-                ['3102', 'جاري المالك', 'Owner current account', 'equity', false, 'owner_current'],
+                ['3102', 'جارٍ المالك', 'Owner current account', 'equity', false, 'owner_current'],
                 ['3103', 'الأرصدة الافتتاحية', 'Opening balances', 'equity', false, 'opening_equity'],
                 ['3104', 'الأرباح المحتجزة', 'Retained earnings', 'equity', false, 'retained_earnings'],
             ]],

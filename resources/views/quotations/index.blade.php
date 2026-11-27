@@ -3,13 +3,13 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tabs = ['open' => 'العروض المفتوحة', 'order_draft' => 'أوامر بيع مسودة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
 @endphp
-<x-layouts.app title="عروض الأسعار وأوامر البيع" subtitle="عرض سعر يُرسل للعميل برابط أو PDF، يقبله من جواله، يتأكد أمر بيع يحجز الكمية في المستودع، ثم يتحول لفاتورة بالأسعار المتفق عليها.">
+<x-layouts.app title="عروض الأسعار وأوامر البيع" subtitle="عرض سعر يُرسل للعميل برابط أو PDF فيقبله من جواله، ثم يُؤكَّد أمرَ بيع يحجز الكمية في المستودع، ثم يتحول إلى فاتورة بالأسعار المتفق عليها.">
     <x-slot:actions><a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ أمر بيع جديد</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="قيمة العروض المفتوحة" :value="$summary['open_value']" money :hint="$counts['open'].' عرض بانتظار العميل'" />
         <x-stat label="أوامر بيع قائمة (محجوزة)" :value="$summary['ordered_value']" money :hint="$counts['ordered'].' أمر بانتظار التسليم والفوترة'" :tone="$counts['ordered'] ? 'warn' : null" />
-        <x-stat label="معدل التحويل (90 يوم)" :value="$summary['rate'] === null ? '—' : $summary['rate'].'%'" :hint="$summary['won'].' من '.$summary['all'].' عرض محسوم'" :tone="$summary['rate'] !== null && $summary['rate'] >= 50 ? 'good' : null" />
+        <x-stat label="معدل التحويل (90 يومًا)" :value="$summary['rate'] === null ? '—' : $summary['rate'].'%'" :hint="$summary['won'].' من '.$summary['all'].' عرض محسوم'" :tone="$summary['rate'] !== null && $summary['rate'] >= 50 ? 'good' : null" />
         <x-stat label="فُوتر هذا الشهر" :value="$summary['month_invoiced']" money />
     </div>
 
@@ -54,7 +54,7 @@
                         @if ($q->invoice)<div class="text-xs"><a href="{{ route('invoices.show', $q->invoice) }}" class="hover:underline" dir="ltr">{{ $q->invoice->number }}</a></div>@endif</td>
                     <td class="text-sm text-slate-500">{{ $q->user?->name }}</td>
                     <td class="text-end">@if (in_array($q->status, Quotation::OPEN, true))
-                        <form method="POST" action="{{ route('quotations.to-order', $q) }}" onsubmit="return confirm('تحويل {{ $q->number }} لأمر بيع مسودة؟')">@csrf<button class="btn btn-ghost whitespace-nowrap !px-3 !py-1 text-xs" title="يأخذ رقم أمر بيع ويبقى قابلاً للتعديل، والحجز عند التأكيد">← أمر بيع</button></form>
+                        <form method="POST" action="{{ route('quotations.to-order', $q) }}" onsubmit="return confirm('تحويل {{ $q->number }} لأمر بيع مسودة؟')">@csrf<button class="btn btn-ghost whitespace-nowrap !px-3 !py-1 text-xs" title="يأخذ رقم أمر بيع ويبقى قابلًا للتعديل، والحجز عند التأكيد">← أمر بيع</button></form>
                     @endif</td>
                 </tr>
             @empty

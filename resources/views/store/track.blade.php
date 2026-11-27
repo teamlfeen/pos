@@ -30,13 +30,13 @@
             <div class="text-xs text-slate-500">رقم الطلب</div>
             <div class="text-2xl font-bold tabular-nums" dir="ltr">{{ $order->number }}</div>
             <div class="mt-2"><span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span></div>
-            @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">استلمنا طلبك، وبنأكده خلال دقائق.</p>
+            @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">استلمنا طلبك، وسنؤكده خلال دقائق.</p>
             @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">نجهّز طلبك الآن — حوالي {{ $store->prep_minutes }} دقيقة.</p>
-            @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وبيطلع مع المندوب قريباً.' : 'طلبك جاهز — تفضّل استلمه من '.$store->branch->name.'.' }}</p>
-            @elseif ($order->status === 'out_for_delivery' && $order->arrived_at)<p class="mt-3 text-sm font-semibold">🛵 المندوب وصل عند موقعك — جهّز المبلغ (نقد أو شبكة).</p>
-            @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">طلبك مع المندوب في الطريق إليك.@if ($order->eta_minutes && $order->out_at) يوصل تقريباً {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('g:i') }} {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('A') === 'AM' ? 'ص' : 'م' }}.@endif</p>
+            @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وسيخرج مع المندوب قريبًا.' : 'طلبك جاهز — تفضّل باستلامه من '.$store->branch->name.'.' }}</p>
+            @elseif ($order->status === 'out_for_delivery' && $order->arrived_at)<p class="mt-3 text-sm font-semibold">🛵 وصل المندوب إلى موقعك — جهّز المبلغ (نقد أو شبكة).</p>
+            @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">طلبك مع المندوب في الطريق إليك.@if ($order->eta_minutes && $order->out_at) يصل تقريبًا {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('g:i') }} {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('A') === 'AM' ? 'ص' : 'م' }}.@endif</p>
             @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">أُلغي الطلب — {{ $order->cancel_reason }}</p>
-            @else<p class="mt-3 text-sm text-slate-500">شكراً لك! تم التسليم.</p>@endif
+            @else<p class="mt-3 text-sm text-slate-500">شكرًا لك! تم التسليم.</p>@endif
         </div>
 
         @if ($order->status !== 'cancelled')

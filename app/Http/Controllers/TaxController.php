@@ -42,7 +42,7 @@ class TaxController extends Controller
         abort_unless($taxRate->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->validated($request);
         if ($taxRate->is_default && ! $data['is_active']) {
-            return back()->withErrors(['is_active' => 'لا يمكن إيقاف النوع الافتراضي؛ اختر نوعاً افتراضياً آخر أولاً.']);
+            return back()->withErrors(['is_active' => 'لا يمكن إيقاف النوع الافتراضي؛ اختر نوعًا افتراضيًا آخر أولًا.']);
         }
         $taxRate->update($data);
         $this->afterSave($taxRate);
@@ -59,7 +59,7 @@ class TaxController extends Controller
             $this->afterSave($taxRate);
         });
 
-        return back()->with('status', '«'.$taxRate->name.'» صار النوع الافتراضي للأصناف.');
+        return back()->with('status', '«'.$taxRate->name.'» أصبح النوع الافتراضي للأصناف.');
     }
 
     /** طريقة التسعير: الأسعار شاملة الضريبة أو تضاف عليها */
@@ -94,7 +94,7 @@ class TaxController extends Controller
         $cat = $data['category'];
         if ($cat === 'S') {
             if ((float) $data['rate'] <= 0) {
-                throw ValidationException::withMessages(['rate' => 'النسبة الأساسية لازم أكبر من صفر.']);
+                throw ValidationException::withMessages(['rate' => 'يجب أن تكون النسبة الأساسية أكبر من صفر.']);
             }
             $data['exemption_code'] = null;
         } else {

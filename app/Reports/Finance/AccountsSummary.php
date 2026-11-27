@@ -17,14 +17,14 @@ class AccountsSummary extends Report
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'الداخل والطالع لكل حساب (نقدية الفروع، البنوك) بالفترة، والرصيد الحالي.'; }
+    public static function description(): string { return 'الوارد والصادر لكل حساب (نقدية الفروع، البنوك) بالفترة، والرصيد الحالي.'; }
 
     public function filters(): array { return ['range', 'branch']; }
 
     public function columns(ReportContext $ctx): array
     {
         return ['name' => ['الحساب', 'text'], 'type' => ['النوع', 'text'], 'count' => ['الحركات', 'int'], 'in' => ['داخل', 'money'],
-            'out' => ['طالع', 'money'], 'net' => ['صافي الفترة', 'money'], 'balance' => ['الرصيد الحالي', 'money']];
+            'out' => ['خارج', 'money'], 'net' => ['صافي الفترة', 'money'], 'balance' => ['الرصيد الحالي', 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection

@@ -6,7 +6,7 @@
 <x-layouts.app :title="$budget->name" :subtitle="'بنود الموازنة — '.$centers[$center]">
     <x-slot:actions>
         <a href="{{ route('accounting.budgets.show', $budget) }}" class="btn btn-ghost">المقارنة بالفعلي</a>
-        <form method="POST" action="{{ route('accounting.budgets.status', $budget) }}" onsubmit="return confirm('{{ $locked ? 'إرجاع الموازنة مسودة للتعديل؟' : 'اعتماد الموازنة؟ تنقفل البنود عن التعديل.' }}')">
+        <form method="POST" action="{{ route('accounting.budgets.status', $budget) }}" onsubmit="return confirm('{{ $locked ? 'إرجاع الموازنة مسودة للتعديل؟' : 'اعتماد الموازنة؟ ستُقفل البنود ولن يمكن تعديلها.' }}')">
             @csrf<input type="hidden" name="status" value="{{ $locked ? 'draft' : 'approved' }}">
             <button class="btn {{ $locked ? 'btn-ghost' : 'btn-primary' }}">{{ $locked ? 'إرجاع مسودة' : 'اعتماد الموازنة' }}</button>
         </form>
@@ -45,7 +45,7 @@
                             @foreach ($short as $m => $l)
                                 <td class="!px-1"><input name="cells[{{ $a->id }}][{{ $m }}]" value="{{ isset($grid[$a->id][$m]) ? rtrim(rtrim(number_format($grid[$a->id][$m], 2, '.', ''), '0'), '.') : '' }}" inputmode="decimal" class="input !w-20 !px-2 !py-1 text-end tabular-nums" dir="ltr" data-m="{{ $m }}" @disabled($locked) aria-label="{{ $a->name }} — {{ Budget::MONTHS[$m] }}"></td>
                             @endforeach
-                            <td class="!px-1"><input class="input !w-28 !px-2 !py-1 text-end font-semibold tabular-nums" dir="ltr" data-total inputmode="decimal" @disabled($locked) title="اكتب المبلغ السنوي ويتوزع بالتساوي على 12 شهر" aria-label="{{ $a->name }} — السنة"></td>
+                            <td class="!px-1"><input class="input !w-28 !px-2 !py-1 text-end font-semibold tabular-nums" dir="ltr" data-total inputmode="decimal" @disabled($locked) title="اكتب المبلغ السنوي ليُوزَّع بالتساوي على 12 شهرًا" aria-label="{{ $a->name }} — السنة"></td>
                         </tr>
                     @endforeach
                 @endforeach
@@ -62,7 +62,7 @@
             </table>
         </div>
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-slate-500">المبالغ موجبة للإيراد والمصروف. خانة «السنة» توزّع المبلغ بالتساوي على الأشهر. {{ $locked ? 'الموازنة معتمدة — رجّعها مسودة للتعديل.' : '' }}</p>
+            <p class="text-xs text-slate-500">المبالغ موجبة للإيراد والمصروف. خانة «السنة» توزّع المبلغ بالتساوي على الأشهر. {{ $locked ? 'الموازنة معتمدة — أعدها إلى مسودة للتعديل.' : '' }}</p>
             @unless ($locked)<button class="btn btn-primary">حفظ «{{ $centers[$center] }}»</button>@endunless
         </div>
     </form>

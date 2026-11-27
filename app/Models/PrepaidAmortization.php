@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
-/** إطفاء شهر من مصروف مقدم: قيد مصروف ← مصروفات مدفوعة مقدماً بتاريخ أول الشهر */
+/** إطفاء شهر من مصروف مقدم: قيد مصروف ← مصروفات مدفوعة مقدمًا بتاريخ أول الشهر */
 class PrepaidAmortization extends Model
 {
     protected $guarded = ['id'];

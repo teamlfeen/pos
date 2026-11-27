@@ -17,7 +17,7 @@ class Certificate
     public function __construct(string $binarySecurityToken)
     {
         $decoded = base64_decode($binarySecurityToken, true);
-        // لو التوكن أصلاً base64(DER) نتقبله
+        // لو التوكن أصلًا base64(DER) نتقبله
         $this->base64Der = $decoded !== false && preg_match('/^[A-Za-z0-9+\/=\s]+$/', $decoded) ? trim($decoded) : $binarySecurityToken;
         $this->der = base64_decode($this->base64Der, true) ?: throw new RuntimeException('شهادة غير صالحة.');
     }

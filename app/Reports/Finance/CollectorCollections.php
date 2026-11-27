@@ -25,7 +25,7 @@ class CollectorCollections extends Report
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق واللي لسه في عهدته (العهدة القائمة الآن مهما كان تاريخها).'; }
+    public static function description(): string { return 'سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق والذي ما زال في عهدته (العهدة القائمة الآن مهما كان تاريخها).'; }
 
     public function filters(): array { return ['range', 'branch', 'collector', 'collection_channel', 'collection_view']; }
 
@@ -41,7 +41,7 @@ class CollectorCollections extends Report
                 'method' => ['الطريقة', 'text'], 'via' => ['الجهاز/الحساب', 'text'], 'reference' => ['المرجع', 'code'], 'status' => ['الحالة', 'text'], 'amount' => ['المبلغ', 'money']];
         }
 
-        return ['collector' => ['المحصّل', 'text'], 'count' => ['السندات', 'int'], 'customers' => ['العملاء', 'int'], 'cash' => ['نقداً', 'money'], 'card' => ['شبكة', 'money'],
+        return ['collector' => ['المحصّل', 'text'], 'count' => ['السندات', 'int'], 'customers' => ['العملاء', 'int'], 'cash' => ['نقدًا', 'money'], 'card' => ['شبكة', 'money'],
             'transfer' => ['تحويل', 'money'], 'cheque' => ['شيكات', 'money'], 'total' => ['الإجمالي', 'money'], 'settled' => ['نقد ميداني مسلّم', 'money'], 'custody' => ['في عهدته الآن', 'money']];
     }
 

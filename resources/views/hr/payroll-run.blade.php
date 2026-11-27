@@ -12,7 +12,7 @@
         @if ($draft)
             <form method="POST" action="{{ route('hr.payroll.action', [$run, 'recalculate']) }}">@csrf<button class="btn btn-ghost border border-slate-200 dark:border-slate-700">إعادة الحساب</button></form>
             <form method="POST" action="{{ route('hr.payroll.action', [$run, 'delete']) }}" onsubmit="return confirm('حذف المسودة؟')">@csrf<button class="btn btn-ghost">حذف</button></form>
-            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'approve']) }}" onsubmit="return confirm('اعتماد المسير؟ بعدها ما تقدر تعدّل.')">@csrf<button class="btn btn-primary">اعتماد</button></form>
+            <form method="POST" action="{{ route('hr.payroll.action', [$run, 'approve']) }}" onsubmit="return confirm('اعتماد المسير؟ لن يمكنك التعديل بعد ذلك.')">@csrf<button class="btn btn-primary">اعتماد</button></form>
         @elseif ($run->status === 'approved')
             <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-pay').showModal()">صرف الرواتب</button>
         @endif
@@ -78,7 +78,7 @@
             <div><label class="label">بيان الإضافة</label><input name="additions_note" class="input" placeholder="مكافأة أداء، عمولة…"></div>
             <div><label class="label">جزاء / استقطاع آخر</label><input name="other_deductions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
             <div><label class="label">بيان الاستقطاع</label><input name="deductions_note" class="input" placeholder="جزاء، تلفيات…"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">أقساط السلف تنزل تلقائياً من «السلف»، ما تحتاج تكتبها هنا.</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">تُخصم أقساط السلف تلقائيًا من «السلف»، فلا حاجة إلى كتابتها هنا.</p>
         </x-form-dialog>
     @endif
 
@@ -87,7 +87,7 @@
             <form method="POST" action="{{ route('hr.payroll.action', [$run, 'pay']) }}" class="space-y-4 p-6">
                 @csrf
                 <h3 class="text-lg font-bold">صرف رواتب {{ $run->monthLabel() }}</h3>
-                <p class="text-sm text-slate-500">يُسجَّل صافي كل موظف ({{ number_format((float) $run->total_net, 2) }} إجمالاً) كمصروف «رواتب» من الحساب المختار، على فرع الموظف وقسمه.</p>
+                <p class="text-sm text-slate-500">يُسجَّل صافي كل موظف ({{ number_format((float) $run->total_net, 2) }} إجمالًا) كمصروف «رواتب» من الحساب المختار، على فرع الموظف وقسمه.</p>
                 <div><label class="label">الصرف من حساب</label><select name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ FinancialAccount::LABELS[$a->type] ?? $a->type }}) — رصيد {{ number_format((float) $a->balance, 2) }}</option>@endforeach</select></div>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button>

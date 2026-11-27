@@ -22,8 +22,8 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="صافي المبيعات" :value="array_sum($report['netSales'])" money />
         <x-stat label="صافي الربح" :value="$report['netTotal']" money :tone="$report['netTotal'] < 0 ? 'bad' : 'good'" :hint="$report['marginTotal'] !== null ? 'هامش '.$report['marginTotal'].'%' : null" />
-        <x-stat label="الأعلى ربحاً" :value="$best ? number_format($report['net'][$best['key']], 2) : '—'" :hint="$best['name'] ?? null" :tone="$best && $report['net'][$best['key']] < 0 ? 'bad' : null" />
-        <x-stat label="الأقل ربحاً" :value="$worst ? number_format($report['net'][$worst['key']], 2) : '—'" :hint="$worst['name'] ?? null" :tone="$worst && $report['net'][$worst['key']] < 0 ? 'bad' : null" />
+        <x-stat label="الأعلى ربحًا" :value="$best ? number_format($report['net'][$best['key']], 2) : '—'" :hint="$best['name'] ?? null" :tone="$best && $report['net'][$best['key']] < 0 ? 'bad' : null" />
+        <x-stat label="الأقل ربحًا" :value="$worst ? number_format($report['net'][$worst['key']], 2) : '—'" :hint="$worst['name'] ?? null" :tone="$worst && $report['net'][$worst['key']] < 0 ? 'bad' : null" />
     </div>
 
     <div class="card overflow-x-auto !p-0">
@@ -51,5 +51,5 @@
             </tbody>
         </table>
     </div>
-    <p class="mt-3 text-xs text-slate-500">القسم يجي من الفاتورة وحركة الصندوق ومسير الرواتب (قسم الموظف)، وتقدر تحدده لكل سطر في القيد اليدوي. «غير موزّع» = قيود بدون قسم (مثل المشتريات غير المخزنية والمصروفات العامة) — وزّعها بقيد يدوي لو تبي.</p>
+    <p class="mt-3 text-xs text-slate-500">يُؤخذ القسم من الفاتورة وحركة الصندوق ومسير الرواتب (قسم الموظف)، ويمكنك تحديده لكل سطر في القيد اليدوي. «غير موزّع» = قيود بدون قسم (مثل المشتريات غير المخزنية والمصروفات العامة) — ويمكنك توزيعها بقيد يدوي.</p>
 </x-layouts.app>

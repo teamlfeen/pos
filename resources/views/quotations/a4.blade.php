@@ -170,7 +170,7 @@
         <tr>
             <td style="width:50%" class="muted">توقيع وختم {{ $est->name }}<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:70%"></div></td>
             <td class="muted">موافقة العميل
-                @if ($q->accepted_at)<div style="margin-top:6px;color:#047857">تمت الموافقة {{ $q->accepted_via === 'link' ? 'إلكترونياً عبر الرابط' : '' }} بتاريخ <span dir="ltr">{{ $q->accepted_at->timezone($tz)->format('Y-m-d H:i') }}</span></div>
+                @if ($q->accepted_at)<div style="margin-top:6px;color:#047857">تمت الموافقة {{ $q->accepted_via === 'link' ? 'إلكترونيًا عبر الرابط' : '' }} بتاريخ <span dir="ltr">{{ $q->accepted_at->timezone($tz)->format('Y-m-d H:i') }}</span></div>
                 @else<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:70%"></div>@endif
             </td>
         </tr>

@@ -105,7 +105,7 @@ class QuotationTest extends TestCase
         $this->assertSame(7.0, Reservations::reserved($this->register->location_id)[$this->product->id]);
 
         // الرصيد 10 والمحجوز 7: نقطة البيع تبيع 3 فقط
-        $this->sell(4)->assertStatus(422)->assertJsonFragment(['items' => ['«'.$this->product->name.'»: المتاح للبيع 3 فقط — محجوز 7 لأوامر بيع وطلبات أونلاين قائمة.']]);
+        $this->sell(4)->assertStatus(422)->assertJsonFragment(['items' => ['«'.$this->product->name.'»: المتاح للبيع 3 فقط — محجوز 7 لأوامر بيع وطلبات إلكترونية قائمة.']]);
         $this->sell(3)->assertCreated();
         $this->assertSame(7.0, $this->onHand());
 
@@ -142,7 +142,7 @@ class QuotationTest extends TestCase
         $this->assertSame('invoiced', $q->status);
         $this->assertEqualsWithDelta($total, (float) $invoice->total, 0.001);
         $this->assertSame($q->id, $invoice->quotation_id);
-        $this->assertSame('used', $orderDep->fresh()->status); // عربون الأمر خُصم أولاً
+        $this->assertSame('used', $orderDep->fresh()->status); // عربون الأمر خُصم أولًا
         $this->assertSame('open', CustomerDeposit::whereNull('quotation_id')->where('party_id', $this->customer->id)->first()->status);
         $this->assertEqualsWithDelta(100, (float) $invoice->payments()->where('method', 'deposit')->sum('amount'), 0.001);
         $this->assertSame(8.0, $this->onHand());

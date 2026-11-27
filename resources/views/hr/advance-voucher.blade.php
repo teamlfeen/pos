@@ -54,7 +54,7 @@
 <body>
 <div class="toolbar">
     <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('hr.advances') }}">رجوع للسلف</a>
+    <a href="{{ route('hr.advances') }}">العودة إلى السلف</a>
 </div>
 <div class="page">
     <table class="head">

@@ -42,7 +42,7 @@
             @csrf
             <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-800">
                 <span class="font-semibold">الأصناف <span class="text-sm font-normal text-slate-400">{{ $req->items->count() }}</span></span>
-                @if ($canApprove)<span class="text-xs text-slate-500">عدّل «المعتمد» لو تبي كمية أقل (صفر = بدون)</span>@endif
+                @if ($canApprove)<span class="text-xs text-slate-500">عدّل «المعتمد» إن أردت كمية أقل (صفر = بدون)</span>@endif
             </div>
             <table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
                 <thead><tr><th>الصنف</th><th class="max-sm:hidden">الوحدة</th><th class="text-end">المطلوب</th><th class="text-end">الرصيد</th><th @class(['text-end', 'w-28' => $canApprove])>المعتمد</th></tr></thead>
@@ -90,7 +90,7 @@
             </div>
             @if ($siblings->isNotEmpty() && $reviewer)
                 <div class="card text-sm">
-                    <div class="mb-2 text-slate-500">طلبات معتمدة أخرى لنفس الموقع — اجمعها في أمر واحد:</div>
+                    <div class="mb-2 text-slate-500">طلبات معتمدة أخرى للموقع نفسه — اجمعها في أمر واحد:</div>
                     <a href="{{ route('purchase-orders.create', ['requests' => [$req->id, ...$siblings->pluck('id')]]) }}" class="btn btn-ghost w-full">أمر شراء من {{ $siblings->count() + 1 }} طلبات ({{ $siblings->pluck('number')->implode('، ') }})</a>
                 </div>
             @endif
@@ -99,7 +99,7 @@
 
     @if ($canApprove)
         <x-form-dialog id="dlg-reject" label="رفض" :action="route('purchase-requests.reject', $req)">
-            <div class="sm:col-span-2"><label class="label" for="rj-note">سبب الرفض</label><textarea id="rj-note" name="review_note" rows="3" class="input" required maxlength="500" placeholder="مثال: متوفر في المستودع الرئيسي — اطلب تحويل"></textarea></div>
+            <div class="sm:col-span-2"><label class="label" for="rj-note">سبب الرفض</label><textarea id="rj-note" name="review_note" rows="3" class="input" required maxlength="500" placeholder="مثال: متوفر في المستودع الرئيسي — اطلب تحويلًا"></textarea></div>
         </x-form-dialog>
         <script>document.querySelector('#dlg-reject [data-title]').textContent = 'رفض الطلب {{ $req->number }}';</script>
     @endif

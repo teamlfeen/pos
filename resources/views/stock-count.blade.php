@@ -39,7 +39,7 @@
 
     @if ($moved->isNotEmpty())
         <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            تحرك {{ $moved->count() }} صنف في هذا الموقع منذ بدء الجرد (بيع/تحويل). الفرق يُحسب على الكمية وقت البدء، فعدّ هذه الأصناف كما كانت عند البدء أو ابدأ جرداً جديداً لها.
+            تحرك {{ $moved->count() }} صنف في هذا الموقع منذ بدء الجرد (بيع/تحويل). الفرق يُحسب على الكمية وقت البدء، فعدّ هذه الأصناف كما كانت عند البدء أو ابدأ جردًا جديدًا لها.
         </div>
     @endif
 
@@ -96,7 +96,7 @@
             </div>
             @if ($open)
                 <div class="sticky bottom-0 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white/95 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-                    <span class="text-xs text-slate-500">احفظ أثناء العد؛ تقدر تكمل لاحقاً من أي جهاز. الحقل الفاضي = لم يُعد.</span>
+                    <span class="text-xs text-slate-500">احفظ أثناء العد؛ يمكنك الإكمال لاحقًا من أي جهاز. الحقل الفارغ = لم يُعد.</span>
                     <div class="flex gap-2">
                         <button type="button" class="btn btn-ghost" onclick="if (confirm('إلغاء الجرد بدون أي تغيير على المخزون؟')) document.getElementById('cancelForm').submit()">إلغاء الجرد</button>
                         <button class="btn btn-primary">حفظ العد</button>
@@ -116,8 +116,8 @@
                     <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800"><div class="text-xs text-slate-500">المعدود</div><b class="tabular-nums">{{ $s['counted'] }} / {{ $s['lines'] }}</b></div>
                     <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800"><div class="text-xs text-slate-500">صافي الفرق بالتكلفة</div><b class="tabular-nums" dir="ltr">{{ $f($s['plus_value'] - $s['short_value']) }}</b></div>
                 </div>
-                <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="zero_uncounted" value="1" class="mt-1"> <span>اعتبار الأصناف غير المعدودة صفراً <span class="block text-xs text-slate-500">بدونه تبقى كمياتها كما هي ولا تدخل في التسوية ({{ $s['lines'] - $s['counted'] }} صنف).</span></span></label>
-                <p class="text-xs text-slate-500">الاعتماد نهائي: يرحّل الفروقات للمخزون كحركة «جرد مخزون» بتكلفة الصنف، ويُحفظ تقرير الفروقات. التغييرات غير المحفوظة في الجدول تُحفظ أولاً.</p>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="zero_uncounted" value="1" class="mt-1"> <span>اعتبار الأصناف غير المعدودة صفرًا <span class="block text-xs text-slate-500">بدونه تبقى كمياتها كما هي ولا تدخل في التسوية ({{ $s['lines'] - $s['counted'] }} صنف).</span></span></label>
+                <p class="text-xs text-slate-500">الاعتماد نهائي: يرحّل الفروقات للمخزون كحركة «جرد مخزون» بتكلفة الصنف، ويُحفظ تقرير الفروقات. التغييرات غير المحفوظة في الجدول تُحفظ أولًا.</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn btn-primary">اعتماد وترحيل</button></div>
             </form>
         </dialog>
@@ -164,7 +164,7 @@
             });
             document.getElementById('countForm').addEventListener('submit', () => { dirty = false; });
             addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
-            // الاعتماد: لو فيه تغييرات بالجدول نحفظها أولاً (نفس الطلب) ثم نعتمد
+            // الاعتماد: لو فيه تغييرات بالجدول نحفظها أولًا (نفس الطلب) ثم نعتمد
             async function saveFirst(e) {
                 if (!dirty) return true;
                 e.preventDefault();

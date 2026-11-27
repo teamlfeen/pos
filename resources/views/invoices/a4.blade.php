@@ -29,7 +29,7 @@
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
     .url { word-break: break-all; }
     @unless ($forPdf)
-    /* الرابط العام يفتحه العميل من جواله: الأقسام فوق بعض، وجدول الأصناف يمرر أفقياً */
+    /* الرابط العام يفتحه العميل من جواله: الأقسام فوق بعض، وجدول الأصناف يمرر أفقيًا */
     @media screen and (max-width: 640px) {
         .page { padding: 16px; }
         .toolbar { padding: 0 12px; }
@@ -142,7 +142,7 @@
         <tr>
             <td style="width:55%;vertical-align:top">
                 <div class="box">
-                    <b>الدفع</b> <span class="badge">{{ ['paid' => 'مدفوعة', 'partial' => 'مدفوعة جزئياً', 'unpaid' => 'غير مدفوعة'][$invoice->payment_status] ?? $invoice->payment_status }}</span>
+                    <b>الدفع</b> <span class="badge">{{ ['paid' => 'مدفوعة', 'partial' => 'مدفوعة جزئيًا', 'unpaid' => 'غير مدفوعة'][$invoice->payment_status] ?? $invoice->payment_status }}</span>
                     @foreach ($invoice->payments as $p)
                         <div style="margin-top:3px">{{ $methods[$p->method] ?? $p->method }}
                             @if ($p->terminal) — {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})@endif

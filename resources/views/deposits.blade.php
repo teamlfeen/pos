@@ -2,7 +2,7 @@
     use App\Models\CustomerDeposit;
     $f = fn ($v) => number_format((float) $v, 2);
 @endphp
-<x-layouts.app title="العربون والدفعات المقدمة" subtitle="مبالغ يدفعها العميل مقدماً لحجز طلبية أو بضاعة، تبقى التزاماً على المنشأة حتى تُخصم من فاتورته في نقطة البيع أو تُرد له.">
+<x-layouts.app title="العربون والدفعات المقدمة" subtitle="مبالغ يدفعها العميل مقدمًا لحجز طلبية أو بضاعة، تبقى التزامًا على المنشأة حتى تُخصم من فاتورته في نقطة البيع أو تُرد له.">
     <x-slot:actions>@can('reports')<a href="{{ route('reports.show', 'deposit-aging') }}" class="btn btn-ghost">أعمار العربون</a>@endcan<button type="button" class="btn btn-primary" onclick="openForm('dlg-deposit')">+ قبض عربون</button></x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -65,7 +65,7 @@
                 </select></div>
         @endif
         @include('partials.pay-fields', ['prefix' => 'dp'])
-        <p class="text-xs text-slate-500 sm:col-span-2">يدخل المبلغ الصندوق ويُقيَّد التزاماً على حساب العميل (2107)@if ($vatRegistered)، والدفعة المقدمة تصدر لها فاتورة ضريبية تُبلَّغ للهيئة وتُخصم ضريبتها من الفاتورة النهائية@endif. عند البيع اختر العميل في نقطة البيع ثم «من العربون».</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">يدخل المبلغ الصندوق ويُقيَّد التزامًا على حساب العميل (2107)@if ($vatRegistered)، والدفعة المقدمة تصدر لها فاتورة ضريبية تُبلَّغ للهيئة وتُخصم ضريبتها من الفاتورة النهائية@endif. عند البيع اختر العميل في نقطة البيع ثم «من العربون».</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-refund" label="رد عربون" :action="'#'" wide>

@@ -27,10 +27,10 @@ class PosReturnController extends Controller
         $q = trim((string) $request->validate(['q' => ['required', 'string', 'max:300']])['q']);
         $invoice = $this->find($request->user()->establishment_id, $q);
         if (! $invoice) {
-            throw ValidationException::withMessages(['q' => 'ما لقينا فاتورة بهذا الرقم.']);
+            throw ValidationException::withMessages(['q' => 'لم يُعثر على فاتورة بهذا الرقم.']);
         }
         if ($invoice->kind !== 'sale' || $invoice->status !== 'issued') {
-            throw ValidationException::withMessages(['q' => "المستند {$invoice->number} مو فاتورة بيع قابلة للإرجاع."]);
+            throw ValidationException::withMessages(['q' => "المستند {$invoice->number} ليس فاتورة بيع قابلة للإرجاع."]);
         }
 
         return response()->json($this->payload($invoice));
@@ -100,7 +100,7 @@ class PosReturnController extends Controller
         $number = strtoupper(preg_replace('/\s+/', '', $q));
 
         return (clone $base)->whereRaw('UPPER(number) = ?', [$number])->first()
-            // آخر جزء فقط (مثلاً 35 أو 000035) — لو تطابق فاتورة وحدة بالضبط
+            // آخر جزء فقط (مثلًا 35 أو 000035) — لو تطابق فاتورة وحدة بالضبط
             ?? (ctype_digit($number) ? $this->bySuffix($base, $number) : null);
     }
 

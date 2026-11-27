@@ -190,11 +190,11 @@ class HrController extends Controller
             'weekly_off.*' => ['integer', 'between:1,7'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [
-            'iban' => 'الآيبان يبدأ بـ SA وبعدها 22 رقم.',
+            'iban' => 'الآيبان يبدأ بـ SA ويليه 22 رقمًا.',
             'id_number.digits' => 'رقم الهوية/الإقامة 10 أرقام.',
             'birth_date.before' => 'عمر الموظف أقل من 15 سنة.',
             'end_date.required_if' => 'اكتب تاريخ انتهاء الخدمة.',
-            'annual_leave_days.min' => 'الإجازة السنوية 21 يوم على الأقل (نظام العمل).',
+            'annual_leave_days.min' => 'الإجازة السنوية 21 يومًا على الأقل (نظام العمل).',
         ]);
         if (! empty($data['department_id'])) {
             $deptBranch = Department::whereKey($data['department_id'])->value('branch_id');
@@ -457,7 +457,7 @@ class HrController extends Controller
         $u = $this->ownAdvance($request, $advance);
         $advances->cancel($advance, $u);
 
-        return back()->with('status', 'أُلغيت السلفة '.$advance->number.' ورجع المبلغ للحساب.');
+        return back()->with('status', 'أُلغيت السلفة '.$advance->number.' وأُعيد المبلغ إلى الحساب.');
     }
 
     public function advanceVoucher(Request $request, EmployeeAdvance $advance): View
@@ -468,7 +468,7 @@ class HrController extends Controller
         return view('hr.advance-voucher', ['a' => $advance, 'est' => $request->user()->establishment, 'schedule' => $this->schedule($advance)]);
     }
 
-    /** جدول الأقساط المتوقع (الشهر، القسط، المسدد فعلاً) */
+    /** جدول الأقساط المتوقع (الشهر، القسط، المسدد فعلًا) */
     private function schedule(EmployeeAdvance $a): array
     {
         $rows = [];

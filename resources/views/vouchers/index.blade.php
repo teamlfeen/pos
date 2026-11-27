@@ -97,7 +97,7 @@
                 <div id="{{ $px }}-docs" class="sm:col-span-2" hidden>
                     <div class="mb-1 flex flex-wrap items-baseline justify-between gap-2">
                         <span class="label !mb-0">{{ $dir === 'in' ? 'الفواتير المفتوحة' : 'فواتير المشتريات المفتوحة' }}</span>
-                        <span class="text-xs text-slate-500" data-hint>اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.</span>
+                        <span class="text-xs text-slate-500" data-hint>اختر الفواتير التي يسددها السند، أو اتركها ليتوزع على الأقدم.</span>
                     </div>
                     <div class="max-h-56 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
                         <table class="table !text-sm"><thead><tr><th class="w-8"></th><th>الفاتورة</th><th>الاستحقاق</th><th class="text-end">المتبقي</th><th class="w-32 text-end">يُسدد</th></tr></thead><tbody data-rows></tbody></table>
@@ -140,7 +140,7 @@
                 const box = document.getElementById(px + '-docs'), picked = [...box.querySelectorAll('input[type=number]:not(:disabled)')];
                 const sum = picked.reduce((t, i) => t + (+i.value || 0), 0);
                 document.getElementById(px + '-amount').value = picked.length ? sum.toFixed(2) : (due > 0 ? due.toFixed(2) : '');
-                box.querySelector('[data-hint]').textContent = picked.length ? picked.length + ' فاتورة · ' + vchMoney(sum) + ' ⃁' : 'اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.';
+                box.querySelector('[data-hint]').textContent = picked.length ? picked.length + ' فاتورة · ' + vchMoney(sum) + ' ⃁' : 'اختر الفواتير التي يسددها السند، أو اتركها ليتوزع على الأقدم.';
             }
             // بعد خطأ تحقق: يرجع جدول الفواتير بدون ما يغيّر المبلغ المكتوب
             addEventListener('DOMContentLoaded', () => [['rv', 'in'], ['pv', 'out']].forEach(([px, dir]) => { const s = document.getElementById(px + '-party'); if (s?.value) vchParty(px, dir, s, true); }));
@@ -149,7 +149,7 @@
         <x-form-dialog id="dlg-cancel" label="إلغاء سند" :action="'#'">
             <div class="sm:col-span-2 text-sm">السند: <b id="cvNo"></b></div>
             <div class="sm:col-span-2"><label class="label" for="cv-reason">سبب الإلغاء</label><input id="cv-reason" name="reason" class="input" required maxlength="255" placeholder="مثال: الشيك ارتد / تسجيل مكرر"></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">يُسجل حركة عكسية بنفس الطريقة والحساب (النقد يطلع من الصندوق أو العهدة)، ويرجع رصيد الطرف كما كان. السند يبقى بالرقم نفسه مختوماً «ملغي».</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">يُسجل حركة عكسية بالطريقة والحساب نفسيهما (يخرج النقد من الصندوق أو العهدة)، ويعود رصيد الطرف كما كان. السند يبقى بالرقم نفسه مختومًا «ملغي».</p>
         </x-form-dialog>
         @if ($errors->any() && old('direction'))<script>addEventListener('DOMContentLoaded', () => document.getElementById(@js(old('direction') === 'in' ? 'dlg-rv' : 'dlg-pv')).showModal())</script>@endif
     @endif

@@ -86,7 +86,7 @@ class CashMovementController extends Controller
         ]);
 
         $register = CashRegister::with('openSession')->findOrFail($data['cash_register_id']);
-        // المصروف طالع دائماً والدخل داخل، ونوعه إلزامي
+        // المصروف طالع دائمًا والدخل داخل، ونوعه إلزامي
         if (in_array($data['category'], ['expense', 'income'], true)) {
             $data['direction'] = $data['category'] === 'expense' ? 'out' : 'in';
             $types = $data['category'] === 'expense' ? CashMovement::EXPENSE_TYPES : CashMovement::INCOME_TYPES;
@@ -119,7 +119,7 @@ class CashMovementController extends Controller
         $confirmed = $request->boolean('budget_confirm');
         if ($blocked && ! ($confirmed && $request->user()->hasPermission('accounting'))) {
             return back()->withErrors(['budget' => $request->user()->hasPermission('accounting')
-                ? 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س — أكّد التجاوز عشان تسجّله.'
+                ? 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س — أكّد التجاوز لتسجيله.'
                 : 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س والموازنة تمنع التجاوز. اطلب من المحاسب تسجيله.'])->withInput();
         }
         unset($data['budget_confirm']);

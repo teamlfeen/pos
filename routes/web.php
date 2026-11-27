@@ -239,6 +239,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/{purchaseOrder}/print', 'print')->name('print');
         Route::get('/{purchaseOrder}/pdf', 'pdf')->name('pdf');
     });
+    Route::controller(\App\Http\Controllers\SeasonalityController::class)->prefix('seasonality')->name('seasonality.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/import', 'import')->name('import');
+        Route::get('/{product}', 'show')->name('show');
+    });
     Route::middleware('can:purchase')->controller(\App\Http\Controllers\SmartReorderController::class)->prefix('smart-reorder')->name('smart-reorder.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');

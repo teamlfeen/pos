@@ -428,7 +428,7 @@ class AccountingController extends Controller
     {
         abort_unless($asset->establishment_id === $this->est($request), 404);
         $asset->load(['branch', 'department', 'account', 'disposalAccount', 'depreciations.run']);
-        // الجدول: المرحّل فعلاً + المتوقع للأشهر الباقية
+        // الجدول: المرحّل فعلًا + المتوقع للأشهر الباقية
         $posted = $asset->depreciations->sortBy(fn ($d) => $d->run->month)->values();
         $rows = [];
         $acc = (float) $asset->opening_accumulated;
@@ -485,7 +485,7 @@ class AccountingController extends Controller
         $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
         $runs = $svc->depreciate($this->est($request), $data['month'], $request->user());
 
-        return back()->with('status', $runs ? 'رُحّل إهلاك '.count($runs).' شهر بإجمالي '.number_format(collect($runs)->sum(fn ($r) => (float) $r->total), 2).'.' : 'ما فيه إهلاك جديد حتى '.$data['month'].'.');
+        return back()->with('status', $runs ? 'رُحّل إهلاك '.count($runs).' شهر بإجمالي '.number_format(collect($runs)->sum(fn ($r) => (float) $r->total), 2).'.' : 'لا يوجد إهلاك جديد حتى '.$data['month'].'.');
     }
 
     public function deleteRun(Request $request, DepreciationRun $run, FixedAssetService $svc): RedirectResponse
@@ -519,7 +519,7 @@ class AccountingController extends Controller
         $data = $request->validate([
             'end_date' => ['required', 'date'], 'name' => ['nullable', 'string', 'max:60'], 'notes' => ['nullable', 'string', 'max:500'],
             'confirm' => ['accepted'],
-        ], ['confirm.accepted' => 'أكّد إنك راجعت الأرقام قبل الإقفال.']);
+        ], ['confirm.accepted' => 'أكّد أنك راجعت الأرقام قبل الإقفال.']);
         $year = $yearEnd->close($this->est($request), $data['end_date'], $request->user(), $data['name'] ?? null, $data['notes'] ?? null);
 
         return redirect()->route('accounting.years')->with('status', 'أُقفلت السنة المالية '.$year->name.' — صافي '.($year->net_profit >= 0 ? 'الربح ' : 'الخسارة ').number_format(abs((float) $year->net_profit), 2).' رُحّل للأرباح المحتجزة، والدفاتر مقفلة حتى '.$year->end_date->toDateString().'.');
@@ -530,7 +530,7 @@ class AccountingController extends Controller
         abort_unless($request->user()->isOwner() && $year->establishment_id === $this->est($request), 403);
         $yearEnd->reopen($year);
 
-        return redirect()->route('accounting.years')->with('status', 'انفتحت السنة المالية '.$year->name.' وانحذف قيد إقفالها.');
+        return redirect()->route('accounting.years')->with('status', 'فُتحت السنة المالية '.$year->name.' وحُذف قيد إقفالها.');
     }
 
     // ───────────────────────── مساعدات ─────────────────────────

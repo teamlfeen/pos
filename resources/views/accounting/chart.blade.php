@@ -10,7 +10,7 @@
         return $max ? (string) ((int) $max + 1) : $g->code.str_pad('1', $len - strlen($g->code), '0', STR_PAD_LEFT);
     };
 @endphp
-<x-layouts.app title="دليل الحسابات" subtitle="شجرة الحسابات بأرصدتها الحالية. الحسابات المعلّمة «نظام» يرحّل عليها البرنامج تلقائياً، والحسابات المالية (الصناديق والبنوك) تنضاف لحالها.">
+<x-layouts.app title="دليل الحسابات" subtitle="شجرة الحسابات بأرصدتها الحالية. الحسابات المعلّمة «نظام» يُرحِّل عليها البرنامج تلقائيًا، والحسابات المالية (الصناديق والبنوك) تُضاف تلقائيًا.">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-account', {parent_id: '', is_group: false}); accLock(false)">+ حساب جديد</button></x-slot:actions>
     @include('accounting._tabs')
 
@@ -40,7 +40,7 @@
                         <div class="flex flex-wrap items-center gap-2">
                             @if ($a->is_group)<svg class="size-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>@endif
                             <span @class(['font-semibold' => $a->is_group])>{{ $a->name }}</span>
-                            @if ($a->system_key && ! $a->is_group)<span class="badge" title="يرحّل عليه النظام تلقائياً">نظام</span>@endif
+                            @if ($a->system_key && ! $a->is_group)<span class="badge" title="يرحّل عليه النظام تلقائيًا">نظام</span>@endif
                             @if ($a->financial_account_id)<span class="badge" title="مربوط بحساب مالي في الإعدادات">حساب مالي</span>@endif
                             @unless ($a->is_active)<span class="badge">موقوف</span>@endunless
                         </div>
@@ -74,9 +74,9 @@
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> فعّال</label>
         </div>
         <div><label class="label">اسم الحساب</label><input name="name" class="input" required maxlength="255"></div>
-        <div><label class="label">الاسم بالإنجليزي (اختياري)</label><input name="name_en" class="input" dir="ltr" maxlength="255"></div>
+        <div><label class="label">الاسم بالإنجليزية (اختياري)</label><input name="name_en" class="input" dir="ltr" maxlength="255"></div>
         <div class="sm:col-span-2"><label class="label">وصف (اختياري)</label><input name="description" class="input" maxlength="500"></div>
-        <p id="accLockNote" class="hidden sm:col-span-2 text-xs text-slate-500">حساب نظام: تقدر تغيّر الاسم والوصف فقط، أما الرمز والمكان فثابتين لأن الترحيل التلقائي يعتمد عليهم.</p>
+        <p id="accLockNote" class="hidden sm:col-span-2 text-xs text-slate-500">حساب نظام: يمكنك تغيير الاسم والوصف فقط، أما الرمز والموقع فثابتان لأن الترحيل التلقائي يعتمد عليهما.</p>
     </x-form-dialog>
     <script>
         function accLock(locked) {

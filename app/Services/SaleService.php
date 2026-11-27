@@ -42,7 +42,7 @@ class SaleService
             throw ValidationException::withMessages(['cash_register_id' => 'الصندوق موقوف.']);
         }
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
         }
 
         $party = isset($data['party_id']) ? Party::where('establishment_id', $est->id)->findOrFail($data['party_id']) : null;
@@ -92,8 +92,8 @@ class SaleService
             $terminal = $this->payments->terminal($register, $p['payment_terminal_id'] ?? null);
             if ($terminal->isIntegrated()) {
                 if (! empty($extra['offline_at'])) {
-                    // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدوياً
-                    throw ValidationException::withMessages(['payments' => 'جهاز الشبكة المربوط ما يُستخدم في البيع بدون اتصال.']);
+                    // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدويًا
+                    throw ValidationException::withMessages(['payments' => 'لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.']);
                 }
                 $tx = $this->terminals->charge($terminal, $register, $p['amount'], $user);
                 if ($tx->status !== 'approved') {
@@ -151,7 +151,7 @@ class SaleService
                 }
                 $movement = $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative,
                     $product->track_serials ? ['serials' => $line['serials'] ?? []] : null);
-                // القطع اللي انباعت فعلاً (المختارة أو الأقدم) تنحفظ على السطر للفاتورة والضمان
+                // القطع اللي انباعت فعلًا (المختارة أو الأقدم) تنحفظ على السطر للفاتورة والضمان
                 if ($product->track_serials && ($sold = SerialService::forMovement($movement))) {
                     $item->update(['serials' => $sold, 'serial_number' => mb_substr(implode(', ', $sold), 0, 100)]);
                 }
@@ -178,14 +178,14 @@ class SaleService
     private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
     {
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
         }
         $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         // استدعاء مفتوح بإيقاف البيع (عيب مصنعي/سلامة)
         if ($blocked = RecallService::blocking($est->id, $products->values())) {
             $p = $products[array_key_first($blocked)];
-            throw ValidationException::withMessages(['items' => "«{$p->name}» عليه استدعاء مفتوح ({$blocked[$p->id]}) — البيع موقوف لين يتقفل الاستدعاء."]);
+            throw ValidationException::withMessages(['items' => "«{$p->name}» عليه استدعاء مفتوح ({$blocked[$p->id]}) — البيع موقوف حتى يُغلق الاستدعاء."]);
         }
         $running = Promotions::running($est->id, $branchId, $at);
 
@@ -220,7 +220,7 @@ class SaleService
             if ($discount < 0 || $discount > $qty * $price) {
                 throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
             }
-            // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدوياً ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
+            // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدويًا ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
             $promo = $manual || ($listed && ! $list->with_promotions) ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
             if (! empty($item['locked_promotion']['id'])) {
                 // عرض ترويجي مثبّت من عرض السعر (يبقى حتى لو انتهى العرض الترويجي)
@@ -383,7 +383,7 @@ class SaleService
                 }
             } elseif ($p['method'] === 'deposit') {
                 if ($direction !== 'in') {
-                    throw ValidationException::withMessages(['payments' => 'الرد على العربون غير متاح — رجّع نقداً أو على حساب العميل.']);
+                    throw ValidationException::withMessages(['payments' => 'الرد إلى العربون غير متاح — أعد المبلغ نقدًا أو إلى حساب العميل.']);
                 }
                 app(PrepaymentService::class)->consume($doc, $party, (float) $p['amount'], $user);
             } elseif ($p['method'] === 'gift_card') {

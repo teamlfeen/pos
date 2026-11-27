@@ -16,7 +16,7 @@
                 <a href="{{ route('accounting.vat', ['frequency' => $k]) }}" @class(['rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $frequency === $k, 'text-slate-500' => $frequency !== $k])>{{ $l }}</a>
             @endforeach
         </nav>
-        <p class="text-xs text-slate-500">الإقرار من المستندات (الفواتير والمشتريات والأصول)، والدفاتر من القيود — الفرق لازم يكون صفر.</p>
+        <p class="text-xs text-slate-500">الإقرار من المستندات (الفواتير والمشتريات والأصول)، والدفاتر من القيود — يجب أن يكون الفرق صفرًا.</p>
     </div>
 
     <div class="card overflow-x-auto !p-0">
@@ -36,7 +36,7 @@
                         @if ($r)
                             @php $open = $r->outstanding(); @endphp
                             <span @class(['badge', 'badge-good' => abs($open) < 0.005])>{{ abs($open) < 0.005 ? 'مقدّم ومسوّى' : 'مقدّم' }}</span>
-                            <div class="mt-1 text-xs text-slate-500">@if ($r->reference)<bdi dir="ltr">{{ $r->reference }}</bdi> · @endif<bdi dir="ltr">{{ $r->filed_on->toDateString() }}</bdi>@if (abs($open) >= 0.005)<br>{{ $open > 0 ? 'باقي للسداد' : 'باقي استرداد' }} {{ $fmt(abs($open)) }}@endif</div>
+                            <div class="mt-1 text-xs text-slate-500">@if ($r->reference)<bdi dir="ltr">{{ $r->reference }}</bdi> · @endif<bdi dir="ltr">{{ $r->filed_on->toDateString() }}</bdi>@if (abs($open) >= 0.005)<br>{{ $open > 0 ? 'المتبقي للسداد' : 'المتبقي للاسترداد' }} {{ $fmt(abs($open)) }}@endif</div>
                         @elseif (! $p['ended'])
                             <span class="badge">الفترة جارية</span>
                         @else
@@ -51,7 +51,7 @@
                                 · <button type="button" class="font-semibold hover:underline" onclick='openForm("dlg-vat-pay", {amount: {{ json_encode(abs($r->outstanding())) }}, reference: {{ json_encode($r->reference) }}}, "{{ route('accounting.vat.pay', $r) }}"); document.querySelector("#dlg-vat-pay [data-title]").textContent = "{{ $r->outstanding() > 0 ? 'سداد للهيئة' : 'استلام المسترد' }} — {{ $r->label() }}"'>{{ $r->outstanding() > 0 ? 'سداد' : 'استلام' }}</button>
                             @endif
                             @if ($owner && $lastFiled?->id === $r->id && $r->payments->isEmpty())
-                                · <form method="POST" action="{{ route('accounting.vat.undo', $r) }}" class="inline" onsubmit="return confirm('إلغاء تسجيل إقرار {{ $r->label() }}؟ ينحذف قيد التسوية.')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">تراجع</button></form>
+                                · <form method="POST" action="{{ route('accounting.vat.undo', $r) }}" class="inline" onsubmit="return confirm('إلغاء تسجيل إقرار {{ $r->label() }}؟ سيُحذف قيد التسوية.')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">تراجع</button></form>
                             @endif
                         @elseif ($owner && $p['ended'] && (! $lastFiled || $p['start'] > $lastFiled->period_end->toDateString()))
                             · <button type="button" class="font-semibold hover:underline" onclick='openForm("dlg-vat-file", {period_start: "{{ $p['start'] }}"}); document.querySelector("#dlg-vat-file [data-title]").textContent = "تسجيل تقديم إقرار {{ $p['label'] }}"'>تسجيل التقديم</button>
@@ -62,7 +62,7 @@
             </tbody>
         </table>
     </div>
-    <p class="mt-3 text-xs text-slate-500">تسجيل التقديم ينقل رصيد 2102 و1130 حتى نهاية الفترة إلى 2106 (صافي مستحق للهيئة) ويقفل الدفاتر حتى نهايتها، والسداد يطلع من الحساب اللي تختاره ويصفّي 2106.</p>
+    <p class="mt-3 text-xs text-slate-500">تسجيل التقديم ينقل رصيد 2102 و1130 حتى نهاية الفترة إلى 2106 (صافي مستحق للهيئة) ويُقفل الدفاتر حتى نهايتها، ويُصرف السداد من الحساب الذي تختاره ويُصفّي 2106.</p>
 
     @if ($owner)
         <x-form-dialog id="dlg-vat-file" label="إقرار" :action="route('accounting.vat.file')">
@@ -72,7 +72,7 @@
             <div><label class="label" for="vf-date">تاريخ التقديم</label><input id="vf-date" name="filed_on" type="date" value="{{ $tzNow->toDateString() }}" max="{{ $tzNow->toDateString() }}" class="input" required></div>
             <div class="sm:col-span-2"><label class="label" for="vf-notes">ملاحظات</label><input id="vf-notes" name="notes" maxlength="500" class="input" placeholder="اختياري"></div>
             <input type="hidden" name="lock" value="0">
-            <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="lock" value="1" checked> إقفال الدفاتر حتى نهاية الفترة (ما ينضاف قيد يدوي بتاريخ قبلها)</label>
+            <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="lock" value="1" checked> إقفال الدفاتر حتى نهاية الفترة (لا يمكن إضافة قيد يدوي بتاريخ يسبقها)</label>
         </x-form-dialog>
         <x-form-dialog id="dlg-vat-pay" label="سداد" action="#">
             <div><label class="label" for="vp-amount">المبلغ</label><input id="vp-amount" name="amount" type="number" step="0.01" min="0.01" class="input" dir="ltr" required></div>

@@ -13,7 +13,7 @@
     {{-- الحسابات المالية: كل حركة داخل/طالع تنزل على حساب --}}
     <section>
         <div class="mb-3 flex items-center justify-between">
-            <p class="text-sm text-slate-500">كل حركة داخل أو طالع تنزل على حساب: النقد على حساب نقدية الصندوق، والشبكة على حساب الجهاز، والتحويل على الحساب المختار.</p>
+            <p class="text-sm text-slate-500">تُسجَّل كل حركة واردة أو صادرة على حساب: النقد على حساب نقدية الصندوق، والشبكة على حساب الجهاز، والتحويل على الحساب المختار.</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ($accounts as $a)

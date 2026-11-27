@@ -51,7 +51,7 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['address' => 'اكتب عنوان التوصيل أو حدّد موقعك.']);
             }
         }
-        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).']);
+        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).']);
 
         $items = [];
         foreach ($data['items'] ?? [] as $i) {
@@ -62,7 +62,7 @@ class OnlineOrderService
             }
         }
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'السلة فاضية.']);
+            throw ValidationException::withMessages(['items' => 'السلة فارغة.']);
         }
         if (count($items) > self::MAX_LINES) {
             throw ValidationException::withMessages(['items' => 'الحد '.self::MAX_LINES.' صنف في الطلب.']);
@@ -146,7 +146,7 @@ class OnlineOrderService
     public function dispatch(OnlineOrder $order, User $user, ?int $driverId = null): OnlineOrder
     {
         if ($order->fulfilment !== 'delivery') {
-            throw ValidationException::withMessages(['order' => 'الطلب استلام من الفرع، ما له توصيل.']);
+            throw ValidationException::withMessages(['order' => 'الطلب للاستلام من الفرع، ولا يشمل التوصيل.']);
         }
         $driver = $driverId ? $this->driver($order, $driverId) : null;
 
@@ -169,7 +169,7 @@ class OnlineOrderService
     public function assign(OnlineOrder $order, User $user, int $driverId): OnlineOrder
     {
         if ($order->fulfilment !== 'delivery') {
-            throw ValidationException::withMessages(['order' => 'الطلب استلام من الفرع، ما له توصيل.']);
+            throw ValidationException::withMessages(['order' => 'الطلب للاستلام من الفرع، ولا يشمل التوصيل.']);
         }
         $driver = $this->driver($order, $driverId);
         $order = $this->move($order, ['new', 'accepted', 'ready', 'out_for_delivery'], null, $user, function (OnlineOrder $o) use ($driver) {
@@ -202,7 +202,7 @@ class OnlineOrderService
         }
         $driver = $order->driver_id ? User::find($order->driver_id) : null;
         if (! $driver) {
-            throw ValidationException::withMessages(['order' => 'عيّن مندوب للطلب أولاً.']);
+            throw ValidationException::withMessages(['order' => 'عيّن مندوبًا للطلب أولًا.']);
         }
         $register = $this->deliveryRegister($order);
         $payment = ['method' => $method, 'amount' => (float) $order->total];
@@ -231,7 +231,7 @@ class OnlineOrderService
     {
         $register->loadMissing('openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
         }
 
         return DB::transaction(function () use ($driver, $register, $orderIds, $paymentIds, $user) {
@@ -241,7 +241,7 @@ class OnlineOrderService
             $payments = CashMovement::where('financial_account_id', $account->id)->whereIn('id', $paymentIds)
                 ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->lockForUpdate()->get();
             if ($orders->isEmpty() && $payments->isEmpty() || $orders->count() !== count(array_unique($orderIds)) || $payments->count() !== count(array_unique($paymentIds))) {
-                throw ValidationException::withMessages(['orders' => 'اختر طلبات أو تحصيلات نقدية ما تسلّمت للصندوق بعد.']);
+                throw ValidationException::withMessages(['orders' => 'اختر طلبات أو تحصيلات نقدية لم تُسلَّم للصندوق بعد.']);
             }
             $amount = round((float) $orders->sum('collected_amount') + (float) $payments->sum('amount'), 2);
             $docs = $orders->pluck('number')->merge($payments->map(fn ($m) => 'تحصيل '.($m->party?->name ?? '#'.$m->id)));
@@ -272,13 +272,13 @@ class OnlineOrderService
         $register = $registers->firstWhere('id', $store->cash_register_id);
         $register = $register?->openSession ? $register : $registers->first(fn ($r) => $r->openSession);
 
-        return $register ?? throw ValidationException::withMessages(['order' => 'ما فيه وردية مفتوحة في '.$order->branch->name.' لإصدار الفاتورة — اطلب من الكاشير يفتح الوردية.']);
+        return $register ?? throw ValidationException::withMessages(['order' => 'لا توجد وردية مفتوحة في '.$order->branch->name.' لإصدار الفاتورة — اطلب من الكاشير فتح الوردية.']);
     }
 
     private function driver(OnlineOrder $order, int $driverId): User
     {
         return self::drivers($order->establishment_id, (int) $order->branch_id)->firstWhere('id', $driverId)
-            ?? throw ValidationException::withMessages(['driver_id' => 'المندوب لازم يكون موظف في الفرع وله صلاحية التوصيل.']);
+            ?? throw ValidationException::withMessages(['driver_id' => 'يجب أن يكون المندوب موظفًا في الفرع ولديه صلاحية التوصيل.']);
     }
 
     private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
@@ -308,7 +308,7 @@ class OnlineOrderService
         return DB::transaction(function () use ($order, $register, $payments, $cashier, $overrides) {
             $locked = OnlineOrder::with('items', 'store', 'branch.establishment')->whereKey($order->id)->lockForUpdate()->first();
             if (! in_array($locked->status, ['new', ...OnlineOrder::HOLDING], true) || $locked->invoice_id) {
-                throw ValidationException::withMessages(['order' => 'الطلب '.OnlineOrder::STATUSES[$locked->status].' — ما يتفوتر.']);
+                throw ValidationException::withMessages(['order' => 'الطلب '.OnlineOrder::STATUSES[$locked->status].' — لا يمكن إصدار فاتورته.']);
             }
             $items = array_map(fn ($i) => isset($overrides['serials'][$i['product_id']]) ? $i + ['serials' => $overrides['serials'][$i['product_id']]] : $i, $locked->saleItems());
             if ((float) $locked->delivery_fee > 0) {
@@ -320,7 +320,7 @@ class OnlineOrderService
                 'location_id' => $locked->location_id,
                 'items' => $items,
                 'payments' => $payments,
-                'notes' => trim('طلب أونلاين '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
+                'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
             ], $cashier, ['online_order_id' => $locked->id] + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,

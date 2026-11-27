@@ -151,7 +151,7 @@ class PurchaseOrderTest extends TestCase
         $this->assertEqualsWithDelta(44.8, $po->advanceBalance(), 0.001);
         $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee('الدفعة المقدمة للمورد')->assertSee('44.80');
 
-        // استرداد أكثر من المتبقي ممنوع، ثم استرداد 20 نقداً وتحويل الباقي لرصيد المورد عند الإغلاق
+        // استرداد أكثر من المتبقي ممنوع، ثم استرداد 20 نقدًا وتحويل الباقي لرصيد المورد عند الإغلاق
         $this->post(route('purchase-orders.advance', $po), ['action' => 'refund', 'amount' => 50, 'cash_register_id' => $register->id, 'method' => 'cash'])->assertSessionHasErrors('amount');
         $this->post(route('purchase-orders.advance', $po), ['action' => 'refund', 'amount' => 20, 'cash_register_id' => $register->id, 'method' => 'cash'])->assertRedirect();
         $this->post(route('purchase-orders.cancel', $po))->assertRedirect();
@@ -228,7 +228,7 @@ class PurchaseOrderTest extends TestCase
         $this->assertNull($j2[$this->a->id]['best']);
         $this->assertNull($j2[$this->b->id]['cost']);
         $this->getJson(route('purchase-orders.last-costs', ['supplier' => 999999]))->assertNotFound();
-        $this->get(route('purchase-orders.create'))->assertOk()->assertSee('آخر سعر من نفس المورد');
+        $this->get(route('purchase-orders.create'))->assertOk()->assertSee('آخر سعر من المورد نفسه');
     }
 
     public function test_order_keeps_the_chosen_supplier_branch(): void

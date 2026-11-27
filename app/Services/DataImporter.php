@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
- * استيراد الأصناف والعملاء والموردين من ملف: رفع ← ربط الأعمدة تلقائياً (بالعربي أو الإنجليزي) ← معاينة كل صف
+ * استيراد الأصناف والعملاء والموردين من ملف: رفع ← ربط الأعمدة تلقائيًا (بالعربي أو الإنجليزي) ← معاينة كل صف
  * (جديد/تحديث/تجاهل/خطأ) ← تنفيذ. الصف الغلط ما يوقف الباقي، والنتيجة محفوظة في سجل الاستيراد.
  * التحديث يغيّر الأعمدة المعبّاة فقط (الخلية الفاضية ما تمسح قيمة موجودة).
  */
@@ -340,7 +340,7 @@ class DataImporter
         $isUpdate = (bool) $existing;
         $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $sku ?: ($codes->first() ?? null), 'id' => $existing?->id];
         if ($isUpdate && $import->mode !== 'upsert') {
-            return $base + ['action' => 'skip', 'messages' => ['موجود مسبقاً ('.$existing->sku.') — اختر «تحديث الموجود» لتعديله.'], 'warnings' => [], 'data' => []];
+            return $base + ['action' => 'skip', 'messages' => ['موجود مسبقًا ('.$existing->sku.') — اختر «تحديث الموجود» لتعديله.'], 'warnings' => [], 'data' => []];
         }
         if ($isUpdate && $existing->has_variants) {
             return $base + ['action' => 'skip', 'messages' => ['صنف بمتغيرات — عدّله من شاشة المتغيرات.'], 'warnings' => [], 'data' => []];
@@ -356,7 +356,7 @@ class DataImporter
         }
         if ($sku !== '') {
             if (! preg_match('/^[\pL\pN_\-]{1,50}$/u', $sku)) {
-                $msg[] = 'الرمز «'.$sku.'» فيه رموز غير مسموحة (حروف وأرقام و- و_ فقط).';
+                $msg[] = 'الرمز «'.$sku.'» يحتوي على رموز غير مسموحة (حروف وأرقام و- و_ فقط).';
             }
             $data['sku'] = $sku;
         }
@@ -366,12 +366,12 @@ class DataImporter
             }
             $n = self::number($raw[$f]);
             if ($n === null || $n < 0 || $n > 9999999) {
-                $msg[] = $label.' «'.$raw[$f].'» مو رقم صحيح.';
+                $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
             } else {
                 $data[$f] = $n;
             }
         }
-        if (! $isUpdate && ! isset($data['price']) && ! in_array('سعر البيع «'.($raw['price'] ?? '').'» مو رقم صحيح.', $msg, true)) {
+        if (! $isUpdate && ! isset($data['price']) && ! in_array('سعر البيع «'.($raw['price'] ?? '').'» ليس رقمًا صحيحًا.', $msg, true)) {
             $msg[] = 'سعر البيع مطلوب.';
         }
         if (($raw['type'] ?? '') !== '') {
@@ -408,7 +408,7 @@ class DataImporter
         if (($raw['supplier'] ?? '') !== '') {
             $s = trim($raw['supplier']);
             $sup = $ctx['suppliers']->first(fn ($p) => $p->code === $s) ?? $ctx['suppliers']->first(fn ($p) => mb_strtolower($p->name) === mb_strtolower($s));
-            $sup ? $data['preferred_supplier_id'] = $sup->id : $warn[] = 'المورد «'.$s.'» مو مسجل — الصنف بينضاف بدون مورد.';
+            $sup ? $data['preferred_supplier_id'] = $sup->id : $warn[] = 'المورد «'.$s.'» غير مسجل — سيُضاف الصنف بدون مورد.';
         }
         if (($b = self::bool($raw['is_active'] ?? '')) !== null) {
             $data['is_active'] = $b;
@@ -424,7 +424,7 @@ class DataImporter
             $owner = $ctx['barcodes'][$b] ?? null;
             $skuOwner = $ctx['products']->get(mb_strtolower($b));
             if (($owner && (int) $owner !== $existing?->id) || ($skuOwner && $skuOwner->id !== $existing?->id)) {
-                $msg[] = 'الباركود «'.$b.'» مستخدم لصنف ثاني.';
+                $msg[] = 'الباركود «'.$b.'» مستخدم لصنف آخر.';
             } elseif (! $owner) {
                 $free[] = $b;
             }
@@ -432,7 +432,7 @@ class DataImporter
         $data['barcodes'] = $free;
         if (isset($data['quantity'])) {
             if ($isUpdate) {
-                $warn[] = 'الكمية تنطبق على الأصناف الجديدة بس — رصيد الموجود يتعدّل بالجرد.';
+                $warn[] = 'الكمية تنطبق على الأصناف الجديدة فقط — رصيد الأصناف الموجودة يُعدَّل بالجرد.';
                 unset($data['quantity']);
             } elseif (($data['type'] ?? 'stock') === 'service') {
                 unset($data['quantity']);
@@ -511,7 +511,7 @@ class DataImporter
                 $phone = '0'.$phone;
             }
             if (! preg_match('/^05\d{8}$/', $phone)) {
-                $msg[] = 'الجوال «'.$raw['phone'].'» لازم يكون سعودي (05xxxxxxxx).';
+                $msg[] = 'الجوال «'.$raw['phone'].'» يجب أن يكون رقمًا سعوديًا (05xxxxxxxx).';
             }
             $data['phone'] = $phone;
         }
@@ -523,10 +523,10 @@ class DataImporter
         $sameRole = $existing && ($supplier ? $existing->is_supplier : $existing->is_customer);
         $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $code ?: ($phone ?: ($vat ?: null)), 'id' => $existing?->id];
         if ($sameRole && $import->mode !== 'upsert') {
-            return $base + ['action' => 'skip', 'messages' => ['موجود مسبقاً ('.$existing->code.' · '.$existing->name.') — اختر «تحديث الموجود» لتعديله.'], 'warnings' => [], 'data' => []];
+            return $base + ['action' => 'skip', 'messages' => ['موجود مسبقًا ('.$existing->code.' · '.$existing->name.') — اختر «تحديث الموجود» لتعديله.'], 'warnings' => [], 'data' => []];
         }
         if ($existing && ! $sameRole) {
-            $warn[] = '«'.$existing->name.'» مسجل '.($supplier ? 'كعميل' : 'كمورد').' — بيصير '.($supplier ? 'مورد' : 'عميل').' كمان.';
+            $warn[] = '«'.$existing->name.'» مسجل '.($supplier ? 'كعميل' : 'كمورد').' — سيصبح '.($supplier ? 'موردًا' : 'عميلًا').' أيضًا.';
         }
 
         if ($name !== '') {
@@ -535,7 +535,7 @@ class DataImporter
             $msg[] = 'الاسم مطلوب.';
         }
         if ($code !== '') {
-            mb_strlen($code) > 30 ? $msg[] = 'الرمز أطول من 30 حرف.' : $data['code'] = $code;
+            mb_strlen($code) > 30 ? $msg[] = 'الرمز أطول من 30 حرفًا.' : $data['code'] = $code;
         }
         if (($raw['kind'] ?? '') !== '') {
             $k = mb_strtolower($raw['kind']);
@@ -552,14 +552,14 @@ class DataImporter
         $data['kind'] = $kind;
         if ($vat !== '') {
             if ($kind === 'individual') {
-                $warn[] = 'الفرد ما له رقم ضريبي — تجاهلناه.';
+                $warn[] = 'الفرد ليس له رقم ضريبي — تم تجاهله.';
             } elseif (! preg_match('/^3\d{13}3$/', $vat)) {
-                $msg[] = 'الرقم الضريبي «'.$raw['vat_number'].'» لازم 15 رقم يبدأ وينتهي بـ 3.';
+                $msg[] = 'الرقم الضريبي «'.$raw['vat_number'].'» يجب أن يتكون من 15 رقمًا يبدأ وينتهي بـ 3.';
             } else {
                 $data['vat_number'] = $vat;
             }
         } elseif ($kind === 'company' && ! $existing && ! $supplier) {
-            $warn[] = 'شركة بدون رقم ضريبي — فاتورتها تطلع مبسطة لين تضيف الرقم.';
+            $warn[] = 'شركة بدون رقم ضريبي — ستصدر فاتورتها مبسطة حتى تضيف الرقم.';
         }
         if (($raw['cr_number'] ?? '') !== '' && $kind === 'company') {
             $data['cr_number'] = mb_substr(self::digits($raw['cr_number']) ?: $raw['cr_number'], 0, 20);
@@ -569,7 +569,7 @@ class DataImporter
         }
         if (($raw['iban'] ?? '') !== '') {
             $iban = strtoupper(preg_replace('/\s+/', '', $raw['iban']));
-            preg_match('/^SA\d{22}$/', $iban) ? $data['iban'] = $iban : $msg[] = 'الآيبان لازم يبدأ بـ SA وبعده 22 رقم.';
+            preg_match('/^SA\d{22}$/', $iban) ? $data['iban'] = $iban : $msg[] = 'يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.';
         }
         if (($raw['national_id'] ?? '') !== '' && $kind === 'individual') {
             $id = self::digits($raw['national_id']);
@@ -585,7 +585,7 @@ class DataImporter
             }
             $n = self::number($raw[$f]);
             $ok = $n !== null && ($f === 'opening_balance' ? abs($n) <= 99999999 : $n >= 0) && ($f !== 'payment_terms_days' || $n <= 365);
-            $ok ? $data[$f] = $f === 'payment_terms_days' ? (int) $n : round($n, 2) : $msg[] = $label.' «'.$raw[$f].'» مو رقم صحيح.';
+            $ok ? $data[$f] = $f === 'payment_terms_days' ? (int) $n : round($n, 2) : $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
         }
         if (isset($data['opening_balance'])) {
             // العميل: موجب = عليه لنا. المورد: موجب = له علينا (رصيده سالب)

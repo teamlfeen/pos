@@ -211,7 +211,7 @@ class DeliveryDriversTest extends TestCase
         $this->assertFalse($res->json('data.can_arrive'));
         $this->assertStringStartsWith('https://wa.me/966551234567?text=', $res->json('whatsapp_url'));
         $this->assertStringContainsString(rawurlencode($first->number), $res->json('whatsapp_url'));
-        $this->get(route('store.track', $first->public_token))->assertOk()->assertSee('المندوب وصل عند موقعك');
+        $this->get(route('store.track', $first->public_token))->assertOk()->assertSee('وصل المندوب إلى موقعك');
 
         $later->update(['eta_minutes' => 20, 'out_at' => now()->subMinutes(25)]);
         $this->assertTrue($later->fresh()->isLate());

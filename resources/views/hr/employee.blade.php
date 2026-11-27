@@ -143,7 +143,7 @@
 
         <section data-panel="advances" role="tabpanel" hidden class="p-4 sm:p-6">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                    <p class="text-sm text-slate-500">السلف تنخصم أقساطها من الرواتب تلقائياً.</p>
+                    <p class="text-sm text-slate-500">تُخصم أقساط السلف من الرواتب تلقائيًا.</p>
                     @if ($e->isActive())<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick="openForm('dlg-advance'); advPlan()">+ سلفة</button>@endif
                 </div>
                 @php $openAdv = $advances->where('status', 'active'); @endphp

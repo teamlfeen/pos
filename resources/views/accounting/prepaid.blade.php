@@ -7,7 +7,7 @@
     <x-slot:actions>
         <a href="{{ route('accounting.prepaids') }}" class="btn btn-ghost">→ المصروفات المقدمة</a>
         @if ($p->status === 'active')
-            <form method="POST" action="{{ route('accounting.prepaids.close', $p) }}" onsubmit="return confirm('إنهاء مبكر: المتبقي {{ $fmt($p->remaining()) }} يتحمله الشهر الحالي دفعة واحدة. متأكد؟')">@csrf<button class="btn btn-ghost text-rose-600">إنهاء مبكر</button></form>
+            <form method="POST" action="{{ route('accounting.prepaids.close', $p) }}" onsubmit="return confirm('إنهاء مبكر: المتبقي {{ $fmt($p->remaining()) }} يتحمله الشهر الحالي دفعة واحدة. هل أنت متأكد؟')">@csrf<button class="btn btn-ghost text-rose-600">إنهاء مبكر</button></form>
         @endif
     </x-slot:actions>
     @include('accounting._tabs')
@@ -45,7 +45,7 @@
             <div class="flex justify-between gap-3"><span class="text-slate-500">الدفع</span><span>{{ $payment ? (\App\Models\CashMovement::VOUCHER_METHODS[$payment->method] ?? $payment->method).' — '.$payment->financialAccount?->name : '—' }}</span></div>
             @if ($p->reference)<div class="flex justify-between gap-3"><span class="text-slate-500">المرجع</span><bdi dir="ltr">{{ $p->reference }}</bdi></div>@endif
             <div class="flex justify-between gap-3"><span class="text-slate-500">سجّله</span><span>{{ $p->user?->name }}</span></div>
-            <p class="border-t border-slate-200 pt-2 text-xs text-slate-500 dark:border-slate-800">الدفع: من «مصروفات مدفوعة مقدماً 1150» على الصندوق/البنك. كل شهر: من حساب «{{ $p->typeLabel() }}» إلى 1150 بتاريخ أول الشهر — فيظهر في قائمة الدخل والموازنة ومراكز التكلفة بشهره.</p>
+            <p class="border-t border-slate-200 pt-2 text-xs text-slate-500 dark:border-slate-800">الدفع: من «مصروفات مدفوعة مقدمًا 1150» على الصندوق/البنك. كل شهر: من حساب «{{ $p->typeLabel() }}» إلى 1150 بتاريخ أول الشهر — فيظهر في قائمة الدخل والموازنة ومراكز التكلفة بشهره.</p>
         </div>
     </div>
 </x-layouts.app>

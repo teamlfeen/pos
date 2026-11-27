@@ -23,7 +23,7 @@ class DeliveryController extends Controller
         abort_unless($user->can('deliver'), 403);
         $today = now(config('app.display_timezone'))->startOfDay()->utc();
         $mine = OnlineOrder::with('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token')->where('driver_id', $user->id);
-        // الترتيب: اللي معه في الطريق أول (حسب المنطقة ثم الأقدم خروجاً)، بعدها الجاهز ثم قيد التجهيز
+        // الترتيب: اللي معه في الطريق أول (حسب المنطقة ثم الأقدم خروجًا)، بعدها الجاهز ثم قيد التجهيز
         $rank = ['out_for_delivery' => 0, 'ready' => 1, 'accepted' => 2];
         $zones = OnlineStoreZone::whereIn('id', (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->pluck('zone_id')->filter())->pluck('sort', 'id');
         $active = (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->get()
@@ -67,7 +67,7 @@ class DeliveryController extends Controller
         $this->own($request, $order);
         $data = $request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]);
         if ($data['method'] === 'card') {
-            abort_unless(PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->whereKey($data['payment_terminal_id'])->exists(), 422, 'جهاز الشبكة مو من فرعك.');
+            abort_unless(PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->whereKey($data['payment_terminal_id'])->exists(), 422, 'جهاز الشبكة ليس من فرعك.');
         }
         $this->orders->deliver($order, $request->user(), $data['method'], $data['payment_terminal_id'] ?? null);
 
@@ -78,7 +78,7 @@ class DeliveryController extends Controller
     public function arrived(Request $request, OnlineOrder $order): JsonResponse
     {
         $this->own($request, $order);
-        abort_unless($order->status === 'out_for_delivery', 422, 'الطلب مو في الطريق.');
+        abort_unless($order->status === 'out_for_delivery', 422, 'الطلب ليس في الطريق.');
         $order->arrived_at ??= now();
         $order->save();
 

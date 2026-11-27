@@ -98,7 +98,7 @@
         @endif
         @if (count($report['months']) > 1)
             <div class="card overflow-x-auto !p-0">
-                <h2 class="border-b border-slate-200 p-4 font-bold dark:border-slate-800">صافي الربح شهرياً</h2>
+                <h2 class="border-b border-slate-200 p-4 font-bold dark:border-slate-800">صافي الربح شهريًا</h2>
                 <table class="table !text-sm">
                     <thead><tr><th>الشهر</th><th class="text-end">المخطط</th><th class="text-end">الفعلي</th><th class="text-end">الانحراف</th></tr></thead>
                     <tbody>

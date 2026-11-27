@@ -205,7 +205,7 @@ class SmartReorderTest extends TestCase
     public function test_product_dialog_saves_preferred_supplier(): void
     {
         [$a] = $this->p;
-        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('الطلبيات الذكية تطلب منه');
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('تطلب منه الطلبيات الذكية');
         $vals = $a->load('units', 'barcodes', 'branchPrices')->formValues();
         $this->put(route('products.update', $a), array_merge($vals, ['unit' => $a->unit, 'units' => [], 'has_units' => 0, 'branch_prices' => [], 'preferred_supplier_id' => $this->s2->id, 'barcodes' => '']))->assertSessionHasNoErrors();
         $this->assertSame($this->s2->id, $a->fresh()->preferred_supplier_id);
@@ -214,7 +214,7 @@ class SmartReorderTest extends TestCase
 
     public function test_supplier_field_is_optional_shown_in_list_and_set_by_quick_add_from_purchase_order(): void
     {
-        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('بدون — آخر مورد اشترينا منه');
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('بدون — آخر مورد اشتُري منه');
         // بدون مورد عادي
         $this->postJson(route('products.quick'), ['name' => 'صنف بلا مورد', 'price' => 5])->assertCreated();
         $this->assertNull(Product::where('name', 'صنف بلا مورد')->value('preferred_supplier_id'));

@@ -59,7 +59,7 @@ class Promotion extends Model
             $t = $local->format('H:i:s');
             $from = strlen($this->time_from) === 5 ? $this->time_from.':00' : $this->time_from;
             $to = strlen($this->time_to) === 5 ? $this->time_to.':59' : $this->time_to;
-            // نافذة تعدّي منتصف الليل (مثلاً 22:00 → 02:00)
+            // نافذة تعدّي منتصف الليل (مثلًا 22:00 → 02:00)
             return $from <= $to ? ($t >= $from && $t <= $to) : ($t >= $from || $t <= $to);
         }
 
@@ -103,7 +103,7 @@ class Promotion extends Model
             'percent' => 'خصم '.$n($this->value).'%',
             'amount' => 'خصم '.$n($this->value).' ر.س للوحدة',
             'fixed_price' => 'السعر '.$n($this->value).' ر.س للوحدة',
-            'bxgy' => 'اشترِ '.$this->buy_qty.' واحصل على '.$this->get_qty.($this->get_percent >= 100 ? ' مجاناً' : ' بخصم '.$n($this->get_percent).'%'),
+            'bxgy' => 'اشترِ '.$this->buy_qty.' واحصل على '.$this->get_qty.($this->get_percent >= 100 ? ' مجانًا' : ' بخصم '.$n($this->get_percent).'%'),
             default => '',
         }.($this->min_qty && $this->type !== 'bxgy' ? ' (من '.$n($this->min_qty).' وحدة)' : '');
     }
@@ -116,7 +116,7 @@ class Promotion extends Model
             'buy' => $this->buy_qty, 'get' => $this->get_qty, 'get_pct' => $this->get_percent, 'min_qty' => $this->min_qty,
             'scope' => $this->scope, 'products' => array_map('intval', $this->product_ids ?? []), 'categories' => array_map('intval', $this->category_ids ?? []),
             'summary' => $this->summary(),
-            // الجدولة عشان الشاشة تشغّل/توقف العرض بنفسها (مثلاً ساعة الخصم) بدون تحديث الصفحة
+            // الجدولة عشان الشاشة تشغّل/توقف العرض بنفسها (مثلًا ساعة الخصم) بدون تحديث الصفحة
             'starts' => $this->starts_at?->getTimestampMs(), 'ends' => $this->ends_at?->getTimestampMs(),
             'weekdays' => $this->weekdays ? array_map('intval', $this->weekdays) : null,
             'from' => $this->time_from ? substr($this->time_from, 0, 5) : null, 'to' => $this->time_to ? substr($this->time_to, 0, 5) : null,

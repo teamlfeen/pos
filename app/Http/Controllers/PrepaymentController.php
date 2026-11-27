@@ -19,7 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** العربون (مقبوضات مقدمة من العملاء) والمصروفات المدفوعة مقدماً */
+/** العربون (مقبوضات مقدمة من العملاء) والمصروفات المدفوعة مقدمًا */
 class PrepaymentController extends Controller
 {
     public function __construct(private readonly PrepaymentService $service) {}
@@ -69,7 +69,7 @@ class PrepaymentController extends Controller
             'taxable' => ['nullable', 'boolean'],
             'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'order_draft', 'ordered'])],
             ...$this->payRules($request),
-        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.', 'quotation_id.exists' => 'العرض ما يخص هذا العميل أو مقفل.'], ['expires_on' => 'تاريخ الصلاحية']);
+        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.', 'quotation_id.exists' => 'العرض لا يخص هذا العميل أو أنه مغلق.'], ['expires_on' => 'تاريخ الصلاحية']);
         $deposit = $this->service->receiveDeposit($this->register($request, $data), $data, $u);
         if ($deposit->quotation_id) {
             return redirect()->route('quotations.show', $deposit->quotation_id)->with('status', 'تم قبض العربون '.$deposit->number.' على الطلب.')->with('print_deposit', $deposit->id);
@@ -140,7 +140,7 @@ class PrepaymentController extends Controller
             'department_id' => ['nullable', 'integer'],
             'party_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $request->user()->establishment_id)],
             ...$this->payRules($request),
-        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'months.min' => 'المصروف المقدم يتوزع على شهرين على الأقل — لشهر واحد سجّله مصروف عادي.'],
+        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'months.min' => 'يُوزَّع المصروف المقدم على شهرين على الأقل — إذا كان لشهر واحد فسجّله مصروفًا عاديًا.'],
             ['start_month' => 'شهر البداية', 'months' => 'عدد الأشهر', 'description' => 'البيان']);
         $p = $this->service->createPrepaid($this->register($request, $data), $data, $request->user());
 

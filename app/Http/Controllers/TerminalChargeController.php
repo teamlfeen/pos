@@ -24,7 +24,7 @@ class TerminalChargeController extends Controller
         ]);
 
         if (! $terminal->isIntegrated()) {
-            return back()->withErrors(['amount' => 'الجهاز غير مربوط بالصندوق؛ سجّل العملية يدوياً من حركة الصندوق.']);
+            return back()->withErrors(['amount' => 'الجهاز غير مربوط بالصندوق؛ سجّل العملية يدويًا من حركة الصندوق.']);
         }
 
         $register = $terminal->cash_register_id

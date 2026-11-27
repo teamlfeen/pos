@@ -22,7 +22,7 @@
     ];
     $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100';
 @endphp
-<x-layouts.app :title="($q->order_number ? 'أمر بيع ' : 'عرض سعر ').$q->displayNumber()" :subtitle="$isDraftOrder ? 'أمر بيع مسودة — يتعدل بحرية وما يحجز المخزون حتى تأكيده.' : null">
+<x-layouts.app :title="($q->order_number ? 'أمر بيع ' : 'عرض سعر ').$q->displayNumber()" :subtitle="$isDraftOrder ? 'أمر بيع مسودة — يمكن تعديله بحرية ولا يحجز المخزون حتى تأكيده.' : null">
     <x-slot:actions>
         <a href="{{ route('quotations.print', $q) }}" target="_blank" class="btn btn-ghost">طباعة</a>
         <a href="{{ route('quotations.pdf', $q) }}" target="_blank" class="btn btn-ghost">PDF</a>
@@ -31,7 +31,7 @@
             <form method="POST" action="{{ route('quotations.send', $q) }}">@csrf<button class="btn btn-ghost">جاهز للإرسال</button></form>
         @endif
         @if ($isOpen)
-            <form method="POST" action="{{ route('quotations.to-order', $q) }}">@csrf<button class="btn {{ $q->isExpired() ? 'btn-primary' : 'btn-ghost' }}" title="ياخذ رقم أمر بيع ويبقى قابلاً للتعديل — الحجز عند التأكيد">تحويل لأمر بيع مسودة</button></form>
+            <form method="POST" action="{{ route('quotations.to-order', $q) }}">@csrf<button class="btn {{ $q->isExpired() ? 'btn-primary' : 'btn-ghost' }}" title="يأخذ رقم أمر بيع ويبقى قابلًا للتعديل — الحجز عند التأكيد">تحويل لأمر بيع مسودة</button></form>
         @endif
         @if (($isOpen && ! $q->isExpired()) || $isDraftOrder)<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-confirm').showModal()">{{ $isDraftOrder ? 'تأكيد الأمر وحجز الكميات' : 'تأكيد كأمر بيع' }}</button>@endif
         @if (in_array($q->status, ['accepted', 'ordered'], true) && $u->can('sell'))<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-invoice').showModal()">إصدار الفاتورة</button>@endif
@@ -61,7 +61,7 @@
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">العربون على الطلب</div>
             <div class="mt-2 text-2xl font-bold tabular-nums">{{ $f($orderDeposit) }}</div>
-            <div class="mt-1 text-xs text-slate-500">@if ($q->party)رصيد العميل الكلي {{ $f($depositAvailable) }} · المتبقي بعد العربون {{ $f(max(0, $remainingTotal - $orderDeposit)) }}@else يحتاج عميل مسجل @endif</div>
+            <div class="mt-1 text-xs text-slate-500">@if ($q->party)رصيد العميل الكلي {{ $f($depositAvailable) }} · المتبقي بعد العربون {{ $f(max(0, $remainingTotal - $orderDeposit)) }}@else يتطلب عميلًا مسجلًا @endif</div>
             @if ($canDeposit)
                 <button type="button" class="mt-2 text-sm font-medium underline" onclick="document.getElementById('dlg-deposit').showModal()">+ قبض عربون</button>
             @endif
@@ -124,7 +124,7 @@
                     </tbody>
                 </table>
                 @if ($short->isNotEmpty() && ($isOpen || $isDraftOrder))
-                    <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">بعض الأصناف ما يكفي المتاح منها في {{ $q->location->name }} — التأكيد كأمر بيع ينرفض حتى يتوفر المخزون (اشترِ أو حوّل من مستودع آخر، أو اختر مستودعاً آخر عند التأكيد).</div>
+                    <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">بعض الأصناف لا تكفي الكمية المتاحة منها في {{ $q->location->name }} — سيُرفض التأكيد كأمر بيع حتى يتوفر المخزون (اشترِ أو حوّل من مستودع آخر، أو اختر مستودعًا آخر عند التأكيد).</div>
                 @endif
             </section>
 
@@ -137,7 +137,7 @@
                         @if ($q->delivery_address)<div class="rounded-xl border border-slate-200 p-3 sm:col-span-3 dark:border-slate-800"><dt class="text-xs text-slate-500">عنوان التسليم</dt><dd class="mt-1 font-semibold">{{ $q->delivery_address }}</dd></div>@endif
                     </dl>
                     @if ($isDraftOrder)
-                        <p class="text-slate-500">الأمر مسودة: أكّده عشان تنحجز الكميات وتقدر تسلّم وتفوتر (كاملاً أو على دفعات).</p>
+                        <p class="text-slate-500">الأمر مسودة: أكّده لتُحجز الكميات ويمكنك التسليم والفوترة (كاملًا أو على دفعات).</p>
                     @endif
                     <table class="table">
                         <thead><tr><th>الفاتورة</th><th>التاريخ</th><th class="text-end">المبلغ</th></tr></thead>
@@ -145,7 +145,7 @@
                         @forelse ($q->invoices as $inv)
                             <tr><td dir="ltr" class="text-start"><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline">{{ $inv->number }}</a></td><td class="tabular-nums text-slate-500" dir="ltr">{{ $inv->issued_at?->timezone($tz)->format('Y-m-d H:i') }}</td><td class="text-end tabular-nums">{{ $f($inv->total) }}</td></tr>
                         @empty
-                            <tr><td colspan="3" class="py-6 text-center text-slate-500">ما صدرت فواتير من هذا الأمر بعد.</td></tr>
+                            <tr><td colspan="3" class="py-6 text-center text-slate-500">لم تصدر فواتير من هذا الأمر بعد.</td></tr>
                         @endforelse
                         </tbody>
                     </table>
@@ -159,7 +159,7 @@
                         <span class="tabular-nums">{{ $f($d->amount) }} <span class="{{ \App\Models\CustomerDeposit::TONES[$d->status] }}">{{ \App\Models\CustomerDeposit::STATUSES[$d->status] }}</span></span>
                     </div>
                 @empty
-                    <p class="py-6 text-center text-slate-500">ما فيه عربون على هذا الطلب.@if ($canDeposit) <button type="button" class="font-medium underline" onclick="document.getElementById('dlg-deposit').showModal()">قبض عربون</button>@endif</p>
+                    <p class="py-6 text-center text-slate-500">لا يوجد عربون على هذا الطلب.@if ($canDeposit) <button type="button" class="font-medium underline" onclick="document.getElementById('dlg-deposit').showModal()">قبض عربون</button>@endif</p>
                 @endforelse
             </section>
 
@@ -174,7 +174,7 @@
                                 @if ($wa = $q->whatsappUrl())<a href="{{ $wa }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">واتساب</a>@endif
                                 <a href="{{ $publicUrl }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">فتح</a>
                             </div>
-                            @if ($q->canRespond())<div class="text-xs text-slate-500">العميل يقدر يقبل أو يرفض العرض من الرابط.</div>@endif
+                            @if ($q->canRespond())<div class="text-xs text-slate-500">يمكن للعميل قبول العرض أو رفضه من الرابط.</div>@endif
                         </div>
                     </div>
                 </section>
@@ -224,7 +224,7 @@
         <form method="POST" action="{{ route('quotations.confirm', $q) }}" class="space-y-4 p-6">
             @csrf
             <div class="flex items-center justify-between"><h3 class="text-lg font-bold">تأكيد أمر بيع</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <p class="text-sm text-slate-500">يأخذ رقم أمر بيع، وتنحجز الكميات في المستودع فما تنباع من نقطة البيع لغير هذا العميل حتى الفوترة أو الإلغاء.</p>
+            <p class="text-sm text-slate-500">يأخذ رقم أمر بيع، وتُحجز الكميات في المستودع فلا تُباع من نقطة البيع لغير هذا العميل حتى الفوترة أو الإلغاء.</p>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label" for="cf-loc">الحجز من</label><select id="cf-loc" name="location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected($q->location_id === $l->id)>{{ $l->name }}</option>@endforeach</select></div>
                 <div><label class="label" for="cf-date">تاريخ التسليم</label><input id="cf-date" type="date" name="delivery_on" class="input" min="{{ now($tz)->toDateString() }}" value="{{ $q->delivery_on && $q->delivery_on->toDateString() >= now($tz)->toDateString() ? $q->delivery_on->toDateString() : '' }}"></div>
@@ -239,7 +239,7 @@
             @csrf
             <div class="flex items-center justify-between"><h3 class="text-lg font-bold">إصدار فاتورة {{ $q->displayNumber() }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
             @if ($q->status === 'ordered')
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="partial" value="1" id="iv-partial" class="size-4"> تسليم جزئي (فاتورة لجزء من الأمر والباقي يبقى محجوزاً)</label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="partial" value="1" id="iv-partial" class="size-4"> تسليم جزئي (فاتورة لجزء من الأمر والباقي يبقى محجوزًا)</label>
                 <div id="iv-lines" hidden class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
                     <table class="w-full text-sm">
                         <thead><tr class="text-xs text-slate-500"><th class="p-2 text-start">الصنف</th><th class="p-2 text-end">الباقي</th><th class="w-28 p-2">يُسلَّم الآن</th></tr></thead>
@@ -258,7 +258,7 @@
             @endif
             <div class="flex items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span class="text-sm text-slate-500">إجمالي الفاتورة</span><b class="text-xl tabular-nums" id="iv-total">{{ $f($remainingTotal) }}</b></div>
             @if ($registers->whereNotNull('openSession')->isEmpty())
-                <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">ما فيه وردية مفتوحة على صناديق فرع {{ $q->branch->name }} — افتح وردية أولاً من <a href="{{ route('sessions.index') }}" class="underline">الورديات</a>.</div>
+                <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">لا توجد وردية مفتوحة على صناديق فرع {{ $q->branch->name }} — افتح وردية أولًا من <a href="{{ route('sessions.index') }}" class="underline">الورديات</a>.</div>
             @endif
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label" for="iv-reg">الصندوق</label><select id="iv-reg" name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession)>{{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach</select></div>
@@ -271,7 +271,7 @@
                     @foreach (\App\Models\CashMovement::METHODS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
                     @if ($q->party)<option value="credit">آجل على العميل</option>@endif
                 </select></div>
-                <div data-m="cash"><label class="label" for="iv-tend">المستلم نقداً (للباقي)</label><input id="iv-tend" name="tendered" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"></div>
+                <div data-m="cash"><label class="label" for="iv-tend">المستلم نقدًا (للباقي)</label><input id="iv-tend" name="tendered" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"></div>
                 <div data-m="card"><label class="label" for="iv-tid">جهاز الشبكة</label><select id="iv-tid" name="payment_terminal_id" class="input">@foreach ($terminals->where('branch_id', $q->branch_id) as $t)<option value="{{ $t->id }}">{{ $t->name }} · TID {{ $t->terminal_id }}</option>@endforeach</select></div>
                 <div data-m="transfer"><label class="label" for="iv-acc">الحساب المحوَّل إليه</label><select id="iv-acc" name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
                 <div data-m="card transfer"><label class="label" for="iv-ref">رقم العملية / التحويل</label><input id="iv-ref" name="reference" class="input" dir="ltr" maxlength="100"></div>
@@ -294,7 +294,7 @@
                     <div><label class="label" for="qd-exp">صالح حتى</label><input id="qd-exp" name="expires_on" type="date" class="input" min="{{ now($tz)->toDateString() }}"></div>
                     @include('partials.pay-fields', ['prefix' => 'qd', 'registers' => $allRegisters])
                 </div>
-                <p class="text-xs text-slate-500">يُخصم هذا العربون أولاً عند إصدار فاتورة الطلب.@if ($q->establishment?->vat_number ?? auth()->user()->establishment->vat_number) تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.@endif</p>
+                <p class="text-xs text-slate-500">يُخصم هذا العربون أولًا عند إصدار فاتورة الطلب.@if ($q->establishment?->vat_number ?? auth()->user()->establishment->vat_number) تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.@endif</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">قبض وطباعة السند</button></div>
             </form>
         </dialog>

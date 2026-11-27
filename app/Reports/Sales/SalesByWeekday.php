@@ -11,7 +11,7 @@ class SalesByWeekday extends SalesBreakdown
 
     public static function title(): string { return 'المبيعات حسب أيام الأسبوع'; }
 
-    public static function description(): string { return 'أي أيام الأسبوع الأعلى مبيعاً.'; }
+    public static function description(): string { return 'أي أيام الأسبوع الأعلى مبيعًا.'; }
 
     protected function dimensionLabel(): string { return 'اليوم'; }
 

@@ -72,12 +72,12 @@ const ws = (() => {
     let dirty = false;
     document.addEventListener('input', (e) => { const f = e.target.closest('form'); if (f && (f.method || '').toLowerCase() === 'post' && !f.closest('dialog')) dirty = true; });
     document.addEventListener('submit', () => { dirty = false; });
-    const leave = () => !dirty || confirm('فيه تعديلات ما انحفظت في هذه الشاشة. تتركها؟');
+    const leave = () => !dirty || confirm('توجد تعديلات لم تُحفظ في هذه الشاشة. هل تريد المغادرة؟');
 
     const go = (url) => { location.href = url; };
     const open = (url) => {
         if (!leave()) return;
-        if (tabs.length >= MAX) { alert('وصلت ' + MAX + ' تاب — سكّر تاب قبل ما تفتح جديد.'); return; }
+        if (tabs.length >= MAX) { alert('وصلت إلى الحد الأقصى (' + MAX + ' تبويبات) — أغلق تبويبًا قبل فتح تبويب جديد.'); return; }
         sessionStorage.setItem(NEW, new URL(url, location.href).pathname + new URL(url, location.href).search);
         dirty = false; go(url);
     };
@@ -96,7 +96,7 @@ const ws = (() => {
             const a = document.createElement('a');
             a.href = t.url; a.className = 'group wtab' + (t.id === active ? ' wtab-on' : '');
             a.setAttribute('role', 'tab'); a.setAttribute('aria-selected', t.id === active); a.title = t.title;
-            a.innerHTML = '<span class="truncate"></span><button type="button" class="grid size-5 shrink-0 place-items-center rounded-md text-slate-400 opacity-60 hover:bg-slate-200 hover:text-slate-900 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white" aria-label="إغلاق التاب">✕</button>';
+            a.innerHTML = '<span class="truncate"></span><button type="button" class="grid size-5 shrink-0 place-items-center rounded-md text-slate-400 opacity-60 hover:bg-slate-200 hover:text-slate-900 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white" aria-label="إغلاق التبويب">✕</button>';
             a.firstChild.textContent = t.title;
             a.addEventListener('click', (e) => {
                 if (e.target.closest('button')) { e.preventDefault(); close(t.id); return; }
@@ -168,9 +168,9 @@ const picker = (() => {
                     <div data-pk-vatbox><label class="label" for="pk-vat">الرقم الضريبي <span class="text-xs font-normal text-slate-400" data-vat-hint>(مطلوب للشركة)</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                 </div>
                 <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
-                <p class="text-xs text-slate-500">باقي البيانات (العنوان، حد الائتمان، مدة السداد) تكملها لاحقاً من صفحته.</p>
+                <p class="text-xs text-slate-500">يمكنك إكمال باقي البيانات (العنوان، حد الائتمان، مدة السداد) لاحقًا من صفحته.</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <button type="button" class="btn btn-ghost" data-pk-back>رجوع للبحث</button>
+                    <button type="button" class="btn btn-ghost" data-pk-back>العودة إلى البحث</button>
                     <button class="btn btn-primary" data-pk-save>حفظ واختيار</button>
                 </div>
             </form>`;
@@ -208,7 +208,7 @@ const picker = (() => {
                 <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500" dir="auto">${esc(r.meta)}</span>` : ''}</span>
                 ${r.value === sel.value ? '<span class="text-xs font-semibold">✓ المختار</span>' : ''}
             </li>`).join('')
-            : `<li class="px-4 py-10 text-center text-sm text-slate-500">ما لقينا «${esc($('[data-pk-q]').value)}».${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ إضافة «${esc($('[data-pk-q]').value)}» ك${T[sel.dataset.picker][1]} جديد</button></div>` : ''}</li>`;
+            : `<li class="px-4 py-10 text-center text-sm text-slate-500">لا توجد نتائج لـ «${esc($('[data-pk-q]').value)}».${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ إضافة «${esc($('[data-pk-q]').value)}» ك${T[sel.dataset.picker][1]} جديد</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pk-add2]')?.addEventListener('click', addMode);
         mark();
     };
@@ -237,7 +237,7 @@ const picker = (() => {
         f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
         const digits = q.replace(/[^\d٠-٩+]/g, '');
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
-        // المورد غالباً شركة، والعميل غالباً فرد
+        // المورد غالبًا شركة، والعميل غالبًا فرد
         f.kind.value = sel.dataset.picker === 'supplier' ? 'company' : 'individual';
         $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = 'إضافة ' + T[sel.dataset.picker][1] + ' جديد';
         vatHint(); (f.name.value ? f.phone : f.name).focus();
@@ -256,7 +256,7 @@ const picker = (() => {
         const f = e.target, btn = $('[data-pk-save]');
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
         if (!f.name.value.trim()) { $('[data-err=name]').textContent = 'اكتب الاسم.'; f.name.focus(); return; }
-        btn.disabled = true; btn.textContent = 'جاري الحفظ…';
+        btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
         try {
             const r = await fetch(sel.dataset.pickerUrl || '/parties/quick', {
                 method: 'POST', credentials: 'same-origin',
@@ -268,10 +268,10 @@ const picker = (() => {
             if (!d.existing) Object.entries(d.errors || {}).forEach(([k, v]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) p.textContent = v[0]; });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
-                box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">اختره بدل ما نكرره</button>`;
+                box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">اختره بدلًا من تكراره</button>`;
                 box.querySelector('button').onclick = () => addOption(d.existing);
-            } else if (!d.errors) $('[data-err=name]').textContent = d.message || 'ما انحفظ — حاول مرة ثانية.';
-        } catch { $('[data-err=name]').textContent = 'ما فيه اتصال بالخادم — الإضافة تحتاج إنترنت.'; }
+            } else if (!d.errors) $('[data-err=name]').textContent = d.message || 'لم يُحفظ — حاول مرة أخرى.';
+        } catch { $('[data-err=name]').textContent = 'لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'; }
         finally { btn.disabled = false; btn.textContent = 'حفظ واختيار'; }
     }
     const open = (s) => {
@@ -283,7 +283,7 @@ const picker = (() => {
         findMode(); list(); dlg.showModal(); $('[data-pk-q]').focus();
         const cur = rows.findIndex((r) => r.value === s.value); if (cur > 0) { hi = cur; mark(); }
     };
-    // يلبس كل select عليه data-picker زرّاً بشكل الحقل، والـselect يبقى تحته شفاف (عشان required ورسالة المتصفح)
+    // يلبس كل select عليه data-picker زرًّا بشكل الحقل، والـselect يبقى تحته شفاف (عشان required ورسالة المتصفح)
     const enhance = (s) => {
         if (s.dataset.pickerReady) return; s.dataset.pickerReady = 1;
         const wrap = document.createElement('div'); wrap.className = 'relative min-w-0 ' + ((s.className.match(/(^|\s)!?w-\S+/g) || []).join(' ') || 'w-full') + ' ' + (s.className.match(/\S*col-span-\S+/g) || []).join(' ');
@@ -317,7 +317,7 @@ const picker = (() => {
         s.addEventListener('invalid', () => b.classList.add('pk-invalid'));
         s.addEventListener('change', () => b.classList.remove('pk-invalid'));
         s.form?.addEventListener('reset', () => setTimeout(sync));
-        // تغيير القيمة برمجياً (s.value = …) بدون change: نراقبها بخفة
+        // تغيير القيمة برمجيًا (s.value = …) بدون change: نراقبها بخفة
         let last = s.value; setInterval(() => { if (s.value !== last) { last = s.value; sync(); } }, 400);
         s.focus = () => open(s); // اختصارات مثل F3 في نقطة البيع تفتح البحث مباشرة
         sync();
@@ -345,7 +345,7 @@ const productFinder = (() => {
         dlg.className = 'pk-dlg';
         dlg.innerHTML = `
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-                <h3 class="text-lg font-bold" data-pf-title>اختر صنفاً</h3>
+                <h3 class="text-lg font-bold" data-pf-title>اختر صنفًا</h3>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pf-close aria-label="إغلاق">✕</button>
             </div>
             <div data-pf-find>
@@ -359,7 +359,7 @@ const productFinder = (() => {
                 </div>
                 <ul class="max-h-[50vh] min-h-40 overflow-y-auto px-2 pb-2" role="listbox" data-pf-list></ul>
                 <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-                    <span class="text-sm text-slate-500" data-pf-done-note>اضغط على الصنف لإضافته — النافذة تبقى مفتوحة لصنف ثاني.</span>
+                    <span class="text-sm text-slate-500" data-pf-done-note>اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.</span>
                     <button type="button" class="btn btn-primary shrink-0" data-pf-done>تم</button>
                 </div>
             </div>
@@ -376,9 +376,9 @@ const productFinder = (() => {
                     <div><label class="label" for="pf-sku">الرمز (SKU) <span class="text-xs font-normal text-slate-400">(تلقائي)</span></label><input id="pf-sku" name="sku" class="input" dir="ltr" maxlength="50"><p class="pk-err" data-err="sku"></p></div>
                 </div>
                 <div><label class="label" for="pf-bc">الباركود</label><input id="pf-bc" name="barcode" class="input" dir="ltr" maxlength="64" placeholder="امسح أو اكتب"><p class="pk-err" data-err="barcodes"></p></div>
-                <p class="text-xs text-slate-500">الضريبة الافتراضية للمنشأة. الصورة والوحدات الإضافية والتصنيف تكملها لاحقاً من صفحة الأصناف.</p>
+                <p class="text-xs text-slate-500">تُطبَّق الضريبة الافتراضية للمنشأة. ويمكنك إكمال الصورة والوحدات الإضافية والتصنيف لاحقًا من صفحة الأصناف.</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <button type="button" class="btn btn-ghost" data-pf-back>رجوع للبحث</button>
+                    <button type="button" class="btn btn-ghost" data-pf-back>العودة إلى البحث</button>
                     <button class="btn btn-primary" data-pf-save>حفظ وإضافة</button>
                 </div>
             </form>`;
@@ -411,7 +411,7 @@ const productFinder = (() => {
                 ${n ? `<span class="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-white dark:text-slate-900">✓ ${n > 1 ? '×' + n : 'أُضيف'}</span>` : '<span class="shrink-0 text-lg text-slate-300 dark:text-slate-600">＋</span>'}
             </li>`;
         }).join('')
-            : `<li class="px-4 py-10 text-center text-sm text-slate-500">ما لقينا «${q}» في الأصناف.${cfg.add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pf-add2>+ إضافة «${q}» كصنف جديد</button></div>` : ''}</li>`;
+            : `<li class="px-4 py-10 text-center text-sm text-slate-500">لا توجد نتائج لـ «${q}» في الأصناف.${cfg.add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pf-add2>+ إضافة «${q}» كصنف جديد</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pf-add2]')?.addEventListener('click', addMode);
         mark();
     };
@@ -424,13 +424,13 @@ const productFinder = (() => {
     });
     const doneNote = () => {
         const n = [...added.values()].reduce((a, b) => a + b, 0);
-        $('[data-pf-done-note]').textContent = n ? `أضفت ${n} ${n === 1 ? 'سطر' : 'أسطر'} — كمّل أو اضغط «تم».` : 'اضغط على الصنف لإضافته — النافذة تبقى مفتوحة لصنف ثاني.';
+        $('[data-pf-done-note]').textContent = n ? `أضفت ${n} ${n === 1 ? 'سطر' : 'أسطر'} — تابع أو اضغط «تم».` : 'اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.';
     };
     const choose = (p) => {
         cfg.onPick(p); added.set(p.id, (added.get(p.id) || 0) + 1); doneNote();
         const q = $('[data-pf-q]'); q.select(); list(); q.focus();
     };
-    const findMode = () => { $('[data-pf-form]').hidden = true; $('[data-pf-find]').hidden = false; $('[data-pf-title]').textContent = 'اختر صنفاً'; $('[data-pf-q]').focus(); };
+    const findMode = () => { $('[data-pf-form]').hidden = true; $('[data-pf-find]').hidden = false; $('[data-pf-title]').textContent = 'اختر صنفًا'; $('[data-pf-q]').focus(); };
     const addMode = () => {
         if (!cfg.add) return;
         const f = $('[data-pf-form]'), q = $('[data-pf-q]').value.trim();
@@ -445,8 +445,8 @@ const productFinder = (() => {
         const f = e.target, btn = $('[data-pf-save]');
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = ''));
         if (!f.name.value.trim()) { $('[data-err=name]').textContent = 'اكتب اسم الصنف.'; f.name.focus(); return; }
-        if (f.price.value === '') { $('[data-err=price]').textContent = 'اكتب سعر البيع (0 لو ما يُباع).'; f.price.focus(); return; }
-        btn.disabled = true; btn.textContent = 'جاري الحفظ…';
+        if (f.price.value === '') { $('[data-err=price]').textContent = 'اكتب سعر البيع (0 إذا كان لا يُباع).'; f.price.focus(); return; }
+        btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
         try {
             const r = await fetch('/products/quick', {
                 method: 'POST', credentials: 'same-origin',
@@ -460,8 +460,8 @@ const productFinder = (() => {
                 return;
             }
             Object.entries(d.errors || {}).forEach(([k, v]) => { const p = f.querySelector(`[data-err="${k}"]`) || $('[data-err=name]'); p.textContent = v[0]; });
-            if (!d.errors) $('[data-err=name]').textContent = d.message || 'ما انحفظ — حاول مرة ثانية.';
-        } catch { $('[data-err=name]').textContent = 'ما فيه اتصال بالخادم — الإضافة تحتاج إنترنت.'; }
+            if (!d.errors) $('[data-err=name]').textContent = d.message || 'لم يُحفظ — حاول مرة أخرى.';
+        } catch { $('[data-err=name]').textContent = 'لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'; }
         finally { btn.disabled = false; btn.textContent = 'حفظ وإضافة'; }
     }
     const open = (c, q = '') => {

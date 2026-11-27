@@ -22,8 +22,8 @@
 @if (! empty($chequeBooks) && count($chequeBooks))
 <div data-pay-for="cheque" class="sm:col-span-2"><label class="label" for="{{ $px }}-book">دفتر الشيكات</label>
     <select id="{{ $px }}-book" name="cheque_book_id" class="input" data-cheque-book>
-        @foreach ($chequeBooks as $b)<option value="{{ $b->id }}" @selected(old('cheque_book_id') == $b->id)>{{ $b->account?->name }} — الورقة {{ $b->format((int) $b->next_number) }} (باقي {{ $b->remaining() }})</option>@endforeach
-        <option value="" @selected(old('method') === 'cheque' && ! old('cheque_book_id'))>إدخال رقم الشيك يدوياً</option>
+        @foreach ($chequeBooks as $b)<option value="{{ $b->id }}" @selected(old('cheque_book_id') == $b->id)>{{ $b->account?->name }} — الورقة {{ $b->format((int) $b->next_number) }} (متبقٍ {{ $b->remaining() }})</option>@endforeach
+        <option value="" @selected(old('method') === 'cheque' && ! old('cheque_book_id'))>إدخال رقم الشيك يدويًا</option>
     </select></div>
 @endif
 <div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chq">رقم الشيك</label><input id="{{ $px }}-chq" name="cheque_number" class="input" dir="ltr" maxlength="40" required value="{{ old('cheque_number') }}"></div>

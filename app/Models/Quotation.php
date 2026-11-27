@@ -166,7 +166,7 @@ class Quotation extends Model
             $phone = '966'.substr($phone, 1);
         }
         $title = $this->order_number ? 'أمر البيع' : 'عرض السعر';
-        $text = "مرحباً {$this->customerName()}،\n{$title} {$this->displayNumber()} بمبلغ ".number_format((float) $this->total, 2)." ر.س\n".route('quotations.public', $this->public_token);
+        $text = "مرحبًا {$this->customerName()}،\n{$title} {$this->displayNumber()} بمبلغ ".number_format((float) $this->total, 2)." ر.س\n".route('quotations.public', $this->public_token);
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

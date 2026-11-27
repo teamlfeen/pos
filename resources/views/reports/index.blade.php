@@ -1,7 +1,7 @@
 @php $groups_meta = App\Http\Controllers\ReportController::GROUPS; @endphp
 <x-layouts.app title="التقارير">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-slate-500">{{ collect(App\Http\Controllers\ReportController::REPORTS)->count() }} تقرير، كل تقرير فيه فلاتر وتصدير Excel وPDF وطباعة.</p>
+        <p class="text-sm text-slate-500">{{ collect(App\Http\Controllers\ReportController::REPORTS)->count() }} تقرير، ولكل تقرير خيارات تصفية وتصدير Excel وPDF وطباعة.</p>
         <input type="search" placeholder="ابحث عن تقرير…" class="input max-w-xs" oninput="const q = this.value.trim(); document.querySelectorAll('[data-report]').forEach(el => el.hidden = q && !el.dataset.report.includes(q)); document.querySelectorAll('[data-group]').forEach(g => g.hidden = ![...g.querySelectorAll('[data-report]')].some(e => !e.hidden))">
     </div>
     <div class="space-y-8">

@@ -135,7 +135,7 @@ class PosController extends Controller
         $data = $request->validate(self::saleRules());
         // تعديل السعر للمدير والمالك فقط
         if (! $request->user()->can('price-override')) {
-            unset($data['price_list_id']); // اختيار القائمة يدوياً مثل تعديل السعر؛ قائمة العميل تنطبق تلقائياً
+            unset($data['price_list_id']); // اختيار القائمة يدويًا مثل تعديل السعر؛ قائمة العميل تنطبق تلقائيًا
             $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
         }
         $data['enforce_discount_limit'] = true; // بدون صلاحية الخصم الحد صفر، وفوق الحد موافقة مدير
@@ -183,7 +183,7 @@ class PosController extends Controller
         ], ['account_id.required_unless' => 'اختر الحساب.', 'expense_type.required_if' => 'اختر نوع المصروف.']);
         $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['amount' => 'افتح الوردية أول.']);
+            throw ValidationException::withMessages(['amount' => 'افتح الوردية أولًا.']);
         }
         if (! $register->cash_account_id) {
             throw ValidationException::withMessages(['amount' => 'الصندوق غير مربوط بحساب نقدية — اضبطه من الإعدادات.']);
@@ -194,7 +194,7 @@ class PosController extends Controller
         if ($data['kind'] === 'expense') {
             $cash = FinancialAccount::find($register->cash_account_id);
             if ($amount - (float) $cash->balance > 0.004) {
-                throw ValidationException::withMessages(['amount' => 'رصيد «'.$cash->name.'» ('.number_format((float) $cash->balance, 2).') ما يكفي.']);
+                throw ValidationException::withMessages(['amount' => 'رصيد «'.$cash->name.'» ('.number_format((float) $cash->balance, 2).') غير كافٍ.']);
             }
             $overruns = rescue(fn () => app(Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
                 $register->branch_id, $register->department_id, $amount), [], true);
@@ -215,7 +215,7 @@ class PosController extends Controller
         } else {
             $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id']);
             if (! $other) {
-                throw ValidationException::withMessages(['account_id' => 'اختر حساب ثاني غير درج الصندوق.']);
+                throw ValidationException::withMessages(['account_id' => 'اختر حسابًا آخر غير درج الصندوق.']);
             }
             $drop = $data['kind'] === 'drop';
             $t = $transfers->create([
@@ -403,7 +403,7 @@ class PosController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    /** طلبات المتجر المفتوحة لفرع الصندوق: الجاهز أولاً ثم مع المندوب ثم قيد التجهيز ثم الجديد */
+    /** طلبات المتجر المفتوحة لفرع الصندوق: الجاهز أولًا ثم مع المندوب ثم قيد التجهيز ثم الجديد */
     public static function onlineFor(CashRegister $register): Collection
     {
         return OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
@@ -429,7 +429,7 @@ class PosController extends Controller
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
-            'share_text' => 'شكراً لتسوقك من '.$invoice->establishment?->name."\nفاتورتك رقم {$invoice->number} بمبلغ ".number_format((float) $invoice->total, 2)." ر.س\n".route('invoices.public', $invoice->public_token),
+            'share_text' => 'شكرًا لتسوقك من '.$invoice->establishment?->name."\nفاتورتك رقم {$invoice->number} بمبلغ ".number_format((float) $invoice->total, 2)." ر.س\n".route('invoices.public', $invoice->public_token),
             'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,

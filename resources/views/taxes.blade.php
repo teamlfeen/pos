@@ -7,7 +7,7 @@
     <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("dlg-tax", {category: "S", rate: 15, is_active: 1})'>+ نوع ضريبة</button></x-slot:actions>
     @unless ($registered)
         <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-            المنشأة بدون رقم ضريبي، فكل المبيعات تصدر <b>بدون ضريبة</b> (خارج النطاق) مهما كان نوع الصنف. أضف الرقم الضريبي من
+            لا يوجد رقم ضريبي للمنشأة، لذا تصدر كل المبيعات <b>بدون ضريبة</b> (خارج النطاق) مهما كان نوع الصنف. أضف الرقم الضريبي من
             <a href="{{ route('structure') }}" class="underline">المنشأة والفروع</a> لتبدأ تحصيل الضريبة.
         </div>
     @endunless
@@ -25,12 +25,12 @@
     </div>
 
     <div class="mb-3 flex items-center justify-between">
-        <p class="text-sm text-slate-500">كل صنف يأخذ نوع ضريبته (أو الافتراضي). الفئة وسبب الإعفاء تنحفظ على سطر الفاتورة وتنرسل للهيئة كما هي، وتظهر في الإقرار الضريبي.</p>
+        <p class="text-sm text-slate-500">كل صنف يأخذ نوع ضريبته (أو الافتراضي). وتُحفظ الفئة وسبب الإعفاء على سطر الفاتورة وتُرسل إلى الهيئة كما هي، وتظهر في الإقرار الضريبي.</p>
     </div>
 
     <div class="card overflow-x-auto">
         <table class="table">
-            <thead><tr><th>الاسم</th><th>الفئة</th><th class="text-end">النسبة</th><th>سبب الإعفاء (كود الهيئة)</th><th class="text-end">الأصناف</th><th>الحالة</th><th></th></tr></thead>
+            <thead><tr><th>الاسم</th><th>الفئة</th><th class="text-end">النسبة</th><th>سبب الإعفاء (رمز الهيئة)</th><th class="text-end">الأصناف</th><th>الحالة</th><th></th></tr></thead>
             <tbody>
             @foreach ($rates as $r)
                 <tr>
@@ -53,7 +53,7 @@
     </div>
 
     <x-form-dialog id="dlg-tax" label="نوع ضريبة" :action="route('taxes.store')">
-        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required placeholder="مثلاً: نسبة صفرية — أدوية"></div>
+        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required placeholder="مثلًا: نسبة صفرية — أدوية"></div>
         <div><label class="label">الفئة</label>
             <select name="category" class="input" data-on-open onchange="taxCategory(this)">@foreach (TaxRate::CATEGORIES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
         </div>

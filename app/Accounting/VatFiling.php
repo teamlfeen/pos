@@ -25,7 +25,7 @@ class VatFiling
         return config('app.display_timezone');
     }
 
-    /** الفترات من أول مستند حتى الفترة الحالية (الأحدث أولاً) */
+    /** الفترات من أول مستند حتى الفترة الحالية (الأحدث أولًا) */
     public function periods(int $establishmentId, string $frequency): array
     {
         $first = collect([
@@ -79,11 +79,11 @@ class VatFiling
             throw ValidationException::withMessages(['period' => 'فترة غير معروفة.']);
         }
         if (! $period['ended']) {
-            throw ValidationException::withMessages(['period' => 'الفترة ما خلصت بعد ('.$period['end'].').']);
+            throw ValidationException::withMessages(['period' => 'الفترة لم تنتهِ بعد ('.$period['end'].').']);
         }
         $last = VatReturn::where('establishment_id', $est)->orderByDesc('period_end')->first();
         if ($last && $period['start'] <= $last->period_end->toDateString()) {
-            throw ValidationException::withMessages(['period' => 'فيه إقرار مقدّم يغطي هذه الفترة أو بعدها ('.$last->label().').']);
+            throw ValidationException::withMessages(['period' => 'يوجد إقرار مقدّم يغطي هذه الفترة أو بعدها ('.$last->label().').']);
         }
         $f = VatReport::figures($user, $period['start'], $period['end']);
 
@@ -122,11 +122,11 @@ class VatFiling
         }
         $account = FinancialAccount::where('establishment_id', $r->establishment_id)->selectable()->where('is_active', true)->find($accountId);
         if (! $account) {
-            throw ValidationException::withMessages(['financial_account_id' => 'اختر حساباً مالياً فعّالاً.']);
+            throw ValidationException::withMessages(['financial_account_id' => 'اختر حسابًا ماليًا فعّالًا.']);
         }
         $out = $open > 0;
         if ($out && $account->type === 'cash' && $amount - (float) $account->balance > 0.004) {
-            throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ما يكفي.']);
+            throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» غير كافٍ.']);
         }
         $m = new CashMovement([
             'establishment_id' => $r->establishment_id,

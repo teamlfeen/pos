@@ -25,7 +25,7 @@ class CashMovement extends Model
         'transfer' => 'تحويل بين حسابات',
         'customer_deposit' => 'عربون عميل',
         'customer_deposit_refund' => 'رد عربون عميل',
-        'prepaid_expense' => 'مصروف مدفوع مقدماً',
+        'prepaid_expense' => 'مصروف مدفوع مقدمًا',
         'customer_payment' => 'سند قبض من عميل',
         'supplier_payment' => 'سند صرف لمورد',
         'supplier_advance' => 'دفعة مقدمة لمورد',

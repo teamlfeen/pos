@@ -66,7 +66,7 @@ class EmployeeAdvanceTest extends TestCase
         $this->assertSame('advance', CashMovement::where('source_type', 'employee_advance')->first()->category);
         $this->assertEqualsWithDelta(3000, $this->ledger1140(), 0.001, 'مدين 1140');
 
-        // مسير الشهر: القسط ينزل تلقائياً ويتجدول (ما يُحتسب مسترد قبل الاعتماد)
+        // مسير الشهر: القسط ينزل تلقائيًا ويتجدول (ما يُحتسب مسترد قبل الاعتماد)
         $hr = app(HrService::class);
         $run = $hr->generatePayroll($this->owner->establishment_id, $this->month(), null, $this->owner)->fresh();
         $item = $run->items()->where('employee_id', $this->employee->id)->first();
@@ -88,7 +88,7 @@ class EmployeeAdvanceTest extends TestCase
 
         // سداد نقدي، وما يتجاوز الباقي
         $this->post(route('hr.advances.repay', $adv), ['amount' => 2500, 'financial_account_id' => $this->bank->id])->assertSessionHasErrors('amount');
-        $this->post(route('hr.advances.repay', $adv), ['amount' => 500, 'financial_account_id' => $this->bank->id, 'note' => 'نقداً'])->assertSessionHasNoErrors();
+        $this->post(route('hr.advances.repay', $adv), ['amount' => 500, 'financial_account_id' => $this->bank->id, 'note' => 'نقدًا'])->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(1500, $adv->fresh()->remaining(), 0.001);
         $this->assertEqualsWithDelta(1500, $this->ledger1140(), 0.001);
         // سلفة عليها استرداد ما تنلغي

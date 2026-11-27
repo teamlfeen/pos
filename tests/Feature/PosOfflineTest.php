@@ -105,7 +105,7 @@ class PosOfflineTest extends TestCase
 
         $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => now()->subMinutes(3)->toIso8601String(), 'expected_total' => 100,
             'payments' => [['method' => 'card', 'amount' => 100, 'payment_terminal_id' => $terminal->id]]])
-            ->assertUnprocessable()->assertJsonFragment(['جهاز الشبكة المربوط ما يُستخدم في البيع بدون اتصال.']);
+            ->assertUnprocessable()->assertJsonFragment(['لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.']);
     }
 
     public function test_pos_ships_offline_queue_and_ping_returns_fresh_token(): void

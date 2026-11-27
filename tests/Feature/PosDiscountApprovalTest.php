@@ -103,7 +103,7 @@ class PosDiscountApprovalTest extends TestCase
 
         // بدون صلاحية الموافقة
         $this->manager->roleModel->update(['max_discount_percent' => null, 'permissions' => ['sell', 'discount']]);
-        $this->approve('1234', 25)->assertStatus(422)->assertJsonPath('errors.pin.0', '«مشرف الفرع» ما عنده صلاحية الموافقة في هذا الفرع.');
+        $this->approve('1234', 25)->assertStatus(422)->assertJsonPath('errors.pin.0', '«مشرف الفرع» ليست لديه صلاحية الموافقة في هذا الفرع.');
         $this->assertSame(0, PosApproval::count());
     }
 

@@ -92,7 +92,7 @@ class QuotationController extends Controller
     {
         $this->authorizeQuote($request, $quotation);
         if (! $quotation->isEditable()) {
-            return redirect()->route('quotations.show', $quotation)->with('error', 'العرض '.Quotation::STATUSES[$quotation->status].' — ما يتعدل.');
+            return redirect()->route('quotations.show', $quotation)->with('error', 'العرض '.Quotation::STATUSES[$quotation->status].' — لا يمكن تعديله.');
         }
 
         return $this->editor($request, $quotation->load('items'));
@@ -159,7 +159,7 @@ class QuotationController extends Controller
         if ($request->input('after') === 'order') {
             $q = $this->service->toOrder($q, $request->user());
 
-            return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ أمر البيع '.$q->order_number.' كمسودة — أكّده لما تبي تحجز الكميات.');
+            return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ أمر البيع '.$q->order_number.' كمسودة — أكّده عندما تريد حجز الكميات.');
         }
 
         return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ عرض السعر '.$q->number.'.');
@@ -209,7 +209,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $this->service->markSent($quotation);
 
-        return back()->with('status', 'العرض صار «مرسل للعميل» — شارك الرابط أو PDF.');
+        return back()->with('status', 'أصبح العرض «مرسل للعميل» — شارك الرابط أو PDF.');
     }
 
     public function accept(Request $request, Quotation $quotation): RedirectResponse
@@ -233,7 +233,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $q = $this->service->toOrder($quotation, $request->user());
 
-        return redirect()->route('quotations.show', $q)->with('status', 'صار العرض '.$q->number.' أمر بيع مسودة '.$q->order_number.' — عدّله براحتك، وأكّده لما تبي تحجز الكميات.');
+        return redirect()->route('quotations.show', $q)->with('status', 'أصبح العرض '.$q->number.' أمر بيع مسودة '.$q->order_number.' — عدّله كما تشاء، ثم أكّده عندما تريد حجز الكميات.');
     }
 
     public function confirm(Request $request, Quotation $quotation): RedirectResponse
@@ -273,7 +273,7 @@ class QuotationController extends Controller
 
         $left = $quotation->fresh()->status === 'ordered';
 
-        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().($left ? ' — تسليم جزئي، والباقي ما زال محجوزاً على الأمر.' : '.'));
+        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().($left ? ' — تسليم جزئي، والباقي ما زال محجوزًا على الأمر.' : '.'));
     }
 
     public function cancel(Request $request, Quotation $quotation): RedirectResponse
@@ -282,7 +282,7 @@ class QuotationController extends Controller
         $this->service->cancel($quotation, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
         $open = $quotation->deposits()->where('status', 'open')->count();
 
-        return back()->with('status', 'أُلغي '.$quotation->displayNumber().' وفُك الحجز.'.($open ? ' عربون الأمر ما زال قائماً للعميل — رده أو استخدمه من صفحة العربون.' : ''));
+        return back()->with('status', 'أُلغي '.$quotation->displayNumber().' وفُك الحجز.'.($open ? ' عربون الأمر ما زال قائمًا للعميل — رده أو استخدمه من صفحة العربون.' : ''));
     }
 
     public function duplicate(Request $request, Quotation $quotation): RedirectResponse
@@ -329,7 +329,7 @@ class QuotationController extends Controller
             ? $this->service->accept($q, 'link')
             : $this->service->reject($q, $data['reason'] ?? null, 'link'));
 
-        return back()->with('status', $data['decision'] === 'accept' ? 'شكراً لك، تم تسجيل موافقتك على العرض وسيتواصل معك فريقنا.' : 'تم تسجيل رفض العرض. شكراً لوقتك.');
+        return back()->with('status', $data['decision'] === 'accept' ? 'شكرًا لك، تم تسجيل موافقتك على العرض وسيتواصل معك فريقنا.' : 'تم تسجيل رفض العرض. شكرًا لوقتك.');
     }
 
     // ───────────────────────── مشترك ─────────────────────────
@@ -385,7 +385,7 @@ class QuotationController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.description' => ['nullable', 'string', 'max:500'],
-        ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.', 'items.required' => 'أضف صنفاً واحداً على الأقل.'], ['valid_until' => 'تاريخ الصلاحية']);
+        ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.', 'items.required' => 'أضف صنفًا واحدًا على الأقل.'], ['valid_until' => 'تاريخ الصلاحية']);
         $data['items'] = $this->guardItems($request, $data['items']);
         if (! $u->can('price-override')) {
             unset($data['price_list_id']); // القائمة اليدوية مثل تعديل السعر

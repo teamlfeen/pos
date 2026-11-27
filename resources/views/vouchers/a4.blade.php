@@ -102,7 +102,7 @@
 
     <table class="amount">
         <tr>
-            <td><span class="muted">{{ $in ? 'استلمنا من السيد/ة' : 'صرفنا للسيد/ة' }} {{ $party->name }} مبلغاً وقدره</span><div style="font-weight:bold;margin-top:3px">{{ \App\Support\Tafqeet::sar((float) $v->amount) }}</div></td>
+            <td><span class="muted">{{ $in ? 'استلمنا من السيد/ة' : 'صرفنا للسيد/ة' }} {{ $party->name }} مبلغًا وقدره</span><div style="font-weight:bold;margin-top:3px">{{ \App\Support\Tafqeet::sar((float) $v->amount) }}</div></td>
             <td class="big">{{ $f($v->amount) }} SAR</td>
         </tr>
     </table>

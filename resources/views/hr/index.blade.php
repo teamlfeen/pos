@@ -9,7 +9,7 @@
         <x-stat label="السعودة" :value="($stats['active'] ? round($stats['saudi'] / $stats['active'] * 100) : 0).'%'" :hint="$stats['saudi'].' سعودي'" />
         <x-stat label="حضور اليوم" :value="$stats['present'].' / '.$stats['active']" />
         <x-stat label="في إجازة اليوم" :value="$stats['on_leave']" />
-        <x-stat label="وثائق تنتهي خلال 60 يوم" :value="$stats['alerts']" :tone="$stats['alerts'] ? 'warn' : null" />
+        <x-stat label="وثائق تنتهي خلال 60 يومًا" :value="$stats['alerts']" :tone="$stats['alerts'] ? 'warn' : null" />
         <x-stat label="الرواتب الشهرية" :value="$stats['payroll']" money hint="إجمالي الأساسي والبدلات" />
     </div>
 
@@ -60,7 +60,7 @@
                         <td class="whitespace-nowrap"><span class="badge {{ $e->statusBadge() }}">{{ $onLeave->contains($e->id) ? 'في إجازة' : Employee::STATUSES[$e->status] }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-10 text-center text-slate-500">لا يوجد موظفين بهذا البحث.</td></tr>
+                    <tr><td colspan="6" class="py-10 text-center text-slate-500">لا يوجد موظفون مطابقون للبحث.</td></tr>
                 @endforelse
                 </tbody>
             </table>

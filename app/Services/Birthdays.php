@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 /** أعياد ميلاد العملاء الأفراد: القادمة خلال أيام، ورسالة التهنئة بالواتساب (نص قابل للتعديل من الإعدادات) */
 class Birthdays
 {
-    public const DEFAULT_MESSAGE = 'كل عام وأنت بخير يا {name} 🎉 فريق {store} يهنيك بعيد ميلادك، وننتظر زيارتك.';
+    public const DEFAULT_MESSAGE = 'كل عام وأنت بخير يا {name} 🎉 فريق {store} يهنئك بعيد ميلادك، وننتظر زيارتك.';
 
     /** @return Collection<int, array{party: Party, date: Carbon, days: int, age: ?int, greeted: bool}> مرتبة بالأقرب */
     public static function upcoming(int $establishmentId, int $days = 7): Collection

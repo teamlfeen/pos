@@ -91,7 +91,7 @@ class OnlineOrder extends Model
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
     public function arrivalWhatsappUrl(?string $driverName = null): string
     {
-        $msg = 'مرحباً '.$this->customer_name.'، معك '.($driverName ?: 'المندوب').' من '.($this->store?->name ?? 'المتجر').'. وصلت عند موقعك بطلبك '.$this->number
+        $msg = 'مرحبًا '.$this->customer_name.'، معك '.($driverName ?: 'المندوب').' من '.($this->store?->name ?? 'المتجر').'. وصلت إلى موقعك ومعي طلبك '.$this->number
             .'. المبلغ المطلوب '.number_format((float) $this->total, 2).' ر.س (نقد أو شبكة).';
 
         return 'https://wa.me/966'.ltrim(substr((string) $this->customer_phone, 1), '0').'?text='.rawurlencode($msg);

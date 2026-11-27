@@ -61,6 +61,7 @@
         'المشتريات' => [
             ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
             ['smart-reorder.index', 'الطلبيات الذكية', 'M13 2L4 14h7l-1 8 9-12h-7z', $u->can('purchase')],
+            ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
             ['purchase-orders.index', 'أوامر الشراء', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M9 12h6M9 16h4', $u->can('purchase')],
             ['purchases.index', 'فواتير المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
             ['suppliers', 'الموردين', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', $u->can('purchase') || $u->can('reports') || $u->can('manage-cash')],
@@ -226,7 +227,7 @@
         {{-- تابات العمل: الشاشات المفتوحة في هذه النافذة (sessionStorage — ws في app.js) --}}
         <div id="wsBar" class="print:hidden hidden items-end gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 pt-1.5 sm:flex sm:px-6 dark:border-slate-800 dark:bg-slate-900" role="tablist" aria-label="الشاشات المفتوحة">
             <div id="wsTabs" class="flex items-end gap-1"></div>
-            <button type="button" id="wsNew" class="mb-1 grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تاب جديد (Alt+T) — أو Shift+نقرة على أي رابط يفتحه في تاب جديد" aria-label="تاب جديد">
+            <button type="button" id="wsNew" class="mb-1 grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تبويب جديد (Alt+T) — أو Shift+نقرة على أي رابط لفتحه في تبويب جديد" aria-label="تبويب جديد">
                 <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
         </div>

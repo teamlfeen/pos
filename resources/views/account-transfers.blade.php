@@ -3,14 +3,14 @@
     $label = fn ($a) => $a->name.' — '.FinancialAccount::LABELS[$a->type].($a->branch ? ' · '.$a->branch->code : '');
     $grouped = $accounts->where('is_active', true)->whereNotIn('type', array_keys(FinancialAccount::CHEQUE_TYPES))->groupBy('type');
 @endphp
-<x-layouts.app title="التحويل بين الحسابات" subtitle="إيداع نقدية الصندوق في البنك، تغذية الصندوق بفكّة، أو تحويل بين البنوك والمحافظ — بسند مرقّم يتطبع.">
+<x-layouts.app title="التحويل بين الحسابات" subtitle="إيداع نقدية الصندوق في البنك، أو تزويد الصندوق بالفكة، أو التحويل بين البنوك والمحافظ — بسند مرقّم قابل للطباعة.">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-transfer', {transfer_date: '{{ now(config('app.display_timezone'))->toDateString() }}'})">+ تحويل جديد</button></x-slot:actions>
 
     {{-- أرصدة الحسابات: ضغطة على الحساب تفلتر تحويلاته --}}
     <div class="mb-4 flex gap-3 overflow-x-auto pb-1">
         @foreach ($accounts->where('is_active', true) as $a)
             <a href="{{ request()->fullUrlWithQuery(['account' => request('account') == $a->id ? null : $a->id, 'page' => null]) }}" @class(['card min-w-52 shrink-0 !p-3 transition hover:border-slate-400', '!border-slate-900 dark:!border-white' => request('account') == $a->id])>
-                <div class="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{{ FinancialAccount::LABELS[$a->type] }}{{ $a->branch ? ' · '.$a->branch->code : '' }}</span>@if (request('account') == $a->id)<span class="badge">مفلتر</span>@endif</div>
+                <div class="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{{ FinancialAccount::LABELS[$a->type] }}{{ $a->branch ? ' · '.$a->branch->code : '' }}</span>@if (request('account') == $a->id)<span class="badge">مُصفّى</span>@endif</div>
                 <div class="mt-1 truncate font-semibold">{{ $a->name }}</div>
                 <div @class(['mt-1 text-lg font-bold tabular-nums', 'text-rose-600' => (float) $a->balance < 0])>{{ number_format((float) $a->balance, 2) }}</div>
             </a>
@@ -20,7 +20,7 @@
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="سندات التحويل" :value="$summary['count']" :hint="$range->label()" />
         <x-stat label="إجمالي المحوَّل" :value="$summary['amount']" money />
-        <x-stat label="رسوم التحويل" :value="$summary['fees']" money :tone="$summary['fees'] ? 'warn' : null" hint="تنزل مصروفاً على الحساب المصدر" />
+        <x-stat label="رسوم التحويل" :value="$summary['fees']" money :tone="$summary['fees'] ? 'warn' : null" hint="تُقيَّد مصروفًا على الحساب المصدر" />
         <x-stat label="ملغاة" :value="$summary['cancelled']" :tone="$summary['cancelled'] ? 'bad' : null" />
     </div>
 
@@ -65,7 +65,7 @@
         <div><label class="label">التاريخ</label><input name="transfer_date" type="date" class="input" max="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('transfer_date') }}"></div>
         <div><label class="label">رقم العملية / المرجع</label><input name="reference" class="input" dir="auto" maxlength="100" value="{{ old('reference') }}"></div>
         <div class="sm:col-span-2"><label class="label">ملاحظات</label><input name="notes" class="input" maxlength="500" placeholder="مثال: إيداع مبيعات يوم الخميس" value="{{ old('notes') }}"></div>
-        <p class="sm:col-span-2 text-xs text-slate-500">ينزل التحويل حركتين بنفس رقم السند (طالع من المصدر وداخل للمستلم). لو الحساب نقدية صندوق عليه وردية مفتوحة، يدخل في حساب نقد الوردية.</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">يُسجَّل التحويل حركتين بنفس رقم السند (صادرة من المصدر وواردة إلى المستلم). وإذا كان الحساب نقدية صندوق عليه وردية مفتوحة، يدخل في حساب نقد الوردية.</p>
     </x-form-dialog>
     <x-form-dialog id="dlg-cancel" label="إلغاء سند" :action="'#'">
         <div class="sm:col-span-2 text-sm">السند: <b id="cancelNo"></b><p class="mt-1 text-xs text-slate-500">الإلغاء يعكس الحركتين (والرسوم) بحركات مقابلة، والسند يبقى في السجل.</p></div>

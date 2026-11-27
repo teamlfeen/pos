@@ -113,7 +113,7 @@ class PartyVoucherController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']], ['reason.required' => 'اكتب سبب الإلغاء.']);
         $vouchers->cancel($voucher, $u, $data['reason']);
 
-        return back()->with('status', 'تم إلغاء '.$voucher->voucherTitle().' '.$voucher->voucher_number.' ورجع رصيد '.$voucher->party?->name.'.');
+        return back()->with('status', 'تم إلغاء '.$voucher->voucherTitle().' '.$voucher->voucher_number.' وأُعيد رصيد '.$voucher->party?->name.'.');
     }
 
     private function render(Request $request, CashMovement $voucher, bool $public): View|Response

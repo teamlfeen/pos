@@ -35,7 +35,7 @@ class ReturnService
             abort(404);
         }
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
         }
 
         $original->load('items.product', 'party', 'establishment');
@@ -72,7 +72,7 @@ class ReturnService
         $refund = ['method' => $data['refund']['method'] ?? 'cash', 'amount' => $total, ...($data['refund'] ?? [])];
         $refund['amount'] = $total;
         if ($refund['method'] === 'credit' && ! $original->party) {
-            throw ValidationException::withMessages(['refund' => 'الإرجاع على الحساب يحتاج عميل.']);
+            throw ValidationException::withMessages(['refund' => 'الإرجاع على الحساب يحتاج اختيار عميل.']);
         }
 
         return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user) {

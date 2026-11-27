@@ -11,11 +11,11 @@
                     <div><label class="label" for="tq-from">مطلوب من</label>
                         <select id="tq-from" name="from_location_id" class="input" required>@foreach ($all as $l)<option value="{{ $l->id }}" @selected(old('from_location_id', $from?->id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select></div>
                 </div>
-                <label class="label" for="tq-search">أضف صنفاً</label>
+                <label class="label" for="tq-search">أضف صنفًا</label>
                 <input id="tq-search" class="input" list="tq-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
-                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="text-end">عند المصدر</th><th class="text-end max-sm:hidden">عندك</th><th class="w-24">الكمية</th><th class="min-w-32">ملاحظة</th><th></th></tr></thead>
+                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="text-end">عند المصدر</th><th class="text-end max-sm:hidden">لدى فرعك</th><th class="w-24">الكمية</th><th class="min-w-32">ملاحظة</th><th></th></tr></thead>
                         <tbody id="tq-lines"></tbody>
                     </table>
                 </div>
@@ -44,7 +44,7 @@
                 <div><label class="label" for="tq-notes">ملاحظات للمرسل</label><textarea id="tq-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
                 <button class="btn btn-primary">إرسال الطلب</button>
-                <p class="text-xs text-slate-500">أمين مخزون الموقع المطلوب منه يصرف الطلب (ويقدر يعدّل الكميات) فيتحول لتحويل مخزون، وتستلمه عند الوصول. تتابع حالته من هنا أو من التطبيق.</p>
+                <p class="text-xs text-slate-500">يصرف أمين مخزون الموقع المطلوب منه الطلب (ويمكنه تعديل الكميات) فيتحول إلى تحويل مخزون، وتستلمه عند وصوله. تابع حالته من هنا أو من التطبيق.</p>
             </div>
         </div>
     </form>

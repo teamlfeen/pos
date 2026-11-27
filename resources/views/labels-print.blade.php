@@ -46,7 +46,7 @@
 <body>
     <div class="toolbar">
         <button type="button" onclick="print()">طباعة {{ count($labels) }} ملصق</button>
-        <span style="color:#52525b">{{ $tName }} — اضبط الطابعة على نفس المقاس وهوامش صفر</span>
+        <span style="color:#52525b">{{ $tName }} — اضبط الطابعة على المقاس نفسه وبهوامش صفرية</span>
     </div>
     @foreach (array_chunk($cells, $perSheet) as $chunk)
         <div class="sheet {{ $cols ? 'a4' : 'roll' }}">

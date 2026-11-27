@@ -95,10 +95,10 @@
         @if ($t->receive_notes)<p class="mt-1 text-sm"><span class="text-slate-500">ملاحظات الاستلام:</span> {{ $t->receive_notes }}</p>@endif
         @if ($canReceive)
             <div class="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[1fr_auto] dark:border-slate-800">
-                <div><label class="label">ملاحظات الاستلام العامة</label><input name="receive_notes" value="{{ old('receive_notes') }}" class="input" placeholder="مثلاً: وصلت الشحنة متأخرة يوم"></div>
+                <div><label class="label">ملاحظات الاستلام العامة</label><input name="receive_notes" value="{{ old('receive_notes') }}" class="input" placeholder="مثلًا: وصلت الشحنة متأخرة يومًا"></div>
                 <button class="btn btn-primary self-end">تأكيد الاستلام وإصدار السند</button>
             </div>
-            <p class="mt-2 text-xs text-slate-500">السليم يدخل مخزون {{ $t->toLocation->name }}. المرفوض يرجع للمرسل أو يُتلف حسب اختيارك في الملاحظة، والفرق المتبقي يُسجَّل عجزاً.</p>
+            <p class="mt-2 text-xs text-slate-500">يدخل السليم مخزون {{ $t->toLocation->name }}. ويعود المرفوض إلى المرسل أو يُتلف حسب اختيارك في الملاحظة، ويُسجَّل الفرق المتبقي عجزًا.</p>
         @endif
     </form>
 
@@ -151,7 +151,7 @@
                 if (rej > 0 && !reason) { alert('اختر سبب الرفض.'); return; }
                 const before = +f(r, 'rejected').value || 0;
                 f(r, 'rejected').value = rej;
-                // اللي انرفض ينقص من السليم تلقائياً
+                // اللي انرفض ينقص من السليم تلقائيًا
                 f(r, 'received').value = fmt(Math.max(0, (+f(r, 'received').value || 0) - (rej - before)));
                 f(r, 'reason').value = rej > 0 ? reason : '';
                 f(r, 'action').value = document.querySelector('[name="ln-action"]:checked')?.value || 'return';

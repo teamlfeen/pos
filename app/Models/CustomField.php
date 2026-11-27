@@ -145,7 +145,7 @@ class CustomField extends Model
         return $query;
     }
 
-    /** الفلاتر المختارة فعلاً (للروابط والتصدير) */
+    /** الفلاتر المختارة فعلًا (للروابط والتصدير) */
     public static function selected(mixed $input): array
     {
         return is_array($input) ? array_filter($input, fn ($v, $k) => is_numeric($k) && is_string($v) && $v !== '', ARRAY_FILTER_USE_BOTH) : [];

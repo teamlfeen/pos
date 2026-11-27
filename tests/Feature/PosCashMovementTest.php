@@ -79,7 +79,7 @@ class PosCashMovementTest extends TestCase
         $closed = CashRegister::whereDoesntHave('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         if ($closed) {
             $this->actingAs($this->cashier)->postJson(route('pos.cash'), ['cash_register_id' => $closed->id, 'kind' => 'expense', 'amount' => 5, 'expense_type' => 'other'])
-                ->assertStatus(422)->assertJsonPath('errors.amount.0', 'افتح الوردية أول.');
+                ->assertStatus(422)->assertJsonPath('errors.amount.0', 'افتح الوردية أولًا.');
         }
         $floor = User::where('establishment_id', $this->cashier->establishment_id)->get()->first(fn ($u) => ! $u->can('manage-cash'));
         $this->actingAs($floor)->postJson(route('pos.cash'), ['cash_register_id' => $this->register->id, 'kind' => 'expense', 'amount' => 5, 'expense_type' => 'other'])->assertForbidden();

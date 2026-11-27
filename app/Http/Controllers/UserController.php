@@ -127,14 +127,14 @@ class UserController extends Controller
             'clear_pin' => ['boolean'],
         ], [
             'pos_pin.digits_between' => 'رمز الموافقة من 4 إلى 6 أرقام.',
-            'branches.required' => 'اختر فرعاً واحداً على الأقل.',
-            'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+            'branches.required' => 'اختر فرعًا واحدًا على الأقل.',
+            'phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).',
         ]);
         $data['is_active'] = $request->boolean('is_active');
         $data['branches'] ??= [];
         // رمز الموافقة: فاضي = بدون تغيير، ولازم يكون مختلف عن رموز باقي المستخدمين (يتعرف المدير من رمزه)
         if (! empty($data['pos_pin']) && PosApprovalService::byPin($estId, $data['pos_pin'], $user?->id)) {
-            throw ValidationException::withMessages(['pos_pin' => 'رمز الموافقة مستخدم لمستخدم آخر — اختر رمزاً مختلفاً.']);
+            throw ValidationException::withMessages(['pos_pin' => 'رمز الموافقة مستخدم لمستخدم آخر — اختر رمزًا مختلفًا.']);
         }
         if ($request->boolean('clear_pin')) {
             $data['pos_pin'] = null;

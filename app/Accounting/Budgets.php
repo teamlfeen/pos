@@ -91,7 +91,7 @@ class Budgets
     {
         $year = (int) $d['year'];
         if (Budget::where(['establishment_id' => $establishmentId, 'year' => $year, 'scope' => $d['scope']])->exists()) {
-            throw ValidationException::withMessages(['year' => 'فيه موازنة '.Budget::SCOPES[$d['scope']].' لسنة '.$year.' — عدّلها بدل ما تنشئ جديدة.']);
+            throw ValidationException::withMessages(['year' => 'توجد موازنة '.Budget::SCOPES[$d['scope']].' لسنة '.$year.' — عدّلها بدلًا من إنشاء موازنة جديدة.']);
         }
         $growth = 1 + (float) ($d['growth'] ?? 0) / 100;
 
@@ -154,7 +154,7 @@ class Budgets
     public function saveCenter(Budget $budget, string $center, array $cells): void
     {
         if ($budget->isApproved()) {
-            throw ValidationException::withMessages(['budget' => 'الموازنة معتمدة؛ رجّعها مسودة أول عشان تعدّل.']);
+            throw ValidationException::withMessages(['budget' => 'الموازنة معتمدة؛ أعدها إلى مسودة أولًا لتتمكن من تعديلها.']);
         }
         if (! array_key_exists($center, $this->centers($budget->establishment_id, $budget->scope))) {
             throw ValidationException::withMessages(['center' => 'مركز التكلفة غير موجود.']);
@@ -186,7 +186,7 @@ class Budgets
 
     /**
      * رقابة الموازنة على مصروف قبل تسجيله: لكل موازنة معتمدة للسنة (أقسام و/أو فروع) يحسب
-     * موازنة الشهر وما صُرف فعلاً من القيود على نفس الحساب والمركز، ويرجع التجاوزات فقط.
+     * موازنة الشهر وما صُرف فعلًا من القيود على نفس الحساب والمركز، ويرجع التجاوزات فقط.
      * الحد = الموازنة × (1 + نسبة السماح). حساب بدون موازنة لمركزه = لا رقابة عليه.
      *
      * @return array<int, array{budget: Budget, center: string, account: string, budget_amount: float, spent: float, after: float, limit: float, over: float, control: string, year_budget: float, year_spent: float}>

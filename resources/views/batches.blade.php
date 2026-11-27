@@ -9,12 +9,12 @@
         <a href="{{ route('batches.index', ['state' => 'expired'] + request()->only('location')) }}" class="card block !p-5 transition hover:border-rose-400">
             <div class="text-xs font-medium text-slate-500">منتهية الصلاحية في المخزون</div>
             <div class="mt-2 text-3xl font-bold tabular-nums text-rose-600">{{ $f($summary['expired']->v) }}</div>
-            <div class="text-sm text-slate-500"><span class="tabular-nums">{{ $summary['expired']->c }}</span> دفعة بالتكلفة — ما تنباع</div>
+            <div class="text-sm text-slate-500"><span class="tabular-nums">{{ $summary['expired']->c }}</span> دفعة بالتكلفة — لا تُباع</div>
         </a>
         <a href="{{ route('batches.index', ['state' => 'soon'] + request()->only('location')) }}" class="card block !p-5 transition hover:border-amber-400">
             <div class="text-xs font-medium text-slate-500">تنتهي خلال {{ App\Models\StockBatch::SOON_DAYS }} يوم</div>
             <div class="mt-2 text-3xl font-bold tabular-nums text-amber-600">{{ $f($summary['soon']->v) }}</div>
-            <div class="text-sm text-slate-500"><span class="tabular-nums">{{ $summary['soon']->c }}</span> دفعة — تُباع أولاً تلقائياً</div>
+            <div class="text-sm text-slate-500"><span class="tabular-nums">{{ $summary['soon']->c }}</span> دفعة — تُباع أولًا تلقائيًا</div>
         </a>
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">كل الدفعات القائمة</div>
@@ -41,7 +41,7 @@
                     <td class="whitespace-nowrap font-medium tabular-nums" dir="ltr">{{ $b->batch_no }}</td>
                     <td class="whitespace-nowrap text-sm text-slate-500">{{ $b->location->branch->code }} · {{ $b->location->name }}</td>
                     <td class="whitespace-nowrap tabular-nums">{{ $b->expires_on?->format('Y-m-d') ?? '—' }}</td>
-                    <td class="whitespace-nowrap"><span class="{{ $tones[$st] }}">{{ match ($st) { 'expired' => 'منتهية منذ '.abs($days).' يوم', 'soon' => $days === 0 ? 'تنتهي اليوم' : 'باقي '.$days.' يوم', 'ok' => 'باقي '.$days.' يوم', default => 'بدون تاريخ' } }}</span></td>
+                    <td class="whitespace-nowrap"><span class="{{ $tones[$st] }}">{{ match ($st) { 'expired' => 'منتهية منذ '.abs($days).' يوم', 'soon' => $days === 0 ? 'تنتهي اليوم' : 'متبقٍ '.$days.' يوم', 'ok' => 'متبقٍ '.$days.' يوم', default => 'بدون تاريخ' } }}</span></td>
                     <td class="text-end font-semibold tabular-nums">{{ $q($b->quantity) }} <span class="text-xs font-normal text-slate-500">{{ App\Models\Product::unitLabel($b->product->unit) }}</span></td>
                     <td class="text-end tabular-nums text-slate-500">{{ $f((float) $b->quantity * (float) $b->product->cost) }}</td>
                     <td class="whitespace-nowrap text-end">
@@ -56,7 +56,7 @@
             </tbody>
         </table>
         <div class="mt-4">{{ $list->links() }}</div>
-        <p class="mt-3 text-xs text-slate-500">البيع والتحويل يأخذان الأقرب انتهاءً أولاً (FEFO) ويتجاوزان المنتهي، والمرتجع يرجع لنفس الدفعة. الإتلاف يُقيَّد خسارة مخزون.</p>
+        <p class="mt-3 text-xs text-slate-500">البيع والتحويل يأخذان الأقرب انتهاءً أولًا (FEFO) ويتجاوزان المنتهي، والمرتجع يعود إلى الدفعة نفسها. الإتلاف يُقيَّد خسارة مخزون.</p>
     </div>
 
     <x-form-dialog id="dlg-dispose" label="إتلاف" :action="'#'">

@@ -88,7 +88,7 @@
                     <tfoot><tr class="font-semibold"><td colspan="3"><button type="button" class="btn btn-ghost !py-1" onclick="jvRow()">+ سطر</button></td><td id="jvD" class="tabular-nums" dir="ltr">0.00</td><td id="jvC" class="tabular-nums" dir="ltr">0.00</td><td colspan="2" id="jvDiff" class="text-sm"></td></tr></tfoot>
                 </table>
             </div>
-            <p class="text-xs text-slate-500">اختر حساباً فرعياً لكل سطر، واكتب المبلغ في المدين أو الدائن فقط. القيد ما ينحفظ إلا إذا تساوى المدين والدائن.@if ($locked) الدفاتر مقفلة حتى {{ \Illuminate\Support\Carbon::parse($locked)->toDateString() }}.@endif</p>
+            <p class="text-xs text-slate-500">اختر حسابًا فرعيًا لكل سطر، واكتب المبلغ في المدين أو الدائن فقط. لا يُحفظ القيد إلا إذا تساوى المدين والدائن.@if ($locked) الدفاتر مقفلة حتى {{ \Illuminate\Support\Carbon::parse($locked)->toDateString() }}.@endif</p>
             <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button>
                 <button class="btn btn-primary">ترحيل القيد</button>

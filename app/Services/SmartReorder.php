@@ -24,8 +24,8 @@ class SmartReorder
 {
     public const MODES = [
         'off' => 'يدوي — أراجع الصفحة بنفسي',
-        'notify' => 'تنبيه يومي بالأصناف اللي تحتاج طلب',
-        'draft' => 'إنشاء مسودات أوامر الشراء تلقائياً كل يوم ثم تنبيه',
+        'notify' => 'تنبيه يومي بالأصناف التي تحتاج إلى طلب',
+        'draft' => 'إنشاء مسودات أوامر الشراء تلقائيًا كل يوم ثم تنبيه',
     ];
 
     public function __construct(private readonly PurchaseOrderService $orders, private readonly PurchaseRequestService $requests) {}
@@ -139,7 +139,7 @@ class SmartReorder
     {
         abort_unless($user->branchIds()->contains(Location::findOrFail($locationId)->branch_id), 403);
         $group = $this->proposals($user->establishment_id, collect([$locationId]))['groups']->first(fn ($g) => $g['supplier']?->id === $supplierId)
-            ?? throw ValidationException::withMessages(['smart' => 'ما فيه أصناف مقترحة لهذا المورد في هذا الموقع — يمكن انطلبت قبل شوي.']);
+            ?? throw ValidationException::withMessages(['smart' => 'لا توجد أصناف مقترحة لهذا المورد في هذا الموقع — ربما طُلبت قبل قليل.']);
         $items = [];
         foreach ($group['lines'] as $l) {
             $q = $qty === null ? $l['quantity'] : round((float) ($qty[$l['product_id']] ?? 0), 3);
@@ -149,7 +149,7 @@ class SmartReorder
             }
         }
         if (! $items) {
-            throw ValidationException::withMessages(['smart' => 'اختر صنفاً واحداً على الأقل بكمية أكبر من صفر.']);
+            throw ValidationException::withMessages(['smart' => 'اختر صنفًا واحدًا على الأقل بكمية أكبر من صفر.']);
         }
         $supplier = $group['supplier'];
         $days = $supplier->payment_terms_days ?? null;
@@ -211,7 +211,7 @@ class SmartReorder
             return [0, 0, 0];
         }
         $created = $s['mode'] === 'draft' ? $this->createAll($owner, $locs, 'auto')->count() : 0;
-        $title = $created ? "انعملت {$created} مسودة أمر شراء من الطلبيات الذكية" : "{$items} صنف يحتاج طلب من {$suppliers} مورد";
+        $title = $created ? "أُنشئت {$created} مسودة أمر شراء من الطلبيات الذكية" : "{$items} صنف يحتاج طلب من {$suppliers} مورد";
         $body = $created ? 'راجعها وأرسلها للموردين بضغطة'.($groups->contains(fn ($g) => ! $g['supplier']) ? ' — وفيه أصناف بدون مورد تحتاج تحديد' : '')
             : 'افتح الطلبيات الذكية وأنشئ أوامر الشراء بضغطة';
         User::where('establishment_id', $est->id)->where('is_active', true)->get()->filter(fn ($u) => $u->can('purchase'))
@@ -251,7 +251,7 @@ class SmartReorder
             return 'نفد من المخزون';
         }
         if ($r->cover !== null && $r->cover < 14) {
-            return 'يخلص خلال '.max(1, (int) ceil($r->cover)).' يوم';
+            return 'ينفد خلال '.max(1, (int) ceil($r->cover)).' يوم';
         }
         if ((float) $r->reorder_level > 0 && $r->stock <= (float) $r->reorder_level) {
             return 'تحت حد الطلب ('.$qty($r->reorder_level).')';

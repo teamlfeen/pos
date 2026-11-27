@@ -191,7 +191,7 @@ class TransferRequestController extends Controller
 
     private function authorizeRequests(Request $request): void
     {
-        abort_unless(Web::canRequest($request->user()), 403, 'ما عندك صلاحية طلبات التحويل.');
+        abort_unless(Web::canRequest($request->user()), 403, 'ليست لديك صلاحية طلبات التحويل.');
     }
 
     private function own(Request $request, TransferRequest $r): void

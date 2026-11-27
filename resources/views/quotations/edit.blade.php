@@ -8,7 +8,7 @@
     $branchId = old('branch_id', $q->branch_id ?? $branches->first()?->id);
     $isOrder = $editing ? $q->status === 'order_draft' : request('as') === 'order';
 @endphp
-<x-layouts.app :title="$editing ? 'تعديل '.$q->displayNumber() : ($isOrder ? 'أمر بيع جديد' : 'عرض سعر جديد')" subtitle="الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتتثبت في العرض حتى الفوترة.">
+<x-layouts.app :title="$editing ? 'تعديل '.$q->displayNumber() : ($isOrder ? 'أمر بيع جديد' : 'عرض سعر جديد')" subtitle="الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتُثبَّت في العرض حتى الفوترة.">
     <x-slot:actions><a href="{{ $editing ? route('quotations.show', $q) : route('quotations.index') }}" class="btn btn-ghost">رجوع</a></x-slot:actions>
 
     <form id="qForm" method="POST" action="{{ $editing ? route('quotations.update', $q) : route('quotations.store') }}" class="grid gap-4 xl:grid-cols-3">
@@ -32,12 +32,12 @@
                 @endif
                 <div data-walkin><label class="label" for="q-name">اسم العميل</label><input id="q-name" name="buyer_name" class="input" maxlength="150" value="{{ old('buyer_name', $q->party_id ? '' : $q->buyer_name) }}"></div>
                 <div data-walkin><label class="label" for="q-phone">الجوال</label><input id="q-phone" name="buyer_phone" class="input" dir="ltr" maxlength="30" placeholder="05xxxxxxxx" value="{{ old('buyer_phone', $q->party_id ? '' : $q->buyer_phone) }}"></div>
-                <p class="text-xs text-slate-500 sm:col-span-2" data-walkin>لقبض عربون أو تحويل الأمر لفاتورة آجلة لازم العميل يكون مسجلاً — أضفه من <a href="{{ route('customers') }}" class="underline">العملاء</a>.</p>
+                <p class="text-xs text-slate-500 sm:col-span-2" data-walkin>لقبض عربون أو تحويل الأمر إلى فاتورة آجلة يجب أن يكون العميل مسجلًا — أضفه من <a href="{{ route('customers') }}" class="underline">العملاء</a>.</p>
             </div>
 
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-end gap-2">
-                    <div class="min-w-56 flex-1"><label class="label" for="q-search">أضف صنفاً</label>
+                    <div class="min-w-56 flex-1"><label class="label" for="q-search">أضف صنفًا</label>
                         <input id="q-search" class="input" list="q-products" placeholder="اسم الصنف أو الرمز أو الباركود ثم Enter" autocomplete="off"></div>
                 </div>
                 <div class="overflow-x-auto">
@@ -88,7 +88,7 @@
                 <div class="mt-4 grid gap-2">
                     @if ($isOrder)
                         <button class="btn btn-primary" name="after" value="order">{{ $editing ? 'حفظ أمر البيع' : 'حفظ كأمر بيع مسودة' }}</button>
-                        <p class="text-xs text-slate-500">الأمر المسودة ياخذ رقم SO وما يحجز المخزون — تأكيده من صفحته يحجز الكميات.</p>
+                        <p class="text-xs text-slate-500">يأخذ الأمر المسودة رقم SO ولا يحجز المخزون — تأكيده من صفحته يحجز الكميات.</p>
                     @else
                         <button class="btn btn-primary" name="after" value="send">حفظ وتجهيز للإرسال</button>
                         <button class="btn btn-ghost" name="after" value="order">حفظ وتحويل لأمر بيع مسودة</button>
@@ -193,7 +193,7 @@
             [...loc.options].forEach(o => o.hidden = o.dataset.branch !== branch.value);
             if (loc.selectedOptions[0]?.hidden) loc.value = [...loc.options].find(o => !o.hidden)?.value ?? '';
         };
-        // عناوين العميل المختار: الافتراضي يُختار تلقائياً، والعميل بدون عناوين يخفي الحقل
+        // عناوين العميل المختار: الافتراضي يُختار تلقائيًا، والعميل بدون عناوين يخفي الحقل
         const qAddresses = @json($addresses), addr = document.getElementById('q-addr'), addrLine = document.getElementById('q-addr-line');
         let addrPick = @json(old('delivery_address_id', $q->delivery_address_id));
         const syncAddr = () => {

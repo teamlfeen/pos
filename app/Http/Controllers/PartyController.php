@@ -260,7 +260,7 @@ class PartyController extends Controller
 
     /**
      * إضافة سريعة من نافذة «ابحث عن عميل/مورد» داخل أي شاشة: يرجّع الطرف الجديد JSON ليُختار مباشرة.
-     * الجوال المسجل مسبقاً يرجّع 422 مع الطرف الموجود عشان الواجهة تعرض «اختره بدلاً من التكرار».
+     * الجوال المسجل مسبقًا يرجّع 422 مع الطرف الموجود عشان الواجهة تعرض «اختره بدلًا من التكرار».
      */
     public function quick(Request $request): JsonResponse
     {
@@ -308,7 +308,7 @@ class PartyController extends Controller
             $changed = $delta || (array_key_exists('opening_balance_on', $data) && $data['opening_balance_on'] !== $party->opening_balance_on?->toDateString());
             $party->update($data);
             if ($delta) {
-                $party->increment('balance', $delta); // الرصيد الجاري يتعدل بفرق الافتتاحي فقط
+                $party->increment('balance', $delta); // الرصيد الجارٍ يتعدل بفرق الافتتاحي فقط
             }
             if ($changed) {
                 Ledger::queue($party);
@@ -383,18 +383,18 @@ class PartyController extends Controller
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:1000'],
         ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
-            'primary.phone.regex' => 'جوال العنوان لازم يكون سعودي (05xxxxxxxx).',
-            'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+            'primary.phone.regex' => 'يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).',
+            'phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).',
             'national_id.regex' => 'رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.',
-            'iban.regex' => 'الآيبان السعودي يبدأ بـ SA وبعده 22 رقم.',
-            'vat_number.required_if' => 'الشركة تحتاج رقم ضريبي (15 رقم).',
+            'iban.regex' => 'الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.',
+            'vat_number.required_if' => 'الشركة تحتاج رقمًا ضريبيًا (15 رقمًا).',
         ]);
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');
         if (! $party || $request->has('credit_limit')) {
             $data['credit_limit'] ??= 0; // نافذة المورد ما فيها حد ائتمان، فالتعديل منها ما يصفّره
         }
-        // الفرد ما له رقم ضريبي ولا سجل تجاري ولا عنوان وطني (عناوينه في party_addresses)
+        // الفرد ما له رقم ضريبي ولا سجل تجارٍ ولا عنوان وطني (عناوينه في party_addresses)
         if ($data['kind'] === 'individual') {
             $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
         } else {

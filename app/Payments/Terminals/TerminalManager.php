@@ -36,7 +36,7 @@ class TerminalManager
             : new PendingProviderDriver(self::DRIVERS[$driver]);
     }
 
-    /** يسجّل driver جديد (مثلاً من ServiceProvider لما نضيف جيديا) */
+    /** يسجّل driver جديد (مثلًا من ServiceProvider لما نضيف جيديا) */
     public function extend(string $driver, string $class): void
     {
         $this->implemented[$driver] = $class;

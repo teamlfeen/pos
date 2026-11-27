@@ -15,7 +15,7 @@
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat label="قوائم سارية" :value="$lists->filter(fn ($l) => $l->state() === 'active')->count()" tone="good" :hint="'من '.$lists->count().' قائمة'" />
         <x-stat label="عملاء بأسعار خاصة" :value="$linked" :hint="$groups->count().' مجموعة عملاء'" />
-        <x-stat label="مبيعات بالقوائم (90 يوم)" :value="$usage->sum('sales')" money :hint="$usage->sum('invoices').' فاتورة'" />
+        <x-stat label="مبيعات بالقوائم (90 يومًا)" :value="$usage->sum('sales')" money :hint="$usage->sum('invoices').' فاتورة'" />
         <x-stat label="فرق السعر عن التجزئة" :value="$usage->sum('saving')" money hint="ما وفّره عملاء القوائم" />
     </div>
 
@@ -60,7 +60,7 @@
             @empty
                 <div class="card col-span-full py-10 text-center text-slate-500">
                     <div class="font-semibold text-slate-700 dark:text-slate-200">لا توجد قوائم أسعار بعد</div>
-                    <p class="mt-1 text-sm">أنشئ قائمة «جملة» أو «شركات» بنسبة خصم عامة أو أسعار خاصة لكل صنف وشرائح كمية، واربطها بعميل أو مجموعة — تنطبق تلقائياً في نقطة البيع وعروض الأسعار والتطبيق.</p>
+                    <p class="mt-1 text-sm">أنشئ قائمة «جملة» أو «شركات» بنسبة خصم عامة أو أسعار خاصة لكل صنف وشرائح كمية، واربطها بعميل أو مجموعة — تنطبق تلقائيًا في نقطة البيع وعروض الأسعار والتطبيق.</p>
                 </div>
             @endforelse
         </div>
@@ -91,7 +91,7 @@
     <x-form-dialog id="dlg-list" label="قائمة أسعار" :action="route('price-lists.store')" wide>
         <div><label class="label">اسم القائمة</label><input name="name" class="input" required maxlength="120" placeholder="مثال: الجملة، الشركات، VIP"></div>
         <div><label class="label">الرمز (اختياري)</label><input name="code" class="input" dir="ltr" maxlength="20" placeholder="WHOLESALE"></div>
-        <div><label class="label">النسبة على سعر التجزئة لباقي الأصناف</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="−10 = خصم 10%، فاضي = بدون"></div>
+        <div><label class="label">النسبة على سعر التجزئة لبقية الأصناف</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="−10 = خصم 10%، فارغ = بدون"></div>
         <div><label class="label">تقريب السعر الناتج من النسبة</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون (هللة)', '0.05' => '0.05', '0.1' => '0.10', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال كامل', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
         <div><label class="label">تبدأ</label><input name="starts_on" type="date" class="input" dir="ltr"></div>
         <div><label class="label">تنتهي</label><input name="ends_on" type="date" class="input" dir="ltr"></div>
@@ -99,7 +99,7 @@
         <div class="sm:col-span-2"><label class="label">ملاحظات</label><input name="notes" class="input" maxlength="500"></div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="with_promotions" value="1"> تجتمع مع العروض الترويجية</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> مفعّلة</label>
-        <p class="text-xs text-slate-500 sm:col-span-2">الأولوية: السعر الخاص للصنف (أو للصنف الأب لكل متغيراته) ← سعر الوحدة الأساسية × عدد الوحدات ← نسبة التصنيف ← النسبة العامة. السعر المعدّل يدوياً في الصندوق يبقى كما هو.</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">الأولوية: السعر الخاص للصنف (أو للصنف الأب لكل متغيراته) ← سعر الوحدة الأساسية × عدد الوحدات ← نسبة التصنيف ← النسبة العامة. السعر المعدّل يدويًا في الصندوق يبقى كما هو.</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-group" label="مجموعة عملاء" :action="route('customer-groups.store')">

@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * توزيع حركة مخزون الصنف المتتبَّع على الدفعات (يُستدعى من StockService::move):
  * - الداخل بدفعة (استلام مشتريات) → يزيد الدفعة؛ والراجع (مرتجع بيع، استلام/رفض/إلغاء تحويل) يرجع لنفس دفعات الخروج.
- * - الخارج → دفعة محددة، أو الأقرب انتهاءً أولاً (FEFO). البيع والتحويل والتصنيع ما يأخذون منتهي الصلاحية.
+ * - الخارج → دفعة محددة، أو الأقرب انتهاءً أولًا (FEFO). البيع والتحويل والتصنيع ما يأخذون منتهي الصلاحية.
  * - الكمية بدون دفعة (رصيد افتتاحي أو قبل التفعيل) = رصيد الموقع − مجموع الدفعات، وتخرج بعد الدفعات.
  *
  * $batch: ['batch_no' => , 'expires_on' => ] أو ['restore_from' => المستند اللي خرجت عليه الكمية].
@@ -62,7 +62,7 @@ class BatchService
             ->when(! empty($batch['batch_no']), fn ($q) => $q->where('batch_no', $batch['batch_no']))
             ->orderByRaw('expires_on IS NULL')->orderBy('expires_on')->orderBy('id')->get();
         if (! empty($batch['batch_no']) && (float) $batches->sum('quantity') + 0.0005 < $qty) {
-            throw ValidationException::withMessages(['items' => "الدفعة {$batch['batch_no']} من «{$product->name}» ما فيها الكمية المطلوبة."]);
+            throw ValidationException::withMessages(['items' => "الدفعة {$batch['batch_no']} من «{$product->name}» لا تتوفر فيها الكمية المطلوبة."]);
         }
         $today = now(config('app.display_timezone'))->toDateString();
         $fresh = in_array($m->reason, self::FRESH_ONLY, true);
@@ -94,7 +94,7 @@ class BatchService
         $row->moves()->create(['stock_movement_id' => $m->id, 'quantity' => round($qty, 3)]);
     }
 
-    /** الدفعات اللي أخذ منها المستند الصنف (الأقرب انتهاءً أولاً) */
+    /** الدفعات اللي أخذ منها المستند الصنف (الأقرب انتهاءً أولًا) */
     private function consumed(Model $source, Product $product)
     {
         return DB::table('stock_batch_moves')->join('stock_movements', 'stock_movements.id', '=', 'stock_batch_moves.stock_movement_id')

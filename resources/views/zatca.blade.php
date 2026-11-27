@@ -5,7 +5,7 @@
     $steps = ['تجهيز الوحدة', 'رمز OTP', 'فحوصات الامتثال', 'التفعيل'];
     $stepOf = fn ($egs) => match ($egs?->status) { null => 0, 'not_onboarded' => 1, 'compliance_pending' => 2, 'compliance_ready' => 3, default => 4 };
 @endphp
-<x-layouts.app title="الفوترة الإلكترونية" subtitle="المرحلة الثانية من فاتورة: كل فرع وحدة توليد فواتير (EGS) مسجّلة في الهيئة، وكل فاتورة تنوقّع وتنرسل تلقائياً.">
+<x-layouts.app title="الفوترة الإلكترونية" subtitle="المرحلة الثانية من فاتورة: كل فرع وحدة توليد فواتير (EGS) مسجّلة في الهيئة، وكل فاتورة تُوقَّع وتُرسل تلقائيًا.">
     <x-slot:actions>
         <form method="POST" action="{{ route('zatca.run') }}">@csrf<button class="btn btn-primary">إرسال المعلّق الآن</button></form>
     </x-slot:actions>
@@ -14,7 +14,7 @@
         @php $sum = fn (array $keys) => $counts->sum(fn ($c) => collect($keys)->sum(fn ($k) => $c[$k] ?? 0)); @endphp
         <x-stat label="فروع مفعّلة" :value="$branches->filter(fn ($b) => $b->zatcaEgs?->status === 'active')->count().' / '.$branches->count()" />
         <x-stat label="مُبلَّغة أو معتمدة" :value="$sum(['reported', 'reported_warnings', 'cleared', 'cleared_warnings'])" tone="good" />
-        <x-stat label="بانتظار الإرسال" :value="$sum(['pending_report', 'pending_clearance'])" :tone="$sum(['pending_report', 'pending_clearance']) ? 'warn' : null" hint="تنرسل تلقائياً كل دقيقة" />
+        <x-stat label="بانتظار الإرسال" :value="$sum(['pending_report', 'pending_clearance'])" :tone="$sum(['pending_report', 'pending_clearance']) ? 'warn' : null" hint="تُرسل تلقائيًا كل دقيقة" />
         <x-stat label="مرفوضة" :value="$sum(['rejected'])" :tone="$sum(['rejected']) ? 'bad' : null" hint="تحتاج مراجعة وإشعار دائن" />
     </div>
 
@@ -48,7 +48,7 @@
 
                 @if ($miss && $step < 4)
                     <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                        <div class="font-semibold">أكمل بيانات البائع اللي تطلبها الهيئة:</div>
+                        <div class="font-semibold">أكمل بيانات البائع التي تطلبها الهيئة:</div>
                         <div class="mt-1">{{ implode('، ', $miss) }}</div>
                         <a href="{{ route('structure') }}" class="mt-2 inline-block font-medium underline">تعديل بيانات المنشأة ←</a>
                     </div>
@@ -76,14 +76,14 @@
                         <div class="min-w-44 flex-1"><label class="label">رمز OTP من بوابة فاتورة</label><input name="otp" inputmode="numeric" maxlength="6" class="input tracking-[0.4em] tabular-nums" dir="ltr" placeholder="123456" required></div>
                         <button class="btn btn-primary">إرسال الرمز</button>
                     </form>
-                    <p class="text-xs text-slate-500">من بوابة فاتورة (fatoora.zatca.gov.sa) ← «إضافة وحدة» ← أصدر رمز OTP (صالح ساعة). نولّد المفتاح وطلب الشهادة هنا ولا نحفظ شيء قبل موافقة الهيئة.</p>
+                    <p class="text-xs text-slate-500">من بوابة فاتورة (fatoora.zatca.gov.sa) ← «إضافة وحدة» ← أصدر رمز OTP (صالح لمدة ساعة). يُولَّد المفتاح وطلب الشهادة هنا، ولا يُحفظ شيء قبل موافقة الهيئة.</p>
                 @elseif ($step === 2)
                     <div class="flex flex-wrap items-center gap-2">
                         <form method="POST" action="{{ route('zatca.checks', $egs) }}">@csrf<button class="btn btn-primary">تشغيل فحوصات الامتثال (6 عينات)</button></form>
-                        <span class="text-xs text-slate-500">ضريبية ومبسطة × فاتورة ومدين ودائن، بسلسلة منفصلة لا تأثر على عدّاد الفواتير.</span>
+                        <span class="text-xs text-slate-500">ضريبية ومبسطة × فاتورة ومدين ودائن، بسلسلة منفصلة لا تؤثر في عدّاد الفواتير.</span>
                     </div>
                 @elseif ($step === 3)
-                    <form method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">تفعيل الفرع (شهادة الإنتاج)</button><span class="text-xs text-slate-500">بعد التفعيل كل فاتورة من صناديق الفرع تنوقّع وتنرسل.</span></form>
+                    <form method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">تفعيل الفرع (شهادة الإنتاج)</button><span class="text-xs text-slate-500">بعد التفعيل تُوقَّع كل فاتورة من صناديق الفرع وتُرسل.</span></form>
                 @elseif ($step === 4)
                     <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                         <div><dt class="text-xs text-slate-500">تاريخ التفعيل</dt><dd class="font-medium">{{ $egs->activated_at?->timezone(config('app.display_timezone'))->format('Y-m-d') ?? '—' }}</dd></div>
@@ -121,12 +121,12 @@
                 @if ($egs && $step > 0)
                     <div class="flex flex-wrap gap-2 text-sm">
                         @if ($egs->status === 'active')
-                            <form method="POST" action="{{ route('zatca.state', [$egs, 'deactivate']) }}" onsubmit="return confirm('تعطيل الفوترة الإلكترونية لهذا الفرع؟ الفواتير الجديدة ترجع للمرحلة الأولى.')">@csrf<button class="btn btn-ghost">تعطيل</button></form>
+                            <form method="POST" action="{{ route('zatca.state', [$egs, 'deactivate']) }}" onsubmit="return confirm('تعطيل الفوترة الإلكترونية لهذا الفرع؟ ستعود الفواتير الجديدة إلى المرحلة الأولى.')">@csrf<button class="btn btn-ghost">تعطيل</button></form>
                         @elseif ($egs->status === 'deactivated')
                             <form method="POST" action="{{ route('zatca.state', [$egs, 'reactivate']) }}">@csrf<button class="btn btn-primary">إعادة التفعيل</button></form>
                         @endif
                         @if ($egs->status !== 'active')
-                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reset']) }}" onsubmit="return confirm('إعادة التسجيل من البداية؟ الشهادات تنمسح وسلسلة الفواتير تبقى.')">@csrf<button class="btn btn-ghost">إعادة التسجيل من البداية</button></form>
+                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reset']) }}" onsubmit="return confirm('إعادة التسجيل من البداية؟ ستُحذف الشهادات وتبقى سلسلة الفواتير.')">@csrf<button class="btn btn-ghost">إعادة التسجيل من البداية</button></form>
                         @endif
                     </div>
                 @endif
@@ -135,7 +135,7 @@
     </div>
 
     <section class="card mt-6 overflow-x-auto">
-        <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">فواتير تحتاج متابعة</h2><span class="text-xs text-slate-500">المرفوضة أولاً ثم المعلّقة</span></div>
+        <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">فواتير تحتاج متابعة</h2><span class="text-xs text-slate-500">المرفوضة أولًا ثم المعلّقة</span></div>
         <table class="table">
             <thead><tr><th>الفاتورة</th><th>الفرع</th><th>النوع</th><th>الحالة</th><th class="text-center">المحاولات</th><th>رد الهيئة</th><th></th></tr></thead>
             <tbody>
@@ -147,7 +147,7 @@
                     <td class="text-sm">{{ $inv->type === 'standard' ? 'ضريبية (اعتماد)' : 'مبسطة (إبلاغ)' }}</td>
                     <td><span class="badge {{ $zc }}">{{ $zl }}</span></td>
                     <td class="text-center tabular-nums">{{ $inv->zatca_attempts }}</td>
-                    <td class="max-w-md text-xs text-slate-500" dir="auto">{{ isset($resp['http']) ? 'HTTP '.$resp['http'].' · ' : '' }}{{ implode(' | ', array_slice($resp['errors'] ?? [], 0, 2)) ?: ($inv->zatca_next_attempt_at ? 'المحاولة القادمة '.$inv->zatca_next_attempt_at->timezone(config('app.display_timezone'))->format('H:i') : '—') }}</td>
+                    <td class="max-w-md text-xs text-slate-500" dir="auto">{{ isset($resp['http']) ? 'HTTP '.$resp['http'].' · ' : '' }}{{ implode(' | ', array_slice($resp['errors'] ?? [], 0, 2)) ?: ($inv->zatca_next_attempt_at ? 'المحاولة التالية '.$inv->zatca_next_attempt_at->timezone(config('app.display_timezone'))->format('H:i') : '—') }}</td>
                     <td class="whitespace-nowrap text-sm">
                         <form method="POST" action="{{ route('invoices.zatca-resubmit', $inv) }}" class="inline">@csrf<button class="me-3 text-slate-600 hover:underline dark:text-slate-300">إعادة الإرسال</button></form>
                         <a href="{{ route('invoices.zatca-xml', $inv) }}" class="text-slate-600 hover:underline dark:text-slate-300">XML</a>

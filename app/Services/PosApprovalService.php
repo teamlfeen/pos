@@ -82,7 +82,7 @@ class PosApprovalService
             throw ValidationException::withMessages(['pin' => 'الرمز غير صحيح.']);
         }
         if (! $approver->hasPermission('approve') || ! $approver->canAccessBranch($register->branch_id)) {
-            throw ValidationException::withMessages(['pin' => "«{$approver->name}» ما عنده صلاحية الموافقة في هذا الفرع."]);
+            throw ValidationException::withMessages(['pin' => "«{$approver->name}» ليست لديه صلاحية الموافقة في هذا الفرع."]);
         }
         $limit = self::limit($approver);
         if ($limit !== null && $percent > $limit + 0.005) {

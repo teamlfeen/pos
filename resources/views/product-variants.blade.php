@@ -30,12 +30,12 @@
         <form method="POST" action="{{ route('products.variants.update', $product) }}" data-panel="variants" role="tabpanel" id="varForm">
             @csrf @method('PUT')
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div class="text-sm text-slate-500">عدّل الرمز والباركود والسعر لكل تركيبة، أو طبّق سعراً موحداً.</div>
+                <div class="text-sm text-slate-500">عدّل الرمز والباركود والسعر لكل تركيبة، أو طبّق سعرًا موحدًا.</div>
                 @if ($canEdit)
                     <div class="flex flex-wrap items-center gap-2 text-sm">
                         <input type="number" step="0.01" min="0" id="bulkPrice" class="input w-28 !py-1.5" placeholder="سعر" dir="ltr" aria-label="سعر موحد">
                         <button type="button" class="btn btn-ghost !py-1.5" onclick="bulk('price', bulkPrice.value)">تطبيق السعر على الكل</button>
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick="genBarcodes()" title="EAN-13 داخلي (يبدأ بـ 2) للمتغيرات بدون باركود">توليد باركود للفاضي</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick="genBarcodes()" title="EAN-13 داخلي (يبدأ بـ 2) للمتغيرات بدون باركود">توليد الباركود الناقص</button>
                     </div>
                 @endif
             </div>
@@ -61,7 +61,7 @@
             </div>
             @if ($canEdit)
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <p class="text-xs text-slate-500">الرصيد يُعدَّل من الجرد أو الاستلام أو التحويل مثل أي صنف. المتغير الموقوف ما يظهر في نقطة البيع.</p>
+                    <p class="text-xs text-slate-500">الرصيد يُعدَّل من الجرد أو الاستلام أو التحويل مثل أي صنف. لا يظهر المتغير الموقوف في نقطة البيع.</p>
                     <button class="btn btn-primary">حفظ المتغيرات</button>
                 </div>
             @endif
@@ -118,9 +118,9 @@
 
         {{-- الخيارات --}}
         <section data-panel="options" role="tabpanel" class="max-w-2xl">
-            <p class="mb-3 text-xs text-slate-500">مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصير متغيراً له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.</p>
+            <p class="mb-3 text-xs text-slate-500">مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.</p>
             @if (! $convertible)
-                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">الصنف عليه حركات مخزون أو فواتير، فما يتحول لقالب متغيرات. أنشئ صنفاً جديداً واختر «صنف بمتغيرات».</div>
+                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">على الصنف حركات مخزون أو فواتير، فلا يمكن تحويله إلى قالب متغيرات. أنشئ صنفًا جديدًا واختر «صنف بمتغيرات».</div>
             @elseif ($canEdit)
                 <form method="POST" action="{{ route('products.variants.options', $product) }}" class="space-y-3" id="optForm">
                     @csrf @method('PUT')

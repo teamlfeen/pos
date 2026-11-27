@@ -6,7 +6,7 @@ use RuntimeException;
 
 /**
  * مفتاح secp256k1 + CSR بالحقول اللي تطلبها الهيئة.
- * ترتيب الامتدادات مهم: certificateTemplateName أولاً ثم subjectAltName (غير كذا ترد Invalid-CSR).
+ * ترتيب الامتدادات مهم: certificateTemplateName أولًا ثم subjectAltName (غير كذا ترد Invalid-CSR).
  */
 class Csr
 {
@@ -22,7 +22,7 @@ class Csr
         // حقول SAN تنقرأ ASCII في OpenSSL (العربي يتشفّر مرتين)، فالنشاط والعنوان المختصر لازم إنجليزي
         foreach (['address', 'category', 'serial', 'vat', 'common_name'] as $k) {
             if (preg_match('/[^\x20-\x7E]/', (string) $s[$k])) {
-                throw new RuntimeException("الحقل {$k} لازم يكون بالإنجليزي.");
+                throw new RuntimeException("الحقل {$k} يجب أن يكون بالإنجليزية.");
             }
         }
         $cnf = tempnam(sys_get_temp_dir(), 'zcsr');

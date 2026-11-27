@@ -9,7 +9,7 @@
     $edit = fn ($party) => json_encode($party->formValues($role));
     $birthdays ??= collect();
     $est = auth()->user()->establishment;
-    $bdWhen = fn ($b) => $b['days'] === 0 ? 'اليوم' : ($b['days'] === 1 ? 'بكرة' : 'بعد '.$b['days'].' أيام').' · '.$b['date']->format('m-d');
+    $bdWhen = fn ($b) => $b['days'] === 0 ? 'اليوم' : ($b['days'] === 1 ? 'غدًا' : 'بعد '.$b['days'].' أيام').' · '.$b['date']->format('m-d');
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
     <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">استيراد</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
@@ -39,15 +39,15 @@
             @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf])
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
-        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'cf' => $cf, 'export' => 'xlsx'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير Excel</a>
+        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'cf' => $cf, 'export' => 'xlsx'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس التصفية والبحث) إلى Excel">تصدير Excel</a>
         <div data-cols-slot="{{ $customer ? 'customers' : 'suppliers' }}"></div>
     </div>
 
     @if ($customer && $tab === 'birthdays')
         <div class="card mb-4 grid gap-4 !p-4 lg:grid-cols-2">
             <div>
-                <h2 class="font-semibold">أعياد ميلاد العملاء خلال 30 يوم</h2>
-                <p class="mt-1 text-sm text-slate-500">من تاريخ الميلاد في بيانات العميل (الأفراد). زر «تهنئة واتساب» يفتح الرسالة جاهزة باسم العميل ويسجّل إنها انرسلت، وتنبيه «أعياد ميلاد اليوم» يطلع في الجرس كل صباح.</p>
+                <h2 class="font-semibold">أعياد ميلاد العملاء خلال 30 يومًا</h2>
+                <p class="mt-1 text-sm text-slate-500">من تاريخ الميلاد في بيانات العميل (الأفراد). زر «تهنئة واتساب» يفتح الرسالة جاهزة باسم العميل ويسجّل أنها أُرسلت، ويظهر تنبيه «أعياد ميلاد اليوم» في الجرس كل صباح.</p>
             </div>
             @can('settings')
                 <form method="POST" action="{{ route('customers.birthday-message') }}" class="space-y-2">@csrf @method('PUT')
@@ -113,7 +113,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="{{ $customer ? 11 : 10 }}" class="py-6 text-center text-slate-500">{{ $q ? 'لا توجد نتائج لبحثك.' : ($customer ? 'لا يوجد عملاء بعد.' : 'لا يوجد موردين بعد.') }}</td></tr>
+                <tr><td colspan="{{ $customer ? 11 : 10 }}" class="py-6 text-center text-slate-500">{{ $q ? 'لا توجد نتائج لبحثك.' : ($customer ? 'لا يوجد عملاء بعد.' : 'لا يوجد موردون بعد.') }}</td></tr>
             @endforelse
             </tbody>
         </table>

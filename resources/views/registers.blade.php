@@ -66,7 +66,7 @@
                                     </form>
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">يدوي</span>
-                                    <div class="mt-1 text-xs text-slate-500">الكاشير يدخل المبلغ في الجهاز ويسجّل رقم الموافقة.</div>
+                                    <div class="mt-1 text-xs text-slate-500">يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.</div>
                                 @endif
                             </td>
                             <td><button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"])) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'>تعديل</button></td>
@@ -116,11 +116,11 @@
         <div><label class="label">الحساب التابع له (التسوية)</label><select name="settlement_account_id" class="input" required>@foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">مربوط بصندوق</label><select name="cash_register_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->cashRegisters as $r)<option value="{{ $r->id }}" data-branch="{{ $b->id }}">{{ $r->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">عمولة البنك %</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
-        <div><label class="label">طريقة الربط</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">يدوي (الكاشير يدخل المبلغ)</option><option value="integrated">مربوط بالصندوق (ECR)</option></select></div>
+        <div><label class="label">طريقة الربط</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">يدوي (يُدخل الكاشير المبلغ)</option><option value="integrated">مربوط بالصندوق (ECR)</option></select></div>
         <div data-integrated><label class="label">مزود الربط</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::DRIVERS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
         <div data-integrated><label class="label">IP الجهاز</label><input name="connection[host]" class="input" dir="ltr" placeholder="192.168.1.50"></div>
         <div data-integrated><label class="label">المنفذ</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
-        <div data-integrated><label class="label">مفتاح API (لو سحابي)</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="يبقى كما هو لو تركته فاضي"></div>
+        <div data-integrated><label class="label">مفتاح API (إن كان سحابيًا)</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="يبقى كما هو إذا تركته فارغًا"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
     </x-form-dialog>
 

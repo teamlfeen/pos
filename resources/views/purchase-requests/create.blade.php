@@ -6,11 +6,11 @@
         <div class="space-y-4 lg:col-span-2">
             <div class="card">
                 <div class="mb-3 grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="pr-loc">الموقع اللي يحتاج البضاعة</label>
+                    <div><label class="label" for="pr-loc">الموقع الذي يحتاج البضاعة</label>
                         <select id="pr-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $location?->id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select></div>
                     <div class="flex items-end"><button type="button" id="pr-low" class="btn btn-ghost w-full">املأ من الأصناف تحت حد الطلب</button></div>
                 </div>
-                <label class="label" for="pr-search">أضف صنفاً</label>
+                <label class="label" for="pr-search">أضف صنفًا</label>
                 <input id="pr-search" class="input" list="pr-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
@@ -18,7 +18,7 @@
                         <tbody id="pr-lines"></tbody>
                     </table>
                 </div>
-                <div id="pr-empty" class="py-6 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو املأ من الأصناف اللي وصلت حد الطلب.</div>
+                <div id="pr-empty" class="py-6 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو املأ من الأصناف التي وصلت حد الطلب.</div>
                 <template id="pr-row"><tr>
                     <td data-n class="text-slate-400 tabular-nums max-sm:hidden"></td>
                     <td><div data-name class="font-medium"></div><div data-hint class="text-xs text-slate-500"></div><input type="hidden" data-f="product_id"></td>
@@ -42,7 +42,7 @@
                 <div><label class="label" for="pr-notes">ملاحظات لمسؤول المشتريات</label><textarea id="pr-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
                 <button class="btn btn-primary">إرسال الطلب للاعتماد</button>
-                <p class="text-xs text-slate-500">مسؤول المشتريات يعتمد الطلب (ويقدر يعدّل الكميات) ثم يطلبه من المورد بأمر شراء، وتتابع حالته من هنا أو من التطبيق.</p>
+                <p class="text-xs text-slate-500">يعتمد مسؤول المشتريات الطلب (ويمكنه تعديل الكميات) ثم يطلبه من المورد بأمر شراء، وتتابع حالته من هنا أو من التطبيق.</p>
             </div>
         </div>
     </form>

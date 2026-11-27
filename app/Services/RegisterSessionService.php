@@ -87,14 +87,14 @@ class RegisterSessionService
 
     /**
      * الإغلاق: النقد المعدود (أو مجموع الفئات [قيمة => عدد])، ومطابقة كل جهاز شبكة مع تقرير الجهاز (terminalCounts [id => المبلغ])،
-     * والفرق النقدي يُسجَّل حركة «عجز/زيادة الصندوق» فيصير رصيد حساب الصندوق = المعدود فعلاً.
+     * والفرق النقدي يُسجَّل حركة «عجز/زيادة الصندوق» فيصير رصيد حساب الصندوق = المعدود فعلًا.
      */
     public function close(RegisterSession $session, float $countedCash, User $user, ?string $notes = null, array $denominations = [], array $terminalCounts = []): RegisterSession
     {
         return DB::transaction(function () use ($session, $countedCash, $user, $notes, $denominations, $terminalCounts) {
             $session = RegisterSession::with('cashRegister.branch')->lockForUpdate()->findOrFail($session->id);
             if (! $session->isOpen()) {
-                throw ValidationException::withMessages(['session' => 'الوردية مغلقة مسبقاً.']);
+                throw ValidationException::withMessages(['session' => 'الوردية مغلقة مسبقًا.']);
             }
             $summary = $this->summary($session);
 

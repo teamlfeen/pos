@@ -93,7 +93,7 @@ class PurchaseOrderController extends Controller
     {
         $this->own($request, $purchaseOrder);
         if (! $purchaseOrder->isEditable()) {
-            return redirect()->route('purchase-orders.show', $purchaseOrder)->withErrors(['order' => 'الأمر '.PurchaseOrder::STATUSES[$purchaseOrder->status].' — ما يتعدل.']);
+            return redirect()->route('purchase-orders.show', $purchaseOrder)->withErrors(['order' => 'الأمر '.PurchaseOrder::STATUSES[$purchaseOrder->status].' — لا يمكن تعديله.']);
         }
 
         return $this->editor($request, $purchaseOrder, $purchaseOrder->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all());
@@ -250,7 +250,7 @@ class PurchaseOrderController extends Controller
         $this->own($request, $purchaseOrder);
         $po = $this->service->cancel($purchaseOrder, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
 
-        return back()->with('status', $po->status === 'closed' ? 'تم إغلاق الأمر — الباقي ما يُنتظر.' : 'تم إلغاء أمر الشراء.');
+        return back()->with('status', $po->status === 'closed' ? 'تم إغلاق الأمر — لن يُنتظر استلام الباقي.' : 'تم إلغاء أمر الشراء.');
     }
 
     public function print(Request $request, PurchaseOrder $purchaseOrder): View
@@ -321,7 +321,7 @@ class PurchaseOrderController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
             'items.*.description' => ['nullable', 'string', 'max:500'],
-        ], ['party_id.required' => 'اختر المورد.', 'items.required' => 'أضف صنفاً واحداً على الأقل.']);
+        ], ['party_id.required' => 'اختر المورد.', 'items.required' => 'أضف صنفًا واحدًا على الأقل.']);
     }
 
     private function own(Request $request, PurchaseOrder $po): void

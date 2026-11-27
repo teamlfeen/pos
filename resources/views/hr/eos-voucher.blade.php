@@ -2,7 +2,7 @@
     $tz = config('app.display_timezone');
     $n = fn ($v) => number_format((float) $v, 2);
     $years = intdiv($s->service_days, 365); $months = intdiv($s->service_days % 365, 30); $days = $s->service_days - $years * 365 - $months * 30;
-    $ratio = (float) $s->ratio >= 0.999 ? 'كاملة' : ((float) $s->ratio <= 0 ? 'لا شيء' : ((float) $s->ratio < 0.5 ? 'الثلث' : 'الثلثين'));
+    $ratio = (float) $s->ratio >= 0.999 ? 'كاملة' : ((float) $s->ratio <= 0 ? 'لا شيء' : ((float) $s->ratio < 0.5 ? 'الثلث' : 'الثلثان'));
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -55,9 +55,9 @@
 <body>
 <div class="toolbar">
     <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('hr.eos') }}">رجوع لنهاية الخدمة</a>
+    <a href="{{ route('hr.eos') }}">العودة إلى نهاية الخدمة</a>
     @if ($s->status === 'paid')
-        <form method="POST" action="{{ route('hr.eos.cancel', $s) }}" style="display:inline" onsubmit="return confirm('إلغاء المخالصة {{ $s->number }}؟ يرجع المبلغ لنفس الحساب ويرجع الموظف على رأس العمل.')">@csrf<button style="color:#be123c">إلغاء المخالصة</button></form>
+        <form method="POST" action="{{ route('hr.eos.cancel', $s) }}" style="display:inline" onsubmit="return confirm('إلغاء المخالصة {{ $s->number }}؟ سيعود المبلغ إلى الحساب نفسه ويعود الموظف إلى رأس العمل.')">@csrf<button style="color:#be123c">إلغاء المخالصة</button></form>
     @endif
 </div>
 @if (session('status'))<div class="toolbar" style="color:#047857">{{ session('status') }}</div>@endif

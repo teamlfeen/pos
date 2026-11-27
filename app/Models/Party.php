@@ -71,7 +71,7 @@ class Party extends Model
         return $this->statementUrl();
     }
 
-    /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولاً */
+    /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولًا */
     public function addresses(): HasMany
     {
         return $this->hasMany(PartyAddress::class)->orderByDesc('is_default')->orderBy('label');

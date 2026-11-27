@@ -79,7 +79,7 @@ class StockPlanningTest extends TestCase
         $this->assertEquals(9, $b->suggested); // ما يتباع بس تحت حد الطلب ← يرجع لضعف الحد (16 − 7)
 
         $this->actingAs($this->owner)->get(route('reports.show', ['stock-planning', 'plan_view' => 'dead', 'location' => $this->loc->id]))->assertOk()
-            ->assertSee($this->b->name)->assertDontSee($this->a->name)->assertSee('ما انباع أبداً')->assertSee('42.00'); // 7 × 6
+            ->assertSee($this->b->name)->assertDontSee($this->a->name)->assertSee('لم يُبع إطلاقًا')->assertSee('42.00'); // 7 × 6
     }
 
     public function test_report_views_and_purchase_order_prefill(): void
@@ -110,7 +110,7 @@ class StockPlanningTest extends TestCase
         $lvl = fn ($p) => (float) DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $p->id])->value('reorder_level');
         $this->assertEquals(10, $lvl($this->a)); // 1 باليوم × 10 أيام
         $this->assertEquals(0, $lvl($this->b)); // ما انباع ← ما يتغير
-        $this->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertSessionHas('status', 'حدود الطلب مضبوطة أصلاً — ما فيه تغيير.');
+        $this->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertSessionHas('status', 'حدود الطلب مضبوطة مسبقًا — لا يوجد تغيير.');
 
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertForbidden();
     }

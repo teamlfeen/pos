@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * مكافأة نهاية الخدمة (نظام العمل م84-88):
  * - ترحيل شهري: المخصص لكل موظف = المكافأة الكاملة المستحقة حتى نهاية الشهر بآخر أجر فعلي، ويُرحّل الفرق عن الرصيد السابق
- *   (فزيادة الراتب تتسوّى تلقائياً). أول ترحيل للموظف: الخدمة قبل الشهر تنزل على الأرصدة الافتتاحية وما تحمّل مصروف الشهر.
+ *   (فزيادة الراتب تتسوّى تلقائيًا). أول ترحيل للموظف: الخدمة قبل الشهر تنزل على الأرصدة الافتتاحية وما تحمّل مصروف الشهر.
  * - المخالصة: المكافأة حسب سبب الانتهاء + بدل رصيد الإجازات − السلف القائمة، تُصرف من حساب مالي وتقفل مخصص الموظف.
  */
 class EndOfServiceService
@@ -88,7 +88,7 @@ class EndOfServiceService
     public function accrue(int $establishmentId, string $untilMonth, User $by): array
     {
         if ($untilMonth > now($this->tz())->format('Y-m')) {
-            throw ValidationException::withMessages(['month' => 'ما يترحّل مخصص شهر ما جا.']);
+            throw ValidationException::withMessages(['month' => 'لا يمكن ترحيل مخصص شهر لم يأتِ بعد.']);
         }
         $from = $this->nextMonth($establishmentId) ?? $untilMonth;
         if ($from > $untilMonth) {
@@ -140,11 +140,11 @@ class EndOfServiceService
     {
         $last = EosRun::where('establishment_id', $run->establishment_id)->max('month');
         if ($run->month !== $last) {
-            throw ValidationException::withMessages(['run' => 'تنحذف آخر ترحيلة فقط ('.$last.').']);
+            throw ValidationException::withMessages(['run' => 'يمكن حذف آخر ترحيل فقط ('.$last.').']);
         }
         app(Journal::class)->assertOpen($run->establishment_id, $this->monthEnd($run->month)->toDateString());
         if (EosSettlement::where(['establishment_id' => $run->establishment_id, 'status' => 'paid'])->where('end_date', '>=', $run->month.'-01')->exists()) {
-            throw ValidationException::withMessages(['run' => 'فيه مخالصة في هذا الشهر أو بعده؛ ألغها أول.']);
+            throw ValidationException::withMessages(['run' => 'توجد مخالصة في هذا الشهر أو بعده؛ ألغها أولًا.']);
         }
         DB::transaction(function () use ($run) {
             app(Ledger::class)->remove($run, 'eos_accrual');
@@ -187,7 +187,7 @@ class EndOfServiceService
     public function settle(Employee $e, array $d, User $by): EosSettlement
     {
         if (EosSettlement::where(['employee_id' => $e->id, 'status' => 'paid'])->exists()) {
-            throw ValidationException::withMessages(['employee' => 'للموظف مخالصة مصروفة؛ ألغها أول لو تبي تعيدها.']);
+            throw ValidationException::withMessages(['employee' => 'للموظف مخالصة مصروفة؛ ألغها أولًا إذا أردت إعادتها.']);
         }
         $endDate = Carbon::parse($d['end_date'], $this->tz())->toDateString();
         app(Journal::class)->assertOpen($e->establishment_id, $endDate);
@@ -202,10 +202,10 @@ class EndOfServiceService
             if ($q['net'] > 0.004) {
                 $account = FinancialAccount::where('establishment_id', $e->establishment_id)->where('is_active', true)->lockForUpdate()->find($d['financial_account_id'] ?? 0);
                 if (! $account) {
-                    throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب اللي تنصرف منه المخالصة.']);
+                    throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب الذي تُصرف منه المخالصة.']);
                 }
                 if ($account->type === 'cash' && $q['net'] - (float) $account->balance > 0.004) {
-                    throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ('.number_format((float) $account->balance, 2).') ما يكفي.']);
+                    throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ('.number_format((float) $account->balance, 2).') غير كافٍ.']);
                 }
             }
             $s = EosSettlement::create([

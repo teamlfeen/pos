@@ -4,7 +4,7 @@
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
     $tz = config('app.display_timezone');
     $isReturn = $p->isReturn();
-    $statusLabels = ['paid' => 'مدفوعة', 'partial' => 'مدفوعة جزئياً', 'unpaid' => 'آجل', 'credit' => 'خصم من رصيد المورد'];
+    $statusLabels = ['paid' => 'مدفوعة', 'partial' => 'مدفوعة جزئيًا', 'unpaid' => 'آجل', 'credit' => 'خصم من رصيد المورد'];
 @endphp
 <x-layouts.app :title="($isReturn ? 'مردود مشتريات ' : 'فاتورة مشتريات ').$p->number">
     <x-slot:actions>
@@ -159,13 +159,13 @@
                     <div data-for="transfer" class="hidden"><label class="label">رقم التحويل</label><input name="reference" class="input" dir="ltr" maxlength="100"></div>
                     <div><label class="label">مرجع المورد (إشعار دائن)</label><input name="supplier_reference" class="input" dir="ltr" maxlength="50"></div>
                     <div><label class="label">تاريخ المردود</label><input name="return_date" type="date" class="input" value="{{ now($tz)->toDateString() }}" max="{{ now($tz)->toDateString() }}"></div>
-                    <div class="sm:col-span-2"><label class="label">ملاحظات</label><input name="notes" class="input" maxlength="500" placeholder="مثال: كرتون وصل مكسور"></div>
+                    <div class="sm:col-span-2"><label class="label">ملاحظات</label><input name="notes" class="input" maxlength="500" placeholder="مثال: وصل الكرتون مكسورًا"></div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <div class="text-sm">قيمة المردود: <b id="retTotal" class="tabular-nums">0.00</b> <span class="text-xs text-slate-500">شامل الضريبة</span></div>
                     <div class="flex gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">إصدار إشعار المردود</button></div>
                 </div>
-                <p class="text-xs text-slate-500">يخرج من {{ $p->location->branch->name }} · {{ $p->location->name }} (نفس موقع الاستلام) بتكلفة الشراء، ويُعدّل متوسط التكلفة، ويدخل في إقرار الضريبة كتخفيض لضريبة المدخلات.</p>
+                <p class="text-xs text-slate-500">يخرج من {{ $p->location->branch->name }} · {{ $p->location->name }} (موقع الاستلام نفسه) بتكلفة الشراء، ويُعدّل متوسط التكلفة، ويدخل في إقرار الضريبة كتخفيض لضريبة المدخلات.</p>
             </form>
         </dialog>
         @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif

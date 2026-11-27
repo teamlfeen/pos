@@ -1,5 +1,5 @@
 @php $canEdit = auth()->user()->can('stock'); @endphp
-<x-layouts.app title="الوكلاء ومراكز الصيانة" subtitle="الوكيل المعتمد للعلامة التجارية ومركز صيانته: يرتبط بالأصناف، ويطبع على فاتورة الصنف اللي ضمانه على الوكيل.">
+<x-layouts.app title="الوكلاء ومراكز الصيانة" subtitle="الوكيل المعتمد للعلامة التجارية ومركز صيانته: يرتبط بالأصناف، ويُطبع على فاتورة الصنف الذي ضمانه على الوكيل.">
     <x-slot:actions>
         <a href="{{ route('warranty.index') }}" class="btn btn-ghost">الضمانات</a>
         @if ($canEdit)<button type="button" class="btn btn-primary" onclick='openForm("dlg-agent", {is_active: 1})'>+ وكيل</button>@endif
@@ -57,7 +57,7 @@
             <div><label class="label">اسم الوكيل / الشركة</label><input name="name" class="input" required></div>
             <div><label class="label">العلامة التجارية</label><input name="brand" class="input" placeholder="مثال: سامسونج"></div>
             <div><label class="label">الجوال / الهاتف</label><input name="phone" class="input" dir="ltr" inputmode="tel"></div>
-            <div><label class="label">واتساب</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" placeholder="لو مختلف عن الجوال"></div>
+            <div><label class="label">واتساب</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" placeholder="إن كان مختلفًا عن الجوال"></div>
             <div><label class="label">البريد</label><input name="email" type="email" class="input" dir="ltr"></div>
             <div><label class="label">السجل التجاري</label><input name="cr_number" class="input" dir="ltr" inputmode="numeric" maxlength="10"></div>
             <div><label class="label">المدينة</label><input name="city" class="input"></div>

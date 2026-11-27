@@ -54,7 +54,7 @@
 <body>
 <div class="toolbar">
     <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('account-transfers.index') }}">رجوع للتحويلات</a>
+    <a href="{{ route('account-transfers.index') }}">العودة إلى التحويلات</a>
 </div>
 <div class="page">
     <table class="head">
