@@ -9,7 +9,7 @@ import 'models.dart';
 class CartLine {
   CartLine(this.product, this.unitId, this.quantity);
 
-  final Product product;
+  Product product;
   int? unitId;
   double quantity;
   double discount = 0;
@@ -153,9 +153,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setCustomer(Customer? c) {
+  /// تغيير العميل يعيد تسعير السلة حسب قائمة أسعاره (الصندوق يطبّق نفس القائمة وشرائح الكمية عند الإصدار)
+  Future<void> setCustomer(Customer? c) async {
     customer = c;
     notifyListeners();
+    if (cart.isEmpty || register == null) return;
+    try {
+      final ids = cart.map((l) => l.product.id).toSet().toList();
+      final fresh = {for (final p in (await api.products(registerId: register!.id, partyId: c?.id, ids: ids)).items) p.id: p};
+      for (final l in cart) {
+        l.product = fresh[l.product.id] ?? l.product;
+      }
+      notifyListeners();
+    } catch (_) {}
   }
 
   void clearCart() {

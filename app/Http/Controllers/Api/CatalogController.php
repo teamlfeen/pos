@@ -43,8 +43,10 @@ class CatalogController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
             ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))
+            // ids=1,2,3: أصناف السلة بعينها (لإعادة تسعيرها عند تغيير العميل)
+            ->when($request->query('ids'), fn ($w, $v) => $w->whereIn('id', array_slice(array_map('intval', explode(',', (string) $v)), 0, 100)))
             // grouped=1 بدون بحث: كل صنف بمتغيرات يظهر مرة وحدة (أول متغير يمثله) والتطبيق يفتح اختيار المتغير
-            ->when($grouped = $request->boolean('grouped') && $q === '', fn ($w) => $w->where(fn ($g) => $g->whereNull('parent_id')
+            ->when($grouped = $request->boolean('grouped') && $q === '' && ! $request->query('ids'), fn ($w) => $w->where(fn ($g) => $g->whereNull('parent_id')
                 ->orWhereIn('id', Product::selectRaw('MIN(id)')->whereNotNull('parent_id')->where('is_active', true)->groupBy('parent_id'))))
             ->orderBy('name')->paginate(min(100, max(1, (int) $request->query('per_page', 50))));
 

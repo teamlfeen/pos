@@ -103,18 +103,19 @@ class Api {
   Future<List<Category>> categories() async =>
       ((await get('/categories'))['data'] as List).map((e) => Category.fromJson(e)).toList();
 
-  Future<Paged<Product>> products({required int registerId, String? q, int? categoryId, int page = 1}) async {
-    final r = await get('/products', {'register_id': registerId, 'q': q, 'category_id': categoryId, 'page': page, 'per_page': 40, 'grouped': 1});
+  /// partyId: الأسعار حسب قائمة أسعار العميل؛ ids: أصناف بعينها (إعادة تسعير السلة)
+  Future<Paged<Product>> products({required int registerId, String? q, int? categoryId, int page = 1, int? partyId, List<int>? ids}) async {
+    final r = await get('/products', {'register_id': registerId, 'q': q, 'category_id': categoryId, 'page': page, 'per_page': ids == null ? 40 : 100, 'grouped': 1, 'party_id': partyId, if (ids != null) 'ids': ids.join(',')});
     final meta = r['meta'] as Map<String, dynamic>;
     return Paged((r['data'] as List).map((e) => Product.fromJson(e)).toList(), meta['current_page'], meta['last_page'], meta['total']);
   }
 
-  Future<VariantSet> variants(int parentId, int registerId) async =>
-      VariantSet.fromJson(await get('/products/$parentId/variants', {'register_id': registerId}));
+  Future<VariantSet> variants(int parentId, int registerId, {int? partyId}) async =>
+      VariantSet.fromJson(await get('/products/$parentId/variants', {'register_id': registerId, 'party_id': partyId}));
 
   /// باركود الكرتون يرجّع الوحدة معه
-  Future<(Product, int?)> barcode(String code, int registerId) async {
-    final r = await get('/products/barcode/${Uri.encodeComponent(code)}', {'register_id': registerId});
+  Future<(Product, int?)> barcode(String code, int registerId, {int? partyId}) async {
+    final r = await get('/products/barcode/${Uri.encodeComponent(code)}', {'register_id': registerId, 'party_id': partyId});
     return (Product.fromJson(r['data']), r['unit_id'] as int?);
   }
 

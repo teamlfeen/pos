@@ -316,7 +316,7 @@ class _CustomerField extends StatelessWidget {
         title: Text(cust?.name ?? 'عميل نقدي', style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(cust == null
             ? 'اضغط لاختيار عميل مسجل أو شركة'
-            : [cust.phone, if (cust.vatNumber != null) 'ض: ${cust.vatNumber}', if (cust.loyaltyPoints > 0) '${cust.loyaltyPoints} نقطة ولاء'].whereType<String>().join(' · ')),
+            : [if (cust.priceList != null) 'أسعار ${cust.priceList}', cust.phone, if (cust.vatNumber != null) 'ض: ${cust.vatNumber}', if (cust.loyaltyPoints > 0) '${cust.loyaltyPoints} نقطة ولاء'].whereType<String>().join(' · ')),
         trailing: cust == null ? const Icon(Icons.chevron_left_rounded) : IconButton(tooltip: 'إزالة العميل', onPressed: () => app.setCustomer(null), icon: const Icon(Icons.close_rounded)),
         onTap: () async {
           final picked = await showModalBottomSheet<Customer>(context: context, isScrollControlled: true, builder: (_) => const _CustomerPicker());
@@ -389,7 +389,7 @@ class _CustomerPickerState extends State<_CustomerPicker> {
                       final cu = _list[i];
                       return ListTile(
                         title: Text(cu.name),
-                        subtitle: Text([cu.phone, if (cu.vatNumber != null) 'ض: ${cu.vatNumber}', if (cu.loyaltyPoints > 0) '${cu.loyaltyPoints} نقطة'].whereType<String>().join(' · ')),
+                        subtitle: Text([if (cu.priceList != null) 'قائمة ${cu.priceList}', cu.phone, if (cu.vatNumber != null) 'ض: ${cu.vatNumber}', if (cu.loyaltyPoints > 0) '${cu.loyaltyPoints} نقطة'].whereType<String>().join(' · ')),
                         onTap: () => Navigator.pop(context, cu),
                       );
                     },

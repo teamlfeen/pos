@@ -33,6 +33,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   bool _loading = false;
   String? _error;
   int? _registerId;
+  int? _partyId;
   int _seq = 0;
 
   @override
@@ -47,9 +48,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // تغيير الصندوق = أسعار ورصيد مختلف
-    final id = context.watch<AppState>().register?.id;
-    if (id != null && id != _registerId) {
+    // وتغيير العميل = أسعار قائمته (جملة/شركات)
+    final app = context.watch<AppState>();
+    final id = app.register?.id, party = app.customer?.id;
+    if (id != null && (id != _registerId || party != _partyId)) {
       _registerId = id;
+      _partyId = party;
       _load();
       if (_categories.isEmpty) _loadCategories();
     }
@@ -79,7 +83,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       _error = null;
     });
     try {
-      final page = await app.api.products(registerId: app.register!.id, q: _search.text.trim(), categoryId: _category, page: more ? _page + 1 : 1);
+      final page = await app.api.products(registerId: app.register!.id, q: _search.text.trim(), categoryId: _category, page: more ? _page + 1 : 1, partyId: app.customer?.id);
       if (seq != _seq || !mounted) return;
       setState(() {
         if (!more) _items.clear();
@@ -433,7 +437,7 @@ class _VariantSheetState extends State<_VariantSheet> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     try {
-      final set = await app.api.variants(widget.parentId, app.register!.id);
+      final set = await app.api.variants(widget.parentId, app.register!.id, partyId: app.customer?.id);
       if (!mounted) return;
       setState(() {
         _set = set;
@@ -551,7 +555,7 @@ class _ValueChip extends StatelessWidget {
 Future<bool> addByBarcode(BuildContext context, String code, {bool quietMiss = false}) async {
   final app = context.read<AppState>();
   try {
-    final (p, unitId) = await app.api.barcode(code, app.register!.id);
+    final (p, unitId) = await app.api.barcode(code, app.register!.id, partyId: app.customer?.id);
     app.add(p, unitId: unitId);
     if (context.mounted) toast(context, 'أُضيف ${p.name}${unitId != null ? ' (${p.unitById(unitId).name})' : ''}');
     return true;
