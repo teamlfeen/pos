@@ -34,7 +34,7 @@ class Expenses extends Report
             ->whereBetween('cash_movements.created_at', $ctx->range->between())->whereIn('category', ['expense', 'income'])
             ->when($ctx->int('department'), fn ($q, $v) => $q->where('cash_movements.department_id', $v))
             ->groupBy('category', 'expense_type', 'cash_movements.department_id')
-            ->selectRaw("category, expense_type, MAX(departments.name) dept, COUNT(*) c, SUM(amount) a")->get();
+            ->selectRaw("category, expense_type, MAX(departments.name) dept, COUNT(*) c, SUM(CASE WHEN (category = 'expense' AND direction = 'out') OR (category = 'income' AND direction = 'in') THEN cash_movements.amount ELSE -cash_movements.amount END) a")->get();
         $byKind = $rows->groupBy('category')->map->sum('a');
 
         return $rows->map(fn ($r) => [

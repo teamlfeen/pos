@@ -18,6 +18,7 @@ class DocumentNumber
         'stock_fill' => 'SF',
         'stock_production' => 'MO',
         'stock_waste' => 'WS',
+        'account_transfer' => 'AT',
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

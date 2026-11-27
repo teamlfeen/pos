@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AccountTransfer;
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\User;
+use App\Support\DocumentNumber;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * تحويل بين الحسابات المالية: حركة طالعة من المصدر وداخلة للمستلم (فئة «تحويل بين حسابات»)،
+ * والرسوم مصروف من المصدر. لو الحساب نقدية صندوق عليه وردية مفتوحة تنربط الحركة بالوردية
+ * عشان النقد المتوقع عند الإغلاق يطلع صحيح.
+ */
+class AccountTransferService
+{
+    public function create(array $data, User $user): AccountTransfer
+    {
+        return DB::transaction(function () use ($data, $user) {
+            $accounts = FinancialAccount::where('establishment_id', $user->establishment_id)
+                ->whereIn('id', [$data['from_account_id'], $data['to_account_id']])->lockForUpdate()->get()->keyBy('id');
+            $from = $accounts[$data['from_account_id']] ?? null;
+            $to = $accounts[$data['to_account_id']] ?? null;
+            if (! $from || ! $to || $from->id === $to->id) {
+                throw ValidationException::withMessages(['to_account_id' => 'اختر حسابين مختلفين.']);
+            }
+            if (! $from->is_active || ! $to->is_active) {
+                throw ValidationException::withMessages(['from_account_id' => 'أحد الحسابين موقوف.']);
+            }
+            $amount = round((float) $data['amount'], 2);
+            $fee = round((float) ($data['fee'] ?? 0), 2);
+            // النقد ما يطلع أكثر من الموجود؛ البنك والمحفظة ممكن يكون عليهم تسهيلات
+            if ($from->type === 'cash' && $amount + $fee - (float) $from->balance > 0.004) {
+                throw ValidationException::withMessages(['amount' => 'رصيد «'.$from->name.'» ('.number_format((float) $from->balance, 2).') ما يكفي.']);
+            }
+
+            $transfer = AccountTransfer::create([
+                'establishment_id' => $user->establishment_id,
+                'number' => DocumentNumber::next($user->establishment_id, null, 'account_transfer'),
+                'from_account_id' => $from->id,
+                'to_account_id' => $to->id,
+                'amount' => $amount,
+                'fee' => $fee,
+                'transfer_date' => $data['transfer_date'] ?? now(config('app.display_timezone'))->toDateString(),
+                'reference' => $data['reference'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'user_id' => $user->id,
+            ]);
+
+            $label = 'تحويل '.$transfer->number.': '.$from->name.' ← '.$to->name;
+            $this->movement($transfer, $from, $to, 'out', $amount, 'transfer', $label, $user);
+            $this->movement($transfer, $to, $from, 'in', $amount, 'transfer', $label, $user);
+            if ($fee > 0) {
+                $this->movement($transfer, $from, $to, 'out', $fee, 'expense', 'رسوم تحويل '.$transfer->number, $user, 'other');
+            }
+
+            return $transfer;
+        });
+    }
+
+    /** الإلغاء يعكس الحركات بحركات مقابلة (السجل يبقى كامل) */
+    public function cancel(AccountTransfer $transfer, User $user, string $reason): AccountTransfer
+    {
+        return DB::transaction(function () use ($transfer, $user, $reason) {
+            $transfer = AccountTransfer::whereKey($transfer->id)->lockForUpdate()->firstOrFail();
+            if ($transfer->isCancelled()) {
+                throw ValidationException::withMessages(['transfer' => 'السند ملغي بالفعل.']);
+            }
+            $to = FinancialAccount::lockForUpdate()->findOrFail($transfer->to_account_id);
+            if ($to->type === 'cash' && (float) $transfer->amount - (float) $to->balance > 0.004) {
+                throw ValidationException::withMessages(['transfer' => 'رصيد «'.$to->name.'» ما يكفي لعكس التحويل.']);
+            }
+            $from = FinancialAccount::findOrFail($transfer->from_account_id);
+            $label = 'إلغاء تحويل '.$transfer->number;
+            $this->movement($transfer, $to, $from, 'out', (float) $transfer->amount, 'transfer', $label, $user);
+            $this->movement($transfer, $from, $to, 'in', (float) $transfer->amount, 'transfer', $label, $user);
+            if ((float) $transfer->fee > 0) {
+                $this->movement($transfer, $from, $to, 'in', (float) $transfer->fee, 'expense', 'عكس رسوم تحويل '.$transfer->number, $user, 'other');
+            }
+            $transfer->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
+
+            return $transfer;
+        });
+    }
+
+    private function movement(AccountTransfer $t, FinancialAccount $account, FinancialAccount $other, string $direction, float $amount, string $category, string $label, User $user, ?string $expenseType = null): void
+    {
+        $register = $account->type === 'cash'
+            ? CashRegister::with('openSession')->where('cash_account_id', $account->id)->get()->first(fn ($r) => $r->openSession)
+            : null;
+        $branchId = $account->branch_id ?? $register?->branch_id ?? $other->branch_id
+            ?? DB::table('branches')->where('establishment_id', $t->establishment_id)->orderBy('id')->value('id');
+
+        CashMovement::create([
+            'establishment_id' => $t->establishment_id,
+            'branch_id' => $branchId,
+            'cash_register_id' => $register?->id,
+            'register_session_id' => $register?->openSession?->id,
+            'direction' => $direction,
+            'method' => $account->type === 'cash' ? 'cash' : 'transfer',
+            'amount' => $amount,
+            'financial_account_id' => $account->id,
+            'reference' => $t->reference ?: $t->number,
+            'category' => $category,
+            'expense_type' => $expenseType,
+            'source_type' => 'account_transfer',
+            'source_id' => $t->id,
+            'description' => $label,
+            'user_id' => $user->id,
+        ]);
+    }
+}

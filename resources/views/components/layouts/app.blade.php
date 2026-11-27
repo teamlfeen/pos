@@ -52,6 +52,7 @@
         'الصندوق' => [
             ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
             ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
+            ['account-transfers.index', 'التحويل بين الحسابات', 'M4 7h14l-3-3M20 17H6l3 3', $u->can('manage-cash')],
         ],
         'المخزون' => [
             ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],

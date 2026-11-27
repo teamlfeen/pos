@@ -3,7 +3,7 @@
     $total = fn ($type) => $accounts->where('type', $type)->sum(fn ($a) => (float) $a->balance);
 @endphp
 <x-layouts.app title="الحسابات المالية">
-    <x-slot:actions>@if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account')">+ حساب</button>@endif</x-slot:actions>
+    <x-slot:actions>@can('manage-cash')<a href="{{ route('account-transfers.index') }}" class="btn btn-ghost">التحويل بين الحسابات</a>@endcan @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account')">+ حساب</button>@endif</x-slot:actions>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat label="إجمالي الأرصدة" :value="$accounts->sum(fn ($a) => (float) $a->balance)" money />
         <x-stat label="النقدية" :value="$total('cash')" money />

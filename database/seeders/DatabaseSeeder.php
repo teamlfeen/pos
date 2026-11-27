@@ -77,11 +77,11 @@ class DatabaseSeeder extends Seeder
 
         $bank = FinancialAccount::create([
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'مصرف الراجحي - الحساب الجاري',
-            'bank_name' => 'مصرف الراجحي', 'iban' => 'SA0380000000608010167519',
+            'bank_name' => 'مصرف الراجحي', 'iban' => 'SA0380000000608010167519', 'balance' => 25000, // رصيد افتتاحي
         ]);
         $bank2 = FinancialAccount::create([
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'البنك الأهلي - المبيعات',
-            'bank_name' => 'البنك الأهلي السعودي', 'iban' => 'SA4410000001234567891234',
+            'bank_name' => 'البنك الأهلي السعودي', 'iban' => 'SA4410000001234567891234', 'balance' => 10000,
         ]);
 
         $branches = [
@@ -140,6 +140,24 @@ class DatabaseSeeder extends Seeder
         if (! app()->runningUnitTests()) {
             $this->seedSalesHistory($cashier);
             $this->seedTransfers($owner);
+            $this->seedAccountTransfers($owner);
+        }
+    }
+
+    /** تحويلات بين الحسابات: إيداع نقدية صندوق في البنك، وتحويل بين بنكين برسوم، وواحد ملغي */
+    private function seedAccountTransfers(User $owner): void
+    {
+        $svc = app(\App\Services\AccountTransferService::class);
+        $est = $owner->establishment_id;
+        $cash = FinancialAccount::where('establishment_id', $est)->where('type', 'cash')->where('balance', '>', 1000)->orderByDesc('balance')->first();
+        [$bank, $bank2] = FinancialAccount::where('establishment_id', $est)->where('type', 'bank')->orderBy('id')->take(2)->get()->all() + [null, null];
+        if ($cash && $bank) {
+            $svc->create(['from_account_id' => $cash->id, 'to_account_id' => $bank->id, 'amount' => 1000, 'reference' => 'DEP-55120', 'notes' => 'إيداع مبيعات نقدية'], $owner);
+        }
+        if ($bank && $bank2) {
+            $svc->create(['from_account_id' => $bank2->id, 'to_account_id' => $bank->id, 'amount' => 2500, 'fee' => 5.75, 'reference' => 'SARIE-88231', 'notes' => 'تجميع الأرصدة في الحساب الجاري'], $owner);
+            $wrong = $svc->create(['from_account_id' => $bank->id, 'to_account_id' => $bank2->id, 'amount' => 300, 'notes' => 'تحويل بالخطأ'], $owner);
+            $svc->cancel($wrong, $owner, 'الحساب غير صحيح');
         }
     }
 

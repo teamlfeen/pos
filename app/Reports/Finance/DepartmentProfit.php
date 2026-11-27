@@ -35,7 +35,7 @@ class DepartmentProfit extends Report
             ->selectRaw("invoices.department_id d, SUM($s * invoice_items.quantity * invoice_items.unit_cost) v")->pluck('v', 'd');
         $cash = DB::table('cash_movements')->where('establishment_id', $ctx->estId)->whereIn('branch_id', $ctx->branchIds)
             ->whereBetween('created_at', $ctx->range->between())->whereIn('category', ['income', 'expense'])
-            ->groupBy('department_id', 'category')->selectRaw('department_id d, category c, SUM(amount) v')->get();
+            ->groupBy('department_id', 'category')->selectRaw("department_id d, category c, SUM(CASE WHEN (category = 'expense' AND direction = 'out') OR (category = 'income' AND direction = 'in') THEN amount ELSE -amount END) v")->get();
 
         $depts = DB::table('departments')->join('branches', 'branches.id', '=', 'departments.branch_id')
             ->whereIn('departments.branch_id', $ctx->branchIds)->orderBy('branches.id')->orderBy('departments.name')

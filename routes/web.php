@@ -84,6 +84,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');
     Route::post('/transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('transfers.receive');
     Route::post('/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
+    Route::get('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'index'])->name('account-transfers.index');
+    Route::post('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'store'])->name('account-transfers.store');
+    Route::match(['post', 'put'], '/account-transfers/{transfer}/cancel', [\App\Http\Controllers\AccountTransferController::class, 'cancel'])->name('account-transfers.cancel');
+    Route::get('/account-transfers/{transfer}/voucher', [\App\Http\Controllers\AccountTransferController::class, 'voucher'])->name('account-transfers.voucher');
     Route::get('/transfers/{transfer}/voucher/{type}', [StockTransferController::class, 'voucher'])->whereIn('type', ['issue', 'receipt'])->name('transfers.voucher');
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
