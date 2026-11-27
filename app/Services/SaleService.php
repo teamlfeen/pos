@@ -110,6 +110,7 @@ class SaleService
             }
 
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
+            app(Loyalty::class)->earn($invoice, $user);
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
             app(Invoicer::class)->issue($invoice); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
@@ -212,7 +213,7 @@ class SaleService
         $cash = 0;
         foreach ($payments as &$p) {
             $p['amount'] = round((float) $p['amount'], 2);
-            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit', 'deposit'], true)) {
+            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit', 'deposit', 'points'], true)) {
                 throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);
             }
             if ($p['method'] === 'transfer' && empty($p['reference'])) {
@@ -245,6 +246,11 @@ class SaleService
             if (! $party || $deposit - $available > 0.004) {
                 throw ValidationException::withMessages(['payments' => $party ? 'رصيد العربون للعميل '.number_format($available, 2).' فقط.' : 'الخصم من العربون يحتاج اختيار العميل.']);
             }
+        }
+
+        $points = array_sum(array_map(fn ($p) => $p['method'] === 'points' ? $p['amount'] : 0, $payments));
+        if ($points > 0) {
+            app(Loyalty::class)->pointsFor($party, $points, $total, $party ? \App\Models\Establishment::find($party->establishment_id) : new \App\Models\Establishment);
         }
 
         // الباقي يُخصم من النقد المستلم
@@ -282,6 +288,10 @@ class SaleService
                     throw ValidationException::withMessages(['payments' => 'الرد على العربون غير متاح — رجّع نقداً أو على حساب العميل.']);
                 }
                 app(PrepaymentService::class)->consume($doc, $party, (float) $p['amount'], $user);
+            } elseif ($p['method'] === 'points') {
+                $direction === 'in'
+                    ? app(Loyalty::class)->redeem($doc, $party, (float) $p['amount'], $user)
+                    : app(Loyalty::class)->refund($doc, $party, (float) $p['amount'], $user);
             } elseif (isset($charged[$i])) {
                 $movement = CashMovement::find($charged[$i]->cash_movement_id);
                 $movement->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id, 'party_id' => $party?->id, 'category' => $category]);

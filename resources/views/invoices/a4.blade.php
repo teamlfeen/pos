@@ -150,6 +150,7 @@
                             : <b>{{ V::money($p->amount) }}</b></div>
                     @endforeach
                     @if ((float) $invoice->change_due > 0)<div>الباقي للعميل: <b>{{ V::money($invoice->change_due) }}</b></div>@endif
+                    @if ($loyalty)<div style="margin-top:3px">نقاط الولاء: @if ($loyalty['used']){{ $loyalty['used'] < 0 ? 'مستخدمة' : 'مُرجعة' }} {{ number_format(abs($loyalty['used'])) }} · @endif @if ($loyalty['earned']){{ $loyalty['earned'] > 0 ? 'مكتسبة' : 'ملغاة' }} <bdi dir="ltr">{{ number_format(abs($loyalty['earned'])) }}</bdi> · @endif الرصيد <b dir="ltr">{{ number_format($loyalty['balance']) }}</b></div>@endif
                 </div>
                 @if ($invoice->notes)<div class="muted" style="margin-top:6px">ملاحظات: {{ $invoice->notes }}</div>@endif
             </td>

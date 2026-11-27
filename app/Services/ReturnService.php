@@ -122,7 +122,12 @@ class ReturnService
                 }
             }
 
-            $this->sales->applyPayments($note, $register, [$refund], [], $original->party, $user, 'out', 'sale_return');
+            // النقاط المستبدلة على الأصل ترجع نقاط بنسبتها، والباقي بطريقة الرد المختارة
+            $loyalty = app(\App\Services\Loyalty::class);
+            $pointsBack = $original->party ? $loyalty->pointsRefundShare($original, $total) : 0;
+            $refunds = [['method' => 'points', 'amount' => $pointsBack], ['amount' => round($total - $pointsBack, 2)] + $refund];
+            $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
+            $loyalty->reverseEarned($note, $original, $user);
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();

@@ -36,8 +36,24 @@ class InvoiceView
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
             'linkQr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
-            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون'],
+            'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء'],
+            'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
+        ];
+    }
+
+    /** نقاط الفاتورة للطباعة: المكتسبة (أو الملغاة بالمرتجع)، المستخدمة، والرصيد بعدها */
+    public static function loyalty(Invoice $invoice): ?array
+    {
+        $tx = \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
+        if ($tx->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'earned' => (int) $tx->whereIn('type', ['earn', 'reverse'])->sum('points'),
+            'used' => (int) $tx->whereIn('type', ['redeem', 'refund'])->sum('points'),
+            'balance' => (int) $tx->last()->balance_after,
         ];
     }
 

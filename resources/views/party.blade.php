@@ -24,6 +24,50 @@
         </div>
     @endif
 
+
+    @php
+        $loySettings = \App\Services\Loyalty::settings(auth()->user()->establishment);
+        $loyTx = $party->is_customer ? \App\Models\LoyaltyTransaction::with('invoice:id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
+        $loyExpiring = $party->is_customer ? \App\Models\LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
+    @endphp
+    @if ($party->is_customer && ($loySettings['enabled'] || $loyTx->isNotEmpty()))
+        <div class="card mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-end gap-6">
+                    <div><div class="text-sm text-slate-500">نقاط الولاء</div><div @class(['text-2xl font-bold tabular-nums', 'text-rose-600' => $party->loyalty_points < 0])><bdi dir="ltr">{{ number_format($party->loyalty_points) }}</bdi></div></div>
+                    <div><div class="text-sm text-slate-500">قيمتها</div><div class="text-lg font-semibold tabular-nums">{{ $f(max(0, $party->loyalty_points) * $loySettings['point_value']) }}</div></div>
+                    @if ($loyExpiring)<div><div class="text-sm text-slate-500">أقرب انتهاء</div><div class="text-sm"><span class="tabular-nums">{{ number_format($loyExpiring->remaining) }}</span> نقطة في <span dir="ltr" class="tabular-nums">{{ substr((string) $loyExpiring->expires_on, 0, 10) }}</span></div></div>@endif
+                </div>
+                @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-points", {direction: "add"})'>تعديل النقاط</button>@endcan
+            </div>
+            @if ($loyTx->isNotEmpty())
+                <div class="mt-3 overflow-x-auto">
+                    <table class="table min-w-[36rem]">
+                        <thead><tr><th>التاريخ</th><th>الحركة</th><th>المستند</th><th class="text-end">النقاط</th><th class="text-end">الرصيد</th></tr></thead>
+                        <tbody>
+                        @foreach ($loyTx as $t)
+                            <tr>
+                                <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                                <td>{{ $t->label() }}@if ($t->note)<span class="text-xs text-slate-500"> — {{ $t->note }}</span>@endif @if ($t->points > 0 && $t->expires_on)<div class="text-xs text-slate-500">تنتهي <span dir="ltr">{{ substr((string) $t->expires_on, 0, 10) }}</span>@if ($t->remaining < $t->points) · باقي {{ number_format($t->remaining) }}@endif</div>@endif</td>
+                                <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice_id) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
+                                <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->points > 0, 'text-rose-600 dark:text-rose-400' => $t->points < 0])><bdi dir="ltr">{{ ($t->points > 0 ? '+' : '').number_format($t->points) }}</bdi></td>
+                                <td class="text-end tabular-nums"><bdi dir="ltr">{{ number_format($t->balance_after) }}</bdi></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+        @can('settings')
+            <x-form-dialog id="dlg-points" label="نقاط" :action="route('parties.loyalty', $party)">
+                <div><label class="label">العملية</label><select name="direction" class="input"><option value="add">إضافة نقاط</option><option value="deduct">خصم نقاط</option></select></div>
+                <div><label class="label">عدد النقاط</label><input name="points" type="number" min="1" class="input tabular-nums" required></div>
+                <div class="sm:col-span-2"><label class="label">السبب</label><input name="note" class="input" required maxlength="200" placeholder="مثلاً: تعويض عن تأخير طلب"></div>
+            </x-form-dialog>
+        @endcan
+    @endif
+
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="card overflow-x-auto xl:col-span-2">
             <div class="mb-3 flex items-center justify-between"><div class="font-bold">الحركات</div><button type="button" class="btn btn-ghost" onclick="print()">طباعة الكشف</button></div>

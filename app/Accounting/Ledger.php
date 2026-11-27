@@ -87,6 +87,7 @@ class Ledger
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
+            $source instanceof \App\Models\LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch'], true) ? $this->stock($source) : null,
         };
@@ -125,6 +126,7 @@ class Ledger
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
+                $run(\App\Models\LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
                     ->select('source_type', 'source_id')->distinct()->get();
@@ -182,6 +184,18 @@ class Ledger
             $lines[] = ['vat_output', $prepaidVat, 'description' => 'ضريبة دفعة مقدمة سبق احتسابها'] + $ctx;
             $lines[] = ['customer_deposits', -$prepaidVat, 'party_id' => $inv->party_id, 'description' => 'ضريبة دفعة مقدمة'] + $ctx;
         }
+        // نقاط الولاء: الكسب مصروف مقابل التزام، والاستبدال يقفل الالتزام مقابل الذمة (والمرتجع عكسها)
+        $points = \App\Models\LoyaltyTransaction::where('invoice_id', $inv->id)->get();
+        $earned = (float) $points->whereIn('type', ['earn', 'reverse'])->sum(fn ($t) => $t->points > 0 ? (float) $t->value : -(float) $t->value);
+        if (abs($earned) >= 0.005) {
+            $lines[] = ['loyalty_expense', $earned, 'description' => 'نقاط ولاء'] + $ctx;
+            $lines[] = ['loyalty_liability', -$earned, 'party_id' => $inv->party_id] + $ctx;
+        }
+        $used = (float) $points->whereIn('type', ['redeem', 'refund'])->sum(fn ($t) => $t->points < 0 ? (float) $t->value : -(float) $t->value);
+        if (abs($used) >= 0.005) {
+            $lines[] = ['loyalty_liability', $used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
+            $lines[] = ['receivable', -$used, 'party_id' => $inv->party_id, 'description' => $used > 0 ? 'سداد بالنقاط' : 'إرجاع نقاط'] + $ctx;
+        }
         $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
         if (abs($cost) >= 0.005) {
             $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;
@@ -208,6 +222,17 @@ class Ledger
                 ['customer_deposits', $s * $vat, 'party_id' => $inv->party_id, 'description' => 'ضريبة الدفعة المقدمة'] + $ctx,
                 ['vat_output', -$s * $vat] + $ctx,
             ], $inv->user_id);
+    }
+
+    /** نقاط بدون فاتورة: منح/خصم يدوي أو انتهاء صلاحية (الانتهاء يرجّع المصروف) */
+    public function loyalty(\App\Models\LoyaltyTransaction $t): void
+    {
+        $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
+        $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
+            ($t->type === 'expire' ? 'انتهاء نقاط ولاء' : 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
+                ['loyalty_expense', $signed, 'description' => $t->note],
+                ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
+            ], $t->user_id);
     }
 
     public function purchase(Purchase $p): void

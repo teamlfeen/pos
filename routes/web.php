@@ -70,6 +70,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
+    Route::post('/parties/{party}/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('parties.loyalty');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
@@ -253,6 +254,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
+        Route::get('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('loyalty.index');
+        Route::put('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'update'])->name('loyalty.update');
         Route::get('/zatca', [\App\Http\Controllers\ZatcaController::class, 'index'])->name('zatca.index');
         Route::post('/zatca/branches/{branch}', [\App\Http\Controllers\ZatcaController::class, 'prepare'])->name('zatca.prepare');
         Route::post('/zatca/egs/{egs}/otp', [\App\Http\Controllers\ZatcaController::class, 'otp'])->name('zatca.otp');

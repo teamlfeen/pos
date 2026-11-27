@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\DateOnly;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class LoyaltyTransaction extends Model
+{
+    public const TYPES = [
+        'earn' => 'كسب من فاتورة',
+        'redeem' => 'استبدال في فاتورة',
+        'reverse' => 'إلغاء نقاط مرتجع',
+        'refund' => 'إرجاع نقاط مستبدلة',
+        'expire' => 'انتهاء صلاحية',
+        'adjust' => 'تعديل يدوي',
+    ];
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['value' => 'decimal:2', 'unit_value' => 'decimal:4', 'expires_on' => DateOnly::class];
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function label(): string
+    {
+        return self::TYPES[$this->type] ?? $this->type;
+    }
+}

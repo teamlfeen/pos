@@ -29,3 +29,8 @@ Artisan::command('prepaid:amortize', function (\App\Services\PrepaymentService $
     $this->info('أشهر مُطفأة: '.$service->amortizeAll());
 })->purpose('إطفاء المستحق من المصروفات المدفوعة مقدماً حتى الشهر الحالي');
 Schedule::command('prepaid:amortize')->dailyAt('00:10')->timezone(config('app.display_timezone'));
+
+Artisan::command('loyalty:expire', function (\App\Services\Loyalty $loyalty) {
+    $this->info('نقاط منتهية: '.$loyalty->expire());
+})->purpose('إنهاء نقاط الولاء اللي فات تاريخها');
+Schedule::command('loyalty:expire')->dailyAt('00:20')->timezone(config('app.display_timezone'));

@@ -1,0 +1,251 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\LoyaltyTransaction;
+use App\Models\Party;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * برنامج ولاء النقاط.
+ * - الكسب: كل ريال مدفوع (غير النقاط) يعطي earn_rate نقطة، على فواتير العملاء المسجلين فقط.
+ * - الاستبدال: طريقة دفع «نقاط» بقيمة point_value للنقطة، بحد أدنى للرصيد وحد أقصى % من الفاتورة.
+ *   الفاتورة تبقى بسعرها والضريبة كاملة (النقاط وسيلة سداد)، والقيمة تُقفل من التزام النقاط.
+ * - المرتجع: يلغي النقاط المكتسبة بنسبة المرتجع، ويرجّع النقاط المستبدلة بنسبتها (قبل النقد).
+ * - الانتهاء: كل إضافة تنتهي بعد expiry_months، والخصومات تستهلك الأقرب انتهاءً أولاً.
+ * القيد: الكسب من ح/مصروف الولاء إلى ح/التزام النقاط، والاستبدال من الالتزام إلى ح/العملاء.
+ */
+class Loyalty
+{
+    public const DEFAULTS = [
+        'enabled' => false,
+        'earn_rate' => 1,       // نقاط لكل ريال
+        'point_value' => 0.05,  // ريال لكل نقطة
+        'min_redeem' => 100,    // أقل رصيد يسمح بالاستبدال
+        'max_redeem_pct' => 50, // أقصى نسبة من الفاتورة تُسدّد بالنقاط
+        'expiry_months' => 12,  // 0 = لا تنتهي
+    ];
+
+    public static function settings(Establishment $est): array
+    {
+        $s = array_merge(self::DEFAULTS, $est->settings['loyalty'] ?? []);
+        $s['enabled'] = (bool) $s['enabled'];
+        foreach (['earn_rate', 'point_value'] as $k) {
+            $s[$k] = (float) $s[$k];
+        }
+        foreach (['min_redeem', 'max_redeem_pct', 'expiry_months'] as $k) {
+            $s[$k] = (int) $s[$k];
+        }
+
+        return $s;
+    }
+
+    public static function enabled(Establishment $est): bool
+    {
+        $s = self::settings($est);
+
+        return $s['enabled'] && $s['point_value'] > 0;
+    }
+
+    /** أقصى مبلغ يُسدد بالنقاط لهذا العميل في فاتورة بهذا الإجمالي */
+    public function redeemable(?Party $party, float $total, Establishment $est): float
+    {
+        $s = self::settings($est);
+        if (! $party || ! self::enabled($est) || $party->loyalty_points < max(1, $s['min_redeem'])) {
+            return 0;
+        }
+
+        return round(min($party->loyalty_points * $s['point_value'], $total * $s['max_redeem_pct'] / 100), 2);
+    }
+
+    /** يتحقق من مبلغ الدفع بالنقاط ويرجع عدد النقاط اللي تنخصم */
+    public function pointsFor(?Party $party, float $amount, float $total, Establishment $est): int
+    {
+        $s = self::settings($est);
+        if (! self::enabled($est)) {
+            throw ValidationException::withMessages(['payments' => 'برنامج الولاء غير مفعّل.']);
+        }
+        if (! $party) {
+            throw ValidationException::withMessages(['payments' => 'الدفع بالنقاط يحتاج اختيار العميل.']);
+        }
+        if ($party->loyalty_points < max(1, $s['min_redeem'])) {
+            throw ValidationException::withMessages(['payments' => 'أقل رصيد للاستبدال '.$s['min_redeem'].' نقطة (رصيد العميل '.$party->loyalty_points.').']);
+        }
+        $max = $this->redeemable($party, $total, $est);
+        if ($amount - $max > 0.004) {
+            throw ValidationException::withMessages(['payments' => 'أقصى ما يُسدّد بالنقاط في هذه الفاتورة '.number_format($max, 2).'.']);
+        }
+
+        return min($party->loyalty_points, (int) ceil(round($amount / $s['point_value'], 4)));
+    }
+
+    public function redeem(Invoice $invoice, Party $party, float $amount, User $user): void
+    {
+        $est = $invoice->establishment ?? Establishment::find($invoice->establishment_id);
+        $points = $this->pointsFor($party->fresh(), $amount, abs((float) $invoice->total), $est);
+        $this->record($party, 'redeem', -$points, $amount, $user, $invoice);
+    }
+
+    /** نقاط الفاتورة: على المبلغ المدفوع بغير النقاط */
+    public function earn(Invoice $invoice, User $user): int
+    {
+        $party = $invoice->party_id ? Party::find($invoice->party_id) : null;
+        $est = Establishment::find($invoice->establishment_id);
+        if (! $party || ! $party->is_customer || ! self::enabled($est)) {
+            return 0;
+        }
+        $s = self::settings($est);
+        $byPoints = (float) $invoice->payments()->where('method', 'points')->sum('amount');
+        $points = (int) floor(round(max(0, (float) $invoice->total - $byPoints) * $s['earn_rate'], 4));
+        if ($points <= 0) {
+            return 0;
+        }
+        $this->record($party, 'earn', $points, $points * $s['point_value'], $user, $invoice, $s['point_value'], $this->expiry($s));
+
+        return $points;
+    }
+
+    /**
+     * المرتجع: يلغي حصة المرتجع من النقاط المكتسبة على الأصل.
+     * يرجع مبلغ النقاط المستبدلة اللي يُرد للعميل نقاطاً (والباقي بطريقة الرد المختارة).
+     */
+    public function pointsRefundShare(Invoice $original, float $returnTotal): float
+    {
+        $used = (float) $original->payments()->where('method', 'points')->sum('amount');
+        if ($used < 0.005 || (float) $original->total <= 0) {
+            return 0;
+        }
+        $already = (float) LoyaltyTransaction::where('type', 'refund')
+            ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->select('id'))->sum('value');
+
+        return round(max(0, min($used - $already, $used * $returnTotal / (float) $original->total, $returnTotal)), 2);
+    }
+
+    public function refund(Invoice $note, Party $party, float $amount, User $user): void
+    {
+        $original = Invoice::find($note->original_invoice_id);
+        $redeemed = LoyaltyTransaction::where('invoice_id', $original?->id)->where('type', 'redeem')->first();
+        // نفس سعر النقطة وقت الاستبدال
+        $unit = $redeemed && $redeemed->points ? (float) $redeemed->value / abs($redeemed->points) : self::settings(Establishment::find($note->establishment_id))['point_value'];
+        $points = (int) round($amount / max($unit, 0.0001));
+        $s = self::settings(Establishment::find($note->establishment_id));
+        $this->record($party, 'refund', $points, $amount, $user, $note, $unit, $this->expiry($s));
+    }
+
+    public function reverseEarned(Invoice $note, Invoice $original, User $user): int
+    {
+        $earned = LoyaltyTransaction::where('invoice_id', $original->id)->where('type', 'earn')->first();
+        if (! $earned || ! $original->party_id || (float) $original->total <= 0) {
+            return 0;
+        }
+        $already = -(int) LoyaltyTransaction::where('type', 'reverse')
+            ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->select('id'))->sum('points');
+        $byPoints = (float) $original->payments()->where('method', 'points')->sum('amount');
+        $base = max(0.01, (float) $original->total - $byPoints);
+        // حصة المرتجع من الجزء المدفوع بغير النقاط (هو اللي كسب نقاط)
+        $cashPart = (float) $note->total - (float) $note->payments()->where('method', 'points')->sum('amount');
+        $points = min($earned->points - $already, (int) round($earned->points * min(1, $cashPart / $base)));
+        if ($points <= 0) {
+            return 0;
+        }
+        // ممكن الرصيد يصير سالب لو العميل صرف النقاط قبل المرتجع؛ يتغطى من كسبه القادم
+        $this->record(Party::find($original->party_id), 'reverse', -$points, $points * (float) $earned->unit_value, $user, $note);
+
+        return $points;
+    }
+
+    public function adjust(Party $party, int $points, string $note, User $user): LoyaltyTransaction
+    {
+        $est = Establishment::find($party->establishment_id);
+        $s = self::settings($est);
+        if ($points === 0) {
+            throw ValidationException::withMessages(['points' => 'اكتب عدد النقاط.']);
+        }
+        if ($points < 0 && $party->loyalty_points + $points < 0) {
+            throw ValidationException::withMessages(['points' => 'رصيد العميل '.$party->loyalty_points.' نقطة فقط.']);
+        }
+
+        return DB::transaction(fn () => $this->record($party, 'adjust', $points, abs($points) * $s['point_value'], $user, null, $s['point_value'], $this->expiry($s), $note));
+    }
+
+    /** ينهي النقاط اللي فات تاريخها (أمر loyalty:expire يومياً) */
+    public function expire(?int $establishmentId = null): int
+    {
+        $today = now(config('app.display_timezone'))->toDateString();
+        $count = 0;
+        LoyaltyTransaction::where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<', $today)
+            ->when($establishmentId, fn ($q) => $q->where('establishment_id', $establishmentId))
+            ->orderBy('id')->get()->groupBy('party_id')
+            ->each(function ($lots, $partyId) use (&$count) {
+                DB::transaction(function () use ($lots, $partyId, &$count) {
+                    $party = Party::lockForUpdate()->find($partyId);
+                    $points = (int) $lots->sum('remaining');
+                    $value = round($lots->sum(fn ($l) => $l->remaining * (float) $l->unit_value), 2);
+                    $lots->each(fn ($l) => $l->update(['remaining' => 0]));
+                    $party->decrement('loyalty_points', $points);
+                    $tx = LoyaltyTransaction::create([
+                        'establishment_id' => $party->establishment_id, 'party_id' => $party->id, 'type' => 'expire',
+                        'points' => -$points, 'value' => $value, 'balance_after' => $party->loyalty_points,
+                        'note' => 'انتهاء '.$lots->count().' دفعة نقاط',
+                    ]);
+                    \App\Accounting\Ledger::queue($tx);
+                    $count += $points;
+                });
+            });
+
+        return $count;
+    }
+
+    /** التزام النقاط القائم: قيمة كل الدفعات غير المستهلكة */
+    public static function liability(int $establishmentId): float
+    {
+        return round((float) LoyaltyTransaction::where('establishment_id', $establishmentId)->where('remaining', '>', 0)
+            ->sum(DB::raw('remaining * unit_value')), 2);
+    }
+
+    private function expiry(array $s): ?string
+    {
+        return $s['expiry_months'] > 0 ? now(config('app.display_timezone'))->addMonthsNoOverflow($s['expiry_months'])->toDateString() : null;
+    }
+
+    private function record(Party $party, string $type, int $points, float $value, ?User $user, ?Invoice $invoice, float $unit = 0, ?string $expires = null, ?string $note = null): LoyaltyTransaction
+    {
+        $party = Party::lockForUpdate()->find($party->id);
+        if ($points < 0) {
+            $this->consume($party, -$points);
+        }
+        $party->increment('loyalty_points', $points);
+
+        $tx = LoyaltyTransaction::create([
+            'establishment_id' => $party->establishment_id, 'party_id' => $party->id, 'invoice_id' => $invoice?->id,
+            'type' => $type, 'points' => $points, 'value' => round($value, 2),
+            'unit_value' => $points > 0 ? $unit : 0, 'remaining' => $points > 0 ? $points : 0,
+            'expires_on' => $points > 0 ? $expires : null, 'balance_after' => $party->loyalty_points,
+            'note' => $note, 'user_id' => $user?->id,
+        ]);
+        if (! $invoice) {
+            \App\Accounting\Ledger::queue($tx); // نقاط الفواتير داخل قيد الفاتورة
+        }
+
+        return $tx;
+    }
+
+    /** يستهلك الدفعات الأقرب انتهاءً أولاً (اللي بدون انتهاء آخراً) */
+    private function consume(Party $party, int $points): void
+    {
+        $lots = LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)
+            ->orderByRaw('expires_on is null')->orderBy('expires_on')->orderBy('id')->get();
+        foreach ($lots as $lot) {
+            if ($points <= 0) {
+                break;
+            }
+            $take = min($points, $lot->remaining);
+            $lot->decrement('remaining', $take);
+            $points -= $take;
+        }
+    }
+}

@@ -43,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
             'eos_run' => \App\Models\EosRun::class,
             'eos_settlement' => \App\Models\EosSettlement::class,
             'customer_deposit' => \App\Models\CustomerDeposit::class,
+            'loyalty_transaction' => \App\Models\LoyaltyTransaction::class,
             'prepaid_expense' => \App\Models\PrepaidExpense::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
             'user' => User::class,

@@ -51,7 +51,7 @@
                     <select id="party" class="input">
                         <option value="">عميل نقدي</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}</option>
+                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' نقطة' : '' }}</option>
                         @endforeach
                     </select>
                     <select id="type" class="input w-44" title="نوع الفاتورة">
@@ -59,6 +59,7 @@
                         <option value="standard">ضريبية (B2B)</option>
                     </select>
                 </div>
+ @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="max-h-[42vh] overflow-y-auto">
                     <table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
@@ -80,6 +81,7 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('transfer')">+ تحويل</button>
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('credit')">+ آجل</button>
                     <button type="button" id="depBtn" class="btn btn-ghost hidden" onclick="POS.addPay('deposit')">+ من العربون</button>
+                    <button type="button" id="ptsBtn" class="btn btn-ghost hidden" onclick="POS.addPay('points')">+ نقاط الولاء</button>
                 </div>
                 <div class="mt-3 flex justify-between text-sm"><span>المدفوع</span><span id="tPaid" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between text-sm font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
@@ -100,6 +102,7 @@
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
         <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
+        <div id="dPts" class="mt-1 hidden text-sm text-slate-500"></div>
         <div class="mt-4 grid grid-cols-2 gap-2">
             <a id="dPrint" target="_blank" class="btn btn-primary">طباعة حرارية</a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
@@ -117,6 +120,7 @@
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
         const register = {{ $register->id }};
+        const LOY = @json($loyalty);
         const byCode = {};
         products.forEach(p => {
             byCode[p.sku] = {p, qty: 1};
@@ -227,10 +231,10 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون'};
+            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون', points: 'نقاط'};
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}
+                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">الحد ${money(pointsMax())}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? ' (مربوط)' : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
@@ -243,21 +247,38 @@
             $('lRest').textContent = rest < 0 ? 'الباقي للعميل' : 'المتبقي';
             $('tRest').textContent = money(Math.abs(rest));
             $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
+            syncPoints();
         }
 
         // رصيد عربون العميل المختار
         const depositOf = () => +($('party').selectedOptions[0]?.dataset.deposit || 0);
+        // نقاط الولاء: الحد = الأقل من قيمة الرصيد ونسبة الفاتورة، وبشرط أقل رصيد للاستبدال
+        const pointsOf = () => +($('party').selectedOptions[0]?.dataset.points || 0);
+        function pointsMax() {
+            if (!LOY || pointsOf() < Math.max(1, LOY.min_redeem)) return 0;
+            return Math.floor(Math.min(pointsOf() * LOY.point_value, totals().total * LOY.max_redeem_pct / 100) * 100) / 100;
+        }
+        function syncPoints() {
+            if (!LOY) return;
+            const box = $('loyInfo'), pts = pointsOf(), byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
+            const earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate);
+            box.classList.toggle('hidden', !$('party').value); box.classList.toggle('flex', !!$('party').value);
+            box.innerHTML = `<span class="whitespace-nowrap">رصيد النقاط <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">يكسب <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> نقطة</span>`;
+            $('ptsBtn').classList.toggle('hidden', pointsMax() <= 0);
+            if (!$('party').value && pays.some(p => p.method === 'points')) { pays = pays.filter(p => p.method !== 'points'); renderPays(); }
+        }
         function syncDeposit() {
+            syncPoints();
             $('depBtn').classList.toggle('hidden', depositOf() <= 0);
             if (depositOf() <= 0 && pays.some(p => p.method === 'deposit')) { pays = pays.filter(p => p.method !== 'deposit'); renderPays(); }
         }
 
         function addPay(method) {
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-            if (method === 'deposit') {
-                if (pays.some(p => p.method === 'deposit')) return;
-                // العربون أولاً: يحل محل الدفعة التلقائية الوحيدة لو ما انلمست
-                const amount = Math.min(depositOf(), t);
+            if (method === 'deposit' || method === 'points') {
+                if (pays.some(p => p.method === method)) return;
+                // العربون/النقاط أولاً: يحل محل الدفعة التلقائية الوحيدة لو ما انلمست
+                const amount = Math.min(method === 'points' ? pointsMax() : depositOf(), t);
                 if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(Math.max(0, t - amount));
                 pays.forEach(p => p.touched = true);
                 pays.unshift({method, amount: money(amount), touched: true});
@@ -293,6 +314,9 @@
                 products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
                 const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
                 if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
+                if (opt && data.points_balance !== null) opt.dataset.points = data.points_balance;
+                $('dPts').textContent = data.points_earned > 0 ? `كسب العميل ${data.points_earned.toLocaleString('en')} نقطة · الرصيد ${(+data.points_balance).toLocaleString('en')}` : '';
+                $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
                 if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
                 clear(); renderGrid();
                 $('done').showModal();

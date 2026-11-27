@@ -18,7 +18,7 @@ class JournalEntry extends Model
         'purchase' => 'فاتورة مشتريات', 'purchase_return' => 'مردود مشتريات', 'cash' => 'حركة صندوق/حساب',
         'payroll' => 'استحقاق رواتب', 'stock' => 'حركة مخزون', 'opening_cash' => 'رصيد افتتاحي لحساب مالي',
         'opening_stock' => 'مخزون افتتاحي',
-        'asset_purchase' => 'إضافة أصل ثابت', 'asset_disposal' => 'استبعاد أصل ثابت', 'depreciation' => 'إهلاك الأصول', 'vat_settlement' => 'تسوية إقرار الضريبة',
+        'asset_purchase' => 'إضافة أصل ثابت', 'asset_disposal' => 'استبعاد أصل ثابت', 'depreciation' => 'إهلاك الأصول', 'loyalty' => 'نقاط الولاء', 'vat_settlement' => 'تسوية إقرار الضريبة',
     ];
 
     protected $guarded = ['id'];

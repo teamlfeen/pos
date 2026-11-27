@@ -35,6 +35,10 @@ class SettingsController extends Controller
                 ['zatca.index', 'الفوترة الإلكترونية (فاتورة)', 'ربط كل فرع ببوابة الهيئة (المرحلة الثانية): التسجيل، الفحوصات، التفعيل، وحالة إرسال الفواتير.', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings'),
                     [[$count('zatca_egs_units', ['status' => 'active']), 'فرع مفعّل'], [DB::table('invoices')->where('establishment_id', $est)->whereIn('zatca_status', ['pending_report', 'pending_clearance', 'retry', 'rejected'])->count(), 'فاتورة تحتاج متابعة']]],
             ],
+            'المبيعات' => [
+                ['loyalty.index', 'برنامج الولاء', 'نقاط للعميل على كل فاتورة تُستبدل في نقطة البيع: نسبة الكسب، قيمة النقطة، حد الاستبدال، والصلاحية.', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings'),
+                    [[(int) DB::table('parties')->where('establishment_id', $est)->sum('loyalty_points'), \App\Services\Loyalty::enabled($u->establishment) ? 'نقطة قائمة' : 'نقطة (البرنامج موقوف)'], [DB::table('parties')->where('establishment_id', $est)->where('loyalty_points', '>', 0)->count(), 'عميل برصيد']]],
+            ],
             'الوصول' => [
                 ['users.index', 'المستخدمين', 'الموظفين وفروعهم وأدوارهم، والإيقاف والتفعيل.', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users'),
                     [[DB::table('users')->where('establishment_id', $est)->count(), 'مستخدم']]],

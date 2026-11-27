@@ -25,6 +25,7 @@ class Chart
         $expenses[] = ['5220', 'مصروف الإهلاك', 'Depreciation expense', 'expense', false, 'depreciation'];
         $expenses[] = ['5221', 'خسائر استبعاد أصول ثابتة', 'Loss on asset disposal', 'expense', false, 'loss_on_disposal'];
         $expenses[] = ['5222', 'مصروف مكافأة نهاية الخدمة', 'End of service expense', 'expense', false, 'eos_expense'];
+        $expenses[] = ['5223', 'مصروف برنامج الولاء', 'Loyalty program expense', 'expense', false, 'loyalty_expense'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
@@ -64,6 +65,7 @@ class Chart
                     ['2105', 'مصروفات مستحقة', 'Accrued expenses', 'liability', false, null],
                     ['2106', 'ضريبة القيمة المضافة — صافي مستحق للهيئة', 'VAT payable (net)', 'liability', false, 'vat_payable'],
                     ['2107', 'دفعات مقدمة من العملاء (عربون)', 'Customer deposits', 'liability', false, 'customer_deposits'],
+                    ['2108', 'التزام نقاط الولاء', 'Loyalty points liability', 'liability', false, 'loyalty_liability'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],

@@ -34,6 +34,8 @@ class DatabaseSeeder extends Seeder
             'cr_number' => '1010000000',
             'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building_number' => '2322',
                 'additional_number' => '8228', 'postal_code' => '12214', 'short_address' => 'RRRD2929', 'business_category_en' => 'Retail'],
+            // ولاء: نقطة لكل ريال، النقطة بـ 5 هللات (5% استرداد)، تنتهي بعد سنة
+            'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12]],
         ]);
 
         \App\Models\TaxRate::seedDefaults($est->id);
@@ -608,9 +610,22 @@ class DatabaseSeeder extends Seeder
                     $item->update(['warranty_ends_on' => $when->copy()->addMonthsNoOverflow((int) $item->warranty_months)->toDateString()]);
                 }
                 CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->update(['created_at' => $when]);
+                \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->update(['created_at' => $when]);
+            }
+            // العميل الفرد يستبدل جزء من نقاطه في آخر فاتورة
+            $individual->refresh();
+            $loyalty = app(\App\Services\Loyalty::class);
+            $p = $products->firstWhere('name', 'سماعة بلوتوث') ?? $products->first();
+            $price = $p->salePrice(null, $register->branch_id) * 2;
+            $use = $loyalty->redeemable($individual, $price, $register->branch->establishment);
+            if ($use > 0) {
+                $sales->create($register->fresh(['branch.establishment', 'openSession']), ['party_id' => $individual->id, 'items' => [['product_id' => $p->id, 'quantity' => 2]],
+                    'payments' => [['method' => 'points', 'amount' => $use], ['method' => 'cash', 'amount' => round($price - $use, 2)]]], $cashier);
             }
             $sessions->close($session->fresh(), (float) $sessions->summary($session)['expected_cash'], $cashier);
         }
+        $loyalty = app(\App\Services\Loyalty::class);
+        DB::transaction(fn () => $loyalty->adjust($company->fresh(), 250, 'مكافأة عميل شركات', $cashier));
         // نرجّع بعض الأصناف تحت حد الطلب للتنبيه
         DB::table('stock_levels')->whereIn('product_id', $products->take(2)->pluck('id'))->update(['quantity' => 3]);
     }

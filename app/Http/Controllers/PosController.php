@@ -51,7 +51,7 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
-                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit'])
+                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points'])
                 ->selectSub(\App\Models\CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
@@ -65,6 +65,7 @@ class PosController extends Controller
                 ->map->forPos()->values() : collect(),
             'vatRate' => (float) $user->establishment->vat_rate,
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
+            'loyalty' => \App\Services\Loyalty::enabled($user->establishment) ? \App\Services\Loyalty::settings($user->establishment) : null,
         ]);
     }
 
@@ -96,6 +97,8 @@ class PosController extends Controller
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'public_url' => route('invoices.public', $invoice->public_token),
+            'points_earned' => (int) \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
+            'points_balance' => $invoice->party_id ? (int) \App\Models\Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
         ];
     }
 
@@ -116,7 +119,7 @@ class PosController extends Controller
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
-            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'deposit'])],
+            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'deposit', 'points'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],

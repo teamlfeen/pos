@@ -1,4 +1,4 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 <x-layouts.app :title="$view['title'].' '.$invoice->number">
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">

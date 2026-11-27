@@ -78,6 +78,9 @@
             <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif</td><td class="n">{{ V::money($p->amount) }}</td></tr>
         @endforeach
         @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{{ V::money($invoice->change_due) }}</td></tr>@endif
+        @if ($loyalty)
+            <tr><td colspan="2" style="padding-top:3px">نقاط الولاء: @if ($loyalty['used']){{ $loyalty['used'] < 0 ? 'مستخدمة' : 'مُرجعة' }} {{ number_format(abs($loyalty['used'])) }} · @endif @if ($loyalty['earned']){{ $loyalty['earned'] > 0 ? 'مكتسبة' : 'ملغاة' }} <bdi dir="ltr">{{ number_format(abs($loyalty['earned'])) }}</bdi> · @endif الرصيد <span dir="ltr">{{ number_format($loyalty['balance']) }}</span></td></tr>
+        @endif
     </table>
     <hr>
     <div class="c"><img src="{{ $zatcaQr }}" style="width:{{ $w == 58 ? 30 : 36 }}mm;height:{{ $w == 58 ? 30 : 36 }}mm" alt="QR"></div>
