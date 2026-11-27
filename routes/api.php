@@ -32,6 +32,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/quotations/{quotation}', [QuotationController::class, 'show']);
         Route::post('/quotations/{quotation}/send', [QuotationController::class, 'send']);
 
+        Route::get('/purchase-requests/locations', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'locations']);
+        Route::get('/purchase-requests', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'index']);
+        Route::post('/purchase-requests', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'store']);
+        Route::get('/purchase-requests/{purchaseRequest}', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest');
+        Route::post('/purchase-requests/{purchaseRequest}/cancel', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'cancel'])->whereNumber('purchaseRequest');
+
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');
     });

@@ -23,6 +23,7 @@ class Role extends Model
         ],
         'المخزون والمشتريات' => [
             'purchase' => 'المشتريات',
+            'request-purchase' => 'طلب شراء داخلي (احتياج الفرع)',
             'stock' => 'الأصناف والجرد وأوامر التعبئة والتحويل',
         ],
         'الإدارة' => [
@@ -36,10 +37,10 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'manage-cash', 'purchase', 'stock', 'reports', 'settings', 'hr'],
-        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'manage-cash'],
-        'موظف صالة' => ['request-invoice'],
-        'أمين مستودع' => ['request-invoice', 'purchase', 'stock'],
+        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
+        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'manage-cash', 'request-purchase'],
+        'موظف صالة' => ['request-invoice', 'request-purchase'],
+        'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
     ];
 
     protected $guarded = ['id'];

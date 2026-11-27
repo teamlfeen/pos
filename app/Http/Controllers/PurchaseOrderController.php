@@ -63,6 +63,14 @@ class PurchaseOrderController extends Controller
             $rows = $src->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all();
         }
 
+        if ($request->filled('requests')) {
+            $from = app(\App\Services\PurchaseRequestService::class)->toOrder(array_map('intval', (array) $request->query('requests')), $request->user());
+            $po->location_id = $from['location_id'];
+            $po->notes = 'من طلبات الشراء: '.$from['requests']->pluck('number')->implode('، ');
+            $rows = $from['rows'];
+            $request->attributes->set('requests', $from['requests']);
+        }
+
         return $this->editor($request, $po, $rows);
     }
 
@@ -93,6 +101,7 @@ class PurchaseOrderController extends Controller
 
         return view('purchase-orders.edit', [
             'po' => $po,
+            'fromRequests' => $request->attributes->get('requests') ?? \App\Models\PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'number']),
             'rows' => old('items', $rows),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'vat_number']),
             'locations' => Location::with('branch')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
@@ -106,7 +115,20 @@ class PurchaseOrderController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $po = $this->service->save(null, $this->validated($request), $request->user());
+        $ids = array_map('intval', (array) $request->input('purchase_request_ids', []));
+        $requests = app(\App\Services\PurchaseRequestService::class);
+        if ($ids) {
+            $requests->toOrder($ids, $request->user()); // تحقق قبل الحفظ
+        }
+        $data = $this->validated($request);
+        $po = DB::transaction(function () use ($data, $ids, $requests, $request) {
+            $po = $this->service->save(null, $data, $request->user());
+            if ($ids) {
+                $requests->markOrdered($ids, $po, $request->user());
+            }
+
+            return $po;
+        });
         if ($request->input('then') === 'send') {
             $this->service->send($po);
         }

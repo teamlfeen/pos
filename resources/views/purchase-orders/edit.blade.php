@@ -54,6 +54,9 @@
                     <datalist id="po-terms"><option value="نقداً عند الاستلام"><option value="آجل 30 يوم"><option value="آجل 60 يوم"><option value="50% مقدم و50% عند الاستلام"></datalist></div>
             </div>
             <div class="card space-y-1.5 text-sm">
+                @if ($fromRequests->isNotEmpty())
+                    <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">من طلبات الشراء: @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r->id) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last)، @endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — تتحول لـ«تم الطلب» عند الحفظ.</div>
+                @endif
                 <div class="flex justify-between"><span class="text-slate-500">قبل الضريبة</span><span id="t-sub" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">ضريبة المدخلات</span><span id="t-vat" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-700"><span>الإجمالي</span><span id="t-total" class="tabular-nums">0.00</span></div>

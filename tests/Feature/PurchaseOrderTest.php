@@ -164,6 +164,7 @@ class PurchaseOrderTest extends TestCase
         $this->assertEqualsWithDelta(8.3, $r['price_diff_pct'], 0.1);
         $this->assertStringStartsWith('ضعيف', $r['rating']);
         $this->get(route('reports.export', ['supplier-performance', 'csv'] + $q))->assertOk();
+        $this->get(route('parties.show', $this->supplier))->assertOk()->assertSee('أداء المورد')->assertSee('54.5%');
     }
 
     public function test_last_costs_for_supplier_and_cheaper_alternative(): void

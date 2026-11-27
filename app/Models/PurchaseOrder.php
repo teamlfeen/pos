@@ -54,6 +54,12 @@ class PurchaseOrder extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** طلبات الشراء الداخلية اللي انطلبت بهذا الأمر */
+    public function requests(): HasMany
+    {
+        return $this->hasMany(PurchaseRequest::class);
+    }
+
     public function purchases(): HasMany
     {
         return $this->hasMany(Purchase::class);

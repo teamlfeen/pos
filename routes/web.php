@@ -96,6 +96,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/sessions/{session}', [RegisterSessionController::class, 'show'])->name('sessions.show');
     Route::post('/sessions/{session}/close', [RegisterSessionController::class, 'close'])->name('sessions.close');
 
+    Route::controller(\App\Http\Controllers\PurchaseRequestController::class)->prefix('purchase-requests')->name('purchase-requests.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{purchaseRequest}', 'show')->name('show');
+        Route::post('/{purchaseRequest}/approve', 'approve')->name('approve');
+        Route::post('/{purchaseRequest}/reject', 'reject')->name('reject');
+        Route::post('/{purchaseRequest}/cancel', 'cancel')->name('cancel');
+    });
+
     Route::middleware('can:purchase')->controller(\App\Http\Controllers\PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');

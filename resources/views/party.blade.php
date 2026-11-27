@@ -24,6 +24,26 @@
         </div>
     @endif
 
+    @if ($party->is_supplier && ! empty($perf['orders']))
+        @php $pct = fn ($v) => $v === null ? '—' : number_format($v, 1).'%'; @endphp
+        <div class="card mb-6">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div><div class="font-semibold">أداء المورد</div><div class="text-xs text-slate-500">آخر 12 شهر · {{ $perf['orders'] }} أمر شراء{{ $perf['open'] ? ' · '.$perf['open'].' مفتوح' : '' }}</div></div>
+                <div class="flex items-center gap-2">
+                    <span class="badge">{{ $perf['rating'] }}</span>
+                    <a href="{{ route('reports.show', ['supplier-performance', 'supplier' => $party->id, 'from' => $perf['range']->from->toDateString(), 'to' => $perf['range']->to->toDateString()]) }}" class="btn btn-ghost">التقرير</a>
+                    <a href="{{ route('purchase-orders.index', ['tab' => 'all', 'supplier' => $party->id]) }}" class="btn btn-ghost">أوامر الشراء</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                <div><div class="text-sm text-slate-500">الالتزام بالموعد</div><div @class(['text-xl font-bold tabular-nums', 'text-amber-600' => ($perf['on_time_rate'] ?? 100) < 80])><bdi dir="ltr">{{ $pct($perf['on_time_rate']) }}</bdi></div><div class="text-xs text-slate-500">{{ $perf['late'] }} متأخر</div></div>
+                <div><div class="text-sm text-slate-500">نسبة التوريد</div><div @class(['text-xl font-bold tabular-nums', 'text-amber-600' => ($perf['fill_rate'] ?? 100) < 90])><bdi dir="ltr">{{ $pct($perf['fill_rate']) }}</bdi></div><div class="text-xs text-slate-500">{{ $f($perf['received']) }} من {{ $f($perf['ordered']) }}</div></div>
+                <div><div class="text-sm text-slate-500">مدة التوريد</div><div class="text-xl font-bold tabular-nums">{{ $perf['lead_days'] }} <span class="text-sm font-normal text-slate-500">يوم</span></div></div>
+                <div><div class="text-sm text-slate-500">فرق السعر عن الأوامر</div><div @class(['text-xl font-bold tabular-nums', 'text-rose-600' => $perf['price_diff'] > 0.004, 'text-emerald-600' => $perf['price_diff'] < -0.004])><bdi dir="ltr">{{ $f($perf['price_diff']) }}</bdi></div><div class="text-xs text-slate-500"><bdi dir="ltr">{{ $pct($perf['price_diff_pct']) }}</bdi></div></div>
+                <div><div class="text-sm text-slate-500">المرتجعات</div><div class="text-xl font-bold tabular-nums"><bdi dir="ltr">{{ $pct($perf['return_rate']) }}</bdi></div></div>
+            </div>
+        </div>
+    @endif
 
     @php
         $loySettings = \App\Services\Loyalty::settings(auth()->user()->establishment);

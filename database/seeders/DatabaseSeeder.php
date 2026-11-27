@@ -156,6 +156,7 @@ class DatabaseSeeder extends Seeder
             $this->seedQuotations($est, $owner, $cashier);
             $this->seedPriceLists($est, $cashier);
             $this->seedPurchaseOrders($est, $owner);
+            $this->seedPurchaseRequests($est, $owner);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -325,6 +326,26 @@ class DatabaseSeeder extends Seeder
 
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
     /** أوامر شراء: مستلم جزئياً، متأخر بانتظار المورد، ومسودة من النواقص */
+    /** طلبات شراء داخلية: عاجل بانتظار الاعتماد من الكاشير (من التطبيق)، ومعتمد بكمية مقلّلة جاهز لأمر شراء */
+    private function seedPurchaseRequests(Establishment $est, User $owner): void
+    {
+        $svc = app(\App\Services\PurchaseRequestService::class);
+        $cashier = User::where('establishment_id', $est->id)->where('email', 'cashier@sabeel.test')->first() ?? $owner;
+        $showroom = \App\Models\Location::whereIn('branch_id', $cashier->branchIds())->where('type', 'showroom')->orderBy('id')->first();
+        $p = Product::where('establishment_id', $est->id)->whereIn('name', ['كيبل USB-C', 'سماعة بلوتوث', 'طقم أكواب 6 قطع', 'غلاية كهربائية'])->pluck('id', 'name');
+        if (! $showroom || $p->count() < 4) {
+            return;
+        }
+        $svc->submit(['location_id' => $showroom->id, 'priority' => 'urgent', 'needed_by' => now(config('app.display_timezone'))->addDays(2)->toDateString(),
+            'notes' => 'العملاء يسألون عنها يومياً والرف فاضي', 'items' => [
+                ['product_id' => $p['كيبل USB-C'], 'quantity' => 30, 'note' => 'أبيض 1 متر'], ['product_id' => $p['سماعة بلوتوث'], 'quantity' => 12],
+            ]], $cashier, 'app');
+        $r = $svc->submit(['location_id' => $showroom->id, 'notes' => 'لعروض نهاية الأسبوع', 'items' => [
+            ['product_id' => $p['طقم أكواب 6 قطع'], 'quantity' => 20], ['product_id' => $p['غلاية كهربائية'], 'quantity' => 10],
+        ]], $cashier);
+        $svc->approve($r, $owner, [$r->items[0]->id => 15], 'نكتفي بـ15 طقم حالياً');
+    }
+
     private function seedPurchaseOrders(Establishment $est, User $owner): void
     {
         $svc = app(\App\Services\PurchaseOrderService::class);

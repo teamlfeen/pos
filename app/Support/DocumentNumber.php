@@ -32,6 +32,7 @@ class DocumentNumber
         'quotation' => 'QT',
         'sales_order' => 'SO',
         'purchase_order' => 'LPO', // أمر شراء (PO مستخدم لفواتير المشتريات)
+        'purchase_request' => 'PRQ', // طلب شراء داخلي (PR مستخدم لمردود المشتريات)
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

@@ -117,8 +117,19 @@ class PartyController extends Controller
             return $r + ['balance' => round($running, 2)];
         });
 
+        // أداء المورد آخر 12 شهر (نفس حساب تقرير أداء الموردين)
+        $perf = null;
+        if ($party->is_supplier) {
+            $range = new \App\Support\DateRange(now()->subYear()->startOfDay()->toImmutable(), now()->endOfDay()->toImmutable());
+            $q = \Illuminate\Http\Request::create('/', 'GET', ['supplier' => $party->id]);
+            $perf = (new \App\Reports\Purchases\SupplierPerformance)->rows(new \App\Reports\ReportContext($q, $user, $range))->first() ?? [];
+            $perf['open'] = \App\Models\PurchaseOrder::where('party_id', $party->id)->whereIn('status', ['sent', 'partial'])->count();
+            $perf['range'] = $range;
+        }
+
         return view('party', [
             'party' => $party,
+            'perf' => $perf,
             'rows' => $rows,
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),

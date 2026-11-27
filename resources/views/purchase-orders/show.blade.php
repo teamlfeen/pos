@@ -46,6 +46,7 @@
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">التسليم المتوقع</dt><dd @class(['tabular-nums', 'font-semibold text-rose-600' => $po->isLate()])>{{ $po->expected_on?->toDateString() ?? '—' }}{{ $po->isLate() ? ' (متأخر)' : '' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">شروط الدفع</dt><dd>{{ $po->payment_terms ?? '—' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">عرض المورد</dt><dd dir="ltr" class="text-end sm:text-start">{{ $po->supplier_reference ?? '—' }}</dd></div>
+                @if ($po->requests->isNotEmpty())<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">طلبات الشراء</dt><dd>@foreach ($po->requests as $r)<a href="{{ route('purchase-requests.show', $r) }}" class="hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last)، @endif @endforeach</dd></div>@endif
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">أنشأه</dt><dd>{{ $po->user->name }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">المورد اطّلع</dt><dd class="tabular-nums">{{ $po->supplier_seen_at ? $po->supplier_seen_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') : 'لم يفتح الرابط بعد' }}</dd></div>
             </dl>

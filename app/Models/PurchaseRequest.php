@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** طلب شراء داخلي: احتياج فرع/موظف يعتمده مسؤول المشتريات ثم يتحول لأمر شراء */
+class PurchaseRequest extends Model
+{
+    public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
+
+    public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['needed_by' => 'date', 'reviewed_at' => 'datetime'];
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(PurchaseRequestItem::class)->orderBy('sort');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class);
+    }
+}

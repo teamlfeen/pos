@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Location;
+use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
+use App\Models\User;
+use App\Support\DocumentNumber;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * طلب شراء داخلي: أي موظف بصلاحية request-purchase يطلب أصناف لموقع في فرعه (من الويب أو التطبيق)،
+ * مسؤول المشتريات يعتمد (ويقدر يقلّل الكميات) أو يرفض، ثم يجمع طلبات معتمدة لنفس الموقع في أمر شراء واحد.
+ */
+class PurchaseRequestService
+{
+    /** $d: location_id, priority, needed_by, notes, items[{product_id, unit_id, quantity, note}] */
+    public function submit(array $d, User $user, string $source = 'web'): PurchaseRequest
+    {
+        $location = Location::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->find($d['location_id'] ?? 0)
+            ?? throw ValidationException::withMessages(['location_id' => 'الموقع غير متاح لك.']);
+        $lines = $this->lines($user->establishment_id, $d['items'] ?? []);
+
+        return DB::transaction(function () use ($d, $user, $location, $lines, $source) {
+            $req = PurchaseRequest::create([
+                'establishment_id' => $user->establishment_id, 'branch_id' => $location->branch_id, 'location_id' => $location->id,
+                'number' => DocumentNumber::next($user->establishment_id, $location->branch_id, 'purchase_request', $location->branch->code),
+                'status' => 'pending', 'priority' => ($d['priority'] ?? 'normal') === 'urgent' ? 'urgent' : 'normal',
+                'needed_by' => $d['needed_by'] ?? null, 'notes' => $d['notes'] ?? null, 'source' => $source, 'requested_by' => $user->id,
+            ]);
+            foreach ($lines as $i => $l) {
+                $req->items()->create($l + ['sort' => $i]);
+            }
+
+            return $req->load('items');
+        });
+    }
+
+    private function lines(int $estId, array $items): array
+    {
+        $items = array_values(array_filter($items, fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
+        if (! $items) {
+            throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
+        }
+        $products = Product::with('units')->where('establishment_id', $estId)->where('type', 'stock')
+            ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $out = [];
+        foreach ($items as $row) {
+            $p = $products[(int) $row['product_id']] ?? throw ValidationException::withMessages(['items' => 'صنف غير صالح للشراء.']);
+            $unit = ! empty($row['unit_id']) ? ($p->units->firstWhere('id', (int) $row['unit_id']) ?? throw ValidationException::withMessages(['items' => 'وحدة غير صالحة لـ «'.$p->name.'».'])) : null;
+            $out[] = [
+                'product_id' => $p->id, 'product_unit_id' => $unit?->id, 'unit_name' => $unit?->name ?? Product::unitLabel($p->unit),
+                'unit_factor' => $unit ? (float) $unit->factor : 1, 'quantity' => round((float) $row['quantity'], 3),
+                'note' => isset($row['note']) ? mb_substr((string) $row['note'], 0, 300) : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /** $quantities [item_id => الكمية المعتمدة] اختياري؛ الصفر يشيل السطر من الطلب للمورد */
+    public function approve(PurchaseRequest $req, User $user, array $quantities = [], ?string $note = null): PurchaseRequest
+    {
+        $this->expect($req, ['pending']);
+
+        return DB::transaction(function () use ($req, $user, $quantities, $note) {
+            foreach ($req->items as $i) {
+                if (array_key_exists($i->id, $quantities) && $quantities[$i->id] !== null && $quantities[$i->id] !== '') {
+                    $q = round(max(0, (float) $quantities[$i->id]), 3);
+                    $i->update(['approved_quantity' => min($q, $i->quantity) === $i->quantity ? null : $q]);
+                }
+            }
+            if ($req->items->every(fn ($i) => $i->fresh()->finalQuantity() <= 0)) {
+                throw ValidationException::withMessages(['quantities' => 'لا يمكن اعتماد طلب كل كمياته صفر — ارفضه بدلاً من ذلك.']);
+            }
+            $req->update(['status' => 'approved', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+
+            return $req->fresh('items');
+        });
+    }
+
+    public function reject(PurchaseRequest $req, User $user, string $note): PurchaseRequest
+    {
+        $this->expect($req, ['pending', 'approved']);
+        $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+
+        return $req;
+    }
+
+    /** الطالب يلغي طلبه قبل الاعتماد */
+    public function cancel(PurchaseRequest $req, User $user): PurchaseRequest
+    {
+        $this->expect($req, ['pending']);
+        abort_unless($req->requested_by === $user->id || $user->can('purchase'), 403);
+        $req->update(['status' => 'cancelled']);
+
+        return $req;
+    }
+
+    /**
+     * طلبات معتمدة لنفس الموقع → أسطر محرر أمر الشراء (نفس الصنف والوحدة يتجمّع).
+     *
+     * @return array{location_id:int, rows:array, requests:Collection}
+     */
+    public function toOrder(array $ids, User $user): array
+    {
+        $reqs = PurchaseRequest::with('items')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
+            ->whereIn('id', $ids)->get();
+        if ($reqs->isEmpty() || $reqs->contains(fn ($r) => $r->status !== 'approved')) {
+            throw ValidationException::withMessages(['requests' => 'اختر طلبات معتمدة فقط.']);
+        }
+        if ($reqs->pluck('location_id')->unique()->count() > 1) {
+            throw ValidationException::withMessages(['requests' => 'الطلبات لازم تكون لنفس الموقع عشان تنجمع في أمر شراء واحد.']);
+        }
+        $rows = [];
+        foreach ($reqs as $r) {
+            foreach ($r->items as $i) {
+                if ($i->finalQuantity() <= 0) {
+                    continue;
+                }
+                $k = $i->product_id.'-'.($i->product_unit_id ?? 0);
+                $rows[$k] ??= ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => 0, 'description' => null];
+                $rows[$k]['quantity'] = round($rows[$k]['quantity'] + $i->finalQuantity(), 3);
+                if ($i->note) {
+                    $rows[$k]['description'] = trim(($rows[$k]['description'] ? $rows[$k]['description'].' · ' : '').$i->note);
+                }
+            }
+        }
+
+        return ['location_id' => $reqs->first()->location_id, 'rows' => array_values($rows), 'requests' => $reqs];
+    }
+
+    /** بعد حفظ أمر الشراء من الطلبات */
+    public function markOrdered(array $ids, PurchaseOrder $po, User $user): void
+    {
+        $this->toOrder($ids, $user); // نفس التحقق
+        PurchaseRequest::whereIn('id', $ids)->update(['status' => 'ordered', 'purchase_order_id' => $po->id]);
+    }
+
+    private function expect(PurchaseRequest $req, array $statuses): void
+    {
+        if (! in_array($req->status, $statuses, true)) {
+            throw ValidationException::withMessages(['request' => 'الطلب '.PurchaseRequest::STATUSES[$req->status].' — ما يمكن تنفيذ هذا الإجراء.']);
+        }
+    }
+}
