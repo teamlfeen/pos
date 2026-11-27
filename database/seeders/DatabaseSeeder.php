@@ -144,6 +144,39 @@ class DatabaseSeeder extends Seeder
             $this->seedAccountTransfers($owner);
             $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
             $this->seedTargets($est);
+            $this->seedCounts($est, $owner);
+        }
+    }
+
+    /** جرد معتمد للمستودع قبل أسبوع (عجز وزيادة)، وجرد مفتوح للمعرض نصه معدود */
+    private function seedCounts(Establishment $est, User $owner): void
+    {
+        $service = app(\App\Services\StockCountService::class);
+        $branch = \App\Models\Branch::where('establishment_id', $est->id)->orderBy('id')->first();
+        $warehouse = \App\Models\Location::where('branch_id', $branch->id)->where('type', 'warehouse')->first();
+        $showroom = \App\Models\Location::where('branch_id', $branch->id)->where('type', 'showroom')->first();
+
+        if ($warehouse) {
+            \Illuminate\Support\Carbon::setTestNow(now()->subDays(7)->setTime(21, 0));
+            $count = $service->start($warehouse, ['scope' => 'full', 'notes' => 'جرد أسبوعي للمستودع'], $owner);
+            $lines = [];
+            foreach ($count->items()->get() as $n => $item) {
+                $sys = (float) $item->system_quantity;
+                $lines[$item->id] = ['qty' => match ($n % 5) { 1 => max(0, $sys - 2), 3 => $sys + 1, default => $sys }, 'note' => $n % 5 === 1 ? 'كرتون تالف' : null];
+            }
+            $service->record($count, $lines, $owner);
+            \Illuminate\Support\Carbon::setTestNow(now()->addHours(1));
+            $service->approve($count, $owner);
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+        if ($showroom) {
+            $count = $service->start($showroom, ['scope' => 'full', 'blind' => false, 'notes' => 'جرد نهاية الشهر للمعرض'], $owner);
+            $items = $count->items()->get();
+            $lines = [];
+            foreach ($items->take((int) ceil($items->count() / 2)) as $n => $item) {
+                $lines[$item->id] = ['qty' => $n === 0 ? max(0, (float) $item->system_quantity - 1) : (float) $item->system_quantity];
+            }
+            $service->record($count, $lines, $owner);
         }
     }
 

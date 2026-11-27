@@ -128,6 +128,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
     Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'csv|pdf'])->name('reports.export');
 
+    Route::get('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'index'])->name('stock-counts.index');
+    Route::post('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'store'])->name('stock-counts.store');
+    Route::get('/stock-counts/{count}', [\App\Http\Controllers\StockCountController::class, 'show'])->name('stock-counts.show');
+    Route::put('/stock-counts/{count}', [\App\Http\Controllers\StockCountController::class, 'update'])->name('stock-counts.update');
+    Route::post('/stock-counts/{count}/approve', [\App\Http\Controllers\StockCountController::class, 'approve'])->name('stock-counts.approve');
+    Route::post('/stock-counts/{count}/cancel', [\App\Http\Controllers\StockCountController::class, 'cancel'])->name('stock-counts.cancel');
+    Route::get('/stock-counts/{count}/print/{type}', [\App\Http\Controllers\StockCountController::class, 'print'])->whereIn('type', ['sheet', 'report'])->name('stock-counts.print');
     Route::get('/stock-orders', [StockOrderController::class, 'index'])->name('stock-orders.index');
     Route::post('/stock-orders', [StockOrderController::class, 'store'])->name('stock-orders.store');
     Route::put('/products/{product}/components', [ProductController::class, 'components'])->name('products.components');

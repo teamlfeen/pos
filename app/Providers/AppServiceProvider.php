@@ -28,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
             'stock_order' => \App\Models\StockOrder::class,
             'cash_movement' => CashMovement::class,
             'account_transfer' => \App\Models\AccountTransfer::class,
+            'stock_count' => \App\Models\StockCount::class,
             'user' => User::class,
         ]);
 
