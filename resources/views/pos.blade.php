@@ -97,8 +97,14 @@
                 <div class="flex justify-between text-sm font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 <div class="mt-4 grid grid-cols-3 gap-2">
-                    <button type="button" class="btn btn-ghost" onclick="POS.clear()">مسح</button>
-                    <button type="button" id="payBtn" class="btn btn-primary col-span-2 py-3 text-base" onclick="POS.submit()" @disabled(! $register->openSession)>إصدار الفاتورة (F9)</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">مسح</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">تعليق <kbd class="kbd">F6</kbd></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">المعلقة <span id="parkCount" class="badge !px-1.5 tabular-nums">0</span></button>
+                    <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
+                </div>
+                <div class="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span>إصدار مباشر بالدفعات أعلاه <kbd class="kbd">F9</kbd></span>
+                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">اختصارات لوحة المفاتيح <kbd class="kbd">F1</kbd></button>
                 </div>
             </div>
         </section>
@@ -120,17 +126,66 @@
         <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
     </dialog>
 
+    {{-- الدفع السريع: طريقة واحدة للمتبقي بعد العربون/النقاط/البطاقات، والفئات النقدية تحسب الباقي للعميل --}}
+    <dialog id="payDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="qTitle">
+        <form id="payForm" class="space-y-4">
+            <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">الدفع</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
+                <div class="text-xs text-slate-500">المطلوب</div>
+                <div id="qDue" class="text-4xl font-bold tabular-nums"></div>
+                <div id="qPre" class="mt-1 text-xs text-slate-500"></div>
+            </div>
+            <div id="qMethods" class="grid grid-cols-4 gap-1.5" role="tablist" aria-label="طريقة الدفع"></div>
+            <div data-panel="cash" class="space-y-3">
+                <div><label class="label" for="qTender">المبلغ المستلم</label><input id="qTender" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
+                <div id="qNotes" class="flex flex-wrap gap-1.5"></div>
+                <div class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700"><span id="qChangeL" class="font-semibold">الباقي للعميل</span><span id="qChange" class="text-2xl font-bold tabular-nums">0.00</span></div>
+            </div>
+            <div data-panel="card" class="hidden grid-cols-2 gap-2">
+                <div class="col-span-2"><label class="label" for="qTerm">جهاز الشبكة</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' (مربوط)' : '' }}</option>@endforeach</select></div>
+                <div class="col-span-2"><label class="label" for="qCardRef">رقم الموافقة (اختياري)</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
+            </div>
+            <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
+                <div class="col-span-2"><label class="label" for="qAcc">إلى حساب</label><select id="qAcc" class="input">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select></div>
+                <div class="col-span-2"><label class="label" for="qTrRef">رقم التحويل (اختياري)</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
+            </div>
+            <div data-panel="credit" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+            <div id="qErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+            <div class="flex items-center gap-2">
+                <button type="button" class="btn btn-ghost" onclick="POS.splitPay()">تقسيم الدفع</button>
+                <button id="qBtn" class="btn btn-primary flex-1 py-3 text-base">إصدار الفاتورة <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
+            </div>
+            <p class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> تغيير طريقة الدفع</p>
+        </form>
+    </dialog>
+
+    <dialog id="parkDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pTitle">
+        <div class="mb-3 flex items-center justify-between"><h3 id="pTitle" class="text-lg font-bold">الفواتير المعلقة</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <p class="mb-3 text-xs text-slate-500">محفوظة على هذا الجهاز لهذا الصندوق. الاسترجاع يعلّق الفاتورة الحالية تلقائياً لو فيها أصناف.</p>
+        <div id="parkList" class="max-h-[60vh] space-y-2 overflow-y-auto"></div>
+    </dialog>
+
+    <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
+        <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div class="grid gap-x-6 sm:grid-cols-2">
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
+            @endforeach
+        </div>
+        <p class="mt-3 text-xs text-slate-500">في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.</p>
+    </dialog>
+
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
         <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
         <div id="dPts" class="mt-1 hidden text-sm text-slate-500"></div>
         <div class="mt-4 grid grid-cols-2 gap-2">
-            <a id="dPrint" target="_blank" class="btn btn-primary">طباعة حرارية</a>
+            <a id="dPrint" target="_blank" class="btn btn-primary">طباعة حرارية <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" id="dLink" class="btn btn-ghost">نسخ الرابط</button>
             <a id="dShow" class="btn btn-ghost">عرض الفاتورة</a>
         </div>
-        <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close();document.getElementById('scan').focus()">فاتورة جديدة (Esc)</button>
+        <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close()">فاتورة جديدة <kbd class="kbd">Esc</kbd></button>
     </dialog>
 
     <script>
@@ -140,7 +195,7 @@
         const accounts = @json($accounts);
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
-        const register = {{ $register->id }};
+        const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
         const byCode = {};
@@ -399,8 +454,8 @@
         function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         async function submit() {
-            if (!cart.length) return;
-            $('payBtn').disabled = true; $('err').classList.add('hidden');
+            if (!cart.length || !OPEN) return;
+            $('payBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             const body = {
                 cash_register_id: register,
                 party_id: $('party').value || null,
@@ -428,11 +483,152 @@
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
                 if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
                 clear(); renderGrid();
+                if ($('payDlg').open) $('payDlg').close();
                 $('done').showModal();
             } catch (e) {
-                $('err').textContent = e.message; $('err').classList.remove('hidden');
-            } finally { $('payBtn').disabled = false; }
+                const box = $('payDlg').open ? $('qErr') : $('err');
+                box.textContent = e.message; box.classList.remove('hidden');
+            } finally { $('payBtn').disabled = false; $('qBtn').disabled = false; }
         }
+
+        // ===== الدفع السريع =====
+        const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقاً تبقى كما هي
+        const QM = [{k: 'cash', n: 'نقد'}, {k: 'card', n: 'شبكة'}, {k: 'transfer', n: 'تحويل'}, {k: 'credit', n: 'آجل'}];
+        let qm = 'cash';
+        const preSum = () => pays.filter(p => PRE.includes(p.method)).reduce((s, p) => s + (+p.amount || 0), 0);
+        const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
+        const num = v => +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.');
+        // فئات الريال: المبلغ نفسه ثم أقرب تقريب لأعلى بفئات 5/10/50/100/500
+        function notes(due) {
+            const set = new Set([due]);
+            [5, 10, 50, 100, 200, 500].forEach(n => { const v = Math.ceil((due + 0.001) / n) * n; if (v > due) set.add(v); });
+            return [...set].sort((a, b) => a - b).slice(0, 6);
+        }
+        function qMethod(k) {
+            if (k === 'card' && !terminals.length) return;
+            if (k === 'transfer' && !accounts.length) return;
+            qm = k;
+            $('qMethods').innerHTML = QM.map(x => {
+                const off = (x.k === 'card' && !terminals.length) || (x.k === 'transfer' && !accounts.length) || (x.k === 'credit' && !$('party').value);
+                return `<button type="button" role="tab" aria-selected="${x.k === qm}" data-qm="${x.k}" ${off ? 'disabled title="' + (x.k === 'credit' ? 'اختر عميلاً للبيع الآجل' : 'غير متاح') + '"' : ''} class="btn ${x.k === qm ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`;
+            }).join('');
+            document.querySelectorAll('#payDlg [data-panel]').forEach(el => { const on = el.dataset.panel === qm; el.classList.toggle('hidden', !on); if (el.dataset.panel !== 'cash' && el.dataset.panel !== 'credit') el.classList.toggle('grid', on); });
+            if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `يُسجَّل المبلغ <b class="tabular-nums">${money(qDue())}</b> على حساب <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
+            $('qErr').classList.add('hidden');
+            (qm === 'cash' ? $('qTender') : qm === 'card' ? $('qCardRef') : qm === 'transfer' ? $('qTrRef') : $('qBtn')).focus();
+            if (qm === 'cash') $('qTender').select();
+        }
+        function qChange() {
+            const due = qDue(), got = num($('qTender').value || 0), d = Math.round((got - due) * 100) / 100;
+            $('qChangeL').textContent = d < 0 ? 'ناقص' : 'الباقي للعميل';
+            $('qChange').textContent = money(Math.abs(d));
+            $('qChange').className = 'text-2xl font-bold tabular-nums ' + (d < -0.004 ? 'text-rose-600' : d > 0.004 ? 'text-emerald-600' : '');
+        }
+        function quickPay() {
+            if (!cart.length) return flash('السلة فاضية');
+            if ($('payBtn').disabled) return flash('افتح وردية أولاً');
+            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            $('qDue').textContent = money(due);
+            $('qPre').textContent = pre.length ? 'الإجمالي ' + money(totals().total) + ' · ' + pre.map(p => ({deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة'}[p.method]) + ' ' + money(p.amount)).join(' · ') : '';
+            $('qTender').value = money(due);
+            $('qNotes').innerHTML = notes(due).map(v => `<button type="button" data-note="${v}" class="btn btn-ghost !px-3 !py-1.5 tabular-nums">${v === due ? 'المبلغ نفسه' : money(v).replace('.00', '')}</button>`).join('');
+            $('qCardRef').value = ''; $('qTrRef').value = '';
+            $('payDlg').showModal();
+            qMethod(due <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? 'cash' : qm); qChange();
+        }
+        $('qMethods').addEventListener('click', e => { const b = e.target.closest('[data-qm]'); if (b && !b.disabled) qMethod(b.dataset.qm); });
+        $('qNotes').addEventListener('click', e => { const b = e.target.closest('[data-note]'); if (b) { $('qTender').value = money(+b.dataset.note); qChange(); $('qTender').focus(); } });
+        $('qTender').addEventListener('input', qChange);
+        $('payDlg').addEventListener('keydown', e => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            if (e.target.tagName === 'SELECT') return;
+            e.preventDefault();
+            const ok = QM.filter(x => !((x.k === 'card' && !terminals.length) || (x.k === 'transfer' && !accounts.length) || (x.k === 'credit' && !$('party').value)));
+            const i = ok.findIndex(x => x.k === qm);
+            qMethod(ok[(i + (e.key === 'ArrowDown' ? 1 : -1) + ok.length) % ok.length].k);
+        });
+        $('payForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            let pay = null;
+            if (due > 0) {
+                if (qm === 'cash') {
+                    const got = num($('qTender').value || 0);
+                    if (!(got + 0.004 >= due)) { $('qErr').textContent = `المبلغ المستلم أقل من المطلوب بـ ${money(due - (got || 0))} — كمّل بطريقة ثانية من «تقسيم الدفع».`; $('qErr').classList.remove('hidden'); return $('qTender').focus(); }
+                    pay = {method: 'cash', amount: money(got)};
+                } else if (qm === 'card') pay = {method: 'card', amount: money(due), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()};
+                else if (qm === 'transfer') pay = {method: 'transfer', amount: money(due), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()};
+                else pay = {method: 'credit', amount: money(due)};
+            }
+            pays = [...pre, ...(pay ? [{...pay, touched: true}] : [])];
+            if (!pays.length) pays = [{method: 'cash', amount: '0.00', touched: true}];
+            renderPays(); submit();
+        });
+        // يرجع للوحة الدفعات مع طريقة النافذة كبداية (للدفع المقسّم)
+        function splitPay() {
+            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            const first = {method: qm, amount: money(qm === 'cash' ? Math.min(due, num($('qTender').value || 0)) : due), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
+            if (qm === 'card') first.payment_terminal_id = +$('qTerm').value;
+            if (qm === 'transfer') first.financial_account_id = +$('qAcc').value;
+            pays = [...pre, first];
+            renderPays(); $('payDlg').close();
+            [...document.querySelectorAll('#pays input[data-f="amount"]')].pop()?.focus();
+        }
+
+        // ===== تعليق الفواتير (على هذا الجهاز لكل صندوق) =====
+        const PK = 'pos.parked.' + register;
+        const parkedList = () => { try { return JSON.parse(localStorage.getItem(PK) || '[]'); } catch { return []; } };
+        const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); $('parkCount').textContent = list.length; $('parkCount').classList.toggle('badge-warn', list.length > 0); };
+        function park(silent = false) {
+            if (!cart.length) return silent || flash('لا يوجد أصناف لتعليقها');
+            const t = totals().total, party = $('party').selectedOptions[0];
+            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), requestId, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
+            clear(); renderGrid();
+            if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
+            $('scan').focus();
+        }
+        function parked() {
+            const list = parkedList();
+            const fmt = {format: d => { const k = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(d).map(x => [x.type, x.value])); return `${k.day}/${k.month} ${k.hour}:${k.minute}`; }};
+            $('parkList').innerHTML = list.length ? list.slice().reverse().map(x => `
+                <div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate font-semibold">${esc(x.partyName)}${x.requestNo ? ` <span class="badge">${esc(x.requestNo)}</span>` : ''}</div>
+                        <div class="truncate text-xs text-slate-500">${x.cart.length} صنف · ${esc(x.cart.slice(0, 3).map(l => l.name).join('، '))}${x.cart.length > 3 ? '…' : ''}</div>
+                        <div class="text-xs text-slate-500" dir="ltr">${fmt.format(new Date(x.at))}</div>
+                    </div>
+                    <b class="tabular-nums">${money(x.total)}</b>
+                    <button type="button" data-restore="${x.id}" class="btn btn-primary !px-3 !py-1.5">استرجاع</button>
+                    <button type="button" data-drop="${x.id}" class="text-rose-600" title="حذف" aria-label="حذف">✕</button>
+                </div>`).join('') : '<div class="py-8 text-center text-sm text-slate-500">لا توجد فواتير معلقة</div>';
+            if (!$('parkDlg').open) $('parkDlg').showModal();
+        }
+        $('parkList').addEventListener('click', e => {
+            const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]');
+            if (d) { if (confirm('حذف الفاتورة المعلقة؟')) { saveParked(parkedList().filter(x => x.id !== +d.dataset.drop)); parked(); } return; }
+            if (!r) return;
+            const x = parkedList().find(y => y.id === +r.dataset.restore);
+            if (!x) return;
+            saveParked(parkedList().filter(y => y.id !== x.id));
+            if (cart.length) park(true);
+            clear();
+            $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
+            // القطع المباعة بعد التعليق ما ترجع
+            const lost = [];
+            cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
+                if (!l.track) return l;
+                const sn = products.find(p => p.id === l.id).sn, keep = l.serials.filter(s => sn.includes(s));
+                lost.push(...l.serials.filter(s => !sn.includes(s)));
+                return {...l, serials: keep, qty: keep.length + l.loose};
+            }).filter(l => l.qty > 0);
+            if (x.requestId && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            syncDeposit(); render(); renderGrid();
+            $('parkDlg').close(); $('scan').focus();
+            if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
+        });
+
+        function clearAsk() { if (!cart.length || confirm('مسح الفاتورة الحالية؟')) { clear(); renderGrid(); $('scan').focus(); } }
+        const keys = () => $('keysDlg').showModal();
 
         function loadRequest(r) {
             clear(); requestId = r.id;
@@ -442,14 +638,33 @@
             render();
         }
 
+        // آخر سطر: + يزيد (والمتتبَّع يضيف القطعة التالية)، − ينقص، Delete يحذف — لما خانة البحث فاضية
+        function bumpLast(d) {
+            const l = cart[cart.length - 1];
+            if (!l) return;
+            if (d > 0 && l.track) return addSerial(products.find(p => p.id === l.id));
+            if (l.track) { if (l.loose) l.loose--; else l.serials.pop(); l.qty = l.serials.length + l.loose; }
+            else l.qty = Math.round((+l.qty + d) * 1000) / 1000;
+            if (l.qty <= 0) cart.pop();
+            render();
+        }
         $('scan').addEventListener('keydown', e => {
+            if (!e.target.value && ['+', '-', 'Delete'].includes(e.key) && cart.length) { e.preventDefault(); return e.key === 'Delete' ? (cart.pop(), render()) : bumpLast(e.key === '+' ? 1 : -1); }
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            const v = e.target.value.trim();
-            let m = byCode[v];
-            if (!m) { const hits = products.filter(p => p.name.toLowerCase().includes(v.toLowerCase())); if (hits.length === 1) m = {p: hits[0], qty: 1}; }
+            let v = e.target.value.trim(), times = 1;
+            // «3*باركود» أو «3×باركود» = نفس الصنف بكمية 3
+            const q = v.match(/^(\d+(?:[.,]\d+)?)\s*[*×xX]\s*(.+)$/);
+            if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
+            if (!v && !q && cart.length) return quickPay(); // Enter على خانة فاضية = الدفع
+            let m = byCode[v], many = 0;
+            if (!m) { const hits = products.filter(p => p.name.toLowerCase().includes(v.toLowerCase())); if (hits.length === 1) m = {p: hits[0], qty: 1}; many = hits.length; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
-            if (m) { add(m.p, m.qty, m.price, m.unit, m.serial); e.target.value = ''; renderGrid(); }
+            if (!m) return v && (many > 1 ? null : flash(`لا يوجد صنف بالرمز «${v}»`)); // أكثر من نتيجة: يختار من الشبكة
+            if (!(times > 0)) return flash('الكمية غير صحيحة');
+            if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
+            else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial);
+            e.target.value = ''; renderGrid();
         });
         $('scan').addEventListener('input', renderGrid);
         $('grid').addEventListener('click', e => {
@@ -479,10 +694,23 @@
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });
         $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderGrid(); });
         $('plSel')?.addEventListener('change', () => { render(); renderGrid(); });
-        document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); submit(); } });
+        // اختصارات الكاشير (والنوافذ المفتوحة لها الأولوية)
+        document.addEventListener('keydown', e => {
+            const open = document.querySelector('dialog[open]'), typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+            if (e.key === 'F1' || (['?', '؟'].includes(e.key) && !typing)) { e.preventDefault(); if (!open) keys(); return; }
+            if (open) {
+                if (open.id === 'done' && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $('dPrint').click(); }
+                return;
+            }
+            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit}[e.key];
+            if (act) { e.preventDefault(); return act(); }
+            if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
+        });
+        $('done').addEventListener('close', () => $('scan').focus());
+        ['payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id).addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
-        clear(); renderGrid();
-        return {addPay, submit, clear, loadRequest, giftDialog};
+        clear(); renderGrid(); saveParked(parkedList());
+        return {addPay, submit, clear, clearAsk, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
     })();
     </script>
     @endif

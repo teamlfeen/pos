@@ -40,6 +40,8 @@
 /* عناصر الشبكة ما تتمدد بعرض جدول داخلها (الجدول يمرر داخل بطاقته على الجوال) */
 @layer base {
     .grid > * { min-width: 0; }
+    /* حلقة التركيز بلون الحبر (أبيض/أسود) بدل أزرق المتصفح */
+    :focus-visible { outline-color: var(--color-brand-500); }
 }
 
 @layer components {
@@ -55,6 +57,7 @@
     .badge { @apply inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200; }
     .badge-good { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300; }
     .badge-bad { @apply bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300; }
+    .kbd { @apply inline-flex min-w-5 items-center justify-center rounded-md border border-b-2 border-slate-300 bg-white px-1 font-mono text-[10px] font-semibold leading-4 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300; }
     .badge-warn { @apply bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300; }
     .nav-link { @apply flex items-center gap-3 rounded-full px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
     .nav-link.active { @apply bg-brand-600 font-semibold text-on-brand; }
