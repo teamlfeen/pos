@@ -130,7 +130,7 @@
             @endforeach
         </nav>
 
-        <main class="mx-auto w-full max-w-7xl flex-1 p-6">
+        <main class="w-full flex-1 p-6 2xl:px-10">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">
                 <div>
                     <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $title ?? 'لوحة المعلومات' }}</h1>
