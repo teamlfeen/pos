@@ -21,6 +21,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/products/{parent}/variants', [CatalogController::class, 'variants'])->whereNumber('parent');
         Route::get('/products/barcode/{code}', [CatalogController::class, 'barcode'])->where('code', '[A-Za-z0-9_-]{1,64}');
         Route::get('/customers', [CatalogController::class, 'customers']);
+        Route::get('/gift-cards/lookup', [CatalogController::class, 'giftCard']);
 
         Route::get('/invoice-requests', [InvoiceRequestController::class, 'index']);
         Route::post('/invoice-requests', [InvoiceRequestController::class, 'store']);

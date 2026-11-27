@@ -154,6 +154,14 @@ class CatalogController extends Controller
         ];
     }
 
+    /** فحص رصيد بطاقة هدية (للموظف في الصالة) — بالرمز السري لو مفعّل */
+    public function giftCard(Request $request, \App\Services\GiftCardService $cards): JsonResponse
+    {
+        $card = $cards->find($request->user()->establishment_id, $request->query('code'), $request->query('pin'));
+
+        return response()->json(['data' => \App\Http\Controllers\GiftCardController::payload($card) + ['message' => $card->message]]);
+    }
+
     /** كم طقم تكفي مكوناته في موقع الصندوق */
     private function bundleStock(Product $p, CashRegister $register): float
     {

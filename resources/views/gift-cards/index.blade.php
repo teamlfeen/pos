@@ -6,6 +6,7 @@
 @endphp
 <x-layouts.app title="بطاقات الهدايا والقسائم" subtitle="رصيد مدفوع مقدماً يستخدمه حامله في أي فرع كطريقة دفع. يبقى التزاماً على المنشأة حتى يُستخدم أو تنتهي صلاحيته.">
     <x-slot:actions>
+        @can('reports')<a href="{{ route('reports.show', 'gift-cards') }}" class="btn btn-ghost">التقرير</a>@endcan
         @can('settings')<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-gc-settings').showModal()">الإعدادات</button>@endcan
         @can('price-override')<button type="button" class="btn btn-ghost" onclick="openForm('dlg-promo')">+ قسائم ترويجية</button>@endcan
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-sell')">+ بيع بطاقة هدية</button>

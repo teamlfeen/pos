@@ -151,6 +151,9 @@ class Api {
 
   Future<Map<String, dynamic>> transferRequestLocations() => get('/transfer-requests/locations');
 
+  /// رصيد بطاقة هدية (الرمز السري لو البطاقة تطلبه)
+  Future<Map<String, dynamic>> giftCard(String code, {String? pin}) async => (await get('/gift-cards/lookup', {'code': code, if (pin != null && pin.isNotEmpty) 'pin': pin}))['data'];
+
   Future<List<Map<String, dynamic>>> transferRequestProducts(int from, int to, String q) async =>
       ((await get('/transfer-requests/products', {'from': from, 'to': to, 'q': q}))['data'] as List).cast<Map<String, dynamic>>();
 

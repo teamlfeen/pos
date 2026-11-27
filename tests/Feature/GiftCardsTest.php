@@ -125,7 +125,12 @@ class GiftCardsTest extends TestCase
         $this->get(route('gift-cards.print', [$card, 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('invoices.print', $invoice))->assertOk()->assertSee($card->maskedCode());
         $this->getJson(route('gift-cards.lookup', ['code' => $card->code]))->assertOk()->assertJson(['balance' => 300, 'problem' => null]);
-        auth()->logout();
+        // تطبيق الموظف: فحص الرصيد
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/gift-cards/lookup?code='.urlencode($card->displayCode()))->assertOk()->assertJsonPath('data.balance', 300)->assertJsonPath('data.message', null);
+        $this->getJson('/api/v1/gift-cards/lookup?code=6000000000000000')->assertStatus(422);
+        $this->app['auth']->forgetGuards();
+        auth()->guard('web')->logout();
         $this->get(route('gift-cards.public', $card->public_token))->assertOk()->assertSee('300.00')->assertDontSee($card->code);
     }
 
@@ -175,6 +180,13 @@ class GiftCardsTest extends TestCase
         $this->assertSame('cancelled', $sold->fresh()->status);
         $this->assertEqualsWithDelta(80, (float) CashMovement::where('category', 'gift_card_refund')->sum('amount'), 0.001);
         $this->assertBooks();
+
+        // التقرير: آخر المدة = ح/2109
+        $report = $this->get(route('reports.show', ['gift-cards', 'range' => 'custom', 'from' => '2026-11-01', 'to' => '2027-01-31']))->assertOk();
+        $report->assertSee('بطاقات الهدايا والقسائم')->assertSee($sold->displayCode());
+        $rows = (new \App\Reports\Parties\GiftCards)->rows(new \App\Reports\ReportContext(request()->merge(['range' => 'custom', 'from' => '2026-11-01', 'to' => '2027-01-31']), $this->owner, \App\Support\DateRange::fromRequest(request())));
+        $this->assertEqualsWithDelta($this->balance('gift_cards'), $rows->sum('closing'), 0.001);
+        $this->assertEqualsWithDelta(50, $rows->sum('used'), 0.001);
 
         // إعادة الترحيل تعطي نفس الأرصدة
         app(\App\Accounting\Ledger::class)->rebuild($this->owner->establishment_id);

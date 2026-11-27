@@ -44,7 +44,7 @@ class ReportController extends Controller
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class, Reports\Purchases\SupplierPerformance::class,
-        Reports\Parties\PartyBalances::class, Reports\Parties\DepositAging::class,
+        Reports\Parties\PartyBalances::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
     ];
 
     public function index(Request $request): View
@@ -82,6 +82,7 @@ class ReportController extends Controller
                 'group_by' => $need('group_by') ? SalesAnalytics::GROUPS : null,
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
                 'view' => $need('stock_view') ? ['product' => 'حسب الصنف', 'location' => 'حسب الموقع'] : null,
+                'card_type' => $need('card_type') ? \App\Models\GiftCard::TYPES : null,
                 'party_type' => $need('party_type') ? ['customers' => 'مستحق لنا (عملاء)', 'suppliers' => 'مستحق علينا (موردين)'] : null,
             ],
         ]);

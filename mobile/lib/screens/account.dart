@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'gift_card.dart';
 import 'notifications.dart';
 import 'purchase_requests.dart';
 import 'transfer_requests.dart';
@@ -57,6 +58,17 @@ class AccountScreen extends StatelessWidget {
             subtitle: const Text('نتيجة طلبات الفواتير والشراء'),
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const Icon(Icons.card_giftcard_rounded),
+            title: const Text('رصيد بطاقة هدية'),
+            subtitle: const Text('امسح أو اكتب رقم البطاقة وشوف رصيدها وصلاحيتها'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => showGiftCardCheck(context),
           ),
         ),
         const SizedBox(height: 12),
