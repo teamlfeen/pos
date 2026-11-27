@@ -53,7 +53,8 @@ class WebPagesTest extends TestCase
         $this->get('/settings')->assertOk()->assertSee('الفرع الرئيسي - العليا')->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
         $this->get('/settings/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');
-        $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->assertDontSee('غلاية');
+        $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');
+        $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
         $this->get('/parties?type=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
         $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات');
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');

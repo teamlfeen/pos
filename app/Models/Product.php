@@ -46,6 +46,12 @@ class Product extends Model
             ->withTimestamps();
     }
 
+    /** مكونات الصنف المصنّع (BOM): الكمية لكل وحدة واحدة من المنتج */
+    public function components(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'product_components', 'product_id', 'component_id')->withPivot('quantity');
+    }
+
     public function isStocked(): bool
     {
         return $this->type === 'stock';

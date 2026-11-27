@@ -25,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
             'invoice' => Invoice::class,
             'purchase' => Purchase::class,
             'transfer' => StockTransfer::class,
+            'stock_order' => \App\Models\StockOrder::class,
             'cash_movement' => CashMovement::class,
             'user' => User::class,
         ]);

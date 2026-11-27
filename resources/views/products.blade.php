@@ -28,7 +28,7 @@
             @forelse ($products as $product)
                 @php $stock = $product->locations->keyBy('id'); @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div></td>
+                    <td><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->components->isNotEmpty())<span class="badge mt-1" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums">{{ number_format($product->price, 2) }}</td>
@@ -44,7 +44,7 @@
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) $product->locations->sum('pivot.quantity') }}</td>
-                    <td>@if ($canStock)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "vat_rate", "is_active"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
+                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "vat_rate", "is_active"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
@@ -79,4 +79,40 @@
         <div><label class="label">حد إعادة الطلب</label><input name="reorder_level" type="number" step="any" min="0" class="input" dir="ltr"></div>
         <p class="sm:col-span-2 text-xs text-slate-500">الفرق عن الرصيد الحالي يتسجّل حركة «تسوية جرد» باسمك.</p>
     </x-form-dialog>
+    <x-form-dialog id="dlg-recipe" label="وصفة" :action="'#'" wide>
+        <div class="sm:col-span-2 text-sm"><span class="font-semibold" id="recipeName"></span><p class="mt-1 text-xs text-slate-500">مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليرجع صنفاً عادياً.</p></div>
+        <div class="sm:col-span-2 space-y-2" id="recipeRows"></div>
+        <div class="sm:col-span-2 flex items-center justify-between">
+            <button type="button" class="btn btn-ghost" onclick="addRecipeRow()">+ مكوّن</button>
+            <span class="text-sm text-slate-500">تكلفة الوحدة التقديرية: <b class="tabular-nums" id="recipeCost">0.00</b></span>
+        </div>
+    </x-form-dialog>
+    <script>
+        const rProducts = {{ Illuminate\Support\Js::from($stockProducts) }};
+        let rN = 0, rSelf = null;
+        function addRecipeRow(row = {}) {
+            const i = rN++, el = document.createElement('div');
+            el.className = 'flex gap-2';
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()">${rProducts.filter(p => p.id !== rSelf).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
+                + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-28" dir="ltr" oninput="recipeCost()">`
+                + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); recipeCost()" aria-label="حذف">✕</button>`;
+            document.getElementById('recipeRows').append(el);
+            recipeCost();
+        }
+        function recipeCost() {
+            let t = 0;
+            document.querySelectorAll('#recipeRows > div').forEach(r => {
+                const p = rProducts.find(p => p.id == r.querySelector('select').value);
+                t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0);
+            });
+            document.getElementById('recipeCost').textContent = t.toFixed(2);
+        }
+        function openRecipe(r) {
+            rSelf = r.id;
+            openForm('dlg-recipe', {}, r.url);
+            document.getElementById('recipeName').textContent = r.name;
+            document.getElementById('recipeRows').innerHTML = '';
+            (r.rows.length ? r.rows : [{}]).forEach(addRecipeRow);
+        }
+    </script>
 </x-layouts.app>

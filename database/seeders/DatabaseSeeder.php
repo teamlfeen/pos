@@ -190,6 +190,14 @@ class DatabaseSeeder extends Seeder
                 }
             }
         }
+
+        // صنف مصنّع: سلة هدية = غلاية + طقم أكواب، ينتج بأمر إنتاج
+        $gift = Product::create([
+            'establishment_id' => $est->id, 'category_id' => Category::where('establishment_id', $est->id)->where('name', 'أدوات منزلية')->value('id'), 'sku' => (string) ++$sku,
+            'name' => 'سلة هدية منزلية', 'price' => 229, 'cost' => 0, 'unit' => 'سلة',
+        ]);
+        $gift->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '628'.str_pad((string) $sku, 10, '0', STR_PAD_LEFT)]);
+        $gift->components()->sync(Product::whereIn('name', ['غلاية كهربائية', 'طقم أكواب 6 قطع'])->pluck('id')->mapWithKeys(fn ($id) => [$id => ['quantity' => 1]])->all());
     }
 
     private function seedParties(Establishment $est): void

@@ -12,6 +12,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\RegisterSessionController;
+use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TerminalChargeController;
@@ -73,6 +74,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
+
+    Route::get('/stock-orders', [StockOrderController::class, 'index'])->name('stock-orders.index');
+    Route::post('/stock-orders', [StockOrderController::class, 'store'])->name('stock-orders.store');
+    Route::put('/products/{product}/components', [ProductController::class, 'components'])->name('products.components');
 
     // منطقة الإعدادات: سايد بار خاص، وممنوعة على اللي ما عنده صلاحية إعدادات أو مستخدمين
     Route::prefix('settings')->middleware('can:settings-area')->group(function () {

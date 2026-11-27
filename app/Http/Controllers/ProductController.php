@@ -19,7 +19,7 @@ class ProductController extends Controller
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
-        $products = Product::with(['category', 'barcodes', 'locations.branch'])
+        $products = Product::with(['category', 'barcodes', 'locations.branch', 'components'])
             ->where('establishment_id', $est->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
@@ -36,6 +36,7 @@ class ProductController extends Controller
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
             'search' => $search,
+            'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
         ]);
     }
 
@@ -93,6 +94,35 @@ class ProductController extends Controller
         });
 
         return back()->with('status', 'تم تحديث رصيد «'.$product->name.'».');
+    }
+
+    /** وصفة الصنف المصنّع: المكونات والكمية لكل وحدة. قائمة فاضية = يرجع صنف عادي */
+    public function components(Request $request, Product $product): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        abort_unless($product->isStocked(), 422);
+        $data = $request->validate([
+            'components' => ['nullable', 'array', 'max:50'],
+            'components.*.component_id' => ['nullable', 'integer'],
+            'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ]);
+        $rows = collect($data['components'] ?? [])->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
+            ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
+        if ($rows->has($product->id)) {
+            throw ValidationException::withMessages(['components' => 'الصنف لا يكون مكوّناً لنفسه.']);
+        }
+        $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->pluck('id');
+        if ($valid->count() !== $rows->count()) {
+            throw ValidationException::withMessages(['components' => 'مكوّن غير صالح (لازم يكون صنفاً مخزنياً).']);
+        }
+        // منع الدوران: مكوّن يستخدم هذا الصنف في وصفته
+        $loop = DB::table('product_components')->whereIn('product_id', $rows->keys())->where('component_id', $product->id)->exists();
+        if ($loop) {
+            throw ValidationException::withMessages(['components' => 'أحد المكونات يستخدم هذا الصنف في وصفته.']);
+        }
+        $product->components()->sync($rows->all());
+
+        return back()->with('status', $rows->isEmpty() ? 'تم حذف وصفة «'.$product->name.'».' : 'تم حفظ وصفة «'.$product->name.'» ('.$rows->count().' مكوّن).');
     }
 
     private function validated(Request $request, ?Product $product = null): array

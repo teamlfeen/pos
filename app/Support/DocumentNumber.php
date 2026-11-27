@@ -14,6 +14,9 @@ class DocumentNumber
         'purchase_return' => 'PR',
         'invoice_request' => 'REQ',
         'transfer' => 'TR',
+        'stock_fill' => 'SF',
+        'stock_production' => 'MO',
+        'stock_waste' => 'WS',
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string
