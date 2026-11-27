@@ -115,6 +115,7 @@
                 </div>
                 <div class="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
                     <span>إصدار مباشر بالدفعات أعلاه <kbd class="kbd">F9</kbd></span>
+                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.priceCheck()">فحص السعر <kbd class="kbd">F11</kbd></button>
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">اختصارات لوحة المفاتيح <kbd class="kbd">F1</kbd></button>
                 </div>
             </div>
@@ -176,10 +177,18 @@
         <div id="parkList" class="max-h-[60vh] space-y-2 overflow-y-auto"></div>
     </dialog>
 
+    <dialog id="priceDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pcTitle">
+        <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">فحص السعر</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <p class="mb-2 text-xs text-slate-500">امسح الباركود أو اكتب الاسم — الصنف ما ينضاف للفاتورة.</p>
+        <input id="pcScan" class="input w-full" placeholder="باركود / رقم الصنف / الاسم" autocomplete="off" aria-label="بحث فحص السعر">
+        <div id="pcHits" class="mt-2 hidden max-h-40 space-y-1 overflow-y-auto"></div>
+        <div id="pcOut" class="mt-3"></div>
+    </dialog>
+
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر'], ['F10', 'مرتجع / استبدال'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -1014,6 +1023,57 @@
 
         function clearAsk() { if (!cart.length || confirm('مسح الفاتورة الحالية؟')) { clear(); renderGrid(); $('scan').focus(); } }
         const keys = () => $('keysDlg').showModal();
+        // فحص السعر: سعر الصنف بوحداته والعرض الساري والمتوفر هنا وفي باقي الفروع — بدون إضافة للفاتورة
+        function priceCheck() {
+            $('pcScan').value = ''; $('pcHits').classList.add('hidden'); $('pcOut').innerHTML = '';
+            $('priceDlg').showModal(); $('pcScan').focus();
+        }
+        function pcFind(q) {
+            q = q.trim(); if (!q) return [];
+            if (byCode[q]) return [byCode[q]];
+            const s = q.toLowerCase();
+            return products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(s) || p.sku.includes(q))).slice(0, 8).map(p => ({p, qty: 1}));
+        }
+        function pcShow(hit) {
+            const p = hit.p, qtyTxt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3});
+            $('pcHits').classList.add('hidden');
+            const promo = promoFor({id: p.id, qty: 1, price: shownPrice(p), factor: 1});
+            const unitRows = p.units.filter(u => u.factor !== 1 || u.name !== p.unit).map(u => `<div class="flex justify-between gap-3 py-1"><span>${esc(u.name)} <span class="text-xs text-slate-500">(${qtyTxt(u.factor)} ${esc(p.unit)})</span></span><span class="tabular-nums font-semibold">${money(shownPrice(p, u))}</span></div>`).join('');
+            const stockTxt = !p.stocked ? 'خدمة — بدون مخزون' : `${qtyTxt(p.stock)} ${esc(p.unit)}` + (p.reserved > 0 ? ` <span class="text-xs text-slate-500">(محجوز ${qtyTxt(p.reserved)})</span>` : '');
+            $('pcOut').innerHTML = `<div class="flex gap-3">${p.img ? `<img src="${esc(p.img)}" alt="" class="size-16 shrink-0 rounded-xl object-cover">` : ''}
+                <div class="min-w-0"><div class="font-bold">${esc(p.name)}${p.variant ? ` <span class="text-sm font-normal text-slate-500">${esc(p.variant)}</span>` : ''}</div>
+                <div class="text-xs text-slate-500" dir="ltr">${esc(p.sku)}${p.category ? ' · ' + esc(p.category) : ''}</div></div></div>
+                <div class="mt-3 flex items-end justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span class="text-sm">السعر / ${esc(p.unit)} <span class="text-xs text-slate-500">${INCL ? 'شامل الضريبة' : 'قبل الضريبة'}</span></span>
+                <span class="text-2xl font-bold tabular-nums">${money(hit.price ?? shownPrice(p))}</span></div>
+                ${hit.qty > 1 ? `<p class="mt-1 text-xs text-slate-500">هذا الباركود = ${qtyTxt(hit.qty)} ${esc(p.unit)}${hit.price ? ' بسعر ' + money(hit.price) : ''}</p>` : ''}
+                ${promo ? `<p class="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">عرض ساري: <b>${esc(promo.name)}</b>${promo.summary ? ' — ' + esc(promo.summary) : ''}</p>` : ''}
+                ${unitRows ? `<div class="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">${unitRows}</div>` : ''}
+                ${p.bundle ? `<p class="mt-2 text-xs text-slate-500">الطقم: ${esc(p.bundle)}</p>` : ''}
+                <div class="mt-3 flex justify-between text-sm"><span>المتوفر في هذا الصندوق</span><span class="tabular-nums font-semibold">${stockTxt}</span></div>
+                ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">جاري تحميل باقي الفروع…</div>` : ''}`;
+            if (!p.stocked || p.bundle) return;
+            fetch(`{{ url('/pos/availability') }}/${p.id}`, {headers: {Accept: 'application/json'}})
+                .then(r => r.ok ? r.json() : Promise.reject())
+                .then(d => {
+                    const el = $('pcAvail'); if (!el) return;
+                    el.className = 'mt-2 text-sm';
+                    el.innerHTML = d.locations.length
+                        ? `<div class="mb-1 text-xs font-semibold text-slate-500">التوفر في الفروع</div><div class="divide-y divide-slate-100 dark:divide-slate-800">` + d.locations.map(l => `<div class="flex justify-between gap-3 py-1"><span class="min-w-0">${esc(l.branch)} · ${esc(l.location)}</span><span class="tabular-nums ${l.available > 0 ? 'font-semibold' : 'text-slate-400'}">${qtyTxt(l.available)}${l.reserved > 0 ? ` <span class="text-xs text-slate-500">(+${qtyTxt(l.reserved)} محجوز)</span>` : ''}</span></div>`).join('') + `</div><div class="mt-1 flex justify-between border-t border-slate-200 pt-1 font-semibold dark:border-slate-700"><span>الإجمالي المتاح</span><span class="tabular-nums">${qtyTxt(d.total)}</span></div>`
+                        : '<span class="text-slate-500">ما فيه مخزون في أي فرع.</span>';
+                })
+                .catch(() => { const el = $('pcAvail'); if (el) el.textContent = online ? 'تعذّر تحميل توفر الفروع.' : 'توفر الفروع يحتاج اتصال.'; });
+        }
+        $('pcScan').addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const hits = pcFind(e.target.value);
+            if (!hits.length) { $('pcHits').classList.add('hidden'); $('pcOut').innerHTML = '<p class="text-sm text-slate-500">ما لقينا صنف بهذا الرمز أو الاسم.</p>'; return; }
+            if (hits.length === 1) { pcShow(hits[0]); e.target.select(); return; }
+            $('pcOut').innerHTML = '';
+            $('pcHits').innerHTML = hits.map((h, i) => `<button type="button" data-i="${i}" class="flex w-full justify-between gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span class="min-w-0 truncate">${esc(h.p.name)}${h.p.variant ? ' · ' + esc(h.p.variant) : ''}</span><span class="tabular-nums">${money(shownPrice(h.p))}</span></button>`).join('');
+            $('pcHits').classList.remove('hidden');
+            $('pcHits').querySelectorAll('button').forEach(b => b.onclick = () => { pcShow(hits[+b.dataset.i]); $('pcScan').select(); });
+        });
 
         function loadRequest(r) {
             clear(); requestId = r.key; acceptUrl = r.accept; hold = r.hold || {};
@@ -1099,12 +1159,12 @@
                 if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
-            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit, F10: returns}[e.key];
+            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit, F10: returns, F11: priceCheck}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
-        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderGrid(); saveParked(parkedList()); renderNet(); syncNow();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
@@ -1132,7 +1192,7 @@
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
         @endif
-        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
+        return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck};
     })();
     </script>
     @endif

@@ -152,6 +152,28 @@ class PosController extends Controller
     }
 
     /** فحص الاتصال لنقطة البيع: يرجّع رمز CSRF الحالي (لو انتهت الصفحة المخزّنة) ووقت الخادم */
+    /** فحص السعر: توفر الصنف في كل مواقع المنشأة (عشان الكاشير يوجّه العميل لفرع ثاني) */
+    public function availability(Request $request, Product $product): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell') && $product->establishment_id === $user->establishment_id, 404);
+
+        $levels = DB::table('stock_levels')->where('product_id', $product->id)->pluck('quantity', 'location_id');
+        $rows = \App\Models\Location::with('branch:id,name')->where('is_active', true)
+            ->whereHas('branch', fn ($b) => $b->where('establishment_id', $user->establishment_id))
+            ->orderBy('branch_id')->orderBy('id')->get()
+            ->map(function ($l) use ($levels, $product) {
+                $qty = (float) ($levels[$l->id] ?? 0);
+                $held = (float) (\App\Services\Reservations::reserved($l->id, [$product->id])[$product->id] ?? 0);
+
+                return ['location_id' => $l->id, 'branch' => $l->branch?->name, 'location' => $l->name, 'type' => \App\Models\Location::TYPES[$l->type] ?? null,
+                    'quantity' => round($qty, 3), 'reserved' => round($held, 3), 'available' => round($qty - $held, 3)];
+            })->filter(fn ($r) => $r['quantity'] != 0 || $r['reserved'] != 0)->values();
+
+        return response()->json(['product_id' => $product->id, 'locations' => $rows, 'total' => round($rows->sum('available'), 3)])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function ping(Request $request): JsonResponse
     {
         $user = $request->user();
