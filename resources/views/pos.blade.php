@@ -68,14 +68,14 @@
 
         <section>
             <div class="card sticky top-20">
-                <div class="mb-3 flex items-center gap-2">
-                    <select id="party" class="input">
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <select id="party" class="input" data-picker="customer">
                         <option value="">عميل نقدي</option>
                         @foreach ($parties as $p)
                             <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' نقطة' : '' }}</option>
                         @endforeach
                     </select>
-                    <select id="type" class="input w-44" title="نوع الفاتورة">
+                    <select id="type" class="input w-full sm:w-44" title="نوع الفاتورة">
                         <option value="simplified">مبسطة</option>
                         <option value="standard">ضريبية (B2B)</option>
                     </select>

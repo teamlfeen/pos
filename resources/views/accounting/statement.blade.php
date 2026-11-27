@@ -12,7 +12,7 @@
             </select>
         </div>
         <div><label class="label !text-xs">العميل/المورد</label>
-            <select name="party" class="input !w-48"><option value="">الكل</option>@foreach ($parties as $p)<option value="{{ $p->id }}" @selected($partyId === $p->id)>{{ $p->name }}</option>@endforeach</select>
+            <select name="party" class="input !w-48" data-picker="any" data-picker-add="0"><option value="">الكل</option>@foreach ($parties as $p)<option value="{{ $p->id }}" @selected($partyId === $p->id)>{{ $p->name }}</option>@endforeach</select>
         </div>
     </x-filter-bar>
 

@@ -52,7 +52,7 @@
 
     <x-form-dialog id="dlg-deposit" label="عربون" :action="route('deposits.store')" wide>
         <div class="sm:col-span-2"><label class="label" for="dp-party">العميل</label>
-            <select id="dp-party" name="party_id" class="input" required><option value="">اختر العميل…</option>@foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id') == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
+            <select id="dp-party" name="party_id" class="input" required data-picker="customer"><option value="">اختر العميل…</option>@foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id') == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
             <div class="mt-1 text-xs text-slate-500">عميل جديد؟ أضفه من <a href="{{ route('customers') }}" class="underline">العملاء</a>.</div></div>
         <div><label class="label" for="dp-amount">المبلغ</label><input id="dp-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('amount') }}"></div>
         <div><label class="label" for="dp-exp">صالح حتى (اختياري)</label><input id="dp-exp" name="expires_on" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('expires_on') }}"></div>

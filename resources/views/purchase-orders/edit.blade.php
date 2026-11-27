@@ -9,7 +9,7 @@
         <div class="space-y-4 xl:col-span-2">
             <div class="card grid gap-3 sm:grid-cols-2">
                 <div><label class="label" for="po-sup">المورد</label>
-                    <select id="po-sup" name="party_id" class="input" required><option value="">— اختر —</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id', $po->party_id) == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select></div>
+                    <select id="po-sup" name="party_id" class="input" required data-picker="supplier"><option value="">— اختر —</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id', $po->party_id) == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select></div>
                 <div><label class="label" for="po-loc">يستلم في</label>
                     <select id="po-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $po->location_id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select>
                     @unless ($editing)<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><button type="button" id="po-low" class="text-brand-600 hover:underline">املأ من الأصناف اللي وصلت حد الطلب</button><button type="button" id="po-plan" class="text-brand-600 hover:underline" title="حسب بيع آخر 30 يوم، يغطي شهر، بعد خصم المطلوب في أوامر مفتوحة">املأ حسب سرعة البيع (يغطي شهر)</button></div>@endunless</div>

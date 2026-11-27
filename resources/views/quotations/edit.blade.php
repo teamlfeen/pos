@@ -18,7 +18,7 @@
             <div class="card grid gap-3 sm:grid-cols-2">
                 <div class="font-semibold sm:col-span-2">العميل</div>
                 <div class="sm:col-span-2"><label class="label" for="q-party">عميل مسجل</label>
-                    <select id="q-party" name="party_id" class="input">
+                    <select id="q-party" name="party_id" class="input" data-picker="customer">
                         <option value="">— عميل غير مسجل (اكتب الاسم) —</option>
                         @foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · ضريبي' : '' }}</option>@endforeach
                     </select></div>

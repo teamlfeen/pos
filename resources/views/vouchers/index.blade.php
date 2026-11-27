@@ -87,7 +87,7 @@
             <x-form-dialog :id="'dlg-'.$px" :label="$label" :action="route('vouchers.store')" wide>
                 <input type="hidden" name="direction" value="{{ $dir }}">
                 <div class="sm:col-span-2"><label class="label" for="{{ $px }}-party">{{ $who }}</label>
-                    <select id="{{ $px }}-party" name="party_id" class="input" required onchange="vchParty('{{ $px }}', '{{ $dir }}', this)">
+                    <select id="{{ $px }}-party" name="party_id" class="input" required data-picker="{{ $dir === 'in' ? 'customer' : 'supplier' }}" onchange="vchParty('{{ $px }}', '{{ $dir }}', this)">
                         <option value="">اختر {{ $who }}…</option>
                         @foreach ($parties as $p)@php $due = round($sign * (float) $p->balance, 2); @endphp<option value="{{ $p->id }}" data-due="{{ max($due, 0) }}" @selected(old('party_id') == $p->id && old('direction') === $dir)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $due > 0 ? ' — مستحق '.$f($due) : '' }}</option>@endforeach
                     </select>

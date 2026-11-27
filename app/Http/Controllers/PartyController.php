@@ -16,6 +16,7 @@ use App\Services\PartyStatement;
 use App\Services\PartyVoucherService;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -186,6 +187,44 @@ class PartyController extends Controller
         Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
 
         return back()->with('status', 'تمت إضافة «'.$data['name'].'».');
+    }
+
+    /**
+     * إضافة سريعة من نافذة «ابحث عن عميل/مورد» داخل أي شاشة: يرجّع الطرف الجديد JSON ليُختار مباشرة.
+     * الجوال المسجل مسبقاً يرجّع 422 مع الطرف الموجود عشان الواجهة تعرض «اختره بدلاً من التكرار».
+     */
+    public function quick(Request $request): JsonResponse
+    {
+        $estId = $request->user()->establishment_id;
+        $type = $request->input('type') === 'supplier' ? 'supplier' : 'customer';
+        $request->merge(['is_customer' => $type === 'customer', 'is_supplier' => $type === 'supplier']);
+        $data = $this->validated($request);
+        if (! empty($data['phone'])) {
+            $phone = preg_replace('/^(\+?966)/', '0', $data['phone']);
+            $data['phone'] = $phone;
+            if ($dup = Party::where('establishment_id', $estId)->where('phone', $phone)->first()) {
+                return response()->json([
+                    'message' => 'الجوال مسجل باسم «'.$dup->name.'».',
+                    'errors' => ['phone' => ['الجوال مسجل باسم «'.$dup->name.'».']],
+                    'existing' => $this->pickerRow($dup),
+                ], 422);
+            }
+        }
+        $prefix = $type === 'supplier' ? 'S-' : 'C-';
+        $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
+        $party = Party::create($data + ['establishment_id' => $estId]);
+
+        return response()->json(['party' => $this->pickerRow($party)], 201);
+    }
+
+    /** صف الطرف كما تعرضه نافذة الاختيار (النص + بيانات الخيار) */
+    private function pickerRow(Party $p): array
+    {
+        return [
+            'id' => $p->id, 'name' => $p->name, 'phone' => $p->phone, 'code' => $p->code, 'vat_number' => $p->vat_number, 'kind' => $p->kind,
+            'is_customer' => (bool) $p->is_customer, 'is_supplier' => (bool) $p->is_supplier,
+            'label' => $p->name.($p->phone ? ' · '.$p->phone : ''),
+        ];
     }
 
     public function update(Request $request, Party $party): RedirectResponse

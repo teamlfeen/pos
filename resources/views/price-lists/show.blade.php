@@ -166,7 +166,7 @@
             <div class="flex items-center justify-between"><h3 class="text-lg font-bold">طباعة قائمة الأسعار</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
             <div><label class="label">الأصناف</label><select name="only" class="input"><option value="listed">المسعّرة بالقائمة فقط</option><option value="all">كل الأصناف (بالتجزئة لغير المسعّر)</option></select></div>
             <div><label class="label">التصنيف</label><select name="category" class="input"><option value="">الكل</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
-            <div><label class="label">موجهة إلى (اختياري)</label><select name="party" class="input"><option value="">—</option>@foreach ($allCustomers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+            <div><label class="label">موجهة إلى (اختياري)</label><select name="party" class="input" data-picker="customer"><option value="">—</option>@foreach ($allCustomers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
                 <button formaction="{{ route('price-lists.export', $list) }}" class="btn btn-ghost">CSV</button>
                 <button formaction="{{ route('price-lists.pdf', $list) }}" class="btn btn-ghost">PDF</button>

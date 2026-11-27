@@ -70,3 +70,20 @@
     .wtab { @apply flex h-9 max-w-52 shrink-0 items-center gap-1 rounded-t-xl border border-b-0 border-transparent ps-3 pe-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
     .wtab.wtab-on { @apply border-slate-200 bg-slate-50 font-semibold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-white; }
 }
+
+@layer components {
+    /* نافذة اختيار العميل/المورد (picker في app.js) */
+    .pk-dlg { @apply m-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100; }
+    .pk-row { @apply flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800; }
+    .pk-row.pk-hi { @apply bg-slate-100 ring-1 ring-slate-300 dark:bg-slate-800 dark:ring-slate-600; }
+    .pk-row.pk-cur { @apply font-semibold; }
+    .pk-seg { @apply cursor-pointer; }
+    .pk-seg span { @apply block rounded-lg py-2 text-center text-slate-500; }
+    .pk-seg input:checked + span { @apply bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white; }
+    .pk-err { @apply mt-1 text-xs text-rose-600 empty:hidden dark:text-rose-400; }
+    .pk-native { @apply pointer-events-none absolute inset-0 opacity-0; }
+    .pk-field { @apply flex cursor-pointer items-center gap-2 text-start; }
+    .pk-field.pk-invalid { @apply border-rose-500 ring-2 ring-rose-100 dark:ring-rose-900; }
+    .pk-plus { @apply grid size-6 shrink-0 place-items-center rounded-lg bg-slate-900 text-sm font-bold leading-none text-white hover:opacity-80 dark:bg-white dark:text-slate-900; }
+    .pk-clear { @apply grid size-6 shrink-0 place-items-center rounded-lg text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
+}
