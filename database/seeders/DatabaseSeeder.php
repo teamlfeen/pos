@@ -145,6 +145,20 @@ class DatabaseSeeder extends Seeder
             $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
             $this->seedTargets($est);
             $this->seedCounts($est, $owner);
+            $this->seedPurchaseReturn($est, $owner);
+        }
+    }
+
+    /** مردود جزئي من آخر فاتورة مشتريات (تالف، خصم من رصيد المورد) */
+    private function seedPurchaseReturn(Establishment $est, User $owner): void
+    {
+        $purchase = \App\Models\Purchase::where('establishment_id', $est->id)->where('kind', 'purchase')->with('items')->latest('id')->first();
+        $item = $purchase?->items->first();
+        if ($item) {
+            app(\App\Services\PurchaseService::class)->createReturn($purchase, [
+                'lines' => [$item->id => min(2, (float) $item->quantity)], 'reason' => 'damaged', 'refund_method' => 'credit',
+                'supplier_reference' => 'CN-2026-118', 'notes' => 'كرتون وصل مكسور',
+            ], $owner);
         }
     }
 

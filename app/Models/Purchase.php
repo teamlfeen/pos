@@ -9,6 +9,10 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Purchase extends Model
 {
+    public const RETURN_REASONS = ['damaged' => 'تالف', 'expired' => 'منتهي أو قريب الانتهاء', 'wrong' => 'غير مطابق للطلب', 'excess' => 'زيادة عن الحاجة', 'quality' => 'مشكلة في الجودة', 'other' => 'سبب آخر'];
+
+    public const REFUND_METHODS = ['credit' => 'خصم من رصيد المورد', 'cash' => 'استرداد نقدي للصندوق', 'transfer' => 'استرداد بتحويل لحساب'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -46,6 +50,34 @@ class Purchase extends Model
     public function movements(): MorphMany
     {
         return $this->morphMany(CashMovement::class, 'source');
+    }
+
+    public function original(): BelongsTo
+    {
+        return $this->belongsTo(Purchase::class, 'original_purchase_id');
+    }
+
+    public function returns(): HasMany
+    {
+        return $this->hasMany(Purchase::class, 'original_purchase_id');
+    }
+
+    public function isReturn(): bool
+    {
+        return $this->kind === 'purchase_return';
+    }
+
+    /** الكمية المرتجعة سابقاً لكل سطر من الفاتورة الأصلية [item_id => qty] */
+    public function returnedQuantities(): array
+    {
+        return PurchaseItem::whereIn('purchase_id', $this->returns()->select('id'))->whereNotNull('original_item_id')
+            ->groupBy('original_item_id')->selectRaw('original_item_id, SUM(quantity) q')->pluck('q', 'original_item_id')
+            ->map(fn ($q) => (float) $q)->all();
+    }
+
+    public function cashRegister(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class);
     }
 
     public function user(): BelongsTo

@@ -19,12 +19,12 @@
                 <tbody>
                 @forelse ($purchases as $p)
                     <tr>
-                        <td dir="ltr" class="text-start">{{ $p->number }}@if ($p->supplier_invoice_number)<div class="text-xs text-slate-500">{{ $p->supplier_invoice_number }}</div>@endif</td>
+                        <td dir="ltr" class="text-start"><a href="{{ route('purchases.show', $p) }}" class="font-medium hover:underline">{{ $p->number }}</a>@if ($p->supplier_invoice_number)<div class="text-xs text-slate-500">{{ $p->supplier_invoice_number }}</div>@endif</td>
                         <td class="tabular-nums text-slate-500">{{ $p->purchase_date->format('Y-m-d') }}</td>
                         <td>{{ $p->supplier->name }}</td>
                         <td class="text-slate-500">{{ $p->location->branch->name }} · {{ $p->location->name }}</td>
-                        <td><span @class(['badge', 'badge-good' => $p->payment_status === 'paid', 'badge-warn' => $p->payment_status !== 'paid'])>{{ ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->kind === 'purchase_return') <span class="badge badge-bad">مرتجع</span>@endif</td>
-                        <td class="text-end font-semibold tabular-nums">{{ number_format((float) $p->total, 2) }}</td>
+                        <td><span @class(['badge', 'badge-good' => $p->payment_status === 'paid', 'badge-warn' => $p->payment_status !== 'paid'])>{{ ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل', 'credit' => 'خصم من الرصيد'][$p->payment_status] ?? $p->payment_status }}</span>@if ($p->kind === 'purchase_return') <span class="badge badge-bad">مردود</span>@endif</td>
+                        <td @class(['text-end font-semibold tabular-nums', 'text-rose-600 dark:text-rose-400' => $p->kind === 'purchase_return'])><bdi dir="ltr">{{ $p->kind === 'purchase_return' ? '-' : '' }}{{ number_format((float) $p->total, 2) }}</bdi></td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد مشتريات بهذه الفلاتر.</td></tr>

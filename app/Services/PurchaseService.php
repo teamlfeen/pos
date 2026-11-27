@@ -134,4 +134,113 @@ class PurchaseService
             return $purchase->load('items');
         });
     }
+
+    /**
+     * مردود مشتريات من فاتورة: lines [original_item_id => qty] بنفس وحدة الشراء وتكلفتها وضريبتها،
+     * يخرج من نفس الموقع، والتسوية: credit يخفض المستحق للمورد، cash يدخل صندوق الموقع، transfer يدخل حساباً.
+     */
+    public function createReturn(Purchase $original, array $data, User $user): Purchase
+    {
+        if ($original->isReturn()) {
+            throw ValidationException::withMessages(['lines' => 'لا يمكن عمل مردود من مردود.']);
+        }
+
+        return DB::transaction(function () use ($original, $data, $user) {
+            $original = Purchase::with('items.product', 'location.branch', 'supplier')->lockForUpdate()->findOrFail($original->id);
+            $returned = $original->returnedQuantities();
+            $lines = [];
+            foreach ($original->items as $item) {
+                $qty = round((float) ($data['lines'][$item->id] ?? 0), 3);
+                if ($qty <= 0) {
+                    continue;
+                }
+                $left = round((float) $item->quantity - ($returned[$item->id] ?? 0), 3);
+                if ($qty - $left > 0.0005) {
+                    throw ValidationException::withMessages(['lines' => "كمية مردود «{$item->product->name}» أكبر من المتبقي ({$left})."]);
+                }
+                $net = round($qty * (float) $item->unit_cost, 2);
+                $vat = round($net * (float) $item->vat_rate / 100, 2);
+                $lines[] = compact('item', 'qty', 'net', 'vat') + ['total' => round($net + $vat, 2)];
+            }
+            if (! $lines) {
+                throw ValidationException::withMessages(['lines' => 'حدد كمية مردود لصنف واحد على الأقل.']);
+            }
+
+            $total = round(array_sum(array_column($lines, 'total')), 2);
+            $method = $data['refund_method'] ?? 'credit';
+            $register = null;
+            $accountId = null;
+            if ($method === 'cash') {
+                $register = CashRegister::with('openSession')->where('branch_id', $original->branch_id)->find($data['cash_register_id'] ?? 0)
+                    ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق اللي يستلم النقد من المورد.']);
+                $accountId = $register->cash_account_id;
+            } elseif ($method === 'transfer') {
+                $accountId = FinancialAccount::where('establishment_id', $original->establishment_id)->where('type', '!=', 'cash')->find($data['financial_account_id'] ?? 0)?->id
+                    ?? throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب اللي استلم التحويل.']);
+            }
+
+            $branch = $original->location->branch;
+            $return = Purchase::create([
+                'establishment_id' => $original->establishment_id,
+                'branch_id' => $original->branch_id,
+                'location_id' => $original->location_id,
+                'cash_register_id' => $register?->id,
+                'party_id' => $original->party_id,
+                'number' => DocumentNumber::next($original->establishment_id, $branch->id, 'purchase_return', $branch->code),
+                'supplier_invoice_number' => $data['supplier_reference'] ?? null,
+                'kind' => 'purchase_return',
+                'original_purchase_id' => $original->id,
+                'return_reason' => $data['reason'] ?? 'other',
+                'refund_method' => $method,
+                'status' => 'received',
+                'subtotal' => round(array_sum(array_column($lines, 'net')), 2),
+                'vat' => round(array_sum(array_column($lines, 'vat')), 2),
+                'total' => $total,
+                'paid' => $method === 'credit' ? 0 : $total,
+                'payment_status' => $method === 'credit' ? 'credit' : 'paid',
+                'purchase_date' => $data['return_date'] ?? now()->toDateString(),
+                'notes' => $data['notes'] ?? null,
+                'user_id' => $user->id,
+            ]);
+
+            foreach ($lines as $l) {
+                $item = $l['item'];
+                $factor = (float) ($item->unit_factor ?: 1);
+                $return->items()->create([
+                    'product_id' => $item->product_id, 'original_item_id' => $item->id, 'quantity' => $l['qty'], 'unit_cost' => $item->unit_cost,
+                    'product_unit_id' => $item->product_unit_id, 'unit_name' => $item->unit_name, 'unit_factor' => $factor,
+                    'vat_rate' => $item->vat_rate, 'tax_category' => $item->tax_category, 'tax_exemption_code' => $item->tax_exemption_code, 'tax_exemption_reason' => $item->tax_exemption_reason,
+                    'vat' => $l['vat'], 'line_total' => $l['total'],
+                ]);
+                $baseQty = $l['qty'] * $factor;
+                $baseCost = (float) $item->unit_cost / $factor;
+                $this->stock->move($original->location_id, $item->product, -$baseQty, 'purchase_return', $return, $user, $baseCost);
+                $this->stock->updateAverageCost($item->product->refresh(), -$baseQty, $baseCost);
+            }
+
+            if ($method === 'credit') {
+                $original->supplier->increment('balance', $total); // يقل المستحق للمورد (أو يصير له رصيد علينا)
+            } else {
+                CashMovement::create([
+                    'establishment_id' => $original->establishment_id,
+                    'branch_id' => $original->branch_id,
+                    'cash_register_id' => $register?->id,
+                    'register_session_id' => $register?->openSession?->id,
+                    'direction' => 'in',
+                    'method' => $method,
+                    'amount' => $total,
+                    'financial_account_id' => $accountId,
+                    'reference' => $data['reference'] ?? null,
+                    'category' => 'purchase',
+                    'source_type' => $return->getMorphClass(),
+                    'source_id' => $return->id,
+                    'party_id' => $original->party_id,
+                    'description' => 'مردود مشتريات '.$return->number.' — '.$original->supplier->name,
+                    'user_id' => $user->id,
+                ]);
+            }
+
+            return $return->load('items');
+        });
+    }
 }

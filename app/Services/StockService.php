@@ -68,6 +68,7 @@ class StockService
         if ($total <= 0) {
             return;
         }
-        $product->forceFill(['cost' => round(($oldQty * (float) $product->cost + $incomingQty * $incomingCost) / $total, 4)])->save();
+        // incomingQty سالب = مردود مشتريات بتكلفته يخرج من المتوسط
+        $product->forceFill(['cost' => max(0, round(($oldQty * (float) $product->cost + $incomingQty * $incomingCost) / $total, 4))])->save();
     }
 }
