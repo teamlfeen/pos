@@ -16,6 +16,7 @@ class PurchaseItem extends Model
         return [
             'quantity' => 'decimal:3',
             'unit_cost' => 'decimal:4',
+            'expires_on' => \App\Casts\DateOnly::class,
             'vat_rate' => 'decimal:2',
             'vat' => 'decimal:2',
             'line_total' => 'decimal:2',

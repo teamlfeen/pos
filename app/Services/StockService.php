@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** كل تغيير على الكمية يمر من هنا: يحدّث stock_levels ويسجّل stock_movements */
+/** كل تغيير على الكمية يمر من هنا: يحدّث stock_levels ويسجّل stock_movements (والدفعات للصنف المتتبَّع) */
 class StockService
 {
     public function move(
@@ -21,9 +21,10 @@ class StockService
         ?User $user = null,
         ?float $unitCost = null,
         bool $allowNegative = false,
-    ): void {
+        ?array $batch = null,
+    ): ?StockMovement {
         if (! $product->isStocked() || $quantity == 0) {
-            return;
+            return null;
         }
 
         $level = DB::table('stock_levels')
@@ -47,7 +48,7 @@ class StockService
             ]);
         }
 
-        StockMovement::create([
+        $movement = StockMovement::create([
             'location_id' => $locationId,
             'product_id' => $product->id,
             'quantity' => $quantity,
@@ -57,6 +58,12 @@ class StockService
             'source_id' => $source?->getKey(),
             'user_id' => $user?->id,
         ]);
+        // الصنف المتتبَّع: توزيع الحركة على الدفعات (FEFO)
+        if ($product->track_batches) {
+            app(BatchService::class)->apply($movement, $product, $current, $batch);
+        }
+
+        return $movement;
     }
 
     /** متوسط التكلفة المرجّح عند الشراء */

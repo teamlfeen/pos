@@ -693,6 +693,24 @@ class DatabaseSeeder extends Seeder
                 $v->locations()->attach($location->id, ['quantity' => $location->type === 'showroom' ? rand(0, 6) : rand(4, 20), 'reorder_level' => 2]);
             }
         }
+
+        // صنف بدفعات وتاريخ صلاحية: تمر سكري — في المعرض دفعة منتهية ودفعة قريبة ودفعة جديدة، وفي المستودع جديدة
+        $dates = Product::create([
+            'establishment_id' => $est->id, 'category_id' => Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'أغذية'])->id, 'sku' => 'DATES-1KG',
+            'name' => 'تمر سكري 1 كجم', 'price' => 45, 'cost' => 28, 'unit' => 'علبة', 'track_batches' => true,
+        ]);
+        $dates->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '6281000777001']);
+        $tz = config('app.display_timezone');
+        foreach ($locations as $location) {
+            $rows = $location->type === 'showroom'
+                ? [['L2410', -5, 2], ['L2501', 12, 6], ['L2507', 150, 10]]
+                : [['L2507', 150, 40]];
+            $dates->locations()->attach($location->id, ['quantity' => array_sum(array_column($rows, 2)), 'reorder_level' => 5]);
+            foreach ($rows as [$no, $days, $qty]) {
+                \App\Models\StockBatch::create(['product_id' => $dates->id, 'location_id' => $location->id, 'batch_no' => $no.'-'.$location->id,
+                    'expires_on' => now($tz)->addDays($days)->toDateString(), 'quantity' => $qty, 'received_on' => now($tz)->subDays(30)->toDateString()]);
+            }
+        }
     }
 
     private function seedParties(Establishment $est): void

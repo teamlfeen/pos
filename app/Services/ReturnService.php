@@ -118,7 +118,7 @@ class ReturnService
                 ]);
                 if ($item->product) {
                     $factor = (float) $item->unit_factor ?: 1;
-                    $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor);
+                    $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original]);
                 }
             }
 

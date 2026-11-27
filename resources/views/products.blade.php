@@ -79,6 +79,7 @@
         <div><label class="label">التكلفة</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">نوع الضريبة</label><select name="tax_rate_id" class="input"><option value="">الافتراضي للمنشأة</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ \App\Models\TaxRate::CATEGORIES[$t->category] }}@endif</option>@endforeach</select></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"> تتبع الدفعات وتاريخ الصلاحية</label>
         <label class="flex items-center gap-2 text-sm sm:col-span-2" data-new-only><input type="checkbox" name="with_variants" value="1"> صنف بمتغيرات (لون، مقاس، سعة…) — بعد الحفظ تحدد الخيارات ويتولد لكل تركيبة رمز وباركود ومخزون</label>
         <div class="sm:col-span-2" data-simple-only><label class="label">باركودات الوحدة الأساسية (كل سطر باركود)</label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
@@ -153,7 +154,7 @@
             syncUnits(); syncWarranty(f);
             // الصنف الأب: الباركود والوحدات والنوع على المتغيرات
             f.querySelector('[data-new-only]').hidden = !!action;
-            f.querySelector('[data-simple-only]').hidden = !!values.has_variants;
+            f.querySelectorAll('[data-simple-only]').forEach(el => el.hidden = !!values.has_variants);
             f.type.closest('div').hidden = !!values.has_variants;
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;

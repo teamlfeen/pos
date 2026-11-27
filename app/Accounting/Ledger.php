@@ -88,7 +88,7 @@ class Ledger
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
-            default => in_array($type, ['stock_order', 'transfer', 'stock_count'], true) ? $this->stock($source) : null,
+            default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch'], true) ? $this->stock($source) : null,
         };
     }
 
@@ -450,8 +450,8 @@ class Ledger
             $lines[] = ['inventory', $v, 'branch_id' => $r->branch_id];
             $lines[] = [$counterFor($r->reason), -$v, 'branch_id' => $r->branch_id];
         }
-        $labels = ['stock_order' => 'أمر مخزون', 'transfer' => 'تحويل مخزون', 'stock_count' => 'جرد مخزون'];
-        $number = $source->number ?? null;
+        $labels = ['stock_order' => 'أمر مخزون', 'transfer' => 'تحويل مخزون', 'stock_count' => 'جرد مخزون', 'stock_batch' => 'إتلاف دفعة'];
+        $number = $source->number ?? $source->batch_no ?? null;
         $label = $source instanceof StockMovement ? 'تسوية كمية — '.($source->product?->name ?? '') : ($labels[$source->getMorphClass()] ?? 'مخزون').($number ? ' '.$number : '');
         $branches = $rows->pluck('branch_id')->unique();
         $this->write($source, 'stock', (int) $rows->first()->establishment_id, $branches->count() === 1 ? $branches->first() : null,

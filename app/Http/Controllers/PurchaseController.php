@@ -49,7 +49,7 @@ class PurchaseController extends Controller
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
             'products' => Product::with('taxRate', 'units')->where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get()
-                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit),
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'batches' => (bool) $p->track_batches,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'cost' => $u->cost !== null ? (float) $u->cost : round((float) $p->cost * (float) $u->factor, 4), 'default' => $u->is_default_purchase])->values(),
                     'vat' => \App\Services\Tax::forPurchase($p, $user->establishment, new Party(['vat_number' => 'x']))['vat_rate']]),
         ]);
@@ -70,6 +70,8 @@ class PurchaseController extends Controller
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+            'items.*.batch_no' => ['nullable', 'string', 'max:40'],
+            'items.*.expires_on' => ['nullable', 'date'],
             'payments' => ['nullable', 'array'],
             'payments.*.method' => ['required', Rule::in(['cash', 'transfer'])],
             'payments.*.amount' => ['nullable', 'numeric', 'min:0'],

@@ -76,6 +76,10 @@ class Alerts
             $low = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')->join('products', 'products.id', '=', 'stock_levels.product_id')
                 ->whereIn('locations.branch_id', $branches)->where('products.type', 'stock')->where('products.is_active', true)
                 ->where('stock_levels.reorder_level', '>', 0)->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count();
+            // الدفعات: المنتهي في المخزون (لازم يتلف) والقريب من الانتهاء خلال 30 يوم (بيعه أولاً أو ارجعه للمورد)
+            $batches = fn () => DB::table('stock_batches')->join('locations', 'locations.id', '=', 'stock_batches.location_id')->whereIn('locations.branch_id', $branches)->where('stock_batches.quantity', '>', 0);
+            $add('batches_expired', 'bad', 'دفعات منتهية الصلاحية في المخزون', 'ما تنباع — أتلفها أو ارجعها للمورد', $batches()->where('stock_batches.expires_on', '<', $today)->count(), route('batches.index', ['state' => 'expired']));
+            $add('batches_soon', 'warn', 'دفعات تنتهي خلال 30 يوم', 'قدّمها في العرض أو اعمل عليها عرض ترويجي', $batches()->whereBetween('stock_batches.expires_on', [$today, now($tz)->addDays(\App\Models\StockBatch::SOON_DAYS)->toDateString()])->count(), route('batches.index', ['state' => 'soon']));
             $add('low_stock', 'info', 'أصناف وصلت حد الطلب', 'اطلبها من المورد أو حوّلها من مستودع آخر', $low, route('products', ['low' => 1]));
         }
 

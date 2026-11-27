@@ -45,7 +45,7 @@
                 <select name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
                 <input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input">
             </div>
-            <div class="grid grid-cols-8 gap-2 px-1 text-xs text-slate-500"><span class="col-span-3">الصنف</span><span class="col-span-2">الوحدة</span><span>الكمية</span><span class="col-span-2">تكلفة الوحدة</span></div>
+            <div class="hidden grid-cols-8 gap-2 px-1 text-xs text-slate-500 sm:grid"><span class="col-span-3">الصنف</span><span class="col-span-2">الوحدة</span><span>الكمية</span><span class="col-span-2">تكلفة الوحدة</span></div>
             <div id="pItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addPItem()">+ صنف</button>
             <div class="flex justify-between text-sm font-semibold"><span>الإجمالي شامل الضريبة</span><span id="pTotal" class="tabular-nums">0.00</span></div>
@@ -72,17 +72,25 @@
         let pN = 0;
         function addPItem() {
             const i = pN++, row = document.createElement('div');
-            row.className = 'grid grid-cols-8 gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-3">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
+            row.className = 'grid grid-cols-6 gap-2 sm:grid-cols-8';
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-6 sm:col-span-3">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
                 <select name="items[${i}][unit_id]" class="input col-span-2" title="وحدة الشراء"></select>
-                <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input" title="الكمية">
-                <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="تكلفة الوحدة قبل الضريبة">`;
+                <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input col-span-2 sm:col-span-1" title="الكمية" placeholder="الكمية" dir="ltr">
+                <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="تكلفة الوحدة قبل الضريبة" placeholder="التكلفة" dir="ltr">
+                <div class="col-span-6 grid min-w-0 sm:col-span-8 grid-cols-1 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-2 dark:bg-slate-800/60" data-batch hidden>
+                    <input name="items[${i}][batch_no]" class="input !py-1.5" placeholder="رقم الدفعة (Lot)" maxlength="40" dir="ltr" aria-label="رقم الدفعة">
+                    <label class="flex min-w-0 items-center gap-2 text-xs text-slate-500"><span class="shrink-0">ينتهي</span><input name="items[${i}][expires_on]" type="date" class="input min-w-0 flex-1 !py-1.5" aria-label="تاريخ الانتهاء"></label>
+                </div>`;
             const [ps, us] = row.querySelectorAll('select'), cost = row.querySelector('[name$="[unit_cost]"]');
             // وحدات الصنف: الأساسية + علبة/كرتون، وتكلفة الوحدة المختارة
             const fillUnits = () => {
                 const p = pProducts.find(x => x.id === +ps.value);
                 us.innerHTML = `<option value="" data-cost="${p.cost}">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}" data-cost="${u.cost}" ${u.default ? 'selected' : ''}>${u.name.replace(/</g, '&lt;')} · ${u.factor} ${p.unit}</option>`).join('');
                 us.classList.toggle('opacity-60', !p.units.length);
+                // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي
+                const b = row.querySelector('[data-batch]');
+                b.hidden = !p.batches;
+                b.querySelectorAll('input').forEach(el => el.required = p.batches);
                 cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2);
             };
             ps.onchange = fillUnits;

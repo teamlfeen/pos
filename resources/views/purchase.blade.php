@@ -54,7 +54,7 @@
                 <tbody>
                 @foreach ($p->items as $i)
                     <tr>
-                        <td><div class="font-medium">{{ $i->product->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $i->product->sku }}</div></td>
+                        <td><div class="font-medium">{{ $i->product->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $i->product->sku }}</div>@if ($i->batch_no)<div class="text-xs text-slate-500">دفعة <span dir="ltr">{{ $i->batch_no }}</span> · ينتهي <bdi dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</bdi></div>@endif</td>
                         <td class="text-end tabular-nums">{{ $q($i->quantity) }}</td>
                         <td class="text-slate-500">{{ $i->unit_name }}</td>
                         <td class="text-end tabular-nums">{{ number_format((float) $i->unit_cost, 2) }}</td>

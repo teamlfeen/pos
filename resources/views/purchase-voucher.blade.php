@@ -90,7 +90,7 @@
         @foreach ($p->items as $n => $i)
             <tr>
                 <td class="muted">{{ $n + 1 }}</td>
-                <td>{{ $i->product->name }}<div class="muted" style="font-size:10px">{{ $i->product->sku }}</div></td>
+                <td>{{ $i->product->name }}<div class="muted" style="font-size:10px">{{ $i->product->sku }}@if ($i->batch_no) · دفعة <span dir="ltr">{{ $i->batch_no }}</span> · ينتهي <span dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</span>@endif</div></td>
                 <td>{{ $i->unit_name }}</td>
                 <td class="num">{{ $q($i->quantity) }}</td>
                 <td class="num">{{ number_format((float) $i->unit_cost, 2) }}</td>

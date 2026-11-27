@@ -226,6 +226,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/promotions/{promotion}', [\App\Http\Controllers\PromotionController::class, 'update'])->name('promotions.update');
         Route::post('/promotions/{promotion}/toggle', [\App\Http\Controllers\PromotionController::class, 'toggle'])->name('promotions.toggle');
     });
+    Route::get('/batches', [\App\Http\Controllers\StockBatchController::class, 'index'])->name('batches.index');
+    Route::match(['post', 'put'], '/batches/{batch}/dispose', [\App\Http\Controllers\StockBatchController::class, 'dispose'])->name('batches.dispose');
     Route::get('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'index'])->name('stock-counts.index');
     Route::post('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'store'])->name('stock-counts.store');
     Route::get('/stock-counts/{count}', [\App\Http\Controllers\StockCountController::class, 'show'])->name('stock-counts.show');

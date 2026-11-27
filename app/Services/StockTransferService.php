@@ -97,11 +97,11 @@ class StockTransferService
 
                 $product = $products[$i['product_id']] ?? null;
                 if ($product && $qty > 0) {
-                    $this->stock->move($transfer->to_location_id, $product, $qty, 'transfer_in', $transfer, $user, $i['cost'] ?? null);
+                    $this->stock->move($transfer->to_location_id, $product, $qty, 'transfer_in', $transfer, $user, $i['cost'] ?? null, batch: ['restore_from' => $transfer]);
                 }
                 // المرفوض يرجع للمرسل، أو يُتلف (يبقى خارج المخزون)
                 if ($product && $rejected > 0 && $action === 'return') {
-                    $this->stock->move($transfer->from_location_id, $product, $rejected, 'transfer_reject', $transfer, $user, $i['cost'] ?? null);
+                    $this->stock->move($transfer->from_location_id, $product, $rejected, 'transfer_reject', $transfer, $user, $i['cost'] ?? null, batch: ['restore_from' => $transfer]);
                 }
             }
             $short = collect($items)->filter(fn ($i) => $i['quantity'] - $i['received_quantity'] - $i['rejected_quantity'] > 0.0001);
@@ -129,7 +129,7 @@ class StockTransferService
             $products = Product::whereIn('id', array_column($transfer->items, 'product_id'))->get()->keyBy('id');
             foreach ($transfer->items as $i) {
                 if (isset($products[$i['product_id']])) {
-                    $this->stock->move($transfer->from_location_id, $products[$i['product_id']], (float) $i['quantity'], 'transfer_cancel', $transfer, $user, $i['cost'] ?? null);
+                    $this->stock->move($transfer->from_location_id, $products[$i['product_id']], (float) $i['quantity'], 'transfer_cancel', $transfer, $user, $i['cost'] ?? null, batch: ['restore_from' => $transfer]);
                 }
             }
             $transfer->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now()]);

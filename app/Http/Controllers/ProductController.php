@@ -189,6 +189,7 @@ class ProductController extends Controller
             'branch_prices.*' => ['nullable', 'array'],
             'branch_prices.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'is_active' => ['boolean'],
+            'track_batches' => ['boolean'],
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
@@ -207,6 +208,7 @@ class ProductController extends Controller
             'establishment_id' => $request->user()->establishment_id,
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
+            'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'branch_pricing' => $request->boolean('branch_pricing'),
             // بدون مدة = بدون ضمان، والوكيل فقط لما يكون الضمان عليه
             ...((int) ($data['warranty_months'] ?? 0) > 0

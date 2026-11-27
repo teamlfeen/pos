@@ -44,7 +44,12 @@ class PurchaseService
             $tax = Tax::forPurchase($product, $est, $supplier, isset($row['vat_rate']) && $row['vat_rate'] !== '' ? (float) $row['vat_rate'] : null);
             $net = round($qty * $cost, 2);
             $vat = round($net * $tax['vat_rate'] / 100, 2);
-            $lines[] = ['product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            // الصنف المتتبَّع يُستلم بدفعة وتاريخ انتهاء
+            $batchNo = trim((string) ($row['batch_no'] ?? ''));
+            if ($product->track_batches && ($batchNo === '' || empty($row['expires_on']))) {
+                throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الدفعات: اكتب رقم الدفعة وتاريخ الانتهاء."]);
+            }
+            $lines[] = ['batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -86,10 +91,12 @@ class PurchaseService
                     'product_id' => $product->id, 'quantity' => $line['quantity'], 'unit_cost' => $line['unit_cost'],
                     'product_unit_id' => $line['unit']?->id, 'unit_name' => $line['unit']?->name ?? Product::unitLabel($product->unit), 'unit_factor' => $line['factor'],
                     'vat_rate' => $line['vat_rate'], 'tax_category' => $line['tax_category'], 'tax_exemption_code' => $line['tax_exemption_code'], 'tax_exemption_reason' => $line['tax_exemption_reason'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
+                    'batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'],
                 ]);
                 $baseQty = $line['quantity'] * $line['factor'];
                 $baseCost = $line['unit_cost'] / $line['factor'];
-                $this->stock->move($location->id, $product, $baseQty, 'purchase', $purchase, $user, $baseCost, true);
+                $this->stock->move($location->id, $product, $baseQty, 'purchase', $purchase, $user, $baseCost, true,
+                    $line['batch_no'] ? ['batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on']] : null);
                 $this->stock->updateAverageCost($product, $baseQty, $baseCost);
             }
 
@@ -214,7 +221,8 @@ class PurchaseService
                 ]);
                 $baseQty = $l['qty'] * $factor;
                 $baseCost = (float) $item->unit_cost / $factor;
-                $this->stock->move($original->location_id, $item->product, -$baseQty, 'purchase_return', $return, $user, $baseCost);
+                // مردود صنف متتبَّع يخرج من نفس دفعة الاستلام
+                $this->stock->move($original->location_id, $item->product, -$baseQty, 'purchase_return', $return, $user, $baseCost, false, $item->batch_no ? ['batch_no' => $item->batch_no] : null);
                 $this->stock->updateAverageCost($item->product->refresh(), -$baseQty, $baseCost);
             }
 

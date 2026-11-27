@@ -42,6 +42,7 @@ class Product extends Model
             'is_active' => 'boolean',
             'branch_pricing' => 'boolean',
             'has_variants' => 'boolean',
+            'track_batches' => 'boolean',
             'variant_options' => 'array',
             'variant_values' => 'array',
         ];
@@ -119,7 +120,7 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants] + $this->only(['name', 'name_en', 'sku', 'category_id', 'type', 'price', 'cost', 'tax_rate_id', 'is_active', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants] + $this->only(['name', 'name_en', 'sku', 'category_id', 'type', 'price', 'cost', 'tax_rate_id', 'is_active', 'track_batches', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
@@ -155,6 +156,11 @@ class Product extends Model
     public function variantLabel(): string
     {
         return implode(' / ', array_values((array) $this->variant_values));
+    }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class);
     }
 
     public function isStocked(): bool
