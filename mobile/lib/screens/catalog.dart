@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'home.dart';
+import 'registers.dart';
+import 'scanner.dart';
+
+final _codePattern = RegExp(r'^[A-Za-z0-9_-]{4,64}$');
+
+class CatalogScreen extends StatefulWidget {
+  const CatalogScreen({super.key});
+
+  @override
+  State<CatalogScreen> createState() => _CatalogScreenState();
+}
+
+class _CatalogScreenState extends State<CatalogScreen> {
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  Timer? _debounce;
+  List<Category> _categories = [];
+  int? _category;
+  final List<Product> _items = [];
+  int _page = 1;
+  bool _hasMore = false;
+  bool _loading = false;
+  String? _error;
+  int? _registerId;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_hasMore && !_loading && _scroll.position.extentAfter < 400) _load(more: true);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // تغيير الصندوق = أسعار ورصيد مختلف
+    final id = context.watch<AppState>().register?.id;
+    if (id != null && id != _registerId) {
+      _registerId = id;
+      _load();
+      if (_categories.isEmpty) _loadCategories();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final list = await context.read<AppState>().api.categories();
+      if (mounted) setState(() => _categories = list);
+    } catch (_) {}
+  }
+
+  Future<void> _load({bool more = false}) async {
+    final app = context.read<AppState>();
+    if (app.register == null) return;
+    final seq = ++_seq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await app.api.products(registerId: app.register!.id, q: _search.text.trim(), categoryId: _category, page: more ? _page + 1 : 1);
+      if (seq != _seq || !mounted) return;
+      setState(() {
+        if (!more) _items.clear();
+        _items.addAll(page.items);
+        _page = page.page;
+        _hasMore = page.hasMore;
+      });
+    } on ApiException catch (e) {
+      if (seq == _seq && mounted) setState(() => _error = e.message);
+    } finally {
+      if (seq == _seq && mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _onSearch(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _load);
+  }
+
+  /// Enter في البحث: لو شكله باركود (أو قارئ باركود خارجي) يضيف مباشرة
+  Future<void> _onSubmit(String v) async {
+    final code = v.trim();
+    if (_codePattern.hasMatch(code) && await addByBarcode(context, code, quietMiss: true)) {
+      _search.clear();
+      _load();
+    }
+  }
+
+  Future<void> _scan() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const ScannerScreen()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final c = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => pickRegister(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const BrandMark(size: 34),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(app.register!.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(app.register!.branch.name, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                ]),
+              ),
+              const Icon(Icons.expand_more_rounded, size: 20),
+            ]),
+          ),
+        ),
+        actions: [
+          IconButton.filledTonal(tooltip: 'مسح باركود', onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: TextField(
+            controller: _search,
+            onChanged: _onSearch,
+            onSubmitted: _onSubmit,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'ابحث بالاسم أو الرمز أو الباركود',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'مسح',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _search.clear();
+                        _load();
+                      }),
+            ),
+          ),
+        ),
+        if (_categories.isNotEmpty)
+          SizedBox(
+            height: 46,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                _CategoryChip('الكل', _category == null, () => _pickCategory(null)),
+                for (final cat in _categories) _CategoryChip(cat.name, _category == cat.id, () => _pickCategory(cat.id)),
+              ],
+            ),
+          ),
+        if (_loading && _items.isEmpty) const LinearProgressIndicator(minHeight: 2),
+        Expanded(child: _body(c)),
+      ]),
+      floatingActionButton: app.cartCount == 0
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => HomeShell.goTo(context, 1),
+              icon: const Icon(Icons.shopping_bag_rounded),
+              label: Text('${app.cartCount} · ${money(app.cartTotal)}'),
+            ),
+    );
+  }
+
+  void _pickCategory(int? id) {
+    setState(() => _category = id);
+    _load();
+  }
+
+  Widget _body(ColorScheme c) {
+    if (_error != null && _items.isEmpty) {
+      return EmptyState(icon: Icons.wifi_off_rounded, title: _error!, action: OutlinedButton(onPressed: _load, child: const Text('إعادة المحاولة')));
+    }
+    if (!_loading && _items.isEmpty) {
+      return EmptyState(
+        icon: Icons.inventory_2_outlined,
+        title: 'لا توجد أصناف',
+        subtitle: _search.text.isEmpty ? null : 'جرّب كلمة أخرى أو امسح الباركود.',
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+        itemCount: _items.length + (_hasMore ? 1 : 0),
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, i) => i == _items.length
+            ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)))
+            : ProductTile(_items[i]),
+      ),
+    );
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip(this.label, this.selected, this.onTap);
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8, bottom: 6),
+      child: ChoiceChip(
+        label: Text(label, style: TextStyle(color: selected ? c.onPrimary : c.onSurface, fontWeight: selected ? FontWeight.w700 : null)),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => onTap(),
+      ),
+    );
+  }
+}
+
+class ProductTile extends StatelessWidget {
+  const ProductTile(this.p, {super.key});
+
+  final Product p;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final c = Theme.of(context).colorScheme;
+    final inCart = app.qtyOf(p);
+    final out = p.stock != null && p.stock! <= 0;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _add(context),
+        onLongPress: p.units.isEmpty ? null : () => _chooseUnit(context),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+              child: Text(p.name.characters.first, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                const SizedBox(height: 4),
+                Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(p.sku, style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
+                  if (p.stock != null)
+                    Text(out ? 'نفد من المعرض' : 'متوفر ${qty(p.stock!)} ${p.unit}',
+                        style: TextStyle(fontSize: 12, color: out ? c.error : c.onSurfaceVariant, fontWeight: out ? FontWeight.w700 : null)),
+                  if (p.stock == null) Text('خدمة', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                  if (p.units.isNotEmpty)
+                    Text('+ ${p.units.map((u) => u.name).join('، ')}', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                ]),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(money(p.price), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              inCart > 0
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: c.primary, borderRadius: BorderRadius.circular(999)),
+                      child: Text('× ${qty(inCart)}', style: TextStyle(color: c.onPrimary, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    )
+                  : Icon(Icons.add_circle_outline_rounded, color: c.onSurfaceVariant),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _add(BuildContext context) {
+    if (p.units.isNotEmpty) return _chooseUnit(context);
+    context.read<AppState>().add(p);
+    toast(context, 'أُضيف ${p.name}');
+  }
+
+  void _chooseUnit(BuildContext context) {
+    final app = context.read<AppState>();
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(p.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text('اختر الوحدة', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            for (final u in p.allUnits)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton(
+                  onPressed: () {
+                    app.add(p, unitId: u.id);
+                    Navigator.pop(ctx);
+                    toast(context, 'أُضيف ${p.name} (${u.name})');
+                  },
+                  child: Row(children: [
+                    Text(u.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (u.factor != 1) Text('  ·  ${qty(u.factor)} ${p.unit}', style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                    const Spacer(),
+                    Text(money(u.price), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// يضيف صنف بالباركود (باركود الكرتون = كرتون). يرجّع true لو أُضيف.
+Future<bool> addByBarcode(BuildContext context, String code, {bool quietMiss = false}) async {
+  final app = context.read<AppState>();
+  try {
+    final (p, unitId) = await app.api.barcode(code, app.register!.id);
+    app.add(p, unitId: unitId);
+    if (context.mounted) toast(context, 'أُضيف ${p.name}${unitId != null ? ' (${p.unitById(unitId).name})' : ''}');
+    return true;
+  } on ApiException catch (e) {
+    if (context.mounted && !(quietMiss && e.status == 404)) toast(context, e.status == 404 ? 'الباركود $code غير معروف' : e.message);
+    return false;
+  }
+}

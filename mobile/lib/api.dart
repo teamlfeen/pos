@@ -1,0 +1,135 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// خطأ من السيرفر برسالة جاهزة للعرض (أول خطأ تحقق أو message).
+class ApiException implements Exception {
+  ApiException(this.message, {this.status = 0});
+
+  final String message;
+  final int status;
+
+  bool get unauthorized => status == 401;
+
+  @override
+  String toString() => message;
+}
+
+/// عميل API v1 (docs/API.md). التوكن يُضاف لكل طلب، و401 يُبلّغ عبر [onUnauthorized].
+class Api {
+  Api({required this.baseUrl, this.token, http.Client? client}) : _http = client ?? http.Client();
+
+  String baseUrl;
+  String? token;
+  void Function()? onUnauthorized;
+  final http.Client _http;
+
+  Uri _uri(String path, [Map<String, dynamic>? query]) {
+    final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final q = <String, String>{};
+    query?.forEach((k, v) {
+      if (v != null && '$v'.isNotEmpty) q[k] = '$v';
+    });
+    return Uri.parse('$base/api/v1$path').replace(queryParameters: q.isEmpty ? null : q);
+  }
+
+  Map<String, String> get _headers => {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<Map<String, dynamic>> _send(Future<http.Response> Function() call) async {
+    http.Response res;
+    try {
+      res = await call().timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw ApiException('انتهت مهلة الاتصال بالسيرفر.');
+    } catch (_) {
+      throw ApiException('تعذّر الاتصال بالسيرفر. تأكد من العنوان والشبكة.');
+    }
+    Map<String, dynamic> body = {};
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      if (decoded is Map<String, dynamic>) body = decoded;
+    } catch (_) {}
+    if (res.statusCode >= 200 && res.statusCode < 300) return body;
+
+    if (res.statusCode == 401 && token != null) onUnauthorized?.call();
+    String msg = switch (res.statusCode) {
+      401 => 'انتهت الجلسة، سجّل الدخول من جديد.',
+      403 => 'ما عندك صلاحية لهذا الإجراء.',
+      404 => 'غير موجود.',
+      429 => 'طلبات كثيرة، انتظر دقيقة وحاول مرة ثانية.',
+      _ => 'حدث خطأ في السيرفر (${res.statusCode}).',
+    };
+    final errors = body['errors'];
+    if (errors is Map && errors.isNotEmpty) {
+      final first = errors.values.first;
+      msg = first is List && first.isNotEmpty ? '${first.first}' : '$first';
+    } else if (body['message'] is String && (body['message'] as String).isNotEmpty && res.statusCode != 401) {
+      msg = body['message'];
+    }
+    throw ApiException(msg, status: res.statusCode);
+  }
+
+  Future<Map<String, dynamic>> get(String path, [Map<String, dynamic>? query]) =>
+      _send(() => _http.get(_uri(path, query), headers: _headers));
+
+  Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? data]) =>
+      _send(() => _http.post(_uri(path), headers: _headers, body: jsonEncode(data ?? {})));
+
+  // ── الدخول ──
+  Future<(String, User)> login(String email, String password, String device) async {
+    final r = await post('/auth/login', {'email': email, 'password': password, 'device_name': device});
+    return (r['token'] as String, User.fromJson(r['user']));
+  }
+
+  Future<User> me() async => User.fromJson((await get('/me'))['user']);
+
+  Future<void> logout() async {
+    try {
+      await post('/auth/logout');
+    } catch (_) {}
+  }
+
+  // ── بيانات البيع ──
+  Future<List<Register>> registers() async =>
+      ((await get('/registers'))['data'] as List).map((e) => Register.fromJson(e)).toList();
+
+  Future<List<Category>> categories() async =>
+      ((await get('/categories'))['data'] as List).map((e) => Category.fromJson(e)).toList();
+
+  Future<Paged<Product>> products({required int registerId, String? q, int? categoryId, int page = 1}) async {
+    final r = await get('/products', {'register_id': registerId, 'q': q, 'category_id': categoryId, 'page': page, 'per_page': 40});
+    final meta = r['meta'] as Map<String, dynamic>;
+    return Paged((r['data'] as List).map((e) => Product.fromJson(e)).toList(), meta['current_page'], meta['last_page'], meta['total']);
+  }
+
+  /// باركود الكرتون يرجّع الوحدة معه
+  Future<(Product, int?)> barcode(String code, int registerId) async {
+    final r = await get('/products/barcode/${Uri.encodeComponent(code)}', {'register_id': registerId});
+    return (Product.fromJson(r['data']), r['unit_id'] as int?);
+  }
+
+  Future<List<Customer>> customers(String q) async =>
+      ((await get('/customers', {'q': q}))['data'] as List).map((e) => Customer.fromJson(e)).toList();
+
+  // ── طلبات الفواتير ──
+  Future<InvoiceRequest> submitRequest(Map<String, dynamic> data) async =>
+      InvoiceRequest.fromJson((await post('/invoice-requests', data))['data']);
+
+  Future<Paged<InvoiceRequest>> requests({String? status, int page = 1}) async {
+    final r = await get('/invoice-requests', {'status': status, 'page': page});
+    final meta = r['meta'] as Map<String, dynamic>;
+    return Paged((r['data'] as List).map((e) => InvoiceRequest.fromJson(e)).toList(), meta['current_page'], meta['last_page'], meta['total']);
+  }
+
+  Future<InvoiceRequest> request(int id) async => InvoiceRequest.fromJson((await get('/invoice-requests/$id'))['data']);
+
+  Future<InvoiceRequest> cancelRequest(int id) async =>
+      InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
+}

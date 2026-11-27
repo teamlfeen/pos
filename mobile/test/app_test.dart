@@ -1,0 +1,116 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sabeel_staff/api.dart';
+import 'package:sabeel_staff/models.dart';
+import 'package:sabeel_staff/state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, dynamic> _cable() => {
+      'id': 12,
+      'sku': 'CBL-01',
+      'name': 'كيبل USB-C',
+      'type': 'product',
+      'unit': 'قطعة',
+      'price': 30,
+      'vat_rate': 15,
+      'stock': 40,
+      'barcodes': ['111'],
+      'units': [
+        {'id': 5, 'name': 'علبة', 'factor': 10, 'price': 270, 'barcode': '222'},
+      ],
+    };
+
+http.Response _json(Object body, [int status = 200]) =>
+    http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
+
+void main() {
+  group('السلة', () {
+    test('الإجمالي يطابق حساب السيرفر (شامل / غير شامل الضريبة)', () {
+      final p = Product.fromJson(_cable());
+      final line = CartLine(p, 5, 2)..discount = 40;
+      expect(line.price, 270);
+      expect(line.total(true), 500); // 2×270−40
+      expect(line.total(false), closeTo(575, .001)); // +15%
+    });
+
+    test('نفس الصنف ونفس الوحدة يزيد الكمية، والوحدة المختلفة سطر جديد', () async {
+      SharedPreferences.setMockInitialValues({});
+      final app = AppState(await SharedPreferences.getInstance(), defaultServer: 'http://x');
+      final p = Product.fromJson(_cable());
+      app.add(p);
+      app.add(p);
+      app.add(p, unitId: 5);
+      expect(app.cartCount, 2);
+      expect(app.cart.first.quantity, 2);
+      expect(app.qtyOf(p), 12); // 2 قطع + علبة (10)
+      app.setQty(app.cart.first, 0);
+      expect(app.cartCount, 1);
+    });
+  });
+
+  group('API', () {
+    test('خطأ التحقق 422 يرجّع أول رسالة', () async {
+      final api = Api(
+        baseUrl: 'http://pos.test/',
+        token: 't',
+        client: MockClient((req) async {
+          expect(req.url.toString(), 'http://pos.test/api/v1/invoice-requests');
+          expect(req.headers['Authorization'], 'Bearer t');
+          return _json({
+            'message': 'invalid',
+            'errors': {
+              'cash_register_id': ['الصندوق غير متاح لك.']
+            }
+          }, 422);
+        }),
+      );
+      expect(() => api.submitRequest({}), throwsA(isA<ApiException>().having((e) => e.message, 'message', 'الصندوق غير متاح لك.')));
+    });
+
+    test('401 يستدعي onUnauthorized', () async {
+      var called = false;
+      final api = Api(baseUrl: 'http://pos.test', token: 'old', client: MockClient((_) async => _json({'message': 'Unauthenticated.'}, 401)))
+        ..onUnauthorized = () => called = true;
+      await expectLater(api.me(), throwsA(isA<ApiException>().having((e) => e.unauthorized, 'unauthorized', true)));
+      expect(called, isTrue);
+    });
+
+    test('باركود الكرتون يرجّع الوحدة، والفاتورة الصادرة تُقرأ', () async {
+      final api = Api(
+        baseUrl: 'http://pos.test',
+        token: 't',
+        client: MockClient((req) async {
+          if (req.url.path.contains('/barcode/')) return _json({'data': _cable(), 'unit_id': 5});
+          return _json({
+            'data': {
+              'id': 7,
+              'number': 'REQ-MAIN-000007',
+              'status': 'accepted',
+              'status_label': 'تم إصدار الفاتورة',
+              'cash_register': {
+                'id': 3,
+                'name': 'صندوق 1',
+                'branch': {'id': 1, 'code': 'MAIN', 'name': 'الرئيسي'}
+              },
+              'items': [
+                {'name': 'كيبل', 'unit': 'علبة', 'quantity': 1, 'price': 270, 'discount': 0, 'line_total': 270}
+              ],
+              'estimated_total': 270,
+              'invoice': {'id': 91, 'number': 'INV-1', 'total': 270, 'vat': 35.22, 'public_url': 'http://localhost/i/abc', 'pdf_url': 'http://localhost/i/abc/pdf'},
+            }
+          });
+        }),
+      );
+      final (p, unit) = await api.barcode('222', 3);
+      expect(unit, 5);
+      expect(p.unitById(unit).name, 'علبة');
+      final r = await api.request(7);
+      expect(r.isPending, isFalse);
+      expect(r.invoice!.total, 270);
+      expect(r.branchName, 'الرئيسي');
+    });
+  });
+}

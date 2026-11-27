@@ -1,0 +1,188 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'models.dart';
+
+/// سطر في السلة: الصنف + الوحدة (null = الأساسية) + الكمية + الخصم
+class CartLine {
+  CartLine(this.product, this.unitId, this.quantity);
+
+  final Product product;
+  int? unitId;
+  double quantity;
+  double discount = 0;
+
+  ProductUnit get unit => product.unitById(unitId);
+  double get price => unit.price;
+
+  /// نفس حساب السيرفر (Pricing::line): الخصم من الإجمالي، والضريبة حسب «الأسعار شاملة»
+  double total(bool pricesIncludeVat) {
+    final net = (quantity * price - discount).clamp(0, double.infinity).toDouble();
+    return pricesIncludeVat ? net : net * (1 + product.vatRate / 100);
+  }
+}
+
+class AppState extends ChangeNotifier {
+  AppState(this._prefs, {String? defaultServer})
+      : api = Api(baseUrl: _prefs.getString('server') ?? defaultServer ?? 'http://192.168.1.10:8090', token: _prefs.getString('token')) {
+    api.onUnauthorized = () => _clearSession(notify: true);
+    themeMode = ThemeMode.values.byName(_prefs.getString('theme') ?? 'system');
+  }
+
+  final SharedPreferences _prefs;
+  final Api api;
+
+  User? user;
+  List<Register> registers = [];
+  Register? register;
+  final List<CartLine> cart = [];
+  String cartNotes = '';
+  Customer? customer;
+  ThemeMode themeMode = ThemeMode.system;
+  bool booting = true;
+
+  bool get signedIn => api.token != null && user != null;
+  String get server => api.baseUrl;
+  bool get pricesIncludeVat => user?.pricesIncludeVat ?? true;
+
+  // ── الجلسة ──
+  Future<void> boot() async {
+    if (api.token != null) {
+      try {
+        user = await api.me();
+        await loadRegisters();
+      } on ApiException catch (e) {
+        if (e.unauthorized) await _clearSession();
+      }
+    }
+    booting = false;
+    notifyListeners();
+  }
+
+  Future<void> login(String server, String email, String password) async {
+    api.baseUrl = server.trim();
+    final (token, u) = await api.login(email.trim(), password, _deviceName());
+    api.token = token;
+    user = u;
+    await _prefs.setString('server', api.baseUrl);
+    await _prefs.setString('token', token);
+    await loadRegisters();
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await api.logout();
+    await _clearSession(notify: true);
+  }
+
+  Future<void> _clearSession({bool notify = false}) async {
+    api.token = null;
+    user = null;
+    register = null;
+    registers = [];
+    cart.clear();
+    customer = null;
+    await _prefs.remove('token');
+    if (notify) notifyListeners();
+  }
+
+  String _deviceName() => 'sabeel-staff-${kIsWeb ? 'web' : defaultTargetPlatform.name}';
+
+  // ── الصندوق ──
+  Future<void> loadRegisters() async {
+    registers = await api.registers();
+    final saved = _prefs.getInt('register');
+    register = registers.where((r) => r.id == saved).firstOrNull ?? (registers.length == 1 ? registers.first : null);
+    notifyListeners();
+  }
+
+  /// تغيير الصندوق يغيّر الفرع (الأسعار والرصيد)، فالسلة تفضى
+  void selectRegister(Register r) {
+    if (register?.id != r.id) cart.clear();
+    register = r;
+    _prefs.setInt('register', r.id);
+    notifyListeners();
+  }
+
+  // ── السلة ──
+  int get cartCount => cart.length;
+  double get cartTotal => cart.fold(0, (s, l) => s + l.total(pricesIncludeVat));
+
+  double get cartVat => cart.fold(0, (s, l) {
+        final t = l.total(pricesIncludeVat);
+        final rate = l.product.vatRate / 100;
+        return s + (rate == 0 ? 0 : t - t / (1 + rate));
+      });
+
+  /// نفس الصنف بنفس الوحدة يزيد الكمية بدل سطر جديد
+  void add(Product p, {int? unitId, double qty = 1}) {
+    final existing = cart.where((l) => l.product.id == p.id && l.unitId == unitId).firstOrNull;
+    if (existing != null) {
+      existing.quantity += qty;
+    } else {
+      cart.add(CartLine(p, unitId, qty));
+    }
+    notifyListeners();
+  }
+
+  double qtyOf(Product p) => cart.where((l) => l.product.id == p.id).fold(0, (s, l) => s + l.quantity * l.unit.factor);
+
+  void setQty(CartLine l, double q) {
+    if (q <= 0) {
+      cart.remove(l);
+    } else {
+      l.quantity = q;
+    }
+    notifyListeners();
+  }
+
+  void setUnit(CartLine l, int? unitId) {
+    l.unitId = unitId;
+    notifyListeners();
+  }
+
+  void setDiscount(CartLine l, double d) {
+    l.discount = d < 0 ? 0 : d;
+    notifyListeners();
+  }
+
+  void remove(CartLine l) {
+    cart.remove(l);
+    notifyListeners();
+  }
+
+  void setCustomer(Customer? c) {
+    customer = c;
+    notifyListeners();
+  }
+
+  void clearCart() {
+    cart.clear();
+    customer = null;
+    cartNotes = '';
+    notifyListeners();
+  }
+
+  Future<InvoiceRequest> submit() async {
+    final r = await api.submitRequest({
+      'cash_register_id': register!.id,
+      'party_id': customer?.id,
+      'notes': cartNotes.trim().isEmpty ? null : cartNotes.trim(),
+      'items': [
+        for (final l in cart)
+          {'product_id': l.product.id, 'unit_id': l.unitId, 'quantity': l.quantity, if (user!.can('discount')) 'discount': l.discount},
+      ],
+    });
+    clearCart();
+    return r;
+  }
+
+  // ── المظهر ──
+  void setTheme(ThemeMode m) {
+    themeMode = m;
+    _prefs.setString('theme', m.name);
+    notifyListeners();
+  }
+}

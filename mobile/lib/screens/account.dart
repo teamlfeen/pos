@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../state.dart';
+import '../widgets.dart';
+import 'registers.dart';
+
+class AccountScreen extends StatelessWidget {
+  const AccountScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final u = app.user!;
+    final c = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('حسابي')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: c.primary,
+                foregroundColor: c.onPrimary,
+                child: Text(u.name.characters.first, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(u.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  Text(u.email, textDirection: TextDirection.ltr, style: TextStyle(color: c.onSurfaceVariant)),
+                  const SizedBox(height: 4),
+                  Text('${u.role} · ${u.establishment}', style: TextStyle(color: c.onSurfaceVariant, fontSize: 13)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.point_of_sale_rounded),
+              title: const Text('الصندوق الحالي'),
+              subtitle: Text('${app.register?.name ?? '—'} · ${app.register?.branch.name ?? ''}'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => pickRegister(context),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.store_mall_directory_outlined),
+              title: const Text('فروعي'),
+              subtitle: Text(u.branches.map((b) => b.name).join('، ')),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.verified_user_outlined),
+              title: const Text('الصلاحيات'),
+              subtitle: Text([
+                if (u.can('request-invoice')) 'طلب فاتورة',
+                if (u.can('discount')) 'الخصم',
+                if (u.can('sell')) 'البيع',
+              ].join(' · ').ifEmpty('عرض فقط')),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('المظهر', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined), label: Text('فاتح')),
+                  ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined), label: Text('داكن')),
+                  ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined), label: Text('النظام')),
+                ],
+                selected: {app.themeMode},
+                onSelectionChanged: (s) => app.setTheme(s.first),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.dns_outlined),
+              title: const Text('السيرفر'),
+              subtitle: Text(app.server, textDirection: TextDirection.ltr, textAlign: TextAlign.start),
+            ),
+            const Divider(),
+            ListTile(
+              leading: Icon(Icons.logout_rounded, color: c.error),
+              title: Text('تسجيل الخروج', style: TextStyle(color: c.error, fontWeight: FontWeight.w700)),
+              onTap: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('تسجيل الخروج؟'),
+                    content: Text(app.cart.isEmpty ? 'سيتم إلغاء جلسة هذا الجهاز.' : 'في السلة ${app.cartCount} أصناف لم تُرسل وستُحذف.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج')),
+                    ],
+                  ),
+                );
+                if (ok == true) app.logout();
+              },
+            ),
+          ]),
+        ),
+        const SizedBox(height: 18),
+        const Center(child: BrandMark(size: 28)),
+        const SizedBox(height: 6),
+        Center(child: Text('سبيل — تطبيق الموظف 1.0', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12))),
+      ]),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}

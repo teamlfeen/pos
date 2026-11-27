@@ -27,6 +27,14 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
 });
 
+// نسخة الويب من تطبيق الموظف (Flutter، mobile/build-web.sh → public/staff) — الدخول داخل التطبيق بالتوكن
+Route::get('/staff', function () {
+    abort_unless(is_file($index = public_path('staff/index.html')), 404, 'نسخة الويب من التطبيق غير مبنية.');
+
+    return response()->file($index, ['Cache-Control' => 'no-cache']);
+})->name('staff-app');
+Route::redirect('/app', '/staff/');
+
 // رابط الفاتورة العام (من غير دخول)
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');

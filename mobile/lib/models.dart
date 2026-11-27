@@ -1,0 +1,248 @@
+double _d(dynamic v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
+
+class Paged<T> {
+  Paged(this.items, this.page, this.lastPage, this.total);
+
+  final List<T> items;
+  final int page;
+  final int lastPage;
+  final int total;
+
+  bool get hasMore => page < lastPage;
+}
+
+class Branch {
+  Branch(this.id, this.code, this.name);
+
+  factory Branch.fromJson(Map<String, dynamic> j) => Branch(j['id'], '${j['code'] ?? ''}', '${j['name'] ?? ''}');
+
+  final int id;
+  final String code;
+  final String name;
+}
+
+class User {
+  User({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.role,
+    required this.permissions,
+    required this.establishment,
+    required this.pricesIncludeVat,
+    required this.vatNumber,
+    required this.branches,
+  });
+
+  factory User.fromJson(Map<String, dynamic> j) {
+    final est = (j['establishment'] ?? {}) as Map<String, dynamic>;
+    return User(
+      id: j['id'],
+      name: '${j['name']}',
+      email: '${j['email']}',
+      role: '${j['role'] ?? ''}',
+      permissions: ((j['permissions'] ?? []) as List).map((e) => '$e').toSet(),
+      establishment: '${est['name'] ?? ''}',
+      pricesIncludeVat: est['prices_include_vat'] == true,
+      vatNumber: est['vat_number']?.toString(),
+      branches: ((j['branches'] ?? []) as List).map((e) => Branch.fromJson(e)).toList(),
+    );
+  }
+
+  final int id;
+  final String name;
+  final String email;
+  final String role;
+  final Set<String> permissions;
+  final String establishment;
+  final bool pricesIncludeVat;
+  final String? vatNumber;
+  final List<Branch> branches;
+
+  bool can(String p) => permissions.contains(p);
+}
+
+class Register {
+  Register({required this.id, required this.code, required this.name, required this.branch, required this.location, required this.isOpen});
+
+  factory Register.fromJson(Map<String, dynamic> j) => Register(
+        id: j['id'],
+        code: '${j['code'] ?? ''}',
+        name: '${j['name']}',
+        branch: Branch.fromJson(j['branch']),
+        location: j['location']?['name']?.toString(),
+        isOpen: j['is_open'] == true,
+      );
+
+  final int id;
+  final String code;
+  final String name;
+  final Branch branch;
+  final String? location;
+  final bool isOpen;
+}
+
+class Category {
+  Category(this.id, this.name);
+
+  factory Category.fromJson(Map<String, dynamic> j) => Category(j['id'], '${j['name']}');
+
+  final int id;
+  final String name;
+}
+
+class ProductUnit {
+  ProductUnit({required this.id, required this.name, required this.factor, required this.price, this.barcode});
+
+  factory ProductUnit.fromJson(Map<String, dynamic> j) =>
+      ProductUnit(id: j['id'], name: '${j['name']}', factor: _d(j['factor']), price: _d(j['price']), barcode: j['barcode']?.toString());
+
+  final int? id; // null = الوحدة الأساسية
+  final String name;
+  final double factor;
+  final double price;
+  final String? barcode;
+}
+
+class Product {
+  Product({
+    required this.id,
+    required this.sku,
+    required this.name,
+    this.category,
+    required this.type,
+    required this.unit,
+    required this.price,
+    required this.vatRate,
+    this.stock,
+    required this.barcodes,
+    required this.units,
+    this.warrantyMonths,
+  });
+
+  factory Product.fromJson(Map<String, dynamic> j) => Product(
+        id: j['id'],
+        sku: '${j['sku'] ?? ''}',
+        name: '${j['name']}',
+        category: j['category']?['name']?.toString(),
+        type: '${j['type'] ?? 'product'}',
+        unit: '${j['unit'] ?? ''}',
+        price: _d(j['price']),
+        vatRate: _d(j['vat_rate']),
+        stock: j['stock'] == null ? null : _d(j['stock']),
+        barcodes: ((j['barcodes'] ?? []) as List).map((e) => '$e').toList(),
+        units: ((j['units'] ?? []) as List).map((e) => ProductUnit.fromJson(e)).toList(),
+        warrantyMonths: j['warranty_months'] as int?,
+      );
+
+  final int id;
+  final String sku;
+  final String name;
+  final String? category;
+  final String type;
+  final String unit;
+  final double price;
+  final double vatRate;
+  final double? stock;
+  final List<String> barcodes;
+  final List<ProductUnit> units;
+  final int? warrantyMonths;
+
+  /// الوحدة الأساسية أولاً ثم العلب/الكراتين
+  List<ProductUnit> get allUnits => [ProductUnit(id: null, name: unit, factor: 1, price: price), ...units];
+
+  ProductUnit unitById(int? id) => allUnits.firstWhere((u) => u.id == id, orElse: () => allUnits.first);
+}
+
+class Customer {
+  Customer(this.id, this.name, this.phone, this.vatNumber);
+
+  factory Customer.fromJson(Map<String, dynamic> j) =>
+      Customer(j['id'], '${j['name']}', j['phone']?.toString(), j['vat_number']?.toString());
+
+  final int id;
+  final String name;
+  final String? phone;
+  final String? vatNumber;
+}
+
+class RequestItem {
+  RequestItem(this.name, this.unit, this.quantity, this.price, this.discount, this.lineTotal);
+
+  factory RequestItem.fromJson(Map<String, dynamic> j) => RequestItem('${j['name'] ?? '—'}', '${j['unit'] ?? ''}',
+      _d(j['quantity']), _d(j['price']), _d(j['discount']), _d(j['line_total']));
+
+  final String name;
+  final String unit;
+  final double quantity;
+  final double price;
+  final double discount;
+  final double lineTotal;
+}
+
+class IssuedInvoice {
+  IssuedInvoice(this.id, this.number, this.total, this.vat, this.publicUrl, this.pdfUrl);
+
+  factory IssuedInvoice.fromJson(Map<String, dynamic> j) =>
+      IssuedInvoice(j['id'], '${j['number']}', _d(j['total']), _d(j['vat']), '${j['public_url']}', '${j['pdf_url']}');
+
+  final int id;
+  final String number;
+  final double total;
+  final double vat;
+  final String publicUrl;
+  final String pdfUrl;
+}
+
+class InvoiceRequest {
+  InvoiceRequest({
+    required this.id,
+    required this.number,
+    required this.status,
+    required this.statusLabel,
+    required this.registerName,
+    required this.branchName,
+    this.party,
+    this.notes,
+    this.rejectReason,
+    required this.items,
+    required this.estimatedTotal,
+    this.createdAt,
+    this.processedAt,
+    this.invoice,
+  });
+
+  factory InvoiceRequest.fromJson(Map<String, dynamic> j) => InvoiceRequest(
+        id: j['id'],
+        number: '${j['number']}',
+        status: '${j['status']}',
+        statusLabel: '${j['status_label']}',
+        registerName: '${j['cash_register']?['name'] ?? ''}',
+        branchName: '${j['cash_register']?['branch']?['name'] ?? ''}',
+        party: j['party']?['name']?.toString(),
+        notes: j['notes']?.toString(),
+        rejectReason: j['reject_reason']?.toString(),
+        items: ((j['items'] ?? []) as List).map((e) => RequestItem.fromJson(e)).toList(),
+        estimatedTotal: _d(j['estimated_total']),
+        createdAt: DateTime.tryParse('${j['created_at']}')?.toLocal(),
+        processedAt: DateTime.tryParse('${j['processed_at']}')?.toLocal(),
+        invoice: j['invoice'] == null ? null : IssuedInvoice.fromJson(j['invoice']),
+      );
+
+  final int id;
+  final String number;
+  final String status;
+  final String statusLabel;
+  final String registerName;
+  final String branchName;
+  final String? party;
+  final String? notes;
+  final String? rejectReason;
+  final List<RequestItem> items;
+  final double estimatedTotal;
+  final DateTime? createdAt;
+  final DateTime? processedAt;
+  final IssuedInvoice? invoice;
+
+  bool get isPending => status == 'pending';
+}
