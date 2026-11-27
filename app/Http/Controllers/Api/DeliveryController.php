@@ -40,7 +40,7 @@ class DeliveryController extends Controller
             'data' => $active->map(fn ($o) => $this->payload($o))->values(),
             'done' => $done->map(fn ($o) => $this->payload($o))->values(),
             'custody' => ['amount' => round((float) $custody->sum('collected_amount') + (float) $collections->sum('amount'), 2), 'count' => $custody->count() + $collections->count(),
-                'balance' => (float) (FinancialAccount::where('custodian_id', $user->id)->value('balance') ?? 0)],
+                'balance' => (float) (FinancialAccount::where('custodian_id', $user->id)->value('balance') ?? 0), 'limit' => $user->custody_limit === null ? null : (float) $user->custody_limit],
             'terminals' => PaymentTerminal::whereIn('branch_id', $user->branchIds())->where('is_active', true)->where('integration', '!=', 'integrated')->orderBy('name')
                 ->get(['id', 'name', 'terminal_id', 'branch_id']),
         ]);

@@ -28,6 +28,11 @@ class CustomerCollection
         $payment = ['method' => $data['method'], 'amount' => round((float) $data['amount'], 2), 'reference' => $data['reference'] ?? null,
             'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null];
         if ($data['method'] === 'cash') {
+            $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
+            if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
+                throw ValidationException::withMessages(['amount' => 'تجاوزت حد عهدتك النقدية ('.number_format($limit, 2).' ر.س، في عهدتك الآن '.number_format($user->custodyBalance(), 2)
+                    .'). سلّم النقد للصندوق أول، أو حصّل بالشبكة أو التحويل.']);
+            }
             $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
         }
 

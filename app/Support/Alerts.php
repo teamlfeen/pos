@@ -79,6 +79,17 @@ class Alerts
             $add('payables_due', $due->contains(fn ($d) => $d['days'] > 0) ? 'warn' : 'info', 'فواتير موردين مستحقة السداد', 'متأخرة أو تستحق خلال 7 أيام — بمبلغ '.number_format((float) $due->sum('open'), 2),
                 $due->count(), route('reports.show', ['receivables-aging', 'party_type' => 'suppliers']));
 
+            // عهد المندوبين/المحصّلين: تجاوز الحد، أو نقد ما تسلّم من أكثر من 24 ساعة
+            $custodians = \App\Models\FinancialAccount::where('establishment_id', $est)->whereNotNull('custodian_id')->where('balance', '>', 0)->with('custodian:id,custody_limit')->get()
+                ->filter(fn ($a) => $a->custodian && $a->custodian->branches()->whereIn('branches.id', $branches)->exists());
+            $over = $custodians->filter(fn ($a) => $a->custodian->custody_limit !== null && (float) $a->balance > (float) $a->custodian->custody_limit);
+            $add('custody_over_limit', 'bad', 'عهدة نقدية تجاوزت الحد', 'استلم النقد من المندوب/المحصّل — بمبلغ '.number_format((float) $over->sum('balance'), 2), $over->count(), route('online-orders.drivers'));
+            $staleCut = now()->subDay();
+            $stale = $custodians->reject(fn ($a) => $over->contains('id', $a->id))->filter(fn ($a) => \App\Models\CashMovement::where('financial_account_id', $a->id)->where('direction', 'in')
+                ->where('category', 'customer_payment')->whereNull('custody_transfer_id')->where('created_at', '<', $staleCut)->exists()
+                || \App\Models\OnlineOrder::where('driver_id', $a->custodian_id)->where('collected_method', 'cash')->whereNull('driver_settlement_id')->where('delivered_at', '<', $staleCut)->exists());
+            $add('custody_stale', 'warn', 'نقد في العهدة من أكثر من يوم', 'سلّمه للصندوق من «عهدة المندوبين»', $stale->count(), route('online-orders.drivers'));
+
             $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))
                 ->whereHas('cashRegister', fn ($w) => $w->whereIn('branch_id', $branches));
             $add('sessions_long', 'warn', 'ورديات مفتوحة أكثر من 14 ساعة', 'أغلقها وطابق النقد', $long->count(), route('sessions.index'));

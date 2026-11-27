@@ -42,7 +42,8 @@ class CollectionsSummaryCardState extends State<CollectionsSummaryCard> {
     final s = _s;
     if (s == null) return const SizedBox.shrink();
     final c = Theme.of(context).colorScheme;
-    final custody = _d(s['custody']['amount']);
+    // رصيد العهدة كامل (تحصيلات العملاء + نقد طلبات التوصيل)
+    final custody = _d(s['custody']['balance'] ?? s['custody']['amount']);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Card(
@@ -117,7 +118,8 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
   }
 
   Widget _body(ColorScheme c, Map<String, dynamic> s) {
-    final custody = _d(s['custody']['amount']);
+    final fromCustomers = _d(s['custody']['amount']);
+    final custody = _d(s['custody']['balance'] ?? fromCustomers);
     final items = (s['items'] as List).cast<Map<String, dynamic>>();
     final total = items.fold<double>(0, (t, m) => t + _d(m['amount']));
     final muted = TextStyle(color: c.onSurfaceVariant, fontSize: 12);
@@ -130,9 +132,22 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
             Text(custody > 0 ? 'نقد في عهدتك' : 'ما عليك عهدة نقدية', style: TextStyle(color: custody > 0 ? c.onPrimary.withValues(alpha: .8) : c.onSurfaceVariant)),
             const SizedBox(height: 4),
             Text(money(custody), style: TextStyle(color: custody > 0 ? c.onPrimary : c.onSurface, fontSize: 26, fontWeight: FontWeight.w800)),
+            if (s['custody']['limit'] != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                  _d(s['custody']['balance']) > _d(s['custody']['limit'])
+                      ? 'تجاوزت حد العهدة ${money(_d(s['custody']['limit']))} — سلّم للصندوق'
+                      : 'حد العهدة ${money(_d(s['custody']['limit']))} · المتاح ${money(_d(s['custody']['limit']) - _d(s['custody']['balance']))}',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: custody > 0 ? c.onPrimary : c.onSurfaceVariant)),
+            ],
+            if (custody - fromCustomers >= 0.01) ...[
+              const SizedBox(height: 6),
+              Text('تحصيلات عملاء ${money(fromCustomers)} · نقد طلبات توصيل ${money(custody - fromCustomers)}',
+                  style: TextStyle(fontSize: 13, color: c.onPrimary.withValues(alpha: .85))),
+            ],
             if (custody > 0) ...[
               const SizedBox(height: 6),
-              Text('${s['custody']['count']} سند · سلّمها للكاشير، وتنقفل من «عهدة المندوبين» بسند تسليم',
+              Text('سلّمها للكاشير، وتنقفل من «عهدة المندوبين» بسند تسليم',
                   style: TextStyle(fontSize: 13, color: c.onPrimary)),
             ],
           ]),

@@ -114,6 +114,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'ماجد المندوب',
             'email' => 'driver@sabeel.test',
             'phone' => '0550001111',
+            'custody_limit' => 1500,
             'role' => 'employee',
             'role_id' => $roles['مندوب توصيل']->id,
             'password' => 'Driver@123',

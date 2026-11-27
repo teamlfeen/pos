@@ -120,6 +120,7 @@ class UserController extends Controller
             'branches' => [$user?->isOwner() ? 'nullable' : 'required', 'array', 'min:1'],
             'branches.*' => [Rule::exists('branches', 'id')->where('establishment_id', $estId)],
             'is_active' => ['boolean'],
+            'custody_limit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ], [
             'branches.required' => 'اختر فرعاً واحداً على الأقل.',
             'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',

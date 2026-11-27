@@ -27,7 +27,7 @@
                             <td class="text-sm text-slate-500">{{ $u->isOwner() ? 'كل الفروع' : $u->branches->pluck('code')->join('، ') }}</td>
                             <td>@if ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">نشط</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">موقوف</span>@endif</td>
                             <td class="text-sm tabular-nums text-slate-500">{{ $u->last_login_at?->diffForHumans() ?? '—' }}</td>
-                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}")'>تعديل</button>@endif</td>
+                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}")'>تعديل</button>@endif</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -43,6 +43,7 @@
         <div><label class="label">الجوال</label><input name="phone" class="input" dir="ltr"></div>
         <div><label class="label">كلمة المرور</label><input name="password" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="8 أحرف وأرقام — فاضي = بدون تغيير"></div>
         <div><label class="label">الدور</label><select name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
+        <div><label class="label">حد العهدة النقدية</label><input name="custody_limit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="فاضي = بدون حد"><p class="mt-1 text-xs text-slate-500">للمندوب والمحصّل: يوقف التحصيل النقدي الميداني لين يسلّم للصندوق.</p></div>
         <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> نشط</label>
         <div class="sm:col-span-2"><label class="label">الفروع</label>
             <div class="flex flex-wrap gap-3">@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>

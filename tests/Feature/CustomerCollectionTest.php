@@ -147,4 +147,28 @@ class CustomerCollectionTest extends TestCase
             ->assertSee('مؤسسة التحصيل')->assertSee('في العهدة')->assertSee('مسلّم');
         $this->get(route('reports.export', ['collector-collections', 'csv']))->assertOk();
     }
+
+    public function test_custody_limit_blocks_field_cash_and_raises_alert(): void
+    {
+        $this->actingAs($this->owner)->put(route('users.update', $this->collector), ['name' => $this->collector->name, 'email' => $this->collector->email, 'phone' => '0550002222',
+            'role_id' => $this->collector->role_id, 'branches' => [$this->register->branch_id], 'is_active' => 1, 'custody_limit' => 250])->assertSessionHasNoErrors();
+        $this->assertEquals(250, (float) $this->collector->fresh()->custody_limit);
+
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->collector->fresh());
+        $this->assertEquals(250, $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->json('data.collect.custody.available'));
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 100])->assertUnprocessable()->assertJsonValidationErrors('amount');
+        // الشبكة ما تدخل العهدة فتمشي
+        $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 100, 'payment_terminal_id' => $terminal->id])->assertCreated();
+        $this->getJson('/api/v1/collections/mine')->assertJsonPath('data.custody.limit', 250)->assertJsonPath('data.custody.balance', 200);
+
+        // المدير يرفع العهدة فوق الحد بنقد توصيل (ما يتوقف) ← تنبيه «تجاوزت الحد»
+        $this->collector->update(['custody_limit' => 150]);
+        \App\Support\Alerts::forget($this->owner);
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee('عهدة نقدية تجاوزت الحد');
+        $this->get(route('online-orders.drivers'))->assertSee('متجاوز');
+    }
 }

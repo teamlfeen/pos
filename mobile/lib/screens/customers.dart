@@ -369,6 +369,8 @@ class _CollectSheetState extends State<_CollectSheet> {
   String? _error;
 
   List<Map<String, dynamic>> get _terminals => ((widget.account['collect'] as Map)['terminals'] as List).cast<Map<String, dynamic>>();
+  Map<String, dynamic>? get _custody => (widget.account['collect'] as Map)['custody'] as Map<String, dynamic>?;
+  double? get _available => _custody?['available'] == null ? null : _d(_custody!['available']);
   List<Map<String, dynamic>> get _banks => ((widget.account['collect'] as Map)['accounts'] as List).cast<Map<String, dynamic>>();
 
   @override
@@ -380,6 +382,8 @@ class _CollectSheetState extends State<_CollectSheet> {
     _amount = TextEditingController(text: suggest > 0 ? suggest.toStringAsFixed(2) : '');
     if (_terminals.isNotEmpty) _terminal = _terminals.first['id'] as int;
     if (_banks.isNotEmpty) _bank = _banks.first['id'] as int;
+    // العهدة وصلت حدها: نبدأ بالشبكة بدل النقد
+    if (_available == 0 && _terminals.isNotEmpty) _method = 'card';
   }
 
   @override
@@ -438,7 +442,15 @@ class _CollectSheetState extends State<_CollectSheet> {
           ),
           const SizedBox(height: 12),
           if (_method == 'cash')
-            Text('المبلغ يُسجّل في عهدتك لين تسلّمه للكاشير.', textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant)),
+            Text(
+              _available == null
+                  ? 'المبلغ يُسجّل في عهدتك لين تسلّمه للكاشير.'
+                  : _available! > 0
+                      ? 'يُسجّل في عهدتك · المتاح ${money(_available!)} من حد ${money(_d(_custody!['limit']))}'
+                      : 'عهدتك وصلت الحد (${money(_d(_custody!['limit']))}) — سلّم النقد للكاشير أو حصّل بالشبكة/التحويل.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _available == 0 ? c.error : c.onSurfaceVariant, fontWeight: _available == 0 ? FontWeight.w600 : null),
+            ),
           if (_method == 'card')
             DropdownButtonFormField<int>(
               initialValue: _terminal,

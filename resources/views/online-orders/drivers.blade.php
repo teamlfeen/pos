@@ -29,6 +29,7 @@
                     <div class="text-end">
                         <div class="text-xs text-slate-500">في عهدته</div>
                         <div @class(['text-xl font-bold tabular-nums', 'text-amber-700 dark:text-amber-300' => $sum > 0])>{{ $f($sum) }}</div>
+                        @if ($u->custody_limit !== null)<div @class(['text-xs', 'font-bold text-rose-700 dark:text-rose-300' => $d['balance'] > (float) $u->custody_limit, 'text-slate-500' => $d['balance'] <= (float) $u->custody_limit])>الحد {{ $f((float) $u->custody_limit) }}@if ($d['balance'] > (float) $u->custody_limit) — متجاوز@endif</div>@endif
                         @if ($d['account'] && abs($d['balance'] - $sum) >= 0.01)<div class="text-xs text-slate-500" title="رصيد حساب العهدة في الدفاتر">رصيد الحساب {{ $f($d['balance']) }}</div>@endif
                     </div>
                 </div>

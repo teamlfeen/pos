@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password'])]
+#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -36,12 +36,19 @@ class User extends Authenticatable
      *
      * @return array<string, string>
      */
+    /** النقد اللي في عهدته الآن (رصيد حساب العهدة: تحصيلات التوصيل + التحصيلات الميدانية) */
+    public function custodyBalance(): float
+    {
+        return round((float) (FinancialAccount::where('custodian_id', $this->id)->value('balance') ?? 0), 2);
+    }
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'custody_limit' => 'decimal:2',
             'last_login_at' => 'datetime',
         ];
     }

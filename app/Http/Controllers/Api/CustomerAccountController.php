@@ -92,7 +92,9 @@ class CustomerAccountController extends Controller
             'today' => ['count' => $todayRows->count(), 'total' => round((float) $todayRows->sum('amount'), 2),
                 'by_method' => collect(CashMovement::METHODS)->map(fn ($label, $k) => ['method' => $k, 'label' => $label, 'amount' => round((float) $todayRows->where('method', $k)->sum('amount'), 2)])->values()],
             'custody' => ['amount' => round((float) $custody->sum('amount'), 2), 'count' => $custody->count(),
-                'oldest_at' => $custody->min('created_at')?->toIso8601String()],
+                'oldest_at' => $custody->min('created_at')?->toIso8601String(),
+                // رصيد حساب العهدة كامل (يشمل نقد طلبات التوصيل) والحد من بيانات المستخدم
+                'balance' => $user->custodyBalance(), 'limit' => $user->custody_limit === null ? null : (float) $user->custody_limit],
             'days' => $days,
             'items' => $items->map(fn (CashMovement $m) => [
                 'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::METHODS[$m->method] ?? $m->method,
@@ -114,7 +116,10 @@ class CustomerAccountController extends Controller
             return null;
         }
 
+        $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
+
         return [
+            'custody' => ['balance' => $user->custodyBalance(), 'limit' => $limit, 'available' => $limit === null ? null : round(max(0, $limit - $user->custodyBalance()), 2)],
             'terminals' => PaymentTerminal::whereIn('branch_id', $user->branchIds())->where('is_active', true)->where('integration', '!=', 'integrated')->orderBy('name')
                 ->get(['id', 'name', 'terminal_id', 'branch_id']),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('custodian_id')->where('type', '!=', 'cash')->orderBy('name')
