@@ -167,6 +167,7 @@ Route::middleware('auth')->group(function () {
             'purchase_request' => route('purchase-requests.show', $n->data['ref_id']),
             'transfer_request' => route('transfer-requests.show', $n->data['ref_id']),
             'invoice_request' => route('invoice-requests.index'),
+            'smart_reorder' => route('smart-reorder.index'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -220,6 +221,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/{purchaseOrder}/advance', 'advance')->name('advance');
         Route::get('/{purchaseOrder}/print', 'print')->name('print');
         Route::get('/{purchaseOrder}/pdf', 'pdf')->name('pdf');
+    });
+    Route::middleware('can:purchase')->controller(\App\Http\Controllers\SmartReorderController::class)->prefix('smart-reorder')->name('smart-reorder.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/all', 'storeAll')->name('store-all');
+        Route::post('/assign', 'assign')->name('assign');
+        Route::post('/settings', 'settings')->name('settings');
+        Route::post('/{purchaseOrder}/send', 'send')->whereNumber('purchaseOrder')->name('send');
     });
     Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');

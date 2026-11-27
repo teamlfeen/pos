@@ -1,0 +1,262 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Establishment;
+use App\Models\Location;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
+use App\Models\User;
+use App\Notifications\StaffUpdate;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * الطلبيات الذكية: يجمع اللي ناقص في كل موقع (المقترح من سرعة البيع وحد الطلب) مع طلبات الشراء الداخلية المعتمدة،
+ * ويقسّمها حسب المورد (المفضل للصنف، أو آخر مورد اشترينا منه) ← أمر شراء لكل (مورد، موقع).
+ * الكمية بوحدة الشراء الافتراضية، والتكلفة آخر سعر عند نفس المورد (أو تكلفة الصنف).
+ * الأصناف اللي عليها مسودة أمر شراء للموقع ما تنقترح مرة ثانية.
+ */
+class SmartReorder
+{
+    public const MODES = [
+        'off' => 'يدوي — أراجع الصفحة بنفسي',
+        'notify' => 'تنبيه يومي بالأصناف اللي تحتاج طلب',
+        'draft' => 'إنشاء مسودات أوامر الشراء تلقائياً كل يوم ثم تنبيه',
+    ];
+
+    public function __construct(private readonly PurchaseOrderService $orders, private readonly PurchaseRequestService $requests) {}
+
+    /** @return array{mode:string, target:int} */
+    public static function settings(Establishment $est): array
+    {
+        $s = $est->settings['smart_reorder'] ?? [];
+
+        return ['mode' => isset(self::MODES[$s['mode'] ?? '']) ? $s['mode'] : 'off', 'target' => isset(StockPlanning::TARGETS[(int) ($s['target'] ?? 0)]) ? (int) $s['target'] : 30];
+    }
+
+    /**
+     * @return array{groups: Collection, drafted: int} groups = [{key, supplier, location, phone, lines, total, request_ids}]،
+     *                                                   والمجموعة بدون مورد supplier = null (آخر القائمة).
+     */
+    public function proposals(int $estId, Collection $locationIds, ?int $target = null): array
+    {
+        $target ??= self::settings(Establishment::findOrFail($estId))['target'];
+        $locationIds = $locationIds->map(fn ($v) => (int) $v)->values();
+        $plan = StockPlanning::plan($estId, $locationIds, 30, $target)->keyBy(fn ($r) => $r->location_id.':'.$r->product_id);
+
+        // أصناف في أوامر مفتوحة لكل موقع: المسودة تمنع الاقتراح، والمرسل يغطي الطلب الداخلي اللي انعتمد قبله
+        $open = DB::table('purchase_order_items as i')->join('purchase_orders as o', 'o.id', '=', 'i.purchase_order_id')
+            ->where('o.establishment_id', $estId)->whereIn('o.location_id', $locationIds)->whereIn('o.status', ['draft', 'sent', 'partial'])
+            ->get(['o.location_id', 'i.product_id', 'o.status', 'o.number', 'o.created_at'])->groupBy(fn ($r) => $r->location_id.':'.$r->product_id);
+
+        $need = [];
+        foreach ($plan->where('suggested', '>', 0) as $k => $r) {
+            $need[$k] = ['location_id' => $r->location_id, 'product_id' => $r->product_id, 'qty' => (float) $r->suggested, 'pr_qty' => 0, 'requests' => [], 'reasons' => [self::reason($r)]];
+        }
+        $prs = PurchaseRequest::with('items')->where('establishment_id', $estId)->whereIn('location_id', $locationIds)->where('status', 'approved')->orderBy('id')->get();
+        foreach ($prs as $pr) {
+            foreach ($pr->items as $i) {
+                $k = $pr->location_id.':'.$i->product_id;
+                $covered = collect($open[$k] ?? [])->contains(fn ($o) => $o->status !== 'draft' && (string) $o->created_at >= (string) ($pr->reviewed_at ?? $pr->created_at));
+                if ($i->finalQuantity() <= 0 || $covered) {
+                    continue;
+                }
+                $need[$k] ??= ['location_id' => $pr->location_id, 'product_id' => $i->product_id, 'qty' => 0, 'pr_qty' => 0, 'requests' => [], 'reasons' => []];
+                $need[$k]['pr_qty'] += $i->finalQuantity() * (float) ($i->unit_factor ?: 1);
+                $need[$k]['requests'][$pr->id] = $pr->number;
+            }
+        }
+        $drafted = 0;
+        foreach ($need as $k => $n) {
+            if (collect($open[$k] ?? [])->contains('status', 'draft')) {
+                $drafted++;
+                unset($need[$k]);
+            }
+        }
+        if (! $need) {
+            return ['groups' => collect(), 'drafted' => $drafted];
+        }
+
+        $products = Product::with('units')->where('establishment_id', $estId)->whereIn('id', array_column($need, 'product_id'))->get()->keyBy('id');
+        $last = $this->lastSuppliers($estId, $products->keys());
+        $suppliers = Party::with('branches')->where('establishment_id', $estId)->where('is_supplier', true)
+            ->whereIn('id', $products->pluck('preferred_supplier_id')->merge($last)->filter()->unique())->get()->keyBy('id');
+        $locations = Location::with('branch')->whereIn('id', $locationIds)->get()->keyBy('id');
+
+        $groups = [];
+        foreach ($need as $k => $n) {
+            $p = $products[$n['product_id']] ?? null;
+            if (! $p) {
+                continue;
+            }
+            $sid = $p->preferred_supplier_id && isset($suppliers[$p->preferred_supplier_id]) ? $p->preferred_supplier_id : (isset($suppliers[$last[$p->id] ?? 0]) ? $last[$p->id] : null);
+            $base = max($n['qty'], $n['pr_qty']); // الطلب الداخلي والمقترح لنفس الحاجة — الأكبر يكفي الاثنين
+            if ($n['requests']) {
+                $n['reasons'][] = 'طلب داخلي '.implode('، ', $n['requests']);
+            }
+            $unit = $p->units->firstWhere('is_default_purchase', true);
+            $factor = $unit ? (float) $unit->factor : 1.0;
+            $g = ($sid ?? 0).':'.$n['location_id'];
+            $groups[$g] ??= ['key' => $g, 'supplier' => $sid ? $suppliers[$sid] : null, 'location' => $locations[$n['location_id']], 'lines' => [], 'request_ids' => []];
+            $groups[$g]['lines'][] = [
+                'product_id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'preferred' => (bool) $p->preferred_supplier_id,
+                'unit_id' => $unit?->id, 'unit_name' => $unit?->name ?? Product::unitLabel($p->unit), 'factor' => $factor,
+                'base_qty' => $base, 'quantity' => (float) ceil(round($base / $factor, 3)),
+                'stock' => $plan[$k]->stock ?? null, 'cover' => $plan[$k]->cover ?? null, 'reasons' => $n['reasons'], 'request_ids' => array_keys($n['requests']),
+                'base_cost' => (float) $p->cost, 'unit_cost' => $unit && $unit->cost !== null ? (float) $unit->cost : round((float) $p->cost * $factor, 2),
+            ];
+            $groups[$g]['request_ids'] = array_values(array_unique([...$groups[$g]['request_ids'], ...array_keys($n['requests'])]));
+        }
+
+        // آخر سعر عند نفس المورد (للوحدة الأساسية) أدق من متوسط التكلفة
+        foreach ($groups as &$g) {
+            $costs = $g['supplier'] ? $this->orders->lastCosts($estId, $g['supplier']->id) : [];
+            foreach ($g['lines'] as &$l) {
+                if (($costs[$l['product_id']]['cost'] ?? null) !== null) {
+                    $l['unit_cost'] = round($costs[$l['product_id']]['cost'] * $l['factor'], 2);
+                }
+                $l['total'] = round($l['quantity'] * $l['unit_cost'], 2);
+            }
+            unset($l);
+            usort($g['lines'], fn ($a, $b) => [$a['cover'] ?? INF, $a['name']] <=> [$b['cover'] ?? INF, $b['name']]);
+            $g['total'] = round(array_sum(array_column($g['lines'], 'total')), 2);
+            $g['phone'] = $g['supplier'] ? ($g['supplier']->branches->firstWhere('is_default', true)?->phone ?: $g['supplier']->phone) : null;
+        }
+        unset($g);
+
+        return ['groups' => collect($groups)->sortBy(fn ($g) => [$g['supplier'] ? 0 : 1, -$g['total']])->values(), 'drafted' => $drafted];
+    }
+
+    /**
+     * أمر شراء مسودة لمجموعة (مورد، موقع). $qty [product_id => الكمية بوحدة الشراء] — الصفر أو الغير موجود في $qty يُستبعد لو $qty مرسل.
+     * الطلبات الداخلية تنربط بالأمر لما تكون كل أصنافها انطلبت (في هذا الأمر أو أوامر مفتوحة ثانية).
+     */
+    public function create(User $user, int $supplierId, int $locationId, ?array $qty = null, string $source = 'smart'): PurchaseOrder
+    {
+        abort_unless($user->branchIds()->contains(Location::findOrFail($locationId)->branch_id), 403);
+        $group = $this->proposals($user->establishment_id, collect([$locationId]))['groups']->first(fn ($g) => $g['supplier']?->id === $supplierId)
+            ?? throw ValidationException::withMessages(['smart' => 'ما فيه أصناف مقترحة لهذا المورد في هذا الموقع — يمكن انطلبت قبل شوي.']);
+        $items = [];
+        foreach ($group['lines'] as $l) {
+            $q = $qty === null ? $l['quantity'] : round((float) ($qty[$l['product_id']] ?? 0), 3);
+            if ($q > 0) {
+                $items[] = ['product_id' => $l['product_id'], 'unit_id' => $l['unit_id'], 'quantity' => $q, 'unit_cost' => $l['unit_cost'],
+                    'description' => $l['request_ids'] ? implode(' · ', array_filter($l['reasons'], fn ($r) => str_starts_with($r, 'طلب داخلي'))) : null];
+            }
+        }
+        if (! $items) {
+            throw ValidationException::withMessages(['smart' => 'اختر صنفاً واحداً على الأقل بكمية أكبر من صفر.']);
+        }
+        $supplier = $group['supplier'];
+        $days = $supplier->payment_terms_days ?? null;
+
+        return DB::transaction(function () use ($user, $locationId, $supplier, $items, $group, $source, $days) {
+            $po = $this->orders->save(null, [
+                'location_id' => $locationId, 'party_id' => $supplier->id, 'items' => $items, 'source' => $source,
+                'supplier_branch_id' => $supplier->branches->firstWhere('is_default', true)?->id,
+                'payment_terms' => $days ? "آجل {$days} يوم" : null,
+                'terms' => $user->establishment->settings['po_terms'] ?? null,
+                'notes' => $source === 'auto' ? 'أنشأه النظام من الطلبيات الذكية' : null,
+            ], $user);
+            $done = $this->fullyOrdered($group['request_ids'], $locationId);
+            if ($done) {
+                $this->requests->markOrdered($done, $po, $user);
+            }
+
+            return $po;
+        });
+    }
+
+    /** أمر لكل مورد في المواقع المحددة (المجموعة بدون مورد تنتظر تحديد المورد) */
+    public function createAll(User $user, Collection $locationIds, string $source = 'smart'): Collection
+    {
+        $groups = $this->proposals($user->establishment_id, $locationIds)['groups']->filter(fn ($g) => $g['supplier']);
+
+        return $groups->map(fn ($g) => $this->create($user, $g['supplier']->id, $g['location']->id, null, $source))->values();
+    }
+
+    /** إرسال للمورد: يصير «مرسل» برابط عام، ويرجّع رابط واتساب جاهز على جوال فرعه الافتراضي (أو جواله) */
+    public function send(PurchaseOrder $po): ?string
+    {
+        $this->orders->send($po);
+        $po->loadMissing('supplier', 'branch.establishment');
+        $branchPhone = $po->supplier_branch_id ? \App\Models\PartyAddress::where('party_id', $po->party_id)->find($po->supplier_branch_id)?->phone : null;
+        $phone = preg_replace('/\D/', '', (string) ($branchPhone ?: $po->supplier->phone));
+        if (! $phone) {
+            return null;
+        }
+        $text = "السلام عليكم، مرفق أمر الشراء {$po->number} من {$po->branch->establishment->name}"
+            .($po->expected_on ? ' — التسليم المطلوب '.$po->expected_on->toDateString() : '').":\n".route('purchase-orders.public', $po->public_token);
+
+        return 'https://wa.me/'.preg_replace('/^0/', '966', $phone).'?text='.rawurlencode($text);
+    }
+
+    /** الجدول اليومي: تنبيه أو مسودات حسب إعداد المنشأة. يرجّع [أصناف، موردين، مسودات] */
+    public function runDaily(Establishment $est): array
+    {
+        $s = self::settings($est);
+        $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->where('is_active', true)->orderBy('id')->first();
+        if ($s['mode'] === 'off' || ! $owner) {
+            return [0, 0, 0];
+        }
+        $locs = Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('is_active', true)->pluck('id');
+        $groups = $this->proposals($est->id, $locs, $s['target'])['groups'];
+        $items = $groups->sum(fn ($g) => count($g['lines']));
+        $suppliers = $groups->filter(fn ($g) => $g['supplier'])->pluck('supplier.id')->unique()->count();
+        if (! $items) {
+            return [0, 0, 0];
+        }
+        $created = $s['mode'] === 'draft' ? $this->createAll($owner, $locs, 'auto')->count() : 0;
+        $title = $created ? "انعملت {$created} مسودة أمر شراء من الطلبيات الذكية" : "{$items} صنف يحتاج طلب من {$suppliers} مورد";
+        $body = $created ? 'راجعها وأرسلها للموردين بضغطة'.($groups->contains(fn ($g) => ! $g['supplier']) ? ' — وفيه أصناف بدون مورد تحتاج تحديد' : '')
+            : 'افتح الطلبيات الذكية وأنشئ أوامر الشراء بضغطة';
+        User::where('establishment_id', $est->id)->where('is_active', true)->get()->filter(fn ($u) => $u->can('purchase'))
+            ->each(fn ($u) => StaffUpdate::send($u, null, new StaffUpdate('smart_reorder', $title, $body, 'smart_reorder', 0, 'warn')));
+
+        return [$items, $suppliers, $created];
+    }
+
+    /** آخر مورد اشترينا منه كل صنف [product_id => party_id] */
+    private function lastSuppliers(int $estId, Collection $productIds): array
+    {
+        $ranked = DB::table('purchase_items')->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->where('purchases.establishment_id', $estId)->where('purchases.kind', 'purchase')->where('purchases.status', '!=', 'cancelled')
+            ->whereIn('purchase_items.product_id', $productIds)->where('purchase_items.quantity', '>', 0)
+            ->selectRaw('purchase_items.product_id, purchases.party_id, ROW_NUMBER() OVER (PARTITION BY purchase_items.product_id ORDER BY purchases.purchase_date DESC, purchases.id DESC) rn');
+
+        return DB::query()->fromSub($ranked, 'x')->where('rn', 1)->pluck('party_id', 'product_id')->map(fn ($v) => (int) $v)->all();
+    }
+
+    /** الطلبات اللي كل أصنافها صارت في أوامر مفتوحة للموقع (بعد حفظ الأمر الحالي) */
+    private function fullyOrdered(array $ids, int $locationId): array
+    {
+        if (! $ids) {
+            return [];
+        }
+        $inOrders = DB::table('purchase_order_items as i')->join('purchase_orders as o', 'o.id', '=', 'i.purchase_order_id')
+            ->where('o.location_id', $locationId)->whereIn('o.status', ['draft', 'sent', 'partial'])->distinct()->pluck('i.product_id')->all();
+
+        return PurchaseRequest::with('items')->whereIn('id', $ids)->where('status', 'approved')->get()
+            ->filter(fn ($r) => $r->items->every(fn ($i) => $i->finalQuantity() <= 0 || in_array($i->product_id, $inOrders)))->pluck('id')->all();
+    }
+
+    private static function reason(object $r): string
+    {
+        $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
+        if ($r->stock <= 0) {
+            return 'نفد من المخزون';
+        }
+        if ($r->cover !== null && $r->cover < 14) {
+            return 'يخلص خلال '.max(1, (int) ceil($r->cover)).' يوم';
+        }
+        if ((float) $r->reorder_level > 0 && $r->stock <= (float) $r->reorder_level) {
+            return 'تحت حد الطلب ('.$qty($r->reorder_level).')';
+        }
+
+        return 'يغطي '.$qty($r->cover ?? 0).' يوم فقط';
+    }
+}

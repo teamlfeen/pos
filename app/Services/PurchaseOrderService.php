@@ -119,7 +119,7 @@ class PurchaseOrderService
             ];
             if (! $po) {
                 $po = PurchaseOrder::create($fields + [
-                    'establishment_id' => $estId, 'user_id' => $user->id, 'status' => 'draft',
+                    'establishment_id' => $estId, 'user_id' => $user->id, 'status' => 'draft', 'source' => $d['source'] ?? null,
                     'number' => DocumentNumber::next($estId, $location->branch_id, 'purchase_order', $location->branch->code),
                     'order_date' => $d['order_date'] ?? now(config('app.display_timezone'))->toDateString(),
                 ]);

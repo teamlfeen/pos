@@ -39,3 +39,13 @@ Artisan::command('gift-cards:expire', function (\App\Services\GiftCardService $s
     $this->info('بطاقات انتهت: '.$service->expire());
 })->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');
 Schedule::command('gift-cards:expire')->dailyAt('00:25')->timezone(config('app.display_timezone'));
+
+// الطلبيات الذكية: تنبيه يومي بالنواقص حسب المورد، أو مسودات أوامر شراء (حسب إعداد المنشأة)
+Artisan::command('stock:smart-reorder {establishment?}', function (\App\Services\SmartReorder $service) {
+    $ests = \App\Models\Establishment::when($this->argument('establishment'), fn ($q, $id) => $q->whereKey($id))->get();
+    foreach ($ests as $est) {
+        [$items, $suppliers, $drafts] = $service->runDaily($est);
+        $this->info("{$est->name}: {$items} صنف، {$suppliers} مورد، مسودات {$drafts}");
+    }
+})->purpose('الطلبيات الذكية اليومية (تنبيه أو مسودات أوامر شراء)');
+Schedule::command('stock:smart-reorder')->dailyAt('07:00')->timezone(config('app.display_timezone'));

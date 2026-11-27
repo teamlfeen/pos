@@ -123,7 +123,7 @@ class Alerts
             // تخلص خلال أسبوع حسب سرعة البيع (ولسه ما انطلبت كفاية في أوامر مفتوحة)
             $locs = \Illuminate\Support\Facades\DB::table('locations')->whereIn('branch_id', $branches)->pluck('id');
             $runout = rescue(fn () => \App\Services\StockPlanning::plan($est, $locs)->filter(fn ($r) => $r->stock > 0 && $r->cover !== null && $r->cover < 7 && $r->suggested > 0)->count(), 0, true);
-            $add('stock_runout', 'warn', 'أصناف تخلص خلال أسبوع حسب سرعة البيع', 'اطلبها الحين — المقترح محسوب بعد خصم أوامر الشراء المفتوحة', $runout, route('reports.show', 'stock-planning'));
+            $add('stock_runout', 'warn', 'أصناف تخلص خلال أسبوع حسب سرعة البيع', 'الطلبيات الذكية تجمعها حسب المورد — أمر شراء بضغطة', $runout, route('smart-reorder.index'));
             $add('po_late', 'warn', 'أوامر شراء متأخرة عن موعد التسليم', 'تابعها مع المورد أو أغلق الباقي', $poLate, route('purchase-orders.index', ['tab' => 'late']));
         }
 

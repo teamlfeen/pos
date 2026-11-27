@@ -58,6 +58,7 @@ class ProductController extends Controller
             'search' => $search,
             'agents' => \App\Models\WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
             'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
+            'suppliers' => \App\Models\Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -248,6 +249,7 @@ class ProductController extends Controller
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('establishment_id', $estId)->where('is_active', true)],
+            'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'has_units' => ['boolean'],
             'units' => ['nullable', 'array', 'max:10'],
