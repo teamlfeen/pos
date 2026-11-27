@@ -40,7 +40,7 @@
             @csrf
             <div class="font-bold">فاتورة مشتريات</div>
             <div class="grid grid-cols-2 gap-2">
-                <select name="party_id" class="input" required><option value="">المورد…</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(old('party_id') == $s->id)>{{ $s->name }}</option>@endforeach</select>
+                <select name="party_id" class="input" required><option value="">المورد…</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select>
                 <input name="supplier_invoice_number" value="{{ old('supplier_invoice_number') }}" class="input" placeholder="رقم فاتورة المورد">
                 <select name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
                 <input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input">
@@ -68,22 +68,29 @@
     </div>
     <script>
         const pProducts = @json($products);
-        const VAT = {{ (float) auth()->user()->establishment->vat_rate }};
         let pN = 0;
         function addPItem() {
             const i = pN++, row = document.createElement('div');
             row.className = 'grid grid-cols-6 gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-3">${pProducts.map(p => `<option value="${p.id}" data-cost="${p.cost}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-3">${pProducts.map(p => `<option value="${p.id}" data-cost="${p.cost}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
                 <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input" title="الكمية">
                 <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" value="${(+pProducts[0]?.cost || 0).toFixed(2)}" class="input col-span-2" title="التكلفة قبل الضريبة">`;
             row.querySelector('select').onchange = e => row.querySelector('[name$="[unit_cost]"]').value = (+e.target.selectedOptions[0].dataset.cost).toFixed(2);
             document.getElementById('pItems').append(row);
         }
-        document.addEventListener('input', () => {
+        // الإجمالي التقديري: ضريبة كل صنف، والمورد غير المسجل بدون ضريبة
+        const pTotal = () => {
+            const sup = document.querySelector('#dlg-new [name="party_id"]').selectedOptions[0];
+            const taxed = sup?.dataset.vat !== '0';
             let t = 0;
-            document.querySelectorAll('#pItems > div').forEach(r => t += (+r.querySelector('[name$="[quantity]"]').value || 0) * (+r.querySelector('[name$="[unit_cost]"]').value || 0));
-            document.getElementById('pTotal').textContent = (t * (1 + VAT / 100)).toFixed(2);
-        });
+            document.querySelectorAll('#pItems > div').forEach(r => {
+                const net = (+r.querySelector('[name$="[quantity]"]').value || 0) * (+r.querySelector('[name$="[unit_cost]"]').value || 0);
+                t += net * (1 + (taxed ? +r.querySelector('select').selectedOptions[0].dataset.vat : 0) / 100);
+            });
+            document.getElementById('pTotal').textContent = t.toFixed(2);
+        };
+        document.addEventListener('input', pTotal);
+        document.addEventListener('change', pTotal);
         addPItem();
     </script>
 </x-layouts.app>

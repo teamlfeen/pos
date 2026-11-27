@@ -28,31 +28,43 @@ class VatReturn extends Report
     public function rows(ReportContext $ctx): Collection
     {
         $sales = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
-            ->groupBy('invoices.kind', DB::raw('invoice_items.vat_rate > 0'))
-            ->selectRaw('invoices.kind k, (invoice_items.vat_rate > 0) std, SUM(invoice_items.line_total - invoice_items.vat) a, SUM(invoice_items.vat) v')->get();
+            ->groupBy('invoices.kind', 'invoice_items.tax_category', 'invoice_items.tax_exemption_code')
+            ->selectRaw('invoices.kind k, invoice_items.tax_category c, invoice_items.tax_exemption_code x, SUM(invoice_items.line_total - invoice_items.vat) a, SUM(invoice_items.vat) v')->get();
         $purchases = DB::table('purchase_items')->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->where('purchases.establishment_id', $ctx->estId)->whereIn('purchases.branch_id', $ctx->branchIds)
             ->whereBetween('purchases.purchase_date', $ctx->range->dates())
-            ->groupBy('purchases.kind', DB::raw('purchase_items.vat_rate > 0'))
-            ->selectRaw('purchases.kind k, (purchase_items.vat_rate > 0) std, SUM(purchase_items.line_total - purchase_items.vat) a, SUM(purchase_items.vat) v')->get();
+            ->groupBy('purchases.kind', 'purchase_items.tax_category', 'purchase_items.tax_exemption_code')
+            ->selectRaw('purchases.kind k, purchase_items.tax_category c, purchase_items.tax_exemption_code x, SUM(purchase_items.line_total - purchase_items.vat) a, SUM(purchase_items.vat) v')->get();
 
-        $pick = fn (Collection $c, string $kind, bool $std, string $f) => (float) $c->where('k', $kind)->filter(fn ($r) => (bool) $r->std === $std)->sum($f);
-        $line = fn ($no, $name, $c, $sale, $ret, $std) => [
+        // بنود نموذج الإقرار: الصفرية تنقسم (مواطنين صحة/تعليم، صادرات، محلية)، وخارج النطاق ما يدخل الإقرار
+        $box = function ($r): ?string {
+            $x = (string) $r->x;
+
+            return match ($r->c) {
+                'S' => 'std',
+                'Z' => in_array($x, ['VATEX-SA-EDU', 'VATEX-SA-HEA'], true) ? 'citizens' : (preg_match('/^VATEX-SA-3[34]/', $x) || $x === 'VATEX-SA-32' ? 'export' : 'zero'),
+                'E' => 'exempt',
+                default => null,
+            };
+        };
+        $pick = fn (Collection $c, string $kind, string $b, string $f) => (float) $c->where('k', $kind)->filter(fn ($r) => $box($r) === $b)->sum($f);
+        $line = fn ($no, $name, $c, $sale, $ret, $b) => [
             'no' => $no, 'name' => $name,
-            'amount' => round($pick($c, $sale, $std, 'a'), 2), 'adjustment' => -round($pick($c, $ret, $std, 'a'), 2),
-            'vat' => round($pick($c, $sale, $std, 'v') - $pick($c, $ret, $std, 'v'), 2),
+            'amount' => round($pick($c, $sale, $b, 'a'), 2), 'adjustment' => -round($pick($c, $ret, $b, 'a'), 2),
+            'vat' => round($pick($c, $sale, $b, 'v') - $pick($c, $ret, $b, 'v'), 2),
         ];
-        $s1 = $line('1', 'المبيعات الخاضعة للنسبة الأساسية (15%)', $sales, 'sale', 'credit_note', true);
-        $s4 = $line('4', 'المبيعات الخاضعة للنسبة الصفرية / المعفاة', $sales, 'sale', 'credit_note', false);
-        $p7 = $line('7', 'المشتريات الخاضعة للنسبة الأساسية (15%)', $purchases, 'purchase', 'purchase_return', true);
-        $p10 = $line('10', 'المشتريات الخاضعة للنسبة الصفرية / المعفاة', $purchases, 'purchase', 'purchase_return', false);
+        $s = fn ($no, $name, $b) => $line($no, $name, $sales, 'sale', 'credit_note', $b);
+        $p = fn ($no, $name, $b) => $line($no, $name, $purchases, 'purchase', 'purchase_return', $b);
         $sum = fn ($no, $name, ...$ls) => ['no' => $no, 'name' => $name, 'amount' => array_sum(array_column($ls, 'amount')), 'adjustment' => array_sum(array_column($ls, 'adjustment')), 'vat' => array_sum(array_column($ls, 'vat')), '_bold' => true];
-        $s6 = $sum('6', 'إجمالي المبيعات', $s1, $s4);
-        $p11 = $sum('11', 'إجمالي المشتريات', $p7, $p10);
 
-        return collect([$s1, $s4, $s6, $p7, $p10, $p11,
-            ['no' => '12', 'name' => 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة الحالية', 'amount' => null, 'adjustment' => null, 'vat' => $s6['vat'], '_bold' => true],
-            ['no' => '15', 'name' => 'صافي الضريبة المستحقة (أو المستردة)', 'amount' => null, 'adjustment' => null, 'vat' => round($s6['vat'] - $p11['vat'], 2), '_bold' => true],
+        $sales1 = [$s('1', 'المبيعات الخاضعة للنسبة الأساسية', 'std'), $s('2', 'المبيعات للمواطنين (الخدمات الصحية والتعليمية الخاصة)', 'citizens'),
+            $s('3', 'المبيعات المحلية الخاضعة للنسبة الصفرية', 'zero'), $s('4', 'الصادرات', 'export'), $s('5', 'المبيعات المعفاة', 'exempt')];
+        $s6 = $sum('6', 'إجمالي المبيعات', ...$sales1);
+        $purch = [$p('7', 'المشتريات الخاضعة للنسبة الأساسية', 'std'), $p('10', 'المشتريات الخاضعة للنسبة الصفرية', 'zero'), $p('11', 'المشتريات المعفاة', 'exempt')];
+        $p12 = $sum('12', 'إجمالي المشتريات', ...$purch);
+
+        return collect([...$sales1, $s6, ...$purch, $p12,
+            ['no' => '13', 'name' => 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة الحالية', 'amount' => null, 'adjustment' => null, 'vat' => round($s6['vat'] - $p12['vat'], 2), '_bold' => true],
         ]);
     }
 
@@ -67,8 +79,8 @@ class VatReturn extends Report
 
         return [
             ['ضريبة المخرجات (المبيعات)', $r['6']['vat'], 'money', null],
-            ['ضريبة المدخلات (المشتريات)', $r['11']['vat'], 'money', null],
-            [$r['15']['vat'] >= 0 ? 'صافي المستحق للهيئة' : 'صافي المسترد من الهيئة', abs($r['15']['vat']), 'money', $r['15']['vat'] >= 0 ? 'warn' : 'good'],
+            ['ضريبة المدخلات (المشتريات)', $r['12']['vat'], 'money', null],
+            [$r['13']['vat'] >= 0 ? 'صافي المستحق للهيئة' : 'صافي المسترد من الهيئة', abs($r['13']['vat']), 'money', $r['13']['vat'] >= 0 ? 'warn' : 'good'],
         ];
     }
 }

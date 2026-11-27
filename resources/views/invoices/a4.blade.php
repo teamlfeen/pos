@@ -100,6 +100,16 @@
         </tbody>
     </table>
 
+    {{-- أسباب الإعفاء/النسبة الصفرية لازم تظهر في الفاتورة --}}
+    @php $exempt = $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy(fn ($i) => \App\Models\TaxRate::CATEGORIES[$i->tax_category].' — '.($i->tax_exemption_reason ?? '')); @endphp
+    @if ($exempt->isNotEmpty())
+        <div class="box" style="margin-top:10px">
+            @foreach ($exempt as $reason => $items)
+                <div><b>{{ $reason }}:</b> <span class="muted">{{ $items->pluck('name')->implode('، ') }}</span></div>
+            @endforeach
+        </div>
+    @endif
+
     @php $warranties = $invoice->kind === 'sale' ? $invoice->items->filter->hasWarranty() : collect(); @endphp
     @if ($warranties->isNotEmpty())
         <div class="box" style="margin-top:10px">

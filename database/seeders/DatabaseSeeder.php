@@ -35,6 +35,7 @@ class DatabaseSeeder extends Seeder
                 'additional_number' => '8228', 'postal_code' => '12214', 'short_address' => 'RRRD2929', 'business_category_en' => 'Retail'],
         ]);
 
+        \App\Models\TaxRate::seedDefaults($est->id);
         $roles = Role::seedDefaults($est->id);
 
         $owner = User::create([

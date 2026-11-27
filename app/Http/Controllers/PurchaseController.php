@@ -46,7 +46,9 @@ class PurchaseController extends Controller
             'locations' => Location::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
-            'products' => Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'cost']),
+            'products' => Product::with('taxRate')->where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get()
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost,
+                    'vat' => \App\Services\Tax::forPurchase($p, $user->establishment, new Party(['vat_number' => 'x']))['vat_rate']]),
         ]);
     }
 

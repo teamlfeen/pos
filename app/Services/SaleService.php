@@ -121,7 +121,7 @@ class SaleService
         if (! $items) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
         }
-        $products = Product::where('establishment_id', $est->id)->where('is_active', true)
+        $products = Product::with('taxRate')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
 
         $lines = [];
@@ -139,8 +139,8 @@ class SaleService
             if ($discount < 0 || $discount > $qty * $price) {
                 throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
             }
-            $rate = (float) ($product->vat_rate ?? $est->vat_rate);
-            $calc = Pricing::line($qty, $price, $discount, $rate, (bool) $est->prices_include_vat);
+            $tax = Tax::forSale($product, $est);
+            $calc = Pricing::line($qty, $price, $discount, $tax['vat_rate'], (bool) $est->prices_include_vat);
 
             $lines[] = [
                 'product' => $product,
@@ -149,7 +149,7 @@ class SaleService
                 'quantity' => $qty,
                 'unit_price' => $calc['unit_price'],
                 'discount' => $calc['discount'],
-                'vat_rate' => $rate,
+                ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
                 'unit_cost' => (float) $product->cost,

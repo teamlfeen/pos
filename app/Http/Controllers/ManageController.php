@@ -67,18 +67,29 @@ class ManageController extends Controller
             'name_en' => ['nullable', 'string', 'max:255'],
             'vat_number' => ['nullable', 'digits:15'],
             'cr_number' => ['nullable', 'string', 'max:20'],
-            'vat_rate' => ['required', 'numeric', 'min:0', 'max:100'],
-            'prices_include_vat' => ['boolean'],
             'address.city' => ['nullable', 'string', 'max:100'],
             'address.district' => ['nullable', 'string', 'max:100'],
             'address.street' => ['nullable', 'string', 'max:150'],
+            // العنوان الوطني اللي تطلبه الهيئة في الفاتورة الإلكترونية
+            'address.building_number' => ['nullable', 'digits:4'],
+            'address.additional_number' => ['nullable', 'digits:4'],
+            'address.postal_code' => ['nullable', 'digits:5'],
+            'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
+            'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
             'allow_negative_stock' => ['boolean'],
+        ], [
+            'address.short_address.regex' => 'العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.',
+            'address.business_category_en.regex' => 'اكتب النشاط بالإنجليزي، مثل Retail.',
         ]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
         $settings['allow_negative_stock'] = (bool) ($data['allow_negative_stock'] ?? false);
         unset($data['allow_negative_stock']);
-        $est->update($data + ['prices_include_vat' => $request->boolean('prices_include_vat'), 'settings' => $settings]);
+        $address = array_merge((array) $est->address, $data['address'] ?? []);
+        if (! empty($address['short_address'])) {
+            $address['short_address'] = strtoupper($address['short_address']);
+        }
+        $est->update(['address' => $address, 'settings' => $settings] + $data);
 
         return back()->with('status', 'تم حفظ بيانات المنشأة.');
     }

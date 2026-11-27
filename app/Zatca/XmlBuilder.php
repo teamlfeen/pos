@@ -38,9 +38,12 @@ class XmlBuilder
             $total = abs((float) $item->line_total);
             $net = round($total - $vat, 2);
             $qty = abs((float) $item->quantity);
-            [$cat, $reason] = $rate > 0 ? ['S', null] : ['O', 'VATEX-SA-OOS'];
-            $key = $cat.'|'.$rate;
-            $subtotals[$key] ??= ['cat' => $cat, 'rate' => $rate, 'reason' => $reason, 'net' => 0.0, 'vat' => 0.0];
+            // الفئة وسبب الإعفاء محفوظين على السطر وقت البيع (الأسطر القديمة: الصفر = خارج النطاق)
+            $cat = $item->tax_category ?: ($rate > 0 ? 'S' : 'O');
+            $code = $cat === 'S' ? null : ($item->tax_exemption_code ?: ($cat === 'O' ? 'VATEX-SA-OOS' : null));
+            $text = $cat === 'S' ? null : ($item->tax_exemption_reason ?: ($code ? (\App\Models\TaxRate::EXEMPTIONS[$cat][$code] ?? null) : null));
+            $key = $cat.'|'.$rate.'|'.$code;
+            $subtotals[$key] ??= ['cat' => $cat, 'rate' => $rate, 'reason' => $code, 'text' => $text, 'net' => 0.0, 'vat' => 0.0];
             $subtotals[$key]['net'] += $net;
             $subtotals[$key]['vat'] += $vat;
             $price = $qty > 0 ? $net / $qty : $net;
@@ -101,7 +104,7 @@ class XmlBuilder
         foreach ($subtotals as $st) {
             $x .= '<cac:TaxSubtotal>'.$amt('TaxableAmount', $st['net']).$amt('TaxAmount', $st['vat'])
                 .'<cac:TaxCategory>'.$el('ID', $st['cat']).'<cbc:Percent>'.number_format($st['rate'], 2, '.', '').'</cbc:Percent>'
-                .($st['reason'] ? $el('TaxExemptionReasonCode', $st['reason']).$el('TaxExemptionReason', 'خارج نطاق الضريبة') : '')
+                .($st['cat'] !== 'S' ? $el('TaxExemptionReasonCode', $st['reason']).$el('TaxExemptionReason', $st['text'] ?? 'خارج نطاق الضريبة') : '')
                 .'<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>';
         }
         $x .= '</cac:TaxTotal><cac:LegalMonetaryTotal>'.$amt('LineExtensionAmount', $netTotal).$amt('TaxExclusiveAmount', $netTotal)

@@ -62,9 +62,12 @@
     <hr>
     <table>
         <tr><td>قبل الضريبة</td><td class="n">{{ V::money($invoice->subtotal) }}</td></tr>
-        <tr><td>الضريبة {{ (float) $est->vat_rate }}%</td><td class="n">{{ V::money($invoice->vat) }}</td></tr>
+        <tr><td>ضريبة القيمة المضافة</td><td class="n">{{ V::money($invoice->vat) }}</td></tr>
         <tr class="b lg"><td>الإجمالي</td><td class="n">{{ V::money($invoice->total) }}</td></tr>
     </table>
+    @foreach ($invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
+        <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>
+    @endforeach
     <hr>
     <table>
         @foreach ($invoice->payments as $p)

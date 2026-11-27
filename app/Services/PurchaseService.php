@@ -29,9 +29,9 @@ class PurchaseService
         $location = Location::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $estId))->findOrFail($data['location_id']);
         $supplier = Party::where('establishment_id', $estId)->findOrFail($data['party_id']);
         $register = isset($data['cash_register_id']) ? CashRegister::with('openSession')->where('branch_id', $location->branch_id)->findOrFail($data['cash_register_id']) : null;
-        $defaultRate = (float) $location->branch->establishment->vat_rate;
+        $est = $location->branch->establishment;
 
-        $products = Product::where('establishment_id', $estId)->whereIn('id', array_column($data['items'] ?? [], 'product_id'))->get()->keyBy('id');
+        $products = Product::with('taxRate')->where('establishment_id', $estId)->whereIn('id', array_column($data['items'] ?? [], 'product_id'))->get()->keyBy('id');
         $lines = [];
         foreach ($data['items'] ?? [] as $row) {
             $product = $products[$row['product_id']] ?? null;
@@ -40,10 +40,10 @@ class PurchaseService
             if (! $product || $qty <= 0 || $cost < 0) {
                 throw ValidationException::withMessages(['items' => 'تحقق من الأصناف والكميات والتكلفة.']);
             }
-            $rate = (float) ($row['vat_rate'] ?? $product->vat_rate ?? $defaultRate);
+            $tax = Tax::forPurchase($product, $est, $supplier, isset($row['vat_rate']) && $row['vat_rate'] !== '' ? (float) $row['vat_rate'] : null);
             $net = round($qty * $cost, 2);
-            $vat = round($net * $rate / 100, 2);
-            $lines[] = ['product' => $product, 'quantity' => $qty, 'unit_cost' => $cost, 'vat_rate' => $rate, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            $vat = round($net * $tax['vat_rate'] / 100, 2);
+            $lines[] = ['product' => $product, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -83,7 +83,7 @@ class PurchaseService
                 $product = $line['product'];
                 $purchase->items()->create([
                     'product_id' => $product->id, 'quantity' => $line['quantity'], 'unit_cost' => $line['unit_cost'],
-                    'vat_rate' => $line['vat_rate'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
+                    'vat_rate' => $line['vat_rate'], 'tax_category' => $line['tax_category'], 'tax_exemption_code' => $line['tax_exemption_code'], 'tax_exemption_reason' => $line['tax_exemption_reason'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
                 ]);
                 $this->stock->move($location->id, $product, $line['quantity'], 'purchase', $purchase, $user, $line['unit_cost'], true);
                 $this->stock->updateAverageCost($product, $line['quantity'], $line['unit_cost']);

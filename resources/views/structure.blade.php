@@ -15,12 +15,13 @@
             <dl class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
                 <dt class="text-slate-500">الرقم الضريبي</dt><dd class="tabular-nums">{{ $est->vat_number }}</dd>
                 <dt class="text-slate-500">السجل التجاري</dt><dd class="tabular-nums">{{ $est->cr_number }}</dd>
-                <dt class="text-slate-500">الضريبة</dt><dd>{{ (float) $est->vat_rate }}% · {{ $est->prices_include_vat ? 'الأسعار شاملة' : 'الأسعار غير شاملة' }}</dd>
+                <dt class="text-slate-500">الضريبة</dt><dd><a href="{{ route('taxes.index') }}" class="hover:underline">{{ $est->vat_number ? (float) $est->vat_rate.'%' : 'غير مسجل' }} · {{ $est->prices_include_vat ? 'الأسعار شاملة' : 'الأسعار غير شاملة' }}</a></dd>
+                <dt class="text-slate-500">العنوان الوطني</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
                 <dt class="text-slate-500">العملة</dt><dd>{{ $est->currency }}</dd>
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "vat_rate" => (float) $est->vat_rate, "prices_include_vat" => $est->prices_include_vat, "allow_negative_stock" => $est->settings["allow_negative_stock"] ?? false, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""]) }}, "{{ route('manage.establishment') }}")'>تعديل المنشأة</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "allow_negative_stock" => $est->settings["allow_negative_stock"] ?? false, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>تعديل المنشأة</button>
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-activity", {mode: "retail", is_active: 1})'>+ نشاط</button>
                     <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ فرع</button>
                 </div>
@@ -54,11 +55,14 @@
         <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">الرقم الضريبي (15 رقم)</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
         <div><label class="label">السجل التجاري</label><input name="cr_number" class="input" dir="ltr"></div>
-        <div><label class="label">نسبة الضريبة %</label><input name="vat_rate" type="number" step="0.01" class="input" dir="ltr"></div>
+        <div><label class="label">النشاط بالإنجليزي (للهيئة)</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
         <div><label class="label">المدينة</label><input name="address[city]" class="input"></div>
         <div><label class="label">الحي</label><input name="address[district]" class="input"></div>
         <div><label class="label">الشارع</label><input name="address[street]" class="input"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="prices_include_vat" value="0"><input type="checkbox" name="prices_include_vat" value="1"> أسعار البيع شاملة الضريبة</label>
+        <div><label class="label">رقم المبنى</label><input name="address[building_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="2322"></div>
+        <div><label class="label">الرقم الإضافي</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
+        <div><label class="label">الرمز البريدي</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
+        <div><label class="label">العنوان المختصر</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"> السماح بالبيع بدون رصيد مخزون</label>
     </x-form-dialog>
 

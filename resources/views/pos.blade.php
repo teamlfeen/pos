@@ -117,10 +117,11 @@
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+        // نسبة كل صنف حسب نوع ضريبته (صفرية/معفاة = 0)
         function line(l) {
-            const gross = l.qty * l.price - (l.discount || 0);
-            if (INCL) { const net = gross / (1 + VAT / 100); return {net, vat: gross - net, total: gross}; }
-            return {net: gross, vat: gross * VAT / 100, total: gross * (1 + VAT / 100)};
+            const gross = l.qty * l.price - (l.discount || 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
+            if (INCL) { const net = gross / (1 + r); return {net, vat: gross - net, total: gross}; }
+            return {net: gross, vat: gross * r, total: gross * (1 + r)};
         }
         const totals = () => cart.reduce((t, l) => { const x = line(l); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
 
@@ -141,7 +142,7 @@
 
         function add(p, qty = 1, price = null) {
             const found = cart.find(l => l.id === p.id && l.price === (price ?? p.price));
-            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0, warranty: p.warranty, serial: ''});
+            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
             render();
         }
 

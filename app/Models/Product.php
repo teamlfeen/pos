@@ -29,6 +29,11 @@ class Product extends Model
         return $this->belongsTo(Establishment::class);
     }
 
+    public function taxRate(): BelongsTo
+    {
+        return $this->belongsTo(TaxRate::class);
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);

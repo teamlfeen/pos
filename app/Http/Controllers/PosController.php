@@ -27,10 +27,12 @@ class PosController extends Controller
         $products = collect();
         if ($register) {
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'category:id,name')
+            $est = $user->establishment;
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'category:id,name', 'taxRate')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price,
+                    'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
                     'category' => $p->category?->name, 'stocked' => $p->isStocked(),
                     'stock' => (float) ($stock[$p->id] ?? 0),
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
