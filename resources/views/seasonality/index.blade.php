@@ -75,7 +75,7 @@
                                     <span class="text-xs text-slate-500">{{ $s['status'] === 'short' ? 'بيانات '.$s['span'].' '.($s['span'] > 10 ? 'شهرًا' : 'أشهر').' فقط — تلزم 12 شهرًا' : 'لا توجد مبيعات مكتملة بعد' }}</span>
                                 @endif
                             </td>
-                            <td class="text-sm">{{ $s['peaks'] ? collect($s['peaks'])->map(fn ($m) => S::MONTHS[$m])->join('، ') : '—' }}</td>
+                            <td class="text-sm">{{ $s['peaks'] ? collect($s['peaks'])->map(fn ($m) => S::MONTHS[$m])->join('، ') : '—' }}@foreach ($s['hijri'] as $e => $l)<div class="mt-1 text-xs font-medium">مرتبط بـ{{ \App\Support\HijriSeasons::EVENTS[$e] }} (×{{ number_format($l['lift'], 1) }})</div>@endforeach</td>
                             <td><span class="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium {{ $badge($s['action']) }}">{{ S::ACTIONS[$s['action']] }}</span>@if ($s['action_note'])<div class="mt-1 text-xs text-slate-500">{{ $s['action_note'] }}</div>@endif</td>
                             <td class="text-end tabular-nums">{{ $s['forecast'] ? $qty(array_values($s['forecast'])[0]) : '—' }}<div class="text-xs text-slate-500">بيع حتى الآن {{ $qty($s['this_month']) }}</div></td>
                             <td class="text-end tabular-nums">{{ $qty($p->stock_qty) }}@if ($p->cover_months !== null)<div class="text-xs text-slate-500">يكفي {{ $qty($p->cover_months) }} شهر</div>@endif</td>
@@ -89,7 +89,18 @@
         </section>
 
         <section data-panel="calendar" role="tabpanel" hidden>
-            <p class="mb-3 text-sm text-slate-500">لكل شهر: الأصناف التي تبلغ ذروتها فيه، والأصناف التي يجب طلبها فيه استعدادًا لذروة الشهر التالي، وعدد الأصناف الراكدة.</p>
+            <div class="mb-4 grid gap-3 sm:grid-cols-2">
+                @foreach (\App\Support\HijriSeasons::EVENTS as $e => $name)
+                    @php [$from, $to] = \App\Support\HijriSeasons::next($e, now(config('app.display_timezone'))->toImmutable()) ?? [null, null]; $linked = $rows->filter(fn ($p) => isset($p->season['hijri'][$e])); @endphp
+                    @if ($from)
+                        <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2"><span class="font-bold">{{ $name }}</span><span class="text-sm text-slate-500">من {{ S::day($from->toDateString()) }} إلى {{ S::day($to->toDateString()) }} {{ $to->year }} (تقريبي)</span></div>
+                            <div class="mt-1 text-sm">{{ $linked->isNotEmpty() ? 'أصناف يرتفع بيعها في الموسم: '.$linked->pluck('name')->join('، ').' — اطلبها قبل '.S::day($from->subDays(30)->toDateString()).'.' : 'لا توجد أصناف يرتفع بيعها في هذا الموسم بشكل واضح.' }}</div>
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+            <p class="mb-3 text-sm text-slate-500">مواسم رمضان والحج تتقدم نحو 11 يومًا كل سنة، لذلك تُحسب من تاريخها الفعلي. لكل شهر ميلادي: الأصناف التي تبلغ ذروتها فيه، والأصناف التي يجب طلبها فيه استعدادًا لذروة الشهر التالي، وعدد الأصناف الراكدة.</p>
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 @foreach ($calendar as $m => $c)
                     <div @class(['min-w-0 rounded-xl border p-3', 'border-slate-900 dark:border-white' => $m === $month, 'border-slate-200 dark:border-slate-700' => $m !== $month])>

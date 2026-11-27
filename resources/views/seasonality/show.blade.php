@@ -36,6 +36,9 @@
                     @else
                         <li>لا توجد أشهر ذروة واضحة — الطلب على الصنف مستقر نسبيًا طوال السنة.</li>
                     @endif
+                    @foreach ($p['hijri'] as $e => $l)
+                        <li><span class="font-semibold">مرتبط بموسم {{ \App\Support\HijriSeasons::EVENTS[$e] }}:</span> يرتفع البيع فيه {{ round(($l['lift'] - 1) * 100) }}% عن الأشهر العادية. الموسم القادم يبدأ نحو {{ S::day($l['start']) }}، فاطلب قبل {{ S::day($l['order_by']) }}.</li>
+                    @endforeach
                     @if ($p['lows'])
                         <li><span class="font-semibold">خفّض الكميات في</span> {{ $months($p['lows']) }}، فالمتوسط فيها {{ $qty(collect($p['lows'])->avg(fn ($m) => $p['avg'][$m])) }} شهريًا فقط.</li>
                     @endif

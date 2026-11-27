@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Support\HijriSeasons;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,9 @@ class Seasonality
     ];
 
     public const HISTORY_MONTHS = 36;
+
+    /** الصنف مرتبط بموسم هجري إذا زاد بيعه في أشهر الموسم بهذه النسبة فأكثر */
+    public const HIJRI_LIFT = 1.3;
 
     /**
      * صافي الكمية المباعة شهريًا: [product_id (الأب) => ['YYYY-MM' => كمية]]
@@ -86,7 +90,7 @@ class Seasonality
         $cur = $now->startOfMonth();
         $sold = array_filter($series, fn ($q, $ym) => $q > 0 && $ym < $cur->format('Y-m'), ARRAY_FILTER_USE_BOTH);
         $base = ['status' => 'none', 'span' => 0, 'index' => null, 'levels' => null, 'avg' => null, 'peaks' => [], 'lows' => [], 'order_months' => [],
-            'monthly' => 0.0, 'forecast' => [], 'this_month' => (float) ($series[$cur->format('Y-m')] ?? 0), 'last12' => [], 'yoy' => null, 'action' => 'normal', 'action_note' => null];
+            'monthly' => 0.0, 'forecast' => [], 'this_month' => (float) ($series[$cur->format('Y-m')] ?? 0), 'last12' => [], 'yoy' => null, 'action' => 'normal', 'action_note' => null, 'hijri' => []];
         for ($i = 12; $i >= 1; $i--) {
             $ym = $cur->subMonthsNoOverflow($i)->format('Y-m');
             $base['last12'][$ym] = (float) ($series[$ym] ?? 0);
@@ -147,7 +151,8 @@ class Seasonality
         $p['yoy'] = $span >= 15 && $lastYear > 0 ? round((array_sum($recent) - $lastYear) / $lastYear * 100, 1) : null;
 
         $c = (int) $cur->format('n');
-        [$p['action'], $p['action_note']] = match (true) {
+        $p['hijri'] = $this->hijriLinks($months, $now);
+        [$p['action'], $p['action_note']] = $this->hijriAction($p['hijri'], $now) ?? match (true) {
             $levels[$c] === 'peak' => ['peak', 'الذروة مستمرة'.($levels[$next($c)] === 'peak' ? ' حتى '.self::MONTHS[$this->runEnd($levels, $c)] : ' هذا الشهر فقط')],
             $levels[$next($c)] === 'peak' => ['prepare', 'تبدأ الذروة في '.self::MONTHS[$next($c)]],
             $levels[$next($c, 2)] === 'peak' => ['prepare', 'تبدأ الذروة في '.self::MONTHS[$next($c, 2)]],
@@ -158,6 +163,62 @@ class Seasonality
 
         return ['status' => 'ok', 'index' => $index, 'levels' => $levels, 'avg' => array_map(fn ($a) => round($a, 1), $avg), 'peaks' => $peaks, 'lows' => $lows,
             'order_months' => $orderMonths, 'monthly' => round($overall, 2)] + $p;
+    }
+
+    /**
+     * المواسم الهجرية المرتبطة بالصنف: متوسط بيع الأشهر التي يقع أغلبها في الموسم ÷ متوسط الأشهر الخالية منه.
+     * يلزم موسمان على الأقل في البيانات. @return array<string, array{lift: float, start: string, end: string, order_by: string}>
+     */
+    private function hijriLinks(array $months, CarbonImmutable $now): array
+    {
+        $out = [];
+        foreach (array_keys(HijriSeasons::EVENTS) as $event) {
+            [$in, $outside] = [[], []];
+            foreach ($months as $ym => $q) {
+                $share = HijriSeasons::share($event, $ym);
+                if ($share >= 0.4) {
+                    $in[] = $q;
+                } elseif ($share == 0) {
+                    $outside[] = $q;
+                }
+            }
+            $base = $outside ? array_sum($outside) / count($outside) : 0;
+            if (count($in) < 2 || count($outside) < 6 || $base <= 0) {
+                continue;
+            }
+            $lift = round(array_sum($in) / count($in) / $base, 2);
+            $next = HijriSeasons::next($event, $now);
+            if ($lift >= self::HIJRI_LIFT && $next) {
+                $out[$event] = ['lift' => $lift, 'start' => $next[0]->toDateString(), 'end' => $next[1]->toDateString(), 'order_by' => $next[0]->subDays(30)->toDateString()];
+            }
+        }
+
+        return $out;
+    }
+
+    /** الإجراء حسب الموسم الهجري المرتبط (له الأولوية لأن أشهره الميلادية تتغير كل سنة) */
+    private function hijriAction(array $links, CarbonImmutable $now): ?array
+    {
+        $today = $now->toDateString();
+        foreach ($links as $event => $l) {
+            $name = HijriSeasons::EVENTS[$event];
+            if ($today >= $l['start'] && $today <= $l['end']) {
+                return ['peak', "موسم {$name} جارٍ حتى ".self::day($l['end'])];
+            }
+            if ($now->diffInDays(CarbonImmutable::parse($l['start'], $now->getTimezone()), false) <= 75) {
+                return ['prepare', "يبدأ موسم {$name} نحو ".self::day($l['start']).($today < $l['order_by'] ? ' — اطلب قبل '.self::day($l['order_by']) : ' — اطلب الآن')];
+            }
+        }
+
+        return null;
+    }
+
+    /** تاريخ مختصر: «18 فبراير» */
+    public static function day(string $date): string
+    {
+        $d = CarbonImmutable::parse($date);
+
+        return $d->day.' '.self::MONTHS[$d->month];
     }
 
     /** آخر شهر في موجة الذروة التي تحتوي $m */
@@ -189,8 +250,14 @@ class Seasonality
             return $s / max(1, $days);
         };
         $past = $mean($now->subDays($pastDays), $pastDays);
+        $ratio = $past > 0 ? $mean($now, $futureDays) / $past : 1.0;
+        // الموسم الهجري المرتبط يحل محل المؤشر الميلادي (لأن أشهره تتحرك)
+        foreach ($profile['hijri'] ?? [] as $event => $l) {
+            $lift = $l['lift'] - 1;
+            $ratio = (1 + $lift * HijriSeasons::windowShare($event, $now, $futureDays)) / (1 + $lift * HijriSeasons::windowShare($event, $now->subDays($pastDays), $pastDays));
+        }
 
-        return $past > 0 ? round(min(2.5, max(0.4, $mean($now, $futureDays) / $past)), 2) : 1.0;
+        return round(min(2.5, max(0.4, $ratio)), 2);
     }
 
     /** معاملات الموسم لكل الأصناف دفعة واحدة: [product_id (الأب) => معامل ≠ 1] */

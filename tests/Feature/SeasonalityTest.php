@@ -138,6 +138,32 @@ class SeasonalityTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_hijri_shares_and_ramadan_linked_product(): void
+    {
+        $this->assertSame(1.0, \App\Support\HijriSeasons::share('ramadan', '2025-03'));
+        $this->assertEqualsWithDelta(11 / 28, \App\Support\HijriSeasons::share('ramadan', '2026-02'), 0.001);
+        $this->assertSame(0.0, \App\Support\HijriSeasons::share('ramadan', '2026-08'));
+        $this->assertSame('2027-02-08', \App\Support\HijriSeasons::next('ramadan', CarbonImmutable::parse('2026-11-27'))[0]->toDateString());
+
+        // البيع يتضاعف في أشهر رمضان الفعلية (يتحرك من مارس إلى فبراير) وثابت في الباقي
+        $d = CarbonImmutable::parse('2024-01-01');
+        for ($i = 0; $i < 35; $i++, $d = $d->addMonthNoOverflow()) {
+            $share = \App\Support\HijriSeasons::share('ramadan', $d->format('Y-m'));
+            SalesHistory::create(['establishment_id' => $this->owner->establishment_id, 'product_id' => $this->product->id, 'month' => $d->format('Y-m'), 'quantity' => round(20 * (1 + 2 * $share))]);
+        }
+        $p = $this->profile('2027-01-05');
+        $this->assertArrayHasKey('ramadan', $p['hijri']);
+        $this->assertGreaterThan(2, $p['hijri']['ramadan']['lift']);
+        $this->assertSame('2027-01-09', $p['hijri']['ramadan']['order_by']);
+        $this->assertSame('prepare', $p['action']);
+        $this->assertStringContainsString('8 فبراير', $p['action_note']);
+        $this->assertStringContainsString('اطلب قبل 9 يناير', $p['action_note']);
+        // خلال رمضان: ذروة، ومعامل الطلب قبله أكبر من 1
+        $this->assertSame('peak', $this->profile('2027-02-20')['action']);
+        $this->assertGreaterThan(1.2, app(Seasonality::class)->factor($p, 30, 45, CarbonImmutable::parse('2027-01-05')));
+        $this->assertArrayNotHasKey('adha', $p['hijri']);
+    }
+
     public function test_page_lists_products_calendar_and_imports_history(): void
     {
         $this->history();

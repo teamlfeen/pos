@@ -286,7 +286,7 @@ class DatabaseSeeder extends Seeder
             'تيشيرت قطن' => [240, [5 => 1.5, 6 => 2.1, 7 => 2.3, 8 => 1.8, 12 => 0.4, 1 => 0.4]],
             'حذاء رياضي' => [70, [8 => 2.6, 9 => 2.2, 1 => 1.3, 3 => 0.6, 4 => 0.6]],
             'سلة هدية منزلية' => [50, [12 => 2.5, 1 => 2.2, 4 => 1.6, 7 => 0.4]],
-            'تمر سكري 1 كجم' => [320, [2 => 2.0, 3 => 2.4, 6 => 1.4, 9 => 0.5, 10 => 0.6]],
+            'تمر سكري 1 كجم' => [320, [9 => 0.6, 10 => 0.7]], // + موسم رمضان الفعلي (تحت)
             'سماعة بلوتوث' => [120, [11 => 1.9, 12 => 1.3, 3 => 0.7]],
             'كيبل USB-C' => [360, []],
         ];
@@ -301,6 +301,9 @@ class DatabaseSeeder extends Seeder
             for ($d = $start, $i = 0; $i < 24; $i++, $d = $d->copy()->addMonthNoOverflow()) {
                 // نمو بسيط سنويًا + تفاوت ±12%
                 $q = $base * ($factors[(int) $d->format('n')] ?? 1) * (1 + $i * 0.006) * (0.88 + mt_rand(0, 24) / 100);
+                if ($name === 'تمر سكري 1 كجم') {
+                    $q *= 1 + 1.6 * \App\Support\HijriSeasons::share('ramadan', $d->format('Y-m'));
+                }
                 $rows[] = ['establishment_id' => $est->id, 'product_id' => $ids[$name], 'location_id' => null, 'month' => $d->format('Y-m'),
                     'quantity' => round($q), 'created_at' => now(), 'updated_at' => now()];
             }
