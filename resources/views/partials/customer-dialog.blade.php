@@ -42,4 +42,5 @@
     @include('partials.party-opening', ['p' => 'cd', 'debitFirst' => true])
     <div class="sm:col-span-2"><label class="label" for="cd-notes">ملاحظات</label><textarea id="cd-notes" name="notes" rows="2" class="input" placeholder="تظهر للموظفين فقط"></textarea></div>
     <label class="fd-check sm:col-span-2"><input type="hidden" name="is_supplier" value="0"><input type="checkbox" name="is_supplier" value="1"><span><span class="block font-medium">نشتري منه أيضاً (مورد)</span><span class="text-xs text-slate-500">يظهر في المشتريات وأوامر الشراء، ورصيده واحد</span></span></label>
+    @include('partials.custom-fields', ['entity' => 'customer'])
 </x-form-dialog>

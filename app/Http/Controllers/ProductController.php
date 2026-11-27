@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\CustomField;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -128,7 +129,7 @@ class ProductController extends Controller
             $data['type'] = 'stock'; // القالب يبقى مخزني، والوحدات والباركود على المتغيرات
         }
         DB::transaction(function () use ($request, $data, $product) {
-            $product->update($this->attributes($request, $data));
+            $product->update($this->attributes($request, $data, $product));
             if ($product->has_variants) {
                 app(\App\Services\VariantService::class)->syncFromParent($product);
 
@@ -241,6 +242,8 @@ class ProductController extends Controller
     private function validated(Request $request, ?Product $product = null): array
     {
         $estId = $request->user()->establishment_id;
+        // الحقول الإضافية تتحقق لما تجي من النافذة (الإضافة السريعة ما فيها)
+        $custom = $request->has('custom') ? CustomField::for($estId, 'product') : collect();
 
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -277,7 +280,8 @@ class ProductController extends Controller
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
             'warranty_terms' => ['nullable', 'string', 'max:500'],
-        ], [
+            'custom' => ['nullable', 'array'],
+        ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
             'scale_code.unique' => 'رقم الميزان مستخدم لصنف ثاني.',
             'units.*.factor.required_with' => 'حدد كم وحدة أساسية في كل وحدة.',
@@ -285,10 +289,11 @@ class ProductController extends Controller
         ]);
     }
 
-    private function attributes(Request $request, array $data): array
+    private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom'])->all(),
+            ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => \App\Models\Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
             'cost' => $data['cost'] ?? 0,

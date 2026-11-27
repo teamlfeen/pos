@@ -88,15 +88,24 @@ class DataImporter
 
     public function __construct(private StockService $stock, private PartyAddressService $addresses) {}
 
-    public static function fields(string $type): array
+    public const ENTITY = ['products' => 'product', 'customers' => 'customer', 'suppliers' => 'supplier'];
+
+    /** حقول النوع + الحقول الإضافية للمنشأة (المفتاح cf<رقم الحقل>) */
+    public static function fields(string $type, ?int $estId = null): array
     {
-        return self::FIELDS[$type] ?? throw new RuntimeException('نوع استيراد غير معروف.');
+        $base = self::FIELDS[$type] ?? throw new RuntimeException('نوع استيراد غير معروف.');
+        if (! $estId) {
+            return $base;
+        }
+
+        return $base + \App\Models\CustomField::for($estId, self::ENTITY[$type])
+            ->mapWithKeys(fn ($f) => ['cf'.$f->id => [$f->label, [], false, $f->type === 'select' ? ($f->options[0] ?? '') : '']])->all();
     }
 
     /** قالب فاضي بالعناوين وصف مثال */
-    public static function template(string $type): array
+    public static function template(string $type, ?int $estId = null): array
     {
-        $fields = self::fields($type);
+        $fields = self::fields($type, $estId);
 
         return [array_column($fields, 0), [array_column($fields, 3)]];
     }
@@ -114,16 +123,16 @@ class DataImporter
             'number' => 'IMP-'.str_pad((string) (DataImport::where('establishment_id', $estId)->count() + 1), 5, '0', STR_PAD_LEFT),
             'file_name' => mb_substr($file->getClientOriginalName(), 0, 190),
             'headers' => $sheet['headers'], 'rows' => $sheet['rows'], 'total_rows' => count($sheet['rows']),
-            'options' => ['mapping' => self::autoMap($type, $sheet['headers']), 'location_id' => $location],
+            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId), 'location_id' => $location],
         ]);
     }
 
     /** يربط كل عمود بالحقل اللي عنوانه أو اسمه البديل يطابقه (بعد توحيد الهمزات والتاء المربوطة والمسافات) */
-    public static function autoMap(string $type, array $headers): array
+    public static function autoMap(string $type, array $headers, ?int $estId = null): array
     {
         $norm = fn (string $s) => preg_replace(['/[أإآ]/u', '/ة/u', '/ى/u', '/[\s_\-\.\(\)\/:*]+/u'], ['ا', 'ه', 'ي', ''], mb_strtolower(trim($s)));
         $lookup = [];
-        foreach (self::fields($type) as $key => [$label, $aliases]) {
+        foreach (self::fields($type, $estId) as $key => [$label, $aliases]) {
             foreach ([$label, $key, ...$aliases] as $name) {
                 $lookup[$norm($name)] ??= $key;
             }
@@ -144,8 +153,9 @@ class DataImporter
     /** @return list<array{row:int, action:string, messages:list<string>, warnings:list<string>, label:string, key:?string, id:?int, data:array}> */
     public function analyze(DataImport $import): array
     {
-        $fields = self::fields($import->type);
+        $fields = self::fields($import->type, $import->establishment_id);
         $map = array_filter($import->mapping(), fn ($f) => isset($fields[$f]));
+        $cf = \App\Models\CustomField::for($import->establishment_id, self::ENTITY[$import->type])->keyBy('id');
         $ctx = $this->context($import);
         $seen = [];
         $out = [];
@@ -156,6 +166,9 @@ class DataImporter
             }
             $r = $import->type === 'products' ? $this->analyzeProduct($raw, $ctx, $import) : $this->analyzeParty($raw, $ctx, $import);
             $r['row'] = $i + 2; // رقم الصف في الملف (بعد العناوين)
+            if (in_array($r['action'], ['create', 'update'], true)) {
+                $this->customValues($r, $raw, $cf);
+            }
             // التكرار داخل نفس الملف
             foreach ($r['unique'] ?? [] as $u) {
                 if (isset($seen[$u]) && $r['action'] !== 'error') {
@@ -169,6 +182,29 @@ class DataImporter
         }
 
         return $out;
+    }
+
+    /** قيم الحقول الإضافية (الأعمدة cf<id>) بعد التحقق من نوعها */
+    private function customValues(array &$r, array $raw, $cf): void
+    {
+        foreach ($raw as $key => $v) {
+            if (! str_starts_with($key, 'cf') || $v === '' || ! ($f = $cf->get((int) substr($key, 2)))) {
+                continue;
+            }
+            $value = match ($f->type) {
+                'number' => self::number($v),
+                'date' => ($d = self::date($v)) === 'invalid' ? null : $d,
+                'checkbox' => self::bool($v) ?: null,
+                'select' => collect($f->options ?? [])->first(fn ($o) => mb_strtolower($o) === mb_strtolower($v)),
+                default => mb_substr($v, 0, 255),
+            };
+            if ($value === null && $f->type !== 'checkbox') {
+                $r['messages'][] = 'قيمة «'.$f->label.'» غير صحيحة: «'.$v.'»'.($f->type === 'select' ? ' (الخيارات: '.implode('، ', $f->options ?? []).')' : '').'.';
+                $r['action'] = 'error';
+            } elseif ($value !== null) {
+                $r['data']['custom'][$f->id] = $value;
+            }
+        }
     }
 
     public static function counts(array $rows): array
@@ -430,6 +466,9 @@ class DataImporter
             $attrs['sku'] ??= $this->nextSku($estId);
             $product = Product::create($attrs + ['establishment_id' => $estId, 'type' => 'stock', 'unit' => 'حبة', 'cost' => 0, 'is_active' => true]);
         }
+        if (! empty($d['custom'])) {
+            $product->update(['custom_fields' => array_replace($product->custom_fields ?? [], $d['custom'])]);
+        }
         foreach ($d['barcodes'] ?? [] as $b) {
             $product->barcodes()->create(['barcode' => $b, 'establishment_id' => $estId, 'quantity' => 1]);
         }
@@ -575,7 +614,8 @@ class DataImporter
         $supplier = $import->type === 'suppliers';
         $d = $r['data'];
         $addr = $d['address'] ?? [];
-        unset($d['address']);
+        $custom = $d['custom'] ?? [];
+        unset($d['address'], $d['custom']);
         $estId = $import->establishment_id;
         $role = $supplier ? 'is_supplier' : 'is_customer';
         if ($d['kind'] === 'individual') {
@@ -610,6 +650,9 @@ class DataImporter
                 'balance' => $opening, 'opening_balance_on' => $opening ? now(config('app.display_timezone'))->toDateString() : null,
             ]);
             $delta = $opening;
+        }
+        if ($custom) {
+            $party->update(['custom_fields' => array_replace($party->custom_fields ?? [], $custom)]);
         }
         if ($addr) {
             if ($party->kind === 'company') {

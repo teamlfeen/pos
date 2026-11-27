@@ -45,7 +45,7 @@
                 <a href="{{ route('imports.template', [$active, 'csv']) }}" class="btn btn-ghost">CSV</a>
             </div>
             <div class="flex flex-wrap gap-1.5 text-xs">
-                @foreach (DataImporter::fields($active) as $f)
+                @foreach (DataImporter::fields($active, auth()->user()->establishment_id) as $f)
                     <span @class(['badge', 'badge-warn' => $f[2]])>{{ $f[0] }}{{ $f[2] ? ' *' : '' }}</span>
                 @endforeach
             </div>

@@ -40,6 +40,8 @@
                 @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
                 @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>
                 @elseif ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
+                @php $cfShown = collect(['customer' => $party->is_customer, 'supplier' => $party->is_supplier])->filter()->keys()->flatMap(fn ($e) => \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $e), $party->custom_fields))->all(); @endphp
+                @foreach ($cfShown as $cfLabel => $cfValue)<div class="truncate text-slate-500">{{ $cfLabel }}: <span class="font-medium text-slate-700 dark:text-slate-200">{{ $cfValue }}</span></div>@endforeach
             </div>
         </div>
         <div class="card !p-4 sm:!p-5">

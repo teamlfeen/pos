@@ -229,6 +229,16 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
+        $origin = \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
+        foreach (['1001' => 'الصين', '1002' => 'الصين', '1003' => 'الصين', '1004' => 'ألمانيا', 'PHONE-A15' => 'كوريا', 'SHOE' => 'فيتنام', 'DATES-1KG' => 'السعودية'] as $sku => $country) {
+            Product::withTemplates()->where('establishment_id', $est->id)->where('sku', $sku)->update(['custom_fields' => json_encode([$origin->id => $country], JSON_UNESCAPED_UNICODE)]);
+        }
+        $source = \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'customer', 'label' => 'عرفنا من', 'type' => 'select', 'options' => ['زيارة للمحل', 'إنستقرام', 'سناب شات', 'توصية عميل', 'قوقل'], 'show_in_list' => true, 'sort' => 1]);
+        \App\Models\CustomField::create(['establishment_id' => $est->id, 'entity' => 'supplier', 'label' => 'المندوب', 'type' => 'text', 'show_in_list' => true, 'sort' => 1]);
+        Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->limit(4)->get()
+            ->each(fn ($c, $i) => $c->update(['custom_fields' => [$source->id => $source->options[$i % 5]]]));
+
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);
         if (! app()->runningUnitTests()) {

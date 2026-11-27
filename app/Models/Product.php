@@ -36,6 +36,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'custom_fields' => 'array',
             'price' => 'decimal:2',
             'cost' => 'decimal:4',
             'is_weighed' => 'boolean',
@@ -131,6 +132,7 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
+            ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
     }

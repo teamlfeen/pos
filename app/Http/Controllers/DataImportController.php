@@ -43,7 +43,7 @@ class DataImportController extends Controller
     public function template(Request $request, string $type, string $format): Response|StreamedResponse
     {
         abort_unless(in_array($type, $this->types($request), true) && in_array($format, ['xlsx', 'csv'], true), 404);
-        [$head, $rows] = DataImporter::template($type);
+        [$head, $rows] = DataImporter::template($type, $request->user()->establishment_id);
         $name = 'import-'.$type.'-template.'.$format;
         if ($format === 'xlsx') {
             return response(Spreadsheet::xlsx($head, $rows, DataImport::TYPES[$type]), 200, [
@@ -89,7 +89,7 @@ class DataImportController extends Controller
 
         return view('imports.show', [
             'import' => $import,
-            'fields' => DataImporter::fields($import->type),
+            'fields' => DataImporter::fields($import->type, $import->establishment_id),
             'missing' => $importer->missingRequired($import),
             'counts' => $counts, 'warned' => $warned,
             'list' => $list->take(300), 'listTotal' => $list->count(), 'show' => $request->query('show'),
@@ -103,7 +103,7 @@ class DataImportController extends Controller
     {
         $this->authorizeImport($request, $import);
         abort_if($import->status !== 'draft', 422);
-        $fields = array_keys(DataImporter::fields($import->type));
+        $fields = array_keys(DataImporter::fields($import->type, $import->establishment_id));
         $data = $request->validate([
             'mapping' => ['nullable', 'array'],
             'mapping.*' => ['nullable', Rule::in($fields)],
@@ -114,7 +114,7 @@ class DataImportController extends Controller
         foreach ($data['mapping'] ?? [] as $col => $field) {
             if ($field && is_numeric($col) && (int) $col < count($import->headers)) {
                 if (in_array($field, $mapping, true)) {
-                    return back()->withErrors(['mapping' => 'الحقل «'.DataImporter::fields($import->type)[$field][0].'» مربوط بأكثر من عمود.']);
+                    return back()->withErrors(['mapping' => 'الحقل «'.DataImporter::fields($import->type, $import->establishment_id)[$field][0].'» مربوط بأكثر من عمود.']);
                 }
                 $mapping[(int) $col] = $field;
             }

@@ -445,6 +445,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');
         Route::get('/accounts', [RegisterController::class, 'accounts'])->name('accounts');
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\CustomFieldController::class)->prefix('custom-fields')->name('custom-fields.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{customField}', 'update')->name('update');
+            Route::post('/{customField}/move', 'move')->name('move');
+            Route::delete('/{customField}', 'destroy')->name('destroy');
+        });
         Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
         Route::post('/taxes', [TaxController::class, 'store'])->name('taxes.store');
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');

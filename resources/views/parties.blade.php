@@ -57,6 +57,7 @@
                     <td class="font-medium">
                         <a href="{{ route('parties.show', $party) }}" class="hover:underline">{{ $party->name }}</a>
                         @if ($party->is_customer && $party->is_supplier)<span class="badge ms-1">{{ $customer ? 'ومورد' : 'وعميل' }}</span>@endif
+                        @if ($cfList = \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $customer ? 'customer' : 'supplier'), $party->custom_fields, true))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect($cfList)->map(fn ($v, $k) => $k.': '.$v)->join(' · ') }}</div>@endif
                         @if ($customer && ($party->priceList || $party->group))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect([$party->group?->name, $party->priceList ? 'قائمة: '.$party->priceList->name : ($party->group?->priceList ? 'قائمة: '.$party->group->priceList->name : null)])->filter()->join(' · ') }}</div>@endif
                     </td>
                     <td>{{ \App\Models\Party::KINDS[$party->kind] }}</td>

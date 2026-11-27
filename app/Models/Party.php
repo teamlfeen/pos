@@ -26,6 +26,7 @@ class Party extends Model
             'is_customer' => 'boolean',
             'is_supplier' => 'boolean',
             'address' => 'array',
+            'custom_fields' => 'array',
             'credit_limit' => 'decimal:2',
             'payment_terms_days' => 'integer',
             'balance' => 'decimal:2',
@@ -97,7 +98,8 @@ class Party extends Model
         return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString()]
             + $this->only(['national_id', 'kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
             + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
-            + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all();
+            + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all()
+            + CustomField::formValues(CustomField::for($this->establishment_id, $role === 'supplier' ? 'supplier' : 'customer'), $this->custom_fields);
     }
 
     public function invoices(): HasMany

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Accounting\Ledger;
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\CustomField;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -322,7 +323,9 @@ class PartyController extends Controller
         if ($request->filled('iban')) {
             $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
         }
+        $custom = $request->has('custom') ? CustomField::for($estId, $request->input('role') === 'supplier' ? 'supplier' : 'customer') : collect();
         $data = $request->validate([
+            'custom' => ['nullable', 'array'],
             'kind' => ['required', Rule::in(array_keys(Party::KINDS))],
             'code' => ['nullable', 'string', 'max:30', Rule::unique('parties', 'code')->where('establishment_id', $estId)->ignore($party?->id)],
             'name' => ['required', 'string', 'max:255'],
@@ -347,7 +350,7 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ] + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), [
+        ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
             'primary.phone.regex' => 'جوال العنوان لازم يكون سعودي (05xxxxxxxx).',
             'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
             'national_id.regex' => 'رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.',
@@ -371,7 +374,10 @@ class PartyController extends Controller
             $data['opening_balance'] = ($data['opening_side'] ?? 'debit') === 'credit' ? -$amount : $amount;
             $data['opening_balance_on'] = $amount ? ($data['opening_balance_on'] ?? $party?->opening_balance_on?->toDateString() ?? now(config('app.display_timezone'))->toDateString()) : null;
         }
-        unset($data['opening_amount'], $data['opening_side']);
+        unset($data['opening_amount'], $data['opening_side'], $data['custom']);
+        if ($request->has('custom')) {
+            $data['custom_fields'] = CustomField::merge($custom, $request->input('custom'), $party?->custom_fields);
+        }
         if (! $data['is_customer'] && ! $data['is_supplier']) {
             $data['is_customer'] = true;
         }
