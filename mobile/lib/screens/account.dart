@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../state.dart';
 import '../widgets.dart';
+import 'attendance_card.dart';
 import 'registers.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -38,6 +39,8 @@ class AccountScreen extends StatelessWidget {
             ]),
           ),
         ),
+        const SizedBox(height: 12),
+        const AttendanceCard(),
         const SizedBox(height: 12),
         Card(
           clipBehavior: Clip.antiAlias,

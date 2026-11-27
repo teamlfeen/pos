@@ -113,4 +113,17 @@ void main() {
       expect(r.branchName, 'الرئيسي');
     });
   });
+
+  test('حالة الحضور من التطبيق', () {
+    final s = AttendanceStatus.fromJson({
+      'employee': {'name': 'محمد', 'code': 'EMP-0003', 'branch': {'name': 'الرئيسي'}, 'shift_start': '14:00', 'shift_end': '22:00'},
+      'today': {'is_off_day': false, 'check_in': '14:20', 'check_out': null, 'late_minutes': 20, 'worked_minutes': 0, 'can_check_in': false, 'can_check_out': true},
+      'month': {'work_days': 26, 'present_days': 20, 'absent_days': 1, 'late_minutes': 75},
+      'leave_balance': 39.6,
+    });
+    expect(s.canCheckOut, isTrue);
+    expect(s.lateMinutes, 20);
+    expect(minutesLabel(s.monthLate), '1 س 15 د');
+    expect(s.leaveBalance, 39.6);
+  });
 }

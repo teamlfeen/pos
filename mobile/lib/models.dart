@@ -246,3 +246,33 @@ class InvoiceRequest {
 
   bool get isPending => status == 'pending';
 }
+
+/// حالة حضور الموظف اليوم + ملخص الشهر (GET /attendance)
+class AttendanceStatus {
+  AttendanceStatus.fromJson(Map<String, dynamic> j)
+      : name = '${j['employee']['name']}',
+        code = '${j['employee']['code']}',
+        branch = '${j['employee']['branch']?['name'] ?? ''}',
+        shift = '${j['employee']['shift_start']} – ${j['employee']['shift_end']}',
+        isOffDay = j['today']['is_off_day'] == true,
+        leave = j['today']['leave']?.toString(),
+        checkIn = j['today']['check_in']?.toString(),
+        checkOut = j['today']['check_out']?.toString(),
+        lateMinutes = (j['today']['late_minutes'] ?? 0) as int,
+        workedMinutes = (j['today']['worked_minutes'] ?? 0) as int,
+        canCheckIn = j['today']['can_check_in'] == true,
+        canCheckOut = j['today']['can_check_out'] == true,
+        presentDays = (j['month']['present_days'] ?? 0) as int,
+        workDays = (j['month']['work_days'] ?? 0) as int,
+        absentDays = (j['month']['absent_days'] ?? 0) as int,
+        monthLate = (j['month']['late_minutes'] ?? 0) as int,
+        leaveBalance = _d(j['leave_balance']);
+
+  final String name, code, branch, shift;
+  final bool isOffDay, canCheckIn, canCheckOut;
+  final String? leave, checkIn, checkOut;
+  final int lateMinutes, workedMinutes, presentDays, workDays, absentDays, monthLate;
+  final double leaveBalance;
+}
+
+String minutesLabel(int m) => m < 60 ? '$m د' : '${m ~/ 60} س${m % 60 > 0 ? ' ${m % 60} د' : ''}';

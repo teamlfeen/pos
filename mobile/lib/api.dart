@@ -130,6 +130,12 @@ class Api {
 
   Future<InvoiceRequest> request(int id) async => InvoiceRequest.fromJson((await get('/invoice-requests/$id'))['data']);
 
+  // ── الحضور ──
+  Future<AttendanceStatus> attendance() async => AttendanceStatus.fromJson((await get('/attendance'))['data']);
+
+  /// [action] = check-in | check-out
+  Future<AttendanceStatus> punch(String action) async => AttendanceStatus.fromJson((await post('/attendance/$action'))['data']);
+
   Future<InvoiceRequest> cancelRequest(int id) async =>
       InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
 }
