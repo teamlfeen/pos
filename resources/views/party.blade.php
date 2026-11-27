@@ -126,6 +126,32 @@
         @endcan
     @endif
 
+    @php
+        $stUrl = $party->statementUrl();
+        $stPhone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
+    @endphp
+    <div class="card mb-6 flex flex-wrap items-center justify-between gap-3 !py-3">
+        <div class="min-w-0">
+            <div class="font-semibold">رابط كشف الحساب</div>
+            @if ($stUrl)
+                <div class="mt-1 flex gap-2"><input id="st-link" class="input !py-1.5 text-xs sm:w-96" dir="ltr" readonly value="{{ $stUrl }}"><button type="button" class="btn btn-ghost !px-3 text-sm" onclick="navigator.clipboard?.writeText(document.getElementById('st-link').value).then(() => this.textContent = 'تم النسخ ✓')">نسخ</button></div>
+                <div class="mt-1 text-xs text-slate-500">يفتحه {{ $party->is_supplier && ! $party->is_customer ? 'المورد' : 'العميل' }} بدون دخول: الرصيد والفواتير المفتوحة والحركات، مع طباعة وPDF.</div>
+            @else
+                <div class="text-xs text-slate-500">رابط آمن يرسل {{ $party->is_supplier && ! $party->is_customer ? 'للمورد' : 'للعميل' }} يعرض رصيده المحدّث دائماً وفواتيره المفتوحة وحركاته، مع طباعة وPDF.</div>
+            @endif
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($stUrl)
+                @if ($stPhone)<a href="https://wa.me/{{ $stPhone }}?text={{ rawurlencode('السلام عليكم '.$party->name.'، كشف حسابكم لدى '.$party->establishment->name.' (الرصيد الحالي '.number_format(abs((float) $party->balance), 2).' ر.س): '.$stUrl) }}" target="_blank" rel="noopener" class="btn btn-ghost">إرسال واتساب</a>@endif
+                <a href="{{ $stUrl }}" target="_blank" rel="noopener" class="btn btn-ghost">معاينة</a>
+                <form method="POST" action="{{ route('parties.statement-link', $party) }}" onsubmit="return confirm('الرابط الحالي سيتوقف عن العمل. متابعة؟')">@csrf<button class="btn btn-ghost">رابط جديد</button></form>
+                <form method="POST" action="{{ route('parties.statement-link.revoke', $party) }}" onsubmit="return confirm('إيقاف رابط الكشف؟')">@csrf @method('DELETE')<button class="btn btn-ghost">إيقاف الرابط</button></form>
+            @else
+                <form method="POST" action="{{ route('parties.statement-link', $party) }}">@csrf<button class="btn btn-primary">إنشاء رابط الكشف</button></form>
+            @endif
+        </div>
+    </div>
+
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="card overflow-x-auto xl:col-span-2">
             <div class="mb-3 flex items-center justify-between"><div class="font-bold">الحركات</div><button type="button" class="btn btn-ghost" onclick="print()">طباعة الكشف</button></div>

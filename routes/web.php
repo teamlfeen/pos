@@ -1,26 +1,52 @@
 <?php
 
+use App\Http\Controllers\AccountingController;
+use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
+use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EndOfServiceController;
+use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceRequestController;
+use App\Http\Controllers\LabelController;
+use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\ManageController;
+use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosReturnController;
+use App\Http\Controllers\PrepaymentController;
+use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductVariantController;
+use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\PurchaseRequestController;
+use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RegisterController;
-use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RegisterSessionController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SalesTargetController;
+use App\Http\Controllers\SerialNumberController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\StockBatchController;
+use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
+use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TerminalChargeController;
+use App\Http\Controllers\TransferRequestController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarrantyController;
+use App\Http\Controllers\ZatcaController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -39,13 +65,15 @@ Route::redirect('/app', '/staff/');
 // رابط الفاتورة العام (من غير دخول)
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
-    Route::get('/g/{token}', [\App\Http\Controllers\GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
+    Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
-    Route::get('/q/{token}', [\App\Http\Controllers\QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
-    Route::get('/q/{token}/pdf', [\App\Http\Controllers\QuotationController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public.pdf');
-    Route::get('/po/{token}', [\App\Http\Controllers\PurchaseOrderController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public');
-    Route::get('/po/{token}/pdf', [\App\Http\Controllers\PurchaseOrderController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public.pdf');
-    Route::post('/q/{token}/respond', [\App\Http\Controllers\QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
+    Route::get('/q/{token}', [QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
+    Route::get('/q/{token}/pdf', [QuotationController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public.pdf');
+    Route::get('/po/{token}', [PurchaseOrderController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public');
+    Route::get('/po/{token}/pdf', [PurchaseOrderController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public.pdf');
+    Route::get('/st/{token}', [PartyController::class, 'publicStatement'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement');
+    Route::get('/st/{token}/pdf', [PartyController::class, 'publicStatementPdf'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement.pdf');
+    Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
 // صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
@@ -53,18 +81,18 @@ Route::get('/media/products/{file}', [ProductController::class, 'image'])->where
 
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware('throttle:store')->group(function () {
-    Route::get('/s/{slug}', [\App\Http\Controllers\StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
-    Route::post('/s/{slug}/quote', [\App\Http\Controllers\StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
-    Route::post('/s/{slug}/order', [\App\Http\Controllers\StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
-    Route::get('/o/{token}', [\App\Http\Controllers\StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
-    Route::post('/o/{token}/cancel', [\App\Http\Controllers\StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+    Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
+    Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
+    Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
+    Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
+    Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
 });
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::get('/', DashboardController::class)->name('dashboard');
-    Route::post('/sales-targets', [\App\Http\Controllers\SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
+    Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
@@ -75,9 +103,9 @@ Route::middleware('auth')->group(function () {
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
     Route::post('/products/{product}/image', [ProductController::class, 'uploadImage'])->name('products.image.upload');
     Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
-    Route::get('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'show'])->name('products.variants');
-    Route::put('/products/{product}/variants/options', [\App\Http\Controllers\ProductVariantController::class, 'options'])->name('products.variants.options');
-    Route::put('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'update'])->name('products.variants.update');
+    Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
+    Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
+    Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
     Route::get('/parties', [PartyController::class, 'index'])->name('parties');
@@ -86,25 +114,27 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
+    Route::post('/parties/{party}/statement-link', [PartyController::class, 'shareStatement'])->name('parties.statement-link');
+    Route::delete('/parties/{party}/statement-link', [PartyController::class, 'revokeStatement'])->name('parties.statement-link.revoke');
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
-    Route::post('/parties/{party}/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('parties.loyalty');
+    Route::post('/parties/{party}/loyalty', [LoyaltyController::class, 'adjust'])->name('parties.loyalty');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
-    Route::get('/pos/returns/lookup', [\App\Http\Controllers\PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
-    Route::post('/pos/returns', [\App\Http\Controllers\PosReturnController::class, 'store'])->name('pos.returns.store');
+    Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
+    Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
 
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');
-    Route::get('/invoices/{invoice}/zatca.xml', [\App\Http\Controllers\ZatcaController::class, 'xml'])->name('invoices.zatca-xml');
-    Route::post('/invoices/{invoice}/zatca/resubmit', [\App\Http\Controllers\ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
+    Route::get('/invoices/{invoice}/zatca.xml', [ZatcaController::class, 'xml'])->name('invoices.zatca-xml');
+    Route::post('/invoices/{invoice}/zatca/resubmit', [ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
     Route::post('/invoices/{invoice}/returns', [InvoiceController::class, 'storeReturn'])->name('invoices.returns');
 
-    Route::get('/my-notifications/{id}', function (\Illuminate\Http\Request $request, string $id) {
+    Route::get('/my-notifications/{id}', function (Request $request, string $id) {
         $n = $request->user()->notifications()->findOrFail($id);
         $n->markAsRead();
 
@@ -115,12 +145,12 @@ Route::middleware('auth')->group(function () {
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
-    Route::post('/my-notifications/read-all', function (\Illuminate\Http\Request $request) {
+    Route::post('/my-notifications/read-all', function (Request $request) {
         $request->user()->unreadNotifications()->update(['read_at' => now()]);
 
         return back();
     })->name('my-notifications.read-all');
-    Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(\App\Http\Controllers\OnlineOrderController::class)->group(function () {
+    Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(OnlineOrderController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->whereNumber('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
@@ -141,7 +171,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sessions/{session}/report', [RegisterSessionController::class, 'report'])->name('sessions.report');
     Route::get('/sessions/{session}/report/pdf', [RegisterSessionController::class, 'report'])->name('sessions.report.pdf');
 
-    Route::controller(\App\Http\Controllers\PurchaseRequestController::class)->prefix('purchase-requests')->name('purchase-requests.')->group(function () {
+    Route::controller(PurchaseRequestController::class)->prefix('purchase-requests')->name('purchase-requests.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
@@ -151,7 +181,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{purchaseRequest}/cancel', 'cancel')->name('cancel');
     });
 
-    Route::middleware('can:purchase')->controller(\App\Http\Controllers\PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {
+    Route::middleware('can:purchase')->controller(PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::get('/last-costs', 'lastCosts')->name('last-costs');
@@ -172,7 +202,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/purchases/{purchase}/returns', [PurchaseController::class, 'storeReturn'])->name('purchases.returns');
     Route::get('/purchases/{purchase}/voucher', [PurchaseController::class, 'voucher'])->name('purchases.voucher');
 
-    Route::controller(\App\Http\Controllers\TransferRequestController::class)->prefix('transfer-requests')->name('transfer-requests.')->group(function () {
+    Route::controller(TransferRequestController::class)->prefix('transfer-requests')->name('transfer-requests.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
@@ -188,7 +218,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');
     Route::post('/transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('transfers.receive');
     Route::post('/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
-    Route::prefix('quotations')->name('quotations.')->middleware('can:quote')->controller(\App\Http\Controllers\QuotationController::class)->group(function () {
+    Route::prefix('quotations')->name('quotations.')->middleware('can:quote')->controller(QuotationController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
@@ -202,7 +232,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/{quotation}/'.$action, $action)->name($action);
         }
     });
-    Route::prefix('gift-cards')->name('gift-cards.')->controller(\App\Http\Controllers\GiftCardController::class)->group(function () {
+    Route::prefix('gift-cards')->name('gift-cards.')->controller(GiftCardController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/promo', 'storePromo')->name('promo');
@@ -215,20 +245,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/{giftCard}/extend', 'extend')->name('extend');
         Route::post('/{giftCard}/cancel', 'cancel')->name('cancel');
     });
-    Route::get('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'deposits'])->name('deposits.index');
-    Route::post('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'storeDeposit'])->name('deposits.store');
-    Route::match(['post', 'put'], '/deposits/{deposit}/refund', [\App\Http\Controllers\PrepaymentController::class, 'refundDeposit'])->name('deposits.refund');
-    Route::get('/deposits/{deposit}/voucher', [\App\Http\Controllers\PrepaymentController::class, 'voucher'])->name('deposits.voucher');
-    Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(\App\Http\Controllers\PrepaymentController::class)->group(function () {
+    Route::get('/deposits', [PrepaymentController::class, 'deposits'])->name('deposits.index');
+    Route::post('/deposits', [PrepaymentController::class, 'storeDeposit'])->name('deposits.store');
+    Route::match(['post', 'put'], '/deposits/{deposit}/refund', [PrepaymentController::class, 'refundDeposit'])->name('deposits.refund');
+    Route::get('/deposits/{deposit}/voucher', [PrepaymentController::class, 'voucher'])->name('deposits.voucher');
+    Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(PrepaymentController::class)->group(function () {
         Route::get('/', 'prepaids');
         Route::post('/', 'storePrepaid')->name('.store');
         Route::get('/{prepaid}', 'showPrepaid')->name('.show');
         Route::post('/{prepaid}/close', 'closePrepaid')->name('.close');
     });
-    Route::get('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'index'])->name('account-transfers.index');
-    Route::post('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'store'])->name('account-transfers.store');
-    Route::match(['post', 'put'], '/account-transfers/{transfer}/cancel', [\App\Http\Controllers\AccountTransferController::class, 'cancel'])->name('account-transfers.cancel');
-    Route::get('/account-transfers/{transfer}/voucher', [\App\Http\Controllers\AccountTransferController::class, 'voucher'])->name('account-transfers.voucher');
+    Route::get('/account-transfers', [AccountTransferController::class, 'index'])->name('account-transfers.index');
+    Route::post('/account-transfers', [AccountTransferController::class, 'store'])->name('account-transfers.store');
+    Route::match(['post', 'put'], '/account-transfers/{transfer}/cancel', [AccountTransferController::class, 'cancel'])->name('account-transfers.cancel');
+    Route::get('/account-transfers/{transfer}/voucher', [AccountTransferController::class, 'voucher'])->name('account-transfers.voucher');
     Route::get('/transfers/{transfer}/voucher/{type}', [StockTransferController::class, 'voucher'])->whereIn('type', ['issue', 'receipt'])->name('transfers.voucher');
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
@@ -236,7 +266,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
 
     // الموارد البشرية — مكافأة نهاية الخدمة
-    Route::prefix('hr/end-of-service')->name('hr.eos')->controller(\App\Http\Controllers\EndOfServiceController::class)->group(function () {
+    Route::prefix('hr/end-of-service')->name('hr.eos')->controller(EndOfServiceController::class)->group(function () {
         Route::get('/', 'index');
         Route::post('/accrue', 'accrue')->name('.accrue');
         Route::delete('/runs/{run}', 'destroyRun')->name('.runs.destroy');
@@ -272,7 +302,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // المحاسبة
-    Route::prefix('accounting')->name('accounting.')->middleware('can:accounting')->controller(\App\Http\Controllers\AccountingController::class)->group(function () {
+    Route::prefix('accounting')->name('accounting.')->middleware('can:accounting')->controller(AccountingController::class)->group(function () {
         Route::get('/', 'overview')->name('home');
         Route::get('/accounts', 'chart')->name('chart');
         Route::post('/accounts', 'storeAccount')->name('accounts.store');
@@ -289,14 +319,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
         Route::get('/cost-centers', 'costCenters')->name('cost-centers');
-        Route::get('/budgets', [\App\Http\Controllers\BudgetController::class, 'index'])->name('budgets');
-        Route::post('/budgets', [\App\Http\Controllers\BudgetController::class, 'store'])->name('budgets.store');
-        Route::get('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'show'])->name('budgets.show');
-        Route::get('/budgets/{budget}/edit', [\App\Http\Controllers\BudgetController::class, 'edit'])->name('budgets.edit');
-        Route::put('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'save'])->name('budgets.save');
-        Route::post('/budgets/{budget}/status', [\App\Http\Controllers\BudgetController::class, 'status'])->name('budgets.status');
-        Route::post('/budgets/{budget}/control', [\App\Http\Controllers\BudgetController::class, 'control'])->name('budgets.control');
-        Route::delete('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'destroy'])->name('budgets.destroy');
+        Route::get('/budgets', [BudgetController::class, 'index'])->name('budgets');
+        Route::post('/budgets', [BudgetController::class, 'store'])->name('budgets.store');
+        Route::get('/budgets/{budget}', [BudgetController::class, 'show'])->name('budgets.show');
+        Route::get('/budgets/{budget}/edit', [BudgetController::class, 'edit'])->name('budgets.edit');
+        Route::put('/budgets/{budget}', [BudgetController::class, 'save'])->name('budgets.save');
+        Route::post('/budgets/{budget}/status', [BudgetController::class, 'status'])->name('budgets.status');
+        Route::post('/budgets/{budget}/control', [BudgetController::class, 'control'])->name('budgets.control');
+        Route::delete('/budgets/{budget}', [BudgetController::class, 'destroy'])->name('budgets.destroy');
         Route::get('/vat', 'vat')->name('vat');
         Route::post('/vat', 'fileVat')->name('vat.file');
         Route::match(['post', 'put'], '/vat/{vatReturn}/pay', 'payVat')->name('vat.pay');
@@ -318,11 +348,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'csv|pdf'])->name('reports.export');
 
     Route::middleware('can:settings')->group(function () {
-        Route::get('/promotions', [\App\Http\Controllers\PromotionController::class, 'index'])->name('promotions.index');
-        Route::post('/promotions', [\App\Http\Controllers\PromotionController::class, 'store'])->name('promotions.store');
-        Route::put('/promotions/{promotion}', [\App\Http\Controllers\PromotionController::class, 'update'])->name('promotions.update');
-        Route::post('/promotions/{promotion}/toggle', [\App\Http\Controllers\PromotionController::class, 'toggle'])->name('promotions.toggle');
-        Route::controller(\App\Http\Controllers\PriceListController::class)->prefix('price-lists')->name('price-lists.')->group(function () {
+        Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
+        Route::post('/promotions', [PromotionController::class, 'store'])->name('promotions.store');
+        Route::put('/promotions/{promotion}', [PromotionController::class, 'update'])->name('promotions.update');
+        Route::post('/promotions/{promotion}/toggle', [PromotionController::class, 'toggle'])->name('promotions.toggle');
+        Route::controller(PriceListController::class)->prefix('price-lists')->name('price-lists.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::get('/{priceList}', 'show')->name('show');
@@ -338,30 +368,30 @@ Route::middleware('auth')->group(function () {
             Route::get('/{priceList}/pdf', 'pdf')->name('pdf');
             Route::get('/{priceList}/export', 'export')->name('export');
         });
-        Route::post('/customer-groups', [\App\Http\Controllers\CustomerGroupController::class, 'store'])->name('customer-groups.store');
-        Route::put('/customer-groups/{group}', [\App\Http\Controllers\CustomerGroupController::class, 'update'])->name('customer-groups.update');
-        Route::delete('/customer-groups/{group}', [\App\Http\Controllers\CustomerGroupController::class, 'destroy'])->name('customer-groups.destroy');
+        Route::post('/customer-groups', [CustomerGroupController::class, 'store'])->name('customer-groups.store');
+        Route::put('/customer-groups/{group}', [CustomerGroupController::class, 'update'])->name('customer-groups.update');
+        Route::delete('/customer-groups/{group}', [CustomerGroupController::class, 'destroy'])->name('customer-groups.destroy');
     });
-    Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'index'])->name('labels.index');
-    Route::post('/labels/print', [\App\Http\Controllers\LabelController::class, 'print'])->name('labels.print');
-    Route::get('/serials', [\App\Http\Controllers\SerialNumberController::class, 'index'])->name('serials.index');
-    Route::get('/serials/{serial}', [\App\Http\Controllers\SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
-    Route::get('/batches', [\App\Http\Controllers\StockBatchController::class, 'index'])->name('batches.index');
-    Route::match(['post', 'put'], '/batches/{batch}/dispose', [\App\Http\Controllers\StockBatchController::class, 'dispose'])->name('batches.dispose');
-    Route::get('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'index'])->name('stock-counts.index');
-    Route::post('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'store'])->name('stock-counts.store');
-    Route::get('/stock-counts/{count}', [\App\Http\Controllers\StockCountController::class, 'show'])->name('stock-counts.show');
-    Route::put('/stock-counts/{count}', [\App\Http\Controllers\StockCountController::class, 'update'])->name('stock-counts.update');
-    Route::post('/stock-counts/{count}/approve', [\App\Http\Controllers\StockCountController::class, 'approve'])->name('stock-counts.approve');
-    Route::post('/stock-counts/{count}/cancel', [\App\Http\Controllers\StockCountController::class, 'cancel'])->name('stock-counts.cancel');
-    Route::get('/stock-counts/{count}/print/{type}', [\App\Http\Controllers\StockCountController::class, 'print'])->whereIn('type', ['sheet', 'report'])->name('stock-counts.print');
+    Route::get('/labels', [LabelController::class, 'index'])->name('labels.index');
+    Route::post('/labels/print', [LabelController::class, 'print'])->name('labels.print');
+    Route::get('/serials', [SerialNumberController::class, 'index'])->name('serials.index');
+    Route::get('/serials/{serial}', [SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
+    Route::get('/batches', [StockBatchController::class, 'index'])->name('batches.index');
+    Route::match(['post', 'put'], '/batches/{batch}/dispose', [StockBatchController::class, 'dispose'])->name('batches.dispose');
+    Route::get('/stock-counts', [StockCountController::class, 'index'])->name('stock-counts.index');
+    Route::post('/stock-counts', [StockCountController::class, 'store'])->name('stock-counts.store');
+    Route::get('/stock-counts/{count}', [StockCountController::class, 'show'])->name('stock-counts.show');
+    Route::put('/stock-counts/{count}', [StockCountController::class, 'update'])->name('stock-counts.update');
+    Route::post('/stock-counts/{count}/approve', [StockCountController::class, 'approve'])->name('stock-counts.approve');
+    Route::post('/stock-counts/{count}/cancel', [StockCountController::class, 'cancel'])->name('stock-counts.cancel');
+    Route::get('/stock-counts/{count}/print/{type}', [StockCountController::class, 'print'])->whereIn('type', ['sheet', 'report'])->name('stock-counts.print');
     Route::get('/stock-orders', [StockOrderController::class, 'index'])->name('stock-orders.index');
     Route::post('/stock-orders', [StockOrderController::class, 'store'])->name('stock-orders.store');
     Route::put('/products/{product}/components', [ProductController::class, 'components'])->name('products.components');
 
     // منطقة الإعدادات: سايد بار خاص، وممنوعة على اللي ما عنده صلاحية إعدادات أو مستخدمين
     Route::prefix('settings')->middleware('can:settings-area')->group(function () {
-        Route::get('/home', \App\Http\Controllers\SettingsController::class)->name('settings.home');
+        Route::get('/home', SettingsController::class)->name('settings.home');
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
@@ -373,7 +403,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\OnlineOrderController::class)->group(function () {
+        Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');
             Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
@@ -381,15 +411,15 @@ Route::middleware('auth')->group(function () {
             Route::put('/online-stores/{store}/zones/{zone}', 'saveZone')->name('online-stores.zones.update');
             Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');
         });
-        Route::get('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('loyalty.index');
-        Route::put('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'update'])->name('loyalty.update');
-        Route::get('/zatca', [\App\Http\Controllers\ZatcaController::class, 'index'])->name('zatca.index');
-        Route::post('/zatca/branches/{branch}', [\App\Http\Controllers\ZatcaController::class, 'prepare'])->name('zatca.prepare');
-        Route::post('/zatca/egs/{egs}/otp', [\App\Http\Controllers\ZatcaController::class, 'otp'])->name('zatca.otp');
-        Route::post('/zatca/egs/{egs}/checks', [\App\Http\Controllers\ZatcaController::class, 'checks'])->name('zatca.checks');
-        Route::post('/zatca/egs/{egs}/activate', [\App\Http\Controllers\ZatcaController::class, 'activate'])->name('zatca.activate');
-        Route::post('/zatca/egs/{egs}/{action}', [\App\Http\Controllers\ZatcaController::class, 'state'])->whereIn('action', ['deactivate', 'reactivate', 'reset'])->name('zatca.state');
-        Route::post('/zatca/run', [\App\Http\Controllers\ZatcaController::class, 'run'])->name('zatca.run');
+        Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
+        Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');
+        Route::get('/zatca', [ZatcaController::class, 'index'])->name('zatca.index');
+        Route::post('/zatca/branches/{branch}', [ZatcaController::class, 'prepare'])->name('zatca.prepare');
+        Route::post('/zatca/egs/{egs}/otp', [ZatcaController::class, 'otp'])->name('zatca.otp');
+        Route::post('/zatca/egs/{egs}/checks', [ZatcaController::class, 'checks'])->name('zatca.checks');
+        Route::post('/zatca/egs/{egs}/activate', [ZatcaController::class, 'activate'])->name('zatca.activate');
+        Route::post('/zatca/egs/{egs}/{action}', [ZatcaController::class, 'state'])->whereIn('action', ['deactivate', 'reactivate', 'reset'])->name('zatca.state');
+        Route::post('/zatca/run', [ZatcaController::class, 'run'])->name('zatca.run');
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');

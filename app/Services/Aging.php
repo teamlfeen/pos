@@ -90,7 +90,8 @@ class Aging
         $lines = $late->take(5)->map(fn ($d) => "• {$d['number']} — ".number_format($d['open'], 2)." ر.س (استحقت {$d['due']})")->implode("\n");
         $more = $late->count() > 5 ? "\nو".($late->count() - 5).' فواتير أخرى' : '';
         $text = "السلام عليكم {$party->name}،\nنذكّركم بمبالغ متأخرة السداد لدى {$from} بإجمالي ".number_format($aging['overdue'], 2)." ر.س:\n{$lines}{$more}\n"
-            .'إجمالي الرصيد المستحق: '.number_format($aging['total'], 2)." ر.س.\nشاكرين تعاونكم.";
+            .'إجمالي الرصيد المستحق: '.number_format($aging['total'], 2).' ر.س.'
+            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشاكرين تعاونكم.";
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

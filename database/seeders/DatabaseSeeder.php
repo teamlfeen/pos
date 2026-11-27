@@ -2,23 +2,57 @@
 
 namespace Database\Seeders;
 
+use App\Accounting\Budgets;
+use App\Accounting\Ledger;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
-use App\Models\Establishment;
+use App\Models\CustomerGroup;
 use App\Models\Employee;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
+use App\Models\Invoice;
+use App\Models\Location;
+use App\Models\LoyaltyTransaction;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
-use App\Models\Location;
+use App\Models\PriceList;
 use App\Models\Product;
+use App\Models\Promotion;
+use App\Models\Purchase;
 use App\Models\RegisterSession;
 use App\Models\Role;
+use App\Models\SalesTarget;
+use App\Models\StockBatch;
+use App\Models\TaxRate;
 use App\Models\User;
+use App\Models\WarrantyAgent;
+use App\Services\AccountTransferService;
+use App\Services\AdvanceService;
+use App\Services\EndOfServiceService;
+use App\Services\FixedAssetService;
+use App\Services\GiftCardService;
+use App\Services\HrService;
+use App\Services\InvoiceRequestService;
+use App\Services\Loyalty;
+use App\Services\OnlineOrderService;
+use App\Services\PrepaymentService;
+use App\Services\PurchaseOrderService;
+use App\Services\PurchaseRequestService;
+use App\Services\PurchaseService;
+use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
 use App\Services\SaleService;
+use App\Services\StockCountService;
+use App\Services\StockOrderService;
+use App\Services\StockTransferService;
+use App\Services\TransferRequestService;
+use App\Services\VariantService;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +72,7 @@ class DatabaseSeeder extends Seeder
             'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12]],
         ]);
 
-        \App\Models\TaxRate::seedDefaults($est->id);
+        TaxRate::seedDefaults($est->id);
         $roles = Role::seedDefaults($est->id);
 
         $owner = User::create([
@@ -155,7 +189,7 @@ class DatabaseSeeder extends Seeder
             $this->seedAccountTransfers($owner);
             $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
             // مخصص نهاية الخدمة مرحّل حتى الشهر الماضي (الخدمة السابقة افتتاحي)، والشهر الحالي يترحّل من الشاشة
-            app(\App\Services\EndOfServiceService::class)->accrue($est->id, now(config('app.display_timezone'))->subMonthNoOverflow()->format('Y-m'), $owner);
+            app(EndOfServiceService::class)->accrue($est->id, now(config('app.display_timezone'))->subMonthNoOverflow()->format('Y-m'), $owner);
             $this->seedTargets($est);
             $this->seedCounts($est, $owner);
             $this->seedPurchaseReturn($est, $owner);
@@ -175,7 +209,7 @@ class DatabaseSeeder extends Seeder
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
-        app(\App\Accounting\Ledger::class)->rebuild($est->id);
+        app(Ledger::class)->rebuild($est->id);
         if (! app()->runningUnitTests()) {
             $this->seedBudget($est, $owner);
         }
@@ -186,7 +220,7 @@ class DatabaseSeeder extends Seeder
     {
         $tz = config('app.display_timezone');
         $now = now($tz);
-        $svc = app(\App\Accounting\Budgets::class);
+        $svc = app(Budgets::class);
         $budget = $svc->create($est->id, ['year' => (int) $now->format('Y'), 'scope' => 'department', 'method' => 'blank', 'name' => 'موازنة الأقسام '.$now->format('Y')], $owner);
         $accounts = $svc->accounts($est->id)->keyBy('id');
         mt_srand(11);
@@ -225,7 +259,7 @@ class DatabaseSeeder extends Seeder
     /** عربون عملاء (قائم ومنتهي الصلاحية ومستخدم جزئياً بالرد) + إيجار سنوي وتأمين مدفوعين مقدماً */
     private function seedPrepayments(Establishment $est, User $owner, User $cashier): void
     {
-        $svc = app(\App\Services\PrepaymentService::class);
+        $svc = app(PrepaymentService::class);
         $tz = config('app.display_timezone');
         $main = CashRegister::whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('code', 'MAIN'))->first() ?? CashRegister::first();
         $jed = CashRegister::whereHas('branch', fn ($q) => $q->where('code', 'JED'))->first() ?? $main;
@@ -262,7 +296,7 @@ class DatabaseSeeder extends Seeder
     /** عروض أسعار بكل الحالات: مسودة، مرسل، مقبول من الرابط، أمر بيع بعربون، مفوتر، منتهي، مرفوض */
     private function seedQuotations(Establishment $est, User $owner, User $cashier): void
     {
-        $svc = app(\App\Services\QuotationService::class);
+        $svc = app(QuotationService::class);
         $tz = config('app.display_timezone');
         $main = CashRegister::with('branch')->whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('code', 'MAIN'))->first();
         if (! $main) {
@@ -296,7 +330,7 @@ class DatabaseSeeder extends Seeder
         $q = $make([$line(0, 1), $line(3, 2)], ['party_id' => $customers[0]->id, 'notes' => 'يستلم من المعرض'], $owner);
         $svc->markSent($q);
         $q = $svc->confirm($q, $owner, now($tz)->addDays(3)->toDateString());
-        app(\App\Services\PrepaymentService::class)->receiveDeposit($main, ['party_id' => $customers[0]->id, 'quotation_id' => $q->id, 'amount' => round((float) $q->total * 0.3, 0),
+        app(PrepaymentService::class)->receiveDeposit($main, ['party_id' => $customers[0]->id, 'quotation_id' => $q->id, 'amount' => round((float) $q->total * 0.3, 0),
             'purpose' => 'أمر بيع '.$q->order_number, 'method' => 'cash'], $cashier);
         // استلم العميل قطعة من الصنف الثاني (تسليم جزئي) والباقي محجوز
         $svc->invoice($q, $main, ['method' => 'cash'], $cashier, 'simplified', [$q->items[1]->id => 1]);
@@ -316,7 +350,7 @@ class DatabaseSeeder extends Seeder
 
     private function seedAssets(Establishment $est, User $owner): void
     {
-        $svc = app(\App\Services\FixedAssetService::class);
+        $svc = app(FixedAssetService::class);
         $tz = config('app.display_timezone');
         $lastMonth = now($tz)->subMonthNoOverflow()->startOfMonth();
         $bankId = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id');
@@ -345,7 +379,7 @@ class DatabaseSeeder extends Seeder
     /** طلبات تحويل: عاجل من التطبيق بانتظار الصرف من مستودع جدة، وآخر مصروف في الطريق */
     private function seedTransferRequests(Establishment $est, User $owner, User $employee): void
     {
-        $locs = \App\Models\Location::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->get();
+        $locs = Location::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->get();
         $to = $locs->first(fn ($l) => $l->type === 'showroom' && $l->branch->code === 'MAIN');
         $from = $locs->first(fn ($l) => $l->type === 'warehouse' && $l->branch->code !== 'MAIN');
         $mainStore = $locs->first(fn ($l) => $l->type === 'warehouse' && $l->branch->code === 'MAIN');
@@ -354,7 +388,7 @@ class DatabaseSeeder extends Seeder
         }
         $avail = fn ($loc) => Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('has_variants', false)
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $loc->id)->where('quantity', '>=', 10)->pluck('product_id'))->take(3)->get();
-        $svc = app(\App\Services\TransferRequestService::class);
+        $svc = app(TransferRequestService::class);
         $p = $avail($from);
         if ($p->count() >= 2) {
             $svc->submit(['from_location_id' => $from->id, 'to_location_id' => $to->id, 'priority' => 'urgent', 'needed_by' => now(config('app.display_timezone'))->addDay()->toDateString(),
@@ -370,15 +404,15 @@ class DatabaseSeeder extends Seeder
     /** طلبات فواتير من موظف الصالة: محصّل (يوصله إشعار بالفاتورة)، مرفوض، ومعلّق عند الكاشير */
     private function seedInvoiceRequests(Establishment $est, User $cashier, User $employee): void
     {
-        $register = \App\Models\CashRegister::whereHas('openSession')->whereIn('branch_id', $employee->branchIds())->first();
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $employee->branchIds())->first();
         $products = Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $register->location_id)->where('quantity', '>', 5)->pluck('product_id'))->take(3)->get();
         if (! $register || $products->count() < 3) {
             return;
         }
-        $svc = app(\App\Services\InvoiceRequestService::class);
+        $svc = app(InvoiceRequestService::class);
         $done = $svc->submit($register, ['items' => [['product_id' => $products[0]->id, 'quantity' => 2], ['product_id' => $products[1]->id, 'quantity' => 1]], 'notes' => 'العميل ينتظر عند الكاشير'], $employee);
-        $preview = app(\App\Services\SaleService::class)->priceLines($register->branch->establishment, $done->items, $register->branch_id);
+        $preview = app(SaleService::class)->priceLines($register->branch->establishment, $done->items, $register->branch_id);
         $svc->accept($done, [['method' => 'card', 'amount' => round(array_sum(array_column($preview, 'line_total')), 2), 'payment_terminal_id' => $register->terminals()->value('id')]], $cashier);
         $rej = $svc->submit($register, ['items' => [['product_id' => $products[2]->id, 'quantity' => 1]]], $employee);
         $svc->reject($rej->refresh(), 'الصنف محجوز لطلب عميل آخر', $cashier);
@@ -387,9 +421,9 @@ class DatabaseSeeder extends Seeder
 
     private function seedPurchaseRequests(Establishment $est, User $owner): void
     {
-        $svc = app(\App\Services\PurchaseRequestService::class);
+        $svc = app(PurchaseRequestService::class);
         $cashier = User::where('establishment_id', $est->id)->where('email', 'cashier@sabeel.test')->first() ?? $owner;
-        $showroom = \App\Models\Location::whereIn('branch_id', $cashier->branchIds())->where('type', 'showroom')->orderBy('id')->first();
+        $showroom = Location::whereIn('branch_id', $cashier->branchIds())->where('type', 'showroom')->orderBy('id')->first();
         $p = Product::where('establishment_id', $est->id)->whereIn('name', ['كيبل USB-C', 'سماعة بلوتوث', 'طقم أكواب 6 قطع', 'غلاية كهربائية'])->pluck('id', 'name');
         if (! $showroom || $p->count() < 4) {
             return;
@@ -406,9 +440,9 @@ class DatabaseSeeder extends Seeder
 
     private function seedPurchaseOrders(Establishment $est, User $owner): void
     {
-        $svc = app(\App\Services\PurchaseOrderService::class);
+        $svc = app(PurchaseOrderService::class);
         $supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->whereNotNull('vat_number')->first();
-        $loc = \App\Models\Location::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->where('type', 'warehouse')->orderBy('id')->first();
+        $loc = Location::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->where('type', 'warehouse')->orderBy('id')->first();
         $ids = fn (array $names) => Product::where('establishment_id', $est->id)->whereIn('name', $names)->pluck('id', 'name');
         if (! $supplier || ! $loc) {
             return;
@@ -428,8 +462,8 @@ class DatabaseSeeder extends Seeder
             'payment_terms' => 'نقداً عند الاستلام', 'items' => [['product_id' => $h['غلاية كهربائية'] ?? 0, 'quantity' => 24], ['product_id' => $h['طقم أكواب 6 قطع'] ?? 0, 'quantity' => 36]]], $owner);
         $svc->send($late);
         // دفعة مقدمة 30% بتحويل بنكي — تنخصم عند الاستلام
-        $reg = \App\Models\CashRegister::where('branch_id', $loc->branch_id)->first() ?? \App\Models\CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
-        $bank = \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->first();
+        $reg = CashRegister::where('branch_id', $loc->branch_id)->first() ?? CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
+        $bank = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->first();
         if ($reg && $bank && $reg->branch_id === $late->branch_id) {
             $svc->payAdvance($late, ['cash_register_id' => $reg->id, 'method' => 'transfer', 'financial_account_id' => $bank->id, 'reference' => 'TRX-40917',
                 'amount' => round($late->total * 0.3, 2), 'note' => 'شرط المورد لحجز الكمية'], $owner);
@@ -442,9 +476,9 @@ class DatabaseSeeder extends Seeder
     /** قائمة الجملة (خصم عام + شرائح كمية + نسبة تصنيف) وقائمة الشركات، ومجموعات عملاء، وفاتورة جملة */
     private function seedPriceLists(Establishment $est, User $cashier): void
     {
-        $cat = fn ($name) => \App\Models\Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $cat = fn ($name) => Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
         $prod = fn ($name) => Product::where('establishment_id', $est->id)->where('name', $name)->first();
-        $wholesale = \App\Models\PriceList::create(['establishment_id' => $est->id, 'name' => 'الجملة', 'code' => 'WHOLESALE', 'adjust_pct' => -8, 'rounding' => 0.5,
+        $wholesale = PriceList::create(['establishment_id' => $est->id, 'name' => 'الجملة', 'code' => 'WHOLESALE', 'adjust_pct' => -8, 'rounding' => 0.5,
             'notes' => 'للتجار ومحلات التجزئة — الدفع نقداً أو تحويل.']);
         $cable = $prod('كيبل USB-C');
         if ($cable) {
@@ -461,39 +495,39 @@ class DatabaseSeeder extends Seeder
         if ($shoe = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHOE')->first()) {
             $wholesale->items()->create(['product_id' => $shoe->id, 'min_quantity' => 6, 'price' => 199]); // كل المتغيرات من 6 أزواج
         }
-        $companies = \App\Models\PriceList::create(['establishment_id' => $est->id, 'name' => 'الشركات', 'code' => 'B2B', 'adjust_pct' => -5, 'with_promotions' => true]);
+        $companies = PriceList::create(['establishment_id' => $est->id, 'name' => 'الشركات', 'code' => 'B2B', 'adjust_pct' => -5, 'with_promotions' => true]);
         if ($p = $prod('سماعة بلوتوث')) {
             $companies->items()->create(['product_id' => $p->id, 'min_quantity' => 5, 'adjust_pct' => -15]);
         }
-        $traders = \App\Models\CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'تجار الجملة', 'price_list_id' => $wholesale->id]);
-        $b2b = \App\Models\CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'شركات', 'price_list_id' => $companies->id]);
+        $traders = CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'تجار الجملة', 'price_list_id' => $wholesale->id]);
+        $b2b = CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'شركات', 'price_list_id' => $companies->id]);
         Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->update(['customer_group_id' => $b2b->id]);
         $trader = Party::create(['establishment_id' => $est->id, 'kind' => 'company', 'code' => 'C-0010', 'name' => 'مؤسسة النخبة التجارية', 'vat_number' => '312345678900003',
             'is_customer' => true, 'customer_group_id' => $traders->id, 'phone' => '0551234567', 'credit_limit' => 20000]);
 
-        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register && $cable) {
-            app(\App\Services\SaleService::class)->create($register, ['party_id' => $trader->id, 'type' => 'standard',
+            app(SaleService::class)->create($register, ['party_id' => $trader->id, 'type' => 'standard',
                 'items' => [['product_id' => $cable->id, 'quantity' => 12]], 'payments' => [['method' => 'cash', 'amount' => 300]]], $cashier);
         }
     }
 
     private function seedPromotions(Establishment $est, User $owner, User $cashier): void
     {
-        $cat = fn ($name) => \App\Models\Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $cat = fn ($name) => Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
         $prod = fn ($name) => Product::where('establishment_id', $est->id)->where('name', $name)->value('id');
         $base = ['establishment_id' => $est->id, 'created_by' => $owner->id, 'is_active' => true];
-        \App\Models\Promotion::create($base + ['name' => 'خصم الإلكترونيات 10%', 'type' => 'percent', 'value' => 10, 'scope' => 'categories', 'category_ids' => [$cat('إلكترونيات')],
+        Promotion::create($base + ['name' => 'خصم الإلكترونيات 10%', 'type' => 'percent', 'value' => 10, 'scope' => 'categories', 'category_ids' => [$cat('إلكترونيات')],
             'starts_at' => now()->startOfMonth(), 'ends_at' => now()->endOfMonth()]);
-        \App\Models\Promotion::create($base + ['name' => 'اشترِ 2 والثالث مجاناً', 'type' => 'bxgy', 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100, 'scope' => 'products', 'product_ids' => [$prod('طقم أكواب 6 قطع')]]);
-        \App\Models\Promotion::create($base + ['name' => 'ساعة الخصم — نهاية الأسبوع', 'type' => 'percent', 'value' => 15, 'scope' => 'categories', 'category_ids' => [$cat('ملابس')],
+        Promotion::create($base + ['name' => 'اشترِ 2 والثالث مجاناً', 'type' => 'bxgy', 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100, 'scope' => 'products', 'product_ids' => [$prod('طقم أكواب 6 قطع')]]);
+        Promotion::create($base + ['name' => 'ساعة الخصم — نهاية الأسبوع', 'type' => 'percent', 'value' => 15, 'scope' => 'categories', 'category_ids' => [$cat('ملابس')],
             'weekdays' => [4, 5], 'time_from' => '16:00', 'time_to' => '18:00', 'starts_at' => now()->addDays(1)->startOfDay()]);
-        \App\Models\Promotion::create($base + ['name' => 'اليوم الوطني', 'type' => 'fixed_price', 'value' => 99, 'scope' => 'products', 'product_ids' => [$prod('غلاية كهربائية')],
+        Promotion::create($base + ['name' => 'اليوم الوطني', 'type' => 'fixed_price', 'value' => 99, 'scope' => 'products', 'product_ids' => [$prod('غلاية كهربائية')],
             'starts_at' => now()->subMonths(2)->startOfMonth(), 'ends_at' => now()->subMonths(2)->startOfMonth()->addDays(3)]);
 
-        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register) {
-            $sales = app(\App\Services\SaleService::class);
+            $sales = app(SaleService::class);
             $sales->create($register, ['items' => [['product_id' => $prod('سماعة بلوتوث'), 'quantity' => 1], ['product_id' => $prod('طقم أكواب 6 قطع'), 'quantity' => 3]], 'payments' => [['method' => 'cash', 'amount' => 500]]], $cashier);
             $sales->create($register, ['items' => [['product_id' => $prod('شاحن سريع 25 واط'), 'quantity' => 2]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
@@ -502,10 +536,10 @@ class DatabaseSeeder extends Seeder
     /** مردود جزئي من آخر فاتورة مشتريات (تالف، خصم من رصيد المورد) */
     private function seedPurchaseReturn(Establishment $est, User $owner): void
     {
-        $purchase = \App\Models\Purchase::where('establishment_id', $est->id)->where('kind', 'purchase')->with('items')->latest('id')->first();
+        $purchase = Purchase::where('establishment_id', $est->id)->where('kind', 'purchase')->with('items')->latest('id')->first();
         $item = $purchase?->items->first();
         if ($item) {
-            app(\App\Services\PurchaseService::class)->createReturn($purchase, [
+            app(PurchaseService::class)->createReturn($purchase, [
                 'lines' => [$item->id => min(2, (float) $item->quantity)], 'reason' => 'damaged', 'refund_method' => 'credit',
                 'supplier_reference' => 'CN-2026-118', 'notes' => 'كرتون وصل مكسور',
             ], $owner);
@@ -515,10 +549,10 @@ class DatabaseSeeder extends Seeder
     /** جرد معتمد للمستودع قبل أسبوع (عجز وزيادة)، وجرد مفتوح للمعرض نصه معدود */
     private function seedCounts(Establishment $est, User $owner): void
     {
-        $service = app(\App\Services\StockCountService::class);
-        $branch = \App\Models\Branch::where('establishment_id', $est->id)->orderBy('id')->first();
-        $warehouse = \App\Models\Location::where('branch_id', $branch->id)->where('type', 'warehouse')->first();
-        $showroom = \App\Models\Location::where('branch_id', $branch->id)->where('type', 'showroom')->first();
+        $service = app(StockCountService::class);
+        $branch = Branch::where('establishment_id', $est->id)->orderBy('id')->first();
+        $warehouse = Location::where('branch_id', $branch->id)->where('type', 'warehouse')->first();
+        $showroom = Location::where('branch_id', $branch->id)->where('type', 'showroom')->first();
 
         if ($warehouse) {
             \Illuminate\Support\Carbon::setTestNow(now()->subDays(7)->setTime(21, 0));
@@ -526,7 +560,9 @@ class DatabaseSeeder extends Seeder
             $lines = [];
             foreach ($count->items()->get() as $n => $item) {
                 $sys = (float) $item->system_quantity;
-                $lines[$item->id] = ['qty' => match ($n % 5) { 1 => max(0, $sys - 2), 3 => $sys + 1, default => $sys }, 'note' => $n % 5 === 1 ? 'كرتون تالف' : null];
+                $lines[$item->id] = ['qty' => match ($n % 5) {
+                    1 => max(0, $sys - 2), 3 => $sys + 1, default => $sys
+                }, 'note' => $n % 5 === 1 ? 'كرتون تالف' : null];
             }
             $service->record($count, $lines, $owner);
             \Illuminate\Support\Carbon::setTestNow(now()->addHours(1));
@@ -547,10 +583,10 @@ class DatabaseSeeder extends Seeder
     /** هدف الشهر لكل فرع = صافي آخر 30 يوم + 15% مقرّب لأقرب ألف */
     private function seedTargets(Establishment $est): void
     {
-        foreach (\App\Models\Branch::where('establishment_id', $est->id)->get() as $branch) {
-            $net = (float) \App\Models\Invoice::where('branch_id', $branch->id)->where('status', 'issued')->where('issued_at', '>=', now()->subDays(30))
+        foreach (Branch::where('establishment_id', $est->id)->get() as $branch) {
+            $net = (float) Invoice::where('branch_id', $branch->id)->where('status', 'issued')->where('issued_at', '>=', now()->subDays(30))
                 ->selectRaw("SUM(CASE WHEN kind = 'sale' THEN total ELSE -total END) t")->value('t');
-            \App\Models\SalesTarget::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'month' => now()->format('Y-m'),
+            SalesTarget::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'month' => now()->format('Y-m'),
                 'amount' => max(5000, ceil($net * 1.15 / 1000) * 1000)]);
         }
     }
@@ -563,7 +599,7 @@ class DatabaseSeeder extends Seeder
         $main = Branch::where('code', 'MAIN')->first();
         $jed = Branch::where('code', 'JED')->first();
         $dept = fn (Branch $b, int $n) => $b->departments()->orderBy('id')->skip($n)->value('id');
-        $hr = app(\App\Services\HrService::class);
+        $hr = app(HrService::class);
         mt_srand(27);
 
         // [الاسم، الفرع، القسم، الجنسية، الجنس، المسمى، الأساسي، السكن، النقل، تاريخ المباشرة، العمر، انتهاء الإقامة/الهوية بعد كم يوم، الحساب]
@@ -602,7 +638,7 @@ class DatabaseSeeder extends Seeder
         // إجازات السنوات السابقة (حتى يكون الرصيد واقعي)
         foreach ($employees as $e) {
             for ($y = $e->hire_date->year + 1; $y < $today->year; $y++) {
-                $from = \Carbon\Carbon::create($y, 7, 1 + $e->id);
+                $from = Carbon::create($y, 7, 1 + $e->id);
                 $e->leaves()->create(['establishment_id' => $est->id, 'type' => 'annual', 'starts_on' => $from->toDateString(),
                     'ends_on' => $from->copy()->addDays($e->annual_leave_days - 1)->toDateString(), 'days' => $e->annual_leave_days,
                     'status' => 'approved', 'decided_by' => $owner->id, 'decided_at' => $from->copy()->subMonth(), 'reason' => 'الإجازة السنوية']);
@@ -622,7 +658,7 @@ class DatabaseSeeder extends Seeder
                 if ($e->isOffDay($day) || ($n === 6 && $back === 4) || ($n === 5 && $back <= 1)) {
                     continue;
                 }
-                $start = \Carbon\Carbon::parse($day->toDateString().' '.$e->shift_start, $tz);
+                $start = Carbon::parse($day->toDateString().' '.$e->shift_start, $tz);
                 $in = $start->copy()->addMinutes(mt_rand(0, 9) < 7 ? mt_rand(-12, 8) : mt_rand(15, 45));
                 $out = $start->copy()->addMinutes($e->shiftMinutes() + (mt_rand(0, 9) < 3 ? mt_rand(30, 120) : mt_rand(-5, 10)));
                 if ($in->gt($now)) {
@@ -633,7 +669,7 @@ class DatabaseSeeder extends Seeder
         }
 
         // سلف: وحدة من الشهر الماضي تُسترد 3 أقساط (أولها في مسير الشهر الماضي)، ووحدة جديدة تبدأ الشهر الجاي
-        $advances = app(\App\Services\AdvanceService::class);
+        $advances = app(AdvanceService::class);
         $bankId = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id');
         $lastMonth = $today->copy()->subMonthNoOverflow()->startOfMonth();
         $advances->issue($employees[2], ['amount' => 1500, 'installments' => 3, 'start_month' => $lastMonth->format('Y-m'),
@@ -654,7 +690,7 @@ class DatabaseSeeder extends Seeder
     /** تحويلات بين الحسابات: إيداع نقدية صندوق في البنك، وتحويل بين بنكين برسوم، وواحد ملغي */
     private function seedAccountTransfers(User $owner): void
     {
-        $svc = app(\App\Services\AccountTransferService::class);
+        $svc = app(AccountTransferService::class);
         $est = $owner->establishment_id;
         $cash = FinancialAccount::where('establishment_id', $est)->where('type', 'cash')->where('balance', '>', 1000)->orderByDesc('balance')->first();
         [$bank, $bank2] = FinancialAccount::where('establishment_id', $est)->where('type', 'bank')->orderBy('id')->take(2)->get()->all() + [null, null];
@@ -671,7 +707,7 @@ class DatabaseSeeder extends Seeder
     /** تحويلات تجريبية: واحد مستلم بعجز، وواحد بين الفروع بانتظار الاستلام */
     private function seedTransfers(User $owner): void
     {
-        $svc = app(\App\Services\StockTransferService::class);
+        $svc = app(StockTransferService::class);
         $locations = Location::with('branch')->where('is_active', true)->get();
         $wh = $locations->firstWhere('type', 'warehouse');
         $showroom = $locations->first(fn ($l) => $l->branch_id === $wh->branch_id && $l->id !== $wh->id && $l->is_sellable);
@@ -690,7 +726,7 @@ class DatabaseSeeder extends Seeder
     /** مشتريات آجلة من المورد ومصروفات للأقسام عشان تقارير الضريبة والأقسام */
     private function seedPurchasesAndExpenses(Establishment $est, User $owner): void
     {
-        $purchases = app(\App\Services\PurchaseService::class);
+        $purchases = app(PurchaseService::class);
         $supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->first();
         $warehouse = $est->locations()->where('type', 'warehouse')->first();
         foreach (Product::where('establishment_id', $est->id)->where('type', 'stock')->take(4)->get()->chunk(2) as $i => $chunk) {
@@ -706,11 +742,11 @@ class DatabaseSeeder extends Seeder
                 if (($k + strlen($type)) % 2) {
                     continue;
                 }
-                \App\Models\CashMovement::create([
+                CashMovement::create([
                     'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id,
                     'direction' => 'out', 'method' => 'transfer', 'amount' => $amount, 'financial_account_id' => FinancialAccount::where('type', 'bank')->value('id'),
                     'reference' => 'TRX-'.rand(10000, 99999), 'category' => 'expense', 'expense_type' => $type,
-                    'description' => \App\Models\CashMovement::EXPENSE_TYPES[$type].' — '.$register->branch->name, 'user_id' => $owner->id,
+                    'description' => CashMovement::EXPENSE_TYPES[$type].' — '.$register->branch->name, 'user_id' => $owner->id,
                 ]);
             }
         }
@@ -719,7 +755,7 @@ class DatabaseSeeder extends Seeder
     /** أوامر مخزون تجريبية: إنتاج سلال هدايا في كل موقع، تعبئة، وإتلاف */
     private function seedStockOrders(Establishment $est, User $owner): void
     {
-        $orders = app(\App\Services\StockOrderService::class);
+        $orders = app(StockOrderService::class);
         $gift = Product::where('establishment_id', $est->id)->where('name', 'سلة هدية منزلية')->first();
         foreach ($est->locations()->get() as $location) {
             $orders->create('production', ['location_id' => $location->id, 'items' => [['product_id' => $gift->id, 'quantity' => 3]], 'notes' => 'تجهيز سلال الموسم'], $owner);
@@ -741,7 +777,7 @@ class DatabaseSeeder extends Seeder
         $individual = Party::where('name', 'محمد العتيبي')->first();
         $company = Party::where('name', 'like', 'شركة الأفق%')->first();
         $bank = FinancialAccount::where('type', 'bank')->first();
-        $company->update(['payment_terms_days' => 15]);
+        $company->update(['payment_terms_days' => 15, 'statement_token' => 'DemoStatementAlofoq000000000000000000000']);
 
         foreach ($registers as $register) {
             $session = $sessions->open($register, 300, $cashier);
@@ -767,7 +803,7 @@ class DatabaseSeeder extends Seeder
                     $item->update(['warranty_ends_on' => $when->copy()->addMonthsNoOverflow((int) $item->warranty_months)->toDateString()]);
                 }
                 CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->update(['created_at' => $when]);
-                \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->update(['created_at' => $when]);
+                LoyaltyTransaction::where('invoice_id', $invoice->id)->update(['created_at' => $when]);
             }
             // آجل قديم على الشركة لأعمار الذمم: واحدة متأخرة ~35 يوم وواحدة أكثر من 90
             foreach ([50, 110] as $ago) {
@@ -780,7 +816,7 @@ class DatabaseSeeder extends Seeder
             }
             // العميل الفرد يستبدل جزء من نقاطه في آخر فاتورة
             $individual->refresh();
-            $loyalty = app(\App\Services\Loyalty::class);
+            $loyalty = app(Loyalty::class);
             $p = $products->firstWhere('name', 'سماعة بلوتوث') ?? $products->first();
             $price = $p->salePrice(null, $register->branch_id) * 2;
             $use = $loyalty->redeemable($individual, $price, $register->branch->establishment);
@@ -790,7 +826,7 @@ class DatabaseSeeder extends Seeder
             }
             $sessions->close($session->fresh(), (float) $sessions->summary($session)['expected_cash'], $cashier);
         }
-        $loyalty = app(\App\Services\Loyalty::class);
+        $loyalty = app(Loyalty::class);
         DB::transaction(fn () => $loyalty->adjust($company->fresh(), 250, 'مكافأة عميل شركات', $cashier));
         // نرجّع بعض الأصناف تحت حد الطلب للتنبيه
         DB::table('stock_levels')->whereIn('product_id', $products->take(2)->pluck('id'))->update(['quantity' => 3]);
@@ -824,11 +860,11 @@ class DatabaseSeeder extends Seeder
         }
 
         // الضمان: وكلاء + أصناف بضمان على المحل أو الوكيل
-        $agent = \App\Models\WarrantyAgent::create([
+        $agent = WarrantyAgent::create([
             'establishment_id' => $est->id, 'name' => 'شركة الإلكترونيات المتحدة', 'brand' => 'سامسونج', 'phone' => '920000123',
             'city' => 'الرياض', 'address' => 'طريق الملك فهد', 'service_center' => 'مركز صيانة سامسونج — طريق الملك فهد، الرياض', 'cr_number' => '1010123456',
         ]);
-        $agent2 = \App\Models\WarrantyAgent::create([
+        $agent2 = WarrantyAgent::create([
             'establishment_id' => $est->id, 'name' => 'مؤسسة الأجهزة المنزلية', 'brand' => 'فيليبس', 'phone' => '0112345678',
             'city' => 'جدة', 'service_center' => 'مركز فيليبس — شارع التحلية، جدة',
         ]);
@@ -864,7 +900,7 @@ class DatabaseSeeder extends Seeder
             'establishment_id' => $est->id, 'category_id' => Category::where('establishment_id', $est->id)->where('name', 'ملابس')->value('id'), 'sku' => 'SHOE',
             'name' => 'حذاء رياضي', 'price' => 239, 'cost' => 130, 'unit' => 'زوج',
         ]);
-        app(\App\Services\VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
+        app(VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
         foreach ($shoe->variants()->get() as $i => $v) {
             $v->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '62820000'.str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT)]);
             if ($v->variant_values['المقاس'] === '44') {
@@ -888,7 +924,7 @@ class DatabaseSeeder extends Seeder
                 : [['L2507', 150, 40]];
             $dates->locations()->attach($location->id, ['quantity' => array_sum(array_column($rows, 2)), 'reorder_level' => 5]);
             foreach ($rows as [$no, $days, $qty]) {
-                \App\Models\StockBatch::create(['product_id' => $dates->id, 'location_id' => $location->id, 'batch_no' => $no.'-'.$location->id,
+                StockBatch::create(['product_id' => $dates->id, 'location_id' => $location->id, 'batch_no' => $no.'-'.$location->id,
                     'expires_on' => now($tz)->addDays($days)->toDateString(), 'quantity' => $qty, 'received_on' => now($tz)->subDays(30)->toDateString()]);
             }
         }
@@ -920,15 +956,15 @@ class DatabaseSeeder extends Seeder
             return $body.((10 - $sum % 10) % 10);
         };
         $serials = array_map($imei, range(1, 10));
-        app(\App\Services\PurchaseService::class)->create(['party_id' => $supplier->id, 'location_id' => $register->location_id, 'supplier_invoice_number' => 'SAM-88120',
+        app(PurchaseService::class)->create(['party_id' => $supplier->id, 'location_id' => $register->location_id, 'supplier_invoice_number' => 'SAM-88120',
             'items' => [['product_id' => $phone->id, 'quantity' => 10, 'unit_cost' => 610, 'serials' => implode("\n", $serials)]]], $owner);
-        $sales = app(\App\Services\SaleService::class);
+        $sales = app(SaleService::class);
         $customer = Party::where('establishment_id', $est->id)->where('name', 'محمد العتيبي')->first();
         $sales->create($register, ['party_id' => $customer?->id, 'items' => [['product_id' => $phone->id, 'quantity' => 1, 'serials' => [$serials[2]]]], 'payments' => [['method' => 'cash', 'amount' => 1000]]], $cashier);
         $sales->create($register, ['items' => [['product_id' => $phone->id, 'quantity' => 2, 'serials' => [$serials[0], $serials[5]]]], 'payments' => [['method' => 'cash', 'amount' => 2000]]], $cashier);
         $to = Location::where('branch_id', $register->branch_id)->where('id', '!=', $register->location_id)->first();
         if ($to) {
-            app(\App\Services\StockTransferService::class)->transfer(['from_location_id' => $register->location_id, 'to_location_id' => $to->id, 'items' => [['product_id' => $phone->id, 'quantity' => 2]], 'notes' => 'جوالات للمستودع'], $owner);
+            app(StockTransferService::class)->transfer(['from_location_id' => $register->location_id, 'to_location_id' => $to->id, 'items' => [['product_id' => $phone->id, 'quantity' => 2]], 'notes' => 'جوالات للمستودع'], $owner);
         }
     }
 
@@ -949,7 +985,7 @@ class DatabaseSeeder extends Seeder
         $kit->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '6281000888001']);
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register && $kit->bundleAvailable(DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id')) >= 1) {
-            app(\App\Services\SaleService::class)->create($register, ['items' => [['product_id' => $kit->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
+            app(SaleService::class)->create($register, ['items' => [['product_id' => $kit->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
     }
 
@@ -962,14 +998,14 @@ class DatabaseSeeder extends Seeder
         if (! $register || ! $product) {
             return;
         }
-        $service = app(\App\Services\GiftCardService::class);
-        $gift = $service->sell($register, ['amount' => 500, 'method' => 'card', 'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id'), 'reference' => '418823',
+        $service = app(GiftCardService::class);
+        $gift = $service->sell($register, ['amount' => 500, 'method' => 'card', 'payment_terminal_id' => PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id'), 'reference' => '418823',
             'recipient_name' => 'نورة القحطاني', 'recipient_phone' => '0551234567', 'message' => 'كل عام وأنتِ بخير'], $cashier)->first();
         // 120 من البطاقة والباقي نقداً (النقد الزائد يرجع باقي)
-        app(\App\Services\SaleService::class)->create($register, ['items' => [['product_id' => $product->id, 'quantity' => 1]],
+        app(SaleService::class)->create($register, ['items' => [['product_id' => $product->id, 'quantity' => 1]],
             'payments' => [['method' => 'gift_card', 'amount' => 120, 'gift_card' => $gift->code], ['method' => 'cash', 'amount' => max(50, (float) $product->price * 2)]]], $cashier);
         $company = Party::where('establishment_id', $est->id)->where('kind', 'company')->where('is_customer', true)->first();
-        $service->sell($register, ['amount' => 200, 'quantity' => 4, 'method' => 'transfer', 'financial_account_id' => \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id'),
+        $service->sell($register, ['amount' => 200, 'quantity' => 4, 'method' => 'transfer', 'financial_account_id' => FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id'),
             'reference' => 'TRX-55120', 'party_id' => $company?->id, 'message' => 'هدية الموظفين المتميزين'], $cashier);
         $service->issuePromo($est, null, ['amount' => 50, 'quantity' => 3, 'note' => 'حملة افتتاح الفرع', 'expires_on' => now(config('app.display_timezone'))->addDays(20)->toDateString()], $owner);
     }
@@ -981,7 +1017,7 @@ class DatabaseSeeder extends Seeder
         if (! $register) {
             return;
         }
-        $store = \App\Models\OnlineStore::create([
+        $store = OnlineStore::create([
             'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'sabeel-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
             'notice' => 'نستقبل الطلبات يومياً من 9 صباحاً إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
@@ -994,12 +1030,12 @@ class DatabaseSeeder extends Seeder
             ['name' => 'جنوب وغرب الرياض', 'areas' => 'الشفا، العزيزية، السويدي، ظهرة لبن', 'fee' => 30, 'min_order' => 100, 'free_over' => 600, 'eta_minutes' => 70],
         ])->map(fn ($z, $i) => $store->zones()->create($z + ['sort' => $i]));
         $store->zones()->create(['name' => 'الدرعية', 'areas' => 'متوقفة مؤقتاً', 'fee' => 40, 'min_order' => 150, 'eta_minutes' => 90, 'is_active' => false, 'sort' => 9]);
-        $ids = \App\Services\OnlineOrderService::catalogQuery($store)->where('type', 'stock')->where('track_serials', false)
+        $ids = OnlineOrderService::catalogQuery($store)->where('type', 'stock')->where('track_serials', false)
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->take(6)->pluck('id');
         if ($ids->count() < 6) {
             return;
         }
-        $svc = app(\App\Services\OnlineOrderService::class);
+        $svc = app(OnlineOrderService::class);
         $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
             'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);
         $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن', 'zone_id' => $zones[1]->id, 'lat' => 24.8295391, 'lng' => 46.6408732];
@@ -1007,7 +1043,7 @@ class DatabaseSeeder extends Seeder
         $done = $place('سارة العتيبي', '0551112233', 'pickup', [[0, 2], [1, 1]]);
         $svc->accept($done, $cashier);
         $svc->ready($done, $cashier);
-        $svc->invoice($done, $register, [['method' => 'card', 'amount' => (float) $done->total, 'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id')]], $cashier);
+        $svc->invoice($done, $register, [['method' => 'card', 'amount' => (float) $done->total, 'payment_terminal_id' => PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id')]], $cashier);
 
         $ready = $place('فهد الدوسري', '0564445566', 'pickup', [[2, 1], [3, 2]], ['notes' => 'بمر بعد العصر']);
         $svc->ready($ready, $cashier);
@@ -1021,10 +1057,10 @@ class DatabaseSeeder extends Seeder
         $svc->deliver($settled, $driver, 'cash');
         $svc->settle($driver, $register, [$settled->id], $cashier);
         $svc->deliver($out($place('سعود الحربي', '0571119988', 'delivery', [[1, 2]], $center + ['notes' => 'الباب الخلفي'])), $driver, 'cash');
-        $terminal = \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id');
+        $terminal = PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id');
         $svc->deliver($out($place('أمل الزهراني', '0562224433', 'delivery', [[3, 1]], $center)), $driver, 'card', $terminal);
         // أزمنة واقعية للديمو: خرج قبل التسليم بـ 20–50 دقيقة (واحد متأخر عن مدة المنطقة)
-        foreach (\App\Models\OnlineOrder::whereNotNull('delivered_at')->orderBy('id')->get() as $i => $o) {
+        foreach (OnlineOrder::whereNotNull('delivered_at')->orderBy('id')->get() as $i => $o) {
             $o->update(['out_at' => $o->delivered_at->copy()->subMinutes([22, 41, 27][$i % 3]), 'assigned_at' => $o->delivered_at->copy()->subMinutes([35, 55, 40][$i % 3])]);
         }
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);

@@ -2,15 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CashMovement;
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\Purchase;
+use App\Models\PurchaseOrder;
+use App\Reports\Purchases\SupplierPerformance;
+use App\Reports\ReportContext;
+use App\Services\Aging;
+use App\Services\PartyStatement;
 use App\Services\PaymentRecorder;
+use App\Support\DateRange;
+use App\Support\InvoicePdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -92,42 +101,15 @@ class PartyController extends Controller
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $user = $request->user();
 
-        // كشف الحساب: الفواتير (مدين) والمرتجعات والسندات (دائن) بترتيب زمني ورصيد متراكم
-        $rows = collect()
-            ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->whereIn('kind', Invoice::SALES_KINDS)->get()->map(fn ($i) => [
-                'date' => $i->issued_at, 'doc' => $i->number, 'url' => route('invoices.show', $i),
-                'desc' => $i->kind === 'sale' ? 'فاتورة بيع' : 'إشعار دائن',
-                'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
-            ]))
-            ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
-                'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => 'فاتورة مشتريات',
-                'debit' => (float) $p->paid, 'credit' => (float) $p->total,
-            ]))
-            ->merge(CashMovement::where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [
-                'date' => $m->created_at, 'doc' => $m->reference, 'url' => null,
-                'desc' => CashMovement::CATEGORIES[$m->category].' — '.CashMovement::METHODS[$m->method],
-                'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
-            ]))
-            ->merge(\App\Models\PurchaseOrderAdvance::with('purchaseOrder:id,number')->where('party_id', $party->id)->where('kind', 'credited')->get()->map(fn ($a) => [
-                'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => route('purchase-orders.show', $a->purchase_order_id),
-                'desc' => 'تحويل دفعة مقدمة لرصيد المورد', 'debit' => (float) $a->amount, 'credit' => 0,
-            ]))
-            ->sortBy('date')->values();
-
-        $running = 0;
-        $rows = $rows->map(function ($r) use (&$running) {
-            $running += $r['debit'] - $r['credit'];
-
-            return $r + ['balance' => round($running, 2)];
-        });
+        $rows = PartyStatement::rows($party);
 
         // أداء المورد آخر 12 شهر (نفس حساب تقرير أداء الموردين)
         $perf = null;
         if ($party->is_supplier) {
-            $range = new \App\Support\DateRange(now()->subYear()->startOfDay()->toImmutable(), now()->endOfDay()->toImmutable());
-            $q = \Illuminate\Http\Request::create('/', 'GET', ['supplier' => $party->id]);
-            $perf = (new \App\Reports\Purchases\SupplierPerformance)->rows(new \App\Reports\ReportContext($q, $user, $range))->first() ?? [];
-            $perf['open'] = \App\Models\PurchaseOrder::where('party_id', $party->id)->whereIn('status', ['sent', 'partial'])->count();
+            $range = new DateRange(now()->subYear()->startOfDay()->toImmutable(), now()->endOfDay()->toImmutable());
+            $q = Request::create('/', 'GET', ['supplier' => $party->id]);
+            $perf = (new SupplierPerformance)->rows(new ReportContext($q, $user, $range))->first() ?? [];
+            $perf['open'] = PurchaseOrder::where('party_id', $party->id)->whereIn('status', ['sent', 'partial'])->count();
             $perf['range'] = $range;
         }
 
@@ -138,6 +120,60 @@ class PartyController extends Controller
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
         ]);
+    }
+
+    /** إنشاء رابط الكشف العام أو تبديله (الرابط القديم يبطل) */
+    public function shareStatement(Request $request, Party $party): RedirectResponse
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+        $renew = (bool) $party->statement_token;
+        $party->issueStatementToken();
+
+        return back()->with('status', $renew ? 'تم إنشاء رابط جديد، والرابط السابق لم يعد يعمل.' : 'تم إنشاء رابط كشف الحساب.');
+    }
+
+    public function revokeStatement(Request $request, Party $party): RedirectResponse
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+        $party->forceFill(['statement_token' => null])->save();
+
+        return back()->with('status', 'تم إيقاف رابط كشف الحساب.');
+    }
+
+    /** كشف الحساب العام للعميل (/st/{token}): الرصيد وأعمار الفواتير والحركات، مع فلتر من تاريخ */
+    public function publicStatement(Request $request, string $token): View
+    {
+        return view('parties.public-statement', $this->publicData($request, $token));
+    }
+
+    public function publicStatementPdf(Request $request, string $token): Response
+    {
+        $data = $this->publicData($request, $token);
+        $html = view('parties.public-statement', ['forPdf' => true] + $data)->render();
+
+        return response(InvoicePdf::fromHtml($html, 'كشف حساب '.$data['party']->name), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="statement-'.$data['party']->code.'.pdf"',
+        ]);
+    }
+
+    private function publicData(Request $request, string $token): array
+    {
+        $party = Party::with('establishment')->where('statement_token', $token)->firstOrFail();
+        $tz = config('app.display_timezone');
+        $from = rescue(fn () => $request->filled('from') ? Carbon::createFromFormat('Y-m-d', (string) $request->query('from'), $tz)->startOfDay() : null, null, false);
+        $aging = Aging::forParty($party);
+
+        return [
+            'party' => $party,
+            'est' => $party->establishment,
+            'rows' => PartyStatement::rows($party, true, $from?->copy()->utc()),
+            'from' => $from,
+            'aging' => $aging,
+            'token' => $token,
+            'contact' => Branch::where('establishment_id', $party->establishment_id)->whereNotNull('phone')->orderBy('id')->value('phone'),
+            'forPdf' => false,
+        ];
     }
 
     public function store(Request $request): RedirectResponse
