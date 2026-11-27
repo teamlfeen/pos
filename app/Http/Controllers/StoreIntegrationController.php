@@ -120,6 +120,9 @@ class StoreIntegrationController extends Controller
         if (! $integration || $integration->status === 'disconnected') {
             return response()->json(['ok' => false], 404);
         }
+        if (! $this->sync->provider($provider)->authentic($request)) {
+            return response()->json(['ok' => false], 401);
+        }
         $order = $this->sync->importOrder($integration, $request->json()->all());
 
         return response()->json(['ok' => true, 'order' => $order?->number]);

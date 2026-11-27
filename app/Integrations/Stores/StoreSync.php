@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\StoreIntegration;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -16,7 +17,7 @@ use Throwable;
 class StoreSync
 {
     /** @var array<string, class-string<StoreProvider>> */
-    public const DRIVERS = ['zid' => ZidClient::class];
+    public const DRIVERS = ['zid' => ZidClient::class, 'salla' => SallaClient::class];
 
     public function __construct(private readonly OnlineOrderService $orders) {}
 
@@ -66,14 +67,25 @@ class StoreSync
         return $integration;
     }
 
-    /** يجدد التوكن قبل انتهائه بأسبوعين */
+    /**
+     * يجدد التوكن قبل انتهائه (المدة حسب المزود). refresh token يُستخدم مرة واحدة،
+     * فالقفل يمنع تجديدين متزامنين (الأمر المجدول والمستخدم معًا) من إبطال الربط.
+     */
     public function ensureFresh(StoreIntegration $integration): void
     {
-        if ($integration->token_expires_at && $integration->token_expires_at->gt(now()->addDays(14))) {
+        $p = $this->provider($integration->provider);
+        $due = fn () => ! $integration->token_expires_at || $integration->token_expires_at->lte(now()->addDays($p->refreshWithinDays()));
+        if (! $due()) {
             return;
         }
-        $token = $this->provider($integration->provider)->refresh($integration, self::redirectUrl($integration->provider));
-        $integration->forceFill(['credentials' => $token['credentials'], 'token_expires_at' => $token['expires_at']])->save();
+        Cache::lock('store-token-'.$integration->id, 30)->block(20, function () use ($integration, $p, $due) {
+            $integration->refresh(); // ربما جدده غيرنا أثناء الانتظار
+            if (! $due()) {
+                return;
+            }
+            $token = $p->refresh($integration, self::redirectUrl($integration->provider));
+            $integration->forceFill(['credentials' => $token['credentials'], 'token_expires_at' => $token['expires_at']])->save();
+        });
     }
 
     /**

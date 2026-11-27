@@ -4,6 +4,7 @@ namespace App\Integrations\Stores;
 
 use App\Models\StoreIntegration;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -16,6 +17,17 @@ class ZidClient implements StoreProvider
     public function configured(): bool
     {
         return filled(config('services.zid.client_id')) && filled(config('services.zid.client_secret'));
+    }
+
+    public function refreshWithinDays(): int
+    {
+        return 14;
+    }
+
+    /** زد لا توقّع الـ webhook، فالرمز السري في الرابط هو التحقق */
+    public function authentic(Request $request): bool
+    {
+        return true;
     }
 
     public function authorizeUrl(string $state, string $redirect): string
@@ -75,7 +87,9 @@ class ZidClient implements StoreProvider
         return [
             'id' => (string) ($o['id'] ?? ''),
             'number' => (string) ($o['code'] ?? $o['id'] ?? ''),
-            'status' => match ($status) { 'cancelled', 'canceled' => 'cancelled', 'delivered' => 'delivered', default => 'open' },
+            'status' => match ($status) {
+                'cancelled', 'canceled' => 'cancelled', 'delivered' => 'delivered', default => 'open'
+            },
             'paid' => ($o['payment_status'] ?? '') === 'paid',
             'customer_name' => $o['customer']['name'] ?? 'عميل زد',
             'customer_phone' => (string) ($o['customer']['mobile'] ?? ''),

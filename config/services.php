@@ -42,5 +42,12 @@ return [
         'oauth_url' => env('ZID_OAUTH_URL', 'https://oauth.zid.sa'),
         'api_url' => env('ZID_API_URL', 'https://api.zid.sa/v1'),
     ],
+    'salla' => [
+        'client_id' => env('SALLA_CLIENT_ID'),
+        'client_secret' => env('SALLA_CLIENT_SECRET'),
+        'webhook_secret' => env('SALLA_WEBHOOK_SECRET'), // اختياري: من صفحة التطبيق في لوحة الشركاء
+        'oauth_url' => env('SALLA_OAUTH_URL', 'https://accounts.salla.sa'),
+        'api_url' => env('SALLA_API_URL', 'https://api.salla.dev/admin/v2'),
+    ],
 
 ];
