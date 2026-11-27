@@ -9,7 +9,7 @@
     $edit = fn ($party) => json_encode($party->formValues($role));
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
+    <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">استيراد</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @if ($customer)
             <x-stat label="العملاء" :value="$summary['count']" :hint="$summary['companies'].' شركة'" />

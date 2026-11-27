@@ -56,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
             'gift_card_transaction' => \App\Models\GiftCardTransaction::class,
             'user' => User::class,
             'party' => \App\Models\Party::class,
+            'data_import' => \App\Models\DataImport::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة

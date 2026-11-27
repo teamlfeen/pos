@@ -42,6 +42,9 @@
     .grid > * { min-width: 0; }
     /* حلقة التركيز بلون الحبر (أبيض/أسود) بدل أزرق المتصفح */
     :focus-visible { outline-color: var(--color-brand-500); }
+    /* الراديو والتشيك بوكس بلون الحبر في كل الشاشات */
+    input[type=radio], input[type=checkbox] { accent-color: var(--color-slate-900); }
+    .dark input[type=radio], .dark input[type=checkbox] { accent-color: #fff; }
 }
 
 @layer components {

@@ -1,0 +1,91 @@
+@php
+    use App\Models\DataImport;
+    use App\Services\DataImporter;
+    $back = ['products' => 'products', 'customers' => 'customers', 'suppliers' => 'suppliers'];
+    $hints = [
+        'products' => 'الصنف الموجود يتعرّف برمزه أو باركوده. التصنيف الجديد ينضاف تلقائياً، والكمية الافتتاحية تدخل موقع المخزون اللي تختاره بتكلفة الصنف (قيد رصيد افتتاحي).',
+        'customers' => 'العميل الموجود يتعرّف برمزه أو جواله أو رقمه الضريبي. الجوال يتوحّد لصيغة 05xxxxxxxx، والرصيد الافتتاحي يتسجل قيد في الدفاتر.',
+        'suppliers' => 'المورد الموجود يتعرّف برمزه أو جواله أو رقمه الضريبي. العنوان يصير «الفرع الرئيسي» للمورد، والرصيد الافتتاحي = المستحق له.',
+    ];
+    $tone = ['draft' => '', 'completed' => 'badge-good'];
+@endphp
+<x-layouts.app title="استيراد البيانات">
+    <x-slot:actions><a href="{{ route($back[$active]) }}" class="btn btn-ghost">رجوع إلى {{ DataImport::TYPES[$active] }}</a></x-slot:actions>
+
+    <div class="tabs mb-4" role="tablist">
+        @foreach ($types as $t)
+            <a href="{{ route('imports.index', ['type' => $t]) }}" @class(['tab', 'tab-on' => $active === $t])>{{ DataImport::TYPES[$t] }}</a>
+        @endforeach
+    </div>
+
+    <div class="mb-6 grid gap-4 lg:grid-cols-5">
+        <div class="card lg:col-span-3">
+            <h2 class="mb-1 font-semibold">استيراد {{ DataImport::TYPES[$active] }} من Excel أو CSV</h2>
+            <p class="mb-4 text-sm text-slate-500">{{ $hints[$active] }}</p>
+            <form method="POST" action="{{ route('imports.store') }}" enctype="multipart/form-data" class="space-y-3">@csrf
+                <input type="hidden" name="type" value="{{ $active }}">
+                <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-8 text-center hover:border-slate-500 dark:border-slate-700 dark:hover:border-slate-500" id="drop">
+                    <svg class="h-8 w-8 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+                    <span class="font-medium" id="dropName">اسحب الملف هنا أو اضغط للاختيار</span>
+                    <span class="text-xs text-slate-500">xlsx أو csv · حتى {{ number_format(\App\Support\Spreadsheet::MAX_ROWS) }} صف · أول صف = عناوين الأعمدة</span>
+                    <input type="file" name="file" accept=".xlsx,.csv,.txt" class="sr-only" required onchange="document.getElementById('dropName').textContent = this.files[0]?.name || 'اختر الملف'">
+                </label>
+                @error('file')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-slate-500">بعد الرفع تشوف معاينة لكل صف قبل ما ينحفظ أي شي.</span>
+                    <button class="btn btn-primary">رفع ومعاينة</button>
+                </div>
+            </form>
+        </div>
+        <div class="card lg:col-span-2">
+            <h2 class="mb-1 font-semibold">القالب</h2>
+            <p class="mb-3 text-sm text-slate-500">عبّه في إكسل أو استخدم ملفك — الأعمدة تنربط تلقائياً بالاسم (عربي أو إنجليزي) وتقدر تعدّل الربط.</p>
+            <div class="mb-4 flex flex-wrap gap-2">
+                <a href="{{ route('imports.template', [$active, 'xlsx']) }}" class="btn btn-ghost">تحميل قالب Excel</a>
+                <a href="{{ route('imports.template', [$active, 'csv']) }}" class="btn btn-ghost">CSV</a>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+                @foreach (DataImporter::fields($active) as $f)
+                    <span @class(['badge', 'badge-warn' => $f[2]])>{{ $f[0] }}{{ $f[2] ? ' *' : '' }}</span>
+                @endforeach
+            </div>
+            <p class="mt-2 text-xs text-slate-500">* مطلوب للجديد.</p>
+        </div>
+    </div>
+
+    <div class="card !p-0">
+        <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700"><h2 class="font-semibold">سجل الاستيراد</h2><span class="text-xs text-slate-500">{{ $imports->total() }} ملف</span></div>
+        <div class="overflow-x-auto">
+            <table class="table">
+                <thead><tr><th>الرقم</th><th>النوع</th><th>الملف</th><th>بواسطة</th><th>التاريخ</th><th class="text-end">الصفوف</th><th class="text-end">جديد</th><th class="text-end">تحديث</th><th class="text-end">ما انضاف</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @forelse ($imports as $imp)
+                    <tr>
+                        <td class="whitespace-nowrap"><a href="{{ route('imports.show', $imp) }}" class="font-medium tabular-nums hover:underline" dir="ltr">{{ $imp->number }}</a></td>
+                        <td>{{ $imp->typeLabel() }}</td>
+                        <td class="max-w-56 truncate" title="{{ $imp->file_name }}" dir="auto">{{ $imp->file_name }}</td>
+                        <td class="whitespace-nowrap">{{ $imp->user?->name ?? '—' }}</td>
+                        <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $imp->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                        <td class="text-end tabular-nums">{{ $imp->total_rows }}</td>
+                        <td class="text-end tabular-nums">{{ $imp->status === 'completed' ? $imp->created_count : '—' }}</td>
+                        <td class="text-end tabular-nums">{{ $imp->status === 'completed' ? $imp->updated_count : '—' }}</td>
+                        <td @class(['text-end tabular-nums', 'text-rose-600' => $imp->skipped_count])>{{ $imp->status === 'completed' ? $imp->skipped_count : '—' }}</td>
+                        <td><span class="badge {{ $tone[$imp->status] ?? '' }}">{{ $imp->status === 'completed' ? 'منفّذ' : 'بانتظار التنفيذ' }}</span></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="10" class="py-8 text-center text-slate-500">ما فيه استيراد سابق.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($imports->hasPages())<div class="p-3">{{ $imports->links() }}</div>@endif
+    </div>
+    <script>
+        (() => {
+            const drop = document.getElementById('drop'), input = drop.querySelector('input');
+            ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('border-slate-500'); }));
+            ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('border-slate-500'); }));
+            drop.addEventListener('drop', ev => { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; input.dispatchEvent(new Event('change')); } });
+        })();
+    </script>
+</x-layouts.app>

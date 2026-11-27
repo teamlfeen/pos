@@ -112,6 +112,17 @@ Route::middleware('auth')->group(function () {
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
+    Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/template/{type}.{format}', 'template')->name('template');
+        Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+        Route::get('/{import}', 'show')->name('show');
+        Route::put('/{import}', 'update')->name('update');
+        Route::post('/{import}/run', 'run')->name('run');
+        Route::delete('/{import}', 'destroy')->name('destroy');
+        Route::get('/{import}/errors', 'errors')->name('errors');
+    });
+
     Route::get('/parties', [PartyController::class, 'index'])->name('parties');
     Route::get('/customers', [PartyController::class, 'customers'])->name('customers');
     Route::get('/suppliers', [PartyController::class, 'suppliers'])->name('suppliers');

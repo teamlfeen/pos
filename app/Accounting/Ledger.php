@@ -93,7 +93,7 @@ class Ledger
             $source instanceof \App\Models\LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof \App\Models\GiftCardTransaction => $this->giftCard($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
-            default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch'], true) ? $this->stock($source) : null,
+            default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
     }
 
@@ -547,7 +547,7 @@ class Ledger
             $lines[] = ['inventory', $v, 'branch_id' => $r->branch_id];
             $lines[] = [$counterFor($r->reason), -$v, 'branch_id' => $r->branch_id];
         }
-        $labels = ['stock_order' => 'أمر مخزون', 'transfer' => 'تحويل مخزون', 'stock_count' => 'جرد مخزون', 'stock_batch' => 'إتلاف دفعة'];
+        $labels = ['stock_order' => 'أمر مخزون', 'transfer' => 'تحويل مخزون', 'stock_count' => 'جرد مخزون', 'stock_batch' => 'إتلاف دفعة', 'data_import' => 'رصيد افتتاحي — استيراد'];
         $number = $source->number ?? $source->batch_no ?? null;
         $label = $source instanceof StockMovement ? 'تسوية كمية — '.($source->product?->name ?? '') : ($labels[$source->getMorphClass()] ?? 'مخزون').($number ? ' '.$number : '');
         $branches = $rows->pluck('branch_id')->unique();
