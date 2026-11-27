@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Support\DocumentNumber;
 use App\Support\ZatcaQr;
+use App\Zatca\Invoicer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -107,6 +108,7 @@ class SaleService
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
+            app(Invoicer::class)->issue($invoice); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $invoice->save();
 
             return $invoice->load('items', 'payments');

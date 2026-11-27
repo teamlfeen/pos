@@ -7,7 +7,7 @@ use Carbon\CarbonInterface;
 
 /**
  * فاتورة UBL 2.1 غير موقّعة بنفس ترتيب عناصر مشروع لفين (بدون إعلان XML وبدون مسافات).
- * مبسطة 0200000 / ضريبية 0100000، والنوع 388 فاتورة / 381 إشعار دائن.
+ * مبسطة 0200000 / ضريبية 0100000، والنوع 388 فاتورة / 381 إشعار دائن / 383 إشعار مدين.
  */
 class XmlBuilder
 {
@@ -22,6 +22,7 @@ class XmlBuilder
         $addr = (array) ($est->address ?? []);
         $standard = $invoice->type === 'standard';
         $credit = $invoice->kind === 'credit_note';
+        $note = $credit || $invoice->kind === 'debit_note';
         $cur = $est->currency ?: 'SAR';
         $m = fn ($v) => '<cbc:%s currencyID="'.$cur.'">'.number_format(abs((float) $v), 2, '.', '').'</cbc:%s>';
         $amt = fn (string $tag, $v) => sprintf($m($v), $tag, $tag);
@@ -55,9 +56,9 @@ class XmlBuilder
         $x = '<Invoice '.self::NS.'>'
             .'<cbc:ProfileID>reporting:1.0</cbc:ProfileID>'.$el('ID', $invoice->number).$el('UUID', $invoice->uuid)
             .$el('IssueDate', $issuedKsa->format('Y-m-d')).$el('IssueTime', $issuedKsa->format('H:i:s'))
-            .'<cbc:InvoiceTypeCode name="'.($standard ? '0100000' : '0200000').'">'.($credit ? '381' : '388').'</cbc:InvoiceTypeCode>'
+            .'<cbc:InvoiceTypeCode name="'.($standard ? '0100000' : '0200000').'">'.($credit ? '381' : ($note ? '383' : '388')).'</cbc:InvoiceTypeCode>'
             .'<cbc:DocumentCurrencyCode>'.$cur.'</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>'.$cur.'</cbc:TaxCurrencyCode>';
-        if ($credit) {
+        if ($note) {
             $x .= '<cac:BillingReference><cac:InvoiceDocumentReference>'.$el('ID', $invoice->originalInvoice?->number ?? '-').'</cac:InvoiceDocumentReference></cac:BillingReference>';
         }
         $x .= '<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>'.$icv.'</cbc:UUID></cac:AdditionalDocumentReference>'
@@ -94,7 +95,7 @@ class XmlBuilder
         }
         $method = $invoice->payments->sortByDesc('amount')->first()?->method ?? 'cash';
         $x .= '<cac:PaymentMeans>'.$el('PaymentMeansCode', self::PAYMENT_CODES[$method] ?? '1')
-            .($credit ? $el('InstructionNote', $invoice->notes ?: 'إرجاع بضاعة') : '').'</cac:PaymentMeans>';
+            .($note ? $el('InstructionNote', $invoice->notes ?: ($credit ? 'إرجاع بضاعة' : 'تعديل بالزيادة')) : '').'</cac:PaymentMeans>';
 
         $x .= '<cac:TaxTotal>'.$amt('TaxAmount', $vatTotal).'</cac:TaxTotal><cac:TaxTotal>'.$amt('TaxAmount', $vatTotal);
         foreach ($subtotals as $st) {

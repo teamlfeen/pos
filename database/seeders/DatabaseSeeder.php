@@ -30,7 +30,8 @@ class DatabaseSeeder extends Seeder
             'name_en' => 'Sabeel Trading Est.',
             'vat_number' => '300000000000003',
             'cr_number' => '1010000000',
-            'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد'],
+            'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building_number' => '2322',
+                'additional_number' => '8228', 'postal_code' => '12214', 'short_address' => 'RRRD2929', 'business_category_en' => 'Retail'],
         ]);
 
         $roles = Role::seedDefaults($est->id);

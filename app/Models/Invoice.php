@@ -9,6 +9,14 @@ use Illuminate\Support\Str;
 
 class Invoice extends Model
 {
+    /** حالة الفاتورة عند الهيئة: [التسمية، اللون] */
+    public const ZATCA_STATUSES = [
+        'not_applicable' => ['المرحلة الأولى (QR)', ''], 'pending_report' => ['بانتظار الإبلاغ', 'warn'],
+        'reported' => ['مُبلَّغة', 'good'], 'reported_warnings' => ['مُبلَّغة بملاحظات', 'good'],
+        'pending_clearance' => ['بانتظار الاعتماد', 'warn'], 'cleared' => ['معتمدة', 'good'],
+        'cleared_warnings' => ['معتمدة بملاحظات', 'good'], 'rejected' => ['مرفوضة — تحتاج مراجعة', 'bad'],
+    ];
+
     protected $guarded = ['id'];
 
     protected static function booted(): void
@@ -33,6 +41,9 @@ class Invoice extends Model
             'change_due' => 'decimal:2',
             'meta' => 'array',
             'issued_at' => 'datetime',
+            'zatca_response' => 'array',
+            'zatca_next_attempt_at' => 'datetime',
+            'zatca_reported_at' => 'datetime',
         ];
     }
 
@@ -74,6 +85,16 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(InvoicePayment::class);
+    }
+
+    public function zatcaSubmissions(): HasMany
+    {
+        return $this->hasMany(ZatcaSubmission::class);
+    }
+
+    public function zatcaEgsUnit(): BelongsTo
+    {
+        return $this->belongsTo(ZatcaEgsUnit::class);
     }
 
     public function originalInvoice(): BelongsTo

@@ -8,6 +8,7 @@ use App\Models\InvoiceItem;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use App\Support\ZatcaQr;
+use App\Zatca\Invoicer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -116,6 +117,7 @@ class ReturnService
 
             $this->sales->applyPayments($note, $register, [$refund], [], $original->party, $user, 'out', 'sale_return');
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
+            app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();
 
             return $note->load('items', 'payments');
