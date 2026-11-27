@@ -64,7 +64,7 @@
                 </div>
                 <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <div class="text-sm text-slate-500">الإجمالي</div>
-                    <div class="flex items-baseline justify-between gap-2"><span id="total" class="text-6xl font-bold tabular-nums"></span><span class="text-xl text-slate-500">ر.س</span></div>
+                    <div class="flex items-baseline justify-between gap-2"><span id="total" class="text-6xl font-bold tabular-nums"></span><span class="text-xl text-slate-500">⃁</span></div>
                 </div>
             </div>
             <div id="payBox" class="rounded-2xl border border-slate-200 bg-white p-6 text-lg dark:border-slate-800 dark:bg-slate-900">
@@ -136,7 +136,7 @@
     }
     function done(s) {
         show('done');
-        $('dNum').textContent = s.number; $('dTotal').textContent = money(s.total) + ' ر.س';
+        $('dNum').textContent = s.number; $('dTotal').textContent = money(s.total) + ' ⃁';
         $('dChange').textContent = money(s.change); $('dChangeBox').classList.toggle('hidden', !(s.change > 0));
         $('dQr').src = s.qr || ''; $('dQr').closest('div').classList.toggle('invisible', !s.qr);
         $('dPts').textContent = s.points_earned > 0 ? `كسبت ${s.points_earned.toLocaleString('en')} نقطة · رصيدك ${(+s.points_balance).toLocaleString('en')}` : '';

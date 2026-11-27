@@ -46,7 +46,7 @@
             @endphp
             <div class="card !p-5" title="الفترة السابقة {{ $prevLabel }}: {{ $money ? $f($prev) : $prev }}">
                 <div class="text-xs font-medium text-slate-500">{{ $label }}</div>
-                <div @class(['mt-2 text-3xl font-bold tabular-nums tracking-tight', 'text-rose-600 dark:text-rose-400' => $value < 0])><bdi dir="ltr">{{ $money ? $f($value) : $value }}</bdi></div>
+                <div @class(['mt-2 text-3xl font-bold tabular-nums tracking-tight', 'text-rose-600 dark:text-rose-400' => $value < 0])><bdi dir="ltr">{{ $money ? $f($value) : $value }}</bdi>@if ($money) <x-sar class="text-[0.7em] opacity-60" />@endif</div>
                 <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                     @if ($d !== null)
                         <span @class(['inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold tabular-nums', 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $good, 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => ! $good])>{{ $d >= 0 ? '▲' : '▼' }} {{ number_format(abs($d), 1) }}%</span>
@@ -60,7 +60,7 @@
         @endforeach
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">قيمة المخزون الحالية (بالتكلفة)</div>
-            <div class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ $f($stock['cost']) }}</div>
+            <div class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ $f($stock['cost']) }} <x-sar class="text-[0.7em] opacity-60" /></div>
             <div class="mt-1 text-xs text-slate-500 tabular-nums">بسعر البيع {{ $f($stock['retail']) }}</div>
             <div class="mt-1 text-[11px] text-slate-400 tabular-nums">{{ $stock['items'] }} صنف · {{ number_format($stock['qty'], 0) }} وحدة أساسية · هامش متوقع {{ $f($stock['retail'] - $stock['cost']) }}</div>
         </div>

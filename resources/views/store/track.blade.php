@@ -62,7 +62,7 @@
                 </div>
             @endforeach
             @if ($order->fulfilment === 'delivery')<div class="flex justify-between py-2 text-sm"><span class="text-slate-500">التوصيل</span><span class="tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : 'مجاني' }}</span></div>@endif
-            <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-800"><span>الإجمالي</span><span class="tabular-nums">{{ $f($order->total) }} <span class="text-xs font-normal text-slate-500">ر.س</span></span></div>
+            <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-800"><span>الإجمالي</span><span class="tabular-nums">{{ $f($order->total) }} <span class="text-xs font-normal text-slate-500">⃁</span></span></div>
         </div>
 
         @if ($order->invoice)

@@ -12,7 +12,7 @@
 <style>
     @unless ($forPdf) @page { size: A4; margin: 12mm; } @endunless
     * { box-sizing: border-box; }
-    body { font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #18181b; font-size: 12px; margin: 0; background: {{ $forPdf ? '#fff' : '#f4f4f5' }}; }
+    body { font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'SaudiRiyal', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #18181b; font-size: 12px; margin: 0; background: {{ $forPdf ? '#fff' : '#f4f4f5' }}; }
     .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: {{ $forPdf ? '0' : '14mm' }}; }
     table { width: 100%; border-collapse: collapse; }
     .head td, .parties td { vertical-align: top; }
@@ -42,6 +42,7 @@
     }
     @endunless
 </style>
+@unless ($forPdf)@include('partials.sar-font')@endunless
 </head>
 <body>
 @unless ($forPdf)
@@ -125,7 +126,7 @@
                 <table class="totals">
                     <tr><td class="muted">الإجمالي قبل الضريبة</td><td class="num">{{ $f($po->subtotal) }}</td></tr>
                     <tr><td class="muted">ضريبة القيمة المضافة</td><td class="num">{{ $f($po->vat) }}</td></tr>
-                    <tr class="grand"><td>الإجمالي (ر.س)</td><td class="num">{{ $f($po->total) }}</td></tr>
+                    <tr class="grand"><td>الإجمالي ({{ $forPdf ? 'ر.س' : "\u{20C1}" }})</td><td class="num">{{ $f($po->total) }}</td></tr>
                 </table>
             </td>
         </tr>

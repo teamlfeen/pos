@@ -114,7 +114,7 @@
             async function vchParty(px, dir, sel, keep = false) {
                 const o = sel.selectedOptions[0], d = +(o?.dataset.due || 0), box = document.getElementById(px + '-docs'), rows = box.querySelector('[data-rows]');
                 if (!keep) sel.form.amount.value = d > 0 ? d.toFixed(2) : '';
-                document.getElementById(px + '-due').textContent = o?.value ? (d > 0 ? 'المستحق: ' + vchMoney(d) + ' ر.س' : 'لا يوجد مستحق — يُسجل دفعة على الحساب') : '';
+                document.getElementById(px + '-due').textContent = o?.value ? (d > 0 ? 'المستحق: ' + vchMoney(d) + ' ⃁' : 'لا يوجد مستحق — يُسجل دفعة على الحساب') : '';
                 box.hidden = true; rows.innerHTML = '';
                 if (!o?.value || d <= 0) return;
                 const res = await fetch(vchDocsUrl.replace('__ID__', o.value) + '?direction=' + dir, {headers: {Accept: 'application/json'}});
@@ -140,7 +140,7 @@
                 const box = document.getElementById(px + '-docs'), picked = [...box.querySelectorAll('input[type=number]:not(:disabled)')];
                 const sum = picked.reduce((t, i) => t + (+i.value || 0), 0);
                 document.getElementById(px + '-amount').value = picked.length ? sum.toFixed(2) : (due > 0 ? due.toFixed(2) : '');
-                box.querySelector('[data-hint]').textContent = picked.length ? picked.length + ' فاتورة · ' + vchMoney(sum) + ' ر.س' : 'اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.';
+                box.querySelector('[data-hint]').textContent = picked.length ? picked.length + ' فاتورة · ' + vchMoney(sum) + ' ⃁' : 'اختر الفواتير اللي يسددها السند، أو اتركها ويتوزع على الأقدم.';
             }
             // بعد خطأ تحقق: يرجع جدول الفواتير بدون ما يغيّر المبلغ المكتوب
             addEventListener('DOMContentLoaded', () => [['rv', 'in'], ['pv', 'out']].forEach(([px, dir]) => { const s = document.getElementById(px + '-party'); if (s?.value) vchParty(px, dir, s, true); }));

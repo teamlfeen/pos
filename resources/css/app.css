@@ -6,7 +6,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
+    --font-sans: 'SaudiRiyal', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
     /* هوية أبيض وأسود: brand = الحبر (أسود في الفاتح، أبيض في الداكن) */
     --color-brand-50: #f4f4f5;
     --color-brand-100: #e4e4e7;
@@ -148,3 +148,8 @@ div:has(> .label + .relative > [required]) > .label::after { content: ' *'; colo
     .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
     .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
 }
+
+/* رمز الريال السعودي الرسمي (U+20C1) — خط صغير بيغطي الرمز بس (unicode-range) فباقي النص بخطه العادي. الترخيص: public/fonts/sar/OFL-LICENSE.txt */
+@font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/regular.woff2') format('woff2'), url('/fonts/sar/regular.woff') format('woff'); font-weight: 100 600; font-display: block; unicode-range: U+20C1, U+E900; }
+@font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/bold.woff2') format('woff2'), url('/fonts/sar/bold.woff') format('woff'); font-weight: 700 900; font-display: block; unicode-range: U+20C1, U+E900; }
+.sar { font-family: 'SaudiRiyal', sans-serif; font-style: normal; display: inline-block; line-height: 1; }

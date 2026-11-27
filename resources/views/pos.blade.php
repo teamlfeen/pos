@@ -113,7 +113,7 @@
                     </div>
                     <div class="flex justify-between"><span>قبل الضريبة</span><span id="tNet" class="tabular-nums">0.00</span></div>
                     <div class="flex justify-between"><span>الضريبة</span><span id="tVat" class="tabular-nums">0.00</span></div>
-                    <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span id="tTotal" class="tabular-nums">0.00</span></div>
+                    <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                 </div>
 
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
@@ -140,7 +140,7 @@
     <div class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95" style="padding-bottom: max(.75rem, env(safe-area-inset-bottom))">
         <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="العميل والدفعات والملاحظة">
             <span class="block text-xs text-slate-500"><span id="mCount" class="tabular-nums">0</span> صنف · الملخص ↓</span>
-            <span id="mTotal" class="block text-2xl font-bold tabular-nums">0.00</span>
+            <span class="block whitespace-nowrap text-2xl font-bold"><span id="mTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span>
         </button>
         <button type="button" class="btn btn-ghost" onclick="POS.park()">تعليق</button>
         <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع</button>
@@ -244,7 +244,7 @@
             <div class="flex items-center justify-between gap-3"><h3 id="padTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
             <div id="padSeg" class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="نوع الخصم">
                 <label class="pk-seg"><input type="radio" name="ptype" value="pct" class="sr-only" checked><span>نسبة %</span></label>
-                <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>مبلغ (ر.س)</span></label>
+                <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>مبلغ (⃁)</span></label>
             </div>
             <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="القيمة"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-lg text-slate-400"></span></div>
             <div id="padChips" class="flex flex-wrap gap-1.5"></div>
@@ -268,7 +268,7 @@
             <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">الدفع</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
             <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
                 <div class="text-xs text-slate-500">المطلوب</div>
-                <div id="qDue" class="text-4xl font-bold tabular-nums"></div>
+                <div class="whitespace-nowrap text-4xl font-bold"><span id="qDue" class="tabular-nums"></span> <x-sar class="text-[0.7em]" /></div>
                 <div id="qPre" class="mt-1 text-xs text-slate-500"></div>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -579,7 +579,7 @@
         const padType = () => pad?.seg ? $('padForm').ptype.value : null;
         function padDraw() {
             const t = padType(), v = +($('padVal').value.replace(',', '.')) || 0;
-            $('padUnit').textContent = t === 'pct' ? '%' : t === 'amt' ? 'ر.س' : (pad.unit || '');
+            $('padUnit').textContent = t === 'pct' ? '%' : t === 'amt' ? '⃁' : (pad.unit || '');
             const chips = pad.chips?.(t) || [];
             $('padChips').innerHTML = chips.map(c => `<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm tabular-nums" data-chip="${c.value}">${esc(c.label)}</button>`).join('');
             $('padChips').hidden = !chips.length;
@@ -1733,7 +1733,7 @@
             const inp = e.target.closest('input[data-f]'); if (!TOUCH || !inp) return;
             const l = cart[+inp.dataset.i]; if (!l) return;
             if (inp.dataset.f === 'qty') return openPad({title: 'الكمية — ' + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : 'اكتب الكمية', onOk: (t, v) => setQty(l, v)});
-            openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: 'ر.س',
+            openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
                 info: (t, v) => `<div class="flex justify-between"><span class="text-slate-500">قيمة السطر</span><b class="tabular-nums">${money(l.qty * l.price)}</b></div><div class="flex justify-between"><span class="text-slate-500">بعد الخصم</span><b class="tabular-nums">${money(Math.max(0, l.qty * l.price - v))}</b></div>`,
                 validate: (t, v) => v < 0 ? 'قيمة غير صحيحة' : v > l.qty * l.price + 0.004 ? 'الخصم أكبر من قيمة السطر' : null,
                 onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },

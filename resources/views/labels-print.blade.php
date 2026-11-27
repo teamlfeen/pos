@@ -14,7 +14,7 @@
 <style>
     @page { size: {{ $cols ? '210mm 297mm' : $w.'mm '.$h.'mm' }}; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: #e4e4e7; font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .sheet { background: #fff; margin: 0 auto 8mm; }
     .a4 { width: 210mm; height: 297mm; display: grid; grid-template-columns: repeat({{ $cols ?: 1 }}, {{ $w }}mm); grid-auto-rows: {{ $h }}mm; align-content: start; justify-content: center; }
     .roll { width: {{ $w }}mm; height: {{ $h }}mm; }
@@ -41,6 +41,7 @@
         .roll + .roll { margin-top: 0; }
     }
 </style>
+@include('partials.sar-font')
 </head>
 <body>
     <div class="toolbar">
@@ -63,7 +64,7 @@
                     @endif
                     @isset($l['weight'])<div class="row meta"><span>الوزن <b dir="ltr">{{ number_format($l['weight'], 3) }}</b> كجم</span><span>الكيلو <b dir="ltr">{{ number_format($l['per_kg'], 2) }}</b></span></div>@endisset
                     <div class="row">
-                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">ر.س{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / كجم' : '' }}</span></span>@endisset
+                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">⃁{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / كجم' : '' }}</span></span>@endisset
                         @isset($fields['sku'])<span class="meta" dir="ltr">{{ $l['sku'] }}</span>@endisset
                     </div>
                     @isset($l['packed'])<div class="meta">تعبئة <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset

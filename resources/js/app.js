@@ -338,7 +338,7 @@ const productFinder = (() => {
     let dlg, cfg, rows = [], hi = 0, added = new Map();
     const $ = (s) => dlg.querySelector(s);
     const hay = (p) => p._hay ??= norm([p.name, p.sku, p.barcode, ...(p.codes || []), ...(p.units || []).map((u) => u.code || u.barcode)].filter(Boolean).join(' '));
-    const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ر.س' : null, p.stock != null ? `المتوفر ${+p.stock}` : null].filter(Boolean).join(' · ');
+    const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ⃁' : null, p.stock != null ? `المتوفر ${+p.stock}` : null].filter(Boolean).join(' · ');
 
     const build = () => {
         dlg = document.createElement('dialog');

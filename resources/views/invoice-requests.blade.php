@@ -76,7 +76,7 @@
             const row = document.createElement('div');
             row.className = 'flex gap-2';
             const esc = t => String(t).replace(/</g, '&lt;');
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input" data-picker="product" data-picker-add="0">${reqProducts.map(p => `<option value="${p.id}">${esc(p.name)} · ${(+p.price).toFixed(2)} ر.س</option>`).join('')}</select><select name="items[${i}][unit_id]" class="input w-36"></select><input name="items[${i}][quantity]" type="number" min="0.001" step="any" value="1" class="input w-24">`;
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input" data-picker="product" data-picker-add="0">${reqProducts.map(p => `<option value="${p.id}">${esc(p.name)} · ${(+p.price).toFixed(2)} ⃁</option>`).join('')}</select><select name="items[${i}][unit_id]" class="input w-36"></select><input name="items[${i}][quantity]" type="number" min="0.001" step="any" value="1" class="input w-24">`;
             const [ps, us] = row.querySelectorAll('select');
             const fill = () => { const p = reqProducts.find(x => x.id === +ps.value); us.innerHTML = `<option value="">${esc(p.unit)}</option>` + p.units.map(u => `<option value="${u.id}">${esc(u.name)} — ${(+u.price).toFixed(2)}</option>`).join(''); us.disabled = !p.units.length; };
             ps.onchange = fill; fill();

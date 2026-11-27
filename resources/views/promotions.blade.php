@@ -95,7 +95,7 @@
     <script>
         function promoType(t) {
             document.querySelectorAll('#dlg-promo [data-t]').forEach(el => el.classList.toggle('hidden', (el.dataset.t === 'bxgy') !== (t === 'bxgy')));
-            document.getElementById('valLabel').textContent = {percent: 'النسبة %', amount: 'الخصم لكل وحدة (ر.س)', fixed_price: 'سعر الوحدة في العرض (ر.س)'}[t] || 'القيمة';
+            document.getElementById('valLabel').textContent = {percent: 'النسبة %', amount: 'الخصم لكل وحدة (⃁)', fixed_price: 'سعر الوحدة في العرض (⃁)'}[t] || 'القيمة';
         }
         function promoScope(s) { document.querySelectorAll('#dlg-promo [data-s]').forEach(el => el.classList.toggle('hidden', el.dataset.s !== s)); }
     </script>

@@ -13,7 +13,7 @@
 <style>
     @page { size: 178mm 82mm; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: #e4e4e7; font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .panel { max-width: 178mm; margin: 16px auto; background: #fff; border: 1px solid #d4d4d8; border-radius: 12px; padding: 12px 14px; font-size: 13px; }
     .panel h1 { margin: 0 0 4px; font-size: 16px; }
     .panel .muted { color: #52525b; font-size: 12px; }
@@ -43,11 +43,12 @@
         .guide { display: none !important; }
     }
 </style>
+@include('partials.sar-font')
 </head>
 <body>
 <div class="panel">
     <h1>طباعة شيك {{ $c->number }} — {{ $c->bank_name }}</h1>
-    <div class="muted">لـ{{ $c->party?->name }} بمبلغ {{ $amount }} ر.س · استحقاق {{ $c->due_date->format('Y-m-d') }} · سند {{ $c->voucher?->voucher_number }}</div>
+    <div class="muted">لـ{{ $c->party?->name }} بمبلغ {{ $amount }} ⃁ · استحقاق {{ $c->due_date->format('Y-m-d') }} · سند {{ $c->voucher?->voucher_number }}</div>
     <div class="muted">حط ورقة الشيك في الطابعة (عرض 178مم)، واطبع بدون هوامش ومقاس 100%. لو الكتابة طلعت منحرفة عدّل الإزاحة — تنحفظ لهذا البنك على هذا الجهاز.</div>
     <div class="row">
         <label>إزاحة أفقية (مم)<input type="number" id="dx" step="0.5" value="0"></label>

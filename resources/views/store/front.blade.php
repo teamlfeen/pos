@@ -2,7 +2,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $cats = collect($products)->pluck('category')->unique()->values();
     $minFee = $zones->min(fn ($z) => (float) $z->fee);
-    $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? 'من '.$f($minFee).' ر.س' : $f($minFee).' ر.س') : 'مجاني لبعض المناطق');
+    $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? 'من '.$f($minFee).' ⃁' : $f($minFee).' ⃁') : 'مجاني لبعض المناطق');
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -38,10 +38,10 @@
             <div class="mt-2 flex flex-wrap gap-2 text-xs">
                 @if ($store->pickup)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">استلام من الفرع</span>@endif
                 @if ($store->delivery && $zones->isNotEmpty())<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل لـ {{ $zones->count() }} {{ $zones->count() > 2 ? 'مناطق' : 'منطقة' }} · {{ $deliveryFrom }}</span>
-                @elseif ($store->delivery)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل {{ (float) $store->delivery_fee ? $f($store->delivery_fee).' ر.س' : 'مجاني' }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · مجاني فوق {{ $f($store->free_delivery_over) }}@endif</span>@endif
+                @elseif ($store->delivery)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل {{ (float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني' }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · مجاني فوق {{ $f($store->free_delivery_over) }}@endif</span>@endif
                 <span class="rounded-full border border-current px-2.5 py-1 opacity-80">التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريباً</span>
                 <span class="rounded-full border border-current px-2.5 py-1 opacity-80">الدفع عند الاستلام</span>
-                @if ((float) $store->min_order)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">أقل طلب {{ $f($store->min_order) }} ر.س</span>@endif
+                @if ((float) $store->min_order)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">أقل طلب {{ $f($store->min_order) }} ⃁</span>@endif
             </div>
             @if ($store->notice)<div class="mt-3 text-sm opacity-80">{{ $store->notice }}</div>@endif
         </div>
@@ -69,13 +69,13 @@
                     <form id="checkout" class="mt-4 hidden space-y-3" onsubmit="S.submit(event)">
                         <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة الاستلام">
                             @if ($store->pickup)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup)><b>استلام من الفرع</b><span class="text-xs text-slate-500">{{ $store->branch->name }}</span></label>@endif
-                            @if ($store->delivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup)><b>توصيل</b><span class="text-xs text-slate-500">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ر.س' : 'مجاني') }}</span></label>@endif
+                            @if ($store->delivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup)><b>توصيل</b><span class="text-xs text-slate-500">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني') }}</span></label>@endif
                         </div>
                         <div><label class="label" for="c-name">الاسم</label><input id="c-name" name="name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
                         <div><label class="label" for="c-phone">الجوال</label><input id="c-phone" name="phone" class="input" required inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel"></div>
                         @if ($zones->isNotEmpty())
                         <div id="zoneBox" class="hidden"><label class="label" for="c-zone">منطقة التوصيل</label>
-                            <select id="c-zone" name="zone_id" class="input"><option value="">اختر منطقتك</option>@foreach ($zones as $z)<option value="{{ $z->id }}">{{ $z->name }} — {{ (float) $z->fee ? $f($z->fee).' ر.س' : 'مجاني' }}@if ($z->eta_minutes) · {{ $z->eta_minutes }} د@endif</option>@endforeach</select>
+                            <select id="c-zone" name="zone_id" class="input"><option value="">اختر منطقتك</option>@foreach ($zones as $z)<option value="{{ $z->id }}">{{ $z->name }} — {{ (float) $z->fee ? $f($z->fee).' ⃁' : 'مجاني' }}@if ($z->eta_minutes) · {{ $z->eta_minutes }} د@endif</option>@endforeach</select>
                             <div id="zoneInfo" class="mt-1 hidden text-xs text-slate-500"></div>
                         </div>
                         @endif
@@ -94,7 +94,7 @@
                             <div class="flex justify-between"><dt class="text-slate-500">الأصناف</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>
                             <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>وفّرت بالعروض</dt><dd id="tSave" class="tabular-nums"></dd></div>
                             <div id="tDelRow" class="hidden justify-between"><dt class="text-slate-500">التوصيل</dt><dd id="tDel" class="tabular-nums"></dd></div>
-                            <div class="flex justify-between text-lg font-bold"><dt>الإجمالي</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">ر.س شامل الضريبة</span></dd></div>
+                            <div class="flex justify-between text-lg font-bold"><dt>الإجمالي</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">⃁ شامل الضريبة</span></dd></div>
                             <div id="tHint" class="hidden text-xs text-slate-500"></div>
                         </dl>
                         <div id="err" class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300"></div>
@@ -155,7 +155,7 @@
             return `<div class="card flex flex-col !p-3 ${out ? 'opacity-60' : ''}">
                 ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-xl bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc((p.group || p.name).trim().charAt(0))}</div>`}
                 <div class="min-h-10 text-sm font-medium leading-5">${name}</div>
-                <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${money(p.price)} <span class="text-xs font-normal text-slate-500">ر.س</span></span><span class="text-[11px] text-slate-500">${esc(p.unit)}</span></div>
+                <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${money(p.price)} <span class="text-xs font-normal text-slate-500">⃁</span></span><span class="text-[11px] text-slate-500">${esc(p.unit)}</span></div>
                 <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-amber-600'}">${out ? 'نفدت الكمية' : low ? `باقي ${p.stock} فقط` : ''}</div>
                 <div class="mt-2">${out ? '<button class="btn btn-ghost w-full" disabled>غير متوفر</button>' : q
                     ? `<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="-1" aria-label="إنقاص">−</button><span class="flex-1 text-center font-bold tabular-nums">${q}</span><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>`
@@ -170,7 +170,7 @@
             return `<div class="card flex flex-col !p-3 ${out ? 'opacity-60' : ''}">
                 ${img ? `<img src="${esc(img)}" alt="${esc(first.group)}" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-xl bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc(first.group.trim().charAt(0))}</div>`}
                 <div class="min-h-10 text-sm font-medium leading-5">${esc(first.group)}</div>
-                <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${min === max ? '' : 'من '}${money(min)} <span class="text-xs font-normal text-slate-500">ر.س</span></span><span class="text-[11px] text-slate-500">${vs.length} خيار</span></div>
+                <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${min === max ? '' : 'من '}${money(min)} <span class="text-xs font-normal text-slate-500">⃁</span></span><span class="text-[11px] text-slate-500">${vs.length} خيار</span></div>
                 <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-slate-500'}">${out ? 'نفدت الكمية' : inCart ? `في السلة ${inCart}` : ''}</div>
                 <div class="mt-2">${out ? '<button class="btn btn-ghost w-full" disabled>غير متوفر</button>' : `<button type="button" class="btn ${inCart ? 'btn-ghost' : 'btn-primary'} w-full" data-g="${g}">اختر</button>`}</div>
             </div>`;
@@ -182,7 +182,7 @@
             $('vTitle').textContent = vs[0]?.group || '';
             $('vList').innerHTML = vs.map(p => {
                 const q = cart[p.id] || 0, out = p.stock !== null && p.stock <= 0;
-                return `<div class="flex items-center gap-3 py-2.5 text-sm ${out ? 'opacity-50' : ''}"><div class="min-w-0 flex-1"><div class="font-medium">${esc(p.variant)}</div><div class="text-xs text-slate-500 tabular-nums">${money(p.price)} ر.س${out ? ' · نفد' : p.stock !== null && p.stock <= 5 ? ` · باقي ${p.stock}` : ''}</div></div>
+                return `<div class="flex items-center gap-3 py-2.5 text-sm ${out ? 'opacity-50' : ''}"><div class="min-w-0 flex-1"><div class="font-medium">${esc(p.variant)}</div><div class="text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁${out ? ' · نفد' : p.stock !== null && p.stock <= 5 ? ` · باقي ${p.stock}` : ''}</div></div>
                     ${out ? '' : q ? `<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-6 text-center font-bold tabular-nums">${q}</span><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>` : `<button type="button" class="btn btn-primary !py-1.5" data-d="${p.id}" data-v="1">أضف</button>`}</div>`;
             }).join('');
         }
@@ -219,7 +219,7 @@
             const needZone = del && !!quote?.zone_required;
             $('tDel').textContent = needZone ? 'اختر المنطقة' : quote && quote.delivery > 0 ? money(quote.delivery) : 'مجاني';
             const hints = [];
-            if (quote && quote.min_order > sub) hints.push(`أقل طلب ${money(quote.min_order)} ر.س — أضف ${money(quote.min_order - sub)}`);
+            if (quote && quote.min_order > sub) hints.push(`أقل طلب ${money(quote.min_order)} ⃁ — أضف ${money(quote.min_order - sub)}`);
             if (del && quote?.free_over && quote.delivery > 0) hints.push(`أضف ${money(quote.free_over - sub)} والتوصيل مجاني`);
             $('tHint').textContent = hints.join(' · '); $('tHint').classList.toggle('hidden', !hints.length);
             $('sendBtn').disabled = !!(quote && quote.min_order > sub) || needZone;
@@ -257,7 +257,7 @@
         function zoneInfo() {
             const z = ZONES.find(x => x.id === +$('c-zone')?.value), box = $('zoneInfo');
             if (!box) return;
-            const bits = z ? [z.areas, z.eta ? `التوصيل خلال ${z.eta} دقيقة بعد التجهيز` : '', z.min_order > 0 ? `أقل طلب ${money(z.min_order)} ر.س` : '', z.free_over && z.fee > 0 ? `مجاني فوق ${money(z.free_over)} ر.س` : ''].filter(Boolean) : [];
+            const bits = z ? [z.areas, z.eta ? `التوصيل خلال ${z.eta} دقيقة بعد التجهيز` : '', z.min_order > 0 ? `أقل طلب ${money(z.min_order)} ⃁` : '', z.free_over && z.fee > 0 ? `مجاني فوق ${money(z.free_over)} ⃁` : ''].filter(Boolean) : [];
             box.textContent = bits.join(' · '); box.classList.toggle('hidden', !bits.length);
         }
         document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
