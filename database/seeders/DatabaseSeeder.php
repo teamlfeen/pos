@@ -154,6 +154,49 @@ class DatabaseSeeder extends Seeder
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(\App\Accounting\Ledger::class)->rebuild($est->id);
+        if (! app()->runningUnitTests()) {
+            $this->seedBudget($est, $owner);
+        }
+    }
+
+    /** موازنة الأقسام للسنة الحالية: أرقام الشهر الحالي الفعلية كخطة شهرية (مبيعات +12%، مصروفات −5%، مع تفاوت بسيط)، معتمدة */
+    private function seedBudget(Establishment $est, User $owner): void
+    {
+        $tz = config('app.display_timezone');
+        $now = now($tz);
+        $svc = app(\App\Accounting\Budgets::class);
+        $budget = $svc->create($est->id, ['year' => (int) $now->format('Y'), 'scope' => 'department', 'method' => 'blank', 'name' => 'موازنة الأقسام '.$now->format('Y')], $owner);
+        $accounts = $svc->accounts($est->id)->keyBy('id');
+        mt_srand(11);
+        // الشهر الحالي ناقص: نكبّره لشهر كامل
+        $scale = $now->daysInMonth / max(1, (int) $now->format('j'));
+        // لكل حساب/قسم: متوسط الأشهر اللي فيها حركة هذه السنة (الشهر الحالي مكبّر لشهر كامل)، والخطة من أول شهر فيه نشاط
+        $actual = $svc->actuals($est->id, 'department', $now->copy()->startOfYear()->toDateString(), $now->toDateString());
+        $first = 12;
+        $cells = [];
+        foreach ($actual as $acc => $centers) {
+            $factor = $accounts[$acc]->kind === 'income' ? 1.12 : 0.95;
+            foreach ($centers as $c => $months) {
+                $vals = [];
+                foreach ($months as $ym => $v) {
+                    $vals[] = $ym === $now->format('Y-m') ? $v * $scale : $v;
+                    $first = min($first, (int) substr($ym, 5, 2));
+                }
+                $avg = array_sum($vals) / count($vals);
+                foreach (range(1, 12) as $m) {
+                    $cells[(string) $c][$acc][$m] = round($avg * $factor * mt_rand(90, 110) / 100);
+                }
+            }
+        }
+        foreach ($cells as $c => $grid) {
+            foreach ($grid as $acc => $months) {
+                $cells[$c][$acc] = array_filter($months, fn ($m) => $m >= $first, ARRAY_FILTER_USE_KEY);
+            }
+        }
+        foreach ($cells as $c => $grid) {
+            $svc->saveCenter($budget, $c, $grid);
+        }
+        $budget->update(['status' => 'approved', 'approved_by' => $owner->id, 'approved_at' => now()]);
     }
 
     /** أصول ثابتة: ديكور وأثاث قائم قبل النظام، وأجهزة كاشير وكاميرات مشتراة من البنك، وإهلاك حتى الشهر الماضي */

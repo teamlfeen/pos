@@ -161,6 +161,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
         Route::get('/cost-centers', 'costCenters')->name('cost-centers');
+        Route::get('/budgets', [\App\Http\Controllers\BudgetController::class, 'index'])->name('budgets');
+        Route::post('/budgets', [\App\Http\Controllers\BudgetController::class, 'store'])->name('budgets.store');
+        Route::get('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'show'])->name('budgets.show');
+        Route::get('/budgets/{budget}/edit', [\App\Http\Controllers\BudgetController::class, 'edit'])->name('budgets.edit');
+        Route::put('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'save'])->name('budgets.save');
+        Route::post('/budgets/{budget}/status', [\App\Http\Controllers\BudgetController::class, 'status'])->name('budgets.status');
+        Route::delete('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'destroy'])->name('budgets.destroy');
         Route::get('/vat', 'vat')->name('vat');
         Route::post('/vat', 'fileVat')->name('vat.file');
         Route::match(['post', 'put'], '/vat/{vatReturn}/pay', 'payVat')->name('vat.pay');
