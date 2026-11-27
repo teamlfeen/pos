@@ -224,6 +224,11 @@
                                     <td><div class="font-medium">{{ $i->name }}</div><div class="text-xs text-slate-500">{{ $i->unit_name }} · {{ $f($i->unit_cost) }}</div>
                                         @if ($i->product?->track_batches)
                                             <div class="mt-1 grid grid-cols-2 gap-1"><input name="batches[{{ $i->id }}][batch_no]" class="input !px-2 !py-1 text-xs" placeholder="رقم الدفعة" dir="ltr"><input name="batches[{{ $i->id }}][expires_on]" type="date" class="input !px-2 !py-1 text-xs" dir="ltr" title="تاريخ الانتهاء"></div>
+                                        @elseif ($i->product?->track_serials)
+                                            <input name="batches[{{ $i->id }}][batch_no]" class="input mt-1 !px-2 !py-1 text-xs" placeholder="رقم الدفعة / اللوت (اختياري)" dir="ltr" maxlength="40">
+                                        @endif
+                                        @if ($i->product?->track_serials)
+                                            <textarea name="serials[{{ $i->id }}]" rows="2" class="input mt-1 !px-2 !py-1 font-mono text-xs placeholder:font-sans" dir="ltr" placeholder="الأرقام التسلسلية / IMEI — رقم لكل قطعة" aria-label="الأرقام التسلسلية"></textarea>
                                         @endif</td>
                                     <td class="text-end tabular-nums">{{ $q($i->remaining()) }}</td>
                                     <td><input name="lines[{{ $i->id }}]" type="number" step="any" min="0" max="{{ $i->remaining() }}" value="{{ $i->remaining() }}" class="input !px-2 !py-1" dir="ltr"></td>

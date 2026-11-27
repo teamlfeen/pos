@@ -72,10 +72,10 @@
             <p class="mb-3 text-sm text-slate-500">القطع المتأثرة الموجودة في المخزون: اعزلها عن الرف، ثم أرجعها للمورد بمرتجع مشتريات أو أتلفها بأمر إتلاف.</p>
             <div class="overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>الصنف</th><th>الفرع / الموقع</th><th>{{ $recall->serials ? 'الرقم التسلسلي' : 'الدفعة' }}</th><th class="text-end">الكمية</th></tr></thead>
+                    <thead><tr><th>الصنف</th><th>الفرع / الموقع</th><th>{{ $recall->serials ? 'الرقم التسلسلي' : ($recall->batches ? 'الدفعة / الرقم' : 'الدفعة') }}</th><th class="text-end">الكمية</th></tr></thead>
                     <tbody>
                     @forelse ($stock as $s)
-                        <tr><td>{{ $s->product }}</td><td class="text-sm">{{ $s->branch }} · {{ $s->location }}</td><td dir="ltr" class="text-start text-sm">{{ $s->ref ?? '—' }}</td><td class="text-end font-semibold tabular-nums">{{ rtrim(rtrim(number_format((float) $s->quantity, 3, '.', ''), '0'), '.') }}</td></tr>
+                        <tr><td>{{ $s->product }}</td><td class="text-sm">{{ $s->branch }} · {{ $s->location }}</td><td dir="ltr" class="text-start text-sm">{{ $s->ref ?? '—' }}@if ($s->batch_no && $s->batch_no !== $s->ref)<div class="text-xs text-slate-500">Lot {{ $s->batch_no }}</div>@endif</td><td class="text-end font-semibold tabular-nums">{{ rtrim(rtrim(number_format((float) $s->quantity, 3, '.', ''), '0'), '.') }}</td></tr>
                     @empty
                         <tr><td colspan="4" class="py-8 text-center text-slate-500">لا توجد قطع متأثرة في المخزون.</td></tr>
                     @endforelse

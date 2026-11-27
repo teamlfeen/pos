@@ -51,7 +51,7 @@ class PurchaseService
             if ($product->track_batches && ($batchNo === '' || empty($row['expires_on']))) {
                 throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الدفعات: اكتب رقم الدفعة وتاريخ الانتهاء."]);
             }
-            // الصنف المتتبَّع بالرقم التسلسلي: رقم لكل قطعة (بالوحدة الأساسية)
+            // الصنف المتتبَّع بالرقم التسلسلي: رقم لكل قطعة (بالوحدة الأساسية)، ورقم الدفعة اختياري يُكتب على كل القطع
             $serials = $product->track_serials ? SerialNumber::parse($row['serials'] ?? []) : null;
             if ($product->track_serials) {
                 $pieces = $qty * ($unit ? (float) $unit->factor : 1.0);
@@ -59,7 +59,7 @@ class PurchaseService
                     throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: اكتب رقم لكل قطعة (".(int) round($pieces).' رقم، مكتوب '.count($serials).').']);
                 }
             }
-            $lines[] = ['serials' => $serials, 'purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            $lines[] = ['serials' => $serials, 'purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches || ($product->track_serials && $batchNo !== '') ? mb_substr($batchNo, 0, 40) : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);

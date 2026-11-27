@@ -169,7 +169,7 @@ class PurchaseOrderController extends Controller
     public function show(Request $request, PurchaseOrder $purchaseOrder): View
     {
         $this->own($request, $purchaseOrder);
-        $po = $purchaseOrder->load('items.product:id,track_batches,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
+        $po = $purchaseOrder->load('items.product:id,track_batches,track_serials,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
 
         return view('purchase-orders.show', [
             'po' => $po,
@@ -195,6 +195,7 @@ class PurchaseOrderController extends Controller
             'lines' => ['required', 'array'], 'lines.*' => ['nullable', 'numeric', 'min:0'],
             'costs' => ['nullable', 'array'], 'costs.*' => ['nullable', 'numeric', 'min:0'],
             'batches' => ['nullable', 'array'], 'batches.*.batch_no' => ['nullable', 'string', 'max:40'], 'batches.*.expires_on' => ['nullable', 'date'],
+            'serials' => ['nullable', 'array'], 'serials.*' => ['nullable', 'string', 'max:20000'],
             'supplier_invoice_number' => ['nullable', 'string', 'max:50'],
             'purchase_date' => ['nullable', 'date', 'before_or_equal:today'],
             'cash_register_id' => ['nullable', 'integer'],

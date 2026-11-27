@@ -1065,8 +1065,10 @@ class DatabaseSeeder extends Seeder
             return $body.((10 - $sum % 10) % 10);
         };
         $serials = array_map($imei, range(1, 10));
+        // دفعتين من المصنع (للاستدعاء بالدفعة)
         app(PurchaseService::class)->create(['party_id' => $supplier->id, 'location_id' => $register->location_id, 'supplier_invoice_number' => 'SAM-88120',
-            'items' => [['product_id' => $phone->id, 'quantity' => 10, 'unit_cost' => 610, 'serials' => implode("\n", $serials)]]], $owner);
+            'items' => [['product_id' => $phone->id, 'quantity' => 6, 'unit_cost' => 610, 'serials' => implode("\n", array_slice($serials, 0, 6)), 'batch_no' => 'SM-A15-2409'],
+                ['product_id' => $phone->id, 'quantity' => 4, 'unit_cost' => 610, 'serials' => implode("\n", array_slice($serials, 6)), 'batch_no' => 'SM-A15-2411']]], $owner);
         $sales = app(SaleService::class);
         $customer = Party::where('establishment_id', $est->id)->where('name', 'محمد العتيبي')->first();
         $sales->create($register, ['party_id' => $customer?->id, 'items' => [['product_id' => $phone->id, 'quantity' => 1, 'serials' => [$serials[2]]]], 'payments' => [['method' => 'cash', 'amount' => 1000]]], $cashier);

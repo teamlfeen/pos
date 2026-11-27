@@ -7,6 +7,7 @@ use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
 use App\Models\WarrantyAgent;
 use App\Services\RecallService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -61,6 +62,15 @@ class RecallController extends Controller
         $recall = $this->recalls->create($data, $estId, $request->user()->id);
 
         return redirect()->route('recalls.show', $recall)->with('status', "تم إنشاء الاستدعاء {$recall->number} — {$recall->contacts()->count()} عميل متأثر.");
+    }
+
+    /** دفعات الصنف وقطعه المرقمة المباعة — لاختيار نطاق الاستدعاء من التتبع المسجل */
+    public function tracking(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($request->user()->can('stock'), 403);
+        abort_unless($product->establishment_id === $request->user()->establishment_id && $product->parent_id === null, 404);
+
+        return response()->json($this->recalls->tracking($product));
     }
 
     public function show(Request $request, ProductRecall $recall): View

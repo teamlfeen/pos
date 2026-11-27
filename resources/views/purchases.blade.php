@@ -92,10 +92,12 @@
                 const p = pProducts.find(x => x.id === +ps.value);
                 us.innerHTML = `<option value="" data-cost="${p.cost}">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}" data-cost="${u.cost}" ${u.default ? 'selected' : ''}>${u.name.replace(/</g, '&lt;')} · ${u.factor} ${p.unit}</option>`).join('');
                 us.classList.toggle('opacity-60', !p.units.length);
-                // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي
-                const b = row.querySelector('[data-batch]');
-                b.hidden = !p.batches;
+                // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي، والمرقم تسلسلياً: الدفعة اختيارية (للاستدعاء بالدفعة)
+                const b = row.querySelector('[data-batch]'), lot = b.querySelector('input');
+                b.hidden = !p.batches && !p.serials;
                 b.querySelectorAll('input').forEach(el => el.required = p.batches);
+                b.querySelector('label').hidden = !p.batches;
+                lot.placeholder = p.batches ? 'رقم الدفعة (Lot)' : 'رقم الدفعة / اللوت من المصنع (اختياري)';
                 row.querySelector('[data-serials]').hidden = !p.serials;
                 row.querySelector('[data-serials] textarea').required = p.serials;
                 countSerials();

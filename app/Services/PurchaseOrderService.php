@@ -181,7 +181,7 @@ class PurchaseOrderService
 
     /**
      * استلام: $qty [item_id => الكمية بوحدة الأمر]، $extra: supplier_invoice_number, purchase_date, cash_register_id, payments,
-     * costs [item_id => تكلفة فعلية]، batches [item_id => {batch_no, expires_on}]
+     * costs [item_id => تكلفة فعلية]، batches [item_id => {batch_no, expires_on}]، serials [item_id => أرقام القطع]
      */
     public function receive(PurchaseOrder $po, array $qty, array $extra, User $user): Purchase
     {
@@ -203,6 +203,7 @@ class PurchaseOrderService
                 'unit_cost' => isset($extra['costs'][$i->id]) && $extra['costs'][$i->id] !== '' ? (float) $extra['costs'][$i->id] : $i->unit_cost,
                 'vat_rate' => $i->vat_rate,
                 'batch_no' => $extra['batches'][$i->id]['batch_no'] ?? null, 'expires_on' => $extra['batches'][$i->id]['expires_on'] ?? null,
+                'serials' => $extra['serials'][$i->id] ?? null,
             ];
         }
         if (! $items) {

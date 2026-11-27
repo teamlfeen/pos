@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  * - الخارج: الأرقام المختارة، والباقي بالأقدم استلاماً أولاً، ثم الكمية «بدون رقم» (رصيد قبل التفعيل).
  * - الحالة بعد الخروج حسب السبب: بيع ← مباع للعميل، تحويل ← في الطريق، مردود مشتريات ← للمورد، غيره ← مستبعد.
  *
- * $opt: ['serials' => [..]] و/أو ['restore_from' => مستند] و ['prefer_purchase' => رقم فاتورة الشراء].
+ * $opt: ['serials' => [..], 'batch_no' => دفعة القطع الجديدة] و/أو ['restore_from' => مستند] و ['prefer_purchase' => رقم فاتورة الشراء].
  */
 class SerialService
 {
@@ -79,6 +79,7 @@ class SerialService
                 'status' => 'in_stock', 'location_id' => $m->location_id, 'cost' => (float) $m->unit_cost,
                 'invoice_id' => null, 'party_id' => null, 'sold_at' => null,
                 'received_on' => now(config('app.display_timezone'))->toDateString(),
+                'batch_no' => ! empty($opt['batch_no']) ? mb_substr(trim($opt['batch_no']), 0, 40) : null,
             ]);
             if ($purchase) {
                 $s->purchase_id = $purchase->id;

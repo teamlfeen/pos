@@ -318,6 +318,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(\App\Http\Controllers\RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
+        Route::get('/tracking/{product}', 'tracking')->name('tracking');
         Route::get('/{recall}', 'show')->name('show');
         Route::post('/{recall}/refresh', 'refresh')->name('refresh');
         Route::post('/{recall}/toggle', 'toggle')->name('toggle');
