@@ -25,6 +25,26 @@ class ScaleBarcode
         ];
     }
 
+    /**
+     * باركود عبوة موزونة (ملصق الميزان): value = الوزن بالكجم أو السعر بالريال حسب mode. null لو القيمة ما تتسع في الخانات.
+     */
+    public static function build(array $s, string $plu, float $value): ?string
+    {
+        $len = strlen($s['prefix']);
+        $digits = 12 - $len - $s['plu_digits'];
+        $raw = (int) round($value * ($s['mode'] === 'weight' ? 1000 : 100));
+        if (! preg_match('/^\d+$/', $plu) || strlen(ltrim($plu, '0')) > $s['plu_digits'] || $raw <= 0 || $raw >= 10 ** $digits) {
+            return null;
+        }
+        $body = $s['prefix'].str_pad(ltrim($plu, '0') ?: '0', $s['plu_digits'], '0', STR_PAD_LEFT).str_pad((string) $raw, $digits, '0', STR_PAD_LEFT);
+        $sum = 0;
+        foreach (str_split($body) as $i => $d) {
+            $sum += (int) $d * ($i % 2 ? 3 : 1);
+        }
+
+        return $body.((10 - $sum % 10) % 10);
+    }
+
     /** @return array{plu:string, value:float}|null value = كجم أو ريال */
     public static function parse(string $code, array $s): ?array
     {

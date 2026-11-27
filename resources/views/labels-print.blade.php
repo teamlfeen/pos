@@ -61,11 +61,13 @@
                     @if ($l['barcode'])
                         <div><img class="bc" src="{{ $l['barcode'] }}" alt="{{ $l['code'] }}"><div class="code">{{ $l['code'] }}</div></div>
                     @endif
+                    @isset($l['weight'])<div class="row meta"><span>الوزن <b dir="ltr">{{ number_format($l['weight'], 3) }}</b> كجم</span><span>الكيلو <b dir="ltr">{{ number_format($l['per_kg'], 2) }}</b></span></div>@endisset
                     <div class="row">
-                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">ر.س</span></span>@endisset
+                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">ر.س{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / كجم' : '' }}</span></span>@endisset
                         @isset($fields['sku'])<span class="meta" dir="ltr">{{ $l['sku'] }}</span>@endisset
                     </div>
-                    @if (isset($fields['batch']) && $l['batch'])<div class="meta">دفعة <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif
+                    @isset($l['packed'])<div class="meta">تعبئة <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset
+                    @if (isset($fields['batch']) && $l['batch'] && ! isset($l['packed']))<div class="meta">دفعة <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif
                 </div>
             @endforeach
         </div>

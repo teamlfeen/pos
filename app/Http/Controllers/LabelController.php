@@ -8,6 +8,7 @@ use App\Models\Purchase;
 use App\Models\StockBatch;
 use App\Services\Tax;
 use App\Support\Barcode;
+use App\Support\ScaleBarcode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -40,6 +41,7 @@ class LabelController extends Controller
             'branches' => $branches,
             'branchId' => $branchId,
             'catalog' => $this->catalog($user->establishment, $branchId),
+            'scale' => ScaleBarcode::settings($user->establishment),
             'preset' => $this->preset($request),
         ]);
     }
@@ -59,6 +61,7 @@ class LabelController extends Controller
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.batch_id' => ['nullable', 'integer'],
             'items.*.copies' => ['required', 'integer', 'min:1', 'max:500'],
+            'items.*.weight' => ['nullable', 'numeric', 'gt:0', 'max:99.999'],
         ], [], ['items' => 'الأصناف']);
         abort_if(collect($data['items'])->sum('copies') > 2000, 422, 'الحد 2000 ملصق في المرة.');
 
@@ -68,6 +71,8 @@ class LabelController extends Controller
             ->whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
         $batches = StockBatch::whereIn('id', array_filter(array_column($data['items'], 'batch_id')))->get()->keyBy('id');
         $fields = $data['fields'] ?? ['name', 'price', 'variant', 'batch'];
+        $scale = ScaleBarcode::settings($est);
+        $today = now(config('app.display_timezone'))->format('Y-m-d');
 
         $labels = [];
         foreach ($data['items'] as $row) {
@@ -89,6 +94,20 @@ class LabelController extends Controller
                 'barcode' => $code ? Barcode::code128DataUri($code, 40) : null,
                 'batch' => $batch ? ['no' => $batch->batch_no, 'expires' => $batch->expires_on ? substr((string) $batch->expires_on, 0, 10) : null] : null,
             ];
+            // الصنف الموزون: بدون وزن = ملصق رف بسعر الكيلو، وبوزن = ملصق عبوة بباركود الميزان (الوزن أو السعر داخل الباركود)
+            if ($p->is_weighed && ! $unit) {
+                $label['per_kg'] = $label['price'];
+                if ($w = (float) ($row['weight'] ?? 0)) {
+                    $label['weight'] = $w;
+                    $label['price'] = round($w * $label['per_kg'], 2);
+                    $label['packed'] = $today;
+                    $scaleCode = $scale['enabled'] && $p->scale_code !== null ? ScaleBarcode::build($scale, (string) $p->scale_code, $scale['mode'] === 'weight' ? $w : $label['price']) : null;
+                    if ($scaleCode) {
+                        $label['code'] = $scaleCode;
+                        $label['barcode'] = Barcode::code128DataUri($scaleCode, 40);
+                    }
+                }
+            }
             for ($i = 0; $i < $row['copies']; $i++) {
                 $labels[] = $label;
             }
@@ -127,6 +146,7 @@ class LabelController extends Controller
             ->orderBy('name')->get()
             ->map(fn ($p) => [
                 'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'category' => $p->category?->name,
+                'weighed' => (bool) $p->is_weighed, 'scale_code' => $p->scale_code,
                 'barcode' => $p->barcodes->first()?->barcode, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'parent_id' => $p->parent_id,
                 'price' => $this->consumerPrice($p, null, $branchId, $est),
                 'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'barcode' => $u->barcode])->values(),

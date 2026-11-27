@@ -991,7 +991,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // منتجات موزونة بالكيلو (ملصق الميزان 2 + رقم الصنف 5 خانات + الجرامات): مثلاً 2010240012508 = طماطم 1.250 كجم
+        // منتجات موزونة بالكيلو (ملصق الميزان 2 + رقم الصنف 5 خانات + الجرامات): مثلاً 2010240012501 = طماطم 1.250 كجم
         foreach ([['VEG-TOM', 'طماطم', 6.5, 3.9, '1024'], ['NUT-ALM', 'لوز محمص', 89, 61, '2048']] as [$sku, $name, $price, $cost, $plu]) {
             $w = Product::create(['establishment_id' => $est->id, 'category_id' => $dates->category_id, 'sku' => $sku, 'name' => $name,
                 'price' => $price, 'cost' => $cost, 'unit' => 'كجم', 'is_weighed' => true, 'scale_code' => $plu]);
