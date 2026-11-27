@@ -30,27 +30,35 @@
             </thead>
             <tbody>
             @forelse ($products as $product)
-                @php $stock = $product->locations->keyBy('id'); @endphp
+                @php
+                    $stock = $product->locations->keyBy('id');
+                    $isParent = $product->has_variants;
+                    // الصنف الأب: الرصيد مجموع متغيراته لكل موقع، والسعر من أقل لأعلى
+                    $vStock = $isParent ? $product->variants->flatMap(fn ($v) => $v->locations)->groupBy('id')->map(fn ($g) => $g->sum('pivot.quantity')) : collect();
+                    $vPrices = $isParent ? $product->variants->where('is_active', true)->pluck('price')->map(fn ($p) => (float) $p) : collect();
+                @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
+                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ $product->variants->where('is_active', true)->count() }} متغير · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
                     <td>{{ $product->category?->name }}</td>
-                    <td class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
-                    <td class="text-end tabular-nums whitespace-nowrap">{{ number_format($product->price, 2) }}<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
+                    <td class="text-xs text-slate-500 tabular-nums" dir="ltr">@if ($isParent)<span dir="rtl">على المتغيرات</span>@endif{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
+                    <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
                         @foreach ($product->units as $u)<div class="text-xs text-slate-500" title="{{ $u->barcode }}">{{ number_format($product->salePrice($u), 2) }} / {{ $u->name }} ({{ (float) $u->factor }})</div>@endforeach
                         @if ($product->branch_pricing)<span class="badge mt-1" title="{{ $product->branchPrices->count() }} سعر خاص">يختلف حسب الفرع</span>@endif</td>
                     <td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>
                     @foreach ($locations as $location)
                         @php $level = $stock[$location->id]->pivot ?? null; @endphp
                         <td class="text-center">
-                            @if ($product->type === 'stock' && $canStock)
+                            @if ($isParent)
+                                <a href="{{ route('products.variants', [$product, 'location' => $location->id]) }}" class="tabular-nums rounded px-2 hover:bg-slate-100 dark:hover:bg-slate-800">{{ isset($vStock[$location->id]) ? (float) $vStock[$location->id] : '—' }}</a>
+                            @elseif ($product->type === 'stock' && $canStock)
                                 <button type="button" title="جرد / تعديل الرصيد" onclick='openForm("dlg-adjust", {location_id: {{ $location->id }}, counted: {{ $level ? (float) $level->quantity : 0 }}, reorder_level: {{ $level ? (float) $level->reorder_level : 0 }}}, "{{ route('products.adjust', $product) }}"); document.getElementById("adjName").textContent = {{ json_encode($product->name . ' — ' . $location->branch->code . ' · ' . $location->name) }}' @class(['tabular-nums rounded px-2 hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold text-amber-600' => $level && $level->quantity <= $level->reorder_level])>{{ $level ? (float) $level->quantity : '—' }}</button>
                             @else
                                 <span class="tabular-nums">{{ $level ? (float) $level->quantity : '—' }}</span>
                             @endif
                         </td>
                     @endforeach
-                    <td class="text-center font-bold tabular-nums">{{ (float) $product->locations->sum('pivot.quantity') }}</td>
-                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
+                    <td class="text-center font-bold tabular-nums">{{ (float) ($isParent ? $vStock->sum() : $product->locations->sum('pivot.quantity')) }}</td>
+                    <td class="whitespace-nowrap">@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="me-3 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200">المتغيرات</a>@endif @if ($canStock)@if ($product->type === 'stock' && ! $isParent)<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
@@ -71,7 +79,8 @@
         <div><label class="label">التكلفة</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">نوع الضريبة</label><select name="tax_rate_id" class="input"><option value="">الافتراضي للمنشأة</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ \App\Models\TaxRate::CATEGORIES[$t->category] }}@endif</option>@endforeach</select></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
-        <div class="sm:col-span-2"><label class="label">باركودات الوحدة الأساسية (كل سطر باركود)</label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
+        <label class="flex items-center gap-2 text-sm sm:col-span-2" data-new-only><input type="checkbox" name="with_variants" value="1"> صنف بمتغيرات (لون، مقاس، سعة…) — بعد الحفظ تحدد الخيارات ويتولد لكل تركيبة رمز وباركود ومخزون</label>
+        <div class="sm:col-span-2" data-simple-only><label class="label">باركودات الوحدة الأساسية (كل سطر باركود)</label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">الوحدات</legend>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="has_units" value="0"><input type="checkbox" name="has_units" value="1" onchange="syncUnits()"> هل للصنف أكثر من وحدة؟ <span class="text-xs text-slate-500">(مثل علبة أو كرتون — المخزون يبقى بالوحدة الأساسية)</span></label>
@@ -142,6 +151,12 @@
             for (const [b, prices] of Object.entries(values.branch_prices || {})) for (const [k, v] of Object.entries(prices)) bpValues[`branch_prices[${b}][${k}]`] = v;
             document.getElementById('bpBody').innerHTML = '';
             syncUnits(); syncWarranty(f);
+            // الصنف الأب: الباركود والوحدات والنوع على المتغيرات
+            f.querySelector('[data-new-only]').hidden = !!action;
+            f.querySelector('[data-simple-only]').hidden = !!values.has_variants;
+            f.type.closest('div').hidden = !!values.has_variants;
+            f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
+            f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
         }
         addEventListener('DOMContentLoaded', () => pf().unit.addEventListener('input', syncUnits));
         function syncWarranty(f) {

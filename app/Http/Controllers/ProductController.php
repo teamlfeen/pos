@@ -19,20 +19,21 @@ class ProductController extends Controller
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
-        $products = Product::with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent'])
-            ->where('establishment_id', $est->id)
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('sku', $search)
-                ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
-                ->orWhereHas('units', fn ($b) => $b->where('barcode', $search))))
+        // المتغيرات تظهر تحت صنفها الأب (شاشة المتغيرات)، والبحث برمز/باركود متغير يجيب أبوه
+        $match = fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', $search)
+            ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
+            ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations'])
+            ->where('establishment_id', $est->id)->whereNull('parent_id')
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
+                ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
-            ->when($request->boolean('low'), fn ($q) => $q->whereExists(fn ($s) => $s->from('stock_levels')
-                ->whereColumn('stock_levels.product_id', 'products.id')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')))
+            ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
+                ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
             ->orderBy('name')
             ->paginate(20)->withQueryString();
 
-        $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at');
+        $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('has_variants', false);
         $levels = DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
@@ -62,11 +63,16 @@ class ProductController extends Controller
     {
         abort_unless($request->user()->can('stock'), 403);
         $data = $this->validated($request);
-        DB::transaction(function () use ($request, $data) {
+        $product = DB::transaction(function () use ($request, $data) {
             $product = Product::create($this->attributes($request, $data));
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
+
+            return $product;
         });
+        if ($request->boolean('with_variants') && $product->type === 'stock') {
+            return redirect()->route('products.variants', $product)->with('status', 'تمت إضافة «'.$data['name'].'» — حدد الخيارات (اللون، المقاس…) لتوليد المتغيرات.');
+        }
 
         return back()->with('status', 'تمت إضافة الصنف «'.$data['name'].'».');
     }
@@ -75,8 +81,16 @@ class ProductController extends Controller
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
         $data = $this->validated($request, $product);
+        if ($product->has_variants) {
+            $data['type'] = 'stock'; // القالب يبقى مخزني، والوحدات والباركود على المتغيرات
+        }
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data));
+            if ($product->has_variants) {
+                app(\App\Services\VariantService::class)->syncFromParent($product);
+
+                return;
+            }
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
         });
@@ -97,6 +111,7 @@ class ProductController extends Controller
     public function adjust(Request $request, Product $product, StockService $stock): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        abort_if($product->has_variants, 422, 'الرصيد على المتغيرات.');
         $data = $request->validate([
             'location_id' => ['required', Rule::in($request->user()->branchIds()->isEmpty() ? [] : Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],
             'counted' => ['required', 'numeric', 'min:0', 'max:10000000'],

@@ -58,6 +58,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
+    Route::get('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'show'])->name('products.variants');
+    Route::put('/products/{product}/variants/options', [\App\Http\Controllers\ProductVariantController::class, 'options'])->name('products.variants.options');
+    Route::put('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'update'])->name('products.variants.update');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
     Route::get('/parties', [PartyController::class, 'index'])->name('parties');

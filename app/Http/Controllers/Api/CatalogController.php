@@ -85,6 +85,7 @@ class CatalogController extends Controller
             'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en,
             'category' => $p->category?->only(['id', 'name']),
             'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
+            'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null,
             'price' => $p->salePrice(null, $branchId),
             'vat_rate' => Tax::forSale($p, $register->branch->establishment)['vat_rate'],
             'stock' => $p->isStocked() ? (float) $stock : null,

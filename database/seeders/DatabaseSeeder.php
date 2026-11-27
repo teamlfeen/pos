@@ -678,6 +678,21 @@ class DatabaseSeeder extends Seeder
             $charger->update(['branch_pricing' => true]);
             $charger->branchPrices()->create(['branch_id' => $second->id, 'price' => 85]);
         }
+        // صنف بمتغيرات: حذاء رياضي (اللون × المقاس) — كل متغير برمز وباركود ورصيد، والمقاس 44 أغلى
+        $shoe = Product::create([
+            'establishment_id' => $est->id, 'category_id' => Category::where('establishment_id', $est->id)->where('name', 'ملابس')->value('id'), 'sku' => 'SHOE',
+            'name' => 'حذاء رياضي', 'price' => 239, 'cost' => 130, 'unit' => 'زوج',
+        ]);
+        app(\App\Services\VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
+        foreach ($shoe->variants()->get() as $i => $v) {
+            $v->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '62820000'.str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT)]);
+            if ($v->variant_values['المقاس'] === '44') {
+                $v->update(['price' => 259]);
+            }
+            foreach ($locations as $location) {
+                $v->locations()->attach($location->id, ['quantity' => $location->type === 'showroom' ? rand(0, 6) : rand(4, 20), 'reorder_level' => 2]);
+            }
+        }
     }
 
     private function seedParties(Establishment $est): void

@@ -30,10 +30,12 @@ class PosController extends Controller
             $reserved = \App\Services\Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
+                    // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
+                    'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
                     'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked(),

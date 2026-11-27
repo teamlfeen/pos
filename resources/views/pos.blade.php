@@ -92,6 +92,11 @@
         </section>
     </div>
 
+    <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
+        <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
+    </dialog>
+
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
         <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
@@ -157,8 +162,25 @@
             const q = $('scan').value.trim().toLowerCase();
             const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
             $('cats').innerHTML = ['الكل', ...cats].map(c => `<button type="button" class="btn ${(c === 'الكل' ? !cat : cat === c) ? 'btn-primary' : 'btn-ghost'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-            const list = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)))).slice(0, 60);
-            $('grid').innerHTML = list.map(p => `
+            const hits = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q))));
+            // بطاقة واحدة لكل صنف بمتغيرات (السعر من/إلى ومجموع المتوفر)، والضغط يفتح اختيار المتغير
+            const seen = new Set(), list = [];
+            for (const p of hits) {
+                if (!p.parent_id) { list.push(p); continue; }
+                if (seen.has(p.parent_id)) continue;
+                seen.add(p.parent_id);
+                const vs = hits.filter(x => x.parent_id === p.parent_id), prices = vs.map(x => x.price);
+                list.push({group: true, id: p.parent_id, name: p.group, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stock: Math.round(vs.reduce((s, x) => s + Math.max(0, x.stock), 0) * 1000) / 1000, unit: p.unit});
+            }
+            $('grid').innerHTML = list.slice(0, 60).map(p => p.group ? `
+                <button type="button" data-group="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
+                    <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
+                    <div class="mt-1 text-xs text-slate-500">${p.count} متغير</div>
+                    <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
+                        <span class="text-lg font-bold text-brand-600">${p.min === p.max ? money(p.min) : money(p.min) + '+'}</span>
+                        <span class="whitespace-nowrap text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock} ${esc(p.unit)}</span>
+                    </div>
+                </button>` : `
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
                     <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
                     ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(u.price)).join(' · ')}</div>` : ''}
@@ -296,7 +318,22 @@
             if (m) { add(m.p, m.qty, m.price, m.unit); e.target.value = ''; renderGrid(); }
         });
         $('scan').addEventListener('input', renderGrid);
-        $('grid').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(products.find(p => p.id === +b.dataset.id)); });
+        $('grid').addEventListener('click', e => {
+            const g = e.target.closest('[data-group]');
+            if (g) return pickVariant(+g.dataset.group);
+            const b = e.target.closest('[data-id]'); if (b) add(products.find(p => p.id === +b.dataset.id));
+        });
+        function pickVariant(parentId) {
+            const vs = products.filter(p => p.parent_id === parentId).sort((a, b) => a.vsort - b.vsort);
+            $('vTitle').textContent = vs[0]?.group ?? '';
+            $('vList').innerHTML = vs.map(v => `
+                <button type="button" data-v="${v.id}" class="rounded-xl border border-slate-200 p-3 text-start transition hover:border-brand-500 dark:border-slate-700 ${v.stocked && v.stock <= 0 ? 'opacity-60' : ''}">
+                    <div class="font-semibold">${esc(v.variant)}</div>
+                    <div class="mt-1 flex items-end justify-between gap-2"><span class="font-bold text-brand-600">${money(v.price)}</span><span class="text-xs ${v.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">${v.stocked ? v.stock : ''}</span></div>
+                </button>`).join('');
+            $('variantDlg').showModal();
+        }
+        $('vList').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { add(products.find(p => p.id === +b.dataset.v)); $('variantDlg').close(); } });
         $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat === 'الكل' ? null : b.dataset.cat; renderGrid(); } });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });

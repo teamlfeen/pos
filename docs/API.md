@@ -21,6 +21,7 @@
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
 - كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months}`
 - `unit` = الوحدة الأساسية (المخزون بها)، و`units` = علبة/كرتون: `factor` كم وحدة أساسية فيها.
+- المتغيرات (لون/مقاس) أصناف عادية: `parent_id` = الصنف الأب، و`variant` = `{"اللون": "أسود", "المقاس": "42"}` (null للصنف العادي). الصنف الأب نفسه ما يرجع (ما يُباع).
 - `meta: {current_page, last_page, per_page, total}`
 
 `GET /products/barcode/{code}?register_id=` ← `{data: <صنف>, unit_id}` — باركود الكرتون يرجّع `unit_id` للكرتون، و`404` لو الباركود غير معروف.
