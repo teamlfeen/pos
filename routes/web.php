@@ -247,6 +247,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/{quotation}', 'update')->name('update');
         Route::get('/{quotation}/print', 'print')->name('print');
         Route::get('/{quotation}/pdf', 'pdf')->name('pdf');
+        Route::post('/{quotation}/to-order', 'toOrder')->name('to-order');
         foreach (['send', 'accept', 'reject', 'confirm', 'invoice', 'cancel', 'duplicate'] as $action) {
             Route::post('/{quotation}/'.$action, $action)->name($action);
         }

@@ -40,6 +40,7 @@ class QuotationController extends Controller
         $open = fn ($q) => $q->whereIn('status', Quotation::OPEN)->where(fn ($w) => $w->whereNull('valid_until')->orWhere('valid_until', '>=', $today));
         $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,number')
             ->when($tab === 'open', $open)
+            ->when($tab === 'order_draft', fn ($q) => $q->where('status', 'order_draft'))
             ->when($tab === 'ordered', fn ($q) => $q->where('status', 'ordered'))
             ->when($tab === 'invoiced', fn ($q) => $q->where('status', 'invoiced'))
             ->when($tab === 'expired', fn ($q) => $q->whereIn('status', Quotation::OPEN)->where('valid_until', '<', $today))
@@ -51,7 +52,7 @@ class QuotationController extends Controller
         // معدل التحويل آخر 90 يوم: العروض اللي صارت أمر بيع أو فاتورة من كل العروض المحسومة
         $since = now($tz)->subDays(90)->toDateString();
         $decided = (clone $base)->where('issued_on', '>=', $since)->where(fn ($w) => $w->whereNotIn('status', Quotation::OPEN)->orWhere('valid_until', '<', $today));
-        $won = (clone $decided)->whereIn('status', ['ordered', 'invoiced'])->count();
+        $won = (clone $decided)->whereIn('status', ['order_draft', 'ordered', 'invoiced'])->count();
         $all = (clone $decided)->count();
 
         return view('quotations.index', [
@@ -60,6 +61,7 @@ class QuotationController extends Controller
             'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name', 'code']),
             'counts' => [
                 'open' => $open(clone $base)->count(),
+                'order_draft' => (clone $base)->where('status', 'order_draft')->count(),
                 'ordered' => (clone $base)->where('status', 'ordered')->count(),
                 'expired' => (clone $base)->whereIn('status', Quotation::OPEN)->where('valid_until', '<', $today)->count(),
             ],
@@ -148,6 +150,11 @@ class QuotationController extends Controller
         if ($request->input('after') === 'send') {
             $this->service->markSent($q);
         }
+        if ($request->input('after') === 'order') {
+            $q = $this->service->toOrder($q, $request->user());
+
+            return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ أمر البيع '.$q->order_number.' كمسودة — أكّده لما تبي تحجز الكميات.');
+        }
 
         return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ عرض السعر '.$q->number.'.');
     }
@@ -156,11 +163,14 @@ class QuotationController extends Controller
     {
         $this->authorizeQuote($request, $quotation);
         $q = $this->service->save($quotation, $this->validated($request, true), $request->user());
-        if ($request->input('after') === 'send') {
+        if ($request->input('after') === 'send' && $q->status !== 'order_draft') {
             $this->service->markSent($q);
         }
+        if ($request->input('after') === 'order' && $q->status !== 'order_draft') {
+            $q = $this->service->toOrder($q, $request->user());
+        }
 
-        return redirect()->route('quotations.show', $q)->with('status', 'تم تحديث العرض '.$q->number.'.');
+        return redirect()->route('quotations.show', $q)->with('status', 'تم تحديث '.($q->order_number ? 'أمر البيع '.$q->order_number : 'العرض '.$q->number).'.');
     }
 
     public function show(Request $request, Quotation $quotation): View
@@ -212,6 +222,14 @@ class QuotationController extends Controller
         return back()->with('status', 'سُجّل رفض العرض.');
     }
 
+    public function toOrder(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $q = $this->service->toOrder($quotation, $request->user());
+
+        return redirect()->route('quotations.show', $q)->with('status', 'صار العرض '.$q->number.' أمر بيع مسودة '.$q->order_number.' — عدّله براحتك، وأكّده لما تبي تحجز الكميات.');
+    }
+
     public function confirm(Request $request, Quotation $quotation): RedirectResponse
     {
         $this->authorizeQuote($request, $quotation);
@@ -219,7 +237,7 @@ class QuotationController extends Controller
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('branch_id', $quotation->branch_id)],
             'delivery_on' => ['nullable', 'date', 'after_or_equal:today'],
         ], [], ['delivery_on' => 'تاريخ التسليم']);
-        if (! empty($data['location_id']) && in_array($quotation->status, Quotation::OPEN, true)) {
+        if (! empty($data['location_id']) && in_array($quotation->status, [...Quotation::OPEN, 'order_draft'], true)) {
             $quotation->update(['location_id' => $data['location_id']]);
         }
         $q = $this->service->confirm($quotation, $request->user(), $data['delivery_on'] ?? null);

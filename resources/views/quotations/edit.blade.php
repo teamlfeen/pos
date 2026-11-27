@@ -6,8 +6,9 @@
         'price' => $i->price_locked ? (float) $i->list_price : null, 'discount' => (float) $i->discount ?: null, 'description' => $i->description,
     ])->all() : []);
     $branchId = old('branch_id', $q->branch_id ?? $branches->first()?->id);
+    $isOrder = $editing ? $q->status === 'order_draft' : request('as') === 'order';
 @endphp
-<x-layouts.app :title="$editing ? 'تعديل '.$q->number : 'عرض سعر جديد'" subtitle="الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتتثبت في العرض حتى الفوترة.">
+<x-layouts.app :title="$editing ? 'تعديل '.$q->displayNumber() : ($isOrder ? 'أمر بيع جديد' : 'عرض سعر جديد')" subtitle="الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتتثبت في العرض حتى الفوترة.">
     <x-slot:actions><a href="{{ $editing ? route('quotations.show', $q) : route('quotations.index') }}" class="btn btn-ghost">رجوع</a></x-slot:actions>
 
     <form id="qForm" method="POST" action="{{ $editing ? route('quotations.update', $q) : route('quotations.store') }}" class="grid gap-4 xl:grid-cols-3">
@@ -83,8 +84,14 @@
                     <tr class="border-t border-slate-200 text-lg font-bold dark:border-slate-700"><td class="pt-2">الإجمالي</td><td class="pt-2 text-end tabular-nums" id="t-total">0.00</td></tr>
                 </table>
                 <div class="mt-4 grid gap-2">
-                    <button class="btn btn-primary" name="after" value="send">حفظ وتجهيز للإرسال</button>
-                    <button class="btn btn-ghost" name="after" value="draft">حفظ كمسودة</button>
+                    @if ($isOrder)
+                        <button class="btn btn-primary" name="after" value="order">{{ $editing ? 'حفظ أمر البيع' : 'حفظ كأمر بيع مسودة' }}</button>
+                        <p class="text-xs text-slate-500">الأمر المسودة ياخذ رقم SO وما يحجز المخزون — تأكيده من صفحته يحجز الكميات.</p>
+                    @else
+                        <button class="btn btn-primary" name="after" value="send">حفظ وتجهيز للإرسال</button>
+                        <button class="btn btn-ghost" name="after" value="order">حفظ وتحويل لأمر بيع مسودة</button>
+                        <button class="btn btn-ghost" name="after" value="draft">حفظ كمسودة</button>
+                    @endif
                 </div>
             </div>
         </div>

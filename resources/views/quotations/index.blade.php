@@ -1,10 +1,10 @@
 @php
     use App\Models\Quotation;
     $f = fn ($v) => number_format((float) $v, 2);
-    $tabs = ['open' => 'العروض المفتوحة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
+    $tabs = ['open' => 'العروض المفتوحة', 'order_draft' => 'أوامر بيع مسودة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
 @endphp
 <x-layouts.app title="عروض الأسعار وأوامر البيع" subtitle="عرض سعر يُرسل للعميل برابط أو PDF، يقبله من جواله، يتأكد أمر بيع يحجز الكمية في المستودع، ثم يتحول لفاتورة بالأسعار المتفق عليها.">
-    <x-slot:actions><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
+    <x-slot:actions><a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ أمر بيع جديد</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="قيمة العروض المفتوحة" :value="$summary['open_value']" money :hint="$counts['open'].' عرض بانتظار العميل'" />
@@ -32,7 +32,7 @@
 
     <div class="card overflow-x-auto">
         <table class="table">
-            <thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>صالح حتى / التسليم</th><th class="text-end">الإجمالي</th><th>الحالة</th><th>بواسطة</th></tr></thead>
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>صالح حتى / التسليم</th><th class="text-end">الإجمالي</th><th>الحالة</th><th>بواسطة</th><th></th></tr></thead>
             <tbody>
             @forelse ($list as $q)
                 @php $st = $q->displayStatus(); @endphp
@@ -42,7 +42,7 @@
                     <td>@if ($q->party)<a href="{{ route('parties.show', $q->party) }}" class="font-medium hover:underline">{{ $q->party->name }}</a>@else<span class="font-medium">{{ $q->buyer_name }}</span>@endif
                         @if ($q->customerPhone())<div class="text-xs text-slate-500" dir="ltr">{{ $q->customerPhone() }}</div>@endif</td>
                     <td class="whitespace-nowrap text-sm tabular-nums">
-                        @if ($q->status === 'ordered')
+                        @if (in_array($q->status, ['ordered', 'order_draft'], true))
                             {{ $q->delivery_on ? 'تسليم '.$q->delivery_on->format('Y-m-d') : 'بدون موعد تسليم' }}
                         @elseif ($q->valid_until)
                             <span @class(['text-rose-600 dark:text-rose-400' => $st === 'expired', 'text-slate-500' => $st !== 'expired'])>{{ $q->valid_until->format('Y-m-d') }}</span>
@@ -53,9 +53,12 @@
                         @if ($q->accepted_via === 'link')<div class="text-xs text-slate-500">قبِله العميل من الرابط</div>@endif
                         @if ($q->invoice)<div class="text-xs"><a href="{{ route('invoices.show', $q->invoice) }}" class="hover:underline" dir="ltr">{{ $q->invoice->number }}</a></div>@endif</td>
                     <td class="text-sm text-slate-500">{{ $q->user?->name }}</td>
+                    <td class="text-end">@if (in_array($q->status, Quotation::OPEN, true))
+                        <form method="POST" action="{{ route('quotations.to-order', $q) }}" onsubmit="return confirm('تحويل {{ $q->number }} لأمر بيع مسودة؟')">@csrf<button class="btn btn-ghost whitespace-nowrap !px-3 !py-1 text-xs" title="يأخذ رقم أمر بيع ويبقى قابلاً للتعديل، والحجز عند التأكيد">← أمر بيع</button></form>
+                    @endif</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد عروض هنا. <a href="{{ route('quotations.create') }}" class="underline">أنشئ عرض سعر</a>.</td></tr>
+                <tr><td colspan="8" class="py-10 text-center text-slate-500">لا توجد عروض هنا. <a href="{{ route('quotations.create') }}" class="underline">أنشئ عرض سعر</a>.</td></tr>
             @endforelse
             </tbody>
         </table>

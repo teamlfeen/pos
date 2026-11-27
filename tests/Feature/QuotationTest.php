@@ -225,4 +225,62 @@ class QuotationTest extends TestCase
         $this->assertStringContainsString('اكتفى العميل', $q->close_reason);
         $this->assertSame([], Reservations::reserved($this->register->location_id));
     }
+
+    public function test_any_quote_converts_to_draft_sales_order_without_reserving_then_confirms(): void
+    {
+        $q = $this->quote(4);
+        $this->actingAs($this->owner)->post(route('quotations.to-order', $q))->assertRedirect(route('quotations.show', $q));
+        $q->refresh();
+        $this->assertSame('order_draft', $q->status);
+        $this->assertStringStartsWith('SO-', $q->order_number);
+        $this->assertNotNull($q->drafted_at);
+        // المسودة ما تحجز: الكاشير يقدر يبيع الكمية
+        $this->assertSame(0.0, (float) (Reservations::available($this->register->location_id, [$this->product->id])[$this->product->id]['reserved']));
+
+        // تتعدل وتبقى أمر مسودة بنفس الرقم
+        $this->put(route('quotations.update', $q), [
+            'party_id' => $this->customer->id, 'location_id' => $this->register->location_id, 'after' => 'order',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 6]],
+        ])->assertSessionHasNoErrors();
+        $number = $q->order_number;
+        $q->refresh();
+        $this->assertSame('order_draft', $q->status);
+        $this->assertSame($number, $q->order_number);
+        $this->assertEquals(6, (float) $q->items->first()->quantity);
+
+        $this->get(route('quotations.show', $q))->assertOk()->assertSee('أمر بيع مسودة')->assertSee('تأكيد الأمر وحجز الكميات')->assertSee('data-tab="delivery"', false);
+        $this->get(route('quotations.index', ['tab' => 'order_draft']))->assertOk()->assertSee($number);
+
+        // ما تنفوتر قبل التأكيد
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasErrors('quotation');
+
+        $this->post(route('quotations.confirm', $q), ['location_id' => $this->register->location_id])->assertSessionHasNoErrors();
+        $q->refresh();
+        $this->assertSame('ordered', $q->status);
+        $this->assertSame($number, $q->order_number);
+        $this->assertEquals(6, Reservations::available($this->register->location_id, [$this->product->id])[$this->product->id]['reserved']);
+        $this->get(route('quotations.edit', $q))->assertRedirect(route('quotations.show', $q));
+    }
+
+    public function test_expired_quote_still_converts_and_new_order_can_be_saved_directly(): void
+    {
+        $q = $this->quote(2);
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:00', config('app.display_timezone')));
+        $this->assertSame('expired', $q->fresh()->displayStatus());
+        $this->actingAs($this->owner)->post(route('quotations.to-order', $q))->assertSessionHasNoErrors();
+        $this->assertSame('order_draft', $q->fresh()->status);
+        $this->assertFalse($q->fresh()->isExpired());
+
+        // إعادة التحويل أو تحويل أمر مؤكد مرفوض
+        $this->post(route('quotations.to-order', $q))->assertSessionHasErrors('quotation');
+
+        $this->get(route('quotations.create', ['as' => 'order']))->assertOk()->assertSee('id="wsBar"', false)->assertSee('أمر بيع جديد')->assertSee('حفظ كأمر بيع مسودة');
+        $this->post(route('quotations.store'), [
+            'branch_id' => $this->register->branch_id, 'party_id' => $this->customer->id, 'after' => 'order',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+        ])->assertSessionHasNoErrors();
+        $new = Quotation::latest('id')->first();
+        $this->assertSame('order_draft', $new->status);
+        $this->assertNotNull($new->order_number);
+    }
 }

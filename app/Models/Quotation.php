@@ -15,6 +15,7 @@ class Quotation extends Model
         'draft' => 'مسودة',
         'sent' => 'مرسل للعميل',
         'accepted' => 'مقبول',
+        'order_draft' => 'أمر بيع مسودة',
         'ordered' => 'أمر بيع قائم',
         'invoiced' => 'تمت الفوترة',
         'rejected' => 'مرفوض',
@@ -23,12 +24,21 @@ class Quotation extends Model
     ];
 
     public const TONES = [
-        'draft' => 'badge', 'sent' => 'badge-warn', 'accepted' => 'badge-good', 'ordered' => 'badge-warn',
+        'draft' => 'badge', 'sent' => 'badge-warn', 'accepted' => 'badge-good', 'order_draft' => 'badge', 'ordered' => 'badge-warn',
         'invoiced' => 'badge-good', 'rejected' => 'badge-bad', 'cancelled' => 'badge', 'expired' => 'badge-bad',
     ];
 
     /** حالات العرض اللي لسه ما تأكدت (تقدر تنتهي صلاحيتها وتتعدل) */
     public const OPEN = ['draft', 'sent', 'accepted'];
+
+    /** تقدر تتعدل أصنافها: العرض قبل القبول، وأمر البيع المسودة (ما حجز شي بعد) */
+    public const EDITABLE = ['draft', 'sent', 'order_draft'];
+
+    /** صار أمر بيع (مسودة أو قائم) */
+    public function isOrder(): bool
+    {
+        return (bool) $this->order_number;
+    }
 
     protected $guarded = ['id'];
 
@@ -42,7 +52,7 @@ class Quotation extends Model
         return [
             'issued_on' => DateOnly::class, 'valid_until' => DateOnly::class, 'delivery_on' => DateOnly::class,
             'subtotal' => 'decimal:2', 'discount' => 'decimal:2', 'vat' => 'decimal:2', 'total' => 'decimal:2',
-            'sent_at' => 'datetime', 'accepted_at' => 'datetime', 'ordered_at' => 'datetime', 'closed_at' => 'datetime',
+            'sent_at' => 'datetime', 'drafted_at' => 'datetime', 'accepted_at' => 'datetime', 'ordered_at' => 'datetime', 'closed_at' => 'datetime',
         ];
     }
 
@@ -121,7 +131,7 @@ class Quotation extends Model
 
     public function isEditable(): bool
     {
-        return in_array($this->status, ['draft', 'sent'], true);
+        return in_array($this->status, self::EDITABLE, true);
     }
 
     /** العميل يقدر يقبل/يرفض من الرابط */

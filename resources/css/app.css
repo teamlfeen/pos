@@ -61,4 +61,12 @@
     .badge-warn { @apply bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300; }
     .nav-link { @apply flex items-center gap-3 rounded-full px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
     .nav-link.active { @apply bg-brand-600 font-semibold text-on-brand; }
+    /* تابات داخل الصفحة (data-tabs في app.js) */
+    .tabs { @apply flex gap-1 overflow-x-auto border-b border-slate-200 text-sm dark:border-slate-800; }
+    .tab { @apply -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-slate-500 outline-none hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-100 dark:hover:text-white; }
+    .tab.tab-on { @apply border-slate-900 font-semibold text-slate-900 dark:border-white dark:text-white; }
+    .tab-count { @apply rounded-full bg-slate-100 px-1.5 text-xs tabular-nums dark:bg-slate-800; }
+    /* شريط تابات العمل (layouts/app): الشاشات المفتوحة */
+    .wtab { @apply flex h-9 max-w-52 shrink-0 items-center gap-1 rounded-t-xl border border-b-0 border-transparent ps-3 pe-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
+    .wtab.wtab-on { @apply border-slate-200 bg-slate-50 font-semibold text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-white; }
 }

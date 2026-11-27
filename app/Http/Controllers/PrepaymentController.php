@@ -67,7 +67,7 @@ class PrepaymentController extends Controller
             'purpose' => ['nullable', 'string', 'max:255'],
             'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
             'taxable' => ['nullable', 'boolean'],
-            'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'ordered'])],
+            'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'order_draft', 'ordered'])],
             ...$this->payRules($request),
         ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.', 'quotation_id.exists' => 'العرض ما يخص هذا العميل أو مقفل.'], ['expires_on' => 'تاريخ الصلاحية']);
         $deposit = $this->service->receiveDeposit($this->register($request, $data), $data, $u);

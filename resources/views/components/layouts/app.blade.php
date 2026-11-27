@@ -12,7 +12,7 @@
     </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body data-home="{{ route('dashboard', [], false) }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @php
     $u = auth()->user();
     $inSettings = request()->is('settings', 'settings/*');
@@ -195,6 +195,14 @@
                 <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ $label }}</a>
             @endforeach
         </nav>
+
+        {{-- تابات العمل: الشاشات المفتوحة في هذه النافذة (sessionStorage — ws في app.js) --}}
+        <div id="wsBar" class="print:hidden hidden items-end gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 pt-1.5 sm:flex sm:px-6 dark:border-slate-800 dark:bg-slate-900" role="tablist" aria-label="الشاشات المفتوحة">
+            <div id="wsTabs" class="flex items-end gap-1"></div>
+            <button type="button" id="wsNew" class="mb-1 grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تاب جديد (Alt+T) — أو Shift+نقرة على أي رابط يفتحه في تاب جديد" aria-label="تاب جديد">
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+        </div>
 
         <main class="w-full flex-1 p-6 2xl:px-10">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">

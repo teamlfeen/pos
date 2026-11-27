@@ -138,16 +138,37 @@ class QuotationService
         return $q;
     }
 
+    /**
+     * تحويل عرض السعر لأمر بيع مسودة: ياخذ رقم SO ويتعدل بحرية، وما يحجز شي حتى «تأكيد الأمر».
+     * يقبل أي عرض مفتوح (حتى المنتهي — الأمر ما له صلاحية).
+     */
+    public function toOrder(Quotation $q, User $user): Quotation
+    {
+        return DB::transaction(function () use ($q, $user) {
+            $q = Quotation::with('branch')->lockForUpdate()->findOrFail($q->id);
+            if (! in_array($q->status, Quotation::OPEN, true)) {
+                throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
+            }
+            $q->update([
+                'status' => 'order_draft', 'drafted_at' => now(), 'ordered_by' => $user->id,
+                'accepted_at' => $q->accepted_at ?? now(), 'accepted_via' => $q->accepted_via ?? 'staff',
+                'order_number' => $q->order_number ?? DocumentNumber::next($q->establishment_id, $q->branch_id, 'sales_order', $q->branch->code),
+            ]);
+
+            return $q;
+        });
+    }
+
     /** تأكيد العرض أمر بيع: رقم SO وحجز الكمية من المستودع */
     public function confirm(Quotation $q, User $user, ?string $deliveryOn = null): Quotation
     {
         return DB::transaction(function () use ($q, $user, $deliveryOn) {
             $q = Quotation::with('items.product', 'branch.establishment')->lockForUpdate()->findOrFail($q->id);
-            if (! in_array($q->status, Quotation::OPEN, true)) {
+            if (! in_array($q->status, [...Quotation::OPEN, 'order_draft'], true)) {
                 throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
             }
             if ($q->isExpired()) {
-                throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ قبل التأكيد.']);
+                throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ أو حوّله لأمر بيع مسودة.']);
             }
             if (! $q->location_id) {
                 throw ValidationException::withMessages(['location_id' => 'حدد المستودع اللي يُحجز منه.']);
