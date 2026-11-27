@@ -1,7 +1,7 @@
 @php
     use App\Support\ReportFormat as F;
     $labels = ['branch' => 'الفرع', 'department' => 'القسم', 'cashier' => 'الكاشير', 'register' => 'الصندوق', 'location' => 'الموقع', 'category' => 'التصنيف',
-        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة'];
+        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة'];
     $noAll = ['group_by', 'view', 'pricing_view'];
     $exportQuery = request()->query();
 @endphp

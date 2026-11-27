@@ -146,6 +146,10 @@ class OnlineOrdersTest extends TestCase
         // مرة ثانية ما تتفوتر
         $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertUnprocessable();
         $this->get(route('store.track', $order->public_token))->assertSee('عرض الفاتورة الضريبية');
+
+        // التقرير: الطلب المكتمل برقم فاتورته، والفلتر بالحالة
+        $this->actingAs($this->owner)->get(route('reports.show', ['online-orders', 'range' => 'today']))->assertOk()->assertSee($order->number)->assertSee($invoice->number)->assertSee('مبيعات المكتمل');
+        $this->actingAs($this->owner)->get(route('reports.show', ['online-orders', 'range' => 'today', 'order_status' => 'cancelled']))->assertOk()->assertDontSee($order->number);
     }
 
     public function test_order_is_throttled(): void

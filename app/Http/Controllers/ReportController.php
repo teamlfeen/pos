@@ -39,7 +39,7 @@ class ReportController extends Controller
         Reports\Sales\SalesSummary::class, Reports\Sales\SalesByProduct::class, Reports\Sales\SalesByProductGroup::class, Reports\Sales\SalesByCategory::class,
         Reports\Sales\SalesByBranch::class, Reports\Sales\SalesByDepartment::class, Reports\Sales\SalesByCashier::class,
         Reports\Sales\SalesByRegister::class, Reports\Sales\SalesByCustomer::class, Reports\Sales\SalesByPriceList::class, Reports\Sales\SalesByPayment::class,
-        Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesReturns::class,
+        Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesReturns::class, Reports\Sales\OnlineOrders::class,
         Reports\Finance\DepartmentProfit::class, Reports\Finance\Expenses::class, Reports\Finance\AccountsSummary::class,
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class,
@@ -83,6 +83,7 @@ class ReportController extends Controller
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
                 'view' => $need('stock_view') ? ['product' => 'حسب الصنف', 'location' => 'حسب الموقع'] : null,
                 'card_type' => $need('card_type') ? \App\Models\GiftCard::TYPES : null,
+                'order_status' => $need('order_status') ? \App\Models\OnlineOrder::STATUSES : null,
                 'party_type' => $need('party_type') ? ['customers' => 'مستحق لنا (عملاء)', 'suppliers' => 'مستحق علينا (موردين)'] : null,
             ],
         ]);

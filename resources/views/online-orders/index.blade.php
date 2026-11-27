@@ -6,6 +6,7 @@
 @endphp
 <x-layouts.app title="طلبات المتجر الإلكتروني" subtitle="طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصير فاتورة.">
     <x-slot:actions>
+        @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">التقرير</a>@endcan
         @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-ghost">إعدادات المتجر</a>@endcan
         @foreach ($stores->where('is_active', true)->take(2) as $s)<a href="{{ $s->url() }}" target="_blank" class="btn btn-ghost">فتح {{ $s->name }} ↗</a>@endforeach
     </x-slot:actions>
