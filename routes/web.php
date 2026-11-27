@@ -91,6 +91,7 @@ Route::middleware('auth')->group(function () {
 
         return redirect(match ($n->data['ref_type'] ?? null) {
             'purchase_request' => route('purchase-requests.show', $n->data['ref_id']),
+            'transfer_request' => route('transfer-requests.show', $n->data['ref_id']),
             'invoice_request' => route('invoice-requests.index'),
             default => route('dashboard'),
         });
@@ -142,6 +143,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/purchases/{purchase}/returns', [PurchaseController::class, 'storeReturn'])->name('purchases.returns');
     Route::get('/purchases/{purchase}/voucher', [PurchaseController::class, 'voucher'])->name('purchases.voucher');
 
+    Route::controller(\App\Http\Controllers\TransferRequestController::class)->prefix('transfer-requests')->name('transfer-requests.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{transferRequest}', 'show')->name('show');
+        Route::post('/{transferRequest}/dispatch', 'dispatch')->name('dispatch');
+        Route::match(['post', 'put'], '/{transferRequest}/reject', 'reject')->name('reject');
+        Route::post('/{transferRequest}/cancel', 'cancel')->name('cancel');
+    });
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
     Route::get('/transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');

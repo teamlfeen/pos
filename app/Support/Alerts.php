@@ -80,6 +80,8 @@ class Alerts
             $batches = fn () => DB::table('stock_batches')->join('locations', 'locations.id', '=', 'stock_batches.location_id')->whereIn('locations.branch_id', $branches)->where('stock_batches.quantity', '>', 0);
             $add('batches_expired', 'bad', 'دفعات منتهية الصلاحية في المخزون', 'ما تنباع — أتلفها أو ارجعها للمورد', $batches()->where('stock_batches.expires_on', '<', $today)->count(), route('batches.index', ['state' => 'expired']));
             $add('batches_soon', 'warn', 'دفعات تنتهي خلال 30 يوم', 'قدّمها في العرض أو اعمل عليها عرض ترويجي', $batches()->whereBetween('stock_batches.expires_on', [$today, now($tz)->addDays(\App\Models\StockBatch::SOON_DAYS)->toDateString()])->count(), route('batches.index', ['state' => 'soon']));
+            $trq = \App\Models\TransferRequest::whereIn('from_branch_id', $branches)->where('status', 'pending');
+            $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', 'طلبات تحويل مخزون مطلوب منك صرفها', 'من فروع/مواقع أخرى — اصرفها أو ارفضها', $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
             $add('low_stock', 'info', 'أصناف وصلت حد الطلب', 'اطلبها من المورد أو حوّلها من مستودع آخر', $low, route('products', ['low' => 1]));
         }
 

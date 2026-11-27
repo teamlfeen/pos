@@ -38,6 +38,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/purchase-requests/{purchaseRequest}', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest');
         Route::post('/purchase-requests/{purchaseRequest}/cancel', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'cancel'])->whereNumber('purchaseRequest');
 
+        Route::get('/transfer-requests/locations', [\App\Http\Controllers\Api\TransferRequestController::class, 'locations']);
+        Route::get('/transfer-requests/products', [\App\Http\Controllers\Api\TransferRequestController::class, 'products']);
+        Route::get('/transfer-requests', [\App\Http\Controllers\Api\TransferRequestController::class, 'index']);
+        Route::post('/transfer-requests', [\App\Http\Controllers\Api\TransferRequestController::class, 'store']);
+        Route::get('/transfer-requests/{transferRequest}', [\App\Http\Controllers\Api\TransferRequestController::class, 'show'])->whereNumber('transferRequest');
+        Route::post('/transfer-requests/{transferRequest}/cancel', [\App\Http\Controllers\Api\TransferRequestController::class, 'cancel'])->whereNumber('transferRequest');
+        Route::post('/transfer-requests/{transferRequest}/receive', [\App\Http\Controllers\Api\TransferRequestController::class, 'receive'])->whereNumber('transferRequest');
+
         Route::get('/notifications', [\App\Http\Controllers\Api\NotificationController::class, 'index']);
         Route::get('/notifications/count', [\App\Http\Controllers\Api\NotificationController::class, 'count']);
         Route::post('/notifications/read-all', [\App\Http\Controllers\Api\NotificationController::class, 'readAll']);

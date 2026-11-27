@@ -114,6 +114,7 @@ class StockTransferService
                 'receipt_number' => DocumentNumber::next($transfer->establishment_id, $branch->id, 'transfer_receipt', $branch->code),
                 'received_by' => $user->id, 'received_at' => now(),
             ]);
+            TransferRequestService::syncFromTransfer($transfer);
 
             return $transfer;
         });
@@ -133,6 +134,7 @@ class StockTransferService
                 }
             }
             $transfer->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now()]);
+            TransferRequestService::syncFromTransfer($transfer);
         });
     }
 }

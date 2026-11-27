@@ -18,6 +18,7 @@ class DocumentNumber
         'invoice_request' => 'REQ',
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
+        'transfer_request' => 'TRQ',
         'stock_fill' => 'SF',
         'stock_production' => 'MO',
         'stock_waste' => 'WS',

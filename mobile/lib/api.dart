@@ -146,6 +146,20 @@ class Api {
       InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
 
   // طلبات الشراء الداخلية (احتياج الفرع)
+  // ── طلبات تحويل المخزون ──
+  Future<Map<String, dynamic>> transferRequests({int page = 1}) => get('/transfer-requests', {'page': page});
+
+  Future<Map<String, dynamic>> transferRequestLocations() => get('/transfer-requests/locations');
+
+  Future<List<Map<String, dynamic>>> transferRequestProducts(int from, int to, String q) async =>
+      ((await get('/transfer-requests/products', {'from': from, 'to': to, 'q': q}))['data'] as List).cast<Map<String, dynamic>>();
+
+  Future<Map<String, dynamic>> submitTransferRequest(Map<String, dynamic> data) async => (await post('/transfer-requests', data))['data'];
+
+  Future<Map<String, dynamic>> cancelTransferRequest(int id) async => (await post('/transfer-requests/$id/cancel'))['data'];
+
+  Future<Map<String, dynamic>> receiveTransferRequest(int id) async => (await post('/transfer-requests/$id/receive'))['data'];
+
   // ── الإشعارات (نتيجة طلبات الموظف) ──
   Future<Map<String, dynamic>> notifications({int page = 1}) => get('/notifications', {'page': page});
 

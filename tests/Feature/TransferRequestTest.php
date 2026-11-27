@@ -1,0 +1,147 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Product;
+use App\Models\StockTransfer;
+use App\Models\TransferRequest;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class TransferRequestTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $employee;
+
+    private User $jedKeeper;
+
+    private User $mainKeeper;
+
+    private Product $a;
+
+    private Product $b;
+
+    private int $mainShow = 1;
+
+    private int $jedStore = 5;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->employee = User::where('email', 'employee@sabeel.test')->first();
+        $store = User::where('email', 'store@sabeel.test')->first();
+        // أمين مستودع لكل فرع لوحده
+        foreach (['jedKeeper' => 2, 'mainKeeper' => 1] as $prop => $branch) {
+            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$branch, 'email' => "keeper{$branch}@sabeel.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
+            $u->branches()->attach($branch, ['role' => 'storekeeper']);
+            $this->{$prop} = $u;
+        }
+        [$this->a, $this->b] = Product::where('type', 'stock')->where('track_batches', false)->where('has_variants', false)->take(2)->get()->all();
+        foreach ([$this->a, $this->b] as $p) {
+            DB::table('stock_levels')->updateOrInsert(['location_id' => $this->jedStore, 'product_id' => $p->id], ['quantity' => 50]);
+        }
+    }
+
+    private function level(int $loc, Product $p): float
+    {
+        return (float) DB::table('stock_levels')->where(['location_id' => $loc, 'product_id' => $p->id])->value('quantity');
+    }
+
+    private function submit(array $items = null): TransferRequest
+    {
+        $this->actingAs($this->employee)->post(route('transfer-requests.store'), [
+            'from_location_id' => $this->jedStore, 'to_location_id' => $this->mainShow, 'priority' => 'urgent', 'notes' => 'نفد من المعرض',
+            'items' => $items ?? [['product_id' => $this->a->id, 'quantity' => 10, 'note' => 'أزرق'], ['product_id' => $this->b->id, 'quantity' => 4], ['product_id' => $this->a->id, 'quantity' => 2]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        return TransferRequest::with('items')->latest('id')->first();
+    }
+
+    public function test_request_dispatch_by_source_branch_and_receive_from_app(): void
+    {
+        $r = $this->submit();
+        $this->assertSame(['pending', 'urgent', 2], [$r->status, $r->priority, $r->from_branch_id]);
+        $this->assertStringStartsWith('TRQ-MAIN-', $r->number);
+        $this->assertSame([12.0, 4.0], $r->items->pluck('quantity')->all()); // المكرر ينجمع
+
+        // الطالب يشوف طلبه ما يصرفه، وأمين فرع الوجهة بس ما يصرف طلب من فرع ثاني
+        $this->get(route('transfer-requests.show', $r))->assertOk()->assertSee($r->number)->assertDontSee('صرف وإرسال التحويل');
+        $this->post(route('transfer-requests.dispatch', $r))->assertForbidden();
+        $this->actingAs($this->mainKeeper)->post(route('transfer-requests.dispatch', $r))->assertForbidden();
+
+        // أمين جدة يصرف بكمية أقل
+        $this->actingAs($this->jedKeeper)->get(route('transfer-requests.index'))->assertOk()->assertSee('مطلوب منك صرفه');
+        $this->get(route('transfer-requests.show', $r))->assertOk()->assertSee('صرف وإرسال التحويل');
+        $this->post(route('transfer-requests.dispatch', $r), ['quantities' => [$r->items[0]->id => 8]])->assertRedirect()->assertSessionHasNoErrors();
+        $r->refresh();
+        $t = StockTransfer::findOrFail($r->stock_transfer_id);
+        $this->assertSame(['sent', 'sent'], [$r->status, $t->status]);
+        $this->assertSame([$this->jedStore, $this->mainShow], [$t->from_location_id, $t->to_location_id]);
+        $this->assertEqualsWithDelta(42, $this->level($this->jedStore, $this->a), 0.001);
+        $this->assertEqualsWithDelta(46, $this->level($this->jedStore, $this->b), 0.001);
+        $n = $this->employee->unreadNotifications()->first();
+        $this->assertSame('transfer_request.sent', $n->data['kind']);
+        $this->assertStringContainsString('بكميات أقل', $n->data['body']);
+
+        // التطبيق: الموظف بدون صلاحية مخزون ما يستلم، وأمين الوجهة يستلم كامل المرسل
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->employee);
+        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertOk()->assertJsonPath('data.can_receive', false);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive")->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->mainKeeper);
+        $before = $this->level($this->mainShow, $this->a);
+        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertJsonPath('data.can_receive', true);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive")->assertOk()->assertJsonPath('data.status', 'received')->assertJsonPath('data.transfer.status', 'received');
+        $this->assertEqualsWithDelta($before + 8, $this->level($this->mainShow, $this->a), 0.001);
+    }
+
+    public function test_reject_cancel_and_transfer_cancel_sync(): void
+    {
+        $r1 = $this->submit();
+        $this->actingAs($this->jedKeeper)->post(route('transfer-requests.reject', $r1), [])->assertSessionHasErrors('review_note');
+        $this->post(route('transfer-requests.dispatch', $r1), ['quantities' => [$r1->items[0]->id => 0, $r1->items[1]->id => 0]])->assertSessionHasErrors('quantities');
+        $this->post(route('transfer-requests.reject', $r1), ['review_note' => 'محجوز لعميل'])->assertRedirect();
+        $this->assertSame('rejected', $r1->fresh()->status);
+        $this->assertSame('transfer_request.rejected', $this->employee->unreadNotifications()->first()->data['kind']);
+
+        $r2 = $this->submit();
+        $this->post(route('transfer-requests.cancel', $r2))->assertRedirect();
+        $this->assertSame('cancelled', $r2->fresh()->status);
+
+        $r3 = $this->submit();
+        $this->actingAs($this->jedKeeper)->post(route('transfer-requests.dispatch', $r3))->assertRedirect();
+        $this->post(route('transfers.cancel', $r3->fresh()->stock_transfer_id))->assertRedirect();
+        $this->assertSame('cancelled', $r3->fresh()->status);
+        $this->assertEqualsWithDelta(50, $this->level($this->jedStore, $this->a), 0.001);
+    }
+
+    public function test_app_endpoints_locations_products_store_and_list(): void
+    {
+        $this->actingAs($this->employee)->get(route('transfer-requests.create', ['to' => $this->mainShow, 'from' => $this->jedStore]))->assertOk()->assertSee('مطلوب من');
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->employee);
+        $loc = $this->getJson('/api/v1/transfer-requests/locations')->assertOk()->json();
+        $this->assertCount(6, $loc['from']);
+        $this->assertContains($this->mainShow, array_column($loc['to'], 'id'));
+        $p = $this->getJson("/api/v1/transfer-requests/products?from={$this->jedStore}&to={$this->mainShow}&q=".urlencode($this->a->name))->assertOk()->json('data.0');
+        $this->assertEquals([$this->a->id, 50], [$p['id'], $p['src']]);
+
+        $this->postJson('/api/v1/transfer-requests', ['from_location_id' => $this->mainShow, 'to_location_id' => $this->mainShow, 'items' => [['product_id' => $this->a->id, 'quantity' => 1]]])
+            ->assertJsonValidationErrors('from_location_id');
+        $id = $this->postJson('/api/v1/transfer-requests', ['from_location_id' => $this->jedStore, 'to_location_id' => $this->mainShow, 'items' => [['product_id' => $this->b->id, 'quantity' => 3]]])
+            ->assertCreated()->assertJsonPath('data.status', 'pending')->assertJsonPath('data.items.0.src', 50)->json('data.id');
+        $this->assertSame('app', TransferRequest::find($id)->source);
+        $this->getJson('/api/v1/transfer-requests')->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->postJson("/api/v1/transfer-requests/{$id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+    }
+}

@@ -8,12 +8,14 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'purchase_requests.dart';
 import 'requests.dart';
+import 'transfer_requests.dart';
 
 /// فتح الطلب المرتبط بالإشعار (طلب فاتورة → التفاصيل، طلب شراء → القائمة)
 void openNoteTarget(BuildContext context, StaffNote n) {
   final page = switch (n.refType) {
     'invoice_request' when n.refId != null => RequestDetailScreen(id: n.refId!),
     'purchase_request' => const PurchaseRequestsScreen(),
+    'transfer_request' => const TransferRequestsScreen(),
     _ => null,
   };
   if (page != null) Navigator.push(context, MaterialPageRoute(builder: (_) => page));
@@ -98,7 +100,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           EmptyState(
                             icon: Icons.notifications_none_rounded,
                             title: 'ما عندك إشعارات',
-                            subtitle: 'توصلك هنا نتيجة طلبات الفواتير وطلبات الشراء: التحصيل، الاعتماد، الرفض، والطلب من المورد.',
+                            subtitle: 'توصلك هنا نتيجة طلباتك: تحصيل الفواتير، اعتماد طلبات الشراء، صرف طلبات التحويل، والرفض بسببه.',
                           ),
                         ])
                       : ListView.separated(

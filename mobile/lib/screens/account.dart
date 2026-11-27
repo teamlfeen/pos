@@ -6,6 +6,7 @@ import '../widgets.dart';
 import 'attendance_card.dart';
 import 'notifications.dart';
 import 'purchase_requests.dart';
+import 'transfer_requests.dart';
 import 'registers.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -59,6 +60,19 @@ class AccountScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        if (u.can('request-purchase') || u.can('stock')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('طلبات تحويل المخزون'),
+              subtitle: const Text('اطلب أصناف لفرعك من المستودع أو فرع ثاني'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferRequestsScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (u.can('request-purchase')) ...[
           Card(
             clipBehavior: Clip.antiAlias,

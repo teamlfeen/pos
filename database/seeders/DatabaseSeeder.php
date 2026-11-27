@@ -158,6 +158,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPurchaseOrders($est, $owner);
             $this->seedPurchaseRequests($est, $owner);
             $this->seedInvoiceRequests($est, $cashier, $employee);
+            $this->seedTransferRequests($est, $owner, $employee);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -328,6 +329,31 @@ class DatabaseSeeder extends Seeder
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
     /** أوامر شراء: مستلم جزئياً، متأخر بانتظار المورد، ومسودة من النواقص */
     /** طلبات شراء داخلية: عاجل بانتظار الاعتماد من الكاشير (من التطبيق)، ومعتمد بكمية مقلّلة جاهز لأمر شراء */
+    /** طلبات تحويل: عاجل من التطبيق بانتظار الصرف من مستودع جدة، وآخر مصروف في الطريق */
+    private function seedTransferRequests(Establishment $est, User $owner, User $employee): void
+    {
+        $locs = \App\Models\Location::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->get();
+        $to = $locs->first(fn ($l) => $l->type === 'showroom' && $l->branch->code === 'MAIN');
+        $from = $locs->first(fn ($l) => $l->type === 'warehouse' && $l->branch->code !== 'MAIN');
+        $mainStore = $locs->first(fn ($l) => $l->type === 'warehouse' && $l->branch->code === 'MAIN');
+        if (! $to || ! $from || ! $mainStore) {
+            return;
+        }
+        $avail = fn ($loc) => Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('has_variants', false)
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $loc->id)->where('quantity', '>=', 10)->pluck('product_id'))->take(3)->get();
+        $svc = app(\App\Services\TransferRequestService::class);
+        $p = $avail($from);
+        if ($p->count() >= 2) {
+            $svc->submit(['from_location_id' => $from->id, 'to_location_id' => $to->id, 'priority' => 'urgent', 'needed_by' => now(config('app.display_timezone'))->addDay()->toDateString(),
+                'notes' => 'الرف فاضي والطلب عليه عالي', 'items' => [['product_id' => $p[0]->id, 'quantity' => 6], ['product_id' => $p[1]->id, 'quantity' => 4, 'note' => 'نفس اللون']]], $employee, 'app');
+        }
+        $q = $avail($mainStore);
+        if ($q->count() >= 2) {
+            $sent = $svc->submit(['from_location_id' => $mainStore->id, 'to_location_id' => $to->id, 'items' => [['product_id' => $q[0]->id, 'quantity' => 5], ['product_id' => $q[1]->id, 'quantity' => 3]]], $employee, 'app');
+            $svc->dispatch($sent->fresh(), $owner, [$sent->items[0]->id => 4], 'الباقي بعد الجرد');
+        }
+    }
+
     /** طلبات فواتير من موظف الصالة: محصّل (يوصله إشعار بالفاتورة)، مرفوض، ومعلّق عند الكاشير */
     private function seedInvoiceRequests(Establishment $est, User $cashier, User $employee): void
     {
