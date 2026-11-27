@@ -10,6 +10,7 @@ use App\Models\PaymentTerminal;
 use App\Services\Aging;
 use App\Services\CustomerCollection;
 use App\Services\PartyStatement;
+use App\Services\PartyVoucherService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -65,7 +66,7 @@ class CustomerAccountController extends Controller
             'allocations' => ['nullable', 'array', 'max:200'],
             'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ], ['payment_terminal_id.required_if' => 'اختر جهاز الشبكة.', 'financial_account_id.required_if' => 'اختر الحساب المحوَّل إليه.', 'reference.required_if' => 'اكتب رقم التحويل.']
-            + \App\Services\PartyVoucherService::PAYMENT_MESSAGES);
+            + PartyVoucherService::PAYMENT_MESSAGES);
         $movement = $collections->collect($party, $request->user(), $data);
 
         return response()->json(['data' => [
@@ -117,10 +118,16 @@ class CustomerAccountController extends Controller
                 'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
                 'reference' => $m->reference, 'at' => $m->created_at->toIso8601String(),
                 'party' => $m->party ? ['id' => $m->party->id, 'name' => $m->party->name] : null,
-                'via' => match ($m->method) { 'card' => $m->terminal?->name, 'transfer' => $m->financialAccount?->name, 'cheque' => $m->cheque?->bank_name, default => null },
-                'status' => $inCustody($m) ? 'custody' : ($held($m) ? 'cheque_held' : match ($m->method) { 'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct' }),
-                'status_label' => $inCustody($m) ? 'في عهدتك' : ($held($m) ? 'الشيك معك — سلّمه للمكتب · استحقاق '.$m->cheque->due_date->format('Y-m-d') : match ($m->method) { 'cash' => 'تسلّم للصندوق',
-                    'cheque' => 'شيك '.$m->cheque?->statusLabel().($m->cheque?->received_at ? ' · في المكتب' : '').' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة' }),
+                'via' => match ($m->method) {
+                    'card' => $m->terminal?->name, 'transfer' => $m->financialAccount?->name, 'cheque' => $m->cheque?->bank_name, default => null
+                },
+                'status' => $inCustody($m) ? 'custody' : ($held($m) ? 'cheque_held' : match ($m->method) {
+                    'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct'
+                }),
+                'status_label' => $inCustody($m) ? 'في عهدتك' : ($held($m) ? 'الشيك معك — سلّمه للمكتب · استحقاق '.$m->cheque->due_date->format('Y-m-d') : match ($m->method) {
+                    'cash' => 'تسلّم للصندوق',
+                    'cheque' => 'شيك '.$m->cheque?->statusLabel().($m->cheque?->received_at ? ' · في المكتب' : '').' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة'
+                }),
                 'settlement' => $m->custodyTransfer ? ['number' => $m->custodyTransfer->number, 'date' => $m->custodyTransfer->transfer_date?->toDateString()] : null,
             ])->values(),
         ]]);

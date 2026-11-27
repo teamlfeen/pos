@@ -45,6 +45,7 @@ class Tafqeet
             }
             if ($scale === 0) {
                 $parts[] = self::under1000($group);
+
                 continue;
             }
             [$one, $two, $plural, $tamyeez] = self::SCALES[$scale];

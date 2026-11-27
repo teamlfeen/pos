@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Accounting\Budgets;
 use App\Models\Budget;
+use App\Models\CashMovement;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /** الموازنات التقديرية لمراكز التكلفة ومقارنتها بالفعلي (صلاحية accounting) */
 class BudgetController extends Controller
@@ -68,7 +70,7 @@ class BudgetController extends Controller
         };
     }
 
-    public function show(Request $request, Budget $budget): View|StreamedResponse
+    public function show(Request $request, Budget $budget): View|Response
     {
         $this->own($request, $budget);
         [$from, $to, $period, $month] = $this->period($request, $budget);
@@ -77,24 +79,14 @@ class BudgetController extends Controller
         $center = $center !== null && array_key_exists($center, $centers) ? (string) $center : null;
         $report = $this->budgets->compare($budget, $center, $from, $to);
 
-        if ($request->query('export') === 'csv') {
-            return response()->streamDownload(function () use ($report) {
-                $out = fopen('php://output', 'w');
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, ['البند', 'الموازنة', 'الفعلي', 'الانحراف', 'الانحراف %', 'التقييم']);
-                foreach ($report['rows'] as $r) {
-                    if (isset($r['heading'])) {
-                        fputcsv($out, [$r['heading']]);
-                        continue;
-                    }
-                    fputcsv($out, [$r['label'], number_format($r['budget'], 2, '.', ''), number_format($r['actual'], 2, '.', ''), number_format($r['variance'], 2, '.', ''),
-                        $r['pct'] === null ? '' : $r['pct'], $r['favorable'] === null ? '' : ($r['favorable'] ? 'في صالحك' : 'ضدك')]);
-                }
-                fclose($out);
-            }, 'budget-'.$budget->year.'-'.$budget->scope.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download('budget-'.$budget->year.'-'.$budget->scope, ['البند', 'الموازنة', 'الفعلي', 'الانحراف', 'الانحراف %', 'التقييم'],
+                collect($report['rows'])->map(fn ($r) => isset($r['heading']) ? [$r['heading']] : [$r['label'], number_format($r['budget'], 2, '.', ''), number_format($r['actual'], 2, '.', ''), number_format($r['variance'], 2, '.', ''),
+                    $r['pct'] === null ? '' : $r['pct'], $r['favorable'] === null ? '' : ($r['favorable'] ? 'في صالحك' : 'ضدك')]),
+                $format, 'الموازنة '.$budget->year);
         }
 
-        $overrides = \App\Models\CashMovement::where('establishment_id', $budget->establishment_id)->whereNotNull('budget_overrun')
+        $overrides = CashMovement::where('establishment_id', $budget->establishment_id)->whereNotNull('budget_overrun')
             ->whereYear('created_at', $budget->year)->count();
 
         return view('accounting.budget', compact('budget', 'report', 'centers', 'center', 'period', 'month', 'from', 'to', 'overrides'));

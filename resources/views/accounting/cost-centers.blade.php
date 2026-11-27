@@ -7,7 +7,7 @@
 @endphp
 <x-layouts.app title="مراكز التكلفة" :subtitle="'ربحية كل '.($by === 'branch' ? 'فرع' : 'قسم').' من القيود — '.$range->label()">
     <x-slot:actions>
-        <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-ghost">تصدير Excel</a>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx']) }}" class="btn btn-ghost">تصدير Excel</a>
         <button type="button" onclick="print()" class="btn btn-ghost">طباعة</button>
     </x-slot:actions>
     @include('accounting._tabs')

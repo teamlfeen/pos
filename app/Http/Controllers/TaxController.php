@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** أنواع الضريبة للمنشأة وإعدادات التسعير الضريبي */
@@ -93,14 +94,14 @@ class TaxController extends Controller
         $cat = $data['category'];
         if ($cat === 'S') {
             if ((float) $data['rate'] <= 0) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['rate' => 'النسبة الأساسية لازم أكبر من صفر.']);
+                throw ValidationException::withMessages(['rate' => 'النسبة الأساسية لازم أكبر من صفر.']);
             }
             $data['exemption_code'] = null;
         } else {
             $data['rate'] = 0;
             $codes = TaxRate::EXEMPTIONS[$cat];
             if (! isset($codes[$data['exemption_code'] ?? ''])) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['exemption_code' => 'اختر سبب '.($cat === 'O' ? 'عدم الخضوع' : 'الإعفاء').' المعتمد من الهيئة.']);
+                throw ValidationException::withMessages(['exemption_code' => 'اختر سبب '.($cat === 'O' ? 'عدم الخضوع' : 'الإعفاء').' المعتمد من الهيئة.']);
             }
         }
         $data['exemption_reason'] = $data['exemption_code'] ? TaxRate::EXEMPTIONS[$cat][$data['exemption_code']] : null;

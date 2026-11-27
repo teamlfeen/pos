@@ -2,23 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\Purchase;
+use App\Models\SerialNumber;
 use App\Services\PurchaseService;
-use Illuminate\Http\RedirectResponse;
+use App\Services\Tax;
 use App\Support\DateRange;
+use App\Support\Spreadsheet;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class PurchaseController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|Response
     {
         $user = $request->user();
         abort_unless($user->can('purchase'), 403);
@@ -30,7 +35,19 @@ class PurchaseController extends Controller
             ->when($request->integer('branch'), fn ($q, $v) => $q->where('branch_id', $v))
             ->when(in_array($request->query('payment'), ['paid', 'partial', 'unpaid'], true), fn ($q) => $q->where('payment_status', $request->query('payment')))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($q) => $q->where('number', 'like', "%{$v}%")->orWhere('supplier_invoice_number', 'like', "%{$v}%")));
-        $sums = (clone $filtered)->selectRaw("kind, COUNT(*) c, SUM(total) t, SUM(vat) v, SUM(total - paid) due")->groupBy('kind')->get()->keyBy('kind');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            $pay = ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'];
+
+            return Spreadsheet::download('purchases-'.implode('_', $range->dates()),
+                ['الرقم', 'التاريخ', 'النوع', 'المورد', 'فاتورة المورد', 'الفرع / الموقع', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'المدفوع', 'المتبقي', 'حالة الدفع', 'المستخدم'],
+                (clone $filtered)->with('supplier', 'location.branch', 'user')->latest('purchase_date')->latest('id')->get()->map(fn ($p) => [
+                    $p->number, $p->purchase_date?->toDateString(), $p->kind === 'purchase_return' ? 'مرتجع' : 'شراء', $p->supplier?->name, $p->supplier_invoice_number,
+                    trim(($p->location?->branch?->name ?? '').' · '.($p->location?->name ?? ''), ' ·'),
+                    round((float) $p->total - (float) $p->vat, 2), (float) $p->vat, (float) $p->total, (float) $p->paid, round((float) $p->total - (float) $p->paid, 2),
+                    $pay[$p->payment_status] ?? $p->payment_status, $p->user?->name,
+                ]), $format, 'المشتريات');
+        }
+        $sums = (clone $filtered)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v, SUM(total - paid) due')->groupBy('kind')->get()->keyBy('kind');
 
         return view('purchases', [
             'range' => $range,
@@ -42,7 +59,7 @@ class PurchaseController extends Controller
                 // المستحق = غير المدفوع من الفواتير − مرتجعات خُصمت من رصيد المورد
                 'due' => max(0, (float) ($sums['purchase']->due ?? 0) - (float) ($sums['purchase_return']->due ?? 0)),
             ],
-            'branches' => \App\Models\Branch::whereIn('id', $branchIds)->get(['id', 'name']),
+            'branches' => Branch::whereIn('id', $branchIds)->get(['id', 'name']),
             'purchases' => (clone $filtered)->with('supplier', 'location.branch', 'user')->latest('purchase_date')->latest('id')->paginate(20)->withQueryString(),
             'suppliers' => Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->orderBy('name')->get(),
             'locations' => Location::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
@@ -51,7 +68,7 @@ class PurchaseController extends Controller
             'products' => Product::with('taxRate', 'units')->where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'batches' => (bool) $p->track_batches, 'serials' => (bool) $p->track_serials,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'cost' => $u->cost !== null ? (float) $u->cost : round((float) $p->cost * (float) $u->factor, 4), 'default' => $u->is_default_purchase])->values(),
-                    'vat' => \App\Services\Tax::forPurchase($p, $user->establishment, new Party(['vat_number' => 'x']))['vat_rate']]),
+                    'vat' => Tax::forPurchase($p, $user->establishment, new Party(['vat_number' => 'x']))['vat_rate']]),
         ]);
     }
 
@@ -98,7 +115,7 @@ class PurchaseController extends Controller
             'returned' => $returned,
             'stock' => $stock,
             // قطع هذه الفاتورة اللي لسه في المخزون بنفس الموقع (اختيارها في المردود)
-            'serialsInStock' => \App\Models\SerialNumber::where(['purchase_id' => $purchase->id, 'location_id' => $purchase->location_id, 'status' => 'in_stock'])->orderBy('serial')->get(['id', 'product_id', 'serial'])->groupBy('product_id'),
+            'serialsInStock' => SerialNumber::where(['purchase_id' => $purchase->id, 'location_id' => $purchase->location_id, 'status' => 'in_stock'])->orderBy('serial')->get(['id', 'product_id', 'serial'])->groupBy('product_id'),
             'canReturn' => ! $purchase->isReturn() && $purchase->items->contains(fn ($i) => (float) $i->quantity - ($returned[$i->id] ?? 0) > 0.0005),
             'registers' => CashRegister::where('branch_id', $purchase->branch_id)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $purchase->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),

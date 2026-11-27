@@ -4,10 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
 use App\Models\RegisterSession;
+use App\Models\User;
 use App\Services\RegisterSessionService;
 use App\Support\DateRange;
+use App\Support\InvoicePdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class RegisterSessionController extends Controller
@@ -42,7 +46,7 @@ class RegisterSessionController extends Controller
                 'over' => (float) $diffs->filter(fn ($d) => $d > 0)->sum(),
             ],
             'registers' => $registers,
-            'users' => \App\Models\User::where('establishment_id', $request->user()->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'users' => User::where('establishment_id', $request->user()->establishment_id)->orderBy('name')->get(['id', 'name']),
             'sessions' => (clone $filtered)->with('cashRegister.branch', 'opener', 'closer')->latest('opened_at')->paginate(25)->withQueryString(),
         ]);
     }
@@ -82,7 +86,7 @@ class RegisterSessionController extends Controller
         ], [], ['counted_cash' => 'النقد المعدود']);
         $denoms = array_filter($data['denominations'] ?? [], fn ($n) => (int) $n > 0);
         if (! $denoms && ($data['counted_cash'] ?? null) === null) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['counted_cash' => 'اكتب النقد المعدود أو عُدّ الفئات.']);
+            throw ValidationException::withMessages(['counted_cash' => 'اكتب النقد المعدود أو عُدّ الفئات.']);
         }
         $s = $this->sessions->close($session, (float) ($data['counted_cash'] ?? 0), $request->user(), $data['notes'] ?? null, $denoms, $data['terminals'] ?? []);
         $d = $s->totals['difference'];
@@ -91,7 +95,7 @@ class RegisterSessionController extends Controller
     }
 
     /** تقرير Z للوردية: حراري 80/58 ملم أو PDF */
-    public function report(Request $request, RegisterSession $session): View|\Illuminate\Http\Response
+    public function report(Request $request, RegisterSession $session): View|Response
     {
         $session->load('cashRegister.branch.establishment', 'opener', 'closer');
         abort_unless($request->user()->canAccessBranch($session->cashRegister->branch_id), 404);
@@ -106,7 +110,7 @@ class RegisterSessionController extends Controller
             return view('sessions.z-report', $data);
         }
 
-        return response(\App\Support\InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), 'تقرير وردية '.$session->id, $data['width']), 200, [
+        return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), 'تقرير وردية '.$session->id, $data['width']), 200, [
             'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Z-'.$session->id.'.pdf"',
         ]);
     }

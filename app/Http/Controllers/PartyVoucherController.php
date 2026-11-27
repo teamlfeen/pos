@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\ChequeBook;
 use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
+use App\Services\Aging;
 use App\Services\PartyVoucherService;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -72,12 +75,12 @@ class PartyVoucherController extends Controller
     }
 
     /** المستندات المفتوحة على الطرف لاختيار الفواتير في السند (أعمار الذمم، الأقدم أول) */
-    public function openDocs(Request $request, Party $party): \Illuminate\Http\JsonResponse
+    public function openDocs(Request $request, Party $party): JsonResponse
     {
         $u = $request->user();
         abort_unless($u->can('manage-cash') && $party->establishment_id === $u->establishment_id, 404);
         $side = $request->query('direction') === 'out' ? 'suppliers' : 'customers';
-        $aging = \App\Services\Aging::parties($party->establishment_id, $side, $party->id)->first();
+        $aging = Aging::parties($party->establishment_id, $side, $party->id)->first();
 
         return response()->json(['data' => [
             'balance' => $aging['total'] ?? 0, 'unlinked' => $aging['unlinked'] ?? 0,
@@ -147,7 +150,7 @@ class PartyVoucherController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
-            'books' => \App\Models\ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('id')->get(),
+            'books' => ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('id')->get(),
         ];
     }
 }

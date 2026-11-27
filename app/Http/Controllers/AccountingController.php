@@ -9,21 +9,25 @@ use App\Accounting\Statements;
 use App\Accounting\VatFiling;
 use App\Accounting\YearEnd;
 use App\Models\Branch;
+use App\Models\Department;
 use App\Models\DepreciationRun;
+use App\Models\FinancialAccount;
 use App\Models\FiscalYear;
 use App\Models\FixedAsset;
-use App\Services\FixedAssetService;
 use App\Models\JournalEntry;
+use App\Models\JournalLine;
 use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\VatReturn;
+use App\Services\FixedAssetService;
 use App\Support\DateRange;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /** المحاسبة: دليل الحسابات، دفتر اليومية، القيود اليدوية، والقوائم المالية */
 class AccountingController extends Controller
@@ -72,7 +76,7 @@ class AccountingController extends Controller
         return view('accounting.chart', [
             'rows' => $tb['rows'], 'branches' => $this->branches($request),
             'groups' => LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->orderBy('code')->get(),
-            'usage' => \App\Models\JournalLine::whereIn('ledger_account_id', $tb['rows']->pluck('account.id'))->selectRaw('ledger_account_id, COUNT(*) c')->groupBy('ledger_account_id')->pluck('c', 'ledger_account_id'),
+            'usage' => JournalLine::whereIn('ledger_account_id', $tb['rows']->pluck('account.id'))->selectRaw('ledger_account_id, COUNT(*) c')->groupBy('ledger_account_id')->pluck('c', 'ledger_account_id'),
             'q' => trim((string) $request->query('q')),
         ]);
     }
@@ -177,14 +181,14 @@ class AccountingController extends Controller
         return redirect()->route('accounting.entries.show', $rev)->with('status', 'تم عكس القيد '.$entry->number.' بالقيد '.$rev->number.'.');
     }
 
-    public function trialBalance(Request $request): View|StreamedResponse
+    public function trialBalance(Request $request): View|Response
     {
         $range = DateRange::fromRequest($request, 'year');
         $tb = (new Statements($this->est($request), $this->branch($request)))->trialBalance(...[...$range->dates(), $request->boolean('closing')]);
         $level = (int) $request->query('level', 9);
         $rows = $tb['rows']->filter(fn ($r) => $r['depth'] < $level && ($request->boolean('zero') || $r['active']));
-        if ($request->query('export') === 'csv') {
-            return $this->csv('trial-balance', ['الرمز', 'الحساب', 'افتتاحي مدين', 'افتتاحي دائن', 'حركة مدين', 'حركة دائن', 'ختامي مدين', 'ختامي دائن'],
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return $this->csv($format, 'trial-balance', ['الرمز', 'الحساب', 'افتتاحي مدين', 'افتتاحي دائن', 'حركة مدين', 'حركة دائن', 'ختامي مدين', 'ختامي دائن'],
                 $rows->map(fn ($r) => [$r['account']->code, $r['account']->name, max(0, $r['opening']), max(0, -$r['opening']), $r['debit'], $r['credit'], max(0, $r['closing']), max(0, -$r['closing'])]));
         }
 
@@ -218,7 +222,7 @@ class AccountingController extends Controller
         ]);
     }
 
-    public function statement(Request $request): View|StreamedResponse
+    public function statement(Request $request): View|Response
     {
         $estId = $this->est($request);
         $range = DateRange::fromRequest($request, 'month');
@@ -226,8 +230,8 @@ class AccountingController extends Controller
         $account = $accounts->firstWhere('id', (int) $request->query('account')) ?? $accounts->firstWhere('system_key', 'receivable');
         $partyId = (int) $request->query('party') ?: null;
         $data = (new Statements($estId, $this->branch($request)))->ledger($account, ...[...$range->dates(), $partyId]);
-        if ($request->query('export') === 'csv') {
-            return $this->csv('statement-'.$account->code, ['التاريخ', 'القيد', 'البيان', 'الطرف', 'مدين', 'دائن', 'الرصيد'],
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return $this->csv($format, 'statement-'.$account->code, ['التاريخ', 'القيد', 'البيان', 'الطرف', 'مدين', 'دائن', 'الرصيد'],
                 collect([[$range->from->toDateString(), '', 'رصيد أول المدة', '', '', '', $data['opening']]])->concat($data['rows']->map(fn ($r) => [
                     $r['line']->entry->entry_date->toDateString(), $r['line']->entry->number, $r['line']->description ?: $r['line']->entry->description,
                     $r['line']->party?->name, (float) $r['line']->debit, (float) $r['line']->credit, $r['balance'],
@@ -260,7 +264,7 @@ class AccountingController extends Controller
     // ───────────────────────── مراكز التكلفة ─────────────────────────
 
     /** ربحية مراكز التكلفة: الأقسام (أو الفروع) أعمدة، وقائمة الدخل سطور */
-    public function costCenters(Request $request): View|StreamedResponse
+    public function costCenters(Request $request): View|Response
     {
         $estId = $this->est($request);
         $branchId = $this->branch($request);
@@ -272,16 +276,10 @@ class AccountingController extends Controller
             : $this->departments($estId)->when($branchId, fn ($c) => $c->where('branch_id', $branchId))->mapWithKeys(fn ($d) => [$d->id => $d->label])->all();
         $report = (new Statements($estId, $branchId))->profitBy($by.'_id', $from, $to, $names);
 
-        if ($request->query('export') === 'csv') {
-            return response()->streamDownload(function () use ($report) {
-                $out = fopen('php://output', 'w');
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, array_merge(['البند'], array_column($report['columns'], 'name'), ['الإجمالي']));
-                foreach ($report['rows'] as $r) {
-                    fputcsv($out, array_merge([$r['label']], array_map(fn ($c) => number_format($r['values'][$c['key']] ?? 0, 2, '.', ''), $report['columns']), [number_format($r['total'], 2, '.', '')]));
-                }
-                fclose($out);
-            }, 'cost-centers-'.$from.'-'.$to.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download('cost-centers-'.$from.'-'.$to, array_merge(['البند'], array_column($report['columns'], 'name'), ['الإجمالي']),
+                collect($report['rows'])->map(fn ($r) => array_merge([$r['label']], array_map(fn ($c) => number_format($r['values'][$c['key']] ?? 0, 2, '.', ''), $report['columns']), [number_format($r['total'], 2, '.', '')])),
+                $format, 'مراكز التكلفة');
         }
 
         return view('accounting.cost-centers', ['report' => $report, 'by' => $by, 'range' => $range, 'branches' => $this->branches($request)]);
@@ -304,7 +302,7 @@ class AccountingController extends Controller
         return view('accounting.vat', [
             'periods' => $periods, 'frequency' => $frequency,
             'unsettled' => ['output' => $vat->books($estId, 'vat_output', null, now(config('app.display_timezone'))->toDateString()), 'input' => $vat->books($estId, 'vat_input', null, now(config('app.display_timezone'))->toDateString()), 'payable' => $vat->books($estId, 'vat_payable', null, now(config('app.display_timezone'))->toDateString())],
-            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'lastFiled' => $filed->sortByDesc(fn ($r) => $r->period_end)->first(),
         ]);
     }
@@ -375,7 +373,7 @@ class AccountingController extends Controller
     private function assetForm(int $estId): array
     {
         return [
-            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'departments' => $this->departments($estId),
             'allBranches' => Branch::where('establishment_id', $estId)->orderBy('id')->get(['id', 'name']),
         ];
@@ -549,7 +547,7 @@ class AccountingController extends Controller
 
     private function departments(int $estId)
     {
-        return \App\Models\Department::query()->join('branches', 'branches.id', '=', 'departments.branch_id')
+        return Department::query()->join('branches', 'branches.id', '=', 'departments.branch_id')
             ->where('branches.establishment_id', $estId)->orderBy('departments.branch_id')->orderBy('departments.id')
             ->get(['departments.id', 'departments.name', 'departments.branch_id', 'branches.name as branch_name'])
             ->each(fn ($d) => $d->label = $d->name.' — '.$d->branch_name);
@@ -581,16 +579,8 @@ class AccountingController extends Controller
         ], ['code.regex' => 'رمز الحساب أرقام فقط.', 'code.unique' => 'الرمز مستخدم لحساب آخر.']);
     }
 
-    private function csv(string $name, array $head, $rows): StreamedResponse
+    private function csv(string $format, string $name, array $head, $rows)
     {
-        return response()->streamDownload(function () use ($head, $rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $head);
-            foreach ($rows as $r) {
-                fputcsv($out, $r);
-            }
-            fclose($out);
-        }, $name.'-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Spreadsheet::download($name.'-'.now()->format('Ymd'), $head, $rows, $format);
     }
 }

@@ -6,11 +6,18 @@ use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderAdvance;
+use App\Models\PurchaseRequest;
 use App\Services\PurchaseOrderService;
+use App\Services\PurchaseRequestService;
+use App\Services\StockPlanning;
+use App\Services\Tax;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -61,9 +68,9 @@ class PurchaseOrderController extends Controller
         // من تخطيط المخزون: حسب سرعة البيع وأيام التغطية بعد خصم المطلوب في أوامر مفتوحة
         if ($request->filled('plan') && ($loc = Location::whereIn('branch_id', $request->user()->branchIds())->find($request->integer('plan')))) {
             $po->location_id = $loc->id;
-            $days = in_array($request->integer('days'), array_keys(\App\Services\StockPlanning::DAYS), true) ? $request->integer('days') : 30;
-            $target = in_array($request->integer('target'), array_keys(\App\Services\StockPlanning::TARGETS), true) ? $request->integer('target') : 30;
-            $rows = \App\Services\StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
+            $days = in_array($request->integer('days'), array_keys(StockPlanning::DAYS), true) ? $request->integer('days') : 30;
+            $target = in_array($request->integer('target'), array_keys(StockPlanning::TARGETS), true) ? $request->integer('target') : 30;
+            $rows = StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
             $request->attributes->set('plan_note', 'الكميات مقترحة حسب بيع آخر '.$days.' يوم لتغطي '.$target.' يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.');
         }
         if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
@@ -72,7 +79,7 @@ class PurchaseOrderController extends Controller
         }
 
         if ($request->filled('requests')) {
-            $from = app(\App\Services\PurchaseRequestService::class)->toOrder(array_map('intval', (array) $request->query('requests')), $request->user());
+            $from = app(PurchaseRequestService::class)->toOrder(array_map('intval', (array) $request->query('requests')), $request->user());
             $po->location_id = $from['location_id'];
             $po->notes = 'من طلبات الشراء: '.$from['requests']->pluck('number')->implode('، ');
             $rows = $from['rows'];
@@ -93,7 +100,7 @@ class PurchaseOrderController extends Controller
     }
 
     /** آخر سعر شراء من المورد لكل صنف + أرخص آخر سعر عند غيره (بالوحدة الأساسية قبل الضريبة) */
-    public function lastCosts(Request $request): \Illuminate\Http\JsonResponse
+    public function lastCosts(Request $request): JsonResponse
     {
         $estId = $request->user()->establishment_id;
         $supplier = Party::where('establishment_id', $estId)->where('is_supplier', true)->findOrFail((int) $request->query('supplier'));
@@ -109,18 +116,18 @@ class PurchaseOrderController extends Controller
 
         return view('purchase-orders.edit', [
             'po' => $po,
-            'fromRequests' => $request->attributes->get('requests') ?? \App\Models\PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'number']),
+            'fromRequests' => $request->attributes->get('requests') ?? PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'number']),
             'rows' => old('items', $rows),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'vat_number']),
             // فروع كل مورد (للاختيار في المحرر)
-            'branches' => \App\Models\PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->select('id'))
+            'branches' => PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->select('id'))
                 ->where('kind', 'branch')->orderByDesc('is_default')->orderBy('label')->get()
                 ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => collect([$a->line(), $a->contact_name, $a->phone])->filter()->implode(' · '), 'default' => $a->is_default])->values()),
             'locations' => Location::with('branch')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'products' => Product::with('taxRate', 'units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'stock' => (float) ($stock[$p->id] ?? 0),
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor, 'cost' => $x->cost !== null ? (float) $x->cost : round((float) $p->cost * (float) $x->factor, 4), 'default' => $x->is_default_purchase])->values(),
-                    'vat' => \App\Services\Tax::forPurchase($p, $est, new Party(['vat_number' => 'x']))['vat_rate']])->values(),
+                    'vat' => Tax::forPurchase($p, $est, new Party(['vat_number' => 'x']))['vat_rate']])->values(),
             'defaultTerms' => $est->settings['po_terms'] ?? "يرجى ذكر رقم أمر الشراء في فاتورتكم.\nالتسليم إلى العنوان المذكور في الموعد المتفق عليه، والكميات الزائدة لا تُستلم.\nالأسعار شاملة التوصيل ما لم يُذكر غير ذلك.",
         ]);
     }
@@ -128,7 +135,7 @@ class PurchaseOrderController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $ids = array_map('intval', (array) $request->input('purchase_request_ids', []));
-        $requests = app(\App\Services\PurchaseRequestService::class);
+        $requests = app(PurchaseRequestService::class);
         if ($ids) {
             $requests->toOrder($ids, $request->user()); // تحقق قبل الحفظ
         }
@@ -234,7 +241,7 @@ class PurchaseOrderController extends Controller
             'credit' => $this->service->creditAdvance($purchaseOrder, isset($d['amount']) ? (float) $d['amount'] : null, $d['note'] ?? null, $user),
         };
 
-        return back()->with('status', \App\Models\PurchaseOrderAdvance::KINDS[$a->kind].' بمبلغ '.number_format($a->amount, 2).' — المتبقي على الأمر '.number_format($purchaseOrder->advanceBalance(), 2).'.');
+        return back()->with('status', PurchaseOrderAdvance::KINDS[$a->kind].' بمبلغ '.number_format($a->amount, 2).' — المتبقي على الأمر '.number_format($purchaseOrder->advanceBalance(), 2).'.');
     }
 
     public function cancel(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse

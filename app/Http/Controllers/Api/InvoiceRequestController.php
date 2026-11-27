@@ -7,7 +7,10 @@ use App\Models\CashRegister;
 use App\Models\InvoiceRequest;
 use App\Models\Product;
 use App\Services\InvoiceRequestService;
+use App\Services\PriceLists;
 use App\Services\Pricing;
+use App\Services\Promotions;
+use App\Services\Tax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -73,8 +76,8 @@ class InvoiceRequestController extends Controller
         $est = $register->branch->establishment;
         $products = Product::with('units', 'branchPrices', 'taxRate')->whereIn('id', array_column($r->items, 'product_id'))->get()->keyBy('id');
         $total = 0;
-        $running = \App\Services\Promotions::running($est->id, (int) $register->branch_id);
-        $list = \App\Services\PriceLists::resolve($est->id, $r->party, (int) $register->branch_id);
+        $running = Promotions::running($est->id, (int) $register->branch_id);
+        $list = PriceLists::resolve($est->id, $r->party, (int) $register->branch_id);
         $items = array_map(function ($i) use ($products, $register, $est, $running, $list, &$total) {
             $p = $products[$i['product_id']] ?? null;
             $unit = $p && ! empty($i['unit_id']) ? $p->units->firstWhere('id', (int) $i['unit_id']) : null;
@@ -82,9 +85,9 @@ class InvoiceRequestController extends Controller
             // نفس قائمة الأسعار والعرض اللي بيطبقهم الصندوق عند الإصدار
             $listed = $p && $list ? $list->priceFor($p, $unit, (float) $i['quantity'], $price) : null;
             $price = $listed['price'] ?? $price;
-            $promo = $p && ! ($listed && ! $list->with_promotions) ? \App\Services\Promotions::best($running, $p, (float) $i['quantity'], $price, $unit ? (float) $unit->factor : 1.0) : ['promotion' => null, 'discount' => 0.0];
+            $promo = $p && ! ($listed && ! $list->with_promotions) ? Promotions::best($running, $p, (float) $i['quantity'], $price, $unit ? (float) $unit->factor : 1.0) : ['promotion' => null, 'discount' => 0.0];
             $promoDiscount = round(min($promo['discount'], max(0, (float) $i['quantity'] * $price - (float) ($i['discount'] ?? 0))), 2);
-            $line = $p ? Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0) + $promoDiscount, \App\Services\Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat) : ['line_total' => 0];
+            $line = $p ? Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0) + $promoDiscount, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat) : ['line_total' => 0];
             $total += $line['line_total'];
 
             return ['product_id' => $i['product_id'], 'name' => $p?->name, 'unit_id' => $i['unit_id'] ?? null, 'unit' => $unit?->name ?? ($p ? Product::unitLabel($p->unit) : null),

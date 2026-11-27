@@ -2,23 +2,55 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomField;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\TaxRate;
+use App\Models\WarrantyAgent;
+use App\Services\StockPlanning;
 use App\Services\StockService;
+use App\Services\Tax;
+use App\Services\VariantService;
+use App\Support\Alerts;
+use App\Support\ProductImage;
+use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class ProductController extends Controller
 {
-    public function index(Request $request): View
+    /** تصدير القائمة الحالية بنفس عناوين قالب الاستيراد (يرجع يتستورد بوضع التحديث) + الرصيد في فروع المستخدم */
+    private function export(Request $request, $products, string $format)
+    {
+        $branchIds = $request->user()->branchIds();
+        $fields = CustomField::for($request->user()->establishment_id, 'product');
+        $defaultTax = TaxRate::where('establishment_id', $request->user()->establishment_id)->where('is_default', true)->value('name');
+        $qty = fn ($p) => $p->has_variants
+            ? $p->variants->sum(fn ($v) => $v->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity'))
+            : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
+
+        return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
+            ['رمز الصنف', 'اسم الصنف', 'الاسم بالإنجليزي', 'الباركود', 'التصنيف', 'الماركة', 'النوع', 'الوحدة', 'سعر البيع', 'التكلفة', 'الضريبة', 'المورد', 'الرصيد', 'مفعّل', ...$fields->pluck('label')],
+            $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
+                $p->type === 'service' ? 'خدمة' : 'مخزني', Product::unitLabel($p->unit), (float) $p->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? 'نعم' : 'لا',
+                ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
+            $format, 'الأصناف');
+    }
+
+    public function index(Request $request): View|Response
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
@@ -26,7 +58,7 @@ class ProductController extends Controller
         $match = fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', $search)
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
-        $cf = \App\Models\CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
+        $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
         $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
@@ -34,18 +66,21 @@ class ProductController extends Controller
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
-            ->tap(fn ($q) => \App\Models\CustomField::applyFilters($q, $cf, $request->query('cf')))
+            ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
                 ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
-            ->orderBy('name')
-            ->paginate(20)->withQueryString();
+            ->orderBy('name');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return $this->export($request, $products->with('taxRate')->get(), $format);
+        }
+        $products = $products->paginate(20)->withQueryString();
 
         $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('has_variants', false);
         $levels = DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
 
-        return view('products', ['cfFilters' => $cf, 'cf' => \App\Models\CustomField::selected($request->query('cf')),
+        return view('products', ['cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')),
             'summary' => [
                 'products' => $estProducts()->count(),
                 'inactive' => $estProducts()->where('is_active', false)->count(),
@@ -56,15 +91,15 @@ class ProductController extends Controller
                 'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
             ],
             'products' => $products,
-            'branches' => \App\Models\Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'code', 'name']),
+            'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
-            'brands' => \App\Models\Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
-            'taxRates' => \App\Models\TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
+            'brands' => Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
+            'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
-            'agents' => \App\Models\WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
+            'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
             'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
-            'suppliers' => \App\Models\Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
+            'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -118,7 +153,7 @@ class ProductController extends Controller
         return response()->json(['product' => [
             'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'barcode' => $data['barcodes'] ?: null, 'type' => $product->type,
             'price' => (float) $product->price, 'cost' => (float) $product->cost, 'unit' => Product::unitLabel($product->unit), 'units' => [],
-            'vat' => \App\Services\Tax::forPurchase($product, $est, new Party(['vat_number' => 'x']))['vat_rate'],
+            'vat' => Tax::forPurchase($product, $est, new Party(['vat_number' => 'x']))['vat_rate'],
             'stock' => 0, 'reorder' => 0, 'src' => 0, 'dst' => 0, 'track_serials' => false, 'batches' => false, 'serials' => false,
         ]], 201);
     }
@@ -133,7 +168,7 @@ class ProductController extends Controller
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data, $product));
             if ($product->has_variants) {
-                app(\App\Services\VariantService::class)->syncFromParent($product);
+                app(VariantService::class)->syncFromParent($product);
 
                 return;
             }
@@ -213,11 +248,11 @@ class ProductController extends Controller
         return back()->with('status', $rows->isEmpty() ? 'تم حذف وصفة «'.$product->name.'».' : 'تم حفظ وصفة «'.$product->name.'» ('.$rows->count().' مكوّن).');
     }
 
-    public function uploadImage(Request $request, Product $product): RedirectResponse|\Illuminate\Http\JsonResponse
+    public function uploadImage(Request $request, Product $product): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
         $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => 'الصورة أكبر من 8 ميجا.']);
-        \App\Support\ProductImage::store($product, $request->file('image'));
+        ProductImage::store($product, $request->file('image'));
 
         return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', 'تم حفظ صورة «'.$product->name.'».');
     }
@@ -225,17 +260,17 @@ class ProductController extends Controller
     public function removeImage(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        \App\Support\ProductImage::delete($product);
+        ProductImage::delete($product);
 
         return back()->with('status', 'تم حذف صورة «'.$product->name.'».');
     }
 
     /** يعرض صورة الصنف من القرص (الرابط فيه رقم الصنف + رمز عشوائي) */
-    public function image(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function image(string $file): BinaryFileResponse
     {
         $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
         abort_unless($product->image_path && basename($product->image_path) === $file, 404);
-        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $disk = Storage::disk('local');
         abort_unless($disk->exists($product->image_path), 404);
 
         return response()->file($disk->path($product->image_path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
@@ -297,7 +332,7 @@ class ProductController extends Controller
             ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom'])->all(),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
-            ...($request->has('brand') ? ['brand_id' => \App\Models\Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
+            ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
@@ -416,10 +451,10 @@ class ProductController extends Controller
     public function autoReorder(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('stock'), 403);
-        $loc = \App\Models\Location::whereIn('branch_id', $request->user()->branchIds())->findOrFail($request->integer('location'));
-        $days = in_array($request->integer('days'), array_keys(\App\Services\StockPlanning::DAYS), true) ? $request->integer('days') : 30;
-        $n = \App\Services\StockPlanning::applyReorderLevels($request->user()->establishment_id, $loc->id, $days);
-        \App\Support\Alerts::forget($request->user());
+        $loc = Location::whereIn('branch_id', $request->user()->branchIds())->findOrFail($request->integer('location'));
+        $days = in_array($request->integer('days'), array_keys(StockPlanning::DAYS), true) ? $request->integer('days') : 30;
+        $n = StockPlanning::applyReorderLevels($request->user()->establishment_id, $loc->id, $days);
+        Alerts::forget($request->user());
 
         return back()->with('status', $n ? "تم ضبط حد الطلب لـ {$n} صنف في «{$loc->name}» حسب بيع آخر {$days} يوم." : 'حدود الطلب مضبوطة أصلاً — ما فيه تغيير.');
     }

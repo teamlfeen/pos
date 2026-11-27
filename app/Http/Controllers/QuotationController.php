@@ -3,12 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
-use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\PaymentTerminal;
+use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Services\PrepaymentService;
@@ -22,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** عروض الأسعار وأوامر البيع */
@@ -107,7 +109,7 @@ class QuotationController extends Controller
             'branches' => $branches,
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'vat_number']),
             // عناوين التوصيل لكل عميل (للاختيار في المحرر)
-            'addresses' => \App\Models\PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->select('id'))
+            'addresses' => PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->select('id'))
                 ->where('kind', 'address')->orderByDesc('is_default')->orderBy('label')->get()
                 ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => $a->line(), 'default' => $a->is_default])->values()),
             'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get()
@@ -119,7 +121,7 @@ class QuotationController extends Controller
             ],
             'canPrice' => $u->can('price-override'),
             'canDiscount' => $u->can('discount'),
-            'priceLists' => \App\Models\PriceList::where('establishment_id', $u->establishment_id)->where('is_active', true)->withCount('items')->orderBy('name')->get(),
+            'priceLists' => PriceList::where('establishment_id', $u->establishment_id)->where('is_active', true)->withCount('items')->orderBy('name')->get(),
         ]);
     }
 
@@ -142,7 +144,7 @@ class QuotationController extends Controller
         }
         try {
             return response()->json($this->service->preview(Branch::findOrFail($data['branch_id']), $items, $data['party_id'] ?? null, $request->user()->can('price-override') ? ($data['price_list_id'] ?? null) : null));
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
         }
     }

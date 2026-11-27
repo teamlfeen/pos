@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\TransferRequestController as Web;
 use App\Models\Location;
 use App\Models\Product;
+use App\Models\SerialNumber;
 use App\Models\StockTransfer;
 use App\Models\TransferRequest;
 use App\Services\StockTransferService;
@@ -161,7 +162,7 @@ class TransferRequestController extends Controller
         $src = DB::table('stock_levels')->where('location_id', $r->from_location_id)->pluck('quantity', 'product_id');
         $dispatch = $this->canDispatch($request, $r);
         // القطع المتوفرة في المصدر للأصناف المتتبَّعة (لاختيارها عند الصرف)
-        $sn = $dispatch && $r->status === 'pending' ? \App\Models\SerialNumber::where('location_id', $r->from_location_id)->where('status', 'in_stock')
+        $sn = $dispatch && $r->status === 'pending' ? SerialNumber::where('location_id', $r->from_location_id)->where('status', 'in_stock')
             ->whereIn('product_id', $r->items->filter(fn ($i) => $i->product->track_serials)->pluck('product_id'))
             ->orderBy('received_on')->orderBy('id')->get(['product_id', 'serial'])->groupBy('product_id') : collect();
         $loc = fn ($l) => ['id' => $l->id, 'name' => $l->name, 'branch' => $l->branch->name];

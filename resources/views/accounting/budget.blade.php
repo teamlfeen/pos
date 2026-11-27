@@ -14,7 +14,7 @@
 <x-layouts.app :title="$budget->name" :subtitle="'الموازنة مقابل الفعلي — '.$periodLabel.($center !== null ? ' — '.$centers[$center] : ' — كل المراكز')">
     <x-slot:actions>
         <a href="{{ route('accounting.budgets') }}" class="btn btn-ghost">→ الموازنات</a>
-        <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-ghost">تصدير Excel</a>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx']) }}" class="btn btn-ghost">تصدير Excel</a>
         <button type="button" onclick="print()" class="btn btn-ghost">طباعة</button>
         <a href="{{ route('accounting.budgets.edit', $budget) }}" class="btn btn-primary">{{ $budget->isApproved() ? 'البنود' : 'تعديل البنود' }}</a>
     </x-slot:actions>

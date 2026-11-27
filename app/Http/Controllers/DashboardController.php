@@ -10,6 +10,7 @@ use App\Models\Party;
 use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Services\SalesAnalytics;
+use App\Services\StockPlanning;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -147,7 +148,7 @@ class DashboardController extends Controller
         [$methodsNow, $methodsPrev] = [$byMethod($from, $to), $byMethod($prevFrom, $prevTo)];
 
         // صحة المخزون (نفس حسابات تقرير تخطيط المخزون: بيع آخر 30 يوم)
-        $plan = \App\Services\StockPlanning::plan($est->id, DB::table('locations')->whereIn('branch_id', $branchIds)->pluck('id'));
+        $plan = StockPlanning::plan($est->id, DB::table('locations')->whereIn('branch_id', $branchIds)->pluck('id'));
         $runout = $plan->filter(fn ($r) => $r->velocity > 0 && $r->suggested > 0 && ($r->stock <= 0 || $r->cover < 7));
         $dead = $plan->filter(fn ($r) => $r->stock > 0 && $r->used <= 0);
         $stockHealth = [

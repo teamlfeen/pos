@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Loyalty;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
 class SettingsController extends Controller
@@ -37,7 +39,7 @@ class SettingsController extends Controller
             ],
             'المبيعات' => [
                 ['loyalty.index', 'برنامج الولاء', 'نقاط للعميل على كل فاتورة تُستبدل في نقطة البيع: نسبة الكسب، قيمة النقطة، حد الاستبدال، والصلاحية.', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings'),
-                    [[(int) DB::table('parties')->where('establishment_id', $est)->sum('loyalty_points'), \App\Services\Loyalty::enabled($u->establishment) ? 'نقطة قائمة' : 'نقطة (البرنامج موقوف)'], [DB::table('parties')->where('establishment_id', $est)->where('loyalty_points', '>', 0)->count(), 'عميل برصيد']]],
+                    [[(int) DB::table('parties')->where('establishment_id', $est)->sum('loyalty_points'), Loyalty::enabled($u->establishment) ? 'نقطة قائمة' : 'نقطة (البرنامج موقوف)'], [DB::table('parties')->where('establishment_id', $est)->where('loyalty_points', '>', 0)->count(), 'عميل برصيد']]],
             ],
             'الوصول' => [
                 ['users.index', 'المستخدمين', 'الموظفين وفروعهم وأدوارهم، والإيقاف والتفعيل.', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users'),
@@ -47,6 +49,6 @@ class SettingsController extends Controller
             ],
         ];
 
-        return view('settings-home', ['sections' => array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[4] && \Illuminate\Support\Facades\Route::has($i[0]))), $sections))]);
+        return view('settings-home', ['sections' => array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[4] && Route::has($i[0]))), $sections))]);
     }
 }

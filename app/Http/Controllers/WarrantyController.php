@@ -6,7 +6,6 @@ use App\Models\InvoiceItem;
 use App\Models\WarrantyAgent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** الضمانات: البحث عن ضمان فاتورة/عميل/رقم تسلسلي، وإدارة الوكلاء ومراكز الصيانة */

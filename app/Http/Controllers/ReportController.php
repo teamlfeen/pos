@@ -3,24 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Department;
+use App\Models\GiftCard;
 use App\Models\Location;
+use App\Models\OnlineOrder;
 use App\Models\Party;
+use App\Models\PosVoid;
 use App\Models\Product;
 use App\Models\User;
 use App\Reports;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Services\SalesAnalytics;
+use App\Services\StockPlanning;
 use App\Support\DateRange;
+use App\Support\Spreadsheet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Mpdf\Mpdf;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** مركز التقارير: الكتالوج، العرض بالفلاتر، والتصدير (Excel/CSV، PDF، طباعة) */
 class ReportController extends Controller
@@ -82,15 +87,15 @@ class ReportController extends Controller
                 'group_by' => $need('group_by') ? SalesAnalytics::GROUPS : null,
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
                 'view' => $need('stock_view') ? ['product' => 'حسب الصنف', 'location' => 'حسب الموقع'] : null,
-                'card_type' => $need('card_type') ? \App\Models\GiftCard::TYPES : null,
-                'order_status' => $need('order_status') ? \App\Models\OnlineOrder::STATUSES : null,
-                'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', \App\Models\CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
+                'card_type' => $need('card_type') ? GiftCard::TYPES : null,
+                'order_status' => $need('order_status') ? OnlineOrder::STATUSES : null,
+                'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
                 'collection_channel' => $need('collection_channel') ? Reports\Finance\CollectorCollections::CHANNELS : null,
                 'collection_view' => $need('collection_view') ? Reports\Finance\CollectorCollections::VIEWS : null,
                 'plan_view' => $need('plan_view') ? Reports\Stock\StockPlanning::VIEWS : null,
-                'plan_days' => $need('plan_days') ? \App\Services\StockPlanning::DAYS : null,
-                'plan_target' => $need('plan_target') ? \App\Services\StockPlanning::TARGETS : null,
-                'void_action' => $need('void_action') ? \App\Models\PosVoid::ACTIONS : null,
+                'plan_days' => $need('plan_days') ? StockPlanning::DAYS : null,
+                'plan_target' => $need('plan_target') ? StockPlanning::TARGETS : null,
+                'void_action' => $need('void_action') ? PosVoid::ACTIONS : null,
                 'void_view' => $need('void_view') ? Reports\Sales\PosVoids::VIEWS : null,
                 'cheque_view' => $need('cheque_view') ? Reports\Finance\ChequesMaturity::VIEWS : null,
                 'party_type' => $need('party_type') ? ['customers' => 'مستحق لنا (عملاء)', 'suppliers' => 'مستحق علينا (موردين)'] : null,
@@ -100,25 +105,18 @@ class ReportController extends Controller
 
     public function export(Request $request, string $key, string $format): Response
     {
-        abort_unless(in_array($format, ['csv', 'pdf'], true), 404);
+        abort_unless(in_array($format, ['xlsx', 'csv', 'pdf'], true), 404);
         [$report, $ctx, $rows, $totals] = $this->run($request, $key);
         $columns = $report->columns($ctx);
         $name = $report::key().'-'.implode('_', $ctx->range->dates());
 
-        if ($format === 'csv') {
-            // CSV بـ BOM عشان Excel يفتح العربي صح
-            return new StreamedResponse(function () use ($columns, $rows, $totals) {
-                $out = fopen('php://output', 'w');
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, array_column($columns, 0));
-                foreach ($rows as $row) {
-                    fputcsv($out, array_map(fn ($k) => $row[$k] ?? '', array_keys($columns)));
-                }
-                if ($totals) {
-                    fputcsv($out, array_map(fn ($k) => $k === array_key_first($columns) ? 'الإجمالي' : ($totals[$k] ?? ''), array_keys($columns)));
-                }
-                fclose($out);
-            }, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="'.$name.'.csv"']);
+        if ($format !== 'pdf') {
+            $lines = collect($rows)->map(fn ($row) => array_map(fn ($k) => $row[$k] ?? '', array_keys($columns)));
+            if ($totals) {
+                $lines->push(array_map(fn ($k) => $k === array_key_first($columns) ? 'الإجمالي' : ($totals[$k] ?? ''), array_keys($columns)));
+            }
+
+            return Spreadsheet::download($name, array_column($columns, 0), $lines, $format, mb_substr($report->title(), 0, 31));
         }
 
         $html = view('reports.pdf', [

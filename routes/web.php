@@ -397,7 +397,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
-    Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'csv|pdf'])->name('reports.export');
+    Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'xlsx|csv|pdf'])->name('reports.export');
 
     Route::middleware('can:settings')->group(function () {
         Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');

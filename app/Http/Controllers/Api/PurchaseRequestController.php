@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Location;
+use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
+use App\Services\PurchaseOrderService;
 use App\Services\PurchaseRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +26,7 @@ class PurchaseRequestController extends Controller
         return response()->json(['data' => $locations->map(fn ($l) => [
             'id' => $l->id, 'name' => $l->name, 'branch' => $l->branch->name,
             'low' => array_map(fn ($s) => ['product_id' => $s['product_id'], 'name' => $s['name'], 'stock' => $s['stock'], 'reorder' => $s['reorder'], 'quantity' => $s['quantity']],
-                \App\Services\PurchaseOrderService::suggestions($l->id)),
+                PurchaseOrderService::suggestions($l->id)),
         ])->values()]);
     }
 
@@ -87,7 +89,7 @@ class PurchaseRequestController extends Controller
             'created_at' => $r->created_at->toIso8601String(),
             'review' => $r->reviewed_at ? ['by' => $r->reviewer?->name, 'at' => $r->reviewed_at->toIso8601String(), 'note' => $r->review_note] : null,
             'purchase_order' => $r->purchaseOrder ? ['number' => $r->purchaseOrder->number, 'status' => $r->purchaseOrder->status,
-                'status_label' => \App\Models\PurchaseOrder::STATUSES[$r->purchaseOrder->status]] : null,
+                'status_label' => PurchaseOrder::STATUSES[$r->purchaseOrder->status]] : null,
             'items' => $r->items->map(fn ($i) => [
                 'product_id' => $i->product_id, 'name' => $i->product->name, 'unit_id' => $i->product_unit_id, 'unit' => $i->unit_name,
                 'quantity' => $i->quantity, 'approved_quantity' => $i->approved_quantity, 'note' => $i->note,

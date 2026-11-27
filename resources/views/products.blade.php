@@ -1,6 +1,6 @@
 @php $canStock = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="الأصناف والمخزون">
-    <x-slot:actions>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">استيراد</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">ملصقات</a><button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>@endif</x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل — بنفس أعمدة قالب الاستيراد">تصدير Excel</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">استيراد</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">ملصقات</a><button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>@endif</x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="الأصناف" :value="$summary['products']" :hint="$summary['inactive'].' غير مفعّل · '.$summary['services'].' خدمة'" />
         <x-stat label="قيمة المخزون (بالتكلفة)" :value="$summary['stock_cost']" money />

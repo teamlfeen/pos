@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** العروض الترويجية: إضافة/تعديل/إيقاف، وأثر كل عرض (عدد السطور وقيمة الخصم) */
@@ -91,7 +92,7 @@ class PromotionController extends Controller
             'ends_at.after' => 'نهاية العرض لازم تكون بعد بدايته.',
         ]);
         if ($d['type'] === 'percent' && (float) $d['value'] > 100) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['value' => 'النسبة لا تتجاوز 100%.']);
+            throw ValidationException::withMessages(['value' => 'النسبة لا تتجاوز 100%.']);
         }
         // التواريخ تُدخل بتوقيت المنشأة وتُخزن بتوقيت التطبيق
         $tz = config('app.display_timezone');

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -61,7 +62,7 @@ class AuthController extends Controller
             'role' => $user->roleName(),
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
             'establishment' => ['id' => $est->id, 'name' => $est->name, 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR'],
-            'branches' => \App\Models\Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'code', 'name'])->toArray(),
+            'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'code', 'name'])->toArray(),
         ];
     }
 }

@@ -39,7 +39,7 @@
             @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf])
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
-        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'cf' => $cf, 'export' => 'csv'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير</a>
+        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'cf' => $cf, 'export' => 'xlsx'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير Excel</a>
         <div data-cols-slot="{{ $customer ? 'customers' : 'suppliers' }}"></div>
     </div>
 

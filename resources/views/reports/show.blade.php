@@ -16,7 +16,7 @@
                     <a href="{{ $a[1] }}" class="btn btn-primary">{{ $a[0] }}</a>
                 @endif
             @endforeach
-            <a href="{{ route('reports.export', [$report::key(), 'csv'] + $exportQuery) }}" class="btn btn-ghost">تصدير Excel</a>
+            <a href="{{ route('reports.export', [$report::key(), 'xlsx'] + $exportQuery) }}" class="btn btn-ghost">تصدير Excel</a>
             <a href="{{ route('reports.export', [$report::key(), 'pdf'] + $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" onclick="window.print()" class="btn btn-primary">طباعة</button>
         </div>

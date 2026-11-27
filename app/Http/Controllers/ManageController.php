@@ -10,6 +10,7 @@ use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\PaymentTerminal;
 use App\Payments\Terminals\TerminalManager;
+use App\Support\ScaleBarcode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,7 +101,7 @@ class ManageController extends Controller
             'scale.enabled' => ['boolean'],
             'scale.prefix' => ['nullable', 'required_if:scale.enabled,1', 'digits_between:1,2'],
             'scale.plu_digits' => ['nullable', 'integer', 'between:4,6'],
-            'scale.mode' => ['nullable', Rule::in(array_keys(\App\Support\ScaleBarcode::MODES))],
+            'scale.mode' => ['nullable', Rule::in(array_keys(ScaleBarcode::MODES))],
         ], [
             'scale.prefix.required_if' => 'حدد بادئة باركود الميزان (غالباً 2 أو 20).',
         ]);

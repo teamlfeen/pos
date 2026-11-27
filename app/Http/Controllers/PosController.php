@@ -2,19 +2,39 @@
 
 namespace App\Http\Controllers;
 
+use App\Accounting\Budgets;
+use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\CustomerDeposit;
+use App\Models\CustomerGroup;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
+use App\Models\Location;
+use App\Models\LoyaltyTransaction;
+use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PosVoid;
 use App\Models\Product;
+use App\Models\Promotion;
+use App\Models\SerialNumber;
+use App\Services\AccountTransferService;
+use App\Services\Loyalty;
+use App\Services\OnlineOrderService;
 use App\Services\PosApprovalService;
+use App\Services\PriceLists;
+use App\Services\RegisterSessionService;
+use App\Services\Reservations;
 use App\Services\SaleService;
+use App\Services\StockService;
+use App\Services\Tax;
+use App\Support\Barcode;
+use App\Support\ScaleBarcode;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
@@ -33,11 +53,11 @@ class PosController extends Controller
         $products = collect();
         if ($register) {
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
-            $reserved = \App\Services\Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
+            $reserved = Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
-            $serials = \App\Models\SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
+            $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
@@ -46,7 +66,7 @@ class PosController extends Controller
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
-                    'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
+                    'vat' => Tax::forSale($p, $est)['vat_rate'],
                     'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle(),
                     // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق
                     'stock' => $p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
@@ -65,8 +85,8 @@ class PosController extends Controller
             'products' => $products,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
                 ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id'])
-                ->selectSub(\App\Models\CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
-                ->selectSub(\App\Models\CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
+                ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
+                ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
@@ -76,22 +96,22 @@ class PosController extends Controller
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
             'autoOnline' => $request->integer('online') ?: null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
-            'promotions' => $register ? \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+            'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
                 ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
                 ->map->forPos()->values() : collect(),
             // قوائم الأسعار السارية للفرع (الشاشة تحسب بنفس خوارزمية الخادم)
-            'priceLists' => $register ? \App\Services\PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
+            'priceLists' => $register ? PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
             'canPriceList' => $user->can('price-override'),
             // حسابات الطرف الثاني لسحب/إيداع الدرج (خزنة، بنك، صندوق آخر) — بدون درج هذا الصندوق
             // الترتيب: خزنة (نقدية غير مربوطة بصندوق) ثم البنوك والمحافظ ثم أدراج الصناديق الثانية؛ عهد المحصّلين لها شاشتها
             'drawerAccounts' => $register && $user->can('manage-cash') ? self::drawerAccounts($user->establishment_id, $register) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
-            'scale' => \App\Support\ScaleBarcode::settings($user->establishment),
+            'scale' => ScaleBarcode::settings($user->establishment),
             'vatRate' => (float) $user->establishment->vat_rate,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
-            'loyalty' => \App\Services\Loyalty::enabled($user->establishment) ? \App\Services\Loyalty::settings($user->establishment) : null,
+            'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
         ]);
     }
 
@@ -100,7 +120,7 @@ class PosController extends Controller
     {
         $user = $request->user();
         $register = CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->findOrFail((int) $request->query('register'));
-        $promotions = \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+        $promotions = Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
             ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
@@ -149,7 +169,7 @@ class PosController extends Controller
      * حركة نقدية من شاشة البيع أثناء الوردية: سحب من الدرج لخزنة/بنك، إيداع فكة في الدرج (تحويل بين الحسابات)،
      * أو مصروف نثري من الدرج. كلها تنربط بوردية هذا الصندوق فالنقد المتوقع عند الإغلاق يطلع صحيح.
      */
-    public function cash(Request $request, \App\Services\AccountTransferService $transfers): JsonResponse
+    public function cash(Request $request, AccountTransferService $transfers): JsonResponse
     {
         $user = $request->user();
         abort_unless($user->can('manage-cash'), 403);
@@ -158,7 +178,7 @@ class PosController extends Controller
             'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense'])],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'account_id' => ['nullable', 'required_unless:kind,expense', 'integer'],
-            'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(\App\Models\CashMovement::EXPENSE_TYPES))],
+            'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
             'notes' => ['nullable', 'string', 'max:255'],
         ], ['account_id.required_unless' => 'اختر الحساب.', 'expense_type.required_if' => 'اختر نوع المصروف.']);
         $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
@@ -176,13 +196,13 @@ class PosController extends Controller
             if ($amount - (float) $cash->balance > 0.004) {
                 throw ValidationException::withMessages(['amount' => 'رصيد «'.$cash->name.'» ('.number_format((float) $cash->balance, 2).') ما يكفي.']);
             }
-            $overruns = rescue(fn () => app(\App\Accounting\Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
+            $overruns = rescue(fn () => app(Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
                 $register->branch_id, $register->department_id, $amount), [], true);
             if (collect($overruns)->contains('control', 'block')) {
                 throw ValidationException::withMessages(['amount' => 'المصروف يتجاوز الموازنة المعتمدة والموازنة تمنع التجاوز — اطلب من المحاسب تسجيله.']);
             }
             $over = $overruns ? max(array_column($overruns, 'over')) : null;
-            $m = \App\Models\CashMovement::create([
+            $m = CashMovement::create([
                 'establishment_id' => $user->establishment_id, 'branch_id' => $register->branch_id,
                 'cash_register_id' => $register->id, 'register_session_id' => $register->openSession->id,
                 'direction' => 'out', 'method' => 'cash', 'category' => 'expense', 'expense_type' => $data['expense_type'],
@@ -190,7 +210,7 @@ class PosController extends Controller
                 'description' => $notes ?? 'مصروف نثري من نقطة البيع', 'user_id' => $user->id,
                 'budget_overrun' => $over, 'budget_override_by' => $over ? $user->id : null,
             ]);
-            $label = 'مصروف '.\App\Models\CashMovement::EXPENSE_TYPES[$data['expense_type']].' من الدرج';
+            $label = 'مصروف '.CashMovement::EXPENSE_TYPES[$data['expense_type']].' من الدرج';
             $ref = null;
         } else {
             $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id']);
@@ -209,7 +229,7 @@ class PosController extends Controller
             $ref = $t->number;
             $over = null;
         }
-        $summary = app(\App\Services\RegisterSessionService::class)->summary($register->openSession);
+        $summary = app(RegisterSessionService::class)->summary($register->openSession);
 
         return response()->json([
             'message' => $label.' · '.number_format($amount, 2).($ref ? ' — سند '.$ref : ''),
@@ -306,17 +326,17 @@ class PosController extends Controller
     }
 
     /** طلب أونلاين بشكل طلب الموظف في الشاشة: البنود بسعرها المثبّت + رسوم التوصيل، والمحجوز له (يرجع متاح لما يتحمل) */
-    public static function onlinePayload(\App\Models\OnlineOrder $o): array
+    public static function onlinePayload(OnlineOrder $o): array
     {
         $items = $o->saleItems();
         if ((float) $o->delivery_fee > 0) {
-            $items[] = ['product_id' => \App\Services\OnlineOrderService::deliveryProduct($o->establishment_id)->id, 'unit_id' => null, 'quantity' => 1, 'price' => (float) $o->delivery_fee, 'discount' => 0];
+            $items[] = ['product_id' => OnlineOrderService::deliveryProduct($o->establishment_id)->id, 'unit_id' => null, 'quantity' => 1, 'price' => (float) $o->delivery_fee, 'discount' => 0];
         }
 
         return [
             'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
-            'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => \App\Models\OnlineOrder::STATUSES[$o->status], 'tone' => \App\Models\OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
-            'hold' => in_array($o->status, \App\Models\OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
+            'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status], 'tone' => OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
+            'hold' => in_array($o->status, OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
         ];
     }
 
@@ -327,7 +347,7 @@ class PosController extends Controller
      * والكمية المتوفرة (اختياري) تنضاف تعبئة يدوية في موقع الصندوق عشان يتباع على طول.
      * يرجع الصنف بنفس شكل أصناف الشاشة.
      */
-    public function quickProduct(Request $request, CashRegister $register, \App\Services\StockService $stock): JsonResponse
+    public function quickProduct(Request $request, CashRegister $register, StockService $stock): JsonResponse
     {
         $user = $request->user();
         abort_unless($user->can('stock'), 403, 'إضافة الأصناف تحتاج صلاحية المخزون.');
@@ -345,7 +365,7 @@ class PosController extends Controller
         return response()->json(['product' => [
             'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => null, 'price' => $product->salePrice(null, (int) $register->branch_id),
             'unit' => Product::unitLabel($product->unit), 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
-            'vat' => \App\Services\Tax::forSale($product, $est)['vat_rate'], 'category' => null, 'category_id' => null,
+            'vat' => Tax::forSale($product, $est)['vat_rate'], 'category' => null, 'category_id' => null,
             'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
             'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,
             'barcodes' => $product->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null])->values(),
@@ -358,14 +378,14 @@ class PosController extends Controller
         abort_unless($user->can('sell') && $product->establishment_id === $user->establishment_id, 404);
 
         $levels = DB::table('stock_levels')->where('product_id', $product->id)->pluck('quantity', 'location_id');
-        $rows = \App\Models\Location::with('branch:id,name')->where('is_active', true)
+        $rows = Location::with('branch:id,name')->where('is_active', true)
             ->whereHas('branch', fn ($b) => $b->where('establishment_id', $user->establishment_id))
             ->orderBy('branch_id')->orderBy('id')->get()
             ->map(function ($l) use ($levels, $product) {
                 $qty = (float) ($levels[$l->id] ?? 0);
-                $held = (float) (\App\Services\Reservations::reserved($l->id, [$product->id])[$product->id] ?? 0);
+                $held = (float) (Reservations::reserved($l->id, [$product->id])[$product->id] ?? 0);
 
-                return ['location_id' => $l->id, 'branch' => $l->branch?->name, 'location' => $l->name, 'type' => \App\Models\Location::TYPES[$l->type] ?? null,
+                return ['location_id' => $l->id, 'branch' => $l->branch?->name, 'location' => $l->name, 'type' => Location::TYPES[$l->type] ?? null,
                     'quantity' => round($qty, 3), 'reserved' => round($held, 3), 'available' => round($qty - $held, 3)];
             })->filter(fn ($r) => $r['quantity'] != 0 || $r['reserved'] != 0)->values();
 
@@ -384,10 +404,10 @@ class PosController extends Controller
     }
 
     /** طلبات المتجر المفتوحة لفرع الصندوق: الجاهز أولاً ثم مع المندوب ثم قيد التجهيز ثم الجديد */
-    public static function onlineFor(CashRegister $register): \Illuminate\Support\Collection
+    public static function onlineFor(CashRegister $register): Collection
     {
-        return \App\Models\OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
-            ->whereIn('status', ['new', ...\App\Models\OnlineOrder::HOLDING])->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'accepted' THEN 2 ELSE 3 END")->oldest()->get()
+        return OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
+            ->whereIn('status', ['new', ...OnlineOrder::HOLDING])->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'accepted' THEN 2 ELSE 3 END")->oldest()->get()
             ->map(fn ($o) => self::onlinePayload($o))->values();
     }
 
@@ -410,9 +430,9 @@ class PosController extends Controller
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
             'share_text' => 'شكراً لتسوقك من '.$invoice->establishment?->name."\nفاتورتك رقم {$invoice->number} بمبلغ ".number_format((float) $invoice->total, 2)." ر.س\n".route('invoices.public', $invoice->public_token),
-            'public_qr' => \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
-            'points_earned' => (int) \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
-            'points_balance' => $invoice->party_id ? (int) \App\Models\Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
+            'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
+            'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
+            'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
         ];
     }
 

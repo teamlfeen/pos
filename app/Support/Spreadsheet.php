@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use ZipArchive;
 
 /**
@@ -176,7 +177,16 @@ class Spreadsheet
             }
             $data .= '</row>';
         }
-        $cols = '<cols><col min="1" max="'.max(1, count($headers)).'" width="20" customWidth="1"/></cols>';
+        // عرض كل عمود حسب أطول قيمة فيه (أول 500 صف)
+        $cols = '';
+        foreach (array_keys(array_values($headers)) as $c) {
+            $len = 6;
+            foreach (array_slice([$headers, ...$rows], 0, 500) as $line) {
+                $len = max($len, mb_strlen((string) (array_values($line)[$c] ?? '')));
+            }
+            $cols .= '<col min="'.($c + 1).'" max="'.($c + 1).'" width="'.min(60, $len + 3).'" customWidth="1"/>';
+        }
+        $cols = '<cols>'.($cols ?: '<col min="1" max="1" width="20" customWidth="1"/>').'</cols>';
         $files = [
             '[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
             '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -196,5 +206,36 @@ class Spreadsheet
         @unlink($tmp);
 
         return $bin;
+    }
+
+    /**
+     * تنزيل جدول كملف Excel ‏(xlsx، الافتراضي) أو CSV بـ BOM عشان العربي يفتح صح.
+     * $name بدون امتداد.
+     */
+    public static function download(string $name, array $headers, iterable $rows, string $format = 'xlsx', string $sheet = 'Sheet1'): Response
+    {
+        $rows = array_map(fn ($r) => array_values((array) $r), is_array($rows) ? $rows : iterator_to_array($rows, false));
+        if ($format === 'csv') {
+            return response()->streamDownload(function () use ($headers, $rows) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, $headers);
+                foreach ($rows as $r) {
+                    fputcsv($out, $r);
+                }
+                fclose($out);
+            }, $name.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        return response(self::xlsx($headers, $rows, $sheet), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$name.'.xlsx"',
+        ]);
+    }
+
+    /** صيغة التصدير من ?export= (xlsx أو csv)، وnull لو مش طلب تصدير */
+    public static function format(?string $v): ?string
+    {
+        return in_array($v, ['xlsx', 'csv'], true) ? $v : null;
     }
 }

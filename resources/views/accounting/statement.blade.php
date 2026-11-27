@@ -1,7 +1,7 @@
 @php use App\Support\Money; $partyName = $partyId ? $parties->firstWhere('id', $partyId)?->name : null; @endphp
 <x-layouts.app :title="'كشف حساب — '.$account->name" :subtitle="$account->code.' · '.\App\Models\LedgerAccount::TYPES[$account->type].($partyName ? ' · '.$partyName : '').' · '.$range->label()">
     <x-slot:actions>
-        <a href="{{ request()->fullUrlWithQuery(['export' => 'csv', 'account' => $account->id]) }}" class="btn btn-ghost">تصدير Excel</a>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'account' => $account->id]) }}" class="btn btn-ghost">تصدير Excel</a>
         <button type="button" onclick="print()" class="btn btn-ghost">طباعة</button>
     </x-slot:actions>
     @include('accounting._tabs')

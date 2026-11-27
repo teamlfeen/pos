@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\CashMovement;
 use App\Models\Invoice;
+use App\Models\LoyaltyTransaction;
 
 /** بيانات العرض المشتركة بين A4 والحراري وPDF والرابط العام */
 class InvoiceView
@@ -45,7 +46,7 @@ class InvoiceView
     /** نقاط الفاتورة للطباعة: المكتسبة (أو الملغاة بالمرتجع)، المستخدمة، والرصيد بعدها */
     public static function loyalty(Invoice $invoice): ?array
     {
-        $tx = \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
+        $tx = LoyaltyTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
         if ($tx->isEmpty()) {
             return null;
         }

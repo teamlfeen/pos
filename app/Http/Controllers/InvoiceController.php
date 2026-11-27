@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Services\ReturnService;
 use App\Support\InvoicePdf;
 use App\Support\InvoiceView;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 
 class InvoiceController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
         $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'zatca_status', 'from', 'to']);
@@ -25,12 +27,28 @@ class InvoiceController extends Controller
             ->where('establishment_id', $user->establishment_id)
             ->whereIn('branch_id', $user->branchIds())
             ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))
-            ->when($filters['kind'] ?? null, fn ($q, $v) => match ($v) { 'prepayment' => $q->whereIn('kind', Invoice::PREPAYMENT_KINDS), 'offline' => $q->whereNotNull('offline_at'), default => $q->where('kind', $v) })
+            ->when($filters['kind'] ?? null, fn ($q, $v) => match ($v) {
+                'prepayment' => $q->whereIn('kind', Invoice::PREPAYMENT_KINDS), 'offline' => $q->whereNotNull('offline_at'), default => $q->where('kind', $v)
+            })
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
             ->when($filters['zatca_status'] ?? null, fn ($q, $v) => $q->where('zatca_status', $v))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '>=', $v))
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '<=', $v));
+
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            $kinds = ['sale' => 'بيع', 'credit_note' => 'مرتجع', 'prepayment' => 'دفعة مقدمة', 'prepayment_refund' => 'رد دفعة مقدمة'];
+            $pay = ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'];
+
+            return Spreadsheet::download('invoices-'.now(config('app.display_timezone'))->format('Y-m-d'),
+                ['الرقم', 'التاريخ', 'النوع', 'العميل', 'الرقم الضريبي للعميل', 'الفرع', 'الصندوق', 'الكاشير', 'الخصم', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'المدفوع', 'حالة الدفع', 'الهيئة', 'ملاحظة'],
+                $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => [
+                    $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind,
+                    $i->buyer_name ?? 'عميل نقدي', $i->buyer_vat_number, $i->branch->name, $i->cashRegister?->name, $i->user->name,
+                    (float) $i->discount, round((float) $i->total - (float) $i->vat, 2), (float) $i->vat, (float) $i->total, (float) $i->paid,
+                    $pay[$i->payment_status] ?? $i->payment_status, $i->zatcaBadge()[0], $i->notes,
+                ]), $format, 'الفواتير');
+        }
 
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
 
@@ -119,7 +137,7 @@ class InvoiceController extends Controller
         $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
         $note = $returns->create($invoice, $register, $data, $request->user());
 
-        $credit = \App\Models\GiftCard::where('invoice_id', $note->id)->first();
+        $credit = GiftCard::where('invoice_id', $note->id)->first();
 
         return redirect()->route('invoices.show', $note)->with('status', 'تم إصدار إشعار دائن '.$note->number.'.'
             .($credit ? ' رصيد الاسترجاع على القسيمة '.$credit->displayCode().' بمبلغ '.number_format((float) $credit->initial_amount, 2).' — اطبعها من صفحتها.' : ''));

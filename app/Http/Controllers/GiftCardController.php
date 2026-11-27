@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\GiftCard;
 use App\Models\GiftCardTransaction;
@@ -235,7 +236,7 @@ class GiftCardController extends Controller
 
         return view('gift-cards.public', [
             'card' => $card,
-            'est' => \App\Models\Establishment::find($card->establishment_id),
+            'est' => Establishment::find($card->establishment_id),
             'uses' => $card->transactions()->whereIn('type', ['issue', 'redeem', 'refund', 'topup', 'expire'])->latest('id')->limit(10)->get(),
         ]);
     }

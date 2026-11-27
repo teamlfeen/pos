@@ -1,7 +1,7 @@
 @php use App\Support\Money; $t = $totals; $ok = abs($t['debit'] - $t['credit']) < 0.01 && abs($t['closing_debit'] - $t['closing_credit']) < 0.01; @endphp
 <x-layouts.app title="ميزان المراجعة" :subtitle="'الأرصدة الافتتاحية وحركة الفترة والأرصدة الختامية لكل حساب — '.$range->label()">
     <x-slot:actions>
-        <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-ghost">تصدير Excel</a>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx']) }}" class="btn btn-ghost">تصدير Excel</a>
         <button type="button" onclick="print()" class="btn btn-ghost">طباعة</button>
     </x-slot:actions>
     @include('accounting._tabs')

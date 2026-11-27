@@ -25,6 +25,7 @@ class SalesTargetController extends Controller
             $key = ['branch_id' => (int) $branchId, 'month' => $data['month']];
             if ($amount === null || (float) $amount == 0) {
                 SalesTarget::where($key)->delete();
+
                 continue;
             }
             SalesTarget::updateOrCreate($key, ['establishment_id' => $user->establishment_id, 'amount' => $amount]);

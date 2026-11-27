@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Location;
-use App\Models\StockTransfer;
 use App\Models\Product;
+use App\Models\StockTransfer;
 use App\Models\TransferRequest;
 use App\Models\User;
 use App\Services\TransferRequestService;

@@ -1,4 +1,5 @@
 <x-layouts.app title="الفواتير">
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير الفواتير بنفس الفلتر لإكسل">تصدير Excel</a></x-slot:actions>
     @php $sale = $totals['sale'] ?? null; $cn = $totals['credit_note'] ?? null; @endphp
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
         <div class="card"><div class="text-sm text-slate-500">المبيعات</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ (int) ($sale->c ?? 0) }} فاتورة · ضريبة {{ number_format((float) ($sale->v ?? 0), 2) }}</div></div>

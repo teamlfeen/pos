@@ -6,10 +6,11 @@ use App\Models\CashRegister;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\User;
 use App\Services\InvoiceRequestService;
+use App\Support\DateRange;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use App\Support\DateRange;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -35,7 +36,7 @@ class InvoiceRequestController extends Controller
             'range' => $range,
             'counts' => $counts,
             'invoiced' => (float) (clone $scoped)->where('invoice_requests.status', 'accepted')->join('invoices', 'invoices.id', '=', 'invoice_requests.invoice_id')->sum('invoices.total'),
-            'requesters' => \App\Models\User::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'requesters' => User::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
             'requests' => (clone $scoped)->with('cashRegister.branch', 'requester', 'party', 'invoice')
                 ->when(array_key_exists((string) $request->query('status'), InvoiceRequest::STATUSES), fn ($q) => $q->where('invoice_requests.status', $request->query('status')))
                 ->latest()->paginate(25)->withQueryString(),

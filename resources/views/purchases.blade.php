@@ -1,5 +1,5 @@
 <x-layouts.app title="المشتريات">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ فاتورة مشتريات</button></x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير المشتريات بنفس الفترة والفلتر لإكسل">تصدير Excel</a><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ فاتورة مشتريات</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="فواتير المشتريات" :value="$stats['count']" :hint="$range->label()" />
         <x-stat label="إجمالي المشتريات" :value="$stats['total']" money />

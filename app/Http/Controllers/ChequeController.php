@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cheque;
+use App\Models\ChequeBook;
 use App\Models\FinancialAccount;
 use App\Services\ChequeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** الشيكات المستلمة والصادرة: المتابعة حسب الاستحقاق، التحصيل في البنك، الارتداد */
@@ -50,7 +52,7 @@ class ChequeController extends Controller
             // المحصّلين اللي معهم أوراق (فلتر + الاستلام الجماعي)
             'holders' => (clone $base)->where('direction', 'in')->where('status', 'pending')->withCollector()->with('holder:id,name')->get(['id', 'holder_id', 'amount'])
                 ->groupBy('holder_id')->map(fn ($g) => (object) ['user' => $g->first()->holder, 'count' => $g->count(), 'sum' => round((float) $g->sum('amount'), 2)])->values(),
-            'books' => \App\Models\ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->orderByDesc('is_active')->latest('id')->get(),
+            'books' => ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->orderByDesc('is_active')->latest('id')->get(),
             'banks' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'balance', 'type']),
             'holding' => collect(['in', 'out'])->mapWithKeys(fn ($d) => [$d => FinancialAccount::where('establishment_id', $u->establishment_id)->where('type', $d === 'in' ? 'cheque_in' : 'cheque_out')->value('balance')]),
         ]);
@@ -102,24 +104,24 @@ class ChequeController extends Controller
         $u = $request->user();
         abort_unless($u->can('manage-cash'), 403);
         $data = $request->validate([
-            'financial_account_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('financial_accounts', 'id')->where('establishment_id', $u->establishment_id)->where('type', 'bank')],
+            'financial_account_id' => ['required', 'integer', Rule::exists('financial_accounts', 'id')->where('establishment_id', $u->establishment_id)->where('type', 'bank')],
             'first_number' => ['required', 'regex:/^\d{1,12}$/', 'not_regex:/^0+$/'],
             'leaves' => ['required', 'integer', 'min:1', 'max:500'],
             'notes' => ['nullable', 'string', 'max:255'],
         ], ['financial_account_id.required' => 'اختر الحساب البنكي.', 'first_number.required' => 'اكتب رقم أول ورقة.', 'first_number.regex' => 'رقم الورقة أرقام فقط.', 'first_number.not_regex' => 'رقم الورقة أرقام فقط.']);
         $first = (int) $data['first_number'];
         $last = $first + (int) $data['leaves'] - 1;
-        $overlap = \App\Models\ChequeBook::where('financial_account_id', $data['financial_account_id'])->where('first_number', '<=', $last)->where('last_number', '>=', $first)->exists();
+        $overlap = ChequeBook::where('financial_account_id', $data['financial_account_id'])->where('first_number', '<=', $last)->where('last_number', '>=', $first)->exists();
         if ($overlap) {
             return back()->withErrors(['first_number' => 'أرقام الدفتر تتداخل مع دفتر مسجل لنفس الحساب.'])->withInput();
         }
-        \App\Models\ChequeBook::create(['establishment_id' => $u->establishment_id, 'financial_account_id' => $data['financial_account_id'], 'first_number' => $first, 'last_number' => $last,
+        ChequeBook::create(['establishment_id' => $u->establishment_id, 'financial_account_id' => $data['financial_account_id'], 'first_number' => $first, 'last_number' => $last,
             'next_number' => $first, 'digits' => max(6, strlen((string) $request->input('first_number'))), 'notes' => $data['notes'] ?? null, 'created_by' => $u->id]);
 
         return back()->with('status', 'تم تسجيل دفتر شيكات بـ'.$data['leaves'].' ورقة.');
     }
 
-    public function toggleBook(Request $request, \App\Models\ChequeBook $book): RedirectResponse
+    public function toggleBook(Request $request, ChequeBook $book): RedirectResponse
     {
         $u = $request->user();
         abort_unless($u->can('manage-cash') && $book->establishment_id === $u->establishment_id, 404);

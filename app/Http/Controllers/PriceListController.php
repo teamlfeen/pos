@@ -9,7 +9,9 @@ use App\Models\Party;
 use App\Models\PriceList;
 use App\Models\PriceListItem;
 use App\Models\Product;
+use App\Services\Tax;
 use App\Support\InvoicePdf;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,7 +19,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** قوائم الأسعار (جملة/شركات/VIP) ومجموعات العملاء: الأسعار الخاصة وشرائح الكمية والتسعير الجماعي والطباعة للعميل */
 class PriceListController extends Controller
@@ -247,20 +248,14 @@ class PriceListController extends Controller
         ]);
     }
 
-    public function export(Request $request, PriceList $priceList): StreamedResponse
+    public function export(Request $request, PriceList $priceList)
     {
         $this->own($request, $priceList);
         $sheet = $this->sheet($request, $priceList);
 
-        return response()->streamDownload(function () use ($sheet) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['الرمز', 'الصنف', 'الوحدة', 'من كمية', 'سعر التجزئة', 'سعر القائمة', 'الفرق %']);
-            foreach ($sheet['lines'] as $l) {
-                fputcsv($out, [$l['sku'], $l['name'], $l['unit'], $l['min'], $l['retail'], $l['price'], $l['pct']]);
-            }
-            fclose($out);
-        }, 'price-list-'.$priceList->id.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Spreadsheet::download('price-list-'.$priceList->id, ['الرمز', 'الصنف', 'الوحدة', 'من كمية', 'سعر التجزئة', 'سعر القائمة', 'الفرق %'],
+            collect($sheet['lines'])->map(fn ($l) => [$l['sku'], $l['name'], $l['unit'], $l['min'], $l['retail'], $l['price'], $l['pct']]),
+            Spreadsheet::format($request->query('format')) ?? 'xlsx', mb_substr($priceList->name, 0, 31));
     }
 
     private function sheet(Request $request, PriceList $list): array
@@ -272,7 +267,7 @@ class PriceListController extends Controller
             ->when($request->query('category'), fn ($w, $c) => $w->where('category_id', $c))
             ->orderBy('category_id')->orderBy('name')->get();
         $incl = (bool) $est->prices_include_vat;
-        $gross = fn (Product $p, float $v) => $incl ? $v : round($v * (1 + \App\Services\Tax::forSale($p, $est)['vat_rate'] / 100), 2);
+        $gross = fn (Product $p, float $v) => $incl ? $v : round($v * (1 + Tax::forSale($p, $est)['vat_rate'] / 100), 2);
         $lines = [];
         foreach ($products as $p) {
             $variants = [null, ...$p->units];

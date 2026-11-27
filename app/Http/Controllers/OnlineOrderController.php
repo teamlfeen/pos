@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccountTransfer;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Cheque;
 use App\Models\FinancialAccount;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
@@ -99,7 +100,7 @@ class OnlineOrderController extends Controller
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
             ->groupBy(fn ($m) => $custodyAccounts[$m->financial_account_id]);
         // أوراق شيكات مع المحصّلين (تُستلم من شاشة الشيكات)
-        $heldCheques = \App\Models\Cheque::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('status', 'pending')->withCollector()
+        $heldCheques = Cheque::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('status', 'pending')->withCollector()
             ->get(['id', 'holder_id', 'amount'])->groupBy('holder_id');
         // مندوبو فروعي + أي موظف عليه طلبات أو عهدة (حتى لو تغيّرت صلاحيته)
         $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))

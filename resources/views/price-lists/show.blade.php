@@ -167,7 +167,7 @@
             <div><label class="label">التصنيف</label><select name="category" class="input"><option value="">الكل</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
             <div><label class="label">موجهة إلى (اختياري)</label><select name="party" class="input" data-picker="customer"><option value="">—</option>@foreach ($allCustomers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                <button formaction="{{ route('price-lists.export', $list) }}" class="btn btn-ghost">CSV</button>
+                <button formaction="{{ route('price-lists.export', $list) }}" class="btn btn-ghost">تصدير Excel</button>
                 <button formaction="{{ route('price-lists.pdf', $list) }}" class="btn btn-ghost">PDF</button>
                 <button class="btn btn-primary">طباعة</button>
             </div>
