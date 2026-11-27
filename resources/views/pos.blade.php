@@ -49,6 +49,8 @@
 
     <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
+            {{-- تابات الفواتير: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
+            <div id="invTabs" class="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="الفواتير المفتوحة"></div>
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
                 <input id="scan" class="input text-lg" placeholder="امسح الباركود أو اكتب اسم الصنف / الرمز…" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
@@ -270,7 +272,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تاب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -581,6 +583,7 @@
             if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(t.total);
             applyExchange();
             renderPays();
+            renderTabs();
         }
 
         function renderPays() {
@@ -1208,10 +1211,30 @@
         const PK = 'pos.parked.' + register;
         const parkedList = () => { try { return JSON.parse(localStorage.getItem(PK) || '[]'); } catch { return []; } };
         const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); $('parkCount').textContent = list.length; $('parkCount').classList.toggle('badge-warn', list.length > 0); };
+        // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
+        function snapshot() {
+            const party = $('party').selectedOptions[0];
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
+        }
+        function restoreSnap(x) {
+            clear();
+            $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
+            approval = x.approval || null; $('note').value = x.note || '';
+            // القطع المباعة بعد التعليق ما ترجع
+            const lost = [];
+            cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
+                if (!l.track) return l;
+                const sn = products.find(p => p.id === l.id).sn, keep = l.serials.filter(s => sn.includes(s));
+                lost.push(...l.serials.filter(s => !sn.includes(s)));
+                return {...l, serials: keep, qty: keep.length + l.loose};
+            }).filter(l => l.qty > 0);
+            if (x.requestId && x.acceptUrl && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            syncDeposit(); render(); renderHits();
+            if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
+        }
         function park(silent = false) {
             if (!cart.length) return silent || flash('لا يوجد أصناف لتعليقها');
-            const t = totals().total, party = $('party').selectedOptions[0];
-            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
+            saveParked([...parkedList(), snapshot()]);
             clear(); renderHits();
             if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
             $('scan').focus();
@@ -1247,22 +1270,75 @@
             if (!x) return;
             saveParked(parkedList().filter(y => y.id !== x.id));
             if (cart.length) park(true);
-            clear();
-            $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
-            approval = x.approval || null; $('note').value = x.note || '';
-            // القطع المباعة بعد التعليق ما ترجع
-            const lost = [];
-            cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
-                if (!l.track) return l;
-                const sn = products.find(p => p.id === l.id).sn, keep = l.serials.filter(s => sn.includes(s));
-                lost.push(...l.serials.filter(s => !sn.includes(s)));
-                return {...l, serials: keep, qty: keep.length + l.loose};
-            }).filter(l => l.qty > 0);
-            if (x.requestId && x.acceptUrl && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
-            syncDeposit(); render(); renderHits();
+            restoreSnap(x);
             $('parkDlg').close(); $('scan').focus();
-            if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
         });
+
+        // ===== تابات الفواتير: كل تاب فاتورة مستقلة (العميل والأصناف والملاحظة)، والمحفوظ على هذا الجهاز لكل صندوق =====
+        // التاب الحالي حي في الشاشة، والباقي snapshot. إغلاق تاب فيه أصناف يحوّله للمعلقة (ما ينحذف شي بدون أثر)
+        const TK = 'pos.tabs.' + register, MAX_TABS = 8;
+        const loadTabs = () => { try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); return t?.list?.length ? t : null; } catch { return null; } };
+        var tabs = loadTabs() || {active: 1, list: [{id: 1, n: 1, snap: null}]};
+        const saveTabs = () => localStorage.setItem(TK, JSON.stringify(tabs));
+        const freeN = () => { let n = 1; while (tabs.list.some(t => t.n === n)) n++; return n; };
+        function renderTabs() {
+            const el = $('invTabs');
+            if (!el || typeof tabs === 'undefined') return;
+            const partyName = () => { const o = $('party').selectedOptions[0]; return o?.value ? o.textContent.split(' · ')[0] : ''; };
+            el.innerHTML = tabs.list.map((t, i) => {
+                const on = t.id === tabs.active, lines = on ? cart.length : (t.snap?.cart.length || 0), total = on ? totals().total : (+t.snap?.total || 0);
+                const who = on ? partyName() : (t.snap?.party ? t.snap.partyName : '');
+                return `<div class="inv-tab${on ? ' inv-tab-on' : ''}">
+                    <button type="button" role="tab" aria-selected="${on}" data-tab-go="${t.id}" title="Alt+${i + 1}">
+                        <span class="font-semibold">فاتورة ${t.n}</span>${who ? `<span class="max-w-28 truncate opacity-70">${esc(who)}</span>` : ''}${lines ? `<span class="inv-tab-amt tabular-nums">${money(total)}</span>` : ''}
+                    </button>${tabs.list.length > 1 ? `<button type="button" data-tab-close="${t.id}" class="inv-tab-x" aria-label="إغلاق فاتورة ${t.n}" title="${lines ? 'إغلاق (تنتقل للمعلقة)' : 'إغلاق'}">✕</button>` : ''}
+                </div>`;
+            }).join('') + (tabs.list.length < MAX_TABS ? `<button type="button" data-tab-new class="inv-tab-new" title="فاتورة جديدة (Alt+N)">+ فاتورة</button>` : '');
+        }
+        function switchTab(id) {
+            const next = tabs.list.find(t => t.id === id);
+            if (!next || id === tabs.active) return;
+            const cur = tabs.list.find(t => t.id === tabs.active);
+            if (cur) cur.snap = cart.length || $('party').value || $('note').value ? snapshot() : null;
+            tabs.active = id;
+            const snap = next.snap; next.snap = null;
+            snap ? restoreSnap(snap) : clear();
+            saveTabs(); renderTabs(); $('scan').focus();
+        }
+        function newTab() {
+            if (tabs.list.length >= MAX_TABS) return flash('الحد ' + MAX_TABS + ' فواتير مفتوحة — أصدر أو علّق وحدة منها');
+            const id = Math.max(...tabs.list.map(t => t.id)) + 1;
+            tabs.list.push({id, n: freeN(), snap: null});
+            switchTab(id);
+        }
+        function closeTab(id) {
+            if (tabs.list.length < 2) return;
+            const t = tabs.list.find(x => x.id === id);
+            if (!t) return;
+            const idx = tabs.list.indexOf(t), moved = id === tabs.active ? cart.length > 0 : !!t.snap?.cart.length;
+            if (id === tabs.active) {
+                if (cart.length) park(true);
+                tabs.list.splice(idx, 1);
+                const next = tabs.list[Math.min(idx, tabs.list.length - 1)];
+                tabs.active = next.id;
+                const snap = next.snap; next.snap = null;
+                snap ? restoreSnap(snap) : clear();
+            } else {
+                if (t.snap?.cart.length) saveParked([...parkedList(), t.snap]);
+                tabs.list.splice(idx, 1);
+            }
+            if (moved) flash('الفاتورة المغلقة انتقلت للمعلقة (F7)');
+            saveTabs(); renderTabs(); $('scan').focus();
+        }
+        $('invTabs').addEventListener('click', e => {
+            const go = e.target.closest('[data-tab-go]'), x = e.target.closest('[data-tab-close]');
+            if (x) return closeTab(+x.dataset.tabClose);
+            if (go) return switchTab(+go.dataset.tabGo);
+            if (e.target.closest('[data-tab-new]')) newTab();
+        });
+        // التابات من جلسة سابقة: التاب النشط يبدأ من حالته المحفوظة
+        { const a = tabs.list.find(t => t.id === tabs.active) || tabs.list[0]; tabs.active = a.id; if (a.snap) { const snap = a.snap; a.snap = null; queueMicrotask(() => { restoreSnap(snap); saveTabs(); }); } }
+        addEventListener('pagehide', () => { const cur = tabs.list.find(t => t.id === tabs.active); if (cur) { cur.snap = cart.length || $('party').value ? snapshot() : null; saveTabs(); } });
 
         // حركة نقدية على الدرج أثناء الوردية
         const cashKind = () => document.querySelector('#cashForm [name=kind]:checked')?.value || 'drop';
@@ -1473,6 +1549,8 @@
             }
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
             if (act) { e.preventDefault(); return act(); }
+            if (e.altKey && (e.code === 'KeyN')) { e.preventDefault(); return newTab(); }
+            if (e.altKey && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
