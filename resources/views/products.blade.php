@@ -72,21 +72,25 @@
         <div class="mt-4">{{ $products->links() }}</div>
     </div>
 
-    <x-form-dialog id="dlg-product" label="صنف" :action="route('products.store')" wide>
+    <x-form-dialog id="dlg-product" label="صنف" :action="route('products.store')" hint="الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري." wide>
+        <div class="fd-sec">البيانات الأساسية</div>
         <div><label class="label">اسم الصنف</label><input name="name" class="input" required></div>
         <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
         <div><label class="label">رقم الصنف (SKU)</label><input name="sku" class="input" required dir="ltr"></div>
         <div><label class="label">التصنيف</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">النوع</label><select name="type" class="input"><option value="stock">صنف مخزني</option><option value="service">خدمة (بدون مخزون)</option><option value="bundle">طقم / باقة (يخصم مكوناته عند البيع)</option></select></div>
         <div><label class="label">الوحدة</label><input name="unit" class="input" required placeholder="حبة / كرتون / كجم"></div>
+        <div class="fd-sec">السعر والضريبة</div>
         <div><label class="label">سعر البيع{{ auth()->user()->establishment->prices_include_vat ? ' (شامل الضريبة)' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
         <div><label class="label">التكلفة</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">نوع الضريبة</label><select name="tax_rate_id" class="input"><option value="">الافتراضي للمنشأة</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ \App\Models\TaxRate::CATEGORIES[$t->category] }}@endif</option>@endforeach</select></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"> تتبع الدفعات وتاريخ الصلاحية</label>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"> تتبع الرقم التسلسلي / IMEI لكل قطعة</label>
-        <label class="flex items-center gap-2 text-sm sm:col-span-2" data-new-only><input type="checkbox" name="with_variants" value="1"> صنف بمتغيرات (لون، مقاس، سعة…) — بعد الحفظ تحدد الخيارات ويتولد لكل تركيبة رمز وباركود ومخزون</label>
-        <div class="sm:col-span-2" data-simple-only><label class="label">باركودات الوحدة الأساسية (كل سطر باركود)</label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
+        <div class="fd-sec">البيع والتتبع</div>
+        <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">مفعّل للبيع</span><span class="text-xs text-slate-500">يظهر في نقطة البيع والمتجر</span></span></label>
+        <label class="fd-check"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">الدفعات والصلاحية</span><span class="text-xs text-slate-500">يصرف الأقرب انتهاءً أولاً</span></span></label>
+        <label class="fd-check"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">الرقم التسلسلي / IMEI</span><span class="text-xs text-slate-500">لكل قطعة رقم مربوط بالضمان</span></span></label>
+        <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">صنف بمتغيرات</span><span class="text-xs text-slate-500">لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون</span></span></label>
+        <div class="sm:col-span-2" data-simple-only><label class="label">باركودات الوحدة الأساسية <span class="text-xs font-normal text-slate-400">(كل سطر باركود)</span></label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
+        <div class="fd-sec">الوحدات والفروع والضمان</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">الوحدات</legend>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="has_units" value="0"><input type="checkbox" name="has_units" value="1" onchange="syncUnits()"> هل للصنف أكثر من وحدة؟ <span class="text-xs text-slate-500">(مثل علبة أو كرتون — المخزون يبقى بالوحدة الأساسية)</span></label>
