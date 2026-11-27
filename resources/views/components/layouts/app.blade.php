@@ -221,12 +221,13 @@
 <script>
     // قائمة الجوال: نخلي الصفحة الحالية ظاهرة في الشريط
     document.querySelector('#mobileNav .active')?.scrollIntoView({inline: 'center', block: 'nearest'});
-    // تعبئة نافذة الإضافة/التعديل: التعديل = معه رابط، والقيم بدون رابط = إضافة بقيم مبدئية
-    function openForm(id, values = null, action = null) {
+    // تعبئة نافذة الإضافة/التعديل: التعديل = معه رابط، والقيم بدون رابط = إضافة بقيم مبدئية (method 'POST' = إضافة على رابط خاص)
+    function openForm(id, values = null, action = null, method = null) {
         const dialog = document.getElementById(id), form = dialog.querySelector('form');
         form.reset();
         form.action = action || form.dataset.storeAction;
-        form.elements._method.value = action ? 'PUT' : 'POST';
+        const editing = !!action && method !== 'POST';
+        form.elements._method.value = editing ? 'PUT' : 'POST';
         for (const [name, value] of Object.entries(values || {})) {
             let el = form.elements[name] ?? form.elements[name + '[]'];
             // مجموعة اختيارات (مثل أيام الإجازة الأسبوعية): القيمة مصفوفة
@@ -235,7 +236,7 @@
             if (!el) continue;
             if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
         }
-        dialog.querySelector('[data-title]').textContent = (action ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
+        dialog.querySelector('[data-title]').textContent = (editing ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
         form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
         dialog.showModal();
     }

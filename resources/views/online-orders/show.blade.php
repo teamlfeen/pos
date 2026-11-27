@@ -64,6 +64,7 @@
                 <div class="font-bold">العميل</div>
                 <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">الملف</a>@endif</div>
                 <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
+                @if ($order->zone_name)<div><span class="text-slate-500">المنطقة:</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ $order->eta_minutes }} دقيقة توصيل@endif</div>@endif
                 @if ($order->address)<div><span class="text-slate-500">العنوان:</span> {{ $order->address }} · <a href="https://maps.google.com/?q={{ rawurlencode($order->address) }}" target="_blank" class="underline">الخريطة</a></div>@endif
                 @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">ملاحظة العميل: {{ $order->notes }}</div>@endif
                 @if ($order->processor)<div class="text-xs text-slate-500">آخر إجراء: {{ $order->processor->name }}</div>@endif

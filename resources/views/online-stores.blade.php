@@ -22,12 +22,44 @@
                         <a href="{{ $s->url() }}" target="_blank" class="block truncate text-sm underline" dir="ltr" style="text-align:right">{{ $s->url() }}</a>
                         <div class="flex flex-wrap gap-1 pt-1 text-xs">
                             @if ($s->pickup)<span class="badge">استلام</span>@endif
-                            @if ($s->delivery)<span class="badge">توصيل {{ (float) $s->delivery_fee ? $f($s->delivery_fee) : 'مجاني' }}@if ($s->free_delivery_over !== null) · مجاني فوق {{ $f($s->free_delivery_over) }}@endif</span>@endif
+                            @if ($s->delivery && $s->zones->where('is_active', true)->isNotEmpty())<span class="badge">توصيل لـ {{ $s->zones->where('is_active', true)->count() }} مناطق · {{ collect([$s->zones->where('is_active', true)->min('fee'), $s->zones->where('is_active', true)->max('fee')])->map($f)->unique()->join('–') }}</span>
+                            @elseif ($s->delivery)<span class="badge">توصيل {{ (float) $s->delivery_fee ? $f($s->delivery_fee) : 'مجاني' }}@if ($s->free_delivery_over !== null) · مجاني فوق {{ $f($s->free_delivery_over) }}@endif</span>@endif
                             @if ((float) $s->min_order)<span class="badge">أقل طلب {{ $f($s->min_order) }}</span>@endif
                             <span class="badge">{{ $s->prep_minutes }} دقيقة تجهيز</span>
                         </div>
                     </div>
                 </div>
+                @if ($s->delivery)
+                    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1"><h4 class="font-semibold">مناطق التوصيل</h4><span class="text-xs text-slate-500">{{ $s->zones->isEmpty() ? 'بدون مناطق: رسوم واحدة لكل العناوين' : 'العميل يختار منطقته، والرسوم حسبها' }}</span><button type="button" class="btn btn-ghost ms-auto !py-1 text-sm" onclick="openForm('dlg-zone', {is_active: 1}, '{{ route('online-stores.zones.store', $s) }}', 'POST')">+ منطقة</button></div>
+                        @if ($s->zones->isNotEmpty())
+                            <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                                @foreach ($s->zones as $z)
+                                    @php
+                                        $zMin = $z->min_order !== null && (float) $z->min_order > (float) $s->min_order ? $f($z->min_order) : ((float) $s->min_order ? $f($s->min_order) : null);
+                                        $zFree = $z->free_over !== null ? $f($z->free_over) : ($s->free_delivery_over !== null ? $f($s->free_delivery_over) : null);
+                                    @endphp
+                                    <li @class(['flex flex-wrap items-start gap-x-3 gap-y-1 py-2', 'opacity-50' => ! $z->is_active])>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="font-medium">{{ $z->name }}@unless ($z->is_active) <span class="badge">متوقفة</span>@endunless</div>
+                                            @if ($z->areas)<div class="truncate text-xs text-slate-500" title="{{ $z->areas }}">{{ $z->areas }}</div>@endif
+                                            <div class="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                                                <span>الرسوم <b class="tabular-nums text-slate-800 dark:text-slate-100">{{ (float) $z->fee ? $f($z->fee) : 'مجاني' }}</b></span>
+                                                @if ($zMin)<span>أقل طلب <span class="tabular-nums">{{ $zMin }}</span></span>@endif
+                                                @if ($zFree && (float) $z->fee)<span>مجاني فوق <span class="tabular-nums">{{ $zFree }}</span></span>@endif
+                                                @if ($z->eta_minutes)<span>{{ $z->eta_minutes }} دقيقة</span>@endif
+                                            </div>
+                                        </div>
+                                        <div class="flex shrink-0 items-center gap-3 text-xs">
+                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">تعديل</button>
+                                            <form method="POST" action="{{ route('online-stores.zones.destroy', [$s, $z]) }}" onsubmit="return confirm('حذف منطقة {{ $z->name }}؟')">@csrf @method('DELETE')<button class="text-rose-600 underline">حذف</button></form>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+                @endif
                 <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">{{ $s->orders_count }} طلب · {{ $s->open_count }} مفتوح</span>
                     <span class="ms-auto"></span>
@@ -60,5 +92,17 @@
         <div><label class="label" for="st-prep">مدة التجهيز (دقيقة)</label><input id="st-prep" name="prep_minutes" type="number" min="0" max="1440" class="input" dir="ltr"></div>
         <div><label class="label" for="st-phone">جوال التواصل</label><input id="st-phone" name="phone" class="input" dir="ltr" maxlength="20" placeholder="05xxxxxxxx"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">الأسعار والعروض الترويجية نفس أسعار الفرع (شاملة الضريبة). رسوم التوصيل تدخل الفاتورة كخدمة «رسوم التوصيل».</p>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-zone" label="منطقة توصيل" :action="'#'">
+        <div class="sm:col-span-2"><label class="label" for="z-name">اسم المنطقة</label><input id="z-name" name="name" class="input" required maxlength="120" placeholder="مثال: شمال الرياض"></div>
+        <div class="sm:col-span-2"><label class="label" for="z-areas">الأحياء</label><input id="z-areas" name="areas" class="input" maxlength="500" placeholder="الملقا، الياسمين، النرجس، حطين"><div class="mt-1 text-xs text-slate-500">تظهر للعميل تحت المنطقة عشان يعرف منطقته.</div></div>
+        <div><label class="label" for="z-fee">رسوم التوصيل</label><input id="z-fee" name="fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0 = مجاني"></div>
+        <div><label class="label" for="z-eta">مدة التوصيل (دقيقة)</label><input id="z-eta" name="eta_minutes" type="number" min="0" max="1440" class="input" dir="ltr" placeholder="بعد التجهيز"></div>
+        <div><label class="label" for="z-min">أقل قيمة للطلب</label><input id="z-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="حد المتجر"></div>
+        <div><label class="label" for="z-free">توصيل مجاني فوق</label><input id="z-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="حد المتجر"></div>
+        <div><label class="label" for="z-sort">الترتيب</label><input id="z-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="تلقائي"></div>
+        <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> التوصيل متاح لها</label>
+        <p class="text-xs text-slate-500 sm:col-span-2">الحقل الفاضي ياخذ شرط المتجر العام. أقل طلب للمنطقة ما ينزل عن حد المتجر.</p>
     </x-form-dialog>
 </x-layouts.app>

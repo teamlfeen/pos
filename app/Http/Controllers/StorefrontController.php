@@ -27,29 +27,35 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
 
-        return view('store.front', ['store' => $store, 'est' => $store->establishment, 'products' => $this->catalog($store)]);
+        return view('store.front', ['store' => $store, 'est' => $store->establishment, 'products' => $this->catalog($store),
+            'zones' => $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect()]);
     }
 
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery'], 'zone_id' => ['nullable', 'integer']]);
+        $fulfilment = $data['fulfilment'] ?? 'pickup';
+        // المنطقة الغلط أو الناقصة في الحساب المبدئي = بدون منطقة (الرسالة تطلع عند الإرسال)
+        $zone = $fulfilment === 'delivery' ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
+        $zoned = $fulfilment === 'delivery' && $store->activeZones()->exists();
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', array_column($data['items'], 'product_id'))->pluck('id')->all();
         $items = array_values(array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true)));
         if (! $items) {
-            return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => (float) $store->min_order]);
+            return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone]);
         }
         $lines = $sales->priceLines($store->establishment, $items, (int) $store->branch_id);
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        $fee = ($data['fulfilment'] ?? 'pickup') === 'delivery' ? $store->deliveryFeeFor($subtotal) : 0.0;
+        $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
 
         return response()->json([
             'lines' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount']], $lines),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
-            'min_order' => (float) $store->min_order,
-            'free_over' => $store->free_delivery_over !== null ? (float) $store->free_delivery_over : null,
+            'min_order' => $store->minOrderFor($zone),
+            'free_over' => $zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null),
+            'zone_required' => $zoned && ! $zone,
         ]);
     }
 
@@ -64,6 +70,7 @@ class StorefrontController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'fulfilment' => ['required', 'in:pickup,delivery'],
             'address' => ['nullable', 'string', 'max:500'],
+            'zone_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:'.OnlineOrderService::MAX_LINES],
             'items.*.product_id' => ['required', 'integer'],

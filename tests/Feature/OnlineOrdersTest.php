@@ -199,4 +199,54 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($employee)->get(route('online-orders.index'))->assertForbidden();
         $this->actingAs($employee)->post(route('online-orders.action', [$order, 'accept']))->assertForbidden();
     }
+
+    public function test_delivery_zones_set_fee_minimum_and_eta(): void
+    {
+        $this->actingAs($this->owner)->post(route('online-stores.zones.store', $this->store), ['name' => 'شمال الرياض', 'areas' => 'الملقا، الياسمين', 'fee' => 25, 'min_order' => 100, 'free_over' => 150, 'eta_minutes' => 45, 'is_active' => 1])->assertRedirect();
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'fee' => 0, 'is_active' => 1])->assertRedirect();
+        $this->post(route('online-stores.zones.store', $this->store), ['name' => 'الحي القريب', 'fee' => 5])->assertSessionHasErrors('name');
+        [$north, $near] = [$this->store->zones()->where('name', 'شمال الرياض')->first(), $this->store->zones()->where('name', 'الحي القريب')->first()];
+        auth()->logout();
+
+        $this->get(route('store.show', $this->store->slug))->assertOk()->assertSee('شمال الرياض')->assertSee('مجاني لبعض المناطق');
+        $item = fn ($q) => [['product_id' => $this->product->id, 'quantity' => $q]];
+        // بدون منطقة: الرسوم ما تنحسب والإرسال يطلب المنطقة
+        $q = $this->postJson(route('store.quote', $this->store->slug), ['items' => $item(2), 'fulfilment' => 'delivery'])->assertOk();
+        $this->assertTrue($q->json('zone_required'));
+        $this->assertEquals(0, $q->json('delivery'));
+        $this->order(2, ['fulfilment' => 'delivery', 'address' => 'شارع 1'])->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+        // المنطقة البعيدة: حدها الأدنى 100 ورسومها 25، ومجانية فوق 150
+        $q = $this->postJson(route('store.quote', $this->store->slug), ['items' => $item(2), 'fulfilment' => 'delivery', 'zone_id' => $north->id]);
+        $this->assertEquals(25, $q->json('delivery'));
+        $this->assertEquals(100, $q->json('min_order'));
+        $this->assertEquals(150, $q->json('free_over'));
+        $this->order(2, ['fulfilment' => 'delivery', 'address' => 'شارع 1', 'zone_id' => $north->id])->assertUnprocessable()->assertJsonValidationErrors('items');
+        $res = $this->order(3, ['fulfilment' => 'delivery', 'address' => 'شارع 1', 'zone_id' => $north->id])->assertCreated();
+        $order = OnlineOrder::where('number', $res->json('number'))->first();
+        $this->assertSame($north->id, $order->zone_id);
+        $this->assertSame('شمال الرياض', $order->zone_name);
+        $this->assertSame(45, (int) $order->eta_minutes);
+        $this->assertEquals(25, $order->delivery_fee);
+        $this->assertEquals(145, $order->total);
+        $this->assertEquals(0, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item(4), 'fulfilment' => 'delivery', 'zone_id' => $north->id])->json('delivery'));
+        // المنطقة المجانية بحد المتجر (20)، والاستلام ما يحتاج منطقة
+        $this->assertEquals(0, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item(1), 'fulfilment' => 'delivery', 'zone_id' => $near->id])->json('delivery'));
+        $this->order(1)->assertCreated();
+        // منطقة من متجر ثاني أو متوقفة مرفوضة
+        $near->update(['is_active' => false]);
+        $this->order(1, ['fulfilment' => 'delivery', 'address' => 'شارع 1', 'zone_id' => $near->id])->assertUnprocessable()->assertJsonValidationErrors('zone_id');
+
+        // الفاتورة فيها رسوم المنطقة
+        $this->actingAs($this->owner);
+        $invoice = app(\App\Services\OnlineOrderService::class)->invoice($order, $this->register, [['method' => 'cash', 'amount' => 145]], $this->owner);
+        $this->assertEquals(145, $invoice->total);
+        $this->assertStringContainsString('شمال الرياض', $invoice->notes);
+
+        // حذف منطقة عليها طلبات = إيقاف، وبدون طلبات = حذف
+        $this->delete(route('online-stores.zones.destroy', [$this->store, $north]))->assertRedirect();
+        $this->assertFalse($north->fresh()->is_active);
+        $this->delete(route('online-stores.zones.destroy', [$this->store, $near]))->assertRedirect();
+        $this->assertNull($near->fresh());
+        $this->get(route('online-stores.index'))->assertOk()->assertSee('شمال الرياض');
+    }
 }

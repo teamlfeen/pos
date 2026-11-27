@@ -37,6 +37,7 @@ class OnlineOrderService
         if (! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => 'طريقة الاستلام غير متاحة في هذا المتجر.']);
         }
+        $zone = $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
         if ($fulfilment === 'delivery' && blank($data['address'] ?? null)) {
             throw ValidationException::withMessages(['address' => 'اكتب عنوان التوصيل.']);
         }
@@ -68,13 +69,14 @@ class OnlineOrderService
         $this->assertStock($store->location_id, $lines);
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        if ($subtotal + 0.004 < (float) $store->min_order) {
-            throw ValidationException::withMessages(['items' => 'أقل قيمة للطلب '.number_format((float) $store->min_order, 2).' ر.س.']);
+        $min = $store->minOrderFor($zone);
+        if ($subtotal + 0.004 < $min) {
+            throw ValidationException::withMessages(['items' => 'أقل قيمة للطلب'.($zone ? ' في '.$zone->name : '').' '.number_format($min, 2).' ر.س.']);
         }
-        $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal) : 0.0;
+        $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $lines, $subtotal, $fee, $feeTotal) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $lines, $subtotal, $fee, $feeTotal) {
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
@@ -90,6 +92,9 @@ class OnlineOrderService
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
                 'address' => $fulfilment === 'delivery' ? trim((string) $data['address']) : null,
+                'zone_id' => $zone?->id,
+                'zone_name' => $zone?->name,
+                'eta_minutes' => $zone?->eta_minutes,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
@@ -171,7 +176,7 @@ class OnlineOrderService
                 'location_id' => $locked->location_id,
                 'items' => $items,
                 'payments' => $payments,
-                'notes' => trim('طلب أونلاين '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل: '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
+                'notes' => trim('طلب أونلاين '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
             ], $cashier, ['online_order_id' => $locked->id]);
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,

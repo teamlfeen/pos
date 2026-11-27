@@ -968,6 +968,13 @@ class DatabaseSeeder extends Seeder
             'notice' => 'نستقبل الطلبات يومياً من 9 صباحاً إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
             'delivery_fee' => 15, 'free_delivery_over' => 400, 'min_order' => 20, 'prep_minutes' => 30, 'phone' => '0500000000',
         ]);
+        $zones = collect([
+            ['name' => 'وسط الرياض', 'areas' => 'العليا، السليمانية، الملز، المربع', 'fee' => 10, 'eta_minutes' => 30],
+            ['name' => 'شمال الرياض', 'areas' => 'النرجس، الياسمين، الملقا، حطين، العارض', 'fee' => 20, 'min_order' => 60, 'eta_minutes' => 45],
+            ['name' => 'شرق الرياض', 'areas' => 'الروضة، النسيم، الريان، القدس', 'fee' => 20, 'min_order' => 60, 'eta_minutes' => 50],
+            ['name' => 'جنوب وغرب الرياض', 'areas' => 'الشفا، العزيزية، السويدي، ظهرة لبن', 'fee' => 30, 'min_order' => 100, 'free_over' => 600, 'eta_minutes' => 70],
+        ])->map(fn ($z, $i) => $store->zones()->create($z + ['sort' => $i]));
+        $store->zones()->create(['name' => 'الدرعية', 'areas' => 'متوقفة مؤقتاً', 'fee' => 40, 'min_order' => 150, 'eta_minutes' => 90, 'is_active' => false, 'sort' => 9]);
         $ids = \App\Services\OnlineOrderService::catalogQuery($store)->where('type', 'stock')->where('track_serials', false)
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->take(6)->pluck('id');
         if ($ids->count() < 6) {
@@ -976,7 +983,7 @@ class DatabaseSeeder extends Seeder
         $svc = app(\App\Services\OnlineOrderService::class);
         $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
             'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);
-        $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن'];
+        $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن', 'zone_id' => $zones[1]->id];
 
         $done = $place('سارة العتيبي', '0551112233', 'pickup', [[0, 2], [1, 1]]);
         $svc->accept($done, $cashier);

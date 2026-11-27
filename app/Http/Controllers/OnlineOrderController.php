@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CashRegister;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OnlineStoreZone;
 use App\Services\OnlineOrderService;
 use App\Support\Barcode;
 use Illuminate\Http\JsonResponse;
@@ -107,7 +108,7 @@ class OnlineOrderController extends Controller
         $user = $request->user();
 
         return view('online-stores', [
-            'stores' => OnlineStore::with('branch', 'location')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
+            'stores' => OnlineStore::with('branch', 'location', 'zones')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
             'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
         ]);
     }
@@ -142,5 +143,40 @@ class OnlineOrderController extends Controller
         $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
 
         return redirect()->route('online-stores.index')->with('status', 'تم حفظ المتجر.');
+    }
+
+    /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */
+    public function saveZone(Request $request, OnlineStore $store, ?OnlineStoreZone $zone = null): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || ($zone && $zone->online_store_id !== $store->id), 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('online_store_zones', 'name')->where('online_store_id', $store->id)->ignore($zone?->id)],
+            'areas' => ['nullable', 'string', 'max:500'],
+            'fee' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'min_order' => ['nullable', 'numeric', 'min:0'],
+            'free_over' => ['nullable', 'numeric', 'min:0'],
+            'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+        ], ['name.unique' => 'فيه منطقة بنفس الاسم في هذا المتجر.']);
+        $data['fee'] = (float) ($data['fee'] ?? 0);
+        $data['sort'] = (int) ($data['sort'] ?? ($zone?->sort ?? $store->zones()->max('sort') + 1));
+        $data['is_active'] = $request->boolean('is_active');
+        $zone ? $zone->update($data) : $store->zones()->create($data);
+
+        return redirect()->route('online-stores.index')->with('status', 'تم حفظ منطقة «'.$data['name'].'».');
+    }
+
+    /** الحذف: المنطقة اللي عليها طلبات تتوقف بدل ما تنحذف (الطلبات القديمة تحتفظ باسمها) */
+    public function deleteZone(Request $request, OnlineStore $store, OnlineStoreZone $zone): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || $zone->online_store_id !== $store->id, 404);
+        if (OnlineOrder::where('zone_id', $zone->id)->exists()) {
+            $zone->update(['is_active' => false]);
+
+            return redirect()->route('online-stores.index')->with('status', 'المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.');
+        }
+        $zone->delete();
+
+        return redirect()->route('online-stores.index')->with('status', 'تم حذف المنطقة.');
     }
 }

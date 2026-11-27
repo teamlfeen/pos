@@ -39,14 +39,49 @@ class OnlineStore extends Model
         return $this->hasMany(OnlineOrder::class);
     }
 
-    /** رسوم التوصيل لطلب بقيمة أصناف معيّنة (مجاني فوق حد) */
-    public function deliveryFeeFor(float $subtotal): float
+    public function zones(): HasMany
     {
-        if ($this->free_delivery_over !== null && $subtotal >= (float) $this->free_delivery_over) {
+        return $this->hasMany(OnlineStoreZone::class)->orderBy('sort')->orderBy('name');
+    }
+
+    public function activeZones(): HasMany
+    {
+        return $this->zones()->where('is_active', true);
+    }
+
+    /** رسوم التوصيل لطلب بقيمة أصناف معيّنة (مجاني فوق حد) — بشروط المنطقة لو مختارة */
+    public function deliveryFeeFor(float $subtotal, ?OnlineStoreZone $zone = null): float
+    {
+        $free = $zone ? $zone->freeOver() : ($this->free_delivery_over !== null ? (float) $this->free_delivery_over : null);
+        if ($free !== null && $subtotal >= $free) {
             return 0.0;
         }
 
-        return (float) $this->delivery_fee;
+        return (float) ($zone ? $zone->fee : $this->delivery_fee);
+    }
+
+    /** أقل قيمة طلب (المنطقة ممكن ترفعها) */
+    public function minOrderFor(?OnlineStoreZone $zone = null): float
+    {
+        return $zone ? $zone->minOrder() : (float) $this->min_order;
+    }
+
+    /** منطقة مفعّلة من هذا المتجر، وإلزامية للتوصيل لو المتجر له مناطق */
+    public function zoneFor(string $fulfilment, mixed $zoneId): ?OnlineStoreZone
+    {
+        if ($fulfilment !== 'delivery') {
+            return null;
+        }
+        $zones = $this->relationLoaded('activeZones') ? $this->activeZones : $this->activeZones()->get();
+        if ($zones->isEmpty()) {
+            return null;
+        }
+        $zone = $zones->firstWhere('id', (int) $zoneId);
+        if (! $zone) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['zone_id' => $zoneId ? 'التوصيل لهذه المنطقة متوقف — اختر منطقة ثانية.' : 'اختر منطقة التوصيل.']);
+        }
+
+        return $zone->setRelation('store', $this);
     }
 
     public function url(): string

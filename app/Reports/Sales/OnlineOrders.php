@@ -39,7 +39,7 @@ class OnlineOrders extends Report
             ->orderBy('created_at')->get()
             ->map(fn (OnlineOrder $o) => [
                 'number' => $o->number, 'at' => $o->created_at->timezone($tz)->format('Y-m-d H:i'), 'store' => $o->store?->name, 'customer' => $o->customer_name.' · '.$o->customer_phone,
-                'fulfilment' => OnlineOrder::FULFILMENTS[$o->fulfilment], 'items' => round((float) $o->qty, 3), 'total' => (float) $o->total,
+                'fulfilment' => OnlineOrder::FULFILMENTS[$o->fulfilment].($o->zone_name ? ' · '.$o->zone_name : ''), 'items' => round((float) $o->qty, 3), 'total' => (float) $o->total,
                 'accept' => $mins($o->created_at, $o->accepted_at), 'prepare' => $mins($o->accepted_at, $o->ready_at),
                 'status' => OnlineOrder::STATUSES[$o->status], 'note' => $o->invoice?->number ?? ($o->status === 'cancelled' ? ($o->cancelled_by === 'customer' ? 'العميل: ' : 'الفرع: ').$o->cancel_reason : '—'),
                 '_status' => $o->status, '_accept' => $o->accepted_at ? $o->created_at->diffInSeconds($o->accepted_at) / 60 : null,

@@ -375,6 +375,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');
             Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
+            Route::post('/online-stores/{store}/zones', 'saveZone')->name('online-stores.zones.store');
+            Route::put('/online-stores/{store}/zones/{zone}', 'saveZone')->name('online-stores.zones.update');
+            Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');
         });
         Route::get('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'update'])->name('loyalty.update');
