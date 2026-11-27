@@ -95,6 +95,7 @@ class InvoiceRequestController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.product_id' => ['nullable', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
         ];

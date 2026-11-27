@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * فاتورة مشتريات من مورد تدخل مخزون الموقع المختار.
- * items: [{product_id, quantity, unit_cost (قبل الضريبة), vat_rate?}]
+ * items: [{product_id, unit_id?, quantity, unit_cost (قبل الضريبة، لوحدة الشراء), vat_rate?}] — المخزون يزيد بالكمية × المعامل
  * payments: [{method: cash|transfer|credit, amount, financial_account_id?, reference?}] — النقد من صندوق cash_register_id
  */
 class PurchaseService
@@ -31,19 +31,20 @@ class PurchaseService
         $register = isset($data['cash_register_id']) ? CashRegister::with('openSession')->where('branch_id', $location->branch_id)->findOrFail($data['cash_register_id']) : null;
         $est = $location->branch->establishment;
 
-        $products = Product::with('taxRate')->where('establishment_id', $estId)->whereIn('id', array_column($data['items'] ?? [], 'product_id'))->get()->keyBy('id');
+        $products = Product::with('taxRate', 'units')->where('establishment_id', $estId)->whereIn('id', array_column($data['items'] ?? [], 'product_id'))->get()->keyBy('id');
         $lines = [];
         foreach ($data['items'] ?? [] as $row) {
             $product = $products[$row['product_id']] ?? null;
             $qty = (float) ($row['quantity'] ?? 0);
             $cost = (float) ($row['unit_cost'] ?? 0);
-            if (! $product || $qty <= 0 || $cost < 0) {
-                throw ValidationException::withMessages(['items' => 'تحقق من الأصناف والكميات والتكلفة.']);
+            $unit = $product && ! empty($row['unit_id']) ? $product->units->firstWhere('id', (int) $row['unit_id']) : null;
+            if (! $product || $qty <= 0 || $cost < 0 || (! empty($row['unit_id']) && ! $unit)) {
+                throw ValidationException::withMessages(['items' => 'تحقق من الأصناف والوحدات والكميات والتكلفة.']);
             }
             $tax = Tax::forPurchase($product, $est, $supplier, isset($row['vat_rate']) && $row['vat_rate'] !== '' ? (float) $row['vat_rate'] : null);
             $net = round($qty * $cost, 2);
             $vat = round($net * $tax['vat_rate'] / 100, 2);
-            $lines[] = ['product' => $product, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            $lines[] = ['product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -83,10 +84,13 @@ class PurchaseService
                 $product = $line['product'];
                 $purchase->items()->create([
                     'product_id' => $product->id, 'quantity' => $line['quantity'], 'unit_cost' => $line['unit_cost'],
+                    'product_unit_id' => $line['unit']?->id, 'unit_name' => $line['unit']?->name ?? Product::unitLabel($product->unit), 'unit_factor' => $line['factor'],
                     'vat_rate' => $line['vat_rate'], 'tax_category' => $line['tax_category'], 'tax_exemption_code' => $line['tax_exemption_code'], 'tax_exemption_reason' => $line['tax_exemption_reason'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
                 ]);
-                $this->stock->move($location->id, $product, $line['quantity'], 'purchase', $purchase, $user, $line['unit_cost'], true);
-                $this->stock->updateAverageCost($product, $line['quantity'], $line['unit_cost']);
+                $baseQty = $line['quantity'] * $line['factor'];
+                $baseCost = $line['unit_cost'] / $line['factor'];
+                $this->stock->move($location->id, $product, $baseQty, 'purchase', $purchase, $user, $baseCost, true);
+                $this->stock->updateAverageCost($product, $baseQty, $baseCost);
             }
 
             $paid = 0;

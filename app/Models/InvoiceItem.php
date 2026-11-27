@@ -21,8 +21,15 @@ class InvoiceItem extends Model
             'vat' => 'decimal:2',
             'line_total' => 'decimal:2',
             'unit_cost' => 'decimal:4',
+            'unit_factor' => 'decimal:3',
             'warranty_ends_on' => 'date',
         ];
+    }
+
+    /** اسم الوحدة على الفاتورة لما يكون البيع بوحدة غير الأساسية (كرتون ١٢) */
+    public function unitSuffix(): string
+    {
+        return $this->product_unit_id && $this->unit_name ? ' '.$this->unit_name : '';
     }
 
     public function invoice(): BelongsTo

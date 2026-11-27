@@ -210,7 +210,7 @@ class DatabaseSeeder extends Seeder
     {
         $sales = app(SaleService::class);
         $sessions = app(RegisterSessionService::class);
-        $products = Product::all();
+        $products = Product::with('branchPrices')->get();
         $registers = CashRegister::with('terminals')->where('code', 'POS2')->get();
         DB::table('stock_levels')->update(['quantity' => DB::raw('quantity + 200')]);
         $individual = Party::where('name', 'محمد العتيبي')->first();
@@ -221,7 +221,7 @@ class DatabaseSeeder extends Seeder
             $session = $sessions->open($register, 300, $cashier);
             for ($i = 0; $i < 22; $i++) {
                 $items = $products->random(rand(1, 3))->map(fn ($p) => ['product_id' => $p->id, 'quantity' => rand(1, 3)])->values()->all();
-                $total = collect($items)->sum(fn ($it) => $products->firstWhere('id', $it['product_id'])->price * $it['quantity']);
+                $total = collect($items)->sum(fn ($it) => $products->firstWhere('id', $it['product_id'])->salePrice(null, $register->branch_id) * $it['quantity']);
                 $payments = rand(0, 1)
                     ? [['method' => 'cash', 'amount' => $total]]
                     : [['method' => 'card', 'amount' => $total, 'payment_terminal_id' => $register->terminals->first()->id, 'reference' => (string) rand(100000, 999999)]];
@@ -295,6 +295,22 @@ class DatabaseSeeder extends Seeder
         ]);
         $gift->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '628'.str_pad((string) $sku, 10, '0', STR_PAD_LEFT)]);
         $gift->components()->sync(Product::whereIn('name', ['غلاية كهربائية', 'طقم أكواب 6 قطع'])->pluck('id')->mapWithKeys(fn ($id) => [$id => ['quantity' => 1]])->all());
+
+        // وحدات متعددة: الكيبل بالحبة وعلبة 10 وكرتون 50 (الشراء بالكرتون)، والشاحن سعره يختلف في فرع جدة
+        $cable = Product::where('establishment_id', $est->id)->where('name', 'كيبل USB-C')->first();
+        $box = $cable->units()->create(['establishment_id' => $est->id, 'name' => 'علبة', 'factor' => 10, 'price' => 270, 'barcode' => '6281111000010', 'sort' => 0]);
+        $cable->units()->create(['establishment_id' => $est->id, 'name' => 'كرتون', 'factor' => 50, 'price' => 1250, 'cost' => 800, 'barcode' => '6281111000050', 'is_default_purchase' => true, 'sort' => 1]);
+        $second = $est->branches()->orderBy('id')->skip(1)->first();
+        if ($second) {
+            $cable->update(['branch_pricing' => true]);
+            $cable->branchPrices()->createMany([
+                ['branch_id' => $second->id, 'product_unit_id' => null, 'price' => 32],
+                ['branch_id' => $second->id, 'product_unit_id' => $box->id, 'price' => 299],
+            ]);
+            $charger = Product::where('establishment_id', $est->id)->where('name', 'like', 'شاحن%')->first();
+            $charger->update(['branch_pricing' => true]);
+            $charger->branchPrices()->create(['branch_id' => $second->id, 'price' => 85]);
+        }
     }
 
     private function seedParties(Establishment $est): void

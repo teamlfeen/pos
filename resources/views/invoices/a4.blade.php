@@ -90,7 +90,7 @@
             <tr>
                 <td>{{ $i + 1 }}</td>
                 <td>{{ $item->name }}</td>
-                <td class="num">{{ V::qty($item->quantity) }}</td>
+                <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                 <td class="num">{{ V::money($item->unit_price) }}</td>
                 <td class="num">{{ V::money($item->discount) }}</td>
                 <td class="num">{{ V::money($item->vat) }} <span class="muted">({{ (float) $item->vat_rate }}%)</span></td>

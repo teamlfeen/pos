@@ -34,6 +34,7 @@ class InvoiceRequestService
             'number' => DocumentNumber::next($register->branch->establishment_id, $register->branch_id, 'invoice_request', $register->branch->code),
             'items' => array_map(fn ($i) => [
                 'product_id' => (int) $i['product_id'],
+                'unit_id' => ! empty($i['unit_id']) ? (int) $i['unit_id'] : null,
                 'quantity' => (float) $i['quantity'],
                 'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
             ], $data['items']),

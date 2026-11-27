@@ -26,7 +26,7 @@
                     @foreach ($invoice->items as $item)
                         <tr>
                             <td>{{ $item->name }}@if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
-                            <td class="tabular-nums">{{ V::qty($item->quantity) }}</td>
+                            <td class="tabular-nums whitespace-nowrap">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>
                             <td class="tabular-nums">{{ V::money($item->vat) }}</td>
@@ -98,7 +98,7 @@
                         @php $left = (float) $item->quantity - (float) ($returned[$item->id] ?? 0); @endphp
                         <div class="flex items-center gap-2 text-sm">
                             <input type="hidden" name="items[{{ $i }}][invoice_item_id]" value="{{ $item->id }}">
-                            <span class="flex-1">{{ $item->name }} <span class="text-slate-500">(متاح {{ V::qty($left) }})</span></span>
+                            <span class="flex-1">{{ $item->name }} <span class="text-slate-500">(متاح {{ V::qty($left) }}{{ $item->unitSuffix() }})</span></span>
                             <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="0" class="input w-24" @disabled($left <= 0)>
                         </div>
                     @endforeach

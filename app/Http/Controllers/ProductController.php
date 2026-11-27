@@ -19,12 +19,13 @@ class ProductController extends Controller
     {
         $est = $request->user()->establishment;
         $search = trim((string) $request->query('q'));
-        $products = Product::with(['category', 'barcodes', 'locations.branch', 'components', 'warrantyAgent'])
+        $products = Product::with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent'])
             ->where('establishment_id', $est->id)
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('sku', $search)
-                ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))))
+                ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
+                ->orWhereHas('units', fn ($b) => $b->where('barcode', $search))))
             ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->boolean('low'), fn ($q) => $q->whereExists(fn ($s) => $s->from('stock_levels')
                 ->whereColumn('stock_levels.product_id', 'products.id')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')))
@@ -47,6 +48,7 @@ class ProductController extends Controller
                 'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
             ],
             'products' => $products,
+            'branches' => \App\Models\Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
             'taxRates' => \App\Models\TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
@@ -62,6 +64,7 @@ class ProductController extends Controller
         $data = $this->validated($request);
         DB::transaction(function () use ($request, $data) {
             $product = Product::create($this->attributes($request, $data));
+            $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
         });
 
@@ -74,6 +77,7 @@ class ProductController extends Controller
         $data = $this->validated($request, $product);
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data));
+            $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
         });
 
@@ -156,6 +160,19 @@ class ProductController extends Controller
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('establishment_id', $estId)->where('is_active', true)],
             'barcodes' => ['nullable', 'string', 'max:1000'],
+            'has_units' => ['boolean'],
+            'units' => ['nullable', 'array', 'max:10'],
+            'units.*.id' => ['nullable', 'integer'],
+            'units.*.name' => ['nullable', 'string', 'max:40'],
+            'units.*.factor' => ['nullable', 'required_with:units.*.name', 'numeric', 'gt:0', 'max:100000'],
+            'units.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'units.*.cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'units.*.barcode' => ['nullable', 'alpha_dash', 'max:64'],
+            'units.*.is_default_purchase' => ['nullable', 'boolean'],
+            'branch_pricing' => ['boolean'],
+            'branch_prices' => ['nullable', 'array'],
+            'branch_prices.*' => ['nullable', 'array'],
+            'branch_prices.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'is_active' => ['boolean'],
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
             'warranty_by' => ['nullable', 'required_with:warranty_months', Rule::in(array_keys(Product::WARRANTY_BY))],
@@ -163,21 +180,102 @@ class ProductController extends Controller
             'warranty_terms' => ['nullable', 'string', 'max:500'],
         ], [
             'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
+            'units.*.factor.required_with' => 'حدد كم وحدة أساسية في كل وحدة.',
+            'units.*.factor.gt' => 'معامل الوحدة لازم يكون أكبر من صفر.',
         ]);
     }
 
     private function attributes(Request $request, array $data): array
     {
         return [
-            ...collect($data)->except('barcodes')->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices'])->all(),
             'establishment_id' => $request->user()->establishment_id,
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
+            'branch_pricing' => $request->boolean('branch_pricing'),
             // بدون مدة = بدون ضمان، والوكيل فقط لما يكون الضمان عليه
             ...((int) ($data['warranty_months'] ?? 0) > 0
                 ? ['warranty_agent_id' => ($data['warranty_by'] ?? null) === 'agent' ? $data['warranty_agent_id'] : null]
                 : ['warranty_months' => null, 'warranty_by' => null, 'warranty_agent_id' => null, 'warranty_terms' => null]),
         ];
+    }
+
+    /**
+     * وحدات الصنف (تحفظ رقم الوحدة الموجودة حتى ما تضيع أسعار الفروع وسطور الفواتير)، ثم سعر كل فرع.
+     * branch_prices[branch_id][base|<رقم سطر الوحدة>] = السعر، والفاضي = السعر العام.
+     */
+    private function syncUnits(Product $product, array $data): void
+    {
+        $rows = ! empty($data['has_units']) ? collect($data['units'] ?? [])->filter(fn ($u) => trim((string) ($u['name'] ?? '')) !== '') : collect();
+        $base = Product::unitLabel($product->unit);
+        $names = $rows->map(fn ($u) => trim($u['name']));
+        if ($names->contains($base) || $names->unique()->count() !== $names->count()) {
+            throw ValidationException::withMessages(['units' => 'أسماء الوحدات لازم تكون مختلفة عن بعض وعن الوحدة الأساسية «'.$base.'».']);
+        }
+        if ($rows->contains(fn ($u) => (float) $u['factor'] == 1.0)) {
+            throw ValidationException::withMessages(['units' => 'المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملاً مختلفاً.']);
+        }
+        $codes = $rows->pluck('barcode')->filter()->map(fn ($c) => trim($c));
+        if ($codes->unique()->count() !== $codes->count()) {
+            throw ValidationException::withMessages(['units' => 'باركود الوحدة مكرر.']);
+        }
+        $this->assertBarcodesFree($product, $codes);
+
+        $existing = $product->units()->get()->keyBy('id');
+        $map = []; // سطر النموذج → رقم الوحدة
+        $sort = 0;
+        $defaultSet = false;
+        foreach ($rows as $key => $u) {
+            $attrs = [
+                'establishment_id' => $product->establishment_id,
+                'name' => trim($u['name']),
+                'factor' => (float) $u['factor'],
+                'price' => isset($u['price']) && $u['price'] !== '' ? (float) $u['price'] : null,
+                'cost' => isset($u['cost']) && $u['cost'] !== '' ? (float) $u['cost'] : null,
+                'barcode' => ! empty($u['barcode']) ? trim($u['barcode']) : null,
+                'is_default_purchase' => ! $defaultSet && ! empty($u['is_default_purchase']),
+                'sort' => $sort++,
+            ];
+            $defaultSet = $defaultSet || $attrs['is_default_purchase'];
+            $unit = ! empty($u['id']) ? $existing->pull((int) $u['id']) : null;
+            $unit ? $unit->update($attrs) : $unit = $product->units()->create($attrs);
+            $map[(string) $key] = $unit->id;
+        }
+        $existing->each->delete(); // الوحدات المحذوفة (أسعار فروعها تنحذف معها)
+
+        $product->branchPrices()->delete();
+        if (! $product->branch_pricing) {
+            return;
+        }
+        $branches = DB::table('branches')->where('establishment_id', $product->establishment_id)->pluck('id')->all();
+        foreach ($data['branch_prices'] ?? [] as $branchId => $prices) {
+            if (! in_array((int) $branchId, $branches, true)) {
+                continue;
+            }
+            foreach ((array) $prices as $key => $price) {
+                if ($price === null || $price === '') {
+                    continue;
+                }
+                $unitId = (string) $key === 'base' ? null : ($map[(string) $key] ?? false);
+                if ($unitId !== false) {
+                    $product->branchPrices()->create(['branch_id' => (int) $branchId, 'product_unit_id' => $unitId, 'price' => (float) $price]);
+                }
+            }
+        }
+    }
+
+    /** الباركود فريد على مستوى المنشأة: باركودات الأصناف الأخرى ووحداتها */
+    private function assertBarcodesFree(Product $product, $codes): void
+    {
+        if ($codes->isEmpty()) {
+            return;
+        }
+        $taken = DB::table('product_barcodes')->where('establishment_id', $product->establishment_id)->where('product_id', '!=', $product->id)->whereIn('barcode', $codes)->pluck('barcode')
+            ->merge(DB::table('product_units')->where('establishment_id', $product->establishment_id)->where('product_id', '!=', $product->id)->whereIn('barcode', $codes)->pluck('barcode'))
+            ->merge(DB::table('products')->where('establishment_id', $product->establishment_id)->where('id', '!=', $product->id)->whereIn('sku', $codes)->pluck('sku'));
+        if ($taken->isNotEmpty()) {
+            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لصنف آخر: '.$taken->unique()->join('، ')]);
+        }
     }
 
     /** باركود في كل سطر، وللكرتون: «باركود×12» */
@@ -189,10 +287,10 @@ class ProductController extends Controller
             return ['barcode' => preg_replace('/\s+/', '', $code), 'quantity' => max(1, (float) $qty)];
         })->unique('barcode');
 
-        $taken = DB::table('product_barcodes')->where('establishment_id', $product->establishment_id)
-            ->where('product_id', '!=', $product->id)->whereIn('barcode', $rows->pluck('barcode'))->pluck('barcode');
-        if ($taken->isNotEmpty()) {
-            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لصنف آخر: '.$taken->join('، ')]);
+        $this->assertBarcodesFree($product, $rows->pluck('barcode'));
+        $dup = $rows->pluck('barcode')->intersect($product->units()->whereNotNull('barcode')->pluck('barcode'));
+        if ($dup->isNotEmpty()) {
+            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لوحدة من وحدات الصنف: '.$dup->join('، ')]);
         }
 
         $product->barcodes()->delete();

@@ -103,6 +103,9 @@ class ReturnService
                     'original_item_id' => $item->id,
                     'name' => $item->name,
                     'quantity' => $line['quantity'],
+                    'product_unit_id' => $item->product_unit_id,
+                    'unit_name' => $item->unit_name,
+                    'unit_factor' => $item->unit_factor,
                     'unit_price' => $item->unit_price,
                     'discount' => $line['discount'],
                     'vat_rate' => $item->vat_rate,
@@ -114,7 +117,8 @@ class ReturnService
                     'unit_cost' => $item->unit_cost,
                 ]);
                 if ($item->product) {
-                    $this->stock->move($note->location_id, $item->product, $line['quantity'], 'sale_return', $note, $user, (float) $item->unit_cost);
+                    $factor = (float) $item->unit_factor ?: 1;
+                    $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor);
                 }
             }
 

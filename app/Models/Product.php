@@ -21,6 +21,7 @@ class Product extends Model
             'cost' => 'decimal:4',
             'vat_rate' => 'decimal:2',
             'is_active' => 'boolean',
+            'branch_pricing' => 'boolean',
         ];
     }
 
@@ -62,6 +63,46 @@ class Product extends Model
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class);
+    }
+
+    /** وحدات إضافية (علبة/كرتون)؛ الأساسية هي products.unit بمعامل 1 */
+    public function units(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class)->orderBy('sort')->orderBy('factor');
+    }
+
+    public function branchPrices(): HasMany
+    {
+        return $this->hasMany(ProductBranchPrice::class);
+    }
+
+    /** سعر البيع: سعر الفرع للوحدة (لو الصنف يختلف سعره بين الفروع) ← سعر الوحدة ← المعامل × سعر الأساس */
+    public function salePrice(?ProductUnit $unit = null, ?int $branchId = null): float
+    {
+        if ($this->branch_pricing && $branchId) {
+            $branch = $this->branchPrices->first(fn ($bp) => (int) $bp->branch_id === $branchId && (int) $bp->product_unit_id === (int) $unit?->id);
+            if ($branch) {
+                return (float) $branch->price;
+            }
+        }
+        if ($unit) {
+            return $unit->price !== null ? (float) $unit->price : round((float) $this->price * (float) $unit->factor, 2);
+        }
+
+        return (float) $this->price;
+    }
+
+    /** قيم نافذة التعديل: الحقول + الوحدات بالترتيب + سعر كل فرع (base أو رقم سطر الوحدة) */
+    public function formValues(): array
+    {
+        $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
+
+        return ['unit' => self::unitLabel($this->unit)] + $this->only(['name', 'name_en', 'sku', 'category_id', 'type', 'price', 'cost', 'tax_rate_id', 'is_active', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
+            'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
+            'has_units' => $this->units->isNotEmpty(),
+            'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
+            'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
+        ];
     }
 
     public function locations(): BelongsToMany

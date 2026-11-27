@@ -45,6 +45,7 @@
                 <select name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
                 <input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input">
             </div>
+            <div class="grid grid-cols-8 gap-2 px-1 text-xs text-slate-500"><span class="col-span-3">الصنف</span><span class="col-span-2">الوحدة</span><span>الكمية</span><span class="col-span-2">تكلفة الوحدة</span></div>
             <div id="pItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addPItem()">+ صنف</button>
             <div class="flex justify-between text-sm font-semibold"><span>الإجمالي شامل الضريبة</span><span id="pTotal" class="tabular-nums">0.00</span></div>
@@ -71,11 +72,22 @@
         let pN = 0;
         function addPItem() {
             const i = pN++, row = document.createElement('div');
-            row.className = 'grid grid-cols-6 gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-3">${pProducts.map(p => `<option value="${p.id}" data-cost="${p.cost}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
+            row.className = 'grid grid-cols-8 gap-2';
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-3">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>
+                <select name="items[${i}][unit_id]" class="input col-span-2" title="وحدة الشراء"></select>
                 <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input" title="الكمية">
-                <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" value="${(+pProducts[0]?.cost || 0).toFixed(2)}" class="input col-span-2" title="التكلفة قبل الضريبة">`;
-            row.querySelector('select').onchange = e => row.querySelector('[name$="[unit_cost]"]').value = (+e.target.selectedOptions[0].dataset.cost).toFixed(2);
+                <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="تكلفة الوحدة قبل الضريبة">`;
+            const [ps, us] = row.querySelectorAll('select'), cost = row.querySelector('[name$="[unit_cost]"]');
+            // وحدات الصنف: الأساسية + علبة/كرتون، وتكلفة الوحدة المختارة
+            const fillUnits = () => {
+                const p = pProducts.find(x => x.id === +ps.value);
+                us.innerHTML = `<option value="" data-cost="${p.cost}">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}" data-cost="${u.cost}" ${u.default ? 'selected' : ''}>${u.name.replace(/</g, '&lt;')} · ${u.factor} ${p.unit}</option>`).join('');
+                us.classList.toggle('opacity-60', !p.units.length);
+                cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2);
+            };
+            ps.onchange = fillUnits;
+            us.onchange = () => cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2);
+            fillUnits();
             document.getElementById('pItems').append(row);
         }
         // الإجمالي التقديري: ضريبة كل صنف، والمورد غير المسجل بدون ضريبة
@@ -85,7 +97,7 @@
             let t = 0;
             document.querySelectorAll('#pItems > div').forEach(r => {
                 const net = (+r.querySelector('[name$="[quantity]"]').value || 0) * (+r.querySelector('[name$="[unit_cost]"]').value || 0);
-                t += net * (1 + (taxed ? +r.querySelector('select').selectedOptions[0].dataset.vat : 0) / 100);
+                t += net * (1 + (taxed ? +r.querySelector('[name$="[product_id]"]').selectedOptions[0].dataset.vat : 0) / 100);
             });
             document.getElementById('pTotal').textContent = t.toFixed(2);
         };

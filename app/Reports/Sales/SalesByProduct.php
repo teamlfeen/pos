@@ -40,7 +40,7 @@ class SalesByProduct extends Report
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
             ->groupBy($key)
             ->selectRaw(($this->byCategory ? "COALESCE(MAX(categories.name), 'بدون تصنيف') name" : 'MAX(invoice_items.name) name, MAX(products.sku) sku, MAX(categories.name) category')
-                ." , SUM($s * invoice_items.quantity) qty, SUM($s * (invoice_items.line_total - invoice_items.vat)) net_ex, SUM($s * invoice_items.vat) vat,"
+                ." , SUM($s * invoice_items.quantity * invoice_items.unit_factor) qty, SUM($s * (invoice_items.line_total - invoice_items.vat)) net_ex, SUM($s * invoice_items.vat) vat,"
                 ." SUM($s * invoice_items.line_total) total, SUM($s * invoice_items.quantity * invoice_items.unit_cost) cost")
             ->orderByDesc('net_ex')->get();
         $all = max(0.01, (float) $rows->sum('net_ex'));

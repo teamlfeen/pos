@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * إصدار فاتورة بيع من صندوق:
- * items:    [{product_id, quantity, price?, discount?}]
+ * items:    [{product_id, unit_id?, quantity, price?, discount?}] — الكمية بوحدة البيع، والمخزون ينخصم بالوحدة الأساسية (الكمية × المعامل)
  * payments: [{method: cash|card|transfer|credit, amount, payment_terminal_id?, financial_account_id?, reference?}]
  */
 class SaleService
@@ -47,7 +47,7 @@ class SaleService
             throw ValidationException::withMessages(['party_id' => 'الفاتورة الضريبية تحتاج عميل له رقم ضريبي.']);
         }
 
-        $lines = $this->lines($est, $data['items'] ?? []);
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party);
         $locationId = $data['location_id'] ?? $register->location_id;
@@ -102,7 +102,7 @@ class SaleService
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
                 $invoice->items()->create($line);
-                $this->stock->move($locationId, $product, -$line['quantity'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative);
+                $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative);
             }
 
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
@@ -116,12 +116,12 @@ class SaleService
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items): array
+    private function lines($est, array $items, int $branchId): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
         }
-        $products = Product::with('taxRate')->where('establishment_id', $est->id)->where('is_active', true)
+        $products = Product::with('taxRate', 'units', 'branchPrices')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
 
         $lines = [];
@@ -134,7 +134,15 @@ class SaleService
             if ($qty <= 0) {
                 throw ValidationException::withMessages(['items' => "كمية «{$product->name}» غير صحيحة."]);
             }
-            $price = (float) ($item['price'] ?? $product->price);
+            $unit = null;
+            if (! empty($item['unit_id'])) {
+                $unit = $product->units->firstWhere('id', (int) $item['unit_id']);
+                if (! $unit) {
+                    throw ValidationException::withMessages(['items' => "وحدة «{$product->name}» غير صحيحة."]);
+                }
+            }
+            $factor = $unit ? (float) $unit->factor : 1.0;
+            $price = (float) ($item['price'] ?? $product->salePrice($unit, $branchId));
             $discount = (float) ($item['discount'] ?? 0);
             if ($discount < 0 || $discount > $qty * $price) {
                 throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
@@ -147,12 +155,15 @@ class SaleService
                 'product_id' => $product->id,
                 'name' => $product->name,
                 'quantity' => $qty,
+                'product_unit_id' => $unit?->id,
+                'unit_name' => $unit?->name ?? Product::unitLabel($product->unit),
+                'unit_factor' => $factor,
                 'unit_price' => $calc['unit_price'],
                 'discount' => $calc['discount'],
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
-                'unit_cost' => (float) $product->cost,
+                'unit_cost' => round((float) $product->cost * $factor, 4), // تكلفة وحدة البيع
                 'net' => $calc['net'],
                 // نسخة الضمان وقت البيع
                 'warranty_months' => $product->hasWarranty() ? (int) $product->warranty_months : null,

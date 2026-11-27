@@ -36,9 +36,9 @@ class PurchasesByProduct extends Report
             ->when($ctx->int('supplier'), fn ($q, $v) => $q->where('purchases.party_id', $v))
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('purchase_items.product_id', $v))
             ->groupBy('products.id')
-            ->selectRaw("MAX(products.name) name, MAX(products.sku) sku, SUM($s * purchase_items.quantity) qty,
+            ->selectRaw("MAX(products.name) name, MAX(products.sku) sku, SUM($s * purchase_items.quantity * purchase_items.unit_factor) qty,
                 SUM($s * (purchase_items.line_total - purchase_items.vat)) amount, SUM($s * purchase_items.vat) vat,
-                MIN(purchase_items.unit_cost) min_cost, MAX(purchase_items.unit_cost) max_cost")
+                MIN(purchase_items.unit_cost / purchase_items.unit_factor) min_cost, MAX(purchase_items.unit_cost / purchase_items.unit_factor) max_cost")
             ->get()->map(fn ($r) => [
                 'name' => $r->name, 'sku' => $r->sku, 'qty' => (float) $r->qty, 'amount' => round((float) $r->amount, 2), 'vat' => round((float) $r->vat, 2),
                 'avg_cost' => $r->qty > 0 ? round($r->amount / $r->qty, 2) : 0, 'min_cost' => (float) $r->min_cost, 'max_cost' => (float) $r->max_cost,

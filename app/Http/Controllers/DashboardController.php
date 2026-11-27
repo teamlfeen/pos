@@ -120,7 +120,7 @@ class DashboardController extends Controller
             'topProducts' => DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
                 ->where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)->where('invoices.status', 'issued')
                 ->where('invoices.kind', 'sale')->whereBetween('invoices.issued_at', [$from, $to])
-                ->selectRaw('invoice_items.name n, SUM(invoice_items.quantity) q, SUM(invoice_items.line_total) t')
+                ->selectRaw('invoice_items.name n, SUM(invoice_items.quantity * invoice_items.unit_factor) q, SUM(invoice_items.line_total) t')
                 ->groupBy('invoice_items.name')->orderByDesc('t')->limit(6)->get(),
             'lowStock' => DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
                 ->join('products', 'products.id', '=', 'stock_levels.product_id')

@@ -28,10 +28,12 @@ class PosController extends Controller
         if ($register) {
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
             $est = $user->establishment;
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'category:id,name', 'taxRate')
+            $branchId = (int) $register->branch_id;
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
-                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price,
+                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
+                    'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
                     'category' => $p->category?->name, 'stocked' => $p->isStocked(),
                     'stock' => (float) ($stock[$p->id] ?? 0),
@@ -97,6 +99,7 @@ class PosController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.product_id' => ['required', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],

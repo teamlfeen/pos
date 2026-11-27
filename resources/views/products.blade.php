@@ -16,7 +16,7 @@
         </form>
         @if ($canStock)
             <button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button>
-            <button type="button" class="btn btn-primary" onclick='openForm("dlg-product", {type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>
+            <button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>
         @endif
     </div>
 
@@ -35,10 +35,12 @@
             @forelse ($products as $product)
                 @php $stock = $product->locations->keyBy('id'); @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ $product->unit }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
+                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
-                    <td class="text-end tabular-nums">{{ number_format($product->price, 2) }}</td>
+                    <td class="text-end tabular-nums whitespace-nowrap">{{ number_format($product->price, 2) }}<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
+                        @foreach ($product->units as $u)<div class="text-xs text-slate-500" title="{{ $u->barcode }}">{{ number_format($product->salePrice($u), 2) }} / {{ $u->name }} ({{ (float) $u->factor }})</div>@endforeach
+                        @if ($product->branch_pricing)<span class="badge mt-1" title="{{ $product->branchPrices->count() }} سعر خاص">يختلف حسب الفرع</span>@endif</td>
                     <td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>
                     @foreach ($locations as $location)
                         @php $level = $stock[$location->id]->pivot ?? null; @endphp
@@ -51,7 +53,7 @@
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) $product->locations->sum('pivot.quantity') }}</td>
-                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-product", {{ json_encode($product->only(["name", "name_en", "sku", "category_id", "type", "unit", "price", "cost", "tax_rate_id", "is_active", "warranty_months", "warranty_by", "warranty_agent_id", "warranty_terms"]) + ["barcodes" => $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? "×".(float) $b->quantity : ""))->join("\n")]) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
+                    <td class="whitespace-nowrap">@if ($canStock)@if ($product->type === 'stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
@@ -72,7 +74,25 @@
         <div><label class="label">التكلفة</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">نوع الضريبة</label><select name="tax_rate_id" class="input"><option value="">الافتراضي للمنشأة</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ \App\Models\TaxRate::CATEGORIES[$t->category] }}@endif</option>@endforeach</select></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل للبيع</label>
-        <div class="sm:col-span-2"><label class="label">الباركودات (كل سطر باركود، وللكرتون: 6281234567890×12)</label><textarea name="barcodes" rows="3" class="input" dir="ltr"></textarea></div>
+        <div class="sm:col-span-2"><label class="label">باركودات الوحدة الأساسية (كل سطر باركود)</label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
+        <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <legend class="px-1 text-sm font-semibold">الوحدات</legend>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="has_units" value="0"><input type="checkbox" name="has_units" value="1" onchange="syncUnits()"> هل للصنف أكثر من وحدة؟ <span class="text-xs text-slate-500">(مثل علبة أو كرتون — المخزون يبقى بالوحدة الأساسية)</span></label>
+            <div data-units hidden>
+                <div class="grid grid-cols-12 gap-2 px-1 text-xs text-slate-500"><span class="col-span-2">الوحدة</span><span class="col-span-2">فيها كم <b data-base-name></b></span><span class="col-span-2">سعر البيع</span><span class="col-span-2">تكلفة الشراء</span><span class="col-span-3">الباركود</span><span title="الوحدة الافتراضية في فاتورة الشراء">شراء</span></div>
+                <div id="unitRows" class="mt-1 space-y-2"></div>
+                <button type="button" class="btn btn-ghost mt-2" onclick="addUnitRow()">+ وحدة</button>
+                <p class="mt-1 text-xs text-slate-500">السعر الفاضي = المعامل × سعر الوحدة الأساسية. مسح باركود الوحدة في الكاشير يضيفها مباشرة.</p>
+            </div>
+        </fieldset>
+        <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <legend class="px-1 text-sm font-semibold">الأسعار في الفروع</legend>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="branch_pricing" value="0"><input type="checkbox" name="branch_pricing" value="1" onchange="syncUnits()"> هل يختلف السعر بين الفروع؟</label>
+            <div data-branch hidden class="overflow-x-auto">
+                <table class="table text-sm"><thead id="bpHead"></thead><tbody id="bpBody"></tbody></table>
+                <p class="mt-1 text-xs text-slate-500">اترك الخانة فاضية ليستخدم الفرع السعر العام.</p>
+            </div>
+        </fieldset>
         <fieldset class="sm:col-span-2 grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">الضمان</legend>
             <div><label class="label">مدة الضمان (شهر)</label><input name="warranty_months" type="number" min="0" max="120" class="input" dir="ltr" placeholder="فاضي = بدون ضمان" oninput="syncWarranty(this.form)"></div>
@@ -82,6 +102,51 @@
         </fieldset>
     </x-form-dialog>
     <script>
+        const BRANCHES = {{ Illuminate\Support\Js::from($branches) }};
+        let unitN = 0, bpValues = {};
+        const pf = () => document.querySelector('#dlg-product form');
+        const escA = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+        function addUnitRow(u = {}) {
+            const i = unitN++, row = document.createElement('div');
+            row.className = 'grid grid-cols-12 items-center gap-2';
+            row.dataset.k = i;
+            row.innerHTML = `<input type="hidden" name="units[${i}][id]" value="${u.id ?? ''}">
+                <input name="units[${i}][name]" value="${escA(u.name)}" class="input col-span-2" placeholder="كرتون" maxlength="40">
+                <input name="units[${i}][factor]" value="${u.factor ?? ''}" type="number" step="any" min="0" class="input col-span-2" placeholder="12" dir="ltr">
+                <input name="units[${i}][price]" value="${u.price ?? ''}" type="number" step="0.01" min="0" class="input col-span-2" placeholder="تلقائي" dir="ltr">
+                <input name="units[${i}][cost]" value="${u.cost ?? ''}" type="number" step="0.0001" min="0" class="input col-span-2" placeholder="تلقائي" dir="ltr">
+                <input name="units[${i}][barcode]" value="${escA(u.barcode)}" class="input col-span-3" dir="ltr">
+                <span class="flex items-center gap-1"><input type="checkbox" name="units[${i}][is_default_purchase]" value="1" ${u.is_default_purchase ? 'checked' : ''} title="الوحدة الافتراضية في الشراء"><button type="button" class="text-rose-600" title="حذف" onclick="this.closest('[data-k]').remove(); syncUnits()">✕</button></span>`;
+            document.getElementById('unitRows').append(row);
+            row.querySelector('[name$="[name]"]').addEventListener('input', renderBranchPrices);
+        }
+        // جدول سعر الفروع: صف لكل فرع، وعمود للوحدة الأساسية وكل وحدة
+        function renderBranchPrices() {
+            const f = pf();
+            document.querySelectorAll('#bpBody input').forEach(el => bpValues[el.name] = el.value);
+            const cols = [{k: 'base', name: f.unit.value || 'الأساسية'}, ...(f.has_units[1].checked ? [...document.querySelectorAll('#unitRows [data-k]')].map(r => ({k: r.dataset.k, name: r.querySelector('[name$="[name]"]').value || '—'})) : [])];
+            document.getElementById('bpHead').innerHTML = `<tr><th>الفرع</th>${cols.map(c => `<th>${escA(c.name)}</th>`).join('')}</tr>`;
+            document.getElementById('bpBody').innerHTML = BRANCHES.map(b => `<tr><td class="whitespace-nowrap">${escA(b.code)} · ${escA(b.name)}</td>${cols.map(c => { const n = `branch_prices[${b.id}][${c.k}]`; return `<td><input name="${n}" value="${escA(bpValues[n])}" type="number" step="0.01" min="0" class="input !py-1 w-28" placeholder="عام" dir="ltr"></td>`; }).join('')}</tr>`).join('');
+        }
+        function syncUnits() {
+            const f = pf();
+            f.querySelector('[data-units]').hidden = !f.has_units[1].checked;
+            f.querySelector('[data-branch]').hidden = !f.branch_pricing[1].checked;
+            f.querySelector('[data-base-name]').textContent = f.unit.value || 'وحدة';
+            if (f.has_units[1].checked && !document.querySelector('#unitRows [data-k]')) addUnitRow();
+            renderBranchPrices();
+        }
+        function openProduct(values, action = null) {
+            openForm('dlg-product', values, action);
+            const f = pf();
+            f.has_units[1].checked = !!values.has_units; f.branch_pricing[1].checked = !!values.branch_pricing;
+            document.getElementById('unitRows').innerHTML = ''; unitN = 0; bpValues = {};
+            (values.units || []).forEach(u => addUnitRow(u));
+            for (const [b, prices] of Object.entries(values.branch_prices || {})) for (const [k, v] of Object.entries(prices)) bpValues[`branch_prices[${b}][${k}]`] = v;
+            document.getElementById('bpBody').innerHTML = '';
+            syncUnits(); syncWarranty(f);
+        }
+        addEventListener('DOMContentLoaded', () => pf().unit.addEventListener('input', syncUnits));
         function syncWarranty(f) {
             const on = +f.warranty_months.value > 0;
             f.querySelectorAll('[data-w]').forEach(el => el.hidden = !on);

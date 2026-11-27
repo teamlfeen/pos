@@ -111,7 +111,11 @@
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
         const register = {{ $register->id }};
         const byCode = {};
-        products.forEach(p => { byCode[p.sku] = {p, qty: 1}; p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price}); });
+        products.forEach(p => {
+            byCode[p.sku] = {p, qty: 1};
+            p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
+            p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
+        });
         let cart = [], pays = [], requestId = null, cat = null;
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -129,27 +133,40 @@
             const q = $('scan').value.trim().toLowerCase();
             const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
             $('cats').innerHTML = ['الكل', ...cats].map(c => `<button type="button" class="btn ${(c === 'الكل' ? !cat : cat === c) ? 'btn-primary' : 'btn-ghost'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-            const list = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)))).slice(0, 60);
+            const list = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)))).slice(0, 60);
             $('grid').innerHTML = list.map(p => `
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
                     <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
-                    <div class="mt-2 flex items-end justify-between">
+                    ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(u.price)).join(' · ')}</div>` : ''}
+                    <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
                         <span class="text-lg font-bold text-brand-600">${money(p.price)}</span>
-                        ${p.stocked ? `<span class="text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock}</span>` : ''}
+                        ${p.stocked ? `<span class="whitespace-nowrap text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock} ${esc(p.unit)}</span>` : ''}
                     </div>
                 </button>`).join('') || '<div class="col-span-full py-8 text-center text-slate-500">لا توجد نتائج</div>';
         }
 
-        function add(p, qty = 1, price = null) {
-            const found = cart.find(l => l.id === p.id && l.price === (price ?? p.price));
-            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, price: price ?? p.price, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
+        // السطر = صنف + وحدة؛ الكمية بوحدة البيع والمخزون بالأساسية (× المعامل)
+        function add(p, qty = 1, price = null, unit = null) {
+            const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
+            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.price === pr);
+            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
             render();
         }
+        function setUnit(i, uid) {
+            const l = cart[i], p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === +uid) ?? null;
+            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price});
+            render();
+        }
+        const unitPicker = (l, i) => {
+            const p = products.find(x => x.id === l.id);
+            if (!p?.units.length) return `<span class="text-xs text-slate-500">${esc(l.unit)}</span>`;
+            return `<select data-u="${i}" class="input mt-1 !w-auto !px-2 !py-0.5 text-xs"><option value="">${esc(p.unit)}</option>${p.units.map(u => `<option value="${u.id}" ${u.id === l.unit_id ? 'selected' : ''}>${esc(u.name)} · ${u.factor}</option>`).join('')}</select>`;
+        };
 
         function render() {
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div><div class="text-xs text-slate-500">${money(l.price)}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
+                    <td><div class="font-medium">${esc(l.name)}</div><div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
                     <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
@@ -198,7 +215,7 @@
                 cash_register_id: register,
                 party_id: $('party').value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.serial || null})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.serial || null})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
             };
             const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
@@ -211,7 +228,7 @@
                 $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
                 $('dLink').textContent = 'نسخ الرابط';
-                products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + +c.qty, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
+                products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
                 if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
                 clear(); renderGrid();
                 $('done').showModal();
@@ -223,7 +240,7 @@
         function loadRequest(r) {
             clear(); requestId = r.id;
             $('party').value = r.party_id || '';
-            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (p) { add(p, +i.quantity); cart[cart.length - 1].discount = +i.discount || 0; } });
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (p) { add(p, +i.quantity, null, p.units.find(u => u.id === i.unit_id) ?? null); cart[cart.length - 1].discount = +i.discount || 0; } });
             $('reqBadge').textContent = 'تحصيل طلب ' + r.number; $('reqBadge').classList.remove('hidden');
             render();
         }
@@ -234,12 +251,13 @@
             const v = e.target.value.trim();
             let m = byCode[v];
             if (!m) { const hits = products.filter(p => p.name.toLowerCase().includes(v.toLowerCase())); if (hits.length === 1) m = {p: hits[0], qty: 1}; }
-            if (m) { add(m.p, m.qty, m.price); e.target.value = ''; renderGrid(); }
+            if (m) { add(m.p, m.qty, m.price, m.unit); e.target.value = ''; renderGrid(); }
         });
         $('scan').addEventListener('input', renderGrid);
         $('grid').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(products.find(p => p.id === +b.dataset.id)); });
         $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { cat = b.dataset.cat === 'الكل' ? null : b.dataset.cat; renderGrid(); } });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
+        $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
