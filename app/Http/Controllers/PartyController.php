@@ -115,6 +115,9 @@ class PartyController extends Controller
         return view('party', [
             'party' => $party,
             'perf' => $perf,
+            'quotes' => $party->is_customer && $user->can('quote')
+                ? \App\Models\Quotation::where('party_id', $party->id)->whereIn('branch_id', $user->branchIds())->latest('issued_on')->latest('id')->limit(30)->get()
+                : collect(),
             'rows' => $rows,
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
