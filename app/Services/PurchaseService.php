@@ -106,6 +106,7 @@ class PurchaseService
                 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
                 'total' => $total,
                 'purchase_date' => $data['purchase_date'] ?? now()->toDateString(),
+                'due_date' => $data['due_date'] ?? \Illuminate\Support\Carbon::parse($data['purchase_date'] ?? now()->toDateString())->addDays((int) $supplier->payment_terms_days)->toDateString(),
                 'notes' => $data['notes'] ?? null,
                 'user_id' => $user->id,
             ]);

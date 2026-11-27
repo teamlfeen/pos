@@ -24,6 +24,7 @@ class Purchase extends Model
             'total' => 'decimal:2',
             'paid' => 'decimal:2',
             'purchase_date' => 'date',
+            'due_date' => 'date',
         ];
     }
 

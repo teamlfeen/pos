@@ -44,7 +44,7 @@ class ReportController extends Controller
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class, Reports\Purchases\SupplierPerformance::class,
-        Reports\Parties\PartyBalances::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
+        Reports\Parties\PartyBalances::class, Reports\Parties\ReceivablesAging::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
     ];
 
     public function index(Request $request): View

@@ -40,6 +40,7 @@
     <table>
         <tr><td>رقم</td><td class="n">{{ $invoice->number }}</td></tr>
         <tr><td>التاريخ</td><td class="n">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
+        @if ($invoice->due_date && (float) $invoice->total - (float) $invoice->paid > 0.004)<tr><td>الاستحقاق</td><td class="n">{{ $invoice->due_date->format('Y-m-d') }}</td></tr>@endif
         <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
         @if ($invoice->buyer_name)<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
         @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif

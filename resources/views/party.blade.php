@@ -24,6 +24,43 @@
         </div>
     @endif
 
+    @php $aging = \App\Services\Aging::forParty($party); @endphp
+    @if ($aging)
+        <div class="card mb-6">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div><div class="font-semibold">أعمار الرصيد</div><div class="text-xs text-slate-500">مدة السداد: {{ $party->payment_terms_days ? $party->payment_terms_days.' يوم' : 'فوري (يستحق يوم الفاتورة)' }} · السداد يقفل الأقدم أولاً</div></div>
+                <div class="flex items-center gap-2">
+                    @if ($aging['overdue'] > 0)<span class="badge">متأخر {{ $f($aging['overdue']) }}</span>@endif
+                    <a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">تقرير الأعمار</a>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-6">
+                @foreach (\App\Services\Aging::BUCKETS as $k => $label)
+                    <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><div class="text-xs text-slate-500">{{ $label }}</div><div @class(['text-lg font-bold tabular-nums', 'text-amber-600' => $k !== 'current' && $aging['buckets'][$k] > 0 && $k !== 'over', 'text-rose-600' => $k === 'over' && $aging['buckets'][$k] > 0])>{{ $f($aging['buckets'][$k]) }}</div></div>
+                @endforeach
+                <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700"><div class="text-xs text-slate-500">غير مرتبط بفاتورة</div><div class="text-lg font-bold tabular-nums">{{ $f($aging['unlinked']) }}</div></div>
+            </div>
+            @if ($aging['docs'])
+                <div class="mt-4 overflow-x-auto">
+                    <table class="table text-sm">
+                        <thead><tr><th>المستند</th><th>التاريخ</th><th>الاستحقاق</th><th class="text-end">القائم منه</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                            @foreach ($aging['docs'] as $d)
+                                <tr>
+                                    <td dir="ltr" class="text-start font-medium">@if ($d['type'] === 'invoice')<a href="{{ route('invoices.show', $d['id']) }}" class="hover:underline">{{ $d['number'] }}</a>@else{{ $d['number'] }}@endif</td>
+                                    <td class="tabular-nums text-slate-500">{{ $d['date'] }}</td>
+                                    <td class="tabular-nums">{{ $d['due'] }}</td>
+                                    <td class="text-end tabular-nums">{{ $f($d['open']) }}</td>
+                                    <td>@if ($d['days'] > 0)<span @class(['badge', '!text-rose-600' => $d['days'] > 90])>متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)<span class="badge">يستحق اليوم</span>@else<span class="text-slate-500">باقي {{ -$d['days'] }} يوم</span>@endif</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    @endif
+
     @if ($party->is_supplier && ! empty($perf['orders']))
         @php $pct = fn ($v) => $v === null ? '—' : number_format($v, 1).'%'; @endphp
         <div class="card mb-6">

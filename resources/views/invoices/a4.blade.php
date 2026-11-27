@@ -77,6 +77,7 @@
                 <div class="box">
                     <div>رقم الفاتورة: <b dir="ltr">{{ $invoice->number }}</b></div>
                     <div>التاريخ: <span dir="ltr">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></div>
+                    @if ($invoice->due_date && (float) $invoice->total - (float) $invoice->paid > 0.004)<div>تاريخ الاستحقاق: <b dir="ltr">{{ $invoice->due_date->format('Y-m-d') }}</b></div>@endif
                     <div>الصندوق: {{ $invoice->cashRegister?->name }} · الكاشير: {{ $invoice->user->name }}</div>
                     @if ($invoice->originalInvoice)<div>{{ $originalLabel }}: <b dir="ltr">{{ $invoice->originalInvoice->number }}</b></div>@endif
                 </div>

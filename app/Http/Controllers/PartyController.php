@@ -202,6 +202,7 @@ class PartyController extends Controller
             'address.building' => ['nullable', 'string', 'max:20'],
             'address.postal_code' => ['nullable', 'digits:5'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
+            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:1000'],

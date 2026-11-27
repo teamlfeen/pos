@@ -23,6 +23,7 @@ class Party extends Model
             'is_supplier' => 'boolean',
             'address' => 'array',
             'credit_limit' => 'decimal:2',
+            'payment_terms_days' => 'integer',
             'balance' => 'decimal:2',
         ];
     }

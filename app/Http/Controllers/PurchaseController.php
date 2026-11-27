@@ -64,6 +64,7 @@ class PurchaseController extends Controller
             'cash_register_id' => ['nullable', 'integer'],
             'supplier_invoice_number' => ['nullable', 'string', 'max:50'],
             'purchase_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array'],
             'items.*.product_id' => ['nullable', 'integer'],

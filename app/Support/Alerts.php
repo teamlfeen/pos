@@ -70,6 +70,11 @@ class Alerts
         }
 
         if ($u->can('manage-cash')) {
+            // آجل العملاء المتأخر عن تاريخ استحقاقه (الرصيد القائم موزّع FIFO)
+            $late = \App\Services\Aging::parties($est, 'customers')->filter(fn ($r) => $r['overdue'] > 0);
+            $add('receivables_overdue', $late->contains(fn ($r) => $r['buckets']['over'] > 0) ? 'bad' : 'warn', 'عملاء تأخروا عن سداد الآجل',
+                'المتأخر '.number_format((float) $late->sum('overdue'), 2).' — تابع التحصيل', $late->count(), route('reports.show', ['receivables-aging', 'party_type' => 'customers']));
+
             $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))
                 ->whereHas('cashRegister', fn ($w) => $w->whereIn('branch_id', $branches));
             $add('sessions_long', 'warn', 'ورديات مفتوحة أكثر من 14 ساعة', 'أغلقها وطابق النقد', $long->count(), route('sessions.index'));

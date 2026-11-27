@@ -741,6 +741,7 @@ class DatabaseSeeder extends Seeder
         $individual = Party::where('name', 'محمد العتيبي')->first();
         $company = Party::where('name', 'like', 'شركة الأفق%')->first();
         $bank = FinancialAccount::where('type', 'bank')->first();
+        $company->update(['payment_terms_days' => 15]);
 
         foreach ($registers as $register) {
             $session = $sessions->open($register, 300, $cashier);
@@ -761,12 +762,21 @@ class DatabaseSeeder extends Seeder
                 }
                 $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['items' => $items, 'payments' => $payments, ...$extra], $cashier);
                 $when = now()->subDays(rand(1, 13))->setTime(rand(10, 22), rand(0, 59));
-                $invoice->update(['issued_at' => $when, 'created_at' => $when]);
+                $invoice->update(['issued_at' => $when, 'created_at' => $when] + ($invoice->due_date ? ['due_date' => $when->copy()->addDays(15)->toDateString()] : []));
                 foreach ($invoice->items()->whereNotNull('warranty_months')->get() as $item) {
                     $item->update(['warranty_ends_on' => $when->copy()->addMonthsNoOverflow((int) $item->warranty_months)->toDateString()]);
                 }
                 CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->update(['created_at' => $when]);
                 \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->update(['created_at' => $when]);
+            }
+            // آجل قديم على الشركة لأعمار الذمم: واحدة متأخرة ~35 يوم وواحدة أكثر من 90
+            foreach ([50, 110] as $ago) {
+                $p = $products->where('type', 'stock')->random();
+                $amount = round($p->salePrice(null, $register->branch_id), 2);
+                $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['party_id' => $company->id, 'type' => 'standard',
+                    'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'credit', 'amount' => $amount]]], $cashier);
+                $when = now()->subDays($ago + $register->id)->setTime(11, 30);
+                $invoice->update(['issued_at' => $when, 'created_at' => $when, 'due_date' => $when->copy()->addDays(15)->toDateString()]);
             }
             // العميل الفرد يستبدل جزء من نقاطه في آخر فاتورة
             $individual->refresh();

@@ -354,6 +354,10 @@ class SaleService
 
             if ($p['method'] === 'credit') {
                 $party->increment('balance', $direction === 'in' ? $p['amount'] : -$p['amount']);
+                // الآجل يستحق بعد مدة السداد المتفق عليها مع العميل (بدونها = يوم الفاتورة)
+                if ($direction === 'in' && $doc instanceof Invoice && ! $doc->due_date) {
+                    $doc->forceFill(['due_date' => ($doc->issued_at ?? now())->copy()->timezone(config('app.display_timezone'))->addDays((int) $party->payment_terms_days)->toDateString()])->saveQuietly();
+                }
             } elseif ($p['method'] === 'deposit') {
                 if ($direction !== 'in') {
                     throw ValidationException::withMessages(['payments' => 'الرد على العربون غير متاح — رجّع نقداً أو على حساب العميل.']);

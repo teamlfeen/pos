@@ -7,7 +7,7 @@
                     <div>
                         <div class="text-sm text-slate-500">{{ $view['title'] }}</div>
                         <div class="text-2xl font-bold" dir="ltr">{{ $invoice->number }}</div>
-                        <div class="mt-1 text-sm text-slate-500">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }} · {{ $invoice->branch->name }} · {{ $invoice->cashRegister?->name }} · {{ $invoice->user->name }}</div>
+                        <div class="mt-1 text-sm text-slate-500">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@if ($invoice->due_date && (float) $invoice->total - (float) $invoice->paid > 0.004) · يستحق <span dir="ltr">{{ $invoice->due_date->format('Y-m-d') }}</span>@endif · {{ $invoice->branch->name }} · {{ $invoice->cashRegister?->name }} · {{ $invoice->user->name }}</div>
                         @if ($invoice->offline_at)<div class="mt-1"><span class="badge whitespace-nowrap" title="انباعت والجهاز بدون اتصال، وصدر رقمها عند المزامنة">بدون اتصال · تزامنت <bdi dir="ltr">{{ $invoice->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></span></div>@endif
                         @if ($deposit)<div class="mt-1 text-sm">العربون <a class="text-brand-600" dir="ltr" href="{{ route('deposits.voucher', $deposit) }}">{{ $deposit->number }}</a> · المتبقي {{ V::money($deposit->remaining()) }}</div>@endif
                         @if ($invoice->originalInvoice)<div class="mt-1 text-sm">{{ $view['originalLabel'] }} <a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></div>@endif

@@ -11,6 +11,7 @@
     <div><label class="label">الشارع</label><input name="address[street]" class="input"></div>
     <div class="grid grid-cols-2 gap-2"><div><label class="label">المبنى</label><input name="address[building]" class="input" dir="ltr"></div><div><label class="label">الرمز البريدي</label><input name="address[postal_code]" class="input" dir="ltr"></div></div>
     <div><label class="label">حد الائتمان (0 = بدون حد)</label><input name="credit_limit" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
+    <div><label class="label">مدة السداد للآجل (يوم)</label><input name="payment_terms_days" type="number" min="0" max="365" step="1" class="input" dir="ltr" placeholder="0 = يستحق يوم الفاتورة"></div>
     @php
         $estId = auth()->user()->establishment_id;
         $pGroups = \App\Models\CustomerGroup::with('priceList:id,name')->where('establishment_id', $estId)->orderBy('name')->get();

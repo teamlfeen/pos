@@ -42,8 +42,9 @@
             <div class="grid grid-cols-2 gap-2">
                 <select name="party_id" class="input" required><option value="">المورد…</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' (غير مسجل ضريبياً)' }}</option>@endforeach</select>
                 <input name="supplier_invoice_number" value="{{ old('supplier_invoice_number') }}" class="input" placeholder="رقم فاتورة المورد">
-                <select name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
-                <input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input">
+                <select name="location_id" class="input col-span-2" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
+                <label class="text-xs text-slate-500">تاريخ الفاتورة<input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input mt-1"></label>
+                <label class="text-xs text-slate-500">تاريخ الاستحقاق <span class="text-slate-400">(فاضي = حسب مدة سداد المورد)</span><input type="date" name="due_date" value="{{ old('due_date') }}" class="input mt-1"></label>
             </div>
             <div class="hidden grid-cols-8 gap-2 px-1 text-xs text-slate-500 sm:grid"><span class="col-span-3">الصنف</span><span class="col-span-2">الوحدة</span><span>الكمية</span><span class="col-span-2">تكلفة الوحدة</span></div>
             <div id="pItems" class="space-y-2"></div>
