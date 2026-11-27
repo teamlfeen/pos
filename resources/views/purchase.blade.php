@@ -36,23 +36,27 @@
         </div>
     </div>
 
-    @if ($p->order)
-        <div class="card mb-4 text-sm">استلام من أمر الشراء <a href="{{ route('purchase-orders.show', $p->order) }}" class="font-semibold underline" dir="ltr">{{ $p->order->number }}</a> — {{ \App\Models\PurchaseOrder::STATUSES[$p->order->status] }}</div>
-    @endif
-    @if ($isReturn || $p->supplier_invoice_number || $p->notes)
-        <div class="card mb-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            @if ($isReturn)
-                <span><span class="text-slate-500">الفاتورة الأصلية:</span> <a href="{{ route('purchases.show', $p->original) }}" dir="ltr" class="font-medium underline">{{ $p->original->number }}</a></span>
-                <span><span class="text-slate-500">السبب:</span> {{ Purchase::RETURN_REASONS[$p->return_reason] ?? $p->return_reason }}</span>
-            @endif
-            @if ($p->supplier_invoice_number)<span><span class="text-slate-500">{{ $isReturn ? 'مرجع المورد (إشعار دائن):' : 'رقم فاتورة المورد:' }}</span> <span dir="ltr">{{ $p->supplier_invoice_number }}</span></span>@endif
-            @if ($p->notes)<span><span class="text-slate-500">ملاحظات:</span> {{ $p->notes }}</span>@endif
+    @php
+        $details = array_filter([
+            $p->order ? ['أمر الشراء', '<a href="'.route('purchase-orders.show', $p->order).'" class="font-semibold underline" dir="ltr">'.e($p->order->number).'</a> — '.e(\App\Models\PurchaseOrder::STATUSES[$p->order->status])] : null,
+            $isReturn ? ['الفاتورة الأصلية', '<a href="'.route('purchases.show', $p->original).'" dir="ltr" class="font-medium underline">'.e($p->original->number).'</a>'] : null,
+            $isReturn ? ['سبب المردود', e(Purchase::RETURN_REASONS[$p->return_reason] ?? $p->return_reason)] : null,
+            $p->supplier_invoice_number ? [$isReturn ? 'مرجع المورد (إشعار دائن)' : 'رقم فاتورة المورد', '<span dir="ltr">'.e($p->supplier_invoice_number).'</span>'] : null,
+            ['تاريخ الشراء', '<span dir="ltr">'.$p->purchase_date->format('Y-m-d').'</span>'],
+            ['أدخلها', e($p->user->name).' · <span dir="ltr">'.$p->created_at->timezone($tz)->format('Y-m-d H:i').'</span>'],
+            ['الموقع', e($p->location->branch->name.' · '.$p->location->name)],
+            $p->notes ? ['ملاحظات', e($p->notes)] : null,
+        ]);
+    @endphp
+    <div class="card min-w-0 !pt-2" data-tabs="purchase">
+        <div class="tabs mb-4" role="tablist" aria-label="أقسام {{ $p->number }}">
+            <button type="button" role="tab" class="tab" data-tab="items">الأصناف <span class="tab-count">{{ $p->items->count() }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="payments">{{ $isReturn ? 'الاسترداد' : 'المدفوعات' }} <span class="tab-count">{{ $p->movements->count() }}</span></button>
+            @unless ($isReturn)<button type="button" role="tab" class="tab" data-tab="returns">المرتجعات <span class="tab-count">{{ $p->returns->count() }}</span></button>@endunless
+            <button type="button" role="tab" class="tab" data-tab="details">التفاصيل</button>
         </div>
-    @endif
 
-    <div class="grid gap-4 xl:grid-cols-3">
-        <div class="card overflow-x-auto xl:col-span-2">
-            <h2 class="mb-3 font-bold">الأصناف</h2>
+        <section data-panel="items" role="tabpanel" class="overflow-x-auto">
             <table class="table">
                 <thead><tr><th>الصنف</th><th class="text-end">الكمية</th><th>الوحدة</th><th class="text-end">التكلفة</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th>@unless ($isReturn)<th class="text-end">المرتجع</th>@endunless</tr></thead>
                 <tbody>
@@ -69,35 +73,52 @@
                     </tr>
                 @endforeach
                 </tbody>
-                <tfoot><tr class="font-bold"><td colspan="5">الإجمالي</td><td class="text-end tabular-nums">{{ $f($p->total) }}</td>@unless ($isReturn)<td></td>@endunless</tr></tfoot>
+                <tfoot>
+                    <tr class="text-slate-500"><td colspan="5">قبل الضريبة</td><td class="text-end tabular-nums">{{ $f($p->subtotal) }}</td>@unless ($isReturn)<td></td>@endunless</tr>
+                    <tr class="text-slate-500"><td colspan="5">الضريبة</td><td class="text-end tabular-nums">{{ $f($p->vat) }}</td>@unless ($isReturn)<td></td>@endunless</tr>
+                    <tr class="font-bold"><td colspan="5">الإجمالي</td><td class="text-end tabular-nums">{{ $f($p->total) }}</td>@unless ($isReturn)<td></td>@endunless</tr>
+                </tfoot>
             </table>
-        </div>
-        <div class="space-y-4">
-            <div class="card">
-                <h2 class="mb-3 font-bold">{{ $isReturn ? 'الاسترداد' : 'المدفوعات' }}</h2>
-                @forelse ($p->movements as $m)
-                    <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                        <span>{{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }} · <span class="text-slate-500">{{ $m->financialAccount->name }}</span>@if ($m->reference)<div class="text-xs text-slate-500" dir="ltr">{{ $m->reference }}</div>@endif</span>
-                        <span @class(['font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</span>
-                    </div>
-                @empty
-                    <div class="text-sm text-slate-500">{{ $isReturn ? 'خُصم المبلغ من رصيد المورد بدون حركة نقدية.' : 'لا مدفوعات — الفاتورة آجلة على المورد.' }}</div>
-                @endforelse
-            </div>
+        </section>
+
+        <section data-panel="payments" role="tabpanel" hidden>
+            @forelse ($p->movements as $m)
+                <div class="flex items-start justify-between gap-3 border-b border-slate-100 py-2.5 text-sm last:border-0 dark:border-slate-800">
+                    <span>{{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }} · <span class="text-slate-500">{{ $m->financialAccount->name }}</span>
+                        <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $m->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($m->reference) · <span dir="ltr">{{ $m->reference }}</span>@endif</div></span>
+                    <span @class(['font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</span>
+                </div>
+            @empty
+                <div class="py-6 text-center text-sm text-slate-500">{{ $isReturn ? 'خُصم المبلغ من رصيد المورد بدون حركة نقدية.' : 'لا مدفوعات — الفاتورة آجلة على المورد.' }}</div>
+            @endforelse
             @unless ($isReturn)
-                <div class="card">
-                    <h2 class="mb-3 font-bold">المرتجعات ({{ $p->returns->count() }})</h2>
-                    @forelse ($p->returns as $r)
-                        <a href="{{ route('purchases.show', $r) }}" class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 hover:underline dark:border-slate-800">
-                            <span><span dir="ltr" class="font-medium">{{ $r->number }}</span><div class="text-xs text-slate-500">{{ $r->purchase_date->format('Y-m-d') }} · {{ Purchase::RETURN_REASONS[$r->return_reason] ?? '' }}</div></span>
-                            <span class="font-semibold tabular-nums text-rose-600 dark:text-rose-400"><bdi dir="ltr">-{{ $f($r->total) }}</bdi></span>
-                        </a>
-                    @empty
-                        <div class="text-sm text-slate-500">لا توجد مرتجعات على هذه الفاتورة.</div>
-                    @endforelse
+                <div class="mt-3 flex flex-wrap justify-between gap-2 rounded-xl bg-slate-50 p-3 text-sm tabular-nums dark:bg-slate-800/60">
+                    <span>مدفوع <b>{{ $f($p->paid) }}</b></span><span>متبقي <b @class(['text-amber-600' => $p->total - $p->paid > 0.005])>{{ $f($p->total - $p->paid) }}</b></span>
+                    @if ($p->total - $p->paid > 0.005)<a href="{{ route('parties.show', $p->supplier) }}" class="underline">سداد من صفحة المورد</a>@endif
                 </div>
             @endunless
-        </div>
+        </section>
+
+        @unless ($isReturn)
+            <section data-panel="returns" role="tabpanel" hidden>
+                @forelse ($p->returns as $r)
+                    <a href="{{ route('purchases.show', $r) }}" class="flex justify-between border-b border-slate-100 py-2.5 text-sm last:border-0 hover:underline dark:border-slate-800">
+                        <span><span dir="ltr" class="font-medium">{{ $r->number }}</span><div class="text-xs text-slate-500">{{ $r->purchase_date->format('Y-m-d') }} · {{ Purchase::RETURN_REASONS[$r->return_reason] ?? '' }}</div></span>
+                        <span class="font-semibold tabular-nums text-rose-600 dark:text-rose-400"><bdi dir="ltr">-{{ $f($r->total) }}</bdi></span>
+                    </a>
+                @empty
+                    <div class="py-6 text-center text-sm text-slate-500">لا توجد مرتجعات على هذه الفاتورة.@if ($canReturn) <button type="button" class="underline" onclick="document.getElementById('dlg-return').showModal()">مردود مشتريات</button>@endif</div>
+                @endforelse
+            </section>
+        @endunless
+
+        <section data-panel="details" role="tabpanel" hidden>
+            <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                @foreach ($details as [$label, $html])
+                    <div class="border-b border-slate-100 pb-2 dark:border-slate-800"><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-0.5">{!! $html !!}</dd></div>
+                @endforeach
+            </dl>
+        </section>
     </div>
 
     @if ($canReturn)
