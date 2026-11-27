@@ -4,6 +4,7 @@
     $tone = ['S' => '', 'Z' => 'badge-good', 'E' => 'badge-warn', 'O' => ''];
 @endphp
 <x-layouts.app title="الضرائب">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("dlg-tax", {category: "S", rate: 15, is_active: 1})'>+ نوع ضريبة</button></x-slot:actions>
     @unless ($registered)
         <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
             المنشأة بدون رقم ضريبي، فكل المبيعات تصدر <b>بدون ضريبة</b> (خارج النطاق) مهما كان نوع الصنف. أضف الرقم الضريبي من
@@ -25,7 +26,6 @@
 
     <div class="mb-3 flex items-center justify-between">
         <p class="text-sm text-slate-500">كل صنف يأخذ نوع ضريبته (أو الافتراضي). الفئة وسبب الإعفاء تنحفظ على سطر الفاتورة وتنرسل للهيئة كما هي، وتظهر في الإقرار الضريبي.</p>
-        <button type="button" class="btn btn-primary" onclick='openForm("dlg-tax", {category: "S", rate: 15, is_active: 1})'>+ نوع ضريبة</button>
     </div>
 
     <div class="card overflow-x-auto">

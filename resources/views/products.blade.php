@@ -1,5 +1,6 @@
 @php $canStock = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="الأصناف والمخزون">
+    <x-slot:actions>@if ($canStock)<button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>@endif</x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="الأصناف" :value="$summary['products']" :hint="$summary['inactive'].' غير مفعّل · '.$summary['services'].' خدمة'" />
         <x-stat label="قيمة المخزون (بالتكلفة)" :value="$summary['stock_cost']" money />
@@ -14,10 +15,6 @@
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) onchange="this.form.submit()"> وصل حد الطلب</label>
             <button class="btn btn-ghost">بحث</button>
         </form>
-        @if ($canStock)
-            <button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button>
-            <button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>
-        @endif
     </div>
 
     <div class="card overflow-x-auto">

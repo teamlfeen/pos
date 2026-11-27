@@ -1,4 +1,5 @@
 <x-layouts.app title="تحويل المخزون">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ تحويل جديد</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="التحويلات" :value="$stats['count']" :hint="$range->label()" />
         <x-stat label="الكميات المحوّلة" :value="(float) $stats['units']" :hint="$stats['lines'].' سطر صنف'" />
@@ -11,7 +12,6 @@
         <div><label class="label !text-xs">الحالة</label><select name="status" class="input !w-40"><option value="">كل الحالات</option>@foreach (['sent' => 'بانتظار الاستلام', 'received' => 'مستلم', 'cancelled' => 'ملغي'] as $k => $l)<option value="{{ $k }}" @selected(request('status') === $k)>{{ $l }}</option>@endforeach</select></div>
         <div><label class="label !text-xs">إلى</label><select name="to_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('to_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
     </x-filter-bar>
-    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ تحويل جديد</button></div>
     <div>
         <div class="card overflow-x-auto">
             <table class="table">

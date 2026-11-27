@@ -1,4 +1,5 @@
 <x-layouts.app title="طلبات إصدار الفاتورة">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ طلب إصدار فاتورة</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="كل الطلبات" :value="(int) $counts->sum()" :hint="$range->label()" />
         <x-stat label="بانتظار الصندوق" :value="(int) ($counts['pending'] ?? 0)" :tone="($counts['pending'] ?? 0) ? 'warn' : null" />
@@ -10,7 +11,6 @@
         <div><label class="label !text-xs">الصندوق</label><select name="register" class="input !w-52"><option value="">كل الصناديق</option>@foreach ($registers as $reg)<option value="{{ $reg->id }}" @selected(request('register') == $reg->id)>{{ $reg->branch->name }} · {{ $reg->name }}</option>@endforeach</select></div>
         @can('sell')<div><label class="label !text-xs">الموظف</label><select name="requester" class="input !w-44"><option value="">الكل</option>@foreach ($requesters as $u)<option value="{{ $u->id }}" @selected(request('requester') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>@endcan
     </x-filter-bar>
-    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ طلب إصدار فاتورة</button></div>
     <div>
         <div class="card overflow-x-auto">
             <div class="mb-3 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">

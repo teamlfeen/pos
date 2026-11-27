@@ -5,6 +5,7 @@
     $tabUrl = fn ($t) => route('stock-orders.index', array_filter(['type' => $t] + request()->only('from', 'to', 'location', 'q')));
 @endphp
 <x-layouts.app title="التعبئة والإنتاج والإتلاف">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ أمر جديد</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="أوامر الفترة" :value="(int) $stats->sum('n')" :hint="$range->label()" />
         <x-stat label="قيمة التعبئة" :value="$s('fill', 'cost')" money :hint="(int) $s('fill', 'n').' أمر تعبئة'" tone="good" />
@@ -12,7 +13,6 @@
         <x-stat label="قيمة الإتلاف" :value="$s('waste', 'cost')" money :hint="(int) $s('waste', 'n').' أمر إتلاف'" tone="bad" />
     </div>
 
-    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ أمر جديد</button></div>
     <div>
         <div class="space-y-4">
             <x-filter-bar :range="$range" search="رقم الأمر أو اسم الصنف" :keep="['type' => $type]" class="!mb-0">

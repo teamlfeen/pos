@@ -98,6 +98,7 @@ Route::middleware('auth')->group(function () {
 
     // منطقة الإعدادات: سايد بار خاص، وممنوعة على اللي ما عنده صلاحية إعدادات أو مستخدمين
     Route::prefix('settings')->middleware('can:settings-area')->group(function () {
+        Route::get('/home', \App\Http\Controllers\SettingsController::class)->name('settings.home');
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');

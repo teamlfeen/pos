@@ -3,6 +3,7 @@
     $total = fn ($type) => $accounts->where('type', $type)->sum(fn ($a) => (float) $a->balance);
 @endphp
 <x-layouts.app title="الحسابات المالية">
+    <x-slot:actions>@if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account')">+ حساب</button>@endif</x-slot:actions>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat label="إجمالي الأرصدة" :value="$accounts->sum(fn ($a) => (float) $a->balance)" money />
         <x-stat label="النقدية" :value="$total('cash')" money />
@@ -13,7 +14,6 @@
     <section>
         <div class="mb-3 flex items-center justify-between">
             <p class="text-sm text-slate-500">كل حركة داخل أو طالع تنزل على حساب: النقد على حساب نقدية الصندوق، والشبكة على حساب الجهاز، والتحويل على الحساب المختار.</p>
-            @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account')">+ حساب</button>@endif
         </div>
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ($accounts as $a)

@@ -19,6 +19,9 @@
     $canSettings = $u->can('settings-area');
     // [route, label, icon, visible]
     $groups = $inSettings ? [
+        '' => [
+            ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
+        ],
         'المنشأة' => [
             ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
             ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
@@ -90,19 +93,19 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="print:hidden sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/85 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
+        <header class="print:hidden sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/85 px-3 py-3 sm:gap-4 sm:px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
             {{-- المنشأة والفرع --}}
             <div class="flex min-w-0 items-center gap-3">
                 <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold dark:border-slate-700 dark:bg-slate-800">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
-                <div class="min-w-0 leading-tight">
+                <div class="hidden min-w-0 leading-tight sm:block">
                     <div class="truncate text-sm font-bold">{{ $u->establishment?->name }}</div>
                     <div class="truncate text-xs text-slate-500">{{ $u->isOwner() ? 'كل الفروع' : $u->branches->pluck('name')->implode('، ') }}</div>
                 </div>
             </div>
             @if ($canSettings)
                 <div class="flex rounded-full border border-slate-200 p-1 text-sm dark:border-slate-700">
-                    <a href="{{ route('dashboard') }}" @class(['rounded-full px-5 py-1.5 font-medium', 'bg-brand-600 text-on-brand' => ! $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $inSettings])>التشغيل</a>
-                    <a href="{{ route($u->can('settings') ? 'structure' : 'users.index') }}" @class(['rounded-full px-5 py-1.5 font-medium', 'bg-brand-600 text-on-brand' => $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => ! $inSettings])>الإعدادات</a>
+                    <a href="{{ route('dashboard') }}" @class(['rounded-full px-3 py-1.5 font-medium sm:px-5', 'bg-brand-600 text-on-brand' => ! $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $inSettings])>التشغيل</a>
+                    <a href="{{ route('settings.home') }}" @class(['rounded-full px-3 py-1.5 font-medium sm:px-5', 'bg-brand-600 text-on-brand' => $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => ! $inSettings])>الإعدادات</a>
                 </div>
             @endif
             <div class="flex items-center gap-2">

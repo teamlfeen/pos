@@ -93,11 +93,19 @@ class WebPagesTest extends TestCase
         $this->assertTrue($sessions->every(fn ($s) => $s->closed_at === null));
     }
 
+    public function test_settings_home_shows_section_cards_with_counts(): void
+    {
+        $this->actingAs($this->owner())->get('/settings/home')->assertOk()
+            ->assertSee('كل إعدادات المنشأة في مكان واحد')
+            ->assertSee('الصناديق وأجهزة الشبكة')->assertSee('جهاز شبكة')
+            ->assertSee('الأدوار والصلاحيات');
+    }
+
     public function test_settings_area_is_hidden_from_regular_staff(): void
     {
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->actingAs($cashier)->get('/')->assertOk()->assertDontSee('الإعدادات');
-        foreach (['/settings', '/settings/registers', '/settings/accounts', '/settings/users', '/settings/roles'] as $url) {
+        foreach (['/settings', '/settings/home', '/settings/registers', '/settings/accounts', '/settings/users', '/settings/roles'] as $url) {
             $this->get($url)->assertForbidden();
         }
     }

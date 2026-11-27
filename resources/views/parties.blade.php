@@ -8,6 +8,7 @@
     $edit = fn ($party) => json_encode($party->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'credit_limit', 'notes', 'is_customer', 'is_supplier']) + collect($party->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all());
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("dlg-party", {kind: "{{ $customer ? 'individual' : 'company' }}", is_customer: {{ $customer ? 1 : 0 }}, is_supplier: {{ $customer ? 0 : 1 }}})'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @if ($customer)
             <x-stat label="العملاء" :value="$summary['count']" :hint="$summary['companies'].' شركة'" />
@@ -33,7 +34,6 @@
             @if ($tab)<input type="hidden" name="tab" value="{{ $tab }}">@endif
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
-        <button type="button" class="btn btn-primary" onclick='openForm("dlg-party", {kind: "{{ $customer ? 'individual' : 'company' }}", is_customer: {{ $customer ? 1 : 0 }}, is_supplier: {{ $customer ? 0 : 1 }}})'>+ {{ $customer ? 'عميل' : 'مورد' }}</button>
     </div>
 
     <div class="card overflow-x-auto">

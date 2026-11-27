@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class SettingsController extends Controller
+{
+    /** الصفحة الرئيسية للإعدادات: بطاقة لكل قسم (أيقونة + وصف + أرقام سريعة) حسب صلاحية المستخدم */
+    public function __invoke(Request $request): View
+    {
+        $u = $request->user();
+        $est = $u->establishment_id;
+        $branchIds = DB::table('branches')->where('establishment_id', $est)->pluck('id');
+        $count = fn (string $table, array $where = []) => DB::table($table)->where($where)->when(
+            in_array($table, ['cash_registers', 'payment_terminals', 'locations', 'zatca_egs_units'], true),
+            fn ($q) => $q->whereIn('branch_id', $branchIds),
+            fn ($q) => $q->where('establishment_id', $est),
+        )->count();
+
+        $sections = [
+            'المنشأة' => [
+                ['structure', 'المنشأة والفروع', 'بيانات المنشأة والعنوان الوطني، الفروع ومعارضها ومستودعاتها، الأقسام والأنشطة.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
+                    [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
+                ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب اللي تنزل عليه، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
+                    [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
+                ['accounts', 'الحسابات المالية', 'النقدية والبنوك والمحافظ: كل حركة داخلة أو طالعة تنزل على حساب.', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $u->can('settings'),
+                    [[$count('financial_accounts'), 'حساب']]],
+            ],
+            'الضريبة والفوترة' => [
+                ['taxes.index', 'الضرائب', 'أنواع الضريبة (أساسية، صفرية، معفاة، خارج النطاق) وأسباب الإعفاء، وهل الأسعار شاملة الضريبة.', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings'),
+                    [[$count('tax_rates', ['is_active' => true]), 'نوع مفعّل']]],
+                ['zatca.index', 'الفوترة الإلكترونية (فاتورة)', 'ربط كل فرع ببوابة الهيئة (المرحلة الثانية): التسجيل، الفحوصات، التفعيل، وحالة إرسال الفواتير.', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings'),
+                    [[$count('zatca_egs_units', ['status' => 'active']), 'فرع مفعّل'], [DB::table('invoices')->where('establishment_id', $est)->whereIn('zatca_status', ['pending_report', 'pending_clearance', 'retry', 'rejected'])->count(), 'فاتورة تحتاج متابعة']]],
+            ],
+            'الوصول' => [
+                ['users.index', 'المستخدمين', 'الموظفين وفروعهم وأدوارهم، والإيقاف والتفعيل.', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users'),
+                    [[DB::table('users')->where('establishment_id', $est)->count(), 'مستخدم']]],
+                ['roles.index', 'الأدوار والصلاحيات', 'أدوار جاهزة وأدوار خاصة: كل صلاحية بمفردها (بيع، خصم، مخزون، تقارير…).', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', $u->can('users'),
+                    [[DB::table('roles')->where('establishment_id', $est)->count(), 'دور']]],
+            ],
+        ];
+
+        return view('settings-home', ['sections' => array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[4] && \Illuminate\Support\Facades\Route::has($i[0]))), $sections))]);
+    }
+}
