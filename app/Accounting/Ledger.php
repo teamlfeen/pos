@@ -89,6 +89,7 @@ class Ledger
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
+            $source instanceof \App\Models\Party => $this->partyOpening($source),
             $source instanceof \App\Models\LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof \App\Models\GiftCardTransaction => $this->giftCard($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
@@ -130,6 +131,7 @@ class Ledger
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
+                $run(\App\Models\Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(\App\Models\LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
                 $run(\App\Models\GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
@@ -488,6 +490,23 @@ class Ledger
     }
 
     /** الرصيد اللي كان في الحساب قبل أول حركة = قيد افتتاحي مقابل الأرصدة الافتتاحية */
+    /** الرصيد الافتتاحي للعميل/المورد: ذمم مدينة أو دائنة مقابل الأرصدة الافتتاحية */
+    public function partyOpening(\App\Models\Party $p): void
+    {
+        $amount = (float) $p->opening_balance;
+        if (! $amount || $p->trashed()) {
+            $this->remove($p, 'party_opening');
+
+            return;
+        }
+        // عليه لنا → ذمم مدينة (عميل)، له علينا → ذمم دائنة (مورد)؛ المورد فقط يبقى على الدائنة بالاتجاهين
+        $account = $p->is_supplier && (! $p->is_customer || $amount < 0) ? 'payable' : 'receivable';
+        $this->write($p, 'party_opening', $p->establishment_id, null, $p->opening_balance_on ?? $p->created_at, 'رصيد افتتاحي — '.$p->name, $p->code, [
+            [$account, $amount, 'party_id' => $p->id],
+            ['opening_equity', -$amount],
+        ], null, 'opening');
+    }
+
     public function openingCash(FinancialAccount $fa): void
     {
         $account = Chart::forFinancial($fa);

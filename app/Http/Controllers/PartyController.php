@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Accounting\Ledger;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
@@ -22,6 +23,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -187,8 +189,11 @@ class PartyController extends Controller
         $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
-        $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
+        $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id, 'balance' => $data['opening_balance'] ?? 0]);
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        if ((float) $party->opening_balance) {
+            Ledger::queue($party);
+        }
 
         return back()->with('status', 'تمت إضافة «'.$data['name'].'».');
     }
@@ -217,7 +222,7 @@ class PartyController extends Controller
         $prefix = $type === 'supplier' ? 'S-' : 'C-';
         $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
         unset($data['primary']);
-        $party = Party::create($data + ['establishment_id' => $estId]);
+        $party = Party::create($data + ['establishment_id' => $estId, 'balance' => $data['opening_balance'] ?? 0]);
 
         return response()->json(['party' => $this->pickerRow($party)], 201);
     }
@@ -238,7 +243,17 @@ class PartyController extends Controller
         $data = $this->validated($request, $party);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
-        $party->update($data);
+        DB::transaction(function () use ($party, $data) {
+            $delta = array_key_exists('opening_balance', $data) ? round($data['opening_balance'] - (float) $party->opening_balance, 2) : 0;
+            $changed = $delta || (array_key_exists('opening_balance_on', $data) && $data['opening_balance_on'] !== $party->opening_balance_on?->toDateString());
+            $party->update($data);
+            if ($delta) {
+                $party->increment('balance', $delta); // الرصيد الجاري يتعدل بفرق الافتتاحي فقط
+            }
+            if ($changed) {
+                Ledger::queue($party);
+            }
+        });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
 
         return back()->with('status', 'تم تحديث «'.$party->name.'».');
@@ -294,6 +309,12 @@ class PartyController extends Controller
             'address.street' => ['nullable', 'string', 'max:150'],
             'address.building' => ['nullable', 'string', 'max:20'],
             'address.postal_code' => ['nullable', 'digits:5'],
+            'address.additional_number' => ['nullable', 'digits:4'],
+            'birth_date' => ['nullable', 'date', 'before:today'],
+            'national_id' => ['nullable', 'regex:/^[12]\d{9}$/'],
+            'opening_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'opening_side' => ['nullable', Rule::in(['debit', 'credit'])],
+            'opening_balance_on' => ['nullable', 'date', 'before_or_equal:today'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
@@ -302,6 +323,7 @@ class PartyController extends Controller
         ] + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), [
             'primary.phone.regex' => 'جوال العنوان لازم يكون سعودي (05xxxxxxxx).',
             'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+            'national_id.regex' => 'رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.',
             'iban.regex' => 'الآيبان السعودي يبدأ بـ SA وبعده 22 رقم.',
             'vat_number.required_if' => 'الشركة تحتاج رقم ضريبي (15 رقم).',
         ]);
@@ -313,7 +335,16 @@ class PartyController extends Controller
         // الفرد ما له رقم ضريبي ولا سجل تجاري ولا عنوان وطني (عناوينه في party_addresses)
         if ($data['kind'] === 'individual') {
             $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
+        } else {
+            $data['birth_date'] = $data['national_id'] = null;
         }
+        // الرصيد الافتتاحي: المبلغ + الجهة (عليه لنا = موجب، له علينا = سالب)
+        if ($request->has('opening_amount')) {
+            $amount = round((float) ($data['opening_amount'] ?? 0), 2);
+            $data['opening_balance'] = ($data['opening_side'] ?? 'debit') === 'credit' ? -$amount : $amount;
+            $data['opening_balance_on'] = $amount ? ($data['opening_balance_on'] ?? $party?->opening_balance_on?->toDateString() ?? now(config('app.display_timezone'))->toDateString()) : null;
+        }
+        unset($data['opening_amount'], $data['opening_side']);
         if (! $data['is_customer'] && ! $data['is_supplier']) {
             $data['is_customer'] = true;
         }

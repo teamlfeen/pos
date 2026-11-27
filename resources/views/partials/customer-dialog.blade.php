@@ -10,6 +10,11 @@
     <div><label class="label" for="cd-email">البريد</label><input id="cd-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"></div>
     <div><label class="label" for="cd-code">الرمز</label><input id="cd-code" name="code" class="input" dir="ltr" placeholder="تلقائي (C-0001)"></div>
 
+    <div class="fd-sec" data-when="kind=individual">البيانات الشخصية</div>
+    <div><label class="label" for="cd-nid">الهوية / الإقامة</label><input id="cd-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"></div>
+    <div><label class="label" for="cd-bd">تاريخ الميلاد</label><input id="cd-bd" name="birth_date" type="date" class="input" max="{{ now(config('app.display_timezone'))->subDay()->toDateString() }}"></div>
+    <p class="text-xs text-slate-500 sm:col-span-2">اختيارية — تاريخ الميلاد يفيد في تهنئة العميل وعروض عيد ميلاده.</p>
+
     <div class="fd-sec" data-when="kind=company">الضريبة والعنوان الوطني</div>
     @include('partials.party-national-address', ['p' => 'cd'])
 
@@ -34,6 +39,7 @@
         <div><label class="label" for="cd-group">مجموعة العملاء</label><select id="cd-group" name="customer_group_id" class="input"><option value="">— بدون —</option>@foreach ($pGroups as $g)<option value="{{ $g->id }}">{{ $g->name }}{{ $g->priceList ? ' · '.$g->priceList->name : '' }}</option>@endforeach</select></div>
         <div><label class="label" for="cd-pl">قائمة الأسعار</label><select id="cd-pl" name="price_list_id" class="input"><option value="">حسب المجموعة (أو التجزئة)</option>@foreach ($pLists as $l)<option value="{{ $l->id }}">{{ $l->name }}{{ $l->is_active ? '' : ' (موقوفة)' }}</option>@endforeach</select></div>
     @endif
+    @include('partials.party-opening', ['p' => 'cd', 'debitFirst' => true])
     <div class="sm:col-span-2"><label class="label" for="cd-notes">ملاحظات</label><textarea id="cd-notes" name="notes" rows="2" class="input" placeholder="تظهر للموظفين فقط"></textarea></div>
     <label class="fd-check sm:col-span-2"><input type="hidden" name="is_supplier" value="0"><input type="checkbox" name="is_supplier" value="1"><span><span class="block font-medium">نشتري منه أيضاً (مورد)</span><span class="text-xs text-slate-500">يظهر في المشتريات وأوامر الشراء، ورصيده واحد</span></span></label>
 </x-form-dialog>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +29,9 @@ class Party extends Model
             'credit_limit' => 'decimal:2',
             'payment_terms_days' => 'integer',
             'balance' => 'decimal:2',
+            'opening_balance' => 'decimal:2',
+            'opening_balance_on' => DateOnly::class,
+            'birth_date' => DateOnly::class,
         ];
     }
 
@@ -88,7 +92,10 @@ class Party extends Model
         $kind = $role === 'supplier' ? 'branch' : 'address';
         $main = $this->addresses->where('kind', $kind)->firstWhere('is_default', true);
 
-        return $this->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
+        $o = (float) $this->opening_balance;
+
+        return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString()]
+            + $this->only(['national_id', 'kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
             + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
             + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all();
     }

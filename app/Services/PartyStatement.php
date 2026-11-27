@@ -44,6 +44,11 @@ class PartyStatement
                 'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => $public ? null : route('purchase-orders.show', $a->purchase_order_id),
                 'desc' => 'تحويل دفعة مقدمة لرصيد المورد', 'debit' => (float) $a->amount, 'credit' => 0,
             ]))
+            ->when((float) $party->opening_balance, fn ($c) => $c->prepend([
+                // الرصيد المنقول من النظام السابق: أول سطر في الكشف
+                'date' => ($party->opening_balance_on ?? $party->created_at)->copy()->startOfDay(), 'doc' => null, 'url' => null, 'desc' => 'رصيد افتتاحي',
+                'debit' => max(0, (float) $party->opening_balance), 'credit' => max(0, -(float) $party->opening_balance),
+            ]))
             ->sortBy('date')->values();
 
         $running = 0;
