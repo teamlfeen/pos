@@ -70,6 +70,7 @@
         @endforeach
         @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{{ V::money((float) $invoice->total - $prepaidTotal) }}</td></tr>@endif
     </table>
+    @if ($invoice->notes)<div style="margin-top:4px;font-size:11px;white-space:pre-line">ملاحظة: {{ $invoice->notes }}</div>@endif
     @foreach ($invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
         <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>
     @endforeach
