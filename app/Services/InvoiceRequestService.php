@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Product;
 use App\Models\User;
+use App\Notifications\StaffUpdate;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,8 @@ class InvoiceRequestService
             ], $cashier, ['invoice_request_id' => $locked->id]);
 
             $locked->update(['status' => 'accepted', 'processed_by' => $cashier->id, 'processed_at' => now(), 'invoice_id' => $invoice->id]);
+            StaffUpdate::send($locked->requester, $cashier, new StaffUpdate('invoice_request.accepted', 'تم تحصيل طلب الفاتورة '.$locked->number,
+                'الفاتورة '.$invoice->number.' بمبلغ '.number_format((float) $invoice->total, 2).' ر.س — '.$locked->cashRegister->name.' · '.$cashier->name, 'invoice_request', $locked->id, 'good'));
 
             return $invoice;
         });
@@ -77,6 +80,7 @@ class InvoiceRequestService
             throw ValidationException::withMessages(['request' => 'الطلب تمت معالجته مسبقاً.']);
         }
         $request->update(['status' => 'rejected', 'processed_by' => $cashier->id, 'processed_at' => now(), 'reject_reason' => $reason]);
+        StaffUpdate::send($request->requester, $cashier, new StaffUpdate('invoice_request.rejected', 'رُفض طلب الفاتورة '.$request->number, 'السبب: '.$reason.' — '.$cashier->name, 'invoice_request', $request->id, 'bad'));
 
         return $request;
     }

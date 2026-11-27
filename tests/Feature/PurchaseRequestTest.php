@@ -91,6 +91,50 @@ class PurchaseRequestTest extends TestCase
         $this->get(route('purchase-orders.create', ['requests' => [$r1->id]]))->assertSessionHasErrors('requests');
     }
 
+    public function test_requester_is_notified_on_approve_reject_and_order_in_app_and_web(): void
+    {
+        $r1 = $this->request([['product_id' => $this->a->id, 'quantity' => 10]]);
+        $r2 = $this->request([['product_id' => $this->b->id, 'quantity' => 3]]);
+        $mine = $this->request([['product_id' => $this->b->id, 'quantity' => 1]], null, $this->owner);
+
+        $this->actingAs($this->owner)->post(route('purchase-requests.approve', $r1), ['quantities' => [$r1->items[0]->id => 6]])->assertRedirect();
+        $this->travel(1)->minutes();
+        $this->post(route('purchase-requests.reject', $r2), ['review_note' => 'متوفر بالمستودع'])->assertRedirect();
+        $this->post(route('purchase-requests.approve', $mine))->assertRedirect();
+        $this->assertSame(0, $this->owner->notifications()->count()); // ما يتنبّه على شي سواه بنفسه
+
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->cashier);
+        $this->getJson('/api/v1/notifications/count')->assertOk()->assertJsonPath('unread_count', 2)
+            ->assertJsonPath('latest.kind', 'purchase_request.rejected')->assertJsonPath('latest.tone', 'bad');
+        $list = $this->getJson('/api/v1/notifications')->assertOk()->json();
+        $this->assertSame(['purchase_request.rejected', 'purchase_request.approved'], array_column($list['data'], 'kind'));
+        $this->assertStringContainsString('متوفر بالمستودع', $list['data'][0]['body']);
+        $this->assertStringContainsString('بكميات معدّلة', $list['data'][1]['body']);
+        $this->assertSame(['purchase_request', $r1->id], [$list['data'][1]['ref_type'], $list['data'][1]['ref_id']]);
+        $this->postJson('/api/v1/notifications/'.$list['data'][0]['id'].'/read')->assertOk()->assertJsonPath('unread_count', 1);
+
+        // أمر الشراء من الطلب المعتمد → إشعار «انطلب من المورد» برقم الأمر
+        $this->app['auth']->forgetGuards();
+        $supplier = Party::where('is_supplier', true)->first();
+        $this->actingAs($this->owner)->post(route('purchase-orders.store'), [
+            'party_id' => $supplier->id, 'location_id' => $this->loc->id, 'purchase_request_ids' => [$r1->id],
+            'items' => [['product_id' => $this->a->id, 'quantity' => 6, 'unit_cost' => 10]],
+        ])->assertSessionHasNoErrors();
+        $po = PurchaseOrder::latest('id')->first();
+        $n = $this->cashier->unreadNotifications()->first();
+        $this->assertSame('purchase_request.ordered', $n->data['kind']);
+        $this->assertStringContainsString($po->number, $n->data['body']);
+
+        // الويب: الجرس يعرضها، والفتح يعلّمها مقروءة ويروح للطلب
+        $this->actingAs($this->cashier)->get(route('purchase-requests.index'))->assertOk()->assertSee('إشعاراتي')->assertSee('انطلب من المورد');
+        $this->get(route('my-notifications.open', $n->id))->assertRedirect(route('purchase-requests.show', $r1));
+        $this->assertSame(1, $this->cashier->unreadNotifications()->count());
+        $this->post(route('my-notifications.read-all'))->assertRedirect();
+        $this->assertSame(0, $this->cashier->unreadNotifications()->count());
+        $this->get(route('my-notifications.open', $this->owner->id.'-x'))->assertNotFound();
+    }
+
     public function test_reject_needs_reason_and_requests_for_different_locations_do_not_merge(): void
     {
         $other = Location::where('id', '!=', $this->loc->id)->whereIn('branch_id', $this->owner->branchIds())->first();

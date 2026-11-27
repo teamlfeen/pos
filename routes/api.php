@@ -38,6 +38,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/purchase-requests/{purchaseRequest}', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest');
         Route::post('/purchase-requests/{purchaseRequest}/cancel', [\App\Http\Controllers\Api\PurchaseRequestController::class, 'cancel'])->whereNumber('purchaseRequest');
 
+        Route::get('/notifications', [\App\Http\Controllers\Api\NotificationController::class, 'index']);
+        Route::get('/notifications/count', [\App\Http\Controllers\Api\NotificationController::class, 'count']);
+        Route::post('/notifications/read-all', [\App\Http\Controllers\Api\NotificationController::class, 'readAll']);
+        Route::post('/notifications/{id}/read', [\App\Http\Controllers\Api\NotificationController::class, 'read'])->whereUuid('id');
+
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');
     });

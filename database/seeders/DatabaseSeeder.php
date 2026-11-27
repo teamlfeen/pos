@@ -157,6 +157,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPriceLists($est, $cashier);
             $this->seedPurchaseOrders($est, $owner);
             $this->seedPurchaseRequests($est, $owner);
+            $this->seedInvoiceRequests($est, $cashier, $employee);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -327,6 +328,24 @@ class DatabaseSeeder extends Seeder
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
     /** أوامر شراء: مستلم جزئياً، متأخر بانتظار المورد، ومسودة من النواقص */
     /** طلبات شراء داخلية: عاجل بانتظار الاعتماد من الكاشير (من التطبيق)، ومعتمد بكمية مقلّلة جاهز لأمر شراء */
+    /** طلبات فواتير من موظف الصالة: محصّل (يوصله إشعار بالفاتورة)، مرفوض، ومعلّق عند الكاشير */
+    private function seedInvoiceRequests(Establishment $est, User $cashier, User $employee): void
+    {
+        $register = \App\Models\CashRegister::whereHas('openSession')->whereIn('branch_id', $employee->branchIds())->first();
+        $products = Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $register->location_id)->where('quantity', '>', 5)->pluck('product_id'))->take(3)->get();
+        if (! $register || $products->count() < 3) {
+            return;
+        }
+        $svc = app(\App\Services\InvoiceRequestService::class);
+        $done = $svc->submit($register, ['items' => [['product_id' => $products[0]->id, 'quantity' => 2], ['product_id' => $products[1]->id, 'quantity' => 1]], 'notes' => 'العميل ينتظر عند الكاشير'], $employee);
+        $preview = app(\App\Services\SaleService::class)->priceLines($register->branch->establishment, $done->items, $register->branch_id);
+        $svc->accept($done, [['method' => 'card', 'amount' => round(array_sum(array_column($preview, 'line_total')), 2), 'payment_terminal_id' => $register->terminals()->value('id')]], $cashier);
+        $rej = $svc->submit($register, ['items' => [['product_id' => $products[2]->id, 'quantity' => 1]]], $employee);
+        $svc->reject($rej->refresh(), 'الصنف محجوز لطلب عميل آخر', $cashier);
+        $svc->submit($register, ['items' => [['product_id' => $products[2]->id, 'quantity' => 2]], 'notes' => 'تغليف هدية'], $employee);
+    }
+
     private function seedPurchaseRequests(Establishment $est, User $owner): void
     {
         $svc = app(\App\Services\PurchaseRequestService::class);

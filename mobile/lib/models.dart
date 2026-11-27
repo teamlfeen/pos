@@ -374,3 +374,26 @@ class Quote {
         validUntil: j['valid_until'] as String?,
       );
 }
+
+/// إشعار للموظف: اعتماد/رفض/طلب من المورد لطلب الشراء، أو تحصيل/رفض طلب الفاتورة
+class StaffNote {
+  StaffNote({required this.id, required this.kind, required this.title, required this.body, required this.tone, this.refType, this.refId, this.read = false, this.createdAt});
+
+  factory StaffNote.fromJson(Map<String, dynamic> j) => StaffNote(
+        id: '${j['id']}',
+        kind: '${j['kind'] ?? ''}',
+        title: '${j['title'] ?? ''}',
+        body: '${j['body'] ?? ''}',
+        tone: '${j['tone'] ?? 'info'}',
+        refType: j['ref_type'] as String?,
+        refId: (j['ref_id'] as num?)?.toInt(),
+        read: j['read'] == true,
+        createdAt: DateTime.tryParse('${j['created_at']}')?.toLocal(),
+      );
+
+  final String id, kind, title, body, tone;
+  final String? refType;
+  final int? refId;
+  bool read;
+  final DateTime? createdAt;
+}

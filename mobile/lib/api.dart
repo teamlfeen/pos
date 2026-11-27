@@ -146,6 +146,19 @@ class Api {
       InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
 
   // طلبات الشراء الداخلية (احتياج الفرع)
+  // ── الإشعارات (نتيجة طلبات الموظف) ──
+  Future<Map<String, dynamic>> notifications({int page = 1}) => get('/notifications', {'page': page});
+
+  Future<(int, StaffNote?)> notificationCount() async {
+    final r = await get('/notifications/count');
+    final latest = r['latest'];
+    return ((r['unread_count'] as num?)?.toInt() ?? 0, latest is Map<String, dynamic> ? StaffNote.fromJson(latest) : null);
+  }
+
+  Future<int> readNotification(String id) async => ((await post('/notifications/$id/read'))['unread_count'] as num?)?.toInt() ?? 0;
+
+  Future<void> readAllNotifications() => post('/notifications/read-all');
+
   Future<Map<String, dynamic>> purchaseRequests({int page = 1}) => get('/purchase-requests', {'page': page});
 
   Future<List<dynamic>> purchaseRequestLocations() async => (await get('/purchase-requests/locations'))['data'] as List;

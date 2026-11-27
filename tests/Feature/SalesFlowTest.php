@@ -221,6 +221,9 @@ class SalesFlowTest extends TestCase
         $res = $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), [
             'payments' => [['method' => 'cash', 'amount' => 230]],
         ])->assertCreated();
+        $n = $employee->unreadNotifications()->first();
+        $this->assertSame('invoice_request.accepted', $n->data['kind']);
+        $this->assertStringContainsString(\App\Models\Invoice::latest('id')->value('number'), $n->data['body']);
 
         $req->refresh();
         $this->assertSame('accepted', $req->status);

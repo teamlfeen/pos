@@ -85,6 +85,21 @@ Route::middleware('auth')->group(function () {
     Route::post('/invoices/{invoice}/zatca/resubmit', [\App\Http\Controllers\ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
     Route::post('/invoices/{invoice}/returns', [InvoiceController::class, 'storeReturn'])->name('invoices.returns');
 
+    Route::get('/my-notifications/{id}', function (\Illuminate\Http\Request $request, string $id) {
+        $n = $request->user()->notifications()->findOrFail($id);
+        $n->markAsRead();
+
+        return redirect(match ($n->data['ref_type'] ?? null) {
+            'purchase_request' => route('purchase-requests.show', $n->data['ref_id']),
+            'invoice_request' => route('invoice-requests.index'),
+            default => route('dashboard'),
+        });
+    })->whereUuid('id')->name('my-notifications.open');
+    Route::post('/my-notifications/read-all', function (\Illuminate\Http\Request $request) {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return back();
+    })->name('my-notifications.read-all');
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');
     Route::post('/invoice-requests/{invoiceRequest}/accept', [InvoiceRequestController::class, 'accept'])->name('invoice-requests.accept');

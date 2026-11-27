@@ -5,6 +5,7 @@ import '../state.dart';
 import 'account.dart';
 import 'cart.dart';
 import 'catalog.dart';
+import 'notifications.dart';
 import 'requests.dart';
 
 /// التنقل الرئيسي: البيع ← السلة ← طلباتي ← حسابي
@@ -20,6 +21,38 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   final _requestsKey = GlobalKey<RequestsScreenState>();
+  final _messengers = List.generate(4, (_) => GlobalKey<ScaffoldMessengerState>());
+  late final AppState _app = context.read<AppState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _app.addListener(_onApp);
+  }
+
+  @override
+  void dispose() {
+    _app.removeListener(_onApp);
+    super.dispose();
+  }
+
+  /// إشعار جديد وصل بالسحب الدوري → تنبيه داخل التبويب الحالي، وتحديث «طلباتي»
+  void _onApp() {
+    final n = _app.incoming;
+    if (n == null || !mounted) return;
+    _app.takeIncoming();
+    if (n.refType == 'invoice_request') _requestsKey.currentState?.refresh(silent: true);
+    _messengers[_tab].currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(n.body, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ]),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'عرض', onPressed: () => openNoteTarget(context, n)),
+      ));
+  }
 
   void setTab(int t) {
     setState(() => _tab = t);
@@ -29,10 +62,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final count = context.select<AppState, int>((a) => a.cartCount);
+    final unread = context.select<AppState, int>((a) => a.unread);
     return Scaffold(
       // لكل تبويب رسائله الخاصة: التنبيه يطلع فوق زر السلة العائم بدل ما يغطيه
       body: IndexedStack(index: _tab, children: [
-        for (final tab in [const CatalogScreen(), const CartScreen(), RequestsScreen(key: _requestsKey), const AccountScreen()]) ScaffoldMessenger(child: tab),
+        for (final (i, tab) in [const CatalogScreen(), const CartScreen(), RequestsScreen(key: _requestsKey), const AccountScreen()].indexed) ScaffoldMessenger(key: _messengers[i], child: tab),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -52,7 +86,17 @@ class _HomeShellState extends State<HomeShell> {
             label: 'السلة',
           ),
           const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_rounded), label: 'طلباتي'),
-          const NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'حسابي'),
+          NavigationDestination(
+            icon: Badge(isLabelVisible: unread > 0, label: Text('$unread'), child: const Icon(Icons.person_outline_rounded)),
+            selectedIcon: Badge(
+              isLabelVisible: unread > 0,
+              backgroundColor: Theme.of(context).colorScheme.onPrimary,
+              textColor: Theme.of(context).colorScheme.primary,
+              label: Text('$unread'),
+              child: const Icon(Icons.person_rounded),
+            ),
+            label: 'حسابي',
+          ),
         ],
       ),
     );

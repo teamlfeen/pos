@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,6 +45,44 @@ class AppState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   bool booting = true;
 
+  // ── الإشعارات: سحب دوري (ما فيه Firebase) — incoming = إشعار جديد ما انعرض بعد ──
+  int unread = 0;
+  StaffNote? incoming;
+  Timer? _notePoll;
+
+  void startNotes() {
+    _notePoll?.cancel();
+    refreshNotes();
+    _notePoll = Timer.periodic(const Duration(seconds: 30), (_) => refreshNotes());
+  }
+
+  Future<void> refreshNotes() async {
+    if (!signedIn) return;
+    try {
+      final (count, latest) = await api.notificationCount();
+      final seen = _prefs.getString('lastNote');
+      if (latest != null && latest.id != seen) {
+        incoming = latest;
+        await _prefs.setString('lastNote', latest.id);
+      }
+      if (count != unread || incoming != null) {
+        unread = count;
+        notifyListeners();
+      }
+    } on ApiException catch (_) {}
+  }
+
+  void setUnread(int n) {
+    unread = n;
+    notifyListeners();
+  }
+
+  StaffNote? takeIncoming() {
+    final n = incoming;
+    incoming = null;
+    return n;
+  }
+
   bool get signedIn => api.token != null && user != null;
   String get server => api.baseUrl;
   bool get pricesIncludeVat => user?.pricesIncludeVat ?? true;
@@ -53,6 +93,7 @@ class AppState extends ChangeNotifier {
       try {
         user = await api.me();
         await loadRegisters();
+        startNotes();
       } on ApiException catch (e) {
         if (e.unauthorized) await _clearSession();
       }
@@ -69,6 +110,7 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('server', api.baseUrl);
     await _prefs.setString('token', token);
     await loadRegisters();
+    startNotes();
     notifyListeners();
   }
 
@@ -78,6 +120,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _clearSession({bool notify = false}) async {
+    _notePoll?.cancel();
+    unread = 0;
+    incoming = null;
     api.token = null;
     user = null;
     register = null;

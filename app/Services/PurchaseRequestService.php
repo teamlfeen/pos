@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\User;
+use App\Notifications\StaffUpdate;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,9 @@ class PurchaseRequestService
                 throw ValidationException::withMessages(['quantities' => 'لا يمكن اعتماد طلب كل كمياته صفر — ارفضه بدلاً من ذلك.']);
             }
             $req->update(['status' => 'approved', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+            $reduced = $req->items->contains(fn ($i) => $i->fresh()->approved_quantity !== null);
+            StaffUpdate::send($req->requester, $user, new StaffUpdate('purchase_request.approved', 'اعتُمد طلب الشراء '.$req->number,
+                ($reduced ? 'اعتُمد بكميات معدّلة' : 'اعتُمد بالكميات المطلوبة').' — بواسطة '.$user->name.($note ? '. '.$note : ''), 'purchase_request', $req->id, 'good'));
 
             return $req->fresh('items');
         });
@@ -87,6 +91,7 @@ class PurchaseRequestService
     {
         $this->expect($req, ['pending', 'approved']);
         $req->update(['status' => 'rejected', 'reviewed_by' => $user->id, 'reviewed_at' => now(), 'review_note' => $note]);
+        StaffUpdate::send($req->requester, $user, new StaffUpdate('purchase_request.rejected', 'رُفض طلب الشراء '.$req->number, 'السبب: '.$note.' — '.$user->name, 'purchase_request', $req->id, 'bad'));
 
         return $req;
     }
@@ -139,6 +144,10 @@ class PurchaseRequestService
     {
         $this->toOrder($ids, $user); // نفس التحقق
         PurchaseRequest::whereIn('id', $ids)->update(['status' => 'ordered', 'purchase_order_id' => $po->id]);
+        foreach (PurchaseRequest::with('requester')->whereIn('id', $ids)->get() as $r) {
+            StaffUpdate::send($r->requester, $user, new StaffUpdate('purchase_request.ordered', 'طلب الشراء '.$r->number.' انطلب من المورد',
+                'أمر الشراء '.$po->number.' — '.$po->supplier->name.($po->expected_on ? '، التسليم المتوقع '.$po->expected_on->toDateString() : ''), 'purchase_request', $r->id, 'good'));
+        }
     }
 
     private function expect(PurchaseRequest $req, array $statuses): void

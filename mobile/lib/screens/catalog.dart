@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
 import 'registers.dart';
+import 'notifications.dart';
 import 'scanner.dart';
 
 final _codePattern = RegExp(r'^[A-Za-z0-9_-]{4,64}$');
@@ -142,6 +143,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         ),
         actions: [
+          const NotesBell(),
           IconButton.filledTonal(tooltip: 'مسح باركود', onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
           const SizedBox(width: 8),
         ],

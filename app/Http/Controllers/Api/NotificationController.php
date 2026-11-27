@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
+
+/** إشعارات الموظف (نتيجة طلباته) — التطبيق يسحب العدد كل نصف دقيقة ويعرض القائمة */
+class NotificationController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $page = $user->notifications()->paginate(30);
+
+        return response()->json([
+            'data' => $page->getCollection()->map(fn (DatabaseNotification $n) => $this->payload($n))->values(),
+            'unread_count' => $user->unreadNotifications()->count(),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()],
+        ]);
+    }
+
+    /** خفيف للسحب الدوري: العدد + أحدث غير مقروء (يعرضه التطبيق كتنبيه داخلي) */
+    public function count(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $latest = $user->unreadNotifications()->first();
+
+        return response()->json(['unread_count' => $user->unreadNotifications()->count(), 'latest' => $latest ? $this->payload($latest) : null]);
+    }
+
+    public function read(Request $request, string $id): JsonResponse
+    {
+        $request->user()->notifications()->findOrFail($id)->markAsRead();
+
+        return response()->json(['unread_count' => $request->user()->unreadNotifications()->count()]);
+    }
+
+    public function readAll(Request $request): JsonResponse
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return response()->json(['unread_count' => 0]);
+    }
+
+    private function payload(DatabaseNotification $n): array
+    {
+        return [
+            'id' => $n->id, 'kind' => $n->data['kind'] ?? null, 'title' => $n->data['title'] ?? '', 'body' => $n->data['body'] ?? '',
+            'tone' => $n->data['tone'] ?? 'info', 'ref_type' => $n->data['ref_type'] ?? null, 'ref_id' => $n->data['ref_id'] ?? null,
+            'read' => $n->read_at !== null, 'created_at' => $n->created_at->toIso8601String(),
+        ];
+    }
+}

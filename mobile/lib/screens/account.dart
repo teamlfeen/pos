@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'notifications.dart';
 import 'purchase_requests.dart';
 import 'registers.dart';
 
@@ -42,6 +43,21 @@ class AccountScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const AttendanceCard(),
+        const SizedBox(height: 12),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: Badge(
+              isLabelVisible: context.select<AppState, int>((a) => a.unread) > 0,
+              label: Text('${context.select<AppState, int>((a) => a.unread)}'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+            title: const Text('الإشعارات'),
+            subtitle: const Text('نتيجة طلبات الفواتير والشراء'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+          ),
+        ),
         const SizedBox(height: 12),
         if (u.can('request-purchase')) ...[
           Card(

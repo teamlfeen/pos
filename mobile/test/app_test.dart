@@ -155,4 +155,15 @@ void main() {
     expect(grouped.group!.priceMax, 259);
     expect(Customer.fromJson({'id': 1, 'name': 'محمد', 'loyalty_points': 679}).loyaltyPoints, 679);
   });
+
+  test('staff notification parses and links to its request', () {
+    final n = StaffNote.fromJson({
+      'id': '9b1c', 'kind': 'invoice_request.accepted', 'title': 'تم تحصيل طلب الفاتورة REQ-1', 'body': 'الفاتورة INV-1',
+      'tone': 'good', 'ref_type': 'invoice_request', 'ref_id': 7, 'read': false, 'created_at': '2026-11-27T10:00:00+03:00',
+    });
+    expect(n.refId, 7);
+    expect(n.refType, 'invoice_request');
+    expect(n.read, isFalse);
+    expect(n.createdAt, isNotNull);
+  });
 }
