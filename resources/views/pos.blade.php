@@ -72,7 +72,8 @@
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="max-h-[42vh] overflow-y-auto">
-                    <table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
+                    {{-- الجوال: السطر صفين (الصنف كامل العرض، ثم الكمية/الخصم/الإجمالي) بدل خمس أعمدة ضيقة --}}
+                    <table class="table max-sm:[&_thead]:hidden max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:grid-cols-[4.5rem_4.5rem_1fr_1.75rem] max-sm:[&_tbody_tr]:items-center max-sm:[&_tbody_tr]:gap-x-2 max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-slate-100 max-sm:[&_tbody_tr]:py-2 dark:max-sm:[&_tbody_tr]:border-slate-800 max-sm:[&_tbody_td]:border-0 max-sm:[&_tbody_td]:p-0 max-sm:[&_tbody_td:first-child]:col-span-4 max-sm:[&_tbody_td:first-child]:pb-1.5">
                         <thead><tr><th>الصنف</th><th class="w-16 sm:w-20">الكمية</th><th class="w-14 sm:w-16">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
@@ -203,6 +204,7 @@
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
+        const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const byCode = {};
         products.forEach(p => {
             byCode[p.sku] = {p, qty: 1};
@@ -357,8 +359,8 @@
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
                     <td><div class="font-medium">${esc(l.name)}</div>${short[l.id] ? `<div class="text-[11px] font-semibold leading-4 text-rose-600">المتوفر ${Math.max(0, short[l.id].stock)} ${esc(short[l.id].unit)} فقط</div>` : ''}${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
-                    <td><input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"`} class="input !px-2 !py-1 tabular-nums ${l.track ? 'bg-slate-50 dark:bg-slate-800' : ''}"></td>
-                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
+                    <td><input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"`} aria-label="الكمية" class="input !px-2 !py-1 tabular-nums ${l.track ? 'bg-slate-50 dark:bg-slate-800' : ''}"></td>
+                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" aria-label="الخصم" title="الخصم" class="input !px-2 !py-1 tabular-nums" placeholder="${NARROW.matches ? 'خصم' : '0'}"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
                     <td><button type="button" data-del="${i}" class="text-rose-600" title="حذف">✕</button></td>
                 </tr>`).join('');
