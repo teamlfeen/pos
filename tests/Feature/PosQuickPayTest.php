@@ -37,6 +37,7 @@ class PosQuickPayTest extends TestCase
             ->assertSee('<option value="'.$terminal->id.'">'.e($terminal->name).' · '.e($terminal->terminal_id), false)
             ->assertSee("'pos.parked.' + register", false)
             ->assertSee('OPEN = true', false)
+            ->assertSee('ALLOW_NEG = false', false)
             ->assertSeeInOrder(['اختصارات لوحة المفاتيح', 'نافذة الدفع', 'تعليق الفاتورة', 'الفواتير المعلقة', 'الصنف 1002 بكمية 3']);
     }
 
@@ -92,5 +93,18 @@ class PosQuickPayTest extends TestCase
         ])->assertCreated();
         $this->assertStringStartsWith('data:image/svg+xml;base64,', $res->json('public_qr'));
         $this->assertStringContainsString('<svg', base64_decode(substr($res->json('public_qr'), 26)));
+
+        // مشاركة واتساب: النص فيه رقم الفاتورة ورابطها العام، والجوال من العميل
+        $invoice = Invoice::latest('id')->first();
+        $this->assertStringContainsString($invoice->number, $res->json('share_text'));
+        $this->assertStringContainsString(route('invoices.public', $invoice->public_token), $res->json('share_text'));
+        $this->assertNull($res->json('phone'));
+        $party = \App\Models\Party::where('is_customer', true)->whereNotNull('phone')->firstOrFail();
+        $res = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'party_id' => $party->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 1000]],
+        ])->assertCreated();
+        $this->assertSame($party->phone, $res->json('phone'));
     }
 }

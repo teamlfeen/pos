@@ -74,6 +74,7 @@ class PosController extends Controller
             'priceLists' => $register ? \App\Services\PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
             'canPriceList' => $user->can('price-override'),
             'vatRate' => (float) $user->establishment->vat_rate,
+            'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => \App\Services\Loyalty::enabled($user->establishment) ? \App\Services\Loyalty::settings($user->establishment) : null,
         ]);
@@ -122,6 +123,9 @@ class PosController extends Controller
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'public_url' => route('invoices.public', $invoice->public_token),
+            // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
+            'phone' => $invoice->party?->phone,
+            'share_text' => 'شكراً لتسوقك من '.$invoice->establishment?->name."\nفاتورتك رقم {$invoice->number} بمبلغ ".number_format((float) $invoice->total, 2)." ر.س\n".route('invoices.public', $invoice->public_token),
             'public_qr' => \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) \App\Models\Party::whereKey($invoice->party_id)->value('loyalty_points') : null,

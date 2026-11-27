@@ -186,6 +186,10 @@
             <button type="button" id="dLink" class="btn btn-ghost">نسخ الرابط</button>
             <a id="dShow" class="btn btn-ghost">عرض الفاتورة</a>
         </div>
+        <form id="waForm" class="mt-2 flex gap-2">
+            <input id="waPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" aria-label="جوال العميل" autocomplete="off">
+            <button class="btn btn-ghost whitespace-nowrap">إرسال واتساب</button>
+        </form>
         <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close()">فاتورة جديدة <kbd class="kbd">Esc</kbd></button>
     </dialog>
 
@@ -195,7 +199,7 @@
         const terminals = @json($terminals);
         const accounts = @json($accounts);
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
-        const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
+        const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
@@ -340,11 +344,19 @@
             return `<select data-u="${i}" class="input mt-1 !w-auto !px-2 !py-0.5 text-xs"><option value="">${esc(p.unit)}</option>${p.units.map(u => `<option value="${u.id}" ${u.id === l.unit_id ? 'selected' : ''}>${esc(u.name)} · ${u.factor}</option>`).join('')}</select>`;
         };
 
+        // الكمية المطلوبة بالوحدة الأساسية لكل صنف مقابل المتوفر في موقع الصندوق (نفس فحص الخادم)
+        function shortages() {
+            if (ALLOW_NEG) return {};
+            const need = {};
+            cart.forEach(l => need[l.id] = (need[l.id] || 0) + l.qty * (l.factor || 1));
+            return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + 0.0005).map(p => [p.id, p]));
+        }
         function render() {
             reprice();
+            const short = shortages();
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
+                    <td><div class="font-medium">${esc(l.name)}</div>${short[l.id] ? `<div class="text-[11px] font-semibold leading-4 text-rose-600">المتوفر ${Math.max(0, short[l.id].stock)} ${esc(short[l.id].unit)} فقط</div>` : ''}${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
                     <td><input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"`} class="input !px-2 !py-1 tabular-nums ${l.track ? 'bg-slate-50 dark:bg-slate-800' : ''}"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
@@ -486,10 +498,11 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة'));
                 $('dNum').textContent = data.number;
-                $('dChange').textContent = data.change_due > 0 ? 'الباقي للعميل: ' + money(data.change_due) : money(data.total);
+                $('dChange').textContent = data.change_due > 0 ? 'الباقي للعميل: ' + money(data.change_due) : 'الإجمالي ' + money(data.total);
                 $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
                 $('dLink').textContent = 'نسخ الرابط';
+                $('waPhone').value = data.phone || ''; share = data.share_text;
                 const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
                 products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
                 const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
@@ -545,6 +558,8 @@
         function quickPay() {
             if (!cart.length) return flash('السلة فاضية');
             if ($('payBtn').disabled) return flash('افتح وردية أولاً');
+            const short = Object.values(shortages());
+            if (short.length) return flash('الكمية غير كافية: ' + short.map(p => `${p.name} (المتوفر ${Math.max(0, p.stock)})`).join('، '));
             const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
             $('qDue').textContent = money(due);
             $('qPre').textContent = pre.length ? 'الإجمالي ' + money(totals().total) + ' · ' + pre.map(p => ({deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة'}[p.method]) + ' ' + money(p.amount)).join(' · ') : '';
@@ -712,12 +727,23 @@
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });
         $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderGrid(); });
         $('plSel')?.addEventListener('change', () => { render(); renderGrid(); });
+        // واتساب: 05xxxxxxxx أو 5xxxxxxxx ← 966…، وبدون رقم يفتح اختيار المحادثة
+        let share = '';
+        $('waForm').addEventListener('submit', e => {
+            e.preventDefault();
+            let n = $('waPhone').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
+            if (/^05\d{8}$/.test(n)) n = '966' + n.slice(1); else if (/^5\d{8}$/.test(n)) n = '966' + n;
+            if (n && n.length < 9) { $('waPhone').setCustomValidity('رقم غير صحيح'); return $('waPhone').reportValidity(); }
+            window.open(`https://wa.me/${n}?text=${encodeURIComponent(share)}`, '_blank', 'noopener');
+        });
+        $('waPhone').addEventListener('input', e => e.target.setCustomValidity(''));
+
         // اختصارات الكاشير (والنوافذ المفتوحة لها الأولوية)
         document.addEventListener('keydown', e => {
             const open = document.querySelector('dialog[open]'), typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
             if (e.key === 'F1' || (['?', '؟'].includes(e.key) && !typing)) { e.preventDefault(); if (!open) keys(); return; }
             if (open) {
-                if (open.id === 'done' && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $('dPrint').click(); }
+                if (open.id === 'done' && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $('dPrint').click(); }
                 return;
             }
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit}[e.key];
