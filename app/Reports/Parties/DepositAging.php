@@ -11,17 +11,32 @@ use Illuminate\Support\Facades\DB;
 /** أعمار العربون القائم: المتبقي لكل عربون موزّع على فترات من تاريخ القبض، مع المنتهي الصلاحية */
 class DepositAging extends Report
 {
-    public const BUCKETS = ['b30' => [0, 30, '0–30 يوم'], 'b60' => [31, 60, '31–60'], 'b90' => [61, 90, '61–90'], 'b180' => [91, 180, '91–180'], 'older' => [181, PHP_INT_MAX, 'أكثر من 180']];
+    public const BUCKETS = ['b30' => [0, 30, '0-30 يوم'], 'b60' => [31, 60, '31-60 يوم'], 'b90' => [61, 90, '61-90 يوم'], 'b180' => [91, 180, '91-180 يوم'], 'older' => [181, PHP_INT_MAX, 'أكثر من 180 يوم']];
 
-    public static function key(): string { return 'deposit-aging'; }
+    public static function key(): string
+    {
+        return 'deposit-aging';
+    }
 
-    public static function title(): string { return 'أعمار العربون'; }
+    public static function title(): string
+    {
+        return 'أعمار العربون';
+    }
 
-    public static function group(): string { return 'parties'; }
+    public static function group(): string
+    {
+        return 'parties';
+    }
 
-    public static function description(): string { return 'العربون القائم لكل عميل حسب عمره من تاريخ القبض، والمنتهي صلاحيته — لمتابعة الاستلام أو الرد.'; }
+    public static function description(): string
+    {
+        return 'العربون القائم لكل عميل حسب عمره من تاريخ القبض، والمنتهي صلاحيته — لمتابعة الاستلام أو الرد.';
+    }
 
-    public function filters(): array { return ['branch', 'party']; }
+    public function filters(): array
+    {
+        return ['branch', 'party'];
+    }
 
     public function columns(ReportContext $ctx): array
     {

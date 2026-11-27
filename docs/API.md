@@ -25,7 +25,12 @@
 - `meta: {current_page, last_page, per_page, total}`
 
 `GET /products/barcode/{code}?register_id=` ← `{data: <صنف>, unit_id}` — باركود الكرتون يرجّع `unit_id` للكرتون، و`404` لو الباركود غير معروف.
-`GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي، ومع كل عميل `price_list` (قائمته أو قائمة مجموعته، أو null).
+`GET /customers?q=` ← أول 30 عميل بالاسم أو الجوال أو الرقم الضريبي، ومع كل عميل `price_list` (قائمته أو قائمة مجموعته، أو null) و`balance` (موجب = عليه).
+
+### حساب العميل (صلاحية `sell` أو `quote` أو `manage-cash`)
+`GET /customers/{id}/account` ← `{id, code, name, phone, vat_number, balance, credit_limit, available_credit, payment_terms_days, overdue, buckets[{key, label, amount}], open_documents[{number, date, due, open, days}], movements[30 الأحدث أولاً: {date, document, description, debit, credit, balance, url}], statement_url, reminder_url}`
+- `days` > 0 = متأخر بالأيام، 0 = يستحق اليوم، سالب = باقي. `url` في الحركة = رابط الفاتورة العام. `reminder_url` = واتساب جاهز بالمتأخرات (null لو ما فيه متأخر أو جوال).
+`POST /customers/{id}/statement-link` (`renew`: true يبدّل الرابط ويبطل القديم) ← `{statement_url, whatsapp_url}` — رابط الكشف العام `/st/{token}` (بدون دخول، طباعة وPDF).
 
 قوائم الأسعار: أضف `party_id=` لـ `/products` و`/products/barcode/{code}` و`/products/{parent}/variants` فيرجع `price` حسب قائمة العميل (لكمية 1) و`base_price` = سعر التجزئة. شرائح الكمية تنحسب عند الإصدار، و`estimated_total` في الطلب يطبّق القائمة.
 

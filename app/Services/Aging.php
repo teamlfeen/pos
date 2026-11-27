@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Aging
 {
-    public const BUCKETS = ['current' => 'غير مستحق', 'd30' => '1–30 يوم', 'd60' => '31–60', 'd90' => '61–90', 'over' => 'أكثر من 90'];
+    public const BUCKETS = ['current' => 'غير مستحق', 'd30' => '1-30 يوم', 'd60' => '31-60 يوم', 'd90' => '61-90 يوم', 'over' => 'أكثر من 90 يوم'];
 
     public static function bucket(int $overdue): string
     {

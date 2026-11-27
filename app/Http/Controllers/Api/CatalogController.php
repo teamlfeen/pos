@@ -3,10 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\GiftCardController;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Party;
+use App\Models\PriceList;
 use App\Models\Product;
+use App\Models\ProductUnit;
+use App\Services\GiftCardService;
+use App\Services\PriceLists;
 use App\Services\Tax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -121,11 +126,11 @@ class CatalogController extends Controller
 
         return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_customer', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
-            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points', 'price_list_id', 'customer_group_id'])
+            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points', 'balance', 'price_list_id', 'customer_group_id'])
             ->map(function ($p) {
-                $list = ($id = $p->priceListId()) ? \App\Models\PriceList::find($id, ['id', 'name']) : null;
+                $list = ($id = $p->priceListId()) ? PriceList::find($id, ['id', 'name']) : null;
 
-                return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['price_list' => $list?->only(['id', 'name'])];
+                return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['balance' => (float) $p->balance, 'price_list' => $list?->only(['id', 'name'])];
             })]);
     }
 
@@ -133,7 +138,7 @@ class CatalogController extends Controller
     {
         $branchId = (int) $register->branch_id;
         $list = $this->priceList;
-        $price = function (?\App\Models\ProductUnit $u) use ($p, $branchId, $list) {
+        $price = function (?ProductUnit $u) use ($p, $branchId, $list) {
             $base = $p->salePrice($u, $branchId);
 
             return $list ? ($list->priceFor($p, $u, 1, $base)['price'] ?? $base) : $base;
@@ -156,11 +161,11 @@ class CatalogController extends Controller
     }
 
     /** فحص رصيد بطاقة هدية (للموظف في الصالة) — بالرمز السري لو مفعّل */
-    public function giftCard(Request $request, \App\Services\GiftCardService $cards): JsonResponse
+    public function giftCard(Request $request, GiftCardService $cards): JsonResponse
     {
         $card = $cards->find($request->user()->establishment_id, $request->query('code'), $request->query('pin'));
 
-        return response()->json(['data' => \App\Http\Controllers\GiftCardController::payload($card) + ['message' => $card->message]]);
+        return response()->json(['data' => GiftCardController::payload($card) + ['message' => $card->message]]);
     }
 
     /** كم طقم تكفي مكوناته في موقع الصندوق */
@@ -173,12 +178,12 @@ class CatalogController extends Controller
 
     /** الأسعار والرصيد حسب الصندوق (فرعه ومعرضه)؛ بدون صندوق = أول صندوق متاح */
     /** قائمة أسعار العميل (?party_id=) — الأسعار المعروضة في التطبيق تطابق الصندوق */
-    private ?\App\Models\PriceList $priceList = null;
+    private ?PriceList $priceList = null;
 
     private function usePriceList(Request $request, CashRegister $register): void
     {
-        $party = $request->query('party_id') ? \App\Models\Party::where('establishment_id', $request->user()->establishment_id)->find((int) $request->query('party_id')) : null;
-        $this->priceList = $party ? \App\Services\PriceLists::resolve($request->user()->establishment_id, $party, (int) $register->branch_id) : null;
+        $party = $request->query('party_id') ? Party::where('establishment_id', $request->user()->establishment_id)->find((int) $request->query('party_id')) : null;
+        $this->priceList = $party ? PriceLists::resolve($request->user()->establishment_id, $party, (int) $register->branch_id) : null;
     }
 
     private function register(Request $request): CashRegister

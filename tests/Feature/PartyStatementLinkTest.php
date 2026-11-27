@@ -12,6 +12,7 @@ use App\Services\Aging;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PartyStatementLinkTest extends TestCase
@@ -112,5 +113,31 @@ class PartyStatementLinkTest extends TestCase
 
         $url = $this->client->issueStatementToken();
         $this->assertStringContainsString($url, urldecode(Aging::reminderUrl($this->client, $aging, 'سبيل')));
+    }
+
+    public function test_staff_app_shows_customer_account_and_shares_the_statement_link(): void
+    {
+        $inv = $this->creditSale(120);
+        $inv->update(['issued_at' => now()->subDays(40), 'due_date' => now()->subDays(25)->toDateString()]);
+        $this->creditSale(60);
+
+        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        $this->getJson('/api/v1/customers?'.http_build_query(['q' => 'الكشف']))->assertOk()->assertJsonPath('data.0.balance', 180);
+        $res = $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertOk()
+            ->assertJsonPath('data.balance', 180)->assertJsonPath('data.overdue', 120)->assertJsonPath('data.payment_terms_days', 15)
+            ->assertJsonPath('data.statement_url', null)->assertJsonCount(2, 'data.open_documents')->assertJsonCount(2, 'data.movements');
+        $this->assertSame($inv->number, $res->json('data.open_documents.0.number'));
+        $this->assertStringStartsWith('https://wa.me/966551112244', $res->json('data.reminder_url'));
+        $this->assertSame(180.0, (float) $res->json('data.movements.0.balance')); // الأحدث أولاً
+
+        $link = $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link')->assertOk()->json('data');
+        $this->assertSame($this->client->refresh()->statementUrl(), $link['statement_url']);
+        $this->assertStringContainsString(rawurlencode($link['statement_url']), $link['whatsapp_url']);
+        // بدون renew يرجّع نفس الرابط، وrenew يبدّله
+        $this->assertSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link')->json('data.statement_url'));
+        $this->assertNotSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->id.'/statement-link', ['renew' => true])->json('data.statement_url'));
+
+        Sanctum::actingAs(User::where('email', 'driver@sabeel.test')->first());
+        $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertForbidden();
     }
 }

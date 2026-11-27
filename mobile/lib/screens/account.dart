@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'customers.dart';
 import 'deliveries.dart';
 import 'gift_card.dart';
 import 'notifications.dart';
@@ -47,6 +48,19 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 12),
         const AttendanceCard(),
         const SizedBox(height: 12),
+        if (u.can('sell') || u.can('quote') || u.can('manage-cash')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('حسابات العملاء'),
+              subtitle: const Text('الرصيد والمتأخرات والفواتير المفتوحة، وإرسال الكشف أو التذكير'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomersScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (u.can('deliver')) ...[
           Card(
             clipBehavior: Clip.antiAlias,

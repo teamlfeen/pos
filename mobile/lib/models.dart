@@ -236,10 +236,10 @@ class VariantSet {
 }
 
 class Customer {
-  Customer(this.id, this.name, this.phone, this.vatNumber, {this.loyaltyPoints = 0, this.priceList});
+  Customer(this.id, this.name, this.phone, this.vatNumber, {this.loyaltyPoints = 0, this.priceList, this.balance = 0});
 
   factory Customer.fromJson(Map<String, dynamic> j) => Customer(j['id'], '${j['name']}', j['phone']?.toString(), j['vat_number']?.toString(),
-      loyaltyPoints: (j['loyalty_points'] as num?)?.toInt() ?? 0, priceList: (j['price_list'] as Map?)?['name']?.toString());
+      loyaltyPoints: (j['loyalty_points'] as num?)?.toInt() ?? 0, priceList: (j['price_list'] as Map?)?['name']?.toString(), balance: (j['balance'] as num?)?.toDouble() ?? 0);
 
   final int id;
   final String name;
@@ -247,6 +247,8 @@ class Customer {
   final String? vatNumber;
   /// رصيد نقاط الولاء (يُستبدل عند الصندوق)
   final int loyaltyPoints;
+  /// الرصيد المستحق على العميل (سالب = له)
+  final double balance;
   /// قائمة الأسعار (جملة/شركات) — أسعار الكتالوج والسلة تتبعها
   final String? priceList;
 }
