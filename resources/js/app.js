@@ -25,6 +25,8 @@ const initTabs = (root) => {
     });
     const fromHash = location.hash.startsWith('#tab-') ? location.hash.slice(5) : null;
     show(fromHash ?? root.dataset.default ?? tabs[0]?.dataset.tab, false);
+    // رابط #tab-x داخل نفس الصفحة
+    addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k)) show(k, false); });
 };
 const bootTabs = () => document.querySelectorAll('[data-tabs]').forEach(initTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootTabs) : bootTabs();

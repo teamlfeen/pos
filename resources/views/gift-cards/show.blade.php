@@ -55,27 +55,44 @@
             @endif
         </div>
 
-        <div class="card overflow-x-auto lg:col-span-2">
-            <div class="mb-3 font-bold">سجل البطاقة</div>
-            <table class="table">
-                <thead><tr><th>التاريخ</th><th>الحركة</th><th>المستند / الطريقة</th><th class="text-end">المبلغ</th><th class="text-end">الرصيد بعدها</th><th>بواسطة</th></tr></thead>
-                <tbody>
-                @foreach ($transactions as $t)
-                    <tr>
-                        <td class="whitespace-nowrap text-sm tabular-nums text-slate-500">{{ $t->created_at->timezone($tz)->format('Y-m-d H:i') }}<div class="text-xs">{{ $t->branch?->code }}</div></td>
-                        <td class="text-sm font-medium">{{ GiftCard::TX_TYPES[$t->type] ?? $t->type }}</td>
-                        <td class="text-sm">
-                            @if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline" dir="ltr">{{ $t->invoice->number }}</a>@endif
-                            @if ($t->movement){{ \App\Models\CashMovement::VOUCHER_METHODS[$t->movement->method] ?? $t->movement->method }}<span class="text-slate-500"> · {{ $t->movement->terminal?->name ?? $t->movement->financialAccount?->name }}</span>@endif
-                            @if ($t->note && $t->note !== $t->invoice?->number)<div class="text-xs text-slate-500">{{ $t->note }}</div>@endif
-                        </td>
-                        <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->amount > 0, 'text-rose-600 dark:text-rose-400' => $t->amount < 0])>{{ (float) $t->amount ? ($t->amount > 0 ? '+' : '').$f($t->amount) : '—' }}</td>
-                        <td class="text-end tabular-nums">{{ $f($t->balance_after) }}</td>
-                        <td class="text-sm text-slate-500">{{ $t->user?->name ?? 'النظام' }}</td>
-                    </tr>
+        @php
+            $groups = [
+                'all' => ['السجل', $transactions],
+                'use' => ['الاستخدام', $transactions->whereIn('type', ['redeem', 'refund'])],
+                'load' => ['الإصدار والشحن', $transactions->whereIn('type', ['issue', 'topup'])],
+                'admin' => ['الصلاحية والإلغاء', $transactions->whereIn('type', ['extend', 'expire', 'cancel'])],
+            ];
+        @endphp
+        <div class="card min-w-0 !pt-2 lg:col-span-2" data-tabs="gift-card">
+            <div class="tabs mb-4" role="tablist" aria-label="سجل البطاقة">
+                @foreach ($groups as $key => [$label, $list])
+                    @if ($key === 'all' || $list->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="{{ $key }}">{{ $label }} <span class="tab-count">{{ $list->count() }}</span></button>@endif
                 @endforeach
-                </tbody>
-            </table>
+            </div>
+            @foreach ($groups as $key => [$label, $list])
+                @continue($key !== 'all' && $list->isEmpty())
+                <section data-panel="{{ $key }}" role="tabpanel" class="overflow-x-auto" @if ($key !== 'all') hidden @endif>
+                    <table class="table">
+                        <thead><tr><th>التاريخ</th><th>الحركة</th><th>المستند / الطريقة</th><th class="text-end">المبلغ</th><th class="text-end">الرصيد بعدها</th><th>بواسطة</th></tr></thead>
+                        <tbody>
+                        @foreach ($list as $t)
+                            <tr>
+                                <td class="whitespace-nowrap text-sm tabular-nums text-slate-500">{{ $t->created_at->timezone($tz)->format('Y-m-d H:i') }}<div class="text-xs">{{ $t->branch?->code }}</div></td>
+                                <td class="text-sm font-medium">{{ GiftCard::TX_TYPES[$t->type] ?? $t->type }}</td>
+                                <td class="text-sm">
+                                    @if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline" dir="ltr">{{ $t->invoice->number }}</a>@endif
+                                    @if ($t->movement){{ \App\Models\CashMovement::VOUCHER_METHODS[$t->movement->method] ?? $t->movement->method }}<span class="text-slate-500"> · {{ $t->movement->terminal?->name ?? $t->movement->financialAccount?->name }}</span>@endif
+                                    @if ($t->note && $t->note !== $t->invoice?->number)<div class="text-xs text-slate-500">{{ $t->note }}</div>@endif
+                                </td>
+                                <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->amount > 0, 'text-rose-600 dark:text-rose-400' => $t->amount < 0])>{{ (float) $t->amount ? ($t->amount > 0 ? '+' : '').$f($t->amount) : '—' }}</td>
+                                <td class="text-end tabular-nums">{{ $f($t->balance_after) }}</td>
+                                <td class="text-sm text-slate-500">{{ $t->user?->name ?? 'النظام' }}</td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </section>
+            @endforeach
         </div>
     </div>
 

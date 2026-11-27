@@ -17,34 +17,62 @@
         @endif
     </div>
 
-    <div class="grid gap-4 xl:grid-cols-3">
-        {{-- الخيارات --}}
-        <div class="card xl:col-span-1">
-            <div class="mb-1 font-bold">الخيارات</div>
-            <p class="mb-3 text-xs text-slate-500">مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصير متغيراً له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.</p>
-            @if (! $convertible)
-                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">الصنف عليه حركات مخزون أو فواتير، فما يتحول لقالب متغيرات. أنشئ صنفاً جديداً واختر «صنف بمتغيرات».</div>
-            @elseif ($canEdit)
-                <form method="POST" action="{{ route('products.variants.options', $product) }}" class="space-y-3" id="optForm">
-                    @csrf @method('PUT')
-                    <div id="optRows" class="space-y-3"></div>
-                    <button type="button" class="btn btn-ghost w-full" id="addOpt" onclick="addOpt()">+ خيار</button>
-                    @error('options')<div class="text-sm text-rose-600">{{ $message }}</div>@enderror
-                    <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                        <span class="text-xs text-slate-500">التركيبات: <b id="comboCount" class="tabular-nums">0</b></span>
-                        <button class="btn btn-primary">{{ $product->has_variants ? 'حفظ وتوليد الناقص' : 'تحويل وتوليد المتغيرات' }}</button>
-                    </div>
-                </form>
-            @else
-                @foreach ($options as $o)<div class="mb-2 text-sm"><b>{{ $o['name'] }}:</b> {{ implode('، ', $o['values']) }}</div>@endforeach
+    <div class="card min-w-0 !pt-2" data-tabs="variants">
+        <div class="tabs mb-4" role="tablist" aria-label="أقسام المتغيرات">
+            @if ($variants->isNotEmpty())
+                <button type="button" role="tab" class="tab" data-tab="variants">المتغيرات <span class="tab-count">{{ $variants->count() }}</span></button>
+                <button type="button" role="tab" class="tab" data-tab="stock">الرصيد <span class="tab-count">{{ $q($levels->flatten()->sum('quantity')) }}</span></button>
             @endif
+            <button type="button" role="tab" class="tab" data-tab="options">الخيارات <span class="tab-count">{{ $options->count() }}</span></button>
         </div>
 
+        @if ($variants->isNotEmpty())
+        <form method="POST" action="{{ route('products.variants.update', $product) }}" data-panel="variants" role="tabpanel" id="varForm">
+            @csrf @method('PUT')
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="text-sm text-slate-500">عدّل الرمز والباركود والسعر لكل تركيبة، أو طبّق سعراً موحداً.</div>
+                @if ($canEdit)
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <input type="number" step="0.01" min="0" id="bulkPrice" class="input w-28 !py-1.5" placeholder="سعر" dir="ltr" aria-label="سعر موحد">
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick="bulk('price', bulkPrice.value)">تطبيق السعر على الكل</button>
+                        <button type="button" class="btn btn-ghost !py-1.5" onclick="genBarcodes()" title="EAN-13 داخلي (يبدأ بـ 2) للمتغيرات بدون باركود">توليد باركود للفاضي</button>
+                    </div>
+                @endif
+            </div>
+            @error('variants')<div class="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">{{ $message }}</div>@enderror
+            <div class="overflow-x-auto">
+                <table class="table text-sm">
+                    <thead><tr><th>المتغير</th><th>الرمز (SKU)</th><th>الباركود</th><th>السعر</th><th>التكلفة</th><th class="text-center">الرصيد</th><th class="text-center">مفعّل</th></tr></thead>
+                    <tbody>
+                    @foreach ($variants as $v)
+                        @php $code = $v->barcodes->firstWhere('quantity', 1)?->barcode; $n = "variants[{$v->id}]"; @endphp
+                        <tr @class(['opacity-60' => ! $v->is_active]) data-row>
+                            <td class="whitespace-nowrap font-medium">{{ $v->variantLabel() }}</td>
+                            <td><input name="{{ $n }}[sku]" value="{{ old("variants.{$v->id}.sku", $v->sku) }}" class="input w-36 !py-1" dir="ltr" required @disabled(! $canEdit)></td>
+                            <td><input name="{{ $n }}[barcode]" value="{{ old("variants.{$v->id}.barcode", $code) }}" class="input w-40 !py-1" dir="ltr" data-barcode @disabled(! $canEdit)></td>
+                            <td><input name="{{ $n }}[price]" value="{{ old("variants.{$v->id}.price", (float) $v->price) }}" type="number" step="0.01" min="0" class="input w-28 !py-1" dir="ltr" data-price required @disabled(! $canEdit)></td>
+                            <td><input name="{{ $n }}[cost]" value="{{ old("variants.{$v->id}.cost", (float) $v->cost) }}" type="number" step="0.0001" min="0" class="input w-28 !py-1" dir="ltr" @disabled(! $canEdit)></td>
+                            <td class="text-center tabular-nums">{{ $q($total($v->id)) }}</td>
+                            <td class="text-center"><input type="hidden" name="{{ $n }}[is_active]" value="0"><input type="checkbox" name="{{ $n }}[is_active]" value="1" @checked(old("variants.{$v->id}.is_active", $v->is_active)) @disabled(! $canEdit) aria-label="مفعّل"></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @if ($canEdit)
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">الرصيد يُعدَّل من الجرد أو الاستلام أو التحويل مثل أي صنف. المتغير الموقوف ما يظهر في نقطة البيع.</p>
+                    <button class="btn btn-primary">حفظ المتغيرات</button>
+                </div>
+            @endif
+        </form>
+            @endif
+
         {{-- مصفوفة الرصيد --}}
-        <div class="card min-w-0 xl:col-span-2">
+        <section data-panel="stock" role="tabpanel" class="min-w-0">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="font-bold">الرصيد {{ $matrix ? '— '.$matrix['rows']['name'].' × '.$matrix['cols']['name'] : 'حسب الموقع' }}</div>
-                <form method="GET" class="flex gap-2">
+                <form method="GET" action="#tab-stock" class="flex gap-2">
                     <select name="location" class="input !py-1.5" onchange="this.form.submit()" aria-label="الموقع">
                         <option value="">كل المواقع</option>
                         @foreach ($locations as $l)<option value="{{ $l->id }}" @selected($location?->id === $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach
@@ -86,51 +114,30 @@
                     </table>
                 </div>
             @endif
-        </div>
-    </div>
+        </section>
 
-    {{-- جدول المتغيرات --}}
-    @if ($variants->isNotEmpty())
-        <form method="POST" action="{{ route('products.variants.update', $product) }}" class="card mt-4" id="varForm">
-            @csrf @method('PUT')
-            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div class="font-bold">المتغيرات</div>
-                @if ($canEdit)
-                    <div class="flex flex-wrap items-center gap-2 text-sm">
-                        <input type="number" step="0.01" min="0" id="bulkPrice" class="input w-28 !py-1.5" placeholder="سعر" dir="ltr" aria-label="سعر موحد">
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick="bulk('price', bulkPrice.value)">تطبيق السعر على الكل</button>
-                        <button type="button" class="btn btn-ghost !py-1.5" onclick="genBarcodes()" title="EAN-13 داخلي (يبدأ بـ 2) للمتغيرات بدون باركود">توليد باركود للفاضي</button>
+        {{-- الخيارات --}}
+        <section data-panel="options" role="tabpanel" class="max-w-2xl">
+            <p class="mb-3 text-xs text-slate-500">مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصير متغيراً له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.</p>
+            @if (! $convertible)
+                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">الصنف عليه حركات مخزون أو فواتير، فما يتحول لقالب متغيرات. أنشئ صنفاً جديداً واختر «صنف بمتغيرات».</div>
+            @elseif ($canEdit)
+                <form method="POST" action="{{ route('products.variants.options', $product) }}" class="space-y-3" id="optForm">
+                    @csrf @method('PUT')
+                    <div id="optRows" class="space-y-3"></div>
+                    <button type="button" class="btn btn-ghost w-full" id="addOpt" onclick="addOpt()">+ خيار</button>
+                    @error('options')<div class="text-sm text-rose-600">{{ $message }}</div>@enderror
+                    <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        <span class="text-xs text-slate-500">التركيبات: <b id="comboCount" class="tabular-nums">0</b></span>
+                        <button class="btn btn-primary">{{ $product->has_variants ? 'حفظ وتوليد الناقص' : 'تحويل وتوليد المتغيرات' }}</button>
                     </div>
-                @endif
-            </div>
-            @error('variants')<div class="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">{{ $message }}</div>@enderror
-            <div class="overflow-x-auto">
-                <table class="table text-sm">
-                    <thead><tr><th>المتغير</th><th>الرمز (SKU)</th><th>الباركود</th><th>السعر</th><th>التكلفة</th><th class="text-center">الرصيد</th><th class="text-center">مفعّل</th></tr></thead>
-                    <tbody>
-                    @foreach ($variants as $v)
-                        @php $code = $v->barcodes->firstWhere('quantity', 1)?->barcode; $n = "variants[{$v->id}]"; @endphp
-                        <tr @class(['opacity-60' => ! $v->is_active]) data-row>
-                            <td class="whitespace-nowrap font-medium">{{ $v->variantLabel() }}</td>
-                            <td><input name="{{ $n }}[sku]" value="{{ old("variants.{$v->id}.sku", $v->sku) }}" class="input w-36 !py-1" dir="ltr" required @disabled(! $canEdit)></td>
-                            <td><input name="{{ $n }}[barcode]" value="{{ old("variants.{$v->id}.barcode", $code) }}" class="input w-40 !py-1" dir="ltr" data-barcode @disabled(! $canEdit)></td>
-                            <td><input name="{{ $n }}[price]" value="{{ old("variants.{$v->id}.price", (float) $v->price) }}" type="number" step="0.01" min="0" class="input w-28 !py-1" dir="ltr" data-price required @disabled(! $canEdit)></td>
-                            <td><input name="{{ $n }}[cost]" value="{{ old("variants.{$v->id}.cost", (float) $v->cost) }}" type="number" step="0.0001" min="0" class="input w-28 !py-1" dir="ltr" @disabled(! $canEdit)></td>
-                            <td class="text-center tabular-nums">{{ $q($total($v->id)) }}</td>
-                            <td class="text-center"><input type="hidden" name="{{ $n }}[is_active]" value="0"><input type="checkbox" name="{{ $n }}[is_active]" value="1" @checked(old("variants.{$v->id}.is_active", $v->is_active)) @disabled(! $canEdit) aria-label="مفعّل"></td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
-            </div>
-            @if ($canEdit)
-                <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <p class="text-xs text-slate-500">الرصيد يُعدَّل من الجرد أو الاستلام أو التحويل مثل أي صنف. المتغير الموقوف ما يظهر في نقطة البيع.</p>
-                    <button class="btn btn-primary">حفظ المتغيرات</button>
-                </div>
+                </form>
+            @else
+                @foreach ($options as $o)<div class="mb-2 text-sm"><b>{{ $o['name'] }}:</b> {{ implode('، ', $o['values']) }}</div>@endforeach
             @endif
-        </form>
-    @endif
+        </section>
+    </div>
+    @if ($errors->has('options') || $errors->has('options.*'))<script>history.replaceState(null, '', '#tab-options')</script>@endif
 
     @if ($convertible && $canEdit)
         <script>
