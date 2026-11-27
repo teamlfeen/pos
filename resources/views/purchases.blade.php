@@ -11,8 +11,9 @@
         @if ($branches->count() > 1)<div><label class="label !text-xs">الفرع</label><select name="branch" class="input !w-44"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
         <div><label class="label !text-xs">الدفع</label><select name="payment" class="input !w-32"><option value="">الكل</option>@foreach (['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'] as $k => $l)<option value="{{ $k }}" @selected(request('payment') === $k)>{{ $l }}</option>@endforeach</select></div>
     </x-filter-bar>
-    <div class="grid gap-6 xl:grid-cols-5">
-        <div class="card overflow-x-auto xl:col-span-3">
+    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ فاتورة مشتريات</button></div>
+    <div>
+        <div class="card overflow-x-auto">
             <table class="table">
                 <thead><tr><th>الرقم</th><th>التاريخ</th><th>المورد</th><th>المستلم في</th><th>الدفع</th><th class="text-end">الإجمالي</th></tr></thead>
                 <tbody>
@@ -33,7 +34,9 @@
             <div class="mt-4">{{ $purchases->links() }}</div>
         </div>
 
-        <form method="POST" action="{{ route('purchases.store') }}" class="card h-fit space-y-3 xl:col-span-2">
+        <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('purchases.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto">
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <div class="font-bold">فاتورة مشتريات</div>
             <div class="grid grid-cols-2 gap-2">
@@ -60,6 +63,8 @@
             <textarea name="notes" class="input" rows="2" placeholder="ملاحظات"></textarea>
             <button class="btn btn-primary w-full">حفظ واستلام للمخزون</button>
         </form>
+        </dialog>
+        @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
     <script>
         const pProducts = @json($products);

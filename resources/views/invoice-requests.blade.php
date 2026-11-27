@@ -10,8 +10,9 @@
         <div><label class="label !text-xs">الصندوق</label><select name="register" class="input !w-52"><option value="">كل الصناديق</option>@foreach ($registers as $reg)<option value="{{ $reg->id }}" @selected(request('register') == $reg->id)>{{ $reg->branch->name }} · {{ $reg->name }}</option>@endforeach</select></div>
         @can('sell')<div><label class="label !text-xs">الموظف</label><select name="requester" class="input !w-44"><option value="">الكل</option>@foreach ($requesters as $u)<option value="{{ $u->id }}" @selected(request('requester') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>@endcan
     </x-filter-bar>
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="card overflow-x-auto xl:col-span-2">
+    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ طلب إصدار فاتورة</button></div>
+    <div>
+        <div class="card overflow-x-auto">
             <div class="mb-3 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
                 @foreach (['' => 'الكل'] + \App\Models\InvoiceRequest::STATUSES as $k => $l)
                     <a href="{{ request()->fullUrlWithQuery(['status' => $k ?: null, 'page' => null]) }}" @class(['rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => request('status', '') === $k, 'text-slate-500' => request('status', '') !== $k])>{{ $l }} <span class="text-xs text-slate-400">{{ $k === '' ? (int) $counts->sum() : (int) ($counts[$k] ?? 0) }}</span></a>
@@ -51,7 +52,9 @@
             <div class="mt-4">{{ $requests->links() }}</div>
         </div>
 
-        <form method="POST" action="{{ route('invoice-requests.store') }}" class="card h-fit space-y-3">
+        <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('invoice-requests.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto">
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <div class="font-bold">طلب فاتورة جديد</div>
             <p class="text-xs text-slate-500">يوصل الطلب لشاشة الصندوق، والكاشير يحصّل المبلغ ويصدر الفاتورة.</p>
@@ -62,6 +65,8 @@
             <textarea name="notes" class="input" rows="2" placeholder="ملاحظات"></textarea>
             <button class="btn btn-primary w-full">إرسال للصندوق</button>
         </form>
+        </dialog>
+        @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
     <script>
         const reqProducts = @json($products);

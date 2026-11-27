@@ -10,8 +10,9 @@
         <div><label class="label !text-xs">من</label><select name="from_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('from_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
         <div><label class="label !text-xs">إلى</label><select name="to_location" class="input !w-52"><option value="">أي موقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('to_location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
     </x-filter-bar>
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="card overflow-x-auto xl:col-span-2">
+    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ تحويل جديد</button></div>
+    <div>
+        <div class="card overflow-x-auto">
             <table class="table">
                 <thead><tr><th>الرقم</th><th>التاريخ</th><th>من</th><th>إلى</th><th>الأصناف</th><th>بواسطة</th></tr></thead>
                 <tbody>
@@ -31,7 +32,9 @@
             </table>
             <div class="mt-4">{{ $transfers->links() }}</div>
         </div>
-        <form method="POST" action="{{ route('transfers.store') }}" class="card h-fit space-y-3">
+        <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('transfers.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto">
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <div class="font-bold">تحويل جديد</div>
             <div><label class="label">من</label><select name="from_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected($l->type === 'warehouse' && $loop->index < 3)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
@@ -40,6 +43,8 @@
             <button type="button" class="btn btn-ghost w-full" onclick="addTItem()">+ صنف</button>
             <button class="btn btn-primary w-full">تحويل</button>
         </form>
+        </dialog>
+        @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
     <script>
         const tProducts = @json($products);

@@ -16,8 +16,9 @@
         @endforeach
     </div>
 
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="xl:col-span-2">
+    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ حركة يدوية</button></div>
+    <div>
+        <div>
             <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-4">
                 <select name="cash_register_id" class="input">
                     <option value="">كل الصناديق</option>
@@ -75,7 +76,9 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('cash.store') }}" class="card h-fit space-y-3">
+        <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('cash.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto">
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <h2 class="font-bold">تسجيل حركة يدوية</h2>
             @if ($errors->any())
@@ -148,6 +151,8 @@
             </div>
             <button class="btn btn-primary w-full">حفظ الحركة</button>
         </form>
+        </dialog>
+        @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
 
     <script>

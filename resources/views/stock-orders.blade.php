@@ -12,8 +12,9 @@
         <x-stat label="قيمة الإتلاف" :value="$s('waste', 'cost')" money :hint="(int) $s('waste', 'n').' أمر إتلاف'" tone="bad" />
     </div>
 
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="space-y-4 xl:col-span-2">
+    <div class="mb-4 flex justify-end print:hidden"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ أمر جديد</button></div>
+    <div>
+        <div class="space-y-4">
             <x-filter-bar :range="$range" search="رقم الأمر أو اسم الصنف" :keep="['type' => $type]" class="!mb-0">
                 <div><label class="label !text-xs">الموقع</label><select name="location" class="input !w-52"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             </x-filter-bar>
@@ -59,7 +60,9 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('stock-orders.store') }}" class="card h-fit space-y-3" id="orderForm">
+        <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('stock-orders.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto" id="orderForm">
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
             @csrf
             <div class="font-bold">أمر جديد</div>
             <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
@@ -76,6 +79,8 @@
             <div><label class="label">ملاحظات</label><textarea name="notes" rows="2" class="input" maxlength="500">{{ old('notes') }}</textarea></div>
             <button class="btn btn-primary w-full">تنفيذ الأمر</button>
         </form>
+        </dialog>
+        @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
 
     <script>
