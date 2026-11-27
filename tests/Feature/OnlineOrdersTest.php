@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class OnlineOrdersTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    private CashRegister $register;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class); // حد الطلبات (6 بالدقيقة) يتجرب في test_order_is_throttled
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'test-shop', 'name' => 'متجر التجربة', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
+        $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $this->store->location_id)->pluck('product_id'))->firstOrFail();
+        $this->product->update(['price' => 40, 'tax_rate_id' => null, 'vat_rate' => null]);
+        $this->setStock(5);
+        $this->store->update(['min_order' => 20, 'delivery_fee' => 15, 'free_delivery_over' => 300]);
+    }
+
+    private function setStock(float $qty): void
+    {
+        DB::table('stock_levels')->where(['location_id' => $this->store->location_id, 'product_id' => $this->product->id])->update(['quantity' => $qty]);
+    }
+
+    private function order(float $qty = 2, array $more = [])
+    {
+        return $this->postJson(route('store.order', $this->store->slug), $more + [
+            'name' => 'سارة', 'phone' => '+966 55 111 2233', 'fulfilment' => 'pickup',
+            'items' => [['product_id' => $this->product->id, 'quantity' => $qty]],
+        ]);
+    }
+
+    public function test_store_page_lists_products_with_price_and_stock(): void
+    {
+        $this->get(route('store.show', $this->store->slug))->assertOk()->assertSee($this->store->name)->assertSee($this->product->name)->assertSee('الدفع عند الاستلام');
+        $this->get('/s/no-such-store')->assertNotFound();
+    }
+
+    public function test_quote_adds_delivery_fee_until_the_free_threshold(): void
+    {
+        $item = [['product_id' => $this->product->id, 'quantity' => 2]];
+        $q = $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'delivery'])->assertOk();
+        $this->assertEquals(80, $q->json('subtotal'));
+        $this->assertEquals(15, $q->json('delivery'));
+        $this->assertEquals(95, $q->json('total'));
+        $this->assertEquals(0, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'pickup'])->json('delivery'));
+        $this->store->update(['free_delivery_over' => 80]);
+        $this->assertEquals(0, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'delivery'])->json('delivery'));
+    }
+
+    public function test_placing_an_order_creates_the_customer_by_phone_and_a_tracking_link(): void
+    {
+        $res = $this->order()->assertCreated();
+        $order = OnlineOrder::where('number', $res->json('number'))->firstOrFail();
+        $this->assertStringStartsWith('WEB-', $order->number);
+        $this->assertSame('0551112233', $order->customer_phone);
+        $this->assertSame('new', $order->status);
+        $this->assertEquals(80, $order->total);
+        $this->assertSame('0551112233', $order->party->phone);
+        $res->assertJsonPath('url', route('store.track', $order->public_token));
+        $this->get($res->json('url'))->assertOk()->assertSee($order->number)->assertSee('استلمنا طلبك');
+
+        // نفس الجوال = نفس العميل
+        $this->order(1, ['name' => 'سارة م'])->assertCreated();
+        $this->assertSame(1, Party::where('phone', '0551112233')->count());
+    }
+
+    public function test_order_validation(): void
+    {
+        $this->order(2, ['phone' => '12345'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->order(2, ['fulfilment' => 'delivery'])->assertUnprocessable()->assertJsonValidationErrors('address');
+        $this->order(0.25)->assertUnprocessable()->assertJsonValidationErrors('items'); // أقل من الحد الأدنى 20
+        $this->order(6)->assertUnprocessable()->assertJsonValidationErrors('items'); // المتوفر 5
+        $this->order(2, ['website' => 'http://spam'])->assertUnprocessable();
+        $this->store->update(['delivery' => false]);
+        $this->order(2, ['fulfilment' => 'delivery', 'address' => 'x'])->assertUnprocessable()->assertJsonValidationErrors('fulfilment');
+        $this->store->update(['is_active' => false]);
+        $this->order()->assertUnprocessable()->assertJsonValidationErrors('store');
+        $this->assertSame(0, OnlineOrder::count());
+    }
+
+    public function test_accepting_reserves_stock_and_cancelling_releases_it(): void
+    {
+        $order = OnlineOrder::where('number', $this->order(4)->json('number'))->first();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertRedirect();
+        $this->assertSame('accepted', $order->fresh()->status);
+
+        // البيع من الرف ما ياخذ المحجوز، والطلب الثاني يشوف المتاح بعد الحجز
+        $sell = fn (float $q) => $this->actingAs($this->owner)->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => $q]], 'payments' => [['method' => 'cash', 'amount' => 40 * $q]]]);
+        $sell(2)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->order(2)->assertUnprocessable()->assertJsonValidationErrors('items');
+
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'الصنف تالف'])->assertRedirect();
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertSame('store', $order->fresh()->cancelled_by);
+        $sell(2)->assertCreated();
+    }
+
+    public function test_pos_turns_the_order_into_an_invoice_at_the_ordered_price_with_delivery(): void
+    {
+        $order = OnlineOrder::where('number', $this->order(2, ['fulfilment' => 'delivery', 'address' => 'حي النرجس'])->json('number'))->first();
+        $this->assertEquals(95, $order->total);
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ready']))->assertRedirect();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'dispatch']))->assertRedirect();
+        $this->assertSame('out_for_delivery', $order->fresh()->status);
+
+        $this->product->update(['price' => 99]); // تغيّر السعر بعد الطلب: العميل يدفع اللي شافه
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id, 'online' => $order->id]))->assertOk()->assertSee($order->number)->assertSee('w'.$order->id);
+
+        $res = $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertCreated();
+        $invoice = Invoice::findOrFail($res->json('id'));
+        $this->assertEquals(95, $invoice->total);
+        $this->assertSame($order->id, $invoice->online_order_id);
+        $this->assertTrue($invoice->items->contains('name', 'رسوم التوصيل'));
+        $this->assertEquals(3, (float) DB::table('stock_levels')->where(['location_id' => $this->store->location_id, 'product_id' => $this->product->id])->value('quantity'));
+        $fresh = $order->fresh();
+        $this->assertSame('completed', $fresh->status);
+        $this->assertSame($invoice->id, $fresh->invoice_id);
+        $this->assertSame([], \App\Services\Reservations::reserved($this->store->location_id));
+
+        // مرة ثانية ما تتفوتر
+        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertUnprocessable();
+        $this->get(route('store.track', $order->public_token))->assertSee('عرض الفاتورة الضريبية');
+    }
+
+    public function test_order_is_throttled(): void
+    {
+        $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        foreach (range(1, 6) as $i) {
+            $this->order(2, ['phone' => '12'])->assertUnprocessable();
+        }
+        $this->order()->assertStatus(429);
+    }
+
+    public function test_customer_can_cancel_only_before_preparation(): void
+    {
+        $a = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
+        $this->post(route('store.cancel', $a->public_token))->assertRedirect();
+        $this->assertSame('customer', $a->fresh()->cancelled_by);
+
+        $b = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$b, 'accept']));
+        auth()->logout();
+        $this->post(route('store.cancel', $b->public_token))->assertSessionHas('error');
+        $this->assertSame('accepted', $b->fresh()->status);
+    }
+
+    public function test_staff_screens_and_store_settings(): void
+    {
+        $order = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
+        $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee($order->number);
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز');
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
+        $this->assertContains('online_new', array_column(\App\Support\Alerts::for($this->owner), 'key'));
+        $this->actingAs($this->owner)->get(route('online-stores.index'))->assertOk()->assertSee($this->store->url());
+
+        $data = ['name' => 'متجر جديد', 'slug' => 'Bad Slug', 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id, 'pickup' => 1];
+        $this->actingAs($this->owner)->post(route('online-stores.store'), $data)->assertSessionHasErrors('slug');
+        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => $this->store->slug] + $data)->assertSessionHasErrors('slug');
+        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'pickup' => 0] + $data)->assertSessionHasErrors('pickup');
+        $this->actingAs($this->owner)->post(route('online-stores.store'), ['slug' => 'new-shop', 'is_active' => 1] + $data)->assertRedirect(route('online-stores.index'));
+        $this->get('/s/new-shop')->assertOk();
+
+        // موظف بدون صلاحية البيع
+        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $this->actingAs($employee)->get(route('online-orders.index'))->assertForbidden();
+        $this->actingAs($employee)->post(route('online-orders.action', [$order, 'accept']))->assertForbidden();
+    }
+}

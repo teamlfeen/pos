@@ -26,12 +26,26 @@
         @endif
     </div>
 
+    @if ($onlineOrders->isNotEmpty())
+        <div class="card mb-4">
+            <div class="mb-2 flex items-center gap-2 font-bold">طلبات المتجر الإلكتروني ({{ $onlineOrders->count() }}) <a href="{{ route('online-orders.index') }}" class="ms-auto text-xs font-normal underline">اللوحة</a></div>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($onlineOrders as $o)
+                    <button type="button" data-req="{{ $o['key'] }}" data-request="{{ json_encode($o) }}" class="btn btn-ghost" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
+                        <span dir="ltr">{{ $o['number'] }}</span> · {{ $o['customer'] }} · <span class="tabular-nums">{{ number_format($o['total'], 2) }}</span>
+                        <span class="{{ \App\Models\OnlineOrder::TONES[$o['status']] }}">{{ \App\Models\OnlineOrder::STATUSES[$o['status']] }}</span>
+                    </button>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     @if ($requests->isNotEmpty())
         <div class="card mb-4">
             <div class="mb-2 font-bold">طلبات فواتير من الموظفين ({{ $requests->count() }})</div>
             <div class="flex flex-wrap gap-2">
                 @foreach ($requests as $req)
-                    <button type="button" data-req="{{ $req->id }}" data-request="{{ json_encode(['id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="btn btn-ghost" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
+                    <button type="button" data-req="r{{ $req->id }}" data-request="{{ json_encode(['key' => 'r'.$req->id, 'accept' => route('invoice-requests.accept', $req), 'id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="btn btn-ghost" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
                         {{ $req->number }} · {{ $req->requester->name }} · {{ count($req->items) }} صنف
                     </button>
                 @endforeach
@@ -273,7 +287,7 @@
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
         });
-        let cart = [], pays = [], requestId = null, cat = null;
+        let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}, cat = null; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -314,6 +328,7 @@
             if (b) { b.textContent = L ? L.name : ''; b.classList.toggle('hidden', !L); }
         }
         function promoFor(l) {
+            if (l.locked) return null; // سطر طلب أونلاين: العرض محسوب وقت الطلب ومثبّت كخصم
             if (l.listed && !activeList()?.promos) return null; // قائمة الأسعار ما تجتمع مع العروض إلا لو مسموح
             const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
             let best = null;
@@ -412,7 +427,7 @@
             if (ALLOW_NEG) return {};
             const need = {};
             cart.forEach(l => need[l.id] = (need[l.id] || 0) + l.qty * (l.factor || 1));
-            return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + 0.0005).map(p => [p.id, p]));
+            return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + (hold[p.id] || 0) + 0.0005).map(p => [p.id, p]));
         }
         function render() {
             reprice();
@@ -662,7 +677,7 @@
             render();
         }
 
-        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
+        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائياً) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -676,7 +691,7 @@
 
         function afterSale(data) {
             const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
-            products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
+            products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l + (hold[p.id] || 0)) * 1000) / 1000; });
             const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
             if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
             if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
@@ -700,7 +715,7 @@
                 items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
-            const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
+            const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
             try {
                 let res;
                 try { res = await post(url, body); } catch { throw new NetError(); }
@@ -734,7 +749,7 @@
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
         function offlineBlock() {
             const lead = 'لا يوجد اتصال بالخادم. ';
-            if (requestId) return lead + 'طلب الفاتورة من الموظف يحتاج اتصال — علّقه وكمّل لاحقاً.';
+            if (requestId) return lead + (requestId.startsWith('w') ? 'تسليم طلب الأونلاين' : 'طلب الفاتورة من الموظف') + ' يحتاج اتصال — علّقه وكمّل لاحقاً.';
             const bad = pays.filter(p => (+p.amount || 0) > 0 && !OFFLINE_OK.includes(p.method));
             if (bad.length) return lead + 'العربون والنقاط وبطاقات الهدايا تحتاج اتصال. ادفع نقداً أو شبكة.';
             if (pays.some(p => p.method === 'card' && (+p.amount || 0) > 0 && integrated(p.payment_terminal_id))) return lead + 'جهاز الشبكة المربوط يحتاج اتصال — اختر جهازاً يدوياً واكتب رقم الموافقة.';
@@ -957,7 +972,7 @@
         function park(silent = false) {
             if (!cart.length) return silent || flash('لا يوجد أصناف لتعليقها');
             const t = totals().total, party = $('party').selectedOptions[0];
-            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), requestId, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
+            saveParked([...parkedList(), {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: t, cart: JSON.parse(JSON.stringify(cart)), requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent}]);
             clear(); renderGrid();
             if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
             $('scan').focus();
@@ -996,7 +1011,7 @@
                 lost.push(...l.serials.filter(s => !sn.includes(s)));
                 return {...l, serials: keep, qty: keep.length + l.loose};
             }).filter(l => l.qty > 0);
-            if (x.requestId && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            if (x.requestId && x.acceptUrl && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
             syncDeposit(); render(); renderGrid();
             $('parkDlg').close(); $('scan').focus();
             if (lost.length) flash('قطع بيعت بعد التعليق وانحذفت: ' + lost.join('، '));
@@ -1006,10 +1021,11 @@
         const keys = () => $('keysDlg').showModal();
 
         function loadRequest(r) {
-            clear(); requestId = r.id;
+            clear(); requestId = r.key; acceptUrl = r.accept; hold = r.hold || {};
             $('party').value = r.party_id || '';
-            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); cart.find(l => l.id === p.id && l.track).discount = +i.discount || 0; return; } add(p, +i.quantity, null, p.units.find(u => u.id === i.unit_id) ?? null); cart[cart.length - 1].discount = +i.discount || 0; });
-            $('reqBadge').textContent = 'تحصيل طلب ' + r.number; $('reqBadge').classList.remove('hidden');
+            // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
+            $('reqBadge').textContent = (r.key?.startsWith('w') ? 'تسليم طلب أونلاين ' : 'تحصيل طلب ') + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
             render();
         }
 
@@ -1096,6 +1112,10 @@
         ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderGrid(); saveParked(parkedList()); renderNet(); syncNow();
+        // فتح من لوحة الطلبات: ?online=<id> يحمّل الطلب مباشرة
+        @if ($autoOnline)
+            (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
+        @endif
         return {returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
     })();
     </script>

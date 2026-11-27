@@ -30,6 +30,7 @@
             ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings')],
         ],
         'المبيعات' => [
+            ['online-stores.index', 'المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('settings')],
             ['loyalty.index', 'برنامج الولاء', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings')],
         ],
         'الوصول' => [
@@ -45,6 +46,7 @@
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
             ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
             ['quotations.index', 'عروض الأسعار والطلبات', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M8 12h8M8 16h5', $u->can('quote')],
+            ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
             ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
             ['customers', 'العملاء', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('sell') || $u->can('reports') || $u->can('manage-cash')],
             ['deposits.index', 'العربون والدفعات المقدمة', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M3 6h18v12H3z', $u->can('sell') || $u->can('manage-cash')],

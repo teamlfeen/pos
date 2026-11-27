@@ -1,0 +1,82 @@
+@php
+    use App\Models\OnlineOrder;
+    $f = fn ($v) => number_format((float) $v, 2);
+    $tz = config('app.display_timezone');
+    $steps = $order->timeline();
+    $reached = array_search($order->status, array_column($steps, 0), true);
+@endphp
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>طلب {{ $order->number }} — {{ $store->name }}</title>
+    <script>
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    @vite(['resources/css/app.css'])
+</head>
+<body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    <div class="mx-auto max-w-md space-y-4 py-4">
+        <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->name }}</a><div class="text-xs text-slate-500">{{ $est->name }}</div></div>
+
+        @if (session('status'))<div class="rounded-xl bg-emerald-50 p-3 text-center text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{{ session('status') }}</div>@endif
+        @if (session('error'))<div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ session('error') }}</div>@endif
+
+        <div class="card text-center">
+            <div class="text-xs text-slate-500">رقم الطلب</div>
+            <div class="text-2xl font-bold tabular-nums" dir="ltr">{{ $order->number }}</div>
+            <div class="mt-2"><span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span></div>
+            @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">استلمنا طلبك، وبنأكده خلال دقائق.</p>
+            @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">نجهّز طلبك الآن — حوالي {{ $store->prep_minutes }} دقيقة.</p>
+            @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وبيطلع مع المندوب قريباً.' : 'طلبك جاهز — تفضّل استلمه من '.$store->branch->name.'.' }}</p>
+            @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">طلبك مع المندوب في الطريق إليك.</p>
+            @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">أُلغي الطلب — {{ $order->cancel_reason }}</p>
+            @else<p class="mt-3 text-sm text-slate-500">شكراً لك! تم التسليم.</p>@endif
+        </div>
+
+        @if ($order->status !== 'cancelled')
+            <ol class="card space-y-0 !py-3">
+                @foreach ($steps as $n => [$key, $label, $at])
+                    @php $on = $reached !== false && $n <= $reached; @endphp
+                    <li class="flex items-center gap-3 py-2">
+                        <span @class(['flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $on, 'border-slate-300 text-slate-400 dark:border-slate-700' => ! $on])>{{ $on ? '✓' : $n + 1 }}</span>
+                        <span @class(['flex-1 text-sm', 'font-semibold' => $on, 'text-slate-400' => ! $on])>{{ $label }}</span>
+                        <span class="text-xs tabular-nums text-slate-500">{{ $at ? $at->timezone($tz)->format('H:i') : '' }}</span>
+                    </li>
+                @endforeach
+            </ol>
+        @endif
+
+        <div class="card">
+            <div class="mb-2 flex justify-between text-sm"><b>{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</b><span class="text-slate-500">الدفع عند الاستلام</span></div>
+            @if ($order->address)<div class="mb-2 text-sm text-slate-500">{{ $order->address }}</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($store->branch->address) — {{ is_array($store->branch->address) ? implode('، ', array_filter($store->branch->address)) : $store->branch->address }}@endif</div>@endif
+            @foreach ($order->items as $i)
+                <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
+                    <span>{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} × {{ $i->name }}@if ($i->promotion_name)<span class="block text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</span>@endif</span>
+                    <span class="tabular-nums">{{ $f($i->line_total) }}</span>
+                </div>
+            @endforeach
+            @if ($order->fulfilment === 'delivery')<div class="flex justify-between py-2 text-sm"><span class="text-slate-500">التوصيل</span><span class="tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : 'مجاني' }}</span></div>@endif
+            <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-800"><span>الإجمالي</span><span class="tabular-nums">{{ $f($order->total) }} <span class="text-xs font-normal text-slate-500">ر.س</span></span></div>
+        </div>
+
+        @if ($order->invoice)
+            <a href="{{ route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary w-full">عرض الفاتورة الضريبية</a>
+        @endif
+        @if ($order->status === 'new')
+            <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm('إلغاء الطلب؟')">@csrf
+                <button class="btn btn-ghost w-full">إلغاء الطلب</button></form>
+        @endif
+
+        <div class="flex items-center justify-center gap-3 text-xs text-slate-500">
+            <img src="{{ $qr }}" alt="" class="h-16 w-16 rounded bg-white p-1">
+            <div>احفظ هذه الصفحة لمتابعة طلبك.@if ($store->phone)<br>للتواصل: <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div>
+        </div>
+    </div>
+    @if ($order->isOpen())<script>setTimeout(() => location.reload(), 30000);</script>@endif
+</body>
+</html>

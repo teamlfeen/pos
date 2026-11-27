@@ -21,6 +21,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // المتجر الإلكتروني العام: التصفح وحساب السلة بحد واسع، وإرسال الطلب بحد ضيق — كل واحد بمفتاحه
+        \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
+        \Illuminate\Support\Facades\RateLimiter::for('store-order', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)->by('store-order|'.$r->ip()));
         Relation::enforceMorphMap([
             'invoice' => Invoice::class,
             'purchase' => Purchase::class,

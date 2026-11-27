@@ -57,6 +57,9 @@ class Alerts
 
         if ($u->can('sell')) {
             $add('requests', 'warn', 'طلبات فواتير بانتظار الصندوق', 'من تطبيق الموظفين', InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
+            $online = \App\Models\OnlineOrder::where('establishment_id', $est)->whereIn('branch_id', $branches);
+            $add('online_new', 'bad', 'طلبات أونلاين جديدة بانتظار القبول', 'اقبلها لحجز الكمية وبدء التجهيز', (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
+            $add('online_ready', 'info', 'طلبات أونلاين جاهزة للتسليم', 'حصّلها من نقطة البيع عند الاستلام', (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
             $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');
             $add('zatca_rejected', 'bad', 'فواتير رفضتها هيئة الزكاة', 'راجعها وأعد إرسالها', $rejected->count(), route('invoices.index', ['zatca_status' => 'rejected']));
         }

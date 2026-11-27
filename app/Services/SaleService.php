@@ -62,7 +62,7 @@ class SaleService
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {
             // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف
-            Reservations::assertAvailable((int) $locationId, $lines, $extra['quotation_id'] ?? null);
+            Reservations::assertAvailable((int) $locationId, $lines, $extra['quotation_id'] ?? null, $extra['online_order_id'] ?? null);
         }
 
         // الشبكة المربوطة: نخصم من الجهاز قبل إصدار الفاتورة، ولو رُفضت ما تنصدر
@@ -147,9 +147,9 @@ class SaleService
     }
 
     /** تسعير الأسطر بنفس قواعد نقطة البيع (العروض والضريبة وسعر الفرع) — لعرض السعر */
-    public function priceLines($est, array $items, int $branchId, ?PriceList $list = null): array
+    public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
     {
-        return $this->lines($est, $items, $branchId, $list);
+        return $this->lines($est, $items, $branchId, $list, $at);
     }
 
     /** @return list<array<string, mixed>> */

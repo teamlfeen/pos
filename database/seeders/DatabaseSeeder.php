@@ -162,6 +162,7 @@ class DatabaseSeeder extends Seeder
             $this->seedSerials($est, $owner, $cashier);
             $this->seedBundles($est, $cashier);
             $this->seedGiftCards($est, $owner, $cashier);
+            $this->seedOnlineStore($est, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -952,6 +953,42 @@ class DatabaseSeeder extends Seeder
         $service->sell($register, ['amount' => 200, 'quantity' => 4, 'method' => 'transfer', 'financial_account_id' => \App\Models\FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id'),
             'reference' => 'TRX-55120', 'party_id' => $company?->id, 'message' => 'هدية الموظفين المتميزين'], $cashier);
         $service->issuePromo($est, null, ['amount' => 50, 'quantity' => 3, 'note' => 'حملة افتتاح الفرع', 'expires_on' => now(config('app.display_timezone'))->addDays(20)->toDateString()], $owner);
+    }
+
+    /** متجر الفرع الرئيسي + طلبات بكل الحالات */
+    private function seedOnlineStore(Establishment $est, User $cashier): void
+    {
+        $register = CashRegister::with('branch')->whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        if (! $register) {
+            return;
+        }
+        $store = \App\Models\OnlineStore::create([
+            'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'sabeel-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
+            'notice' => 'نستقبل الطلبات يومياً من 9 صباحاً إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
+            'delivery_fee' => 15, 'free_delivery_over' => 400, 'min_order' => 20, 'prep_minutes' => 30, 'phone' => '0500000000',
+        ]);
+        $ids = \App\Services\OnlineOrderService::catalogQuery($store)->where('type', 'stock')->where('track_serials', false)
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->take(6)->pluck('id');
+        if ($ids->count() < 6) {
+            return;
+        }
+        $svc = app(\App\Services\OnlineOrderService::class);
+        $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
+            'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);
+        $address = ['address' => 'حي النرجس، شارع الأمير محمد بن سعد، مبنى 12 — بجوار مسجد الرحمن'];
+
+        $done = $place('سارة العتيبي', '0551112233', 'pickup', [[0, 2], [1, 1]]);
+        $svc->accept($done, $cashier);
+        $svc->ready($done, $cashier);
+        $svc->invoice($done, $register, [['method' => 'card', 'amount' => (float) $done->total, 'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id')]], $cashier);
+
+        $ready = $place('فهد الدوسري', '0564445566', 'pickup', [[2, 1], [3, 2]], ['notes' => 'بمر بعد العصر']);
+        $svc->ready($ready, $cashier);
+        $svc->accept($place('ريم الشهري', '0539998877', 'delivery', [[4, 3], [0, 1]], $address), $cashier);
+        $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
+        $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
+        $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
     }
 
     private function seedParties(Establishment $est): void

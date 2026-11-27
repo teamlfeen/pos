@@ -35,6 +35,7 @@ class DocumentNumber
         'purchase_order' => 'LPO', // أمر شراء (PO مستخدم لفواتير المشتريات)
         'gift_card_batch' => 'GCB',
         'purchase_request' => 'PRQ', // طلب شراء داخلي (PR مستخدم لمردود المشتريات)
+        'online_order' => 'WEB', // طلب من المتجر الإلكتروني
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

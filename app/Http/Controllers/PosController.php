@@ -67,6 +67,11 @@ class PosController extends Controller
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
             'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
+            // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
+            'onlineOrders' => $register && $user->can('sell') ? \App\Models\OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
+                ->whereIn('status', ['new', ...\App\Models\OnlineOrder::HOLDING])->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'accepted' THEN 2 ELSE 3 END")->oldest()->get()
+                ->map(fn ($o) => self::onlinePayload($o)) : collect(),
+            'autoOnline' => $request->integer('online') ?: null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
             'promotions' => $register ? \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
@@ -131,6 +136,21 @@ class PosController extends Controller
         }
 
         return response()->json(self::invoicePayload($invoice), 201);
+    }
+
+    /** طلب أونلاين بشكل طلب الموظف في الشاشة: البنود بسعرها المثبّت + رسوم التوصيل، والمحجوز له (يرجع متاح لما يتحمل) */
+    public static function onlinePayload(\App\Models\OnlineOrder $o): array
+    {
+        $items = $o->saleItems();
+        if ((float) $o->delivery_fee > 0) {
+            $items[] = ['product_id' => \App\Services\OnlineOrderService::deliveryProduct($o->establishment_id)->id, 'unit_id' => null, 'quantity' => 1, 'price' => (float) $o->delivery_fee, 'discount' => 0];
+        }
+
+        return [
+            'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
+            'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
+            'hold' => in_array($o->status, \App\Models\OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
+        ];
     }
 
     /** فحص الاتصال لنقطة البيع: يرجّع رمز CSRF الحالي (لو انتهت الصفحة المخزّنة) ووقت الخادم */

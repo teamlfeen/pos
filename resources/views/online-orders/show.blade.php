@@ -1,0 +1,113 @@
+@php
+    use App\Models\OnlineOrder;
+    $f = fn ($v) => number_format((float) $v, 2);
+    $tz = config('app.display_timezone');
+    $track = route('store.track', $order->public_token);
+    $wa = '966'.substr($order->customer_phone, 1);
+    $waText = 'مرحباً '.$order->customer_name.'، طلبك '.$order->number.' من '.$order->store->name.' — '.OnlineOrder::STATUSES[$order->status].'. تتبّع الطلب: '.$track;
+    $reached = array_search($order->status, array_column($order->timeline(), 0), true);
+@endphp
+<x-layouts.app :title="'طلب '.$order->number" :subtitle="$order->store->name.' · '.$order->branch->name.' · التجهيز من '.$order->location->name">
+    <x-slot:actions>
+        <a href="https://wa.me/{{ $wa }}?text={{ rawurlencode($waText) }}" target="_blank" class="btn btn-ghost">واتساب العميل</a>
+        <a href="{{ $track }}" target="_blank" class="btn btn-ghost">صفحة التتبع ↗</a>
+        <button type="button" class="btn btn-ghost print:hidden" onclick="print()">طباعة قائمة التجهيز</button>
+        <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">كل الطلبات</a>
+    </x-slot:actions>
+
+    <div class="grid gap-4 xl:grid-cols-3">
+        <section class="space-y-4 xl:col-span-2">
+            <div class="card">
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span>
+                    <span class="badge">{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</span>
+                    <span class="badge">الدفع عند الاستلام</span>
+                    @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
+                    <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
+                </div>
+                <ol @class(['grid gap-2', 'sm:grid-cols-5' => $order->fulfilment === 'delivery', 'sm:grid-cols-4' => $order->fulfilment !== 'delivery'])>
+                    @foreach ($order->timeline() as $n => [$key, $label, $at])
+                        @php $on = $order->status !== 'cancelled' && $reached !== false && $n <= $reached; @endphp
+                        <li @class(['rounded-xl border p-2 text-center text-sm', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $on, 'border-slate-200 text-slate-400 dark:border-slate-800' => ! $on])>
+                            <div class="font-semibold">{{ $label }}</div><div class="text-xs tabular-nums opacity-70">{{ $at ? $at->timezone($tz)->format('H:i') : '—' }}</div></li>
+                    @endforeach
+                </ol>
+                @if ($order->status === 'cancelled')<div class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">ألغاه {{ $order->cancelled_by === 'customer' ? 'العميل' : 'الفرع' }} — {{ $order->cancel_reason }}</div>@endif
+            </div>
+
+            <div class="card overflow-x-auto">
+                <table class="table">
+                    <thead><tr><th>الصنف</th><th class="text-end">الكمية</th><th class="text-end">السعر</th><th class="text-end">الخصم</th><th class="text-end">الإجمالي</th><th class="print:table-cell hidden">✓</th></tr></thead>
+                    <tbody>
+                    @foreach ($order->items as $i)
+                        <tr>
+                            <td>{{ $i->name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $i->product?->sku }}</div>@if ($i->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</div>@endif</td>
+                            <td class="text-end tabular-nums">{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} {{ $i->unit_name }}</td>
+                            <td class="text-end tabular-nums">{{ $f($i->price) }}</td>
+                            <td class="text-end tabular-nums text-slate-500">{{ (float) $i->discount ? $f($i->discount) : '—' }}</td>
+                            <td class="text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</td>
+                            <td class="hidden print:table-cell">☐</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                    <tfoot class="text-sm">
+                        <tr><td colspan="4" class="text-end text-slate-500">الأصناف (شامل الضريبة)</td><td class="text-end tabular-nums">{{ $f($order->subtotal) }}</td></tr>
+                        @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">التوصيل</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : 'مجاني' }}</td></tr>@endif
+                        <tr><td colspan="4" class="text-end font-bold">المطلوب تحصيله</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        <aside class="space-y-4">
+            <div class="card space-y-2 text-sm">
+                <div class="font-bold">العميل</div>
+                <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">الملف</a>@endif</div>
+                <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
+                @if ($order->address)<div><span class="text-slate-500">العنوان:</span> {{ $order->address }} · <a href="https://maps.google.com/?q={{ rawurlencode($order->address) }}" target="_blank" class="underline">الخريطة</a></div>@endif
+                @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">ملاحظة العميل: {{ $order->notes }}</div>@endif
+                @if ($order->processor)<div class="text-xs text-slate-500">آخر إجراء: {{ $order->processor->name }}</div>@endif
+            </div>
+
+            @if ($order->isOpen())
+                <div class="card space-y-2 print:hidden">
+                    <div class="font-bold">الإجراء التالي</div>
+                    @if ($order->status === 'new')
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'accept']) }}">@csrf<button class="btn btn-primary w-full">قبول وبدء التجهيز</button></form>
+                    @endif
+                    @if (in_array($order->status, ['new', 'accepted'], true))
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->fulfilment === 'delivery' ? 'جاهز للتوصيل' : 'جاهز للاستلام' }}</button></form>
+                    @endif
+                    @if ($order->fulfilment === 'delivery' && in_array($order->status, ['accepted', 'ready'], true))
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'dispatch']) }}">@csrf<button class="btn btn-ghost w-full">خرج مع المندوب</button></form>
+                    @endif
+                    <div class="border-t border-slate-200 pt-2 dark:border-slate-800">
+                        <div class="mb-1 text-xs text-slate-500">التسليم والتحصيل يصدر فاتورة بنفس الأسعار من صندوق الفرع:</div>
+                        @forelse ($registers as $r)
+                            <a href="{{ route('pos', ['register' => $r->id, 'online' => $order->id]) }}" class="btn btn-primary mb-1 w-full">تحصيل في {{ $r->name }}</a>
+                        @empty
+                            <div class="text-sm text-amber-700 dark:text-amber-300">افتح وردية على صندوق في {{ $order->branch->name }} للتحصيل.</div>
+                        @endforelse
+                    </div>
+                    <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">إلغاء الطلب</button>
+                </div>
+            @endif
+
+            <div class="card flex items-center gap-3 text-sm print:hidden">
+                <img src="{{ $trackQr }}" alt="" class="h-24 w-24 rounded bg-white p-1">
+                <div><div class="font-semibold">رابط تتبع العميل</div><button type="button" class="mt-1 underline" onclick="navigator.clipboard?.writeText('{{ $track }}').then(() => this.textContent = 'تم النسخ ✓')">نسخ الرابط</button></div>
+            </div>
+        </aside>
+    </div>
+
+    <dialog id="dlg-cancel" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <form method="POST" action="{{ route('online-orders.action', [$order, 'cancel']) }}" class="space-y-4 p-6">@csrf
+            <h3 class="text-lg font-bold">إلغاء الطلب {{ $order->number }}</h3>
+            <div><label class="label" for="cn-reason">السبب (يظهر للعميل)</label>
+                <input id="cn-reason" name="reason" class="input" required maxlength="255" list="cn-reasons" placeholder="اختر أو اكتب">
+                <datalist id="cn-reasons"><option value="الصنف غير متوفر حالياً"><option value="العنوان خارج نطاق التوصيل"><option value="تعذر التواصل مع العميل"><option value="طلب العميل الإلغاء"></datalist></div>
+            <p class="text-xs text-slate-500">يُفك حجز الكمية فوراً.</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn btn-primary">إلغاء الطلب</button></div>
+        </form>
+    </dialog>
+</x-layouts.app>

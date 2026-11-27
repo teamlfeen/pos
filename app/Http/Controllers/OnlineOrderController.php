@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Services\OnlineOrderService;
+use App\Support\Barcode;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** لوحة طلبات المتجر الإلكتروني للفرع: قبول ← تجهيز ← توصيل، والتسليم يصير فاتورة من نقطة البيع */
+class OnlineOrderController extends Controller
+{
+    /** تبويبات اللوحة: active = كل المفتوح */
+    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
+
+    public function __construct(private readonly OnlineOrderService $service) {}
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'active';
+        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
+            ->when($request->integer('store'), fn ($q, $v) => $q->where('online_store_id', $v))
+            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($v) ?? $v).'%')->orWhere('customer_name', 'like', "%{$v}%")));
+        $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
+        $counts['active'] = $counts->only(['new', ...OnlineOrder::HOLDING])->sum();
+        $today = now(config('app.display_timezone'))->startOfDay()->utc();
+
+        return view('online-orders.index', [
+            'tab' => $tab,
+            'counts' => $counts,
+            'orders' => (clone $scoped)->with('store:id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,number')
+                ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab))
+                ->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 WHEN 'out_for_delivery' THEN 3 ELSE 4 END")
+                ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
+                ->paginate(30)->withQueryString(),
+            'stores' => OnlineStore::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
+            'today' => [
+                'count' => (clone $scoped)->where('created_at', '>=', $today)->where('status', '!=', 'cancelled')->count(),
+                'sales' => (float) (clone $scoped)->where('completed_at', '>=', $today)->where('status', 'completed')->sum('total'),
+            ],
+        ]);
+    }
+
+    public function show(Request $request, OnlineOrder $order): View
+    {
+        $this->authorizeOrder($request, $order);
+        $order->load('items.product:id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,name');
+
+        return view('online-orders.show', [
+            'order' => $order,
+            'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'name']),
+            'trackQr' => Barcode::qrDataUri(route('store.track', $order->public_token), 140),
+        ]);
+    }
+
+    public function action(Request $request, OnlineOrder $order, string $action): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $user = $request->user();
+        match ($action) {
+            'accept' => $this->service->accept($order, $user),
+            'ready' => $this->service->ready($order, $user),
+            'dispatch' => $this->service->dispatch($order, $user),
+            'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
+        };
+        $done = ['accept' => 'تم قبول الطلب وحجز الكمية.', 'ready' => 'الطلب جاهز.', 'dispatch' => 'الطلب مع المندوب.', 'cancel' => 'تم إلغاء الطلب وفك الحجز.'];
+
+        return back()->with('status', $order->number.': '.$done[$action]);
+    }
+
+    /** التحصيل من نقطة البيع (نفس شكل تحصيل طلبات الموظفين) */
+    public function invoice(Request $request, OnlineOrder $order): JsonResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'party_id' => ['nullable', 'integer'],
+            'type' => ['nullable', 'in:simplified,standard'],
+            'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
+            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
+        ]);
+        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $invoice = $this->service->invoice($order, $register, $data['payments'], $request->user(), array_filter([
+            'party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
+            'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all(),
+        ]));
+
+        return response()->json(PosController::invoicePayload($invoice), 201);
+    }
+
+    private function authorizeOrder(Request $request, OnlineOrder $order): void
+    {
+        $u = $request->user();
+        abort_unless($u->can('sell') && $order->establishment_id === $u->establishment_id && $u->canAccessBranch($order->branch_id), 403);
+    }
+
+    /** إعدادات المتاجر (تحت /settings) */
+    public function stores(Request $request): View
+    {
+        $user = $request->user();
+
+        return view('online-stores', [
+            'stores' => OnlineStore::with('branch', 'location')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
+            'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
+        ]);
+    }
+
+    public function saveStore(Request $request, ?OnlineStore $store = null): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        abort_if($store && $store->establishment_id !== $est->id, 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
+            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
+            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],
+            'tagline' => ['nullable', 'string', 'max:255'],
+            'notice' => ['nullable', 'string', 'max:500'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'free_delivery_over' => ['nullable', 'numeric', 'min:0'],
+            'min_order' => ['nullable', 'numeric', 'min:0'],
+            'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+        ], ['slug.regex' => 'الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.']);
+        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery')];
+        if (! $data['pickup'] && ! $data['delivery']) {
+            return back()->withErrors(['pickup' => 'فعّل الاستلام أو التوصيل على الأقل.'])->withInput();
+        }
+        $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
+        $data['min_order'] = (float) ($data['min_order'] ?? 0);
+        $data['prep_minutes'] = (int) ($data['prep_minutes'] ?? 30);
+        if (filled($data['phone'] ?? null)) {
+            $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
+        }
+        $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+
+        return redirect()->route('online-stores.index')->with('status', 'تم حفظ المتجر.');
+    }
+}

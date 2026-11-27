@@ -48,6 +48,15 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/q/{token}/respond', [\App\Http\Controllers\QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
+// المتجر الإلكتروني العام (بدون دخول)
+Route::middleware('throttle:store')->group(function () {
+    Route::get('/s/{slug}', [\App\Http\Controllers\StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
+    Route::post('/s/{slug}/quote', [\App\Http\Controllers\StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
+    Route::post('/s/{slug}/order', [\App\Http\Controllers\StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
+    Route::get('/o/{token}', [\App\Http\Controllers\StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
+    Route::post('/o/{token}/cancel', [\App\Http\Controllers\StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+});
+
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
@@ -106,6 +115,12 @@ Route::middleware('auth')->group(function () {
 
         return back();
     })->name('my-notifications.read-all');
+    Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(\App\Http\Controllers\OnlineOrderController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{order}', 'show')->whereNumber('order')->name('show');
+        Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
+        Route::post('/{order}/{action}', 'action')->whereNumber('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'cancel'])->name('action');
+    });
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');
     Route::post('/invoice-requests/{invoiceRequest}/accept', [InvoiceRequestController::class, 'accept'])->name('invoice-requests.accept');
@@ -351,6 +366,11 @@ Route::middleware('auth')->group(function () {
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\OnlineOrderController::class)->group(function () {
+            Route::get('/online-stores', 'stores')->name('online-stores.index');
+            Route::post('/online-stores', 'saveStore')->name('online-stores.store');
+            Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
+        });
         Route::get('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [\App\Http\Controllers\LoyaltyController::class, 'update'])->name('loyalty.update');
         Route::get('/zatca', [\App\Http\Controllers\ZatcaController::class, 'index'])->name('zatca.index');

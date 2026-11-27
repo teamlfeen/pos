@@ -1,0 +1,66 @@
+@php
+    use App\Models\OnlineOrder;
+    use App\Http\Controllers\OnlineOrderController;
+    $f = fn ($v) => number_format((float) $v, 2);
+    $tz = config('app.display_timezone');
+@endphp
+<x-layouts.app title="طلبات المتجر الإلكتروني" subtitle="طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصير فاتورة.">
+    <x-slot:actions>
+        @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-ghost">إعدادات المتجر</a>@endcan
+        @foreach ($stores->where('is_active', true)->take(2) as $s)<a href="{{ $s->url() }}" target="_blank" class="btn btn-ghost">فتح {{ $s->name }} ↗</a>@endforeach
+    </x-slot:actions>
+
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat label="بانتظار القبول" :value="$counts['new'] ?? 0" :tone="($counts['new'] ?? 0) ? 'warn' : null" hint="الأقدم أولاً" />
+        <x-stat label="قيد التجهيز والجاهزة" :value="($counts['accepted'] ?? 0) + ($counts['ready'] ?? 0)" hint="الكمية محجوزة لها في المخزون" />
+        <x-stat label="طلبات اليوم" :value="$today['count']" />
+        <x-stat label="مبيعات اليوم من المتجر" :value="$today['sales']" money />
+    </div>
+
+    <form method="GET" class="card mb-4 flex flex-wrap items-end gap-3 !p-3">
+        <div class="min-w-64 flex-1"><label class="label !text-xs" for="oo-q">رقم الطلب أو الجوال أو الاسم</label><input id="oo-q" name="q" value="{{ request('q') }}" class="input" autocomplete="off"></div>
+        @if ($stores->count() > 1)
+            <div><label class="label !text-xs" for="oo-store">المتجر</label><select id="oo-store" name="store" class="input !w-48"><option value="">الكل</option>@foreach ($stores as $s)<option value="{{ $s->id }}" @selected(request('store') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
+        @endif
+        <input type="hidden" name="tab" value="{{ $tab }}">
+        <button class="btn btn-primary">بحث</button>
+    </form>
+
+    <div class="mb-3 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800">
+        @foreach (OnlineOrderController::TABS as $k => $l)
+            <a href="{{ request()->fullUrlWithQuery(['tab' => $k, 'page' => null]) }}" @class(['-mb-px border-b-2 px-3 py-2 text-sm', 'border-slate-900 font-semibold dark:border-white' => $tab === $k, 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white' => $tab !== $k])>
+                {{ $l }} <span class="text-xs text-slate-400 tabular-nums">{{ $counts[$k] ?? 0 }}</span></a>
+        @endforeach
+    </div>
+
+    <div class="card overflow-x-auto">
+        <table class="table">
+            <thead><tr><th>الطلب</th><th>العميل</th><th>الاستلام</th><th>الأصناف</th><th class="text-end">الإجمالي</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @forelse ($orders as $o)
+                <tr>
+                    <td class="whitespace-nowrap"><a href="{{ route('online-orders.show', $o) }}" class="font-semibold tabular-nums hover:underline" dir="ltr">{{ $o->number }}</a>
+                        <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $o->created_at->locale('ar')->diffForHumans(short: true) }}</div></td>
+                    <td class="text-sm">{{ $o->customer_name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $o->customer_phone }}</div></td>
+                    <td class="text-sm">{{ OnlineOrder::FULFILMENTS[$o->fulfilment] }}@if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}">{{ $o->address }}</div>@endif</td>
+                    <td class="max-w-72 text-sm">{{ $o->items->take(3)->map(fn ($i) => (float) $i->quantity.' × '.$i->name)->implode('، ') }}@if ($o->items->count() > 3)<span class="text-slate-500"> +{{ $o->items->count() - 3 }}</span>@endif</td>
+                    <td class="text-end font-bold tabular-nums">{{ $f($o->total) }}</td>
+                    <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ OnlineOrder::STATUSES[$o->status] }}</span>@if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>
+                    <td class="whitespace-nowrap text-end">
+                        @if ($o->status === 'new')
+                            <form method="POST" action="{{ route('online-orders.action', [$o, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">قبول</button></form>
+                        @elseif ($o->status === 'accepted')
+                            <form method="POST" action="{{ route('online-orders.action', [$o, 'ready']) }}" class="inline">@csrf<button class="btn btn-ghost !py-1 text-sm">جاهز</button></form>
+                        @endif
+                        <a href="{{ route('online-orders.show', $o) }}" class="btn btn-ghost !py-1 text-sm">التفاصيل</a>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد طلبات{{ request('q') ? ' تطابق البحث' : ' في هذا التبويب' }}.@if ($stores->isEmpty()) @can('settings')<a href="{{ route('online-stores.index') }}" class="underline">أنشئ متجر الفرع</a> وشارك رابطه مع عملائك.@endcan @endif</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        <div class="mt-4">{{ $orders->links() }}</div>
+    </div>
+    @if ($tab === 'active' || $tab === 'new')<script>setTimeout(() => { if (!document.querySelector('dialog[open]')) location.reload(); }, 60000);</script>@endif
+</x-layouts.app>

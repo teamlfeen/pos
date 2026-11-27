@@ -105,7 +105,7 @@ class QuotationTest extends TestCase
         $this->assertSame(7.0, Reservations::reserved($this->register->location_id)[$this->product->id]);
 
         // الرصيد 10 والمحجوز 7: نقطة البيع تبيع 3 فقط
-        $this->sell(4)->assertStatus(422)->assertJsonFragment(['items' => ['«'.$this->product->name.'»: المتاح للبيع 3 فقط — محجوز 7 لأوامر بيع قائمة.']]);
+        $this->sell(4)->assertStatus(422)->assertJsonFragment(['items' => ['«'.$this->product->name.'»: المتاح للبيع 3 فقط — محجوز 7 لأوامر بيع وطلبات أونلاين قائمة.']]);
         $this->sell(3)->assertCreated();
         $this->assertSame(7.0, $this->onHand());
 
