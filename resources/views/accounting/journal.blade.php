@@ -83,9 +83,9 @@
             </div>
             <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table class="table !text-sm" id="jvLines">
-                    <thead><tr><th class="min-w-56">الحساب</th><th class="min-w-40">العميل/المورد</th><th class="min-w-28">مدين</th><th class="min-w-28">دائن</th><th class="min-w-40">بيان السطر</th><th></th></tr></thead>
+                    <thead><tr><th class="min-w-56">الحساب</th><th class="min-w-40">العميل/المورد</th><th class="min-w-40">مركز التكلفة</th><th class="min-w-28">مدين</th><th class="min-w-28">دائن</th><th class="min-w-40">بيان السطر</th><th></th></tr></thead>
                     <tbody></tbody>
-                    <tfoot><tr class="font-semibold"><td colspan="2"><button type="button" class="btn btn-ghost !py-1" onclick="jvRow()">+ سطر</button></td><td id="jvD" class="tabular-nums" dir="ltr">0.00</td><td id="jvC" class="tabular-nums" dir="ltr">0.00</td><td colspan="2" id="jvDiff" class="text-sm"></td></tr></tfoot>
+                    <tfoot><tr class="font-semibold"><td colspan="3"><button type="button" class="btn btn-ghost !py-1" onclick="jvRow()">+ سطر</button></td><td id="jvD" class="tabular-nums" dir="ltr">0.00</td><td id="jvC" class="tabular-nums" dir="ltr">0.00</td><td colspan="2" id="jvDiff" class="text-sm"></td></tr></tfoot>
                 </table>
             </div>
             <p class="text-xs text-slate-500">اختر حساباً فرعياً لكل سطر، واكتب المبلغ في المدين أو الدائن فقط. القيد ما ينحفظ إلا إذا تساوى المدين والدائن.@if ($locked) الدفاتر مقفلة حتى {{ \Illuminate\Support\Carbon::parse($locked)->toDateString() }}.@endif</p>
@@ -99,6 +99,7 @@
         <tr>
             <td><select data-f="ledger_account_id" class="input !py-1.5"><option value="">اختر الحساب…</option>@foreach ($form['accounts'] as $a)<option value="{{ $a->id }}">{{ $a->code }} — {{ $a->name }}</option>@endforeach</select></td>
             <td><select data-f="party_id" class="input !py-1.5"><option value="">—</option>@foreach ($form['parties'] as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></td>
+            <td><select data-f="department_id" class="input !py-1.5"><option value="">—</option>@foreach ($form['departments'] as $d)<option value="{{ $d->id }}">{{ $d->label }}</option>@endforeach</select></td>
             <td><input data-f="debit" type="number" step="0.01" min="0" class="input !py-1.5" dir="ltr" oninput="jvSide(this)"></td>
             <td><input data-f="credit" type="number" step="0.01" min="0" class="input !py-1.5" dir="ltr" oninput="jvSide(this)"></td>
             <td><input data-f="description" class="input !py-1.5" maxlength="255"></td>

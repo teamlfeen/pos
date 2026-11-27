@@ -176,13 +176,13 @@ class AccountingTest extends TestCase
         $this->assertNotNull($entry);
         $this->assertEqualsWithDelta(4000, $this->balance('salaries_payable'), 0.001);
         $this->assertEqualsWithDelta(1050, $this->balance('gosi_payable'), 0.001);
-        $this->assertEqualsWithDelta(4000 + 450 + 375, $this->balance('expense_salaries') - $salaries, 0.001); // الغياب ما يدخل التكلفة
+        $this->assertEqualsWithDelta(4000 + 450, $this->balance('expense_salaries') - $salaries, 0.001); // الغياب والجزاءات ما تدخل التكلفة
         $this->assertEqualsWithDelta(600, $this->balance('expense_gosi'), 0.001);
 
         $bank = FinancialAccount::where('type', 'bank')->first();
         app(HrService::class)->pay($run, $bank->id, $this->owner);
         $this->assertEqualsWithDelta(0, $this->balance('salaries_payable'), 0.001);
-        $this->assertEqualsWithDelta(4000 + 450 + 375, $this->balance('expense_salaries') - $salaries, 0.001, 'الصرف ما يكرر المصروف');
+        $this->assertEqualsWithDelta(4000 + 450, $this->balance('expense_salaries') - $salaries, 0.001, 'الصرف ما يكرر المصروف');
         $this->assertBooksBalanced();
     }
 

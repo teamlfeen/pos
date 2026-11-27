@@ -22,6 +22,7 @@ class CashMovement extends Model
         'transfer' => 'تحويل بين حسابات',
         'customer_payment' => 'سند قبض من عميل',
         'supplier_payment' => 'سند صرف لمورد',
+        'advance' => 'سلفة موظف',
     ];
 
     /** أنواع المصروفات والدخل اليدوي (لتقرير الأقسام) */

@@ -130,8 +130,33 @@
                     <div class="flex justify-between"><dt class="text-slate-500">الغياب ({{ $summary['absent_days'] + $summary['unpaid_leave_days'] }} يوم)</dt><dd class="tabular-nums">− {{ number_format($summary['absence_deduction'], 2) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">التأخير</dt><dd class="tabular-nums">− {{ number_format($summary['late_deduction'], 2) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">التأمينات</dt><dd class="tabular-nums">− {{ number_format($summary['gosi_employee'], 2) }}</dd></div>
+                    @if ($summary['advance_deduction'] > 0)<div class="flex justify-between"><dt class="text-slate-500">قسط السلف</dt><dd class="tabular-nums">− {{ number_format($summary['advance_deduction'], 2) }}</dd></div>@endif
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold dark:border-slate-800"><dt>الصافي</dt><dd class="tabular-nums">{{ number_format($summary['net'], 2) }}</dd></div>
                 </dl>
+            </div>
+
+            <div class="card">
+                <div class="mb-3 flex items-center justify-between gap-2">
+                    <h2 class="font-bold">السلف</h2>
+                    @if ($e->isActive())<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick="openForm('dlg-advance'); advPlan()">+ سلفة</button>@endif
+                </div>
+                @php $openAdv = $advances->where('status', 'active'); @endphp
+                @if ($openAdv->isNotEmpty())<p class="mb-2 text-sm">الرصيد القائم <b class="tabular-nums">{{ number_format($openAdv->sum(fn ($a) => $a->remaining()), 2) }}</b></p>@endif
+                <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                    @forelse ($advances->take(6) as $a)
+                        <div class="py-2 text-sm">
+                            <div class="flex items-center justify-between gap-2">
+                                <a href="{{ route('hr.advances.voucher', $a) }}" class="font-medium hover:underline"><bdi dir="ltr">{{ $a->number }}</bdi> · {{ number_format((float) $a->amount, 2) }}</a>
+                                <span class="{{ $a->statusBadge() }}">{{ \App\Models\EmployeeAdvance::STATUSES[$a->status] }}</span>
+                            </div>
+                            <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-full rounded-full bg-slate-900 dark:bg-white" style="width: {{ $a->progress() }}%"></div></div>
+                            <div class="mt-1 flex justify-between text-xs text-slate-500"><span>{{ $a->installments }} × {{ number_format((float) $a->installment_amount, 2) }} من {{ $a->startMonthLabel() }}</span><span class="tabular-nums">الباقي {{ number_format($a->remaining(), 2) }}</span></div>
+                        </div>
+                    @empty
+                        <p class="py-4 text-center text-sm text-slate-500">لا توجد سلف.</p>
+                    @endforelse
+                </div>
+                @if ($advances->count() > 6)<a href="{{ route('hr.advances', ['employee' => $e->id, 'status' => 'all']) }}" class="mt-2 block text-sm text-slate-500 hover:underline">كل السلف ←</a>@endif
             </div>
 
             <div class="card">
@@ -166,6 +191,7 @@
 
     @include('hr._form')
     @include('hr._leave', ['fixed' => $e])
+    @include('hr._advance', ['employee' => $e])
     <x-form-dialog id="dlg-day" label="دوام يوم" :action="route('hr.attendance.save', $e)">
         <div class="sm:col-span-2"><label class="label">التاريخ</label><input name="date" type="date" class="input" readonly></div>
         <div><label class="label">الحضور</label><input name="in" type="time" class="input"></div>

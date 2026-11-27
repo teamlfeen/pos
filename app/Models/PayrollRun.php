@@ -39,8 +39,13 @@ class PayrollRun extends Model
 
     public function monthLabel(): string
     {
+        return self::monthName($this->month);
+    }
+
+    public static function monthName(string $month): string
+    {
         $months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-        [$y, $m] = explode('-', $this->month);
+        [$y, $m] = explode('-', $month);
 
         return $months[(int) $m - 1].' '.$y;
     }

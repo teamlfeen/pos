@@ -6,7 +6,9 @@ use App\Accounting\Chart;
 use App\Accounting\Journal;
 use App\Accounting\Ledger;
 use App\Accounting\Statements;
+use App\Accounting\YearEnd;
 use App\Models\Branch;
+use App\Models\FiscalYear;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\Party;
@@ -60,7 +62,7 @@ class AccountingController extends Controller
         Chart::ensure($estId);
         $branchId = $this->branch($request);
         $st = new Statements($estId, $branchId);
-        $tb = $st->trialBalance('1900-01-01', now(config('app.display_timezone'))->toDateString());
+        $tb = $st->trialBalance('1900-01-01', now(config('app.display_timezone'))->toDateString(), true);
 
         return view('accounting.chart', [
             'rows' => $tb['rows'], 'branches' => $this->branches($request),
@@ -134,6 +136,7 @@ class AccountingController extends Controller
             'lines.*.debit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.party_id' => ['nullable', 'integer'],
+            'lines.*.department_id' => ['nullable', 'integer'],
             'lines.*.description' => ['nullable', 'string', 'max:255'],
         ], ['description.required' => 'اكتب بيان القيد.']);
         $entry = $journal->create($data, $request->user());
@@ -144,7 +147,7 @@ class AccountingController extends Controller
     public function showEntry(Request $request, JournalEntry $entry): View
     {
         abort_unless($entry->establishment_id === $this->est($request), 404);
-        $entry->load(['lines.account', 'lines.party', 'lines.branch', 'user', 'reversalOf']);
+        $entry->load(['lines.account', 'lines.party', 'lines.branch', 'lines.department', 'user', 'reversalOf']);
 
         return view('accounting.entry', [
             'entry' => $entry,
@@ -172,7 +175,7 @@ class AccountingController extends Controller
     public function trialBalance(Request $request): View|StreamedResponse
     {
         $range = DateRange::fromRequest($request, 'year');
-        $tb = (new Statements($this->est($request), $this->branch($request)))->trialBalance(...$range->dates());
+        $tb = (new Statements($this->est($request), $this->branch($request)))->trialBalance(...[...$range->dates(), $request->boolean('closing')]);
         $level = (int) $request->query('level', 9);
         $rows = $tb['rows']->filter(fn ($r) => $r['depth'] < $level && ($request->boolean('zero') || $r['active']));
         if ($request->query('export') === 'csv') {
@@ -249,6 +252,73 @@ class AccountingController extends Controller
         return back()->with('status', ($data['books_locked_until'] ?? null) ? 'أُقفلت الدفاتر حتى '.$data['books_locked_until'].'.' : 'أُلغي إقفال الدفاتر.');
     }
 
+    // ───────────────────────── مراكز التكلفة ─────────────────────────
+
+    /** ربحية مراكز التكلفة: الأقسام (أو الفروع) أعمدة، وقائمة الدخل سطور */
+    public function costCenters(Request $request): View|StreamedResponse
+    {
+        $estId = $this->est($request);
+        $branchId = $this->branch($request);
+        $by = $request->query('by') === 'branch' ? 'branch' : 'department';
+        $range = DateRange::fromRequest($request, 'month');
+        [$from, $to] = $range->dates();
+        $names = $by === 'branch'
+            ? $this->branches($request)->when($branchId, fn ($c) => $c->where('id', $branchId))->mapWithKeys(fn ($b) => [$b->id => $b->name])->all()
+            : $this->departments($estId)->when($branchId, fn ($c) => $c->where('branch_id', $branchId))->mapWithKeys(fn ($d) => [$d->id => $d->label])->all();
+        $report = (new Statements($estId, $branchId))->profitBy($by.'_id', $from, $to, $names);
+
+        if ($request->query('export') === 'csv') {
+            return response()->streamDownload(function () use ($report) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, array_merge(['البند'], array_column($report['columns'], 'name'), ['الإجمالي']));
+                foreach ($report['rows'] as $r) {
+                    fputcsv($out, array_merge([$r['label']], array_map(fn ($c) => number_format($r['values'][$c['key']] ?? 0, 2, '.', ''), $report['columns']), [number_format($r['total'], 2, '.', '')]));
+                }
+                fclose($out);
+            }, 'cost-centers-'.$from.'-'.$to.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        return view('accounting.cost-centers', ['report' => $report, 'by' => $by, 'range' => $range, 'branches' => $this->branches($request)]);
+    }
+
+    // ───────────────────────── السنوات المالية ─────────────────────────
+
+    public function years(Request $request, YearEnd $yearEnd): View
+    {
+        $estId = $this->est($request);
+        $suggest = $yearEnd->suggest($estId);
+        $today = now(config('app.display_timezone'))->startOfDay();
+        $end = $request->filled('end') ? Carbon::parse($request->query('end'))->startOfDay() : ($suggest['end']->gt($today) ? $today : $suggest['end']);
+
+        return view('accounting.years', [
+            'years' => FiscalYear::with(['entry', 'closer'])->where('establishment_id', $estId)->orderByDesc('end_date')->get(),
+            'suggest' => $suggest, 'end' => $end, 'today' => $today,
+            'preview' => $yearEnd->preview($estId, $end->toDateString()),
+            'yearOver' => $suggest['end']->lte($today),
+        ]);
+    }
+
+    public function closeYear(Request $request, YearEnd $yearEnd): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate([
+            'end_date' => ['required', 'date'], 'name' => ['nullable', 'string', 'max:60'], 'notes' => ['nullable', 'string', 'max:500'],
+            'confirm' => ['accepted'],
+        ], ['confirm.accepted' => 'أكّد إنك راجعت الأرقام قبل الإقفال.']);
+        $year = $yearEnd->close($this->est($request), $data['end_date'], $request->user(), $data['name'] ?? null, $data['notes'] ?? null);
+
+        return redirect()->route('accounting.years')->with('status', 'أُقفلت السنة المالية '.$year->name.' — صافي '.($year->net_profit >= 0 ? 'الربح ' : 'الخسارة ').number_format(abs((float) $year->net_profit), 2).' رُحّل للأرباح المحتجزة، والدفاتر مقفلة حتى '.$year->end_date->toDateString().'.');
+    }
+
+    public function reopenYear(Request $request, FiscalYear $year, YearEnd $yearEnd): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner() && $year->establishment_id === $this->est($request), 403);
+        $yearEnd->reopen($year);
+
+        return redirect()->route('accounting.years')->with('status', 'انفتحت السنة المالية '.$year->name.' وانحذف قيد إقفالها.');
+    }
+
     // ───────────────────────── مساعدات ─────────────────────────
 
     private function est(Request $request): int
@@ -263,6 +333,14 @@ class AccountingController extends Controller
         return $id && Branch::where('establishment_id', $this->est($request))->whereKey($id)->exists() ? $id : null;
     }
 
+    private function departments(int $estId)
+    {
+        return \App\Models\Department::query()->join('branches', 'branches.id', '=', 'departments.branch_id')
+            ->where('branches.establishment_id', $estId)->orderBy('departments.branch_id')->orderBy('departments.id')
+            ->get(['departments.id', 'departments.name', 'departments.branch_id', 'branches.name as branch_name'])
+            ->each(fn ($d) => $d->label = $d->name.' — '.$d->branch_name);
+    }
+
     private function branches(Request $request)
     {
         return Branch::where('establishment_id', $this->est($request))->orderBy('id')->get(['id', 'name', 'code']);
@@ -273,6 +351,7 @@ class AccountingController extends Controller
         return [
             'accounts' => LedgerAccount::where('establishment_id', $estId)->where('is_group', false)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'system_key']),
             'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'type']),
+            'departments' => $this->departments($estId),
         ];
     }
 

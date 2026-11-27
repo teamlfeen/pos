@@ -6,11 +6,13 @@ use App\Models\Attendance;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\EmployeeAdvance;
 use App\Models\EmployeeLeave;
 use App\Models\FinancialAccount;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
+use App\Services\AdvanceService;
 use App\Services\HrService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -113,6 +115,8 @@ class HrController extends Controller
             'balance' => $employee->leaveBalance(),
             'eos' => [$employee->endOfService(), $employee->endOfService(true)],
             'slips' => PayrollItem::with('run')->where('employee_id', $employee->id)->latest('id')->take(12)->get(),
+            'advances' => EmployeeAdvance::with('recoveries.payrollItem.run')->where('employee_id', $employee->id)->latest('issued_on')->latest('id')->get(),
+            'accounts' => $this->accounts($request->user()),
         ] + $this->formData($request->user()));
     }
 
@@ -376,6 +380,108 @@ class HrController extends Controller
         };
 
         return back()->with('status', ['recalculate' => 'تمت إعادة الحساب.', 'approve' => 'تم اعتماد المسير.', 'pay' => 'تم صرف الرواتب وتسجيلها في حركة الحساب.'][$action]);
+    }
+
+    // ── السلف ──
+
+    private function accounts(User $u)
+    {
+        return FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('type')->orderBy('name')->get();
+    }
+
+    private function ownAdvance(Request $request, EmployeeAdvance $advance): User
+    {
+        $u = $this->guard($request);
+        abort_unless($advance->establishment_id === $u->establishment_id && $u->branchIds()->contains($advance->branch_id), 404);
+
+        return $u;
+    }
+
+    public function advances(Request $request): View
+    {
+        $u = $this->guard($request);
+        $status = $request->query('status', 'active');
+        $base = EmployeeAdvance::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
+        $open = (clone $base)->where('status', 'active')->with('recoveries.payrollItem.run')->get();
+        $month = now($this->tz())->format('Y-m');
+
+        return view('hr.advances', [
+            'advances' => (clone $base)->with(['employee.branch', 'recoveries.payrollItem.run', 'account'])
+                ->when(array_key_exists($status, EmployeeAdvance::STATUSES), fn ($q) => $q->where('status', $status))
+                ->when($request->integer('employee'), fn ($q, $v) => $q->where('employee_id', $v))
+                ->latest('issued_on')->latest('id')->paginate(25)->withQueryString(),
+            'stats' => [
+                'outstanding' => round($open->sum(fn ($a) => $a->remaining()), 2),
+                'count' => $open->count(),
+                'employees' => $open->pluck('employee_id')->unique()->count(),
+                'this_month' => round((float) (clone $base)->where('status', '!=', 'cancelled')->where('issued_on', '>=', $month.'-01')->sum('amount'), 2),
+                'due_month' => round($open->filter(fn ($a) => $a->start_month <= $month)->sum(fn ($a) => min((float) $a->installment_amount, $a->remaining())), 2),
+            ],
+            'status' => $status,
+            'employees' => $this->scope($u)->where('status', '!=', 'terminated')->orderBy('name')->get(['id', 'code', 'name', 'status']),
+            'accounts' => $this->accounts($u),
+        ]);
+    }
+
+    public function storeAdvance(Request $request, AdvanceService $advances): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'amount' => ['required', 'numeric', 'min:1', 'max:1000000'],
+            'installments' => ['required', 'integer', 'min:1', 'max:'.AdvanceService::MAX_INSTALLMENTS],
+            'start_month' => ['required', 'date_format:Y-m'],
+            'issued_on' => ['nullable', 'date', 'before_or_equal:'.now($this->tz())->toDateString()],
+            'financial_account_id' => ['required', 'integer'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ], [], ['amount' => 'المبلغ', 'installments' => 'عدد الأقساط', 'start_month' => 'شهر أول قسط', 'financial_account_id' => 'الحساب']);
+        $employee = $this->scope($u)->findOrFail($data['employee_id']);
+        $advance = $advances->issue($employee, $data, $u);
+
+        return back()->with('status', 'صُرفت السلفة '.$advance->number.' لـ'.$employee->name.' بمبلغ '.number_format((float) $advance->amount, 2).' على '.$advance->installments.' قسط.');
+    }
+
+    public function repayAdvance(Request $request, EmployeeAdvance $advance, AdvanceService $advances): RedirectResponse
+    {
+        $u = $this->ownAdvance($request, $advance);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'min:0.01'], 'financial_account_id' => ['required', 'integer'], 'note' => ['nullable', 'string', 'max:120']]);
+        $advances->repay($advance, (float) $data['amount'], (int) $data['financial_account_id'], $u, $data['note'] ?? null);
+
+        return back()->with('status', 'سُجّل سداد '.number_format((float) $data['amount'], 2).' من السلفة '.$advance->number.'.');
+    }
+
+    public function cancelAdvance(Request $request, EmployeeAdvance $advance, AdvanceService $advances): RedirectResponse
+    {
+        $u = $this->ownAdvance($request, $advance);
+        $advances->cancel($advance, $u);
+
+        return back()->with('status', 'أُلغيت السلفة '.$advance->number.' ورجع المبلغ للحساب.');
+    }
+
+    public function advanceVoucher(Request $request, EmployeeAdvance $advance): View
+    {
+        $this->ownAdvance($request, $advance);
+        $advance->load('employee.branch', 'employee.department', 'account', 'user', 'recoveries.payrollItem.run');
+
+        return view('hr.advance-voucher', ['a' => $advance, 'est' => $request->user()->establishment, 'schedule' => $this->schedule($advance)]);
+    }
+
+    /** جدول الأقساط المتوقع (الشهر، القسط، المسدد فعلاً) */
+    private function schedule(EmployeeAdvance $a): array
+    {
+        $rows = [];
+        $left = (float) $a->amount;
+        $month = Carbon::createFromFormat('Y-m-d', $a->start_month.'-01', $this->tz());
+        for ($i = 1; $i <= $a->installments && $left > 0.004; $i++) {
+            $part = $i === $a->installments ? round($left, 2) : min($left, (float) $a->installment_amount);
+            $key = $month->format('Y-m');
+            $paid = $a->recoveries->filter(fn ($r) => $r->kind === 'payroll' && $r->payrollItem?->run?->month === $key)->sum(fn ($r) => (float) $r->amount);
+            $rows[] = ['n' => $i, 'month' => $key, 'label' => PayrollRun::monthName($key), 'amount' => round($part, 2), 'paid' => round($paid, 2)];
+            $left = round($left - $part, 2);
+            $month->addMonth();
+        }
+
+        return $rows;
     }
 
     /** قسائم الرواتب للطباعة (A4، قسيمتين بالصفحة) */

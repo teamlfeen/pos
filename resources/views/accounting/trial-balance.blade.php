@@ -10,6 +10,7 @@
             @foreach ([1 => 'الرئيسية فقط', 2 => 'حتى المستوى 2', 3 => 'حتى المستوى 3', 9 => 'كل الحسابات'] as $v => $label)<option value="{{ $v }}" @selected($level == $v)>{{ $label }}</option>@endforeach
         </select></div>
         <label class="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="zero" value="1" @checked(request('zero'))> إظهار الحسابات الصفرية</label>
+        <label class="flex items-center gap-2 pb-2 text-sm" title="بدونها يظهر الميزان قبل الإقفال (أرصدة الإيرادات والمصروفات للسنة)"><input type="checkbox" name="closing" value="1" @checked(request('closing'))> يشمل قيود إقفال السنة</label>
     </x-filter-bar>
 
     <div @class(['card mb-4 !p-3 text-sm font-semibold', 'text-emerald-700 dark:text-emerald-400' => $ok, 'text-rose-600' => ! $ok])>{{ $ok ? 'الميزان متوازن ✓ — مجموع المدين = مجموع الدائن' : 'الميزان غير متوازن — راجع القيود' }}</div>

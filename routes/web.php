@@ -119,6 +119,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/leaves', 'leaves')->name('leaves');
         Route::post('/leaves', 'storeLeave')->name('leaves.store');
         Route::post('/leaves/{leave}/{decision}', 'decideLeave')->name('leaves.decide');
+        Route::get('/advances', 'advances')->name('advances');
+        Route::post('/advances', 'storeAdvance')->name('advances.store');
+        Route::match(['post', 'put'], '/advances/{advance}/repay', 'repayAdvance')->name('advances.repay');
+        Route::post('/advances/{advance}/cancel', 'cancelAdvance')->name('advances.cancel');
+        Route::get('/advances/{advance}/voucher', 'advanceVoucher')->name('advances.voucher');
         Route::get('/payroll', 'payroll')->name('payroll');
         Route::post('/payroll', 'generatePayroll')->name('payroll.store');
         Route::get('/payroll/{run}', 'showPayroll')->name('payroll.show');
@@ -144,6 +149,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/statement', 'statement')->name('statement');
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
+        Route::get('/cost-centers', 'costCenters')->name('cost-centers');
+        Route::get('/years', 'years')->name('years');
+        Route::post('/years', 'closeYear')->name('years.close');
+        Route::delete('/years/{year}', 'reopenYear')->name('years.reopen');
     });
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

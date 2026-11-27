@@ -3,7 +3,7 @@
     <x-slot:actions>
         <a href="{{ route('accounting.entries.print', $entry) }}" target="_blank" class="btn btn-ghost">طباعة</a>
         @if ($url = $entry->sourceUrl())<a href="{{ $url }}" class="btn btn-ghost">فتح المستند</a>@endif
-        @if ($entry->kind !== 'auto' && $entry->status === 'posted' && ! $entry->reversal_of_id)
+        @if (! in_array($entry->kind, ['auto', 'closing'], true) && $entry->status === 'posted' && ! $entry->reversal_of_id)
             <button type="button" class="btn btn-ghost !text-rose-600" onclick="openForm('dlg-reverse', {entry_date: '{{ now($tz)->toDateString() }}'}, '{{ route('accounting.entries.reverse', $entry) }}')">عكس القيد</button>
         @endif
     </x-slot:actions>
@@ -27,7 +27,7 @@
                     <td dir="ltr" class="text-start tabular-nums text-slate-500">{{ $l->account->code }}</td>
                     <td><a class="hover:underline" href="{{ route('accounting.statement', ['account' => $l->account->id, 'from' => $entry->entry_date->copy()->startOfMonth()->toDateString(), 'to' => $entry->entry_date->copy()->endOfMonth()->toDateString()]) }}">{{ $l->account->name }}</a></td>
                     <td class="text-sm">{{ $l->party?->name ?? '—' }}</td>
-                    <td class="text-sm text-slate-500">{{ $l->branch?->name ?? '—' }}</td>
+                    <td class="text-sm text-slate-500">{{ $l->branch?->name ?? '—' }}@if ($l->department)<div class="text-xs">{{ $l->department->name }}</div>@endif</td>
                     <td class="text-sm text-slate-500">{{ $l->description ?? '' }}</td>
                     <td class="text-end">{{ (float) $l->debit ? Money::show($l->debit) : '' }}</td>
                     <td class="text-end">{{ (float) $l->credit ? Money::show($l->credit) : '' }}</td>

@@ -27,7 +27,7 @@ class Journal
         $lines = collect($data['lines'] ?? [])->map(fn ($l) => [
             'ledger_account_id' => (int) ($l['ledger_account_id'] ?? 0),
             'debit' => round((float) ($l['debit'] ?? 0), 2), 'credit' => round((float) ($l['credit'] ?? 0), 2),
-            'party_id' => ($l['party_id'] ?? null) ?: null, 'branch_id' => ($l['branch_id'] ?? null) ?: ($data['branch_id'] ?? null) ?: null,
+            'party_id' => ($l['party_id'] ?? null) ?: null, 'department_id' => ($l['department_id'] ?? null) ?: null, 'branch_id' => ($l['branch_id'] ?? null) ?: ($data['branch_id'] ?? null) ?: null,
             'description' => isset($l['description']) && $l['description'] !== '' ? mb_substr($l['description'], 0, 255) : null,
         ])->filter(fn ($l) => $l['ledger_account_id'] && ($l['debit'] > 0 || $l['credit'] > 0))->values();
 
@@ -56,6 +56,16 @@ class Journal
         if ($parties->isNotEmpty() && Party::where('establishment_id', $estId)->whereIn('id', $parties)->count() !== $parties->count()) {
             throw ValidationException::withMessages(['lines' => 'عميل/مورد غير معروف.']);
         }
+        // مركز التكلفة (القسم) يحدد فرع السطر
+        $depts = $lines->pluck('department_id')->filter()->unique();
+        if ($depts->isNotEmpty()) {
+            $deptBranch = DB::table('departments')->join('branches', 'branches.id', '=', 'departments.branch_id')
+                ->where('branches.establishment_id', $estId)->whereIn('departments.id', $depts)->pluck('departments.branch_id', 'departments.id');
+            if ($deptBranch->count() !== $depts->count()) {
+                throw ValidationException::withMessages(['lines' => 'مركز تكلفة (قسم) غير معروف.']);
+            }
+            $lines = $lines->map(fn ($l) => $l['department_id'] ? array_merge($l, ['branch_id' => $deptBranch[$l['department_id']]]) : $l)->values();
+        }
         $branches = $lines->pluck('branch_id')->push($data['branch_id'] ?? null)->filter()->unique();
         if ($branches->isNotEmpty() && DB::table('branches')->where('establishment_id', $estId)->whereIn('id', $branches)->count() !== $branches->count()) {
             throw ValidationException::withMessages(['branch_id' => 'فرع غير معروف.']);
@@ -79,6 +89,9 @@ class Journal
     /** عكس قيد يدوي بقيد مقابل (القيد الأصلي يبقى للتدقيق) */
     public function reverse(JournalEntry $entry, User $user, string $reason, ?string $date = null): JournalEntry
     {
+        if ($entry->kind === 'closing') {
+            throw ValidationException::withMessages(['entry' => 'قيد الإقفال ما ينعكس: افتح السنة المالية من شاشة السنوات المالية.']);
+        }
         if ($entry->kind === 'auto') {
             throw ValidationException::withMessages(['entry' => 'القيود التلقائية تتبع مستنداتها: ألغِ المستند أو اعمل له مرتجعاً.']);
         }

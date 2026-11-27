@@ -34,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
             'stock_movement' => \App\Models\StockMovement::class,
             'establishment' => \App\Models\Establishment::class,
             'journal_entry' => \App\Models\JournalEntry::class,
+            'fiscal_year' => \App\Models\FiscalYear::class,
+            'employee_advance' => \App\Models\EmployeeAdvance::class,
             'user' => User::class,
         ]);
 

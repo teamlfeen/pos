@@ -80,7 +80,7 @@
             <tr>
                 <td class="num" style="text-align:right">{{ $l->account->code }}</td>
                 <td>{{ $l->account->name }}</td>
-                <td class="muted">{{ collect([$l->party?->name, $l->description, $l->branch?->name])->filter()->implode(' · ') }}</td>
+                <td class="muted">{{ collect([$l->party?->name, $l->description, $l->branch?->name, $l->department?->name])->filter()->implode(' · ') }}</td>
                 <td class="num">{{ (float) $l->debit ? number_format((float) $l->debit, 2) : '' }}</td>
                 <td class="num">{{ (float) $l->credit ? number_format((float) $l->credit, 2) : '' }}</td>
             </tr>

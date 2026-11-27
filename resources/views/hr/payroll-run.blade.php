@@ -30,7 +30,7 @@
         <table class="table text-sm">
             <thead><tr>
                 <th>الموظف</th><th class="text-end">الأساسي</th><th class="text-end">البدلات</th><th>الحضور</th><th class="text-end">الإضافي</th><th class="text-end">إضافات</th>
-                <th class="text-end">غياب</th><th class="text-end">تأخير</th><th class="text-end">تأمينات</th><th class="text-end">استقطاعات</th><th class="text-end">الصافي</th><th></th>
+                <th class="text-end">غياب</th><th class="text-end">تأخير</th><th class="text-end">تأمينات</th><th class="text-end">استقطاعات</th><th class="text-end">أقساط سلف</th><th class="text-end">الصافي</th><th></th>
             </tr></thead>
             <tbody>
             @foreach ($items as $i)
@@ -45,6 +45,7 @@
                     <td class="text-end tabular-nums">{{ (float) $i->late_deduction ? number_format((float) $i->late_deduction, 2) : '—' }}</td>
                     <td class="text-end tabular-nums">{{ (float) $i->gosi_employee ? number_format((float) $i->gosi_employee, 2) : '—' }}</td>
                     <td class="text-end tabular-nums">{{ (float) $i->other_deductions ? number_format((float) $i->other_deductions, 2) : '—' }}@if ($i->deductions_note)<div class="text-xs text-slate-500">{{ $i->deductions_note }}</div>@endif</td>
+                    <td class="text-end tabular-nums">@if ((float) $i->advance_deduction)<a href="{{ route('hr.advances', ['employee' => $i->employee_id]) }}" class="hover:underline">{{ number_format((float) $i->advance_deduction, 2) }}</a>@else — @endif</td>
                     <td class="text-end tabular-nums text-base font-bold">{{ number_format((float) $i->net, 2) }}</td>
                     <td class="whitespace-nowrap">
                         @if ($draft)<button type="button" class="text-slate-500 hover:underline" onclick='openForm("dlg-item", {{ json_encode(['additions' => (float) $i->additions ?: null, 'additions_note' => $i->additions_note, 'other_deductions' => (float) $i->other_deductions ?: null, 'deductions_note' => $i->deductions_note]) }}, "{{ route('hr.payroll.items.update', $i) }}")'>تعديل</button>@endif
@@ -64,6 +65,7 @@
                 <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->late_deduction), 2) }}</td>
                 <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->gosi_employee), 2) }}</td>
                 <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->other_deductions), 2) }}</td>
+                <td class="text-end tabular-nums">{{ number_format($items->sum(fn ($i) => (float) $i->advance_deduction), 2) }}</td>
                 <td class="text-end tabular-nums text-base">{{ number_format((float) $run->total_net, 2) }}</td>
                 <td></td>
             </tr></tfoot>
@@ -74,8 +76,9 @@
         <x-form-dialog id="dlg-item" label="إضافات واستقطاعات" action="#">
             <div><label class="label">مكافأة / إضافة</label><input name="additions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
             <div><label class="label">بيان الإضافة</label><input name="additions_note" class="input" placeholder="مكافأة أداء، عمولة…"></div>
-            <div><label class="label">استقطاع آخر</label><input name="other_deductions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
-            <div><label class="label">بيان الاستقطاع</label><input name="deductions_note" class="input" placeholder="سلفة، جزاء…"></div>
+            <div><label class="label">جزاء / استقطاع آخر</label><input name="other_deductions" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
+            <div><label class="label">بيان الاستقطاع</label><input name="deductions_note" class="input" placeholder="جزاء، تلفيات…"></div>
+            <p class="text-xs text-slate-500 sm:col-span-2">أقساط السلف تنزل تلقائياً من «السلف»، ما تحتاج تكتبها هنا.</p>
         </x-form-dialog>
     @endif
 

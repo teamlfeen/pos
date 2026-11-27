@@ -93,6 +93,8 @@ class Ledger
             });
         };
 
+        $this->rebuilding = true;
+        try {
         DB::transaction(function () use ($establishmentId, $run) {
             // مستندات انحذفت أو قيود يتيمة
             JournalEntry::where('establishment_id', $establishmentId)->where('kind', '!=', 'manual')->whereNull('reversal_of_id')
@@ -114,7 +116,12 @@ class Ledger
             }
             $run(StockMovement::whereIn('location_id', $locations)->whereNull('source_type'), fn ($r) => $this->stock($r));
             $this->openingStock(Establishment::findOrFail($establishmentId));
+            $this->rebuilding = false;
+            app(YearEnd::class)->refreshAll($establishmentId);
         });
+        } finally {
+            $this->rebuilding = false;
+        }
 
         return ['documents' => $count, 'entries' => JournalEntry::where('establishment_id', $establishmentId)->count()];
     }
@@ -184,6 +191,7 @@ class Ledger
             // مقبوضات مبيعات بدون فاتورة (بيانات قديمة/مستوردة) تنزل إيراد مباشرة
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
+            'advance' => 'employee_advances',
             'purchase', 'supplier_payment' => 'payable',
             'expense' => match (true) {
                 $m->source_type === 'payroll_run' => 'salaries_payable',
@@ -217,13 +225,13 @@ class Ledger
             $net = (float) $i->net;
             $gosiEe = (float) $i->gosi_employee;
             $gosiEr = (float) $i->gosi_employer;
-            $other = (float) $i->other_deductions; // سلف تُسترد من الراتب
-            // الغياب والتأخير ينقصون التكلفة نفسها، فالمصروف = الصافي + حصة الموظف في التأمينات + الاستقطاعات الأخرى
-            $lines[] = ['expense_salaries', $net + $gosiEe + $other] + $ctx;
+            $advance = (float) $i->advance_deduction; // أقساط السلف
+            // الغياب والتأخير والجزاءات تنقص التكلفة نفسها، فالمصروف = الصافي + حصة الموظف في التأمينات + أقساط السلف
+            $lines[] = ['expense_salaries', $net + $gosiEe + $advance] + $ctx;
             $lines[] = ['expense_gosi', $gosiEr] + $ctx;
             $lines[] = ['salaries_payable', -$net] + $ctx;
             $lines[] = ['gosi_payable', -($gosiEe + $gosiEr)] + $ctx;
-            $lines[] = ['employee_advances', -$other, 'description' => 'استرداد سلف/استقطاعات'] + $ctx;
+            $lines[] = ['employee_advances', -$advance, 'description' => 'استرداد أقساط سلف'] + $ctx;
         }
         // الاستحقاق بتاريخ آخر يوم في شهر المسير (أو تاريخ الاعتماد لو قبله)
         $approved = \Illuminate\Support\Carbon::parse($run->approved_at ?? $run->updated_at)->timezone(config('app.display_timezone'));
@@ -337,7 +345,10 @@ class Ledger
 
         $existing = JournalEntry::where(['source_type' => $source->getMorphClass(), 'source_id' => $source->getKey(), 'source_kind' => $kind])->first();
         if (! $rows) {
-            $existing?->delete();
+            if ($existing) {
+                $existing->delete();
+                $this->touchYear($establishmentId, $kind, $existing->entry_date->toDateString());
+            }
 
             return null;
         }
@@ -349,7 +360,9 @@ class Ledger
             'total' => $total, 'user_id' => $userId,
         ];
 
-        return DB::transaction(function () use ($existing, $attrs, $rows, $source, $kind, $establishmentId) {
+        $oldDate = $existing?->entry_date?->toDateString();
+
+        return DB::transaction(function () use ($existing, $attrs, $rows, $source, $kind, $establishmentId, $oldDate) {
             $entry = $existing ?? new JournalEntry([
                 'number' => DocumentNumber::next($establishmentId, null, 'journal'),
                 'source_type' => $source->getMorphClass(), 'source_id' => $source->getKey(), 'source_kind' => $kind,
@@ -361,9 +374,23 @@ class Ledger
                 'department_id' => $r['department_id'], 'description' => $r['description'],
                 'debit' => max(0, $r['amount']), 'credit' => max(0, -$r['amount']),
             ], array_values($rows)));
+            $this->touchYear($establishmentId, $kind, $entry->entry_date->toDateString(), $oldDate);
 
             return $entry;
         });
+    }
+
+    /** قيد داخل سنة مالية مقفلة اتغيّر → قيد إقفالها يتحدّث (أثناء إعادة الترحيل تتحدّث كلها في الآخر) */
+    private bool $rebuilding = false;
+
+    private function touchYear(int $establishmentId, string $kind, ?string ...$dates): void
+    {
+        if ($kind === 'closing' || $this->rebuilding) {
+            return;
+        }
+        foreach (array_unique(array_filter($dates)) as $date) {
+            app(YearEnd::class)->refreshFor($establishmentId, $date);
+        }
     }
 
     public function accountId(int $establishmentId, string $key): int

@@ -2,7 +2,7 @@
 @php
     $tabs = [
         'accounting.home' => 'نظرة عامة', 'accounting.journal' => 'دفتر اليومية', 'accounting.chart' => 'دليل الحسابات',
-        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية العمومية',
+        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية العمومية', 'accounting.cost-centers' => 'مراكز التكلفة', 'accounting.years' => 'السنوات المالية',
     ];
     $keep = request()->only(['branch', 'from', 'to']);
 @endphp

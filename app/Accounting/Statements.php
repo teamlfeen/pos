@@ -15,7 +15,7 @@ class Statements
     public function __construct(private int $establishmentId, private ?int $branchId = null) {}
 
     /** مجاميع المدين والدائن لكل حساب فرعي في فترة (from/to اختياريين) */
-    public function sums(?string $from = null, ?string $to = null, ?string $before = null): Collection
+    public function sums(?string $from = null, ?string $to = null, ?string $before = null, bool $withClosing = true): Collection
     {
         return JournalLine::query()
             ->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
@@ -24,6 +24,7 @@ class Statements
             ->when($from, fn ($q) => $q->where('e.entry_date', '>=', $from))
             ->when($to, fn ($q) => $q->where('e.entry_date', '<=', $to))
             ->when($before, fn ($q) => $q->where('e.entry_date', '<', $before))
+            ->when(! $withClosing, fn ($q) => $q->where('e.kind', '!=', 'closing'))
             ->groupBy('journal_lines.ledger_account_id')
             ->selectRaw('journal_lines.ledger_account_id AS id, SUM(journal_lines.debit) AS debit, SUM(journal_lines.credit) AS credit')
             ->get()->keyBy('id')->map(fn ($r) => ['debit' => round((float) $r->debit, 2), 'credit' => round((float) $r->credit, 2)]);
@@ -38,11 +39,12 @@ class Statements
      * ميزان المراجعة: لكل حساب (والمجموعات تجمع أبناءها) الرصيد الافتتاحي وحركة الفترة والختامي.
      * الأرصدة بالصافي (مدين موجب).
      */
-    public function trialBalance(string $from, string $to): array
+    public function trialBalance(string $from, string $to, bool $withClosing = false): array
     {
         $accounts = $this->accounts();
+        // الافتتاحي بعد الإقفالات السابقة، وحركة الفترة قبل قيد إقفالها (إلا لو طُلب)
         $open = $this->sums(before: $from);
-        $period = $this->sums($from, $to);
+        $period = $this->sums($from, $to, withClosing: $withClosing);
         $rows = [];
         foreach ($accounts as $a) {
             $o = $open[$a->id] ?? ['debit' => 0, 'credit' => 0];
@@ -83,7 +85,7 @@ class Statements
     /** قائمة الدخل: الإيرادات − تكلفة المبيعات = مجمل الربح، − المصروفات = صافي الربح */
     public function incomeStatement(string $from, string $to): array
     {
-        $sums = $this->sums($from, $to);
+        $sums = $this->sums($from, $to, withClosing: false);
         $accounts = $this->accounts();
         $net = fn (LedgerAccount $a) => isset($sums[$a->id]) ? $a->natural($sums[$a->id]['debit'], $sums[$a->id]['credit']) : 0.0;
         $section = function (string $groupCode) use ($accounts, $net) {
@@ -114,6 +116,94 @@ class Statements
             'extraRevenue' => round($extraRevenue, 2), 'extraExpense' => round($extraExpense, 2),
             'margin' => $sales['total'] != 0 ? round($gross / $sales['total'] * 100, 1) : null,
             'netMargin' => $sales['total'] != 0 ? round($netProfit / $sales['total'] * 100, 1) : null,
+        ];
+    }
+
+    /**
+     * ربحية مراكز التكلفة: نفس بنود قائمة الدخل، عمود لكل قسم/فرع (+ «غير موزّع» للقيود بدون مركز).
+     *
+     * @param  string  $dim  department_id | branch_id
+     * @param  array<int,string>  $names  [id => الاسم] بالترتيب
+     */
+    public function profitBy(string $dim, string $from, string $to, array $names): array
+    {
+        abort_unless(in_array($dim, ['department_id', 'branch_id'], true), 500);
+        $accounts = $this->accounts()->keyBy('id');
+        $sums = JournalLine::query()
+            ->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+            ->join('ledger_accounts as a', 'a.id', '=', 'journal_lines.ledger_account_id')
+            ->where('e.establishment_id', $this->establishmentId)->where('e.kind', '!=', 'closing')
+            ->whereBetween('e.entry_date', [$from, $to])->whereIn('a.type', ['revenue', 'expense'])
+            ->when($this->branchId, fn ($q) => $q->where('journal_lines.branch_id', $this->branchId))
+            ->groupBy('journal_lines.ledger_account_id', 'journal_lines.'.$dim)
+            ->selectRaw('journal_lines.ledger_account_id AS id, journal_lines.'.$dim.' AS dim, SUM(journal_lines.debit) AS d, SUM(journal_lines.credit) AS c')
+            ->get();
+
+        $columns = collect($names)->map(fn ($n, $id) => ['key' => (string) $id, 'name' => $n])->values()->all();
+        $columns[] = ['key' => 'none', 'name' => $dim === 'department_id' ? 'غير موزّع على قسم' : 'المنشأة (بدون فرع)'];
+        // البند: مبيعات، مردودات، تكلفة، مصروفات تشغيلية، بنكية، إيرادات أخرى
+        $bucket = function ($a) {
+            $two = substr($a->code, 0, 2);
+
+            return match (true) {
+                $a->system_key === 'sales_returns' => 'returns',
+                $two === '41' => 'sales', $two === '51' => 'cost', $two === '53' => 'bank', $two === '42' => 'other',
+                $a->type === 'revenue' => 'other',
+                default => 'opex',
+            };
+        };
+        $cell = [];
+        $accRows = [];
+        foreach ($sums as $r) {
+            $a = $accounts[$r->id] ?? null;
+            if (! $a) {
+                continue;
+            }
+            $key = $r->dim && isset($names[$r->dim]) ? (string) $r->dim : 'none';
+            $amount = round($a->natural((float) $r->d, (float) $r->c), 2);
+            $b = $bucket($a);
+            $cell[$b][$key] = round(($cell[$b][$key] ?? 0) + $amount, 2);
+            if ($b === 'opex') {
+                $accRows[$a->id]['account'] = $a;
+                $accRows[$a->id]['values'][$key] = round(($accRows[$a->id]['values'][$key] ?? 0) + $amount, 2);
+            }
+        }
+        $keys = array_column($columns, 'key');
+        $get = fn ($b) => array_combine($keys, array_map(fn ($k) => $cell[$b][$k] ?? 0.0, $keys));
+        $combine = fn (callable $f) => array_combine($keys, array_map($f, $keys));
+        $sales = $get('sales');
+        $returns = $get('returns'); // طبيعته إيراد: سالب لو فيه مرتجعات
+        $netSales = $combine(fn ($k) => round($sales[$k] + $returns[$k], 2));
+        $cost = $get('cost');
+        $gross = $combine(fn ($k) => round($netSales[$k] - $cost[$k], 2));
+        $opex = $get('opex');
+        $bank = $get('bank');
+        $other = $get('other');
+        $net = $combine(fn ($k) => round($gross[$k] - $opex[$k] - $bank[$k] + $other[$k], 2));
+        $margin = $combine(fn ($k) => $netSales[$k] != 0 ? round($net[$k] / $netSales[$k] * 100, 1) : null);
+
+        $row = fn (string $label, array $values, string $style = '') => ['label' => $label, 'values' => $values, 'total' => round(array_sum($values), 2), 'style' => $style];
+        $rows = [
+            $row('المبيعات', $sales), $row('مردودات المبيعات', $returns), $row('صافي المبيعات', $netSales, 'subtotal'),
+            $row('تكلفة المبيعات والمخزون', $cost), $row('مجمل الربح', $gross, 'subtotal'),
+        ];
+        foreach (collect($accRows)->sortBy(fn ($r) => $r['account']->code) as $r) {
+            $rows[] = $row($r['account']->name, $combine(fn ($k) => $r['values'][$k] ?? 0.0), 'detail');
+        }
+        $rows[] = $row('إجمالي المصروفات التشغيلية', $opex, 'subtotal');
+        $rows[] = $row('المصروفات البنكية والعمولات', $bank);
+        $rows[] = $row('إيرادات أخرى', $other);
+        $rows[] = $row('صافي الربح', $net, 'total');
+        // الأعمدة اللي ما لها أي حركة تنخفي (غير الأقسام المعرّفة)
+        $active = array_filter($keys, fn ($k) => $k !== 'none' || collect($rows)->contains(fn ($r) => ($r['values'][$k] ?? 0) != 0));
+        $columns = array_values(array_filter($columns, fn ($c) => in_array($c['key'], $active, true)));
+        $netTotal = round(array_sum($net), 2);
+        $salesTotal = round(array_sum($netSales), 2);
+
+        return [
+            'columns' => $columns, 'rows' => $rows, 'margin' => $margin,
+            'net' => $net, 'netSales' => $netSales, 'netTotal' => $netTotal,
+            'marginTotal' => $salesTotal != 0 ? round($netTotal / $salesTotal * 100, 1) : null,
         ];
     }
 

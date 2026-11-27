@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 /** قيد يومية (تلقائي من مستند، أو يدوي، أو افتتاحي) */
 class JournalEntry extends Model
 {
-    public const KINDS = ['auto' => 'تلقائي', 'manual' => 'يدوي', 'opening' => 'افتتاحي'];
+    public const KINDS = ['auto' => 'تلقائي', 'manual' => 'يدوي', 'opening' => 'افتتاحي', 'closing' => 'إقفال سنة'];
 
     public const SOURCE_KINDS = [
         'sale' => 'فاتورة مبيعات', 'credit_note' => 'مرتجع مبيعات', 'cogs' => 'تكلفة المبيعات',
@@ -75,6 +75,7 @@ class JournalEntry extends Model
             'stock_count' => route('stock-counts.show', $this->source_id),
             'transfer' => route('transfers.show', $this->source_id),
             'payroll_run' => route('hr.payroll.show', $this->source_id),
+            'fiscal_year' => route('accounting.years'),
             default => null,
         };
     }

@@ -174,7 +174,7 @@ class HrService
                 'number' => DocumentNumber::next($establishmentId, null, 'payroll'),
             ]);
             foreach ($employees as $e) {
-                $run->items()->create($this->calculate($e, $month));
+                $this->saveItem($run, $this->calculate($e, $month));
             }
             $this->totals($run);
 
@@ -183,7 +183,7 @@ class HrService
     }
 
     /** حساب راتب موظف لشهر: النسبة لأيام الخدمة، الغياب بدون عذر، الإجازة بدون راتب، التأخير، الإضافي، التأمينات */
-    public function calculate(Employee $e, string $month, float $additions = 0, float $otherDeductions = 0): array
+    public function calculate(Employee $e, string $month, float $additions = 0, float $otherDeductions = 0, ?int $itemId = null): array
     {
         [$start, $end] = $this->monthRange($month);
         $daysInMonth = $start->daysInMonth;
@@ -241,9 +241,25 @@ class HrService
             'gosi_employee' => $gosiEmployee, 'gosi_employer' => $gosiEmployer,
         ];
         $row['gross'] = round($row['basic'] + $row['housing'] + $row['transport'] + $row['other_allowance'] + $overtime + $row['additions'], 2);
-        $row['net'] = max(0, round($row['gross'] - $row['absence_deduction'] - $row['late_deduction'] - $gosiEmployee - $row['other_deductions'], 2));
+        $beforeAdvances = max(0, round($row['gross'] - $row['absence_deduction'] - $row['late_deduction'] - $gosiEmployee - $row['other_deductions'], 2));
+        // أقساط السلف المستحقة (بحد ما يتحمله الراتب)
+        [$advance, $alloc] = app(AdvanceService::class)->due($e, $month, $beforeAdvances, $itemId);
+        $row['advance_deduction'] = $advance;
+        $row['net'] = round($beforeAdvances - $advance, 2);
+        $row['_advances'] = $alloc;
 
         return $row;
+    }
+
+    /** يحفظ سطر المسير وأقساط السلف المجدولة عليه */
+    private function saveItem(PayrollRun $run, array $row, ?PayrollItem $item = null): PayrollItem
+    {
+        $alloc = $row['_advances'] ?? [];
+        unset($row['_advances']);
+        $item ? $item->update($row) : $item = $run->items()->create($row);
+        app(AdvanceService::class)->schedule($item, $alloc, $run->month);
+
+        return $item;
     }
 
     /** تعديل إضافات/استقطاعات سطر في المسودة (سلفة، مكافأة...) */
@@ -251,8 +267,8 @@ class HrService
     {
         $run = $item->run;
         $this->assertDraft($run);
-        $calc = $this->calculate($item->employee, $run->month, (float) ($data['additions'] ?? 0), (float) ($data['other_deductions'] ?? 0));
-        $item->update($calc + ['additions_note' => $data['additions_note'] ?? null, 'deductions_note' => $data['deductions_note'] ?? null]);
+        $calc = $this->calculate($item->employee, $run->month, (float) ($data['additions'] ?? 0), (float) ($data['other_deductions'] ?? 0), $item->id);
+        $this->saveItem($run, $calc + ['additions_note' => $data['additions_note'] ?? null, 'deductions_note' => $data['deductions_note'] ?? null], $item);
         $this->totals($run);
 
         return $item;
@@ -264,7 +280,7 @@ class HrService
         $this->assertDraft($run);
         DB::transaction(function () use ($run) {
             foreach ($run->items()->with('employee')->get() as $item) {
-                $item->update($this->calculate($item->employee, $run->month, (float) $item->additions, (float) $item->other_deductions));
+                $this->saveItem($run, $this->calculate($item->employee, $run->month, (float) $item->additions, (float) $item->other_deductions, $item->id), $item);
             }
             $this->totals($run);
         });
@@ -273,7 +289,12 @@ class HrService
     public function approve(PayrollRun $run, User $by): void
     {
         $this->assertDraft($run);
-        $run->update(['status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now()]);
+        DB::transaction(function () use ($run, $by) {
+            $run->update(['status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now()]);
+            // السلف اللي اكتمل استردادها بهذا المسير
+            \App\Models\EmployeeAdvance::whereIn('id', \App\Models\EmployeeAdvanceRecovery::whereIn('payroll_item_id', $run->items()->pluck('id'))->pluck('employee_advance_id'))
+                ->get()->each(fn ($a) => app(AdvanceService::class)->refreshStatus($a));
+        });
     }
 
     /** الصرف: حركة مصروف «رواتب» لكل موظف من الحساب المختار (بفرعه وقسمه لتقارير الأقسام) */

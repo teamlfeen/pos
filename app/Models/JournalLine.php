@@ -35,4 +35,9 @@ class JournalLine extends Model
     {
         return $this->belongsTo(Branch::class);
     }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
 }

@@ -72,6 +72,7 @@
                 <tr><td>الغياب والإجازة بدون راتب</td><td class="num">{{ number_format((float) $i->absence_deduction, 2) }}</td></tr>
                 <tr><td>التأخير</td><td class="num">{{ number_format((float) $i->late_deduction, 2) }}</td></tr>
                 <tr><td>التأمينات الاجتماعية</td><td class="num">{{ number_format((float) $i->gosi_employee, 2) }}</td></tr>
+                @if ((float) $i->advance_deduction)<tr><td>قسط سلفة</td><td class="num">{{ number_format((float) $i->advance_deduction, 2) }}</td></tr>@endif
                 @if ((float) $i->other_deductions)<tr><td>{{ $i->deductions_note ?: 'استقطاعات أخرى' }}</td><td class="num">{{ number_format((float) $i->other_deductions, 2) }}</td></tr>@endif
                 <tr class="total"><td>الإجمالي</td><td class="num">{{ number_format($i->deductions(), 2) }}</td></tr>
             </table>

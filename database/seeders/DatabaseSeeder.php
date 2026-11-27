@@ -308,10 +308,18 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // سلف: وحدة من الشهر الماضي تُسترد 3 أقساط (أولها في مسير الشهر الماضي)، ووحدة جديدة تبدأ الشهر الجاي
+        $advances = app(\App\Services\AdvanceService::class);
+        $bankId = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id');
+        $lastMonth = $today->copy()->subMonthNoOverflow()->startOfMonth();
+        $advances->issue($employees[2], ['amount' => 1500, 'installments' => 3, 'start_month' => $lastMonth->format('Y-m'),
+            'issued_on' => $lastMonth->copy()->addDays(4)->toDateString(), 'financial_account_id' => $bankId, 'reason' => 'ظرف عائلي'], $owner);
+        $advances->issue($employees[1], ['amount' => 2000, 'installments' => 4, 'start_month' => $today->copy()->addMonthNoOverflow()->format('Y-m'),
+            'issued_on' => $today->toDateString(), 'financial_account_id' => $bankId, 'reason' => 'رسوم دراسية'], $owner);
+
         // مسير الشهر الماضي: معتمد ومصروف من البنك
         $run = $hr->generatePayroll($est->id, $today->copy()->subMonthNoOverflow()->format('Y-m'), null, $owner);
         $hr->adjust($run->items()->where('employee_id', $employees[0]->id)->first(), ['additions' => 1500, 'additions_note' => 'مكافأة تحقيق الهدف']);
-        $hr->adjust($run->items()->where('employee_id', $employees[2]->id)->first(), ['other_deductions' => 500, 'deductions_note' => 'قسط سلفة']);
         $hr->approve($run->fresh(), $owner);
         // الصرف أول الشهر الحالي (مو اليوم) عشان مقارنات اللوحة تكون واقعية
         \Illuminate\Support\Carbon::setTestNow(now()->startOfMonth()->addHours(10));
