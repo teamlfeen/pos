@@ -7,6 +7,7 @@
 <x-layouts.app :title="'طلب تحويل '.$req->number">
     <x-slot:actions>
         <a href="{{ route('transfer-requests.index') }}" class="btn btn-ghost">رجوع</a>
+        <a href="{{ route('transfer-requests.print', $req) }}" target="_blank" class="btn btn-ghost" title="A4 / PDF">{{ $req->status === 'pending' ? 'طباعة قائمة التجهيز' : 'طباعة السند' }}</a>
         @if ($req->transfer && auth()->user()->can('stock'))
             <a href="{{ route('transfers.show', $req->transfer) }}" @class(['btn', 'btn-primary' => $receiver && $req->status === 'sent', 'btn-ghost' => ! ($receiver && $req->status === 'sent')])>{{ $receiver && $req->status === 'sent' ? 'استلام التحويل '.$req->transfer->number : 'التحويل '.$req->transfer->number }}</a>
         @endif

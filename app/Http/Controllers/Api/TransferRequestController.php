@@ -13,8 +13,9 @@ use App\Services\TransferRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
-/** طلب تحويل مخزون من التطبيق: الموظف يطلب لموقع فرعه من أي موقع، يتابع الصرف، ويستلم لو عنده صلاحية المخزون */
+/** طلب تحويل مخزون من التطبيق: الموظف يطلب لموقع فرعه من أي موقع ويتابعه، وأمين المخزون يصرف الصادر من فروعه أو يرفضه ويستلم الوارد لها */
 class TransferRequestController extends Controller
 {
     public function __construct(private readonly TransferRequestService $service) {}
@@ -50,13 +51,17 @@ class TransferRequestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->authorizeRequests($request);
-        // أمين المخزون يشوف طلبات فروعه (عشان يستلم الوارد)، والموظف طلباته
-        $page = Web::visible($request->user())->with($this->with())
-            ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))->latest('id')->paginate(20);
+        // أمين المخزون يشوف طلبات فروعه (عشان يستلم الوارد ويصرف الصادر)، والموظف طلباته — box=to_dispatch = المعلّق المطلوب منه صرفه
+        $u = $request->user();
+        $toDispatch = fn () => Web::visible($u)->where('status', 'pending')->whereIn('from_branch_id', $u->can('stock') ? $u->branchIds() : [0]);
+        $page = ($request->query('box') === 'to_dispatch' ? $toDispatch() : Web::visible($u))->with($this->with())
+            ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
+            ->orderByRaw("CASE WHEN status = 'pending' AND priority = 'urgent' THEN 0 ELSE 1 END")->latest('id')->paginate(20);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn ($r) => $this->payload($r, $request))->values(),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
+                'can_dispatch' => $u->can('stock'), 'to_dispatch' => $u->can('stock') ? $toDispatch()->count() : 0],
         ]);
     }
 
@@ -92,20 +97,57 @@ class TransferRequestController extends Controller
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
     }
 
-    /** استلام (أمين مخزون فرع الوجهة): lines [product_id => الكمية المستلمة] (الفاضي = كامل المرسل)، والعجز يحتاج notes — الرفض بسبب من الويب */
+    /** صرف (أمين مخزون فرع المصدر): quantities [item_id => الكمية المصروفة] (الفاضي = المطلوب) → تحويل مُرسل */
+    public function dispatch(Request $request, TransferRequest $transferRequest): JsonResponse
+    {
+        $this->own($request, $transferRequest);
+        abort_unless($this->canDispatch($request, $transferRequest), 403, 'الصرف لأمين مخزون فرع المصدر.');
+        $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'], 'review_note' => ['nullable', 'string', 'max:500']]);
+        $this->service->dispatch($transferRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null);
+
+        return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
+    }
+
+    public function reject(Request $request, TransferRequest $transferRequest): JsonResponse
+    {
+        $this->own($request, $transferRequest);
+        abort_unless($this->canDispatch($request, $transferRequest), 403, 'الرفض لأمين مخزون فرع المصدر.');
+        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => 'سبب الرفض']);
+        $this->service->reject($transferRequest, $request->user(), $d['review_note']);
+
+        return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
+    }
+
+    /**
+     * استلام (أمين مخزون فرع الوجهة): lines [product_id => الكمية المستلمة] أو [product_id => {received, rejected, reason, action, note}]
+     * (الفاضي = كامل المرسل). المرفوض يحتاج سبب من REJECT_REASONS ويرجع للمصدر أو يُتلف، والعجز يحتاج notes أو note الصنف.
+     */
     public function receive(Request $request, TransferRequest $transferRequest, StockTransferService $transfers): JsonResponse
     {
         $this->own($request, $transferRequest);
         abort_unless($this->canReceive($request, $transferRequest), 403, 'الاستلام لأمين مخزون فرع الوجهة.');
-        $d = $request->validate(['lines' => ['nullable', 'array'], 'lines.*' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:500']]);
-        $transfers->receive($transferRequest->transfer, array_filter($d['lines'] ?? [], fn ($v) => $v !== null && $v !== ''), $d['notes'] ?? null, $request->user());
+        $d = $request->validate([
+            'lines' => ['nullable', 'array'],
+            'lines.*' => [fn ($a, $v, $fail) => is_array($v) || $v === null || $v === '' || (is_numeric($v) && $v >= 0) ? null : $fail('الكمية المستلمة غير صحيحة.')],
+            'lines.*.received' => ['nullable', 'numeric', 'min:0'], 'lines.*.rejected' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.reason' => ['nullable', Rule::in(array_keys(StockTransfer::REJECT_REASONS))], 'lines.*.action' => ['nullable', Rule::in(array_keys(StockTransfer::REJECT_ACTIONS))],
+            'lines.*.note' => ['nullable', 'string', 'max:500'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        $lines = array_filter($request->input('lines', []), fn ($v) => $v !== null && $v !== '');
+        $transfers->receive($transferRequest->transfer, $lines, $d['notes'] ?? null, $request->user());
 
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
     }
 
     private function with(): array
     {
-        return ['items.product:id,name,unit', 'fromLocation.branch', 'toLocation.branch', 'reviewer:id,name', 'transfer'];
+        return ['items.product:id,name,unit', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer'];
+    }
+
+    private function canDispatch(Request $request, TransferRequest $r): bool
+    {
+        return $r->status === 'pending' && $request->user()->can('stock') && $request->user()->canAccessBranch($r->from_branch_id);
     }
 
     private function canReceive(Request $request, TransferRequest $r): bool
@@ -125,9 +167,13 @@ class TransferRequestController extends Controller
             'review' => $r->reviewed_at ? ['by' => $r->reviewer?->name, 'at' => $r->reviewed_at->toIso8601String(), 'note' => $r->review_note] : ($r->review_note ? ['note' => $r->review_note] : null),
             'transfer' => $r->transfer ? ['number' => $r->transfer->number, 'status' => $r->transfer->status, 'status_label' => StockTransfer::STATUSES[$r->transfer->status],
                 'receipt_number' => $r->transfer->receipt_number] : null,
-            'can_receive' => $this->canReceive($request, $r),
+            'requester' => $r->requester?->name,
+            'can_dispatch' => $this->canDispatch($request, $r),
+            'can_receive' => $can = $this->canReceive($request, $r),
+            'reject_reasons' => $can ? StockTransfer::REJECT_REASONS : null,
+            'reject_actions' => $can ? StockTransfer::REJECT_ACTIONS : null,
             'items' => $r->items->map(fn ($i) => [
-                'product_id' => $i->product_id, 'name' => $i->product->name, 'unit' => Product::unitLabel($i->product->unit),
+                'item_id' => $i->id, 'product_id' => $i->product_id, 'name' => $i->product->name, 'unit' => Product::unitLabel($i->product->unit),
                 'quantity' => $i->quantity, 'sent_quantity' => $i->sent_quantity, 'note' => $i->note, 'src' => (float) ($src[$i->product_id] ?? 0),
             ])->values(),
         ];

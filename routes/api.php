@@ -44,6 +44,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/transfer-requests', [\App\Http\Controllers\Api\TransferRequestController::class, 'store']);
         Route::get('/transfer-requests/{transferRequest}', [\App\Http\Controllers\Api\TransferRequestController::class, 'show'])->whereNumber('transferRequest');
         Route::post('/transfer-requests/{transferRequest}/cancel', [\App\Http\Controllers\Api\TransferRequestController::class, 'cancel'])->whereNumber('transferRequest');
+        Route::post('/transfer-requests/{transferRequest}/dispatch', [\App\Http\Controllers\Api\TransferRequestController::class, 'dispatch'])->whereNumber('transferRequest');
+        Route::post('/transfer-requests/{transferRequest}/reject', [\App\Http\Controllers\Api\TransferRequestController::class, 'reject'])->whereNumber('transferRequest');
         Route::post('/transfer-requests/{transferRequest}/receive', [\App\Http\Controllers\Api\TransferRequestController::class, 'receive'])->whereNumber('transferRequest');
 
         Route::get('/notifications', [\App\Http\Controllers\Api\NotificationController::class, 'index']);

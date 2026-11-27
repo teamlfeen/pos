@@ -139,6 +139,64 @@ class TransferRequestTest extends TestCase
         $this->assertEqualsWithDelta(50, $this->level($this->jedStore, $this->a), 0.001);
     }
 
+    public function test_app_dispatch_reject_and_receive_with_rejected_quantity(): void
+    {
+        $r = $this->submit();
+        $r2 = $this->submit([['product_id' => $this->b->id, 'quantity' => 1]]);
+
+        // الطالب ومن ليس من فرع المصدر ما يصرف ولا يرفض
+        Sanctum::actingAs($this->employee);
+        $this->getJson('/api/v1/transfer-requests')->assertJsonPath('meta.can_dispatch', false)->assertJsonPath('meta.to_dispatch', 0)->assertJsonPath('data.0.can_dispatch', false);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch")->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->mainKeeper);
+        $this->getJson('/api/v1/transfer-requests?box=to_dispatch')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/reject", ['review_note' => 'x'])->assertForbidden();
+
+        // أمين جدة: «مطلوب منك» فيه الطلبين، يرفض الثاني بسبب ويصرف الأول بكمية معدّلة
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->jedKeeper);
+        $box = $this->getJson('/api/v1/transfer-requests?box=to_dispatch')->assertOk()->assertJsonPath('meta.to_dispatch', 2)->assertJsonPath('data.0.can_dispatch', true)->json();
+        $this->assertSame($this->employee->name, $box['data'][0]['requester']);
+        $this->postJson("/api/v1/transfer-requests/{$r2->id}/reject")->assertJsonValidationErrors('review_note');
+        $this->postJson("/api/v1/transfer-requests/{$r2->id}/reject", ['review_note' => 'محجوز لعميل'])->assertOk()->assertJsonPath('data.status', 'rejected');
+        $itemA = collect($box['data'])->firstWhere('id', $r->id)['items'][0]['item_id'];
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch", ['quantities' => [$itemA => 10], 'review_note' => 'الباقي الأسبوع الجاي'])
+            ->assertOk()->assertJsonPath('data.status', 'sent')->assertJsonPath('data.can_dispatch', false)->assertJsonPath('data.items.0.sent_quantity', 10);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch")->assertForbidden();
+        $this->assertEqualsWithDelta(40, $this->level($this->jedStore, $this->a), 0.001);
+        $this->assertEqualsCanonicalizing(['transfer_request.rejected', 'transfer_request.sent'], $this->employee->unreadNotifications()->get()->pluck('data.kind')->all());
+
+        // أمين الوجهة يستلم: 7 سليم + 2 تالف يرجع للمصدر + 1 عجز بملاحظة الصنف، وb مرفوض كله إتلاف
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->mainKeeper);
+        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertJsonPath('data.reject_reasons.damaged', 'تالف');
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2]]])->assertJsonValidationErrors('received');
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2, 'reason' => 'bad']]])->assertJsonValidationErrors('lines.'.$this->a->id.'.reason');
+        $mainA = $this->level($this->mainShow, $this->a);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [
+            $this->a->id => ['received' => 7, 'rejected' => 2, 'reason' => 'damaged', 'action' => 'return', 'note' => 'حبة ناقصة'],
+            $this->b->id => ['received' => 0, 'rejected' => 4, 'reason' => 'expired', 'action' => 'waste'],
+        ]])->assertOk()->assertJsonPath('data.status', 'received');
+        $this->assertEqualsWithDelta($mainA + 7, $this->level($this->mainShow, $this->a), 0.001);
+        $this->assertEqualsWithDelta(42, $this->level($this->jedStore, $this->a), 0.001); // التالف رجع
+        $this->assertEqualsWithDelta(46, $this->level($this->jedStore, $this->b), 0.001); // المنتهي أُتلف
+        $items = collect(StockTransfer::find($r->fresh()->stock_transfer_id)->items)->keyBy('product_id');
+        $this->assertSame(['damaged', 'return', 'حبة ناقصة'], [$items[$this->a->id]['reject_reason'], $items[$this->a->id]['reject_action'], $items[$this->a->id]['note']]);
+        $this->assertSame(['expired', 'waste'], [$items[$this->b->id]['reject_reason'], $items[$this->b->id]['reject_action']]);
+
+        // السند A4 بعد الاستلام: المستلم والمرفوض وسببه، والـ PDF
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->mainKeeper)->get(route('transfer-requests.show', $r))->assertSee('طباعة السند');
+        $this->get(route('transfer-requests.print', $r))->assertOk()->assertSee('سند تحويل مخزون — تسليم واستلام')->assertSee('منتهي الصلاحية')->assertSee('رجع للمصدر')->assertSee('حبة ناقصة');
+        $this->get(route('transfer-requests.pdf', $r))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        // قائمة التجهيز للطلب المعلّق، ومن خارج الفروع ما يشوفه
+        $p = $this->submit();
+        $this->actingAs($this->jedKeeper)->get(route('transfer-requests.print', $p))->assertOk()->assertSee('قائمة تجهيز')->assertSee('المتوفر بالمصدر');
+        $other = User::create(['establishment_id' => $this->employee->establishment_id, 'name' => 'آخر', 'email' => 'other@sabeel.test', 'role' => 'cashier', 'role_id' => $this->employee->role_id, 'password' => 'Other@123']);
+        $this->actingAs($other)->get(route('transfer-requests.print', $p))->assertNotFound();
+    }
+
     public function test_app_endpoints_locations_products_store_and_list(): void
     {
         $this->actingAs($this->employee)->get(route('transfer-requests.create', ['to' => $this->mainShow, 'from' => $this->jedStore]))->assertOk()->assertSee('مطلوب من');

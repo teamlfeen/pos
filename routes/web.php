@@ -148,6 +148,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
         Route::get('/{transferRequest}', 'show')->name('show');
+        Route::get('/{transferRequest}/print', 'print')->name('print');
+        Route::get('/{transferRequest}/pdf', 'pdf')->name('pdf');
         Route::post('/{transferRequest}/dispatch', 'dispatch')->name('dispatch');
         Route::match(['post', 'put'], '/{transferRequest}/reject', 'reject')->name('reject');
         Route::post('/{transferRequest}/cancel', 'cancel')->name('cancel');

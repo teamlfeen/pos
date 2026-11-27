@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Location;
+use App\Models\StockTransfer;
 use App\Models\Product;
 use App\Models\TransferRequest;
 use App\Models\User;
 use App\Services\TransferRequestService;
+use App\Support\Barcode;
+use App\Support\InvoicePdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -123,6 +127,41 @@ class TransferRequestController extends Controller
         $this->service->cancel($transferRequest, $request->user());
 
         return back()->with('status', 'تم إلغاء الطلب '.$transferRequest->number.'.');
+    }
+
+    /** سند طلب التحويل A4: قائمة تجهيز للمصدر قبل الصرف، وسند تسليم/استلام بعده */
+    public function print(Request $request, TransferRequest $transferRequest): View
+    {
+        $this->own($request, $transferRequest);
+
+        return view('transfer-requests.a4', $this->docData($transferRequest) + ['pdfUrl' => route('transfer-requests.pdf', $transferRequest), 'backUrl' => route('transfer-requests.show', $transferRequest)]);
+    }
+
+    public function pdf(Request $request, TransferRequest $transferRequest): Response
+    {
+        $this->own($request, $transferRequest);
+
+        return response(InvoicePdf::fromHtml(view('transfer-requests.a4', $this->docData($transferRequest, true))->render(), 'طلب تحويل '.$transferRequest->number), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$transferRequest->number.'.pdf"',
+        ]);
+    }
+
+    private function docData(TransferRequest $r, bool $forPdf = false): array
+    {
+        $r->loadMissing('items.product:id,name,sku,unit', 'fromLocation.branch.establishment', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer');
+        $t = $r->transfer;
+
+        return [
+            'req' => $r, 'est' => $r->fromLocation->branch->establishment, 'forPdf' => $forPdf,
+            'src' => DB::table('stock_levels')->where('location_id', $r->from_location_id)->pluck('quantity', 'product_id'),
+            // المستلم والمرفوض من بنود التحويل بعد استلامه
+            'got' => $t && $t->status === 'received' ? collect($t->items)->keyBy('product_id') : collect(),
+            'receivedBy' => $t?->receiver?->name,
+            'transfer' => $t, 'reasons' => StockTransfer::REJECT_REASONS,
+            'qr' => Barcode::qrDataUri(route('transfer-requests.show', $r), 150),
+            'code' => Barcode::code128DataUri($r->number, 40),
+        ];
     }
 
     private function isDispatcher(User $u, TransferRequest $r): bool

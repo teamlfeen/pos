@@ -147,7 +147,7 @@ class Api {
 
   // طلبات الشراء الداخلية (احتياج الفرع)
   // ── طلبات تحويل المخزون ──
-  Future<Map<String, dynamic>> transferRequests({int page = 1}) => get('/transfer-requests', {'page': page});
+  Future<Map<String, dynamic>> transferRequests({int page = 1, String? box}) => get('/transfer-requests', {'page': page, 'box': ?box});
 
   Future<Map<String, dynamic>> transferRequestLocations() => get('/transfer-requests/locations');
 
@@ -158,7 +158,14 @@ class Api {
 
   Future<Map<String, dynamic>> cancelTransferRequest(int id) async => (await post('/transfer-requests/$id/cancel'))['data'];
 
-  Future<Map<String, dynamic>> receiveTransferRequest(int id, {Map<String, double>? lines, String? notes}) async =>
+  /// صرف (أمين مخزون المصدر): quantities [item_id => الكمية]
+  Future<Map<String, dynamic>> dispatchTransferRequest(int id, {Map<String, double>? quantities, String? note}) async =>
+      (await post('/transfer-requests/$id/dispatch', {'quantities': ?quantities, if (note != null && note.isNotEmpty) 'review_note': note}))['data'];
+
+  Future<Map<String, dynamic>> rejectTransferRequest(int id, String note) async => (await post('/transfer-requests/$id/reject', {'review_note': note}))['data'];
+
+  /// lines [product_id => الكمية] أو [product_id => {received, rejected, reason, action, note}]
+  Future<Map<String, dynamic>> receiveTransferRequest(int id, {Map<String, Object>? lines, String? notes}) async =>
       (await post('/transfer-requests/$id/receive', {'lines': ?lines, if (notes != null && notes.isNotEmpty) 'notes': notes}))['data'];
 
   // ── الإشعارات (نتيجة طلبات الموظف) ──
