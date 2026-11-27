@@ -312,6 +312,7 @@ class Ledger
             'income' => 'income_'.($m->expense_type ?: 'other'),
             'deposit', 'withdrawal' => 'owner_current',
             'transfer' => 'transfer_clearing',
+            'cash_over_short' => 'cash_over_short',
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];

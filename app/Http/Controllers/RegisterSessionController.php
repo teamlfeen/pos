@@ -60,10 +60,13 @@ class RegisterSessionController extends Controller
     {
         $session->load('cashRegister.branch', 'opener', 'closer');
         abort_unless($request->user()->canAccessBranch($session->cashRegister->branch_id), 404);
+        $summary = $session->isOpen() ? $this->sessions->summary($session) : $session->totals;
 
         return view('sessions.show', [
             'session' => $session,
-            'summary' => $session->isOpen() ? $this->sessions->summary($session) : $session->totals,
+            'summary' => $summary,
+            'denominations' => RegisterSessionService::DENOMINATIONS,
+            'terms' => $session->isOpen() ? $this->sessions->terminalsFor($session, $summary) : collect(),
         ]);
     }
 
@@ -72,11 +75,39 @@ class RegisterSessionController extends Controller
         $session->load('cashRegister');
         abort_unless($request->user()->can('manage-cash') && $request->user()->canAccessBranch($session->cashRegister->branch_id), 403);
         $data = $request->validate([
-            'counted_cash' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'counted_cash' => ['required_without:denominations', 'nullable', 'numeric', 'min:0', 'max:9999999'],
+            'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'terminals' => ['nullable', 'array'], 'terminals.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ]);
-        $this->sessions->close($session, (float) $data['counted_cash'], $request->user(), $data['notes'] ?? null);
+        ], [], ['counted_cash' => 'النقد المعدود']);
+        $denoms = array_filter($data['denominations'] ?? [], fn ($n) => (int) $n > 0);
+        if (! $denoms && ($data['counted_cash'] ?? null) === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['counted_cash' => 'اكتب النقد المعدود أو عُدّ الفئات.']);
+        }
+        $s = $this->sessions->close($session, (float) ($data['counted_cash'] ?? 0), $request->user(), $data['notes'] ?? null, $denoms, $data['terminals'] ?? []);
+        $d = $s->totals['difference'];
 
-        return redirect()->route('sessions.show', $session)->with('status', 'تم إغلاق الوردية.');
+        return redirect()->route('sessions.show', $session)->with('status', 'تم إغلاق الوردية'.(abs($d) >= 0.01 ? ' — '.($d < 0 ? 'عجز ' : 'زيادة ').number_format(abs($d), 2).' سُجّل في حساب عجز وزيادة الصناديق.' : ' بدون فروقات.'));
+    }
+
+    /** تقرير Z للوردية: حراري 80/58 ملم أو PDF */
+    public function report(Request $request, RegisterSession $session): View|\Illuminate\Http\Response
+    {
+        $session->load('cashRegister.branch.establishment', 'opener', 'closer');
+        abort_unless($request->user()->canAccessBranch($session->cashRegister->branch_id), 404);
+        $pdf = $request->routeIs('sessions.report.pdf');
+        $data = [
+            'session' => $session, 'est' => $session->cashRegister->branch->establishment, 'forPdf' => $pdf,
+            'summary' => $session->isOpen() ? $this->sessions->summary($session) : $session->totals,
+            'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
+            'pdfUrl' => route('sessions.report.pdf', $session), 'backUrl' => route('sessions.show', $session),
+        ];
+        if (! $pdf) {
+            return view('sessions.z-report', $data);
+        }
+
+        return response(\App\Support\InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), 'تقرير وردية '.$session->id, $data['width']), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Z-'.$session->id.'.pdf"',
+        ]);
     }
 }

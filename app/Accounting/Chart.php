@@ -98,6 +98,9 @@ class Chart
                     ['5301', 'عمولات أجهزة الشبكة', 'Card terminal fees', 'expense', false, 'card_fees'],
                     ['5302', 'رسوم التحويلات البنكية', 'Transfer fees', 'expense', false, 'transfer_fees'],
                 ]],
+                ['54', 'فروقات النقدية', 'Cash differences', 'expense', true, null, [
+                    ['5401', 'عجز وزيادة الصناديق', 'Cash over/short', 'expense', false, 'cash_over_short'],
+                ]],
             ]],
         ];
     }

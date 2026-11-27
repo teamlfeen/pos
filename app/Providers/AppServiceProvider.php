@@ -31,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
             'account_transfer' => \App\Models\AccountTransfer::class,
             'stock_count' => \App\Models\StockCount::class,
             'payroll_run' => \App\Models\PayrollRun::class,
+            'register_session' => \App\Models\RegisterSession::class,
             'financial_account' => \App\Models\FinancialAccount::class,
             'stock_movement' => \App\Models\StockMovement::class,
             'establishment' => \App\Models\Establishment::class,

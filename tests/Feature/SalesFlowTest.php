@@ -258,6 +258,42 @@ class SalesFlowTest extends TestCase
         $this->assertSame('300.00', RegisterSession::latest('id')->first()->opening_cash);
     }
 
+    public function test_close_with_denominations_terminal_check_posts_cash_over_short(): void
+    {
+        $p = $this->product(100);
+        $session = $this->register->openSession;
+        $terminal = $this->manualTerminal();
+        $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 2]], 'payments' => [
+            ['method' => 'cash', 'amount' => 150], ['method' => 'card', 'amount' => 50, 'payment_terminal_id' => $terminal->id],
+        ]])->assertCreated();
+        $cashBefore = (float) \App\Models\FinancialAccount::find($this->register->cash_account_id)->balance;
+
+        $this->actingAs($this->cashier)->get(route('sessions.show', $session))->assertOk()->assertSee('عدّ الفئات')->assertSee('مطابقة أجهزة الشبكة')->assertSee('TID '.$terminal->terminal_id);
+        $this->get(route('sessions.report', $session))->assertOk()->assertSee('تقرير وردية مفتوحة (X)');
+        $this->post(route('sessions.close', $session), [])->assertSessionHasErrors('counted_cash');
+
+        // 895 متوقع: 500×1 + 200×1 + 100×1 + 50×1 + 20×2 = 890 (عجز 5)، والجهاز 45 بدل 50
+        $this->post(route('sessions.close', $session), ['counted_cash' => 9999, 'denominations' => ['500' => 1, '200' => 1, '100' => 1, '50' => 1, '20' => 2, '0.5' => 0], 'terminals' => [$terminal->id => 45]])
+            ->assertRedirect()->assertSessionHas('status', fn ($s) => str_contains($s, 'عجز 5.00'));
+        $session->refresh();
+        $this->assertSame('890.00', $session->counted_cash);
+        $this->assertCount(5, $session->totals['denominations']);
+        $check = collect($session->totals['terminal_check'])->firstWhere('id', $terminal->id);
+        $this->assertEquals([50.0, 45.0, -5.0], [$check['expected'], $check['reported'], $check['difference']]);
+
+        // العجز حركة صندوق مربوطة بالوردية → رصيد الصندوق = المعدود، والقيد على حساب عجز وزيادة الصناديق
+        $m = \App\Models\CashMovement::where('category', 'cash_over_short')->sole();
+        $this->assertSame(['out', '5.00', 'register_session', $session->id], [$m->direction, $m->amount, $m->source_type, $m->source_id]);
+        $this->assertEqualsWithDelta($cashBefore - 5, (float) \App\Models\FinancialAccount::find($this->register->cash_account_id)->balance, 0.001);
+        $line = \App\Models\JournalLine::whereHas('account', fn ($q) => $q->where('system_key', 'cash_over_short'))->sole();
+        $this->assertEqualsWithDelta(5, (float) $line->debit, 0.001);
+
+        // تقرير Z حراري وPDF
+        $this->get(route('sessions.report', $session))->assertOk()->assertSee('تقرير إغلاق وردية (Z)')->assertSee('عجز 5.00')->assertSee('200 × 1');
+        $this->get(route('sessions.report.pdf', $session).'?width=58')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('sessions.show', $session))->assertSee('طباعة تقرير Z');
+    }
+
     public function test_purchase_receives_stock_updates_cost_and_supplier_balance(): void
     {
         $p = $this->product(100);

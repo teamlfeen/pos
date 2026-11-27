@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Invoice;
+use App\Models\PaymentTerminal;
 use App\Models\RegisterSession;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,7 @@ class RegisterSessionService
         }
 
         $terminals = $rows->where('method', 'card')->groupBy('payment_terminal_id')->map(fn ($g) => [
+            'id' => $g->first()->payment_terminal_id,
             'terminal' => $g->first()->terminal?->name,
             'tid' => $g->first()->terminal?->terminal_id,
             'in' => round((float) $g->where('direction', 'in')->sum('total'), 2),
@@ -65,23 +67,77 @@ class RegisterSessionService
         ];
     }
 
-    public function close(RegisterSession $session, float $countedCash, User $user, ?string $notes = null): RegisterSession
+    /** أجهزة المطابقة: المستخدمة في الوردية + النشطة المربوطة بالصندوق */
+    public function terminalsFor(RegisterSession $session, array $summary)
     {
-        if (! $session->isOpen()) {
-            throw ValidationException::withMessages(['session' => 'الوردية مغلقة مسبقاً.']);
-        }
-        $summary = $this->summary($session);
-        $summary['difference'] = round($countedCash - $summary['expected_cash'], 2);
+        $used = array_filter(array_column($summary['terminals'], 'id'));
 
-        $session->update([
-            'closed_by' => $user->id,
-            'closed_at' => now(),
-            'expected_cash' => $summary['expected_cash'],
-            'counted_cash' => round($countedCash, 2),
-            'totals' => $summary,
-            'notes' => $notes,
-        ]);
+        return PaymentTerminal::where('branch_id', $session->cashRegister->branch_id)
+            ->where(fn ($q) => $q->whereIn('id', $used)->orWhere(fn ($q) => $q->where('cash_register_id', $session->cash_register_id)->where('is_active', true)))
+            ->orderBy('name')->get();
+    }
 
-        return $session;
+    /** فئات الريال للعدّ (ورق ثم معدن) */
+    public const DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 1, 2.0, 0.5, 0.25, 0.1, 0.05];
+
+    /**
+     * الإغلاق: النقد المعدود (أو مجموع الفئات [قيمة => عدد])، ومطابقة كل جهاز شبكة مع تقرير الجهاز (terminalCounts [id => المبلغ])،
+     * والفرق النقدي يُسجَّل حركة «عجز/زيادة الصندوق» فيصير رصيد حساب الصندوق = المعدود فعلاً.
+     */
+    public function close(RegisterSession $session, float $countedCash, User $user, ?string $notes = null, array $denominations = [], array $terminalCounts = []): RegisterSession
+    {
+        return DB::transaction(function () use ($session, $countedCash, $user, $notes, $denominations, $terminalCounts) {
+            $session = RegisterSession::with('cashRegister.branch')->lockForUpdate()->findOrFail($session->id);
+            if (! $session->isOpen()) {
+                throw ValidationException::withMessages(['session' => 'الوردية مغلقة مسبقاً.']);
+            }
+            $summary = $this->summary($session);
+
+            $denoms = [];
+            foreach (self::DENOMINATIONS as $v) {
+                $n = (int) ($denominations[(string) $v] ?? $denominations[$v] ?? 0);
+                if ($n > 0) {
+                    $denoms[] = ['value' => $v, 'count' => $n, 'total' => round($v * $n, 2)];
+                }
+            }
+            if ($denoms) {
+                $countedCash = round(array_sum(array_column($denoms, 'total')), 2);
+            }
+            $summary['denominations'] = $denoms;
+            $summary['difference'] = round($countedCash - $summary['expected_cash'], 2);
+
+            // مطابقة أجهزة الشبكة: المتوقع من النظام مقابل تقرير الجهاز (الإجمالي في إيصال التسوية)
+            $expected = collect($summary['terminals'])->keyBy('id');
+            $summary['terminal_check'] = $this->terminalsFor($session, $summary)
+                ->map(function ($t) use ($expected, $terminalCounts) {
+                    $exp = round((float) ($expected[$t->id]['in'] ?? 0) - (float) ($expected[$t->id]['out'] ?? 0), 2);
+                    $rep = array_key_exists($t->id, $terminalCounts) && $terminalCounts[$t->id] !== null && $terminalCounts[$t->id] !== '' ? round((float) $terminalCounts[$t->id], 2) : null;
+
+                    return ['id' => $t->id, 'terminal' => $t->name, 'tid' => $t->terminal_id, 'count' => (int) ($expected[$t->id]['count'] ?? 0),
+                        'expected' => $exp, 'reported' => $rep, 'difference' => $rep === null ? null : round($rep - $exp, 2)];
+                })->values()->all();
+
+            $session->update([
+                'closed_by' => $user->id,
+                'closed_at' => now(),
+                'expected_cash' => $summary['expected_cash'],
+                'counted_cash' => round($countedCash, 2),
+                'totals' => $summary,
+                'notes' => $notes,
+            ]);
+
+            if (abs($summary['difference']) >= 0.01 && $session->cashRegister->cash_account_id) {
+                $r = $session->cashRegister;
+                CashMovement::create([
+                    'establishment_id' => $r->branch->establishment_id, 'branch_id' => $r->branch_id, 'cash_register_id' => $r->id,
+                    'register_session_id' => $session->id, 'direction' => $summary['difference'] > 0 ? 'in' : 'out', 'method' => 'cash',
+                    'amount' => abs($summary['difference']), 'financial_account_id' => $r->cash_account_id, 'category' => 'cash_over_short',
+                    'source_type' => $session->getMorphClass(), 'source_id' => $session->id, 'reference' => 'SES-'.$session->id,
+                    'description' => ($summary['difference'] > 0 ? 'زيادة' : 'عجز').' عند إغلاق وردية '.$r->name.' — '.$user->name, 'user_id' => $user->id,
+                ]);
+            }
+
+            return $session;
+        });
     }
 }

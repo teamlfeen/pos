@@ -29,20 +29,103 @@
         </div>
 
         @if ($session->isOpen())
-            <form method="POST" action="{{ route('sessions.close', $session) }}" class="card h-fit space-y-3">
+            @php
+                $exp = collect($summary['terminals'])->keyBy('id');
+            @endphp
+            <form method="POST" action="{{ route('sessions.close', $session) }}" class="card h-fit space-y-4" id="close-form">
                 @csrf
-                <div class="font-bold">إغلاق الوردية</div>
-                <div><label class="label">النقد المعدود فعلياً</label><input name="counted_cash" type="number" step="0.01" min="0" required class="input text-lg"></div>
-                <div><label class="label">ملاحظات</label><textarea name="notes" class="input" rows="2"></textarea></div>
-                <button class="btn btn-primary w-full" onclick="return confirm('إغلاق الوردية؟')">إغلاق وطباعة الملخص</button>
+                <div class="flex items-center justify-between">
+                    <div class="font-bold">إغلاق الوردية</div>
+                    <a href="{{ route('sessions.report', $session) }}" target="_blank" class="text-sm text-slate-500 hover:underline">تقرير X</a>
+                </div>
+                <div>
+                    <div class="mb-2 flex items-center justify-between text-sm"><span class="font-semibold">عدّ الفئات</span><button type="button" class="text-slate-500 hover:underline" data-clear>تصفير</button></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach ($denominations as $v)
+                            <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1.5 dark:border-slate-700">
+                                <span class="w-12 shrink-0 text-sm font-semibold tabular-nums">{{ rtrim(rtrim(number_format($v, 2), '0'), '.') }}</span>
+                                <span class="text-xs text-slate-400">×</span>
+                                <input type="number" min="0" step="1" inputmode="numeric" name="denominations[{{ $v }}]" data-denom="{{ $v }}" class="input !h-8 !px-2 text-center tabular-nums" placeholder="0" value="{{ old('denominations.'.$v) }}">
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+                <div>
+                    <label class="label">النقد المعدود فعلياً</label>
+                    <input name="counted_cash" type="number" step="0.01" min="0" class="input text-lg tabular-nums" data-counted value="{{ old('counted_cash') }}" placeholder="مجموع الفئات أو اكتبه مباشرة">
+                    <div class="mt-1 flex justify-between text-sm"><span class="text-slate-500">المتوقع {{ $f($summary['expected_cash']) }}</span><span class="font-semibold tabular-nums" data-diff></span></div>
+                </div>
+                @if ($terms->isNotEmpty())
+                    <div>
+                        <div class="mb-1 text-sm font-semibold">مطابقة أجهزة الشبكة</div>
+                        <div class="mb-2 text-xs text-slate-500">اكتب إجمالي تقرير التسوية من كل جهاز.</div>
+                        <div class="space-y-2">
+                            @foreach ($terms as $t)
+                                @php $e = round(($exp[$t->id]['in'] ?? 0) - ($exp[$t->id]['out'] ?? 0), 2); @endphp
+                                <div class="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+                                    <div class="flex justify-between text-sm"><span class="font-semibold">{{ $t->name }}</span><span class="text-slate-500" dir="ltr">TID {{ $t->terminal_id }}</span></div>
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <span class="text-xs text-slate-500">النظام {{ $f($e) }}</span>
+                                        <input type="number" step="0.01" min="0" name="terminals[{{ $t->id }}]" data-term="{{ $e }}" class="input !h-8 flex-1 tabular-nums" placeholder="تقرير الجهاز" value="{{ old('terminals.'.$t->id) }}">
+                                        <span class="w-20 text-end text-xs font-semibold tabular-nums" data-term-diff></span>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+                <div><label class="label">ملاحظات</label><textarea name="notes" class="input" rows="2">{{ old('notes') }}</textarea></div>
+                <button class="btn btn-primary w-full" onclick="return confirm('إغلاق الوردية؟ أي فرق نقدي يُسجّل في حساب عجز وزيادة الصناديق.')">إغلاق الوردية</button>
             </form>
+            <script>
+                (() => {
+                    const form = document.getElementById('close-form'), expected = {{ (float) $summary['expected_cash'] }};
+                    const counted = form.querySelector('[data-counted]'), diffEl = form.querySelector('[data-diff]');
+                    const fmt = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    const showDiff = (el, d) => { el.textContent = Math.abs(d) < 0.005 ? 'مطابق' : (d < 0 ? 'عجز ' : 'زيادة ') + fmt(Math.abs(d)); el.className = el.className.replace(/ ?text-rose-600/g, '') + (d < -0.005 ? ' text-rose-600' : ''); };
+                    const sumDenoms = () => {
+                        let total = 0, any = false;
+                        form.querySelectorAll('[data-denom]').forEach(i => { const n = parseInt(i.value || '0', 10); if (n > 0) { any = true; total += n * parseFloat(i.dataset.denom); } });
+                        if (any) { counted.value = total.toFixed(2); counted.readOnly = true; } else { counted.readOnly = false; }
+                        update();
+                    };
+                    const update = () => { if (counted.value !== '') showDiff(diffEl, parseFloat(counted.value) - expected); else diffEl.textContent = ''; };
+                    form.querySelectorAll('[data-denom]').forEach(i => i.addEventListener('input', sumDenoms));
+                    counted.addEventListener('input', update);
+                    form.querySelectorAll('[data-term]').forEach(i => i.addEventListener('input', () => {
+                        const out = i.parentElement.querySelector('[data-term-diff]');
+                        if (i.value === '') out.textContent = ''; else showDiff(out, parseFloat(i.value) - parseFloat(i.dataset.term));
+                    }));
+                    form.querySelector('[data-clear]').addEventListener('click', () => { form.querySelectorAll('[data-denom]').forEach(i => i.value = ''); sumDenoms(); });
+                    sumDenoms();
+                })();
+            </script>
         @else
             <div class="card h-fit space-y-2">
                 <div class="font-bold">ملخص الإغلاق</div>
-                <div class="flex justify-between text-sm"><span>المعدود</span><span class="tabular-nums">{{ $f($session->counted_cash) }}</span></div>
                 <div class="flex justify-between text-sm"><span>المتوقع</span><span class="tabular-nums">{{ $f($session->expected_cash) }}</span></div>
+                <div class="flex justify-between text-sm"><span>المعدود</span><span class="tabular-nums">{{ $f($session->counted_cash) }}</span></div>
+                @isset($summary['difference'])
+                    <div class="flex justify-between text-sm font-semibold"><span>الفرق</span><span @class(['tabular-nums', 'text-rose-600' => $summary['difference'] < 0])>{{ abs($summary['difference']) < 0.01 ? 'مطابق' : ($summary['difference'] < 0 ? 'عجز ' : 'زيادة ').$f(abs($summary['difference'])) }}</span></div>
+                    @if (abs($summary['difference']) >= 0.01)<div class="text-xs text-slate-500">سُجّل الفرق في حساب «عجز وزيادة الصناديق» فصار رصيد الصندوق = المعدود.</div>@endif
+                @endisset
+                @if (! empty($summary['denominations']))
+                    <div class="border-t border-slate-200 pt-2 text-sm dark:border-slate-700">
+                        <div class="mb-1 font-semibold">عدّ الفئات</div>
+                        @foreach ($summary['denominations'] as $d)<div class="flex justify-between text-slate-600 dark:text-slate-300"><span class="tabular-nums">{{ rtrim(rtrim(number_format($d['value'], 2), '0'), '.') }} × {{ $d['count'] }}</span><span class="tabular-nums">{{ $f($d['total']) }}</span></div>@endforeach
+                    </div>
+                @endif
+                @if (! empty($summary['terminal_check']))
+                    <div class="border-t border-slate-200 pt-2 text-sm dark:border-slate-700">
+                        <div class="mb-1 font-semibold">مطابقة أجهزة الشبكة</div>
+                        @foreach ($summary['terminal_check'] as $t)
+                            <div class="flex justify-between"><span>{{ $t['terminal'] }}</span><span @class(['tabular-nums', 'text-rose-600' => $t['difference'] !== null && abs($t['difference']) >= 0.01])>{{ $t['reported'] === null ? 'لم يُدخل' : (abs($t['difference']) < 0.01 ? 'مطابق' : 'فرق '.$f($t['difference'])) }}</span></div>
+                        @endforeach
+                    </div>
+                @endif
                 @if ($session->notes)<div class="text-sm text-slate-500">{{ $session->notes }}</div>@endif
-                <button type="button" class="btn btn-ghost w-full" onclick="print()">طباعة</button>
+                <a href="{{ route('sessions.report', $session) }}" target="_blank" class="btn btn-primary w-full">طباعة تقرير Z (حراري)</a>
+                <a href="{{ route('sessions.report.pdf', $session) }}" target="_blank" class="btn btn-ghost w-full">PDF</a>
             </div>
         @endif
     </div>

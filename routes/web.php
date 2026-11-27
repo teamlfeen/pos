@@ -111,6 +111,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/registers/{register}/sessions', [RegisterSessionController::class, 'open'])->name('sessions.open');
     Route::get('/sessions/{session}', [RegisterSessionController::class, 'show'])->name('sessions.show');
     Route::post('/sessions/{session}/close', [RegisterSessionController::class, 'close'])->name('sessions.close');
+    Route::get('/sessions/{session}/report', [RegisterSessionController::class, 'report'])->name('sessions.report');
+    Route::get('/sessions/{session}/report/pdf', [RegisterSessionController::class, 'report'])->name('sessions.report.pdf');
 
     Route::controller(\App\Http\Controllers\PurchaseRequestController::class)->prefix('purchase-requests')->name('purchase-requests.')->group(function () {
         Route::get('/', 'index')->name('index');

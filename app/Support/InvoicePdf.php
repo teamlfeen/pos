@@ -34,13 +34,15 @@ class InvoicePdf
     }
 
     /** مستند HTML جاهز (عرض سعر، أمر بيع…) إلى PDF A4 بنفس الخط والإعدادات */
-    public static function fromHtml(string $html, string $title): string
+    /** A4، أو ورق حراري بعرض $width ملم وطول $height */
+    public static function fromHtml(string $html, string $title, ?int $width = null, int $height = 260): string
     {
         return self::output([
             'mode' => 'utf-8', 'tempDir' => storage_path('framework/cache/mpdf'), 'default_font' => 'xbriyaz',
             'autoScriptToLang' => true, 'autoLangToFont' => true, 'directionality' => 'rtl',
-            'format' => 'A4', 'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 12, 'margin_bottom' => 12,
-        ], $html, $title);
+        ] + ($width
+            ? ['format' => [$width, $height], 'margin_left' => 2, 'margin_right' => 2, 'margin_top' => 2, 'margin_bottom' => 2]
+            : ['format' => 'A4', 'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 12, 'margin_bottom' => 12]), $html, $title);
     }
 
     private static function output(array $config, string $html, string $title): string
