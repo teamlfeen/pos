@@ -244,4 +244,50 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame('Q0xFQVJFRA==', $inv->zatca_qr);
         $this->assertSame(base64_encode($cleared), $inv->zatca_xml);
     }
+
+    public function test_settings_screens_walk_a_branch_through_onboarding_and_follow_up_invoices(): void
+    {
+        $this->fakeZatca(['*/invoices/reporting/single' => Http::sequence()
+            ->push(['validationResults' => ['status' => 'ERROR', 'errorMessages' => [['code' => 'BR-KSA-37', 'message' => 'seller address']]], 'reportingStatus' => 'NOT_REPORTED'], 400)
+            ->push(['reportingStatus' => 'REPORTED', 'validationResults' => ['status' => 'PASS']])]);
+        $branch = $this->register->branch;
+        $this->actingAs($this->owner)->get(route('zatca.index'))->assertOk()->assertSee('تجهيز الوحدة')->assertSee($branch->name);
+
+        $this->post(route('zatca.prepare', $branch), ['environment' => 'simulation'])->assertSessionHasNoErrors();
+        $egs = ZatcaEgsUnit::where('branch_id', $branch->id)->first();
+        $this->get(route('zatca.index'))->assertSee('رمز OTP من بوابة فاتورة');
+        $this->post(route('zatca.otp', $egs), ['otp' => '12'])->assertSessionHasErrors('otp');
+        $this->post(route('zatca.otp', $egs), ['otp' => '123456'])->assertSessionHasNoErrors();
+        $this->post(route('zatca.checks', $egs))->assertSessionHas('zatca_checks');
+        $this->assertSame('compliance_ready', $egs->refresh()->status);
+        $this->post(route('zatca.activate', $egs))->assertSessionHasNoErrors();
+        $this->assertSame('active', $egs->refresh()->status);
+        $this->get(route('zatca.index'))->assertSee('عدّاد الفواتير (ICV)')->assertSee('تعطيل');
+
+        // فاتورة مرفوضة: تظهر في المتابعة، ونحمّل XML، ونعيد إرسالها بعد التصحيح
+        $inv = $this->sell();
+        $this->post(route('zatca.run'))->assertSessionHas('status');
+        $this->assertSame('rejected', $inv->refresh()->zatca_status);
+        $this->get(route('zatca.index'))->assertSee($inv->number)->assertSee('BR-KSA-37');
+        $this->get(route('invoices.index', ['zatca_status' => 'rejected']))->assertSee($inv->number);
+        $this->get(route('invoices.show', $inv))->assertSee('مرفوضة')->assertSee('تحميل XML');
+        $xml = $this->get(route('invoices.zatca-xml', $inv))->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
+        $this->assertStringContainsString('<cbc:ID>'.$inv->number.'</cbc:ID>', $xml->getContent());
+
+        $this->post(route('invoices.zatca-resubmit', $inv))->assertSessionHas('status');
+        $this->assertSame('reported', $inv->refresh()->zatca_status);
+
+        // تعطيل ثم إعادة تفعيل
+        $this->post(route('zatca.state', [$egs, 'deactivate']));
+        $this->assertSame('deactivated', $egs->refresh()->status);
+        $this->post(route('zatca.state', [$egs, 'reactivate']))->assertSessionHasNoErrors();
+        $this->assertSame('active', $egs->refresh()->status);
+    }
+
+    public function test_zatca_settings_are_owner_only(): void
+    {
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->actingAs($cashier)->get(route('zatca.index'))->assertForbidden();
+        $this->post(route('zatca.prepare', $this->register->branch), ['environment' => 'simulation'])->assertForbidden();
+    }
 }

@@ -61,6 +61,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');
+    Route::get('/invoices/{invoice}/zatca.xml', [\App\Http\Controllers\ZatcaController::class, 'xml'])->name('invoices.zatca-xml');
+    Route::post('/invoices/{invoice}/zatca/resubmit', [\App\Http\Controllers\ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
     Route::post('/invoices/{invoice}/returns', [InvoiceController::class, 'storeReturn'])->name('invoices.returns');
 
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
@@ -110,6 +112,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
+        Route::get('/zatca', [\App\Http\Controllers\ZatcaController::class, 'index'])->name('zatca.index');
+        Route::post('/zatca/branches/{branch}', [\App\Http\Controllers\ZatcaController::class, 'prepare'])->name('zatca.prepare');
+        Route::post('/zatca/egs/{egs}/otp', [\App\Http\Controllers\ZatcaController::class, 'otp'])->name('zatca.otp');
+        Route::post('/zatca/egs/{egs}/checks', [\App\Http\Controllers\ZatcaController::class, 'checks'])->name('zatca.checks');
+        Route::post('/zatca/egs/{egs}/activate', [\App\Http\Controllers\ZatcaController::class, 'activate'])->name('zatca.activate');
+        Route::post('/zatca/egs/{egs}/{action}', [\App\Http\Controllers\ZatcaController::class, 'state'])->whereIn('action', ['deactivate', 'reactivate', 'reset'])->name('zatca.state');
+        Route::post('/zatca/run', [\App\Http\Controllers\ZatcaController::class, 'run'])->name('zatca.run');
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');

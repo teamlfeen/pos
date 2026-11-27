@@ -20,7 +20,7 @@ class InvoiceController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'from', 'to']);
+        $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'zatca_status', 'from', 'to']);
         $query = Invoice::with('branch', 'cashRegister', 'user')
             ->where('establishment_id', $user->establishment_id)
             ->whereIn('branch_id', $user->branchIds())
@@ -28,6 +28,7 @@ class InvoiceController extends Controller
             ->when($filters['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
+            ->when($filters['zatca_status'] ?? null, fn ($q, $v) => $q->where('zatca_status', $v))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '>=', $v))
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '<=', $v));
 

@@ -86,6 +86,31 @@
                 <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
             </div>
 
+            {{-- الفوترة الإلكترونية (المرحلة الثانية) --}}
+            @php [$zl, $zc] = $invoice->zatcaBadge(); $zr = $invoice->zatca_response ?? []; @endphp
+            <div class="card space-y-2 text-sm">
+                <div class="flex items-center justify-between"><span class="font-bold">الهيئة (فاتورة)</span><span class="badge {{ $zc }}">{{ $zl }}</span></div>
+                @if ($invoice->zatca_xml)
+                    <dl class="grid grid-cols-2 gap-2 text-xs">
+                        <div><dt class="text-slate-500">العدّاد ICV</dt><dd class="tabular-nums">{{ $invoice->zatca_icv }}</dd></div>
+                        <div><dt class="text-slate-500">المحاولات</dt><dd class="tabular-nums">{{ $invoice->zatca_attempts }}</dd></div>
+                        <div class="col-span-2"><dt class="text-slate-500">البصمة</dt><dd class="truncate font-mono" dir="ltr" title="{{ $invoice->zatca_hash }}">{{ $invoice->zatca_hash }}</dd></div>
+                        @if ($invoice->zatca_reported_at)<div class="col-span-2"><dt class="text-slate-500">وقت القبول</dt><dd>{{ $invoice->zatca_reported_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</dd></div>@endif
+                    </dl>
+                    @foreach (array_merge($zr['errors'] ?? [], $zr['warnings'] ?? []) as $m)
+                        <div @class(['rounded-lg px-2 py-1 text-xs', 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => in_array($m, $zr['errors'] ?? [], true), 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200' => ! in_array($m, $zr['errors'] ?? [], true)]) dir="auto">{{ $m }}</div>
+                    @endforeach
+                    <div class="flex gap-2 pt-1">
+                        <a href="{{ route('invoices.zatca-xml', $invoice) }}" class="btn btn-ghost flex-1">تحميل XML</a>
+                        @if (auth()->user()->can('settings') && in_array($invoice->zatca_status, ['rejected', 'pending_report', 'pending_clearance'], true))
+                            <form method="POST" action="{{ route('invoices.zatca-resubmit', $invoice) }}" class="flex-1">@csrf<button class="btn btn-primary w-full">إعادة الإرسال</button></form>
+                        @endif
+                    </div>
+                @else
+                    <p class="text-xs text-slate-500">الفرع غير مفعّل على المرحلة الثانية — الفاتورة بـ QR المرحلة الأولى.@can('settings') <a href="{{ route('zatca.index') }}" class="underline">تفعيل الفوترة الإلكترونية</a>@endcan</p>
+                @endif
+            </div>
+
             @if ($isSale && auth()->user()->can('return'))
                 <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="card space-y-3">
                     @csrf
@@ -102,9 +127,12 @@
                             <input type="number" name="items[{{ $i }}][quantity]" min="0" max="{{ $left }}" step="any" value="0" class="input w-24" @disabled($left <= 0)>
                         </div>
                     @endforeach
+                    @php $openReg = $registers->first(fn ($r) => $r->openSession); @endphp
+                    <div><label class="label">صندوق الاسترداد</label>
                     <select name="cash_register_id" class="input" required>
-                        @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession)>{{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>@endforeach
-                    </select>
+                        <option value="" disabled @selected(! $openReg)>{{ $openReg ? 'اختر الصندوق…' : 'لا يوجد صندوق بوردية مفتوحة في الفرع' }}</option>
+                        @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession) @selected($openReg?->id === $r->id)>{{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>@endforeach
+                    </select></div>
                     <select name="refund[method]" class="input" onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
                         <option value="cash">استرداد نقدي</option><option value="card">استرداد على الشبكة</option><option value="transfer">تحويل</option>@if ($invoice->party_id)<option value="credit">رصيد للعميل</option>@endif
                     </select>

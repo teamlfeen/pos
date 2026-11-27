@@ -53,4 +53,10 @@ class Branch extends Model
     {
         return $this->belongsToMany(User::class)->withPivot('role');
     }
+
+    /** وحدة الفوترة الإلكترونية (EGS) للفرع */
+    public function zatcaEgs(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ZatcaEgsUnit::class);
+    }
 }

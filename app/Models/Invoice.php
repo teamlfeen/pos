@@ -17,6 +17,21 @@ class Invoice extends Model
         'cleared_warnings' => ['معتمدة بملاحظات', 'good'], 'rejected' => ['مرفوضة — تحتاج مراجعة', 'bad'],
     ];
 
+    public const TONE_CLASSES = [
+        'good' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+        'warn' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+        'bad' => 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
+        '' => '',
+    ];
+
+    /** @return array{0:string,1:string} [التسمية، كلاس الشارة] */
+    public function zatcaBadge(): array
+    {
+        [$label, $tone] = self::ZATCA_STATUSES[$this->zatca_status ?? 'not_applicable'] ?? [$this->zatca_status, ''];
+
+        return [$label, self::TONE_CLASSES[$tone]];
+    }
+
     protected $guarded = ['id'];
 
     protected static function booted(): void
