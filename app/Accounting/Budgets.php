@@ -99,6 +99,7 @@ class Budgets
             $budget = Budget::create([
                 'establishment_id' => $establishmentId, 'year' => $year, 'scope' => $d['scope'], 'status' => 'draft',
                 'name' => ($d['name'] ?? null) ?: 'موازنة '.Budget::SCOPES[$d['scope']].' '.$year, 'notes' => $d['notes'] ?? null, 'user_id' => $by->id,
+                'control' => $d['control'] ?? 'warn', 'tolerance_pct' => (float) ($d['tolerance_pct'] ?? 0),
             ]);
             $method = $d['method'] ?? 'blank';
             $cells = [];
@@ -179,6 +180,57 @@ class Budgets
             }
             $budget->touch();
         });
+    }
+
+    public const CONTROLS = ['none' => 'بدون رقابة', 'warn' => 'تنبيه عند التجاوز', 'block' => 'منع التجاوز (إلا بتأكيد من المحاسبة)'];
+
+    /**
+     * رقابة الموازنة على مصروف قبل تسجيله: لكل موازنة معتمدة للسنة (أقسام و/أو فروع) يحسب
+     * موازنة الشهر وما صُرف فعلاً من القيود على نفس الحساب والمركز، ويرجع التجاوزات فقط.
+     * الحد = الموازنة × (1 + نسبة السماح). حساب بدون موازنة لمركزه = لا رقابة عليه.
+     *
+     * @return array<int, array{budget: Budget, center: string, account: string, budget_amount: float, spent: float, after: float, limit: float, over: float, control: string, year_budget: float, year_spent: float}>
+     */
+    public function overruns(int $establishmentId, string $accountKey, int $branchId, ?int $departmentId, float $amount, ?Carbon $at = null): array
+    {
+        $at = ($at ?? now())->copy()->timezone($this->tz());
+        $budgets = Budget::where(['establishment_id' => $establishmentId, 'year' => $at->year, 'status' => 'approved'])
+            ->where('control', '!=', 'none')->get();
+        if ($budgets->isEmpty()) {
+            return [];
+        }
+        $accountId = app(Ledger::class)->accountId($establishmentId, $accountKey);
+        $accountName = LedgerAccount::whereKey($accountId)->value('name');
+        $out = [];
+        foreach ($budgets as $budget) {
+            $centerId = $budget->scope === 'branch' ? $branchId : $departmentId;
+            $lines = $budget->lines()->where('ledger_account_id', $accountId)->where('center_id', $centerId)->pluck('amount', 'month');
+            if ($lines->isEmpty()) {
+                continue;
+            }
+            $monthBudget = (float) ($lines[$at->month] ?? 0);
+            $dim = 'journal_lines.'.$budget->dim();
+            $spent = fn (string $from) => (float) JournalLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+                ->where('e.establishment_id', $establishmentId)->where('e.kind', '!=', 'closing')
+                ->whereBetween('e.entry_date', [$from, $at->toDateString()])
+                ->where('journal_lines.ledger_account_id', $accountId)->where($dim, $centerId)
+                ->selectRaw('COALESCE(SUM(journal_lines.debit - journal_lines.credit), 0) v')->value('v');
+            $monthSpent = round($spent($at->copy()->startOfMonth()->toDateString()), 2);
+            $limit = round($monthBudget * (1 + (float) $budget->tolerance_pct / 100), 2);
+            $after = round($monthSpent + $amount, 2);
+            if ($after <= $limit + 0.004) {
+                continue;
+            }
+            $centers = $this->centers($establishmentId, $budget->scope);
+            $out[] = [
+                'budget' => $budget, 'center' => $centers[(string) $centerId] ?? '—', 'account' => $accountName,
+                'budget_amount' => $monthBudget, 'spent' => $monthSpent, 'after' => $after, 'limit' => $limit,
+                'over' => round($after - $limit, 2), 'control' => $budget->control,
+                'year_budget' => (float) $lines->sum(), 'year_spent' => round($spent($at->copy()->startOfYear()->toDateString()), 2),
+            ];
+        }
+
+        return $out;
     }
 
     /**

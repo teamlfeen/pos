@@ -45,6 +45,8 @@ class BudgetController extends Controller
             'method' => ['required', Rule::in(array_keys(Budget::METHODS))],
             'growth' => ['nullable', 'numeric', 'min:-90', 'max:500'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'control' => ['nullable', Rule::in(array_keys(Budgets::CONTROLS))],
+            'tolerance_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ], [], ['year' => 'السنة', 'scope' => 'النطاق', 'growth' => 'نسبة النمو']);
         $budget = $this->budgets->create($request->user()->establishment_id, $data, $request->user());
 
@@ -92,7 +94,10 @@ class BudgetController extends Controller
             }, 'budget-'.$budget->year.'-'.$budget->scope.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
-        return view('accounting.budget', compact('budget', 'report', 'centers', 'center', 'period', 'month', 'from', 'to'));
+        $overrides = \App\Models\CashMovement::where('establishment_id', $budget->establishment_id)->whereNotNull('budget_overrun')
+            ->whereYear('created_at', $budget->year)->count();
+
+        return view('accounting.budget', compact('budget', 'report', 'centers', 'center', 'period', 'month', 'from', 'to', 'overrides'));
     }
 
     public function edit(Request $request, Budget $budget): View
@@ -130,6 +135,19 @@ class BudgetController extends Controller
             : ['status' => 'draft', 'approved_by' => null, 'approved_at' => null]);
 
         return back()->with('status', $approve ? 'اعتُمدت '.$budget->name.'.' : 'رجعت '.$budget->name.' مسودة للتعديل.');
+    }
+
+    /** رقابة المصروفات تتعدّل حتى بعد الاعتماد (ما تغيّر أرقام الموازنة) */
+    public function control(Request $request, Budget $budget): RedirectResponse
+    {
+        $this->own($request, $budget);
+        $data = $request->validate([
+            'control' => ['required', Rule::in(array_keys(Budgets::CONTROLS))],
+            'tolerance_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ], [], ['tolerance_pct' => 'نسبة السماح']);
+        $budget->update(['control' => $data['control'], 'tolerance_pct' => (float) ($data['tolerance_pct'] ?? 0)]);
+
+        return back()->with('status', 'حُفظت رقابة المصروفات: '.Budgets::CONTROLS[$data['control']].'.');
     }
 
     public function destroy(Request $request, Budget $budget): RedirectResponse

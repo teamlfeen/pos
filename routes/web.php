@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/sales-targets', [\App\Http\Controllers\SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
+    Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
@@ -167,6 +168,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/budgets/{budget}/edit', [\App\Http\Controllers\BudgetController::class, 'edit'])->name('budgets.edit');
         Route::put('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'save'])->name('budgets.save');
         Route::post('/budgets/{budget}/status', [\App\Http\Controllers\BudgetController::class, 'status'])->name('budgets.status');
+        Route::post('/budgets/{budget}/control', [\App\Http\Controllers\BudgetController::class, 'control'])->name('budgets.control');
         Route::delete('/budgets/{budget}', [\App\Http\Controllers\BudgetController::class, 'destroy'])->name('budgets.destroy');
         Route::get('/vat', 'vat')->name('vat');
         Route::post('/vat', 'fileVat')->name('vat.file');

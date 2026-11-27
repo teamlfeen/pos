@@ -80,7 +80,8 @@
                         <tr>
                             <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $m->created_at->format('Y-m-d H:i') }}</td>
                             <td>{{ $m->cashRegister?->name ?? '—' }}</td>
-                            <td>{{ $categories[$m->category] ?? $m->category }}@if ($m->expense_type) · {{ (App\Models\CashMovement::EXPENSE_TYPES + App\Models\CashMovement::INCOME_TYPES)[$m->expense_type] ?? '' }}@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
+                            <td>{{ $categories[$m->category] ?? $m->category }}@if ($m->expense_type) · {{ (App\Models\CashMovement::EXPENSE_TYPES + App\Models\CashMovement::INCOME_TYPES)[$m->expense_type] ?? '' }}@endif
+                                @if ($m->budget_overrun)<span class="badge badge-warn" title="سُجّل رغم تجاوز الموازنة">تجاوز الموازنة {{ number_format($m->budget_overrun, 2) }}</span>@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
                             <td>{{ $methods[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
                             <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
                             <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
@@ -171,6 +172,12 @@
                 <label class="label">البيان</label>
                 <input name="description" value="{{ old('description') }}" class="input">
             </div>
+            {{-- رقابة الموازنة: تظهر لو المصروف يتجاوز موازنة الشهر المعتمدة لقسمه/فرعه --}}
+            <div id="budgetBox" hidden class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+                <div class="font-semibold" id="budgetTitle"></div>
+                <div id="budgetRows" class="mt-2 space-y-2"></div>
+                <label id="budgetConfirm" hidden class="mt-2 flex items-center gap-2 font-medium"><input type="checkbox" name="budget_confirm" value="1"> أؤكد تسجيل المصروف رغم تجاوز الموازنة</label>
+            </div>
             <button class="btn btn-primary w-full">حفظ الحركة</button>
         </form>
         </dialog>
@@ -184,7 +191,7 @@
         method.addEventListener('change', sync);
         sync();
         // نوع المصروف/الدخل حسب الفئة (الحقل المخفي يتعطّل عشان ما ينرسل)، والأقسام حسب فرع الصندوق
-        const cat = document.getElementById('catSel'), reg = document.querySelector('[name=cash_register_id]'), dept = document.getElementById('deptSel');
+        const cat = document.getElementById('catSel'), reg = cat.form.querySelector('[name=cash_register_id]'), dept = document.getElementById('deptSel');
         const syncCat = () => document.querySelectorAll('[data-cat]').forEach(el => { el.hidden = el.dataset.cat !== cat.value; el.querySelector('select').disabled = el.hidden; });
         const syncDept = () => {
             const b = reg.selectedOptions[0]?.dataset.branch;
@@ -193,5 +200,44 @@
         };
         cat.addEventListener('change', syncCat); reg.addEventListener('change', syncDept);
         syncCat(); syncDept();
+
+        // فحص الموازنة أثناء الكتابة (للمصروف فقط)
+        const form = cat.form, box = document.getElementById('budgetBox'), fmt = v => Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        let timer, seq = 0;
+        const checkBudget = () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                const amount = parseFloat(form.amount.value) || 0;
+                const type = form.querySelector('[data-cat=expense] select').value;
+                if (cat.value !== 'expense' || amount <= 0) { box.hidden = true; return; }
+                const q = new URLSearchParams({cash_register_id: reg.value, expense_type: type, department_id: dept.value, amount});
+                const my = ++seq;
+                const r = await fetch(@js(route('cash.budget-check', [], false)) + '?' + q, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null);
+                if (my !== seq || !r) return;
+                box.hidden = !r.items.length;
+                if (!r.items.length) return;
+                const block = r.items.some(i => i.control === 'block');
+                document.getElementById('budgetTitle').textContent = block
+                    ? (r.can_override ? '⛔ المصروف يتجاوز الموازنة والموازنة تمنع التجاوز — يلزم تأكيدك' : '⛔ المصروف يتجاوز الموازنة ولن يُحفظ — اطلب من المحاسب تسجيله')
+                    : '⚠️ المصروف يتجاوز موازنة هذا الشهر (يُحفظ مع تنبيه)';
+                const rows = document.getElementById('budgetRows');
+                rows.replaceChildren(...r.items.map(i => {
+                    const d = document.createElement('div');
+                    d.className = 'rounded-lg bg-white/70 p-2 dark:bg-black/20';
+                    d.innerHTML = '<div class="font-medium"></div><div class="mt-1 grid grid-cols-2 gap-x-3 text-xs sm:grid-cols-4"></div>';
+                    d.firstChild.textContent = i.account + ' — ' + i.center;
+                    [['موازنة الشهر', i.limit], ['المصروف قبل', i.spent], ['بعد التسجيل', i.after], ['التجاوز', i.over]].forEach(([l, v]) => {
+                        const c = document.createElement('div');
+                        c.innerHTML = '<span class="text-amber-700 dark:text-amber-300"></span> <bdi dir="ltr" class="font-semibold tabular-nums"></bdi>';
+                        c.firstChild.textContent = l; c.lastChild.textContent = fmt(v);
+                        d.lastChild.append(c);
+                    });
+                    return d;
+                }));
+                document.getElementById('budgetConfirm').hidden = !(block && r.can_override);
+            }, 300);
+        };
+        ['input', 'change'].forEach(e => form.addEventListener(e, checkBudget));
+        checkBudget();
     </script>
 </x-layouts.app>

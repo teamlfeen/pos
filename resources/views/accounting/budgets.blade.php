@@ -62,6 +62,8 @@
         <div class="sm:col-span-2"><label class="label" for="bg-name">الاسم</label><input id="bg-name" name="name" maxlength="120" class="input" placeholder="مثلاً: موازنة الأقسام {{ $year }}"></div>
         <div><label class="label" for="bg-method">التعبئة المبدئية</label><select id="bg-method" name="method" class="input">@foreach (Budget::METHODS as $k => $l)<option value="{{ $k }}" @selected($k === 'average')>{{ $l }}</option>@endforeach</select></div>
         <div><label class="label" for="bg-growth">نسبة النمو %</label><input id="bg-growth" name="growth" type="number" step="0.5" min="-90" max="500" value="10" class="input" dir="ltr"></div>
+        <div><label class="label" for="bg-control">رقابة المصروفات</label><select id="bg-control" name="control" class="input">@foreach (App\Accounting\Budgets::CONTROLS as $k => $l)<option value="{{ $k }}" @selected($k === 'warn')>{{ $l }}</option>@endforeach</select></div>
+        <div><label class="label" for="bg-tol">نسبة السماح فوق الموازنة %</label><input id="bg-tol" name="tolerance_pct" type="number" step="0.5" min="0" max="100" value="0" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label" for="bg-notes">ملاحظات</label><input id="bg-notes" name="notes" maxlength="255" class="input" placeholder="اختياري"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">النمو يُطبّق على الإيرادات والمصروفات معاً؛ بعد الإنشاء تقدر تعدّل أي خلية أو توزّع مبلغ سنوي على الأشهر.</p>
     </x-form-dialog>

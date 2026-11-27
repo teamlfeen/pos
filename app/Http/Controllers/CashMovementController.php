@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Accounting\Budgets;
 use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Department;
 use App\Models\FinancialAccount;
 use App\Models\PaymentTerminal;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -77,6 +79,7 @@ class CashMovementController extends Controller
             'payment_terminal_id' => ['nullable', 'required_if:method,card', Rule::exists('payment_terminals', 'id')->whereIn('branch_id', $this->branchIds($estId))],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
             'description' => ['nullable', 'string', 'max:255'],
+            'budget_confirm' => ['nullable', 'boolean'],
         ], [
             'payment_terminal_id.required_if' => 'اختر جهاز الشبكة.',
             'reference.required_if' => 'اكتب رقم التحويل.',
@@ -109,8 +112,22 @@ class CashMovementController extends Controller
             return back()->withErrors(['financial_account_id' => 'اختر الحساب المحوَّل إليه.'])->withInput();
         }
 
+        // رقابة الموازنة: التنبيه ما يمنع، والمنع يحتاج صلاحية المحاسبة وتأكيد صريح
+        $overruns = $data['category'] === 'expense' ? $this->overruns($request, $register, $data) : [];
+        $over = $overruns ? max(array_column($overruns, 'over')) : null;
+        $blocked = collect($overruns)->contains('control', 'block');
+        $confirmed = $request->boolean('budget_confirm');
+        if ($blocked && ! ($confirmed && $request->user()->hasPermission('accounting'))) {
+            return back()->withErrors(['budget' => $request->user()->hasPermission('accounting')
+                ? 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س — أكّد التجاوز عشان تسجّله.'
+                : 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س والموازنة تمنع التجاوز. اطلب من المحاسب تسجيله.'])->withInput();
+        }
+        unset($data['budget_confirm']);
+
         CashMovement::create([
             ...$data,
+            'budget_overrun' => $over,
+            'budget_override_by' => $over ? $request->user()->id : null,
             'establishment_id' => $estId,
             'branch_id' => $register->branch_id,
             'register_session_id' => $register->openSession?->id,
@@ -119,7 +136,46 @@ class CashMovementController extends Controller
             'user_id' => $request->user()->id,
         ]);
 
-        return redirect()->route('cash.index')->with('status', 'تم تسجيل الحركة.');
+        return redirect()->route('cash.index')->with('status', 'تم تسجيل الحركة.')
+            ->with('warning', $over ? 'تنبيه: المصروف تجاوز موازنة الشهر بـ '.number_format($over, 2).' ر.س ('.$overruns[0]['account'].' — '.$overruns[0]['center'].').' : null);
+    }
+
+    /** فحص حي من نافذة التسجيل: هل المصروف يتجاوز الموازنة المعتمدة؟ */
+    public function budgetCheck(Request $request): JsonResponse
+    {
+        $estId = $request->user()->establishment_id;
+        $data = $request->validate([
+            'cash_register_id' => ['required', Rule::exists('cash_registers', 'id')->whereIn('branch_id', $this->branchIds($estId))],
+            'expense_type' => ['required', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
+            'department_id' => ['nullable', 'integer'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+        ]);
+        $register = CashRegister::findOrFail($data['cash_register_id']);
+        $rows = $this->overruns($request, $register, $data);
+
+        return response()->json([
+            'can_override' => $request->user()->hasPermission('accounting'),
+            'items' => array_map(fn ($r) => [
+                'budget' => $r['budget']->name, 'center' => $r['center'], 'account' => $r['account'], 'control' => $r['control'],
+                'budget_amount' => $r['budget_amount'], 'spent' => $r['spent'], 'after' => $r['after'], 'limit' => $r['limit'], 'over' => $r['over'],
+                'year_budget' => $r['year_budget'], 'year_spent' => $r['year_spent'],
+            ], $rows),
+        ]);
+    }
+
+    private function overruns(Request $request, CashRegister $register, array $data): array
+    {
+        $dept = ! empty($data['department_id']) && Department::where('branch_id', $register->branch_id)->whereKey($data['department_id'])->exists()
+            ? (int) $data['department_id'] : $register->department_id;
+        try {
+            return app(Budgets::class)->overruns($request->user()->establishment_id, 'expense_'.($data['expense_type'] ?: 'other'),
+                $register->branch_id, $dept, (float) ($data['amount'] ?? 0));
+        } catch (\Throwable $e) {
+            // الرقابة ما توقف الصندوق لو الدليل ناقص
+            report($e);
+
+            return [];
+        }
     }
 
     private function branchIds(int $estId)

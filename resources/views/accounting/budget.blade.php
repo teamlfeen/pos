@@ -30,6 +30,15 @@
         <span class="ms-auto"><span class="{{ $budget->statusBadge() }}">{{ Budget::STATUSES[$budget->status] }}</span></span>
     </form>
 
+    <form method="POST" action="{{ route('accounting.budgets.control', $budget) }}" class="card mb-4 flex flex-wrap items-end gap-2 !p-3 print:hidden">
+        @csrf
+        <div class="me-2"><div class="font-semibold">رقابة المصروفات</div><div class="text-xs text-slate-500">{{ $budget->isApproved() ? 'تعمل الآن على تسجيل المصروفات في الصندوق.' : 'تبدأ بعد اعتماد الموازنة.' }}</div></div>
+        <div><label class="label !text-xs" for="b-control">عند تجاوز موازنة الشهر</label><select id="b-control" name="control" class="input !w-72">@foreach (App\Accounting\Budgets::CONTROLS as $k => $l)<option value="{{ $k }}" @selected($budget->control === $k)>{{ $l }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs" for="b-tol">نسبة السماح %</label><input id="b-tol" name="tolerance_pct" type="number" step="0.5" min="0" max="100" value="{{ (float) $budget->tolerance_pct }}" class="input !w-28" dir="ltr"></div>
+        <button class="btn btn-ghost">حفظ الرقابة</button>
+        @if ($overrides)<a href="{{ route('cash.index', ['category' => 'expense']) }}" class="ms-auto text-sm underline">{{ $overrides }} مصروف سُجّل رغم التجاوز هذه السنة</a>@endif
+    </form>
+
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="الإيرادات الفعلية" :value="$report['income']['actual']" money :hint="'المخطط '.number_format($report['income']['budget'], 2).' · '.$pct($report['income']['pct'])" :tone="$report['income']['favorable'] === false ? 'bad' : null" />
         <x-stat label="التكاليف والمصروفات الفعلية" :value="$report['cost']['actual']" money :hint="'المخطط '.number_format($report['cost']['budget'], 2).' · '.$pct($report['cost']['pct'])" :tone="$report['cost']['favorable'] === false ? 'bad' : null" />
