@@ -9,6 +9,7 @@
 <x-layouts.app :title="($isReturn ? 'مردود مشتريات ' : 'فاتورة مشتريات ').$p->number">
     <x-slot:actions>
         <a href="{{ route('purchases.voucher', $p) }}" target="_blank" class="btn btn-ghost">{{ $isReturn ? 'طباعة إشعار المردود' : 'طباعة الفاتورة' }}</a>
+        @if (! $isReturn && $p->status === 'received')<a href="{{ route('labels.index', ['purchase' => $p->id]) }}" class="btn btn-ghost">ملصقات الأصناف</a>@endif
         @if ($canReturn)<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-return').showModal()">مردود مشتريات</button>@endif
     </x-slot:actions>
 

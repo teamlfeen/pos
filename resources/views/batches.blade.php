@@ -45,6 +45,7 @@
                     <td class="text-end font-semibold tabular-nums">{{ $q($b->quantity) }} <span class="text-xs font-normal text-slate-500">{{ App\Models\Product::unitLabel($b->product->unit) }}</span></td>
                     <td class="text-end tabular-nums text-slate-500">{{ $f((float) $b->quantity * (float) $b->product->cost) }}</td>
                     <td class="whitespace-nowrap text-end">
+                        @if ($st !== 'expired')<a href="{{ route('labels.index', ['batch' => $b->id]) }}" class="me-3 text-sm text-slate-500 hover:underline">ملصقات</a>@endif
                         <button type="button" @class(['text-sm hover:underline', 'font-medium text-rose-600' => $st === 'expired', 'text-slate-500' => $st !== 'expired'])
                             onclick='openForm("dlg-dispose", {quantity: {{ (float) $b->quantity }}}, "{{ route('batches.dispose', $b) }}"); document.getElementById("dsName").textContent = {{ json_encode($b->product->name.' — دفعة '.$b->batch_no.' — المتبقي '.$q($b->quantity)) }}'>إتلاف</button>
                     </td>

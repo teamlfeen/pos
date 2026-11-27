@@ -1,6 +1,6 @@
 @php $canStock = auth()->user()->can('stock'); @endphp
 <x-layouts.app title="الأصناف والمخزون">
-    <x-slot:actions>@if ($canStock)<button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>@endif</x-slot:actions>
+    <x-slot:actions>@if ($canStock)<a href="{{ route('labels.index') }}" class="btn btn-ghost">ملصقات</a><button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ تصنيف</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: "حبة", is_active: 1})'>+ صنف</button>@endif</x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat label="الأصناف" :value="$summary['products']" :hint="$summary['inactive'].' غير مفعّل · '.$summary['services'].' خدمة'" />
         <x-stat label="قيمة المخزون (بالتكلفة)" :value="$summary['stock_cost']" money />
@@ -58,7 +58,7 @@
                         </td>
                     @endforeach
                     <td class="text-center font-bold tabular-nums">{{ (float) ($isParent ? $vStock->sum() : $product->locations->sum('pivot.quantity')) }}</td>
-                    <td class="whitespace-nowrap">@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="me-3 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200">المتغيرات</a>@endif @if ($canStock)@if ($product->type === 'stock' && ! $isParent)<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
+                    <td class="whitespace-nowrap">@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="me-3 text-sm font-medium text-slate-700 hover:text-brand-600 dark:text-slate-200">المتغيرات</a>@endif @if ($canStock)@if ($product->type === 'stock' && ! $isParent)<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>الوصفة</button>@endif<a href="{{ route('labels.index', ['product' => $product->id]) }}" class="me-3 text-sm text-slate-500 hover:text-brand-600">ملصق</a><button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openProduct({{ json_encode($product->formValues()) }}, "{{ route('products.update', $product) }}")'>تعديل</button>@endif</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 7 + $locations->count() }}" class="py-6 text-center text-slate-500">لا توجد أصناف.</td></tr>
