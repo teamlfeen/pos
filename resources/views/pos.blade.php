@@ -4,6 +4,11 @@
     @else
     <x-slot:subtitle>{{ $register->branch->name }} · البيع من: {{ $register->location?->name }}</x-slot:subtitle>
     <x-slot:actions>
+        {{-- وضع الشاشة: كيبورد (مسح وبحث واختصارات) أو لمس (شبكة أصناف ولوحة أرقام) — يتحفظ على الجهاز --}}
+        <div class="flex items-center rounded-full border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="وضع الشاشة">
+            <button type="button" data-mode="keys" class="mode-btn" aria-pressed="true" title="وضع الكيبورد والماسح"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>كيبورد</button>
+            <button type="button" data-mode="touch" class="mode-btn" aria-pressed="false" title="وضع شاشة اللمس"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4 15.6a1.5 1.5 0 0 1 2.3-1.9L9 16.5"/></svg>لمس</button>
+        </div>
         <form method="GET" class="flex items-center gap-2">
             <select name="register" class="input w-60" aria-label="الصندوق" onchange="this.form.submit()">
                 @foreach ($registers as $r)
@@ -57,6 +62,11 @@
             <div class="card relative z-20 mb-3 !p-3">
                 <input id="scan" class="input text-lg" placeholder="امسح الباركود أو اكتب اسم الصنف / الرمز…" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
                 <div id="hits" role="listbox" aria-label="نتائج البحث" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
+            </div>
+            {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
+            <div id="tilesBox" class="card mb-3 hidden !p-3">
+                <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="التصنيفات"></div>
+                <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
             <div class="card !p-0">
                 <div class="min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
@@ -117,7 +127,7 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">المعلقة <span id="parkCount" class="badge !px-1.5 tabular-nums">0</span></button>
                     <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>
-                <div class="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
+                <div class="pos-keys-only mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
                     <span>إصدار مباشر نقداً <kbd class="kbd">F9</kbd></span>
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.priceCheck()">فحص السعر <kbd class="kbd">F11</kbd></button>
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">اختصارات لوحة المفاتيح <kbd class="kbd">F1</kbd></button>
@@ -416,7 +426,9 @@
         const LISTS = @json($priceLists);
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
-        let TOUCH = false; // وضع شاشة اللمس (يتحدد تحت)
+        // وضع شاشة اللمس: اختيار الجهاز، والافتراضي حسب نوع الشاشة (لمس = مؤشر غير دقيق)
+        let TOUCH = (localStorage.getItem('pos.mode') || (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys')) === 'touch';
+        function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
         const indexProduct = p => {
@@ -444,7 +456,7 @@
         // يشتغل قبل تعريف $ تحت، فالربط بـ getElementById
         document.getElementById('wKg').addEventListener('input', () => $('wTotal').textContent = money((+$('wKg').value || 0) * weighing.price));
         document.querySelectorAll('[data-kg]').forEach(b => b.addEventListener('click', () => { $('wKg').value = b.dataset.kg; $('wKg').dispatchEvent(new Event('input')); $('wKg').focus(); }));
-        document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); $('scan').focus(); } });
+        document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); focusScan(); } });
         const HAS_IMG = products.some(p => p.img);
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
@@ -590,7 +602,7 @@
             if (er) { $('padErr').textContent = er; return; }
             $('padDlg').close(); pad.onOk(t, v);
         });
-        $('padDlg').addEventListener('close', () => { if (!TOUCH) $('scan').focus(); });
+        $('padDlg').addEventListener('close', () => { if (!TOUCH) focusScan(); });
 
         // نتائج البحث: صف لكل صنف (المتغيرات تحت صنفها الأب)، hi = الصف المحدد بالأسهم
         let hitList = [], hi = 0;
@@ -598,6 +610,12 @@
             q = q.trim().toLowerCase();
             if (!q) return [];
             const hits = products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)) || (p.group || '').toLowerCase().includes(q)));
+            const list = groupList(hits);
+            // اللي يبدأ بالنص أول، ثم الباقي بالترتيب الأبجدي
+            return list.sort((x, y) => (y.name.toLowerCase().startsWith(q) || y.sku === q) - (x.name.toLowerCase().startsWith(q) || x.sku === q)).slice(0, 30);
+        }
+        // المتغيرات تتجمع تحت صنفها الأب (بطاقة وحدة بنطاق السعر ومجموع الرصيد)
+        function groupList(hits) {
             const seen = new Set(), list = [];
             for (const p of hits) {
                 if (!p.parent_id) { list.push(p); continue; }
@@ -606,8 +624,7 @@
                 const vs = hits.filter(x => x.parent_id === p.parent_id), prices = vs.map(x => shownPrice(x));
                 list.push({group: true, id: p.parent_id, name: p.group, img: vs.find(x => x.img)?.img, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stocked: true, stock: Math.round(vs.reduce((s, x) => s + Math.max(0, x.stock), 0) * 1000) / 1000, unit: p.unit});
             }
-            // اللي يبدأ بالنص أول، ثم الباقي بالترتيب الأبجدي
-            return list.sort((x, y) => (y.name.toLowerCase().startsWith(q) || y.sku === q) - (x.name.toLowerCase().startsWith(q) || x.sku === q)).slice(0, 30);
+            return list;
         }
         function renderHits() {
             const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '');
@@ -636,7 +653,7 @@
             else if (p.weighed && times === 1) { $('scan').value = ''; hi = 0; renderHits(); return askWeight(p); }
             else add(p, times);
             $('scan').value = ''; hi = 0; renderHits();
-            if (!p.group) $('scan').focus();
+            if (!p.group) focusScan();
         }
         const usedSerials = () => new Set(cart.flatMap(l => l.serials || []));
         function addSerial(p, serial = null) {
@@ -709,10 +726,10 @@
                     <td class="text-end tabular-nums max-sm:hidden"><div class="pt-1">${money(l.price)}</div>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
                     <td><div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
                         <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="إنقاص" ${l.track ? 'disabled' : ''}>−</button>
-                        <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"`} aria-label="الكمية" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
+                        <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="الكمية" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
                         <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="زيادة" ${l.track ? 'disabled' : ''}>+</button>
                     </div></td>
-                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" aria-label="الخصم" title="الخصم" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? 'خصم' : '0'}"></td>
+                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="الخصم" title="الخصم" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? 'خصم' : '0'}"></td>
                     <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l, false).total)}</div></td>
                     <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="حذف" aria-label="حذف">✕</button></td>
                 </tr>`).join('');
@@ -725,6 +742,7 @@
             applyExchange();
             renderPays();
             renderTabs();
+            if (TOUCH && tileList.length) renderTiles();
         }
 
         function renderPays() {
@@ -1038,7 +1056,7 @@
         $('apDlg').addEventListener('close', () => {
             // ما تمت الموافقة: الخصم يرجع لقيمته قبل التعديل
             if (apPending && cart[apPending.i]) { cart[apPending.i].discount = apPending.prev; render(); }
-            apPending = null; $('scan').focus();
+            apPending = null; focusScan();
         });
         $('apForm').addEventListener('submit', async e => {
             e.preventDefault();
@@ -1378,7 +1396,7 @@
             saveParked([...parkedList(), snapshot()]);
             clear(); renderHits();
             if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
-            $('scan').focus();
+            focusScan();
         }
         function parked() {
             const list = parkedList();
@@ -1412,7 +1430,7 @@
             saveParked(parkedList().filter(y => y.id !== x.id));
             if (cart.length) park(true);
             restoreSnap(x);
-            $('parkDlg').close(); $('scan').focus();
+            $('parkDlg').close(); focusScan();
         });
 
         // ===== تابات الفواتير: كل تاب فاتورة مستقلة (العميل والأصناف والملاحظة)، والمحفوظ على هذا الجهاز لكل صندوق =====
@@ -1444,7 +1462,7 @@
             tabs.active = id;
             const snap = next.snap; next.snap = null;
             snap ? restoreSnap(snap) : clear();
-            saveTabs(); renderTabs(); $('scan').focus();
+            saveTabs(); renderTabs(); focusScan();
         }
         function newTab() {
             if (tabs.list.length >= MAX_TABS) return flash('الحد ' + MAX_TABS + ' فواتير مفتوحة — أصدر أو علّق وحدة منها');
@@ -1469,7 +1487,7 @@
                 tabs.list.splice(idx, 1);
             }
             if (moved) flash('الفاتورة المغلقة انتقلت للمعلقة (F7)');
-            saveTabs(); renderTabs(); $('scan').focus();
+            saveTabs(); renderTabs(); focusScan();
         }
         $('invTabs').addEventListener('click', e => {
             const go = e.target.closest('[data-tab-go]'), x = e.target.closest('[data-tab-close]');
@@ -1510,7 +1528,7 @@
         });
 
         function clearAsk() {
-            if (!cart.length) { clear(); renderHits(); return $('scan').focus(); }
+            if (!cart.length) { clear(); renderHits(); return focusScan(); }
             $('clrInfo').textContent = `${cart.length} صنف بإجمالي ${money(totals().total)} — الفاتورة ما راح تتسجل.`;
             $('clrReason').value = ''; $('clrChips').querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', 'false'));
             $('clrDlg').showModal(); $('clrReason').focus();
@@ -1524,7 +1542,7 @@
             e.preventDefault();
             const party = $('party').selectedOptions?.[0];
             audit('sale_cleared', {item: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', lines: cart.length, quantity: cart.reduce((s, l) => s + (+l.qty || 0), 0), amount: totals().total, reason: $('clrReason').value.trim() || null});
-            $('clrDlg').close(); clear(); renderHits(); $('scan').focus();
+            $('clrDlg').close(); clear(); renderHits(); focusScan();
         });
         const keys = () => $('keysDlg').showModal();
         // فحص السعر: سعر الصنف بوحداته والعرض الساري والمتوفر هنا وفي باقي الفروع — بدون إضافة للفاتورة
@@ -1673,7 +1691,7 @@
                 const d = await r.json().catch(() => ({}));
                 if (r.ok) {
                     products.push(d.product); indexProduct(d.product);
-                    $('newDlg').close(); add(d.product); $('scan').focus();
+                    $('newDlg').close(); add(d.product); focusScan();
                     return;
                 }
                 Object.entries(d.errors || {}).forEach(([k, v]) => err(f.querySelector(`[data-err="${k}"]`) ? k : 'name', v[0]));
@@ -1710,6 +1728,45 @@
             auditLine(l, before);
             render();
         });
+        // وضع اللمس: لمسة على الكمية أو الخصم تفتح لوحة الأرقام
+        $('cart').addEventListener('click', e => {
+            const inp = e.target.closest('input[data-f]'); if (!TOUCH || !inp) return;
+            const l = cart[+inp.dataset.i]; if (!l) return;
+            if (inp.dataset.f === 'qty') return openPad({title: 'الكمية — ' + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : 'اكتب الكمية', onOk: (t, v) => setQty(l, v)});
+            openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: 'ر.س',
+                info: (t, v) => `<div class="flex justify-between"><span class="text-slate-500">قيمة السطر</span><b class="tabular-nums">${money(l.qty * l.price)}</b></div><div class="flex justify-between"><span class="text-slate-500">بعد الخصم</span><b class="tabular-nums">${money(Math.max(0, l.qty * l.price - v))}</b></div>`,
+                validate: (t, v) => v < 0 ? 'قيمة غير صحيحة' : v > l.qty * l.price + 0.004 ? 'الخصم أكبر من قيمة السطر' : null,
+                onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
+                onClear: l.discount ? () => { l.discount = 0; render(); } : null});
+        });
+        let tileCat = '', tileList = [];
+        function renderTiles() {
+            if (!TOUCH) return;
+            const all = products.filter(p => p.sku !== 'DELIVERY'), cats = [...new Set(all.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+            if (tileCat && !cats.includes(tileCat)) tileCat = '';
+            $('tileCats').innerHTML = ['', ...cats].map(c => `<button type="button" role="tab" aria-selected="${c === tileCat}" data-cat="${esc(c)}" class="tile-cat${c === tileCat ? ' tile-cat-on' : ''}">${c ? esc(c) : 'الكل'}</button>`).join('');
+            tileList = groupList(all.filter(p => !tileCat || p.category === tileCat || (p.group && !p.category && !tileCat)));
+            $('tiles').innerHTML = tileList.map((p, i) => `
+                <button type="button" data-tile="${i}" class="tile${p.stocked && p.stock <= 0 ? ' opacity-60' : ''}">
+                    ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="h-14 w-full rounded-lg bg-white object-contain">` : ''}
+                    <span class="tile-name">${esc(p.name)}${p.group ? ` <span class="badge !text-[10px]">${p.count}</span>` : ''}</span>
+                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${p.stocked && p.stock <= 0 ? 'text-rose-600' : ''}">${p.stocked ? (p.stock > 0 ? 'متوفر ' + p.stock : 'نفد') : ''}</span></span>
+                </button>`).join('') || '<p class="col-span-full py-6 text-center text-sm text-slate-500">لا توجد أصناف</p>';
+        }
+        $('tileCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
+        $('tiles').addEventListener('click', e => {
+            const b = e.target.closest('[data-tile]'), p = b && tileList[+b.dataset.tile]; if (!p) return;
+            if (p.group) pickVariant(p.id); else if (p.weighed) askWeight(p); else add(p);
+        });
+        function setMode(m) {
+            TOUCH = m === 'touch'; localStorage.setItem('pos.mode', m);
+            document.documentElement.classList.toggle('pos-touch', TOUCH);
+            document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+            $('tilesBox').classList.toggle('hidden', !TOUCH);
+            if (TOUCH) { $('scan').removeAttribute('autofocus'); $('scan').blur(); }
+            render(); renderTiles(); focusScan();
+        }
+        document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
         $('cart').addEventListener('focusin', e => pickRow(e.target));
         $('cart').addEventListener('click', e => pickRow(e.target));
         function pickRow(el) {
@@ -1756,8 +1813,8 @@
             if (e.altKey && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
-        $('done').addEventListener('close', () => $('scan').focus());
-        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        $('done').addEventListener('close', () => focusScan());
+        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
 
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
@@ -1786,6 +1843,8 @@
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
         @endif
+        setMode(TOUCH ? 'touch' : 'keys');
+        addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
         return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
