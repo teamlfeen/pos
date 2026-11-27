@@ -88,7 +88,7 @@
                 <tbody>
                 @forelse ($runs as $run)
                     <tr>
-                        <td class="whitespace-nowrap"><div class="font-medium">{{ $run->monthLabel() }}</div>@if ($run->entry)<a href="{{ route('accounting.entries.show', $run->entry) }}" class="text-xs text-slate-500 hover:underline" dir="ltr">{{ $run->entry->number }}</a>@endif</td>
+                        <td class="whitespace-nowrap"><div class="font-medium">{{ $run->monthLabel() }}</div>@if ($run->entry)@can('accounting')<a href="{{ route('accounting.entries.show', $run->entry) }}" class="text-xs text-slate-500 hover:underline" dir="ltr">{{ $run->entry->number }}</a>@else<bdi class="text-xs text-slate-500" dir="ltr">{{ $run->entry->number }}</bdi>@endcan @endif</td>
                         <td class="whitespace-nowrap text-end tabular-nums">{!! \App\Support\Money::show($run->total) !!}</td>
                         <td class="whitespace-nowrap text-end tabular-nums text-slate-500">{{ (float) $run->opening ? $fmt($run->opening) : '—' }}</td>
                         <td class="text-sm text-slate-500">{{ $run->user?->name }}</td>
