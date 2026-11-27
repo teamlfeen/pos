@@ -274,7 +274,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تاب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['+ / −', 'زيادة/إنقاص آخر صنف'], ['Delete', 'حذف آخر صنف (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تاب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقداً)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['5 ثم Enter', 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (والبحث فاضي)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -512,11 +512,16 @@
             const used = usedSerials();
             if (serial && used.has(serial)) return flash(`الرقم ${serial} مضاف للفاتورة مسبقاً`);
             serial ??= p.sn.find(s => !used.has(s)) ?? null; // بدون مسح = الأقدم المتوفر (يقدر يبدّله)
-            if (!l) cart.push(l = {id: p.id, name: p.name, unit_id: null, unit: p.unit, factor: 1, price: p.price, base: p.price, fixed: false, qty: 0, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', track: true, serials: [], loose: 0});
+            curLine = l;
+            if (!l) cart.push(curLine = l = {id: p.id, name: p.name, unit_id: null, unit: p.unit, factor: 1, price: p.price, base: p.price, fixed: false, qty: 0, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', track: true, serials: [], loose: 0});
             if (serial) l.serials.push(serial); else if (p.stock - l.qty > 0 || !p.stocked) l.loose++; else return flash(`لا توجد قطع متوفرة من «${p.name}»`);
             l.qty = l.serials.length + l.loose;
             render();
         }
+        // البند الحالي: آخر صنف انضاف أو اللي اخترته (نقرة على السطر أو «رقم البند*») — عليه «رقم + Enter» و+ / − / Delete
+        let curLine = null;
+        const SCAN_PH = $('scan').placeholder;
+        const cur = () => cart.includes(curLine) ? curLine : cart[cart.length - 1];
         function flash(msg) { $('err').textContent = msg; $('err').classList.remove('hidden'); setTimeout(() => $('err').classList.add('hidden'), 3500); }
         const serialCell = (l, i) => {
             const p = products.find(x => x.id === l.id), used = usedSerials(), free = p.sn.filter(s => !used.has(s));
@@ -530,7 +535,7 @@
             if (p.track) return addSerial(p, serial);
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
             const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr);
-            if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
+            if (found) { found.qty += qty; curLine = found; } else cart.push(curLine = {id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
             render();
         }
         function setUnit(i, uid) {
@@ -554,8 +559,9 @@
         function render() {
             reprice(); renderApproval();
             const short = shortages();
+            const c = cur();
             $('cart').innerHTML = cart.map((l, i) => `
-                <tr>
+                <tr data-row="${i}" class="${l === c ? 'pos-cur' : ''}">
                     <td class="tabular-nums text-xs text-slate-400 max-sm:hidden">${i + 1}</td>
                     <td class="max-sm:col-span-5 max-sm:pb-1.5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
@@ -1452,24 +1458,31 @@
 
         // آخر سطر: + يزيد (والمتتبَّع يضيف القطعة التالية)، − ينقص، Delete يحذف — لما خانة البحث فاضية
         function bumpLast(d) {
-            const l = cart[cart.length - 1];
+            const l = cur();
             if (!l) return;
             if (d > 0 && l.track) return addSerial(products.find(p => p.id === l.id));
             const before = snap(l);
             if (l.track) { if (l.loose) l.loose--; else l.serials.pop(); l.qty = l.serials.length + l.loose; }
             else l.qty = Math.round((+l.qty + d) * 1000) / 1000;
-            if (l.qty <= 0) cart.pop();
+            if (l.qty <= 0) cart.splice(cart.indexOf(l), 1);
             if (d < 0) auditLine({...l, qty: Math.max(0, l.qty)}, before);
             render();
         }
         $('scan').addEventListener('keydown', e => {
-            if (!e.target.value && ['+', '-', 'Delete'].includes(e.key) && cart.length) { e.preventDefault(); return e.key === 'Delete' ? (l => { const before = snap(l); cart.pop(); auditLine({...l, qty: 0}, before); render(); })(cart[cart.length - 1]) : bumpLast(e.key === '+' ? 1 : -1); }
+            if (!e.target.value && ['+', '-', 'Delete'].includes(e.key) && cart.length) { e.preventDefault(); return e.key === 'Delete' ? (l => { const before = snap(l); cart.splice(cart.indexOf(l), 1); auditLine({...l, qty: 0}, before); render(); })(cur()) : bumpLast(e.key === '+' ? 1 : -1); }
             const listOpen = !$('hits').classList.contains('hidden') && hitList.length;
             if (listOpen && ['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + hitList.length) % hitList.length; return renderHits(); }
             if (e.key === 'Escape' && !$('hits').classList.contains('hidden')) { e.preventDefault(); return $('hits').classList.add('hidden'); }
             if (e.key !== 'Enter') return;
-            e.preventDefault();
-            let v = e.target.value.trim(), times = 1;
+            e.preventDefault(); e.target.placeholder = SCAN_PH;
+            let v = e.target.value.trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace('٫', '.'), times = 1;
+            const isQty = x => /^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !byCode[x]; // رقم قصير مو رمز صنف = كمية
+            // «رقم البند*» يختار البند، و«رقم البند*الكمية» يضبط كميته (لو الكمية مو رمز صنف)
+            const ln = v.match(/^(\d{1,3})\s*[*×xX]\s*(.*)$/), li = ln ? +ln[1] - 1 : -1;
+            if (ln && !ln[2] && cart.length) { if (!cart[li]) return flash(`لا يوجد بند رقم ${ln[1]} — عدد البنود ${cart.length}`); curLine = cart[li]; e.target.value = ''; $('err').classList.add('hidden'); render(); e.target.placeholder = `البند ${ln[1]}: ${curLine.name} — اكتب الكمية واضغط Enter`; return; }
+            if (ln && cart[li] && isQty(ln[2])) return setQty(cart[li], ln[2]);
+            // رقم + Enter = كمية البند الحالي
+            if (cart.length && isQty(v) && !scaleHit(v)) return setQty(cur(), v);
             // «3*باركود» أو «3×باركود» = نفس الصنف بكمية 3
             const q = v.match(/^(\d+(?:[.,]\d+)?)\s*[*×xX]\s*(.+)$/);
             if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
@@ -1484,6 +1497,16 @@
             else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial);
             e.target.value = ''; renderHits();
         });
+        function setQty(l, raw) {
+            const n = Math.round(+String(raw).replace(',', '.') * 1000) / 1000;
+            if (!(n > 0)) return flash('الكمية غير صحيحة');
+            if (l.track) { curLine = l; render(); return flash(`«${l.name}» برقم تسلسلي — الكمية = عدد القطع، امسح أرقامها`); }
+            const before = snap(l);
+            l.qty = n; curLine = l;
+            auditLine(l, before);
+            $('err').classList.add('hidden'); $('scan').placeholder = SCAN_PH;
+            $('scan').value = ''; hi = 0; renderHits(); render();
+        }
         $('scan').addEventListener('input', () => { hi = 0; renderHits(); });
         $('scan').addEventListener('focus', renderHits);
         $('hits').addEventListener('mousedown', e => e.preventDefault()); // الخانة تبقى مركّزة
@@ -1517,6 +1540,13 @@
             auditLine(l, before);
             render();
         });
+        $('cart').addEventListener('focusin', e => pickRow(e.target));
+        $('cart').addEventListener('click', e => pickRow(e.target));
+        function pickRow(el) {
+            const tr = el.closest('tr[data-row]'); if (!tr || !cart[+tr.dataset.row]) return;
+            curLine = cart[+tr.dataset.row];
+            $('cart').querySelectorAll('tr.pos-cur').forEach(r => r.classList.remove('pos-cur')); tr.classList.add('pos-cur');
+        }
         $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
