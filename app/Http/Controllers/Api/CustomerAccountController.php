@@ -66,6 +66,46 @@ class CustomerAccountController extends Controller
         ]], 201);
     }
 
+    /**
+     * «تحصيلاتي» للمحصّل: إجمالي اليوم حسب الطريقة، والنقد اللي لسه في عهدته (ما تسلّم للصندوق)،
+     * والقائمة = تحصيلات آخر ?days= يوم (افتراضي اليوم) + أي نقد في العهدة مهما كان قديم.
+     */
+    public function mine(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('collect'), 403);
+        $tz = config('app.display_timezone');
+        $days = max(1, min(31, (int) $request->query('days', 1)));
+        $today = now($tz)->startOfDay()->utc();
+        $from = now($tz)->startOfDay()->subDays($days - 1)->utc();
+        $mine = CashMovement::where('establishment_id', $user->establishment_id)->where('user_id', $user->id)
+            ->where('category', 'customer_payment')->where('direction', 'in')->where('channel', 'app');
+        $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');
+        $inCustody = fn ($m) => $m->method === 'cash' && $custodyIds->contains($m->financial_account_id) && ! $m->custody_transfer_id;
+        $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name')
+            ->where(fn ($q) => $q->where('created_at', '>=', $from)->orWhere(fn ($w) => $w->where('method', 'cash')->whereIn('financial_account_id', $custodyIds)->whereNull('custody_transfer_id')))
+            ->latest()->limit(200)->get();
+        $todayRows = $items->filter(fn ($m) => $m->created_at >= $today);
+        $custody = $items->filter($inCustody);
+
+        return response()->json(['data' => [
+            'today' => ['count' => $todayRows->count(), 'total' => round((float) $todayRows->sum('amount'), 2),
+                'by_method' => collect(CashMovement::METHODS)->map(fn ($label, $k) => ['method' => $k, 'label' => $label, 'amount' => round((float) $todayRows->where('method', $k)->sum('amount'), 2)])->values()],
+            'custody' => ['amount' => round((float) $custody->sum('amount'), 2), 'count' => $custody->count(),
+                'oldest_at' => $custody->min('created_at')?->toIso8601String()],
+            'days' => $days,
+            'items' => $items->map(fn (CashMovement $m) => [
+                'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::METHODS[$m->method] ?? $m->method,
+                'reference' => $m->reference, 'at' => $m->created_at->toIso8601String(),
+                'party' => $m->party ? ['id' => $m->party->id, 'name' => $m->party->name] : null,
+                'via' => $m->method === 'card' ? $m->terminal?->name : ($m->method === 'transfer' ? $m->financialAccount?->name : null),
+                'status' => $inCustody($m) ? 'custody' : ($m->method === 'cash' ? 'settled' : 'direct'),
+                'status_label' => $inCustody($m) ? 'في عهدتك' : ($m->method === 'cash' ? 'تسلّم للصندوق' : 'على الحساب مباشرة'),
+                'settlement' => $m->custodyTransfer ? ['number' => $m->custodyTransfer->number, 'date' => $m->custodyTransfer->transfer_date?->toDateString()] : null,
+            ])->values(),
+        ]]);
+    }
+
     /** خيارات التحصيل لمن عنده collect: أجهزة الشبكة في فروعه والحسابات البنكية للتحويل */
     private function collectOptions(Request $request): ?array
     {

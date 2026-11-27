@@ -29,6 +29,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/customers/{party}/account', [CustomerAccountController::class, 'show'])->whereNumber('party');
         Route::post('/customers/{party}/statement-link', [CustomerAccountController::class, 'statementLink'])->whereNumber('party');
         Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->whereNumber('party')->middleware('throttle:30,1');
+        Route::get('/collections/mine', [CustomerAccountController::class, 'mine']);
         Route::get('/gift-cards/lookup', [CatalogController::class, 'giftCard']);
 
         Route::get('/invoice-requests', [InvoiceRequestController::class, 'index']);

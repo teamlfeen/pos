@@ -317,7 +317,7 @@ class _CustomerField extends StatelessWidget {
         subtitle: Text(cust == null
             ? 'اضغط لاختيار عميل مسجل أو شركة'
             : [if (cust.priceList != null) 'أسعار ${cust.priceList}', cust.phone, if (cust.vatNumber != null) 'ض: ${cust.vatNumber}', if (cust.loyaltyPoints > 0) '${cust.loyaltyPoints} نقطة ولاء'].whereType<String>().join(' · ')),
-        trailing: cust == null ? const Icon(Icons.chevron_left_rounded) : IconButton(tooltip: 'إزالة العميل', onPressed: () => app.setCustomer(null), icon: const Icon(Icons.close_rounded)),
+        trailing: cust == null ? const Icon(Icons.chevron_right_rounded) : IconButton(tooltip: 'إزالة العميل', onPressed: () => app.setCustomer(null), icon: const Icon(Icons.close_rounded)),
         onTap: () async {
           final picked = await showModalBottomSheet<Customer>(context: context, isScrollControlled: true, builder: (_) => const _CustomerPicker());
           if (picked != null) app.setCustomer(picked);

@@ -35,6 +35,7 @@ class CustomerCollection
             $locked = Party::lockForUpdate()->findOrFail($party->id);
             $movement = $this->recorder->record($register, 'in', $payment, 'customer_payment', $user, null, $locked->id,
                 trim('تحصيل '.$user->name.' — '.$locked->name.(empty($data['note']) ? '' : ' — '.$data['note'])));
+            $movement->forceFill(['channel' => 'app'])->save();
             $locked->decrement('balance', $payment['amount']);
             $party->setRawAttributes($locked->fresh()->getAttributes(), true);
 

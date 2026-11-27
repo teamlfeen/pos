@@ -102,4 +102,49 @@ class CustomerCollectionTest extends TestCase
         app(AccountTransferService::class)->cancel(AccountTransfer::find($transferId), $this->owner, 'خطأ');
         $this->assertNull(CashMovement::find($id)->custody_transfer_id);
     }
+
+    public function test_my_collections_show_today_totals_and_custody_until_settled(): void
+    {
+        $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
+        Sanctum::actingAs($this->collector);
+        $cash = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 150])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 40, 'payment_terminal_id' => $terminal->id])->assertCreated();
+        $this->assertSame('app', CashMovement::find($cash)->channel);
+        // نقد قديم ما تسلّم يظهر حتى لو خارج اليوم
+        $old = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 60])->assertCreated()->json('data.id');
+        CashMovement::whereKey($old)->update(['created_at' => now()->subDays(5)]);
+
+        $res = $this->getJson('/api/v1/collections/mine')->assertOk()
+            ->assertJsonPath('data.today.count', 2)->assertJsonPath('data.today.total', 190)
+            ->assertJsonPath('data.custody.amount', 210)->assertJsonPath('data.custody.count', 2);
+        $this->assertCount(3, $res->json('data.items'));
+        $this->assertSame(150.0, (float) collect($res->json('data.today.by_method'))->firstWhere('method', 'cash')['amount']);
+        $this->assertSame('direct', collect($res->json('data.items'))->firstWhere('method', 'card')['status']);
+
+        $this->actingAs($this->owner)->post(route('online-orders.drivers.settle', $this->collector), ['cash_register_id' => $this->register->id, 'payments' => [$cash]])->assertSessionHasNoErrors();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->collector);
+        $res = $this->getJson('/api/v1/collections/mine')->assertOk()->assertJsonPath('data.custody.amount', 60);
+        $settled = collect($res->json('data.items'))->firstWhere('id', $cash);
+        $this->assertSame('settled', $settled['status']);
+        $this->assertNotNull($settled['settlement']['number']);
+
+        // بدون collect ممنوع
+        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        $this->getJson('/api/v1/collections/mine')->assertForbidden();
+    }
+
+    public function test_collector_report_by_collector_and_details(): void
+    {
+        Sanctum::actingAs($this->collector);
+        $cash = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 80])->assertCreated();
+        $this->actingAs($this->owner)->post(route('online-orders.drivers.settle', $this->collector), ['cash_register_id' => $this->register->id, 'payments' => [$cash]])->assertSessionHasNoErrors();
+
+        $this->get(route('reports.show', ['collector-collections', 'collection_channel' => 'app']))->assertOk()
+            ->assertSee('سامي المحصّل')->assertSee('280.00')->assertSee('200.00')->assertSee('80.00');
+        $this->get(route('reports.show', ['collector-collections', 'collection_view' => 'details', 'collector' => $this->collector->id]))->assertOk()
+            ->assertSee('مؤسسة التحصيل')->assertSee('في العهدة')->assertSee('مسلّم');
+        $this->get(route('reports.export', ['collector-collections', 'csv']))->assertOk();
+    }
 }

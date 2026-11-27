@@ -4,7 +4,7 @@
 @endphp
 <x-layouts.app title="عهدة المندوبين" subtitle="نقد طلبات التوصيل وتحصيلات العملاء من التطبيق اللي لسه ما تسلّمت للصندوق، وطلبات المندوبين في الطريق. الاستلام يصدر سند تحويل من حساب العهدة لنقدية الصندوق ويدخل في الوردية.">
     <x-slot:actions>
-        @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">أداء المندوبين</a>@endcan
+        @can('reports')<a href="{{ route('reports.show', 'driver-deliveries') }}" class="btn btn-ghost">أداء المندوبين</a><a href="{{ route('reports.show', 'collector-collections') }}" class="btn btn-ghost">تحصيلات المحصّلين</a>@endcan
         <a href="{{ route('online-orders.index', ['tab' => 'out_for_delivery']) }}" class="btn btn-ghost">طلبات مع المندوب</a>
     </x-slot:actions>
 

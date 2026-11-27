@@ -1069,7 +1069,13 @@ class DatabaseSeeder extends Seeder
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
         // تحصيل المندوب من شركة الأفق (نقد في عهدته لين يسلّمه للكاشير)
         if ($company = Party::where('establishment_id', $est->id)->where('balance', '>', 300)->where('kind', 'company')->orderBy('id')->first()) {
-            app(CustomerCollection::class)->collect($company, $driver, ['method' => 'cash', 'amount' => 300, 'note' => 'دفعة من المتأخرات']);
+            $col = app(CustomerCollection::class);
+            // أمس: 200 نقد تسلّمت للصندوق + 150 شبكة، واليوم 300 نقد لسه في عهدته (لـ«تحصيلاتي» وتقرير المحصّلين)
+            $old = $col->collect($company, $driver, ['method' => 'cash', 'amount' => 200, 'note' => 'دفعة أكتوبر']);
+            $card = $col->collect($company, $driver, ['method' => 'card', 'amount' => 150, 'payment_terminal_id' => $terminal]);
+            CashMovement::whereKey([$old->id, $card->id])->update(['created_at' => now()->subDay()->setTime(11, 30)]);
+            $svc->settle($driver, $register, [], $cashier, [$old->id]);
+            $col->collect($company, $driver, ['method' => 'cash', 'amount' => 300, 'note' => 'دفعة من المتأخرات']);
         }
     }
 

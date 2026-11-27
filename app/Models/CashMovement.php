@@ -86,6 +86,12 @@ class CashMovement extends Model
         return $this->belongsTo(FinancialAccount::class);
     }
 
+    /** سند تسليم العهدة للصندوق (تحصيل نقدي ميداني تسلّم) */
+    public function custodyTransfer(): BelongsTo
+    {
+        return $this->belongsTo(AccountTransfer::class, 'custody_transfer_id');
+    }
+
     public function terminal(): BelongsTo
     {
         return $this->belongsTo(PaymentTerminal::class, 'payment_terminal_id');

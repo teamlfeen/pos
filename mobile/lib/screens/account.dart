@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'collections.dart';
 import 'customers.dart';
 import 'deliveries.dart';
 import 'gift_card.dart';
@@ -55,8 +56,21 @@ class AccountScreen extends StatelessWidget {
               leading: const Icon(Icons.account_balance_wallet_outlined),
               title: const Text('حسابات العملاء'),
               subtitle: const Text('الرصيد والمتأخرات والفواتير المفتوحة، وإرسال الكشف أو التذكير'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomersScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (u.can('collect')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.payments_outlined),
+              title: const Text('تحصيلاتي'),
+              subtitle: const Text('تحصيلات اليوم والنقد اللي في عهدتك وحالة كل سند'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyCollectionsScreen())),
             ),
           ),
           const SizedBox(height: 12),
@@ -68,7 +82,7 @@ class AccountScreen extends StatelessWidget {
               leading: const Icon(Icons.delivery_dining_outlined),
               title: const Text('توصيلاتي'),
               subtitle: const Text('طلبات المتجر المعيّنة لك، التسليم والتحصيل والعهدة'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeliveriesScreen())),
             ),
           ),
@@ -84,7 +98,7 @@ class AccountScreen extends StatelessWidget {
             ),
             title: const Text('الإشعارات'),
             subtitle: const Text('نتيجة طلبات الفواتير والشراء'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
           ),
         ),
@@ -95,7 +109,7 @@ class AccountScreen extends StatelessWidget {
             leading: const Icon(Icons.card_giftcard_rounded),
             title: const Text('رصيد بطاقة هدية'),
             subtitle: const Text('امسح أو اكتب رقم البطاقة وشوف رصيدها وصلاحيتها'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showGiftCardCheck(context),
           ),
         ),
@@ -107,7 +121,7 @@ class AccountScreen extends StatelessWidget {
               leading: const Icon(Icons.swap_horiz_rounded),
               title: const Text('طلبات تحويل المخزون'),
               subtitle: const Text('اطلب أصناف لفرعك من المستودع أو فرع ثاني'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TransferRequestsScreen())),
             ),
           ),
@@ -120,7 +134,7 @@ class AccountScreen extends StatelessWidget {
               leading: const Icon(Icons.inventory_2_outlined),
               title: const Text('طلبات الشراء'),
               subtitle: const Text('اطلب الأصناف اللي نقصت في فرعك وتابع اعتمادها'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchaseRequestsScreen())),
             ),
           ),
@@ -133,7 +147,7 @@ class AccountScreen extends StatelessWidget {
               leading: const Icon(Icons.point_of_sale_rounded),
               title: const Text('الصندوق الحالي'),
               subtitle: Text('${app.register?.name ?? '—'} · ${app.register?.branch.name ?? ''}'),
-              trailing: const Icon(Icons.chevron_left_rounded),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => pickRegister(context),
             ),
             const Divider(),

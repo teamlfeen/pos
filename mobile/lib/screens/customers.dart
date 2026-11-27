@@ -11,6 +11,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'collections.dart';
 
 double _d(dynamic v) => v == null ? 0 : (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
 String _date(String? iso) => iso == null ? '' : '\u2066${DateFormat('yyyy-MM-dd', 'en').format(DateTime.parse(iso).toLocal())}\u2069';
@@ -32,6 +33,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   bool _loading = true;
   String? _error;
   Timer? _debounce;
+  final _summary = GlobalKey<CollectionsSummaryCardState>();
 
   @override
   void initState() {
@@ -72,6 +74,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             decoration: const InputDecoration(hintText: 'الاسم أو الجوال أو الرقم الضريبي', prefixIcon: Icon(Icons.search_rounded)),
           ),
         ),
+        if (context.read<AppState>().user!.can('collect')) CollectionsSummaryCard(key: _summary),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: _error != null
@@ -92,7 +95,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   Text(money(cu.balance.abs()), style: const TextStyle(fontWeight: FontWeight.w700)),
                                   Text(cu.balance > 0 ? 'عليه' : 'له', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
                                 ]),
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerAccountScreen(cu.id, cu.name))),
+                          onTap: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => CustomerAccountScreen(cu.id, cu.name)));
+                            _summary.currentState?.reload(); // بعد تحصيل دفعة تتحدث العهدة
+                          },
                         );
                       },
                     ),
