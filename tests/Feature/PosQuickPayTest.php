@@ -68,4 +68,29 @@ class PosQuickPayTest extends TestCase
         $this->assertEqualsWithDelta((float) $invoice->total, (float) $invoice->paid, 0.001);
         $this->assertSame('paid', $invoice->payment_status);
     }
+
+    public function test_customer_display_follows_register_and_sale_returns_invoice_qr(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos.display', ['register' => $this->register->id]))->assertOk()
+            ->assertSee("new BroadcastChannel('pos-display-{$this->register->id}')", false)
+            ->assertSee($this->register->branch->name)
+            ->assertSee('أهلاً بك');
+
+        // صندوق فرع ما يتبع المستخدم = 404
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier->branches()->sync([$this->register->branch_id]);
+        $other = CashRegister::where('branch_id', '!=', $this->register->branch_id)->firstOrFail();
+        $this->actingAs($cashier->fresh())->get(route('pos.display', ['register' => $other->id]))->assertNotFound();
+        $this->actingAs($cashier->fresh())->get(route('pos.display', ['register' => $this->register->id]))->assertOk();
+
+        $product = Product::where('type', 'stock')->first();
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $product->id])->update(['quantity' => 20]);
+        $res = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 1000]],
+        ])->assertCreated();
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $res->json('public_qr'));
+        $this->assertStringContainsString('<svg', base64_decode(substr($res->json('public_qr'), 26)));
+    }
 }

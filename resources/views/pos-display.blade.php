@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>شاشة العميل — {{ $establishment->name }}</title>
+    <script>
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    @vite(['resources/css/app.css'])
+</head>
+{{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، بدون أي بيانات من الخادم بعد التحميل --}}
+<body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<div class="flex h-full flex-col">
+    <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
+        <div class="flex items-center gap-3">
+            <div class="flex size-11 items-center justify-center rounded-xl bg-brand-600 text-xl font-bold text-on-brand">{{ mb_substr($establishment->name, 0, 1) }}</div>
+            <div>
+                <div class="text-lg font-bold leading-6">{{ $establishment->name }}</div>
+                <div class="text-sm text-slate-500">{{ $register->branch->name }}</div>
+            </div>
+        </div>
+        <div class="text-end">
+            <div id="clock" class="text-2xl font-bold tabular-nums" dir="ltr"></div>
+            <div id="party" class="text-sm text-slate-500"></div>
+        </div>
+    </header>
+
+    {{-- الانتظار: ترحيب + العروض السارية --}}
+    <main id="idle" class="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
+        <div>
+            <div class="text-5xl font-bold">أهلاً بك</div>
+            <div class="mt-3 text-xl text-slate-500">في {{ $establishment->name }}</div>
+        </div>
+        @if ($promotions->isNotEmpty())
+            <div class="flex w-full max-w-4xl flex-wrap justify-center gap-3">
+                @foreach ($promotions as $p)
+                    <div class="w-72 rounded-2xl border border-slate-200 bg-white p-5 text-start dark:border-slate-800 dark:bg-slate-900">
+                        <div class="text-xs font-semibold text-slate-500">عرض</div>
+                        <div class="mt-1 text-lg font-bold leading-7">{{ $p['name'] }}</div>
+                        <div class="mt-1 text-sm text-slate-500">{{ $p['summary'] }}</div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </main>
+
+    {{-- السلة --}}
+    <main id="sale" class="hidden min-h-0 flex-1 gap-6 p-6 lg:grid-cols-5">
+        <section class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+            <div class="grid grid-cols-[1fr_auto_auto] gap-4 border-b border-slate-200 px-5 py-3 text-sm font-semibold text-slate-500 dark:border-slate-800">
+                <span>الصنف</span><span class="w-28 text-center">الكمية</span><span class="w-28 text-end">الإجمالي</span>
+            </div>
+            <div id="lines" class="min-h-0 flex-1 overflow-y-auto"></div>
+        </section>
+        <aside class="mt-6 flex flex-col gap-4 lg:col-span-2 lg:mt-0">
+            <div class="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+                <div class="space-y-2 text-lg">
+                    <div class="flex justify-between"><span class="text-slate-500">قبل الضريبة</span><span id="net" class="tabular-nums"></span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">الضريبة</span><span id="vat" class="tabular-nums"></span></div>
+                    <div id="saveRow" class="flex justify-between font-semibold text-emerald-700 dark:text-emerald-400"><span>وفّرت</span><span id="save" class="tabular-nums"></span></div>
+                </div>
+                <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+                    <div class="text-sm text-slate-500">الإجمالي</div>
+                    <div class="flex items-baseline justify-between gap-2"><span id="total" class="text-6xl font-bold tabular-nums"></span><span class="text-xl text-slate-500">ر.س</span></div>
+                </div>
+            </div>
+            <div id="payBox" class="rounded-2xl border border-slate-200 bg-white p-6 text-lg dark:border-slate-800 dark:bg-slate-900">
+                <div class="flex justify-between"><span class="text-slate-500">المدفوع</span><span id="paid" class="tabular-nums"></span></div>
+                <div class="mt-2 flex justify-between text-2xl font-bold"><span id="restL"></span><span id="rest" class="tabular-nums"></span></div>
+            </div>
+            <div id="pts" class="hidden rounded-2xl border border-slate-200 bg-white p-4 text-center dark:border-slate-800 dark:bg-slate-900"></div>
+        </aside>
+    </main>
+
+    {{-- بعد الإصدار --}}
+    <main id="done" class="hidden flex-1 items-center justify-center p-8">
+        <div class="grid w-full max-w-4xl items-center gap-10 rounded-3xl border border-slate-200 bg-white p-10 md:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
+            <div class="text-center md:text-start">
+                <div class="text-4xl font-bold">شكراً لك</div>
+                <div class="mt-2 text-lg text-slate-500">فاتورة <span id="dNum" dir="ltr"></span></div>
+                <div class="mt-8 text-sm text-slate-500">الإجمالي</div>
+                <div id="dTotal" class="text-4xl font-bold tabular-nums"></div>
+                <div id="dChangeBox" class="mt-6 rounded-2xl bg-slate-100 p-5 dark:bg-slate-800">
+                    <div class="text-sm text-slate-500">الباقي لك</div>
+                    <div id="dChange" class="text-5xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400"></div>
+                </div>
+                <div id="dPts" class="mt-4 text-slate-500"></div>
+            </div>
+            <div class="text-center">
+                <div class="mx-auto w-fit rounded-2xl bg-white p-4"><img id="dQr" alt="رمز الفاتورة" class="size-56"></div>
+                <div class="mt-3 text-slate-500">امسح الرمز لفاتورتك الإلكترونية</div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+(() => {
+    const TZ = @json(config('app.display_timezone'));
+    const $ = id => document.getElementById(id);
+    const money = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const qty = n => (Math.round((+n || 0) * 1000) / 1000).toString();
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    const show = v => ['idle', 'sale', 'done'].forEach(id => { $(id).classList.toggle('hidden', id !== v); $(id).classList.toggle(id === 'sale' ? 'lg:grid' : 'flex', id === v); });
+    let doneTimer = null;
+
+    const tick = () => $('clock').textContent = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date());
+    tick(); setInterval(tick, 10000);
+
+    function cart(s) {
+        if (!s.lines.length) { if (!$('done').classList.contains('hidden')) return; $('party').textContent = ''; return show('idle'); } // «شكراً» تبقى لين يبدأ صنف جديد
+        clearTimeout(doneTimer);
+        show('sale');
+        $('party').textContent = s.party || '';
+        $('lines').innerHTML = s.lines.map(l => `
+            <div class="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800/70">
+                <div class="min-w-0">
+                    <div class="truncate text-lg font-semibold">${esc(l.name)}</div>
+                    <div class="text-sm text-slate-500"><span class="tabular-nums">${money(l.price)}</span> / ${esc(l.unit)}${l.promo ? ` · <span class="font-semibold text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.save)}</span>` : l.save > 0 ? ` · <span class="text-emerald-700 dark:text-emerald-400">خصم −${money(l.save)}</span>` : ''}</div>
+                </div>
+                <div class="w-28 text-center text-lg tabular-nums">× ${qty(l.qty)}</div>
+                <div class="w-28 text-end text-lg font-bold tabular-nums">${money(l.total)}</div>
+            </div>`).join('');
+        $('lines').scrollTop = $('lines').scrollHeight; // آخر صنف ممسوح ظاهر
+        $('net').textContent = money(s.net); $('vat').textContent = money(s.vat); $('total').textContent = money(s.total);
+        $('save').textContent = money(s.save); $('saveRow').classList.toggle('hidden', !(s.save > 0));
+        $('paid').textContent = money(s.paid);
+        $('restL').textContent = s.rest < -0.004 ? 'الباقي لك' : 'المتبقي';
+        $('rest').textContent = money(Math.abs(s.rest));
+        $('payBox').classList.toggle('hidden', !(s.paid > 0));
+        $('pts').classList.toggle('hidden', !s.points);
+        $('pts').innerHTML = s.points ? `رصيد نقاطك <b class="tabular-nums">${(+s.points.balance).toLocaleString('en')}</b> · تكسب <b class="tabular-nums">${(+s.points.earn).toLocaleString('en')}</b> نقطة` : '';
+    }
+    function done(s) {
+        show('done');
+        $('dNum').textContent = s.number; $('dTotal').textContent = money(s.total) + ' ر.س';
+        $('dChange').textContent = money(s.change); $('dChangeBox').classList.toggle('hidden', !(s.change > 0));
+        $('dQr').src = s.qr || ''; $('dQr').closest('div').classList.toggle('invisible', !s.qr);
+        $('dPts').textContent = s.points_earned > 0 ? `كسبت ${s.points_earned.toLocaleString('en')} نقطة · رصيدك ${(+s.points_balance).toLocaleString('en')}` : '';
+        $('party').textContent = '';
+        clearTimeout(doneTimer); doneTimer = setTimeout(() => show('idle'), 45000);
+    }
+
+    const ch = new BroadcastChannel('pos-display-{{ $register->id }}');
+    ch.onmessage = e => { const m = e.data || {}; if (m.type === 'cart') cart(m); else if (m.type === 'done') done(m); };
+    ch.postMessage({type: 'hello'}); // نقطة البيع ترد بالسلة الحالية
+    window.addEventListener('storage', e => { if (e.key === 'theme') document.documentElement.classList.toggle('dark', e.newValue === 'dark'); });
+})();
+</script>
+</body>
+</html>

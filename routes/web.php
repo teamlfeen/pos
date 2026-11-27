@@ -77,6 +77,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
 
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');

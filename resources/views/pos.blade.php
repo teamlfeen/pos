@@ -13,7 +13,8 @@
         @if ($register->openSession)
             <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
             <span class="text-sm text-slate-500">البيع من: {{ $register->location?->name }}</span>
-            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost ms-auto">الوردية / الإغلاق</a>
+            <button type="button" class="btn btn-ghost ms-auto" onclick="POS.display()" title="تفتح نافذة تسحبها لشاشة العميل">شاشة العميل</button>
+            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">الوردية / الإغلاق</a>
         @else
             <form method="POST" action="{{ route('sessions.open', $register) }}" class="ms-auto flex items-center gap-2">
                 @csrf
@@ -375,7 +376,22 @@
             $('tRest').textContent = money(Math.abs(rest));
             $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
             syncPoints();
+            cast();
         }
+
+        // شاشة العميل (نافذة ثانية على نفس الجهاز)
+        const screen2 = 'BroadcastChannel' in window ? new BroadcastChannel('pos-display-' + register) : null;
+        function cast() {
+            if (!screen2) return;
+            const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
+            const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
+            screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
+                save: cart.reduce((s, l) => s + (l.discount || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base - l.price) * l.qty) : 0), 0),
+                points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
+                lines: cart.map(l => { const pr = promoFor(l); return {name: l.name, unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
+        }
+        screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
+        const display = () => window.open(`{{ route('pos.display') }}?register=${register}`, 'pos-display-' + register, 'popup,width=1280,height=800');
 
         // رصيد عربون العميل المختار
         const depositOf = () => +($('party').selectedOptions[0]?.dataset.deposit || 0);
@@ -482,7 +498,9 @@
                 $('dPts').textContent = data.points_earned > 0 ? `كسب العميل ${data.points_earned.toLocaleString('en')} نقطة · الرصيد ${(+data.points_balance).toLocaleString('en')}` : '';
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
                 if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
+                const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr, points_earned: data.points_earned, points_balance: data.points_balance};
                 clear(); renderGrid();
+                screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكراً» لين يبدأ صنف جديد
                 if ($('payDlg').open) $('payDlg').close();
                 $('done').showModal();
             } catch (e) {
@@ -710,7 +728,7 @@
         ['payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id).addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderGrid(); saveParked(parkedList());
-        return {addPay, submit, clear, clearAsk, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
+        return {addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
     })();
     </script>
     @endif

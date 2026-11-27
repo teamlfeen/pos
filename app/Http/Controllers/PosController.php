@@ -79,6 +79,20 @@ class PosController extends Controller
         ]);
     }
 
+    // شاشة العميل: نافذة ثانية (شاشة مقابل العميل) تتبع نقطة البيع على نفس الجهاز عبر BroadcastChannel
+    public function display(Request $request): View
+    {
+        $user = $request->user();
+        $register = CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->findOrFail((int) $request->query('register'));
+        $promotions = \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
+            ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
+            ->map(fn ($p) => ['name' => $p->name, 'summary' => $p->summary()])->take(6)->values();
+
+        return view('pos-display', ['register' => $register, 'establishment' => $user->establishment, 'promotions' => $promotions]);
+    }
+
     public function store(Request $request, SaleService $sales): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);
@@ -108,6 +122,7 @@ class PosController extends Controller
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'public_url' => route('invoices.public', $invoice->public_token),
+            'public_qr' => \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) \App\Models\LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) \App\Models\Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
         ];
