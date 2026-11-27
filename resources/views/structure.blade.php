@@ -21,7 +21,7 @@
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "allow_negative_stock" => $est->settings["allow_negative_stock"] ?? false, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>تعديل المنشأة</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "allow_negative_stock" => $est->settings["allow_negative_stock"] ?? false, "block_below_cost" => $est->settings["block_below_cost"] ?? false, "scale[enabled]" => \App\Support\ScaleBarcode::settings($est)["enabled"], "scale[prefix]" => \App\Support\ScaleBarcode::settings($est)["prefix"], "scale[plu_digits]" => \App\Support\ScaleBarcode::settings($est)["plu_digits"], "scale[mode]" => \App\Support\ScaleBarcode::settings($est)["mode"], "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>تعديل المنشأة</button>
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-activity", {mode: "retail", is_active: 1})'>+ نشاط</button>
                     <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ فرع</button>
                 </div>
@@ -63,7 +63,13 @@
         <div><label class="label">الرقم الإضافي</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
         <div><label class="label">الرمز البريدي</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
         <div><label class="label">العنوان المختصر</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"> السماح بالبيع بدون رصيد مخزون</label>
+        <div class="fd-sec">البيع والميزان</div>
+        <label class="fd-check"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">السماح بالبيع بدون رصيد</span><span class="text-xs text-slate-500">الرصيد ينزل تحت الصفر لين يوصل الشراء</span></span></label>
+        <label class="fd-check"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">منع البيع بأقل من التكلفة</span><span class="text-xs text-slate-500">السعر بعد الخصم ما ينزل تحت تكلفة الصنف إلا بموافقة مدير</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="scale[enabled]" value="0"><input type="checkbox" name="scale[enabled]" value="1"><span><span class="block font-medium">قراءة باركود الميزان</span><span class="text-xs text-slate-500">ملصق الميزان (13 رقم): البادئة + رقم الصنف + الوزن أو السعر + رقم تحقق</span></span></label>
+        <div><label class="label">بادئة الباركود</label><input name="scale[prefix]" class="input" dir="ltr" inputmode="numeric" maxlength="2" placeholder="2"></div>
+        <div><label class="label">خانات رقم الصنف</label><select name="scale[plu_digits]" class="input"><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div>
+        <div><label class="label">الملصق يحمل</label><select name="scale[mode]" class="input">@foreach (\App\Support\ScaleBarcode::MODES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-activity" label="نشاط" :action="route('manage.store', 'activity')">

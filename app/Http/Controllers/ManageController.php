@@ -77,14 +77,25 @@ class ManageController extends Controller
             'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
             'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
             'allow_negative_stock' => ['boolean'],
+            'block_below_cost' => ['boolean'],
+            'scale.enabled' => ['boolean'],
+            'scale.prefix' => ['nullable', 'required_if:scale.enabled,1', 'digits_between:1,2'],
+            'scale.plu_digits' => ['nullable', 'integer', 'between:4,6'],
+            'scale.mode' => ['nullable', Rule::in(array_keys(\App\Support\ScaleBarcode::MODES))],
         ], [
+            'scale.prefix.required_if' => 'حدد بادئة باركود الميزان (غالباً 2 أو 20).',
             'address.short_address.regex' => 'العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.',
             'address.business_category_en.regex' => 'اكتب النشاط بالإنجليزي، مثل Retail.',
         ]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
         $settings['allow_negative_stock'] = (bool) ($data['allow_negative_stock'] ?? false);
-        unset($data['allow_negative_stock']);
+        $settings['block_below_cost'] = (bool) ($data['block_below_cost'] ?? false);
+        if (isset($data['scale'])) {
+            $settings['scale'] = ['enabled' => (bool) ($data['scale']['enabled'] ?? false), 'prefix' => $data['scale']['prefix'] ?? '2',
+                'plu_digits' => (int) ($data['scale']['plu_digits'] ?? 5), 'mode' => $data['scale']['mode'] ?? 'weight'];
+        }
+        unset($data['allow_negative_stock'], $data['block_below_cost'], $data['scale']);
         $address = array_merge((array) $est->address, $data['address'] ?? []);
         if (! empty($address['short_address'])) {
             $address['short_address'] = strtoupper($address['short_address']);

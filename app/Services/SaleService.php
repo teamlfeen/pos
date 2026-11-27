@@ -61,6 +61,15 @@ class SaleService
         $approval = ! empty($data['enforce_discount_limit'])
             ? app(PosApprovalService::class)->check($register, $user, array_values($data['items']), $lines, $data['approval_token'] ?? null)
             : null;
+        if (($est->settings['block_below_cost'] ?? false) && ! $approval && PosApprovalService::limit($user) !== null) {
+            // صافي سعر الوحدة بعد الخصومات (بدون الضريبة) ما ينزل تحت تكلفتها — المدير (بدون حد خصم) أو موافقته تتجاوزه
+            foreach ($lines as $l) {
+                $unitNet = $l['net'] / max(0.0001, $l['quantity']);
+                if ($l['unit_cost'] > 0 && $unitNet < $l['unit_cost'] - 0.005) {
+                    throw ValidationException::withMessages(['items' => "«{$l['name']}» بأقل من التكلفة: السعر بعد الخصم ".number_format($unitNet, 2).' والتكلفة '.number_format($l['unit_cost'], 2).' (بدون ضريبة) — قلّل الخصم أو اطلب موافقة مدير.']);
+                }
+            }
+        }
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
         if (! empty($extra['custody_account_id'])) {
             // نقد يحصّله المندوب: يدخل حساب عهدته بدل درج الصندوق

@@ -52,6 +52,7 @@ class PosController extends Controller
                     'stock' => $p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
                     'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
                     'reserved' => $reserved[$p->id] ?? 0,
+                    'weighed' => (bool) $p->is_weighed, 'plu' => $p->is_weighed ? $p->scale_code : null,
                     'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
@@ -86,6 +87,7 @@ class PosController extends Controller
             // الترتيب: خزنة (نقدية غير مربوطة بصندوق) ثم البنوك والمحافظ ثم أدراج الصناديق الثانية؛ عهد المحصّلين لها شاشتها
             'drawerAccounts' => $register && $user->can('manage-cash') ? self::drawerAccounts($user->establishment_id, $register) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
+            'scale' => \App\Support\ScaleBarcode::settings($user->establishment),
             'vatRate' => (float) $user->establishment->vat_rate,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,

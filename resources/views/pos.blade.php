@@ -173,6 +173,17 @@
         </form>
     </dialog>
 
+    {{-- المنتج الموزون بدون ملصق ميزان: الكاشير يدخل الوزن --}}
+    <dialog id="weighDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="wTitle">
+        <form id="weighForm" class="space-y-3">
+            <div class="flex items-center justify-between gap-3"><h3 id="wTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div><label class="label" for="wKg">الوزن (كجم)</label><input id="wKg" type="number" step="0.001" min="0.001" class="input text-2xl tabular-nums" dir="ltr" required></div>
+            <div class="flex gap-1.5">@foreach ([0.25, 0.5, 1, 2] as $kg)<button type="button" data-kg="{{ $kg }}" class="btn btn-ghost flex-1 !py-1 tabular-nums">{{ $kg }}</button>@endforeach</div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800"><span id="wRate" class="text-sm text-slate-500"></span><b id="wTotal" class="text-xl tabular-nums"></b></div>
+            <button class="btn btn-primary w-full">إضافة</button>
+        </form>
+    </dialog>
+
     <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
         <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
@@ -343,13 +354,32 @@
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
-        const byCode = {};
+        const SCALE = @json($scale), byCode = {}, byPlu = {};
         products.forEach(p => {
             byCode[p.sku] = {p, qty: 1};
             p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
+            if (p.plu) byPlu[p.plu] = p;
         });
+        // باركود الميزان (نفس ScaleBarcode::parse): البادئة + رقم الصنف + الوزن بالجرام أو السعر بالهللة + رقم تحقق
+        function scaleHit(v) {
+            if (!SCALE.enabled || !/^\d{13}$/.test(v) || !v.startsWith(SCALE.prefix)) return null;
+            const at = SCALE.prefix.length, plu = v.substr(at, SCALE.plu_digits).replace(/^0+(?=\d)/, ''), raw = +v.substring(at + SCALE.plu_digits, 12);
+            const p = byPlu[plu];
+            if (!p) return {miss: plu};
+            const qty = SCALE.mode === 'weight' ? raw / 1000 : Math.round(raw / 100 / p.price * 1000) / 1000;
+            return qty > 0 ? {p, qty} : {miss: plu};
+        }
+        let weighing = null;
+        function askWeight(p) {
+            weighing = p; $('wTitle').textContent = p.name; $('wRate').textContent = `${money(p.price)} / ${p.unit}`;
+            $('wKg').value = ''; $('wTotal').textContent = money(0); $('weighDlg').showModal(); $('wKg').focus();
+        }
+        // يشتغل قبل تعريف $ تحت، فالربط بـ getElementById
+        document.getElementById('wKg').addEventListener('input', () => $('wTotal').textContent = money((+$('wKg').value || 0) * weighing.price));
+        document.querySelectorAll('[data-kg]').forEach(b => b.addEventListener('click', () => { $('wKg').value = b.dataset.kg; $('wKg').dispatchEvent(new Event('input')); $('wKg').focus(); }));
+        document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); $('scan').focus(); } });
         const HAS_IMG = products.some(p => p.img);
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
@@ -457,6 +487,7 @@
             const p = hitList[i]; if (!p) return;
             if (p.group) pickVariant(p.id);
             else if (p.track) { add(p); for (let k = 1; k < Math.round(times); k++) addSerial(p); }
+            else if (p.weighed && times === 1) { $('scan').value = ''; hi = 0; renderHits(); return askWeight(p); }
             else add(p, times);
             $('scan').value = ''; hi = 0; renderHits();
             if (!p.group) $('scan').focus();
@@ -1276,6 +1307,7 @@
         function pcFind(q) {
             q = q.trim(); if (!q) return [];
             if (byCode[q]) return [byCode[q]];
+            const sc = scaleHit(q); if (sc?.p) return [sc];
             const s = q.toLowerCase();
             return products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(s) || p.sku.includes(q))).slice(0, 8).map(p => ({p, qty: 1}));
         }
@@ -1354,6 +1386,7 @@
             if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
             if (!v && !q && cart.length) return quickPay(); // Enter على خانة فاضية = الدفع
             let m = byCode[v];
+            if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(`ملصق ميزان لصنف رقم ${sc.miss} — ما فيه صنف موزون بهذا الرقم`); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
             if (!m) return v && flash(`لا يوجد صنف بالرمز «${v}»`);

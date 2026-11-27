@@ -70,7 +70,8 @@ class DatabaseSeeder extends Seeder
             'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building_number' => '2322',
                 'additional_number' => '8228', 'postal_code' => '12214', 'short_address' => 'RRRD2929', 'business_category_en' => 'Retail'],
             // ولاء: نقطة لكل ريال، النقطة بـ 5 هللات (5% استرداد)، تنتهي بعد سنة
-            'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12]],
+            'settings' => ['loyalty' => ['enabled' => true, 'earn_rate' => 1, 'point_value' => 0.05, 'min_redeem' => 100, 'max_redeem_pct' => 50, 'expiry_months' => 12],
+                'scale' => ['enabled' => true, 'prefix' => '2', 'plu_digits' => 5, 'mode' => 'weight']],
         ]);
 
         TaxRate::seedDefaults($est->id);
@@ -958,6 +959,15 @@ class DatabaseSeeder extends Seeder
             foreach ($rows as [$no, $days, $qty]) {
                 StockBatch::create(['product_id' => $dates->id, 'location_id' => $location->id, 'batch_no' => $no.'-'.$location->id,
                     'expires_on' => now($tz)->addDays($days)->toDateString(), 'quantity' => $qty, 'received_on' => now($tz)->subDays(30)->toDateString()]);
+            }
+        }
+
+        // منتجات موزونة بالكيلو (ملصق الميزان 2 + رقم الصنف 5 خانات + الجرامات): مثلاً 2010240012508 = طماطم 1.250 كجم
+        foreach ([['VEG-TOM', 'طماطم', 6.5, 3.9, '1024'], ['NUT-ALM', 'لوز محمص', 89, 61, '2048']] as [$sku, $name, $price, $cost, $plu]) {
+            $w = Product::create(['establishment_id' => $est->id, 'category_id' => $dates->category_id, 'sku' => $sku, 'name' => $name,
+                'price' => $price, 'cost' => $cost, 'unit' => 'كجم', 'is_weighed' => true, 'scale_code' => $plu]);
+            foreach ($locations as $location) {
+                $w->locations()->attach($location->id, ['quantity' => 40, 'reorder_level' => 10]);
             }
         }
     }

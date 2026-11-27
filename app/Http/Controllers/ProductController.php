@@ -250,6 +250,8 @@ class ProductController extends Controller
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('establishment_id', $estId)->where('is_active', true)],
             'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
+            'is_weighed' => ['boolean'],
+            'scale_code' => ['nullable', 'digits_between:1,6', Rule::unique('products', 'scale_code')->where('establishment_id', $estId)->ignore($product?->id)],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'has_units' => ['boolean'],
             'units' => ['nullable', 'array', 'max:10'],
@@ -273,6 +275,7 @@ class ProductController extends Controller
             'warranty_terms' => ['nullable', 'string', 'max:500'],
         ], [
             'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
+            'scale_code.unique' => 'رقم الميزان مستخدم لصنف ثاني.',
             'units.*.factor.required_with' => 'حدد كم وحدة أساسية في كل وحدة.',
             'units.*.factor.gt' => 'معامل الوحدة لازم يكون أكبر من صفر.',
         ]);
@@ -288,6 +291,9 @@ class ProductController extends Controller
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
             'branch_pricing' => $request->boolean('branch_pricing'),
+            // الموزون صنف مخزني بوحدة كيلو، ورقم الميزان بدون أصفار بادئة (نفس قراءة الباركود)
+            'is_weighed' => $weighed = $data['type'] === 'stock' && $request->boolean('is_weighed'),
+            'scale_code' => $weighed && ($data['scale_code'] ?? '') !== '' ? (ltrim($data['scale_code'], '0') ?: '0') : null,
             // بدون مدة = بدون ضمان، والوكيل فقط لما يكون الضمان عليه
             ...((int) ($data['warranty_months'] ?? 0) > 0
                 ? ['warranty_agent_id' => ($data['warranty_by'] ?? null) === 'agent' ? $data['warranty_agent_id'] : null]
