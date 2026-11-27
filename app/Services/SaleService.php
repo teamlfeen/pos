@@ -51,8 +51,12 @@ class SaleService
         }
 
         $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList);
+        // فاتورة بدون اتصال: العروض تُحسب بوقت البيع على الجهاز، والإجمالي لازم يطابق اللي دفعه العميل
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
+        if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
+            throw ValidationException::withMessages(['expected_total' => 'الإجمالي تغيّر عند المزامنة ('.number_format((float) $data['expected_total'], 2).' على الجهاز، '.number_format($total, 2).' الآن).']);
+        }
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
         $locationId = $data['location_id'] ?? $register->location_id;
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
@@ -69,6 +73,10 @@ class SaleService
             }
             $terminal = $this->payments->terminal($register, $p['payment_terminal_id'] ?? null);
             if ($terminal->isIntegrated()) {
+                if (! empty($extra['offline_at'])) {
+                    // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدوياً
+                    throw ValidationException::withMessages(['payments' => 'جهاز الشبكة المربوط ما يُستخدم في البيع بدون اتصال.']);
+                }
                 $tx = $this->terminals->charge($terminal, $register, $p['amount'], $user);
                 if ($tx->status !== 'approved') {
                     $this->voidCharged($charged);
@@ -145,14 +153,14 @@ class SaleService
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items, int $branchId, ?PriceList $list = null): array
+    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
         }
         $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
-        $running = Promotions::running($est->id, $branchId);
+        $running = Promotions::running($est->id, $branchId, $at);
 
         $lines = [];
         foreach ($items as $item) {

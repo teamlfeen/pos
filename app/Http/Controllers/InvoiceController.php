@@ -25,7 +25,7 @@ class InvoiceController extends Controller
             ->where('establishment_id', $user->establishment_id)
             ->whereIn('branch_id', $user->branchIds())
             ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))
-            ->when($filters['kind'] ?? null, fn ($q, $v) => $v === 'prepayment' ? $q->whereIn('kind', Invoice::PREPAYMENT_KINDS) : $q->where('kind', $v))
+            ->when($filters['kind'] ?? null, fn ($q, $v) => match ($v) { 'prepayment' => $q->whereIn('kind', Invoice::PREPAYMENT_KINDS), 'offline' => $q->whereNotNull('offline_at'), default => $q->where('kind', $v) })
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
             ->when($filters['zatca_status'] ?? null, fn ($q, $v) => $q->where('zatca_status', $v))

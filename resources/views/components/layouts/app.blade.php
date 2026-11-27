@@ -181,7 +181,7 @@
                     <div class="absolute end-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                         <div class="px-3 py-2"><div class="font-semibold">{{ $u->name }}</div><div class="text-xs text-slate-500">{{ $u->roleName() }} · <span dir="ltr">{{ $u->email }}</span></div></div>
                         <button type="button" onclick="toggleTheme()" class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 sm:hidden dark:hover:bg-slate-800"><span class="dark:hidden">الوضع الداكن</span><span class="hidden dark:inline">الوضع الفاتح</span></button>
-                        <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">تسجيل الخروج</button></form>
+                        <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800" onsubmit="window.caches?.delete('sabeel-pos-v1')">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">تسجيل الخروج</button></form>
                     </div>
                 </details>
             </div>

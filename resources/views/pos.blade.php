@@ -13,6 +13,7 @@
         @if ($register->openSession)
             <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
             <span class="text-sm text-slate-500">البيع من: {{ $register->location?->name }}</span>
+            <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
             <button type="button" class="btn btn-ghost ms-auto" onclick="POS.display()" title="تفتح نافذة تسحبها لشاشة العميل">شاشة العميل</button>
             <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">الوردية / الإغلاق</a>
         @else
@@ -177,6 +178,27 @@
         <p class="mt-3 text-xs text-slate-500">في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.</p>
     </dialog>
 
+    <dialog id="syncDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="sTitle">
+        <div class="mb-1 flex items-center justify-between"><h3 id="sTitle" class="text-lg font-bold">فواتير على الجهاز</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <p id="sState" class="mb-3 text-xs text-slate-500"></p>
+        <div id="syncList" class="max-h-[55vh] space-y-2 overflow-y-auto"></div>
+        <div class="mt-3 flex gap-2">
+            <button type="button" id="syncBtn" class="btn btn-primary flex-1" onclick="POS.syncNow()">مزامنة الآن</button>
+            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إغلاق</button>
+        </div>
+    </dialog>
+
+    <dialog id="offDone" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
+        <div class="mx-auto mb-2 w-fit rounded-full border border-slate-300 px-3 py-1 text-xs font-medium dark:border-slate-600">بدون اتصال</div>
+        <div class="text-lg font-bold">حُفظت الفاتورة على الجهاز <span id="oNum" dir="ltr"></span></div>
+        <div id="oChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
+        <p class="mt-2 text-sm text-slate-500">تأخذ رقمها الضريبي تلقائياً أول ما يرجع الاتصال. الإيصال المؤقت فيه رقم المرجع لطلب الفاتورة لاحقاً.</p>
+        <div class="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" id="oPrint" class="btn btn-primary">إيصال مؤقت <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></button>
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('offDone').close()">فاتورة جديدة <kbd class="kbd">Esc</kbd></button>
+        </div>
+    </dialog>
+
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
         <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
@@ -204,6 +226,7 @@
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
+        const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const byCode = {};
         products.forEach(p => {
@@ -483,10 +506,34 @@
 
         function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
+        // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائياً) =====
+        // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
+        const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+        const OFFLINE_OK = ['cash', 'card', 'transfer', 'credit']; // العربون والنقاط والبطاقات تحتاج رصيد الخادم
+        const integrated = id => { const t = terminals.find(x => x.id === +id); return t && t.integration === 'integrated' && t.driver; };
+        let csrf = '{{ csrf_token() }}';
+        const post = (url, body, ms = 15000) => fetch(url, {method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)});
+        const errText = data => data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة');
+        class NetError extends Error {}
+
+        function afterSale(data) {
+            const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
+            products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
+            const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
+            if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
+            if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
+            if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
+            const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
+            clear(); renderGrid();
+            screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكراً» لين يبدأ صنف جديد
+            if ($('payDlg').open) $('payDlg').close();
+        }
+
         async function submit() {
             if (!cart.length || !OPEN) return;
             $('payBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             const body = {
+                client_uuid: uuid(),
                 cash_register_id: register,
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
@@ -496,33 +543,167 @@
             };
             const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
             try {
-                const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}'}, body: JSON.stringify(body)});
+                let res;
+                try { res = await post(url, body); } catch { throw new NetError(); }
+                if (res.status >= 502 && res.status <= 504) throw new NetError(); // الخادم وراء بروكسي ما يرد
                 const data = await res.json();
-                if (!res.ok) throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة'));
+                if (!res.ok) throw new Error(errText(data));
+                setNet(true);
                 $('dNum').textContent = data.number;
                 $('dChange').textContent = data.change_due > 0 ? 'الباقي للعميل: ' + money(data.change_due) : 'الإجمالي ' + money(data.total);
                 $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
                 $('dLink').textContent = 'نسخ الرابط';
                 $('waPhone').value = data.phone || ''; share = data.share_text;
-                const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
-                products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
-                const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
-                if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
-                if (opt && data.points_balance !== null) opt.dataset.points = data.points_balance;
                 $('dPts').textContent = data.points_earned > 0 ? `كسب العميل ${data.points_earned.toLocaleString('en')} نقطة · الرصيد ${(+data.points_balance).toLocaleString('en')}` : '';
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
-                if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
-                const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr, points_earned: data.points_earned, points_balance: data.points_balance};
-                clear(); renderGrid();
-                screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكراً» لين يبدأ صنف جديد
-                if ($('payDlg').open) $('payDlg').close();
+                afterSale(data);
                 $('done').showModal();
+                if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
+                let msg = e.message;
+                if (e instanceof NetError) {
+                    setNet(false);
+                    msg = offlineBlock();
+                    if (!msg) { saveOffline(body); return; }
+                }
                 const box = $('payDlg').open ? $('qErr') : $('err');
-                box.textContent = e.message; box.classList.remove('hidden');
+                box.textContent = msg; box.classList.remove('hidden');
             } finally { $('payBtn').disabled = false; $('qBtn').disabled = false; }
         }
+
+        // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
+        function offlineBlock() {
+            const lead = 'لا يوجد اتصال بالخادم. ';
+            if (requestId) return lead + 'طلب الفاتورة من الموظف يحتاج اتصال — علّقه وكمّل لاحقاً.';
+            const bad = pays.filter(p => (+p.amount || 0) > 0 && !OFFLINE_OK.includes(p.method));
+            if (bad.length) return lead + 'العربون والنقاط وبطاقات الهدايا تحتاج اتصال. ادفع نقداً أو شبكة.';
+            if (pays.some(p => p.method === 'card' && (+p.amount || 0) > 0 && integrated(p.payment_terminal_id))) return lead + 'جهاز الشبكة المربوط يحتاج اتصال — اختر جهازاً يدوياً واكتب رقم الموافقة.';
+            if (pays.some(p => p.method === 'credit' && (+p.amount || 0) > 0) && !$('party').value) return lead + 'البيع الآجل يحتاج عميل.';
+            const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
+            if (paid - t < -0.009) return lead + 'المدفوع أقل من الإجمالي.';
+            return null;
+        }
+
+        // ===== الطابور على الجهاز =====
+        const QKEY = 'pos.queue.' + register, SKEY = 'pos.offseq.' + register, DKEY = 'pos.synced.' + register;
+        const queue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
+        const saveQueue = q => { localStorage.setItem(QKEY, JSON.stringify(q)); renderNet(); };
+        const synced = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch { return []; } };
+        const PAY_NAMES = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل'};
+        let lastOff = null;
+
+        function saveOffline(body) {
+            const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
+            const seq = (+localStorage.getItem(SKEY) || 0) + 1; localStorage.setItem(SKEY, seq);
+            const entry = {
+                uuid: body.client_uuid, ref: `OFF-${register}-${String(seq).padStart(4, '0')}`, at: new Date().toISOString(),
+                body: {...body, offline_at: new Date().toISOString(), expected_total: Math.round(t.total * 100) / 100},
+                total: t.total, vat: t.vat, change: Math.max(0, paid - t.total), party: $('party').value ? $('party').selectedOptions[0].textContent.split(' · ')[0] : '',
+                lines: cart.map(l => ({n: l.name + (l.unit ? ' — ' + l.unit : ''), q: +l.qty, t: line(l).total})),
+                pays: pays.filter(p => (+p.amount || 0) > 0).map(p => ({m: p.method, a: +p.amount, r: p.reference || ''})),
+                status: 'pending', error: null,
+            };
+            const q = queue(); q.push(entry);
+            try { saveQueue(q); } catch { const box = $('payDlg').open ? $('qErr') : $('err'); box.textContent = 'ذاكرة الجهاز ممتلئة — ما انحفظت الفاتورة.'; box.classList.remove('hidden'); return; }
+            lastOff = entry;
+            afterSale({number: entry.ref, total: entry.total, change_due: entry.change});
+            $('oNum').textContent = entry.ref;
+            $('oChange').textContent = entry.change > 0 ? 'الباقي للعميل: ' + money(entry.change) : 'الإجمالي ' + money(entry.total);
+            $('offDone').showModal();
+        }
+
+        // إيصال مؤقت حراري 80مم (بدون QR زاتكا — الفاتورة الضريبية تصدر عند المزامنة)
+        function printReceipt(e) {
+            if (!e) return;
+            const w = window.open('', '_blank', 'width=420,height=640');
+            if (!w) return flash('اسمح بالنوافذ المنبثقة للطباعة');
+            const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
+            w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(e.ref)}</title><style>
+                @page{size:80mm auto;margin:3mm} body{font-family:system-ui,sans-serif;width:74mm;margin:0 auto;font-size:12px;color:#000}
+                h1{font-size:15px;text-align:center;margin:0} .c{text-align:center} .muted{font-size:11px} table{width:100%;border-collapse:collapse}
+                td{padding:2px 0;vertical-align:top} .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} hr{border:0;border-top:1px dashed #000;margin:6px 0}
+                .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} .big{font-size:15px;font-weight:700}</style></head><body>
+                <h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
+                <div class="box">إيصال مؤقت — بيع بدون اتصال</div>
+                <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">العميل: ${esc(e.party)}</div>` : ''}<hr>
+                <table>${e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('')}</table><hr>
+                <table><tr><td>الضريبة (مشمولة)</td><td class="n">${money(e.vat)}</td></tr><tr class="big"><td>الإجمالي</td><td class="n">${money(e.total)}</td></tr>
+                ${e.pays.map(p => `<tr><td>${PAY_NAMES[p.m] || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('')}
+                ${e.change > 0 ? `<tr><td>الباقي</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
+                <p class="c muted">هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائياً عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.</p>
+                <script>onload=()=>{print();setTimeout(()=>close(),300)}<\/script></body></html>`);
+            w.document.close();
+        }
+
+        // ===== حالة الاتصال والمزامنة =====
+        let online = true, syncing = false;
+        function setNet(v) { if (online !== v) { online = v; renderNet(); if (v) syncNow(); } }
+        function renderNet() {
+            const q = queue(), failed = q.filter(x => x.status === 'failed').length, b = $('netBadge');
+            if (!b) return;
+            b.className = 'badge items-center gap-1.5 whitespace-nowrap ' + (online && !q.length ? 'hidden ' : 'inline-flex ') + (failed ? ' bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : online ? ' bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' : ' bg-slate-900 text-white dark:bg-white dark:text-slate-900');
+            b.innerHTML = `<span class="size-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-current'} ${syncing ? 'animate-pulse' : ''}"></span>` +
+                (online ? '' : 'بدون اتصال') + (q.length ? `${online ? '' : ' · '}${syncing ? 'مزامنة' : 'على الجهاز'} ${q.length}` : '') + (failed ? ` · ${failed} تحتاج مراجعة` : '');
+            if ($('syncDlg').open) renderSync();
+        }
+        function renderSync() {
+            const q = queue(), ok = synced();
+            $('sState').textContent = (online ? 'متصل بالخادم.' : 'لا يوجد اتصال — البيع النقدي والشبكة اليدوية يُحفظ هنا ويتزامن تلقائياً.') + ' الفواتير محفوظة في متصفح هذا الجهاز فقط.';
+            $('syncList').innerHTML = (q.length ? q.map((e, i) => `<div class="rounded-xl border p-3 text-sm ${e.status === 'failed' ? 'border-rose-300 dark:border-rose-800' : 'border-slate-200 dark:border-slate-700'}">
+                    <div class="flex items-center justify-between gap-2"><b dir="ltr">${esc(e.ref)}</b><span class="tabular-nums font-bold">${money(e.total)}</span></div>
+                    <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at))}</bdi> · ${e.lines.length} صنف${e.party ? ' · ' + esc(e.party) : ''} · ${e.pays.map(p => PAY_NAMES[p.m] || p.m).join(' + ')}</div>
+                    ${e.status === 'failed' ? `<div class="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">${esc(e.error)}</div>` : ''}
+                    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">إيصال مؤقت</button>
+                    ${e.status === 'failed' ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qretry="${i}">إعادة المحاولة</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-qdel="${i}">حذف من الجهاز</button>` : '<span class="self-center text-xs text-slate-500">بانتظار المزامنة</span>'}</div>
+                </div>`).join('') : '<p class="py-4 text-center text-sm text-slate-500">لا توجد فواتير بانتظار المزامنة.</p>')
+                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">تمت مزامنتها مؤخراً</div>` + ok.slice(0, 8).map(x => `<a href="${x.url}" class="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span>←</span><b dir="ltr">${esc(x.number)}</b></a>`).join('') : '');
+            $('syncBtn').disabled = syncing || !q.some(x => x.status === 'pending');
+        }
+        $('syncList').addEventListener('click', ev => {
+            const q = queue(), t = ev.target.closest('button'); if (!t) return;
+            if (t.dataset.qprint) printReceipt(q[+t.dataset.qprint]);
+            if (t.dataset.qretry) { q[+t.dataset.qretry].status = 'pending'; q[+t.dataset.qretry].error = null; saveQueue(q); syncNow(); }
+            if (t.dataset.qdel && confirm('حذف الفاتورة من الجهاز؟ ما راح تتسجل في النظام — سجّلها يدوياً لو انباعت فعلاً.')) { q.splice(+t.dataset.qdel, 1); saveQueue(q); }
+        });
+
+        // يرسل الطابور بالترتيب. 422 = تحتاج مراجعة (تبقى وتكمل اللي بعدها)، الشبكة/الخادم = نوقف ونعيد بعدين
+        async function syncNow() {
+            if (syncing || !queue().some(x => x.status === 'pending')) return;
+            syncing = true; renderNet();
+            try {
+                for (const e of queue().filter(x => x.status === 'pending')) {
+                    let res;
+                    try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; }
+                    if (res.status === 419 && await refreshCsrf()) { try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; } }
+                    if (res.status === 401 || res.status === 419) { flash('انتهت الجلسة — سجّل الدخول من جديد لإكمال المزامنة'); break; }
+                    if (res.status >= 500 || res.status === 429) { break; }
+                    setNet(true);
+                    const data = await res.json().catch(() => ({}));
+                    const q = queue(), k = q.findIndex(x => x.uuid === e.uuid);
+                    if (k < 0) continue;
+                    if (res.ok) {
+                        q.splice(k, 1);
+                        localStorage.setItem(DKEY, JSON.stringify([{ref: e.ref, number: data.number, url: data.show_url}, ...synced()].slice(0, 30)));
+                    } else { q[k].status = 'failed'; q[k].error = errText(data); }
+                    saveQueue(q);
+                }
+            } finally { syncing = false; renderNet(); }
+        }
+        async function refreshCsrf() {
+            try { const r = await fetch(`{{ route('pos.ping') }}`, {headers: {'Accept': 'application/json'}, cache: 'no-store'}); if (!r.ok) return false; csrf = (await r.json()).csrf; return true; } catch { return false; }
+        }
+        async function ping() {
+            if (online && !queue().some(x => x.status === 'pending')) return;
+            const ok = await refreshCsrf(); setNet(ok); if (ok) syncNow();
+        }
+        addEventListener('online', ping);
+        addEventListener('offline', () => setNet(false));
+        setInterval(ping, 20000);
+        addEventListener('beforeunload', ev => { if (queue().some(x => x.status === 'pending') && !online) { ev.preventDefault(); ev.returnValue = ''; } });
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('/pos-sw.js', {scope: '/pos'}).catch(() => {}); // تفتح الشاشة من الكاش لو انقطع الاتصال (https أو localhost فقط)
+        $('oPrint').addEventListener('click', () => printReceipt(lastOff));
+        const syncDlg = () => { renderSync(); $('syncDlg').showModal(); if (online) syncNow(); else ping(); };
 
         // ===== الدفع السريع =====
         const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقاً تبقى كما هي
@@ -745,7 +926,7 @@
             const open = document.querySelector('dialog[open]'), typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
             if (e.key === 'F1' || (['?', '؟'].includes(e.key) && !typing)) { e.preventDefault(); if (!open) keys(); return; }
             if (open) {
-                if (open.id === 'done' && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $('dPrint').click(); }
+                if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: submit}[e.key];
@@ -753,10 +934,10 @@
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => $('scan').focus());
-        ['payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id).addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
+        ['offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id).addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
-        clear(); renderGrid(); saveParked(parkedList());
-        return {addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
+        clear(); renderGrid(); saveParked(parkedList()); renderNet(); syncNow();
+        return {syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys};
     })();
     </script>
     @endif

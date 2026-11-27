@@ -63,6 +63,7 @@ class Invoice extends Model
             'change_due' => 'decimal:2',
             'meta' => 'array',
             'issued_at' => 'datetime',
+            'offline_at' => 'datetime',
             'zatca_response' => 'array',
             'zatca_next_attempt_at' => 'datetime',
             'zatca_reported_at' => 'datetime',

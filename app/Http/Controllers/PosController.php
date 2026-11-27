@@ -11,6 +11,8 @@ use App\Models\Product;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -107,9 +109,40 @@ class PosController extends Controller
             abort(422, 'ليس لديك صلاحية الخصم.');
         }
         $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
-        $invoice = $sales->create($register, $data, $request->user());
+        $est = $request->user()->establishment_id;
+        // نفس الفاتورة وصلت قبل (الرد ضاع مع انقطاع الشبكة، أو مزامنة مكررة) → نرجّعها بدل ما تتكرر
+        if (! empty($data['client_uuid']) && ($existing = $this->byUuid($est, $data['client_uuid']))) {
+            return response()->json(self::invoicePayload($existing) + ['duplicate' => true]);
+        }
+        $extra = array_filter([
+            'client_uuid' => $data['client_uuid'] ?? null,
+            'offline_at' => ! empty($data['offline_at']) ? Carbon::parse($data['offline_at']) : null,
+        ]);
+        if (isset($extra['offline_at'])) {
+            $extra['issued_at'] = $extra['offline_at']; // تاريخ الفاتورة = وقت البيع الفعلي، والرقم يتسلسل عند المزامنة
+        }
+        try {
+            $invoice = $sales->create($register, $data, $request->user(), $extra);
+        } catch (UniqueConstraintViolationException $e) {
+            // طلبان بنفس المعرّف في نفس اللحظة: الثاني يرجّع فاتورة الأول
+            $invoice = $this->byUuid($est, $data['client_uuid'] ?? '') ?? throw $e;
+
+            return response()->json(self::invoicePayload($invoice) + ['duplicate' => true]);
+        }
 
         return response()->json(self::invoicePayload($invoice), 201);
+    }
+
+    /** فحص الاتصال لنقطة البيع: يرجّع رمز CSRF الحالي (لو انتهت الصفحة المخزّنة) ووقت الخادم */
+    public function ping(Request $request): JsonResponse
+    {
+        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    private function byUuid(int $establishmentId, string $uuid): ?Invoice
+    {
+        return $uuid === '' ? null : Invoice::where('establishment_id', $establishmentId)->where('client_uuid', $uuid)->first();
     }
 
     public static function invoicePayload(Invoice $invoice): array
@@ -136,6 +169,10 @@ class PosController extends Controller
     {
         return [
             'cash_register_id' => ['required', 'integer'],
+            'client_uuid' => ['nullable', 'uuid'],
+            // بيع بدون اتصال: يُقبل خلال 72 ساعة (زاتكا تطلب الإبلاغ خلال 24 ساعة من المزامنة)
+            'offline_at' => ['nullable', 'date', 'after:-72 hours', 'before:+5 minutes'],
+            'expected_total' => ['nullable', 'numeric', 'min:0'],
             'party_id' => ['nullable', 'integer'],
             'price_list_id' => ['nullable', 'integer'],
             'type' => ['nullable', Rule::in(['simplified', 'standard'])],

@@ -1,0 +1,122 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\Promotion;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class PosOfflineTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->first();
+        $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->first();
+        $this->product->update(['price' => 50]);
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $this->product->id])->update(['quantity' => 20]);
+    }
+
+    private function sale(array $extra = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 2]],
+            'payments' => [['method' => 'cash', 'amount' => 200]],
+            ...$extra,
+        ]);
+    }
+
+    public function test_same_client_uuid_never_creates_two_invoices(): void
+    {
+        $uuid = (string) Str::uuid();
+        $first = $this->sale(['client_uuid' => $uuid])->assertCreated();
+        $count = Invoice::count();
+
+        // الرد ضاع والجهاز أعاد الإرسال: نفس الفاتورة ترجع والمخزون ما ينخصم مرتين
+        $again = $this->sale(['client_uuid' => $uuid])->assertOk()->assertJson(['duplicate' => true]);
+        $this->assertSame($first->json('number'), $again->json('number'));
+        $this->assertSame($count, Invoice::count());
+        $this->assertEqualsWithDelta(18, (float) DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $this->product->id])->value('quantity'), 0.001);
+    }
+
+    public function test_offline_sale_keeps_device_time_and_gets_server_number_on_sync(): void
+    {
+        $at = now()->subHours(2)->startOfMinute();
+        $before = Invoice::where('branch_id', $this->register->branch_id)->max('id');
+        $res = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->toIso8601String(), 'expected_total' => 100])->assertCreated();
+
+        $invoice = Invoice::findOrFail($res->json('id'));
+        $this->assertGreaterThan($before, $invoice->id);
+        $this->assertStringStartsWith('INV-', $invoice->number); // الرقم الضريبي من الخادم، مو رقم الجهاز المؤقت
+        $this->assertTrue($invoice->issued_at->equalTo($at));
+        $this->assertTrue($invoice->offline_at->equalTo($at));
+        $this->assertSame($this->register->openSession->id, $invoice->register_session_id);
+        $this->assertEqualsWithDelta(100, (float) $invoice->total, 0.001);
+    }
+
+    public function test_sync_is_refused_when_total_changed_or_sale_is_too_old(): void
+    {
+        $count = Invoice::count();
+        $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => now()->subMinutes(5)->toIso8601String(), 'expected_total' => 90])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected_total');
+        $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => now()->subDays(4)->toIso8601String(), 'expected_total' => 100])
+            ->assertUnprocessable()->assertJsonValidationErrors('offline_at');
+        $this->sale(['client_uuid' => 'not-a-uuid'])->assertUnprocessable()->assertJsonValidationErrors('client_uuid');
+        $this->assertSame($count, Invoice::count());
+    }
+
+    public function test_offline_sale_is_priced_with_promotions_running_at_device_time(): void
+    {
+        // عرض انتهى قبل ساعة: البيع اللي صار قبل ساعتين بدون اتصال ياخذه، والبيع الحالي لا
+        Promotion::create(['establishment_id' => $this->owner->establishment_id, 'created_by' => $this->owner->id, 'is_active' => true,
+            'name' => 'عرض الصباح', 'type' => 'percent', 'value' => 20, 'scope' => 'products', 'product_ids' => [$this->product->id],
+            'starts_at' => now()->subHours(5), 'ends_at' => now()->subHour()]);
+
+        $off = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => now()->subHours(2)->toIso8601String(), 'expected_total' => 80])->assertCreated();
+        $this->assertEqualsWithDelta(80, $off->json('total'), 0.001);
+        $this->assertSame('عرض الصباح', Invoice::find($off->json('id'))->items->first()->promotion_name);
+
+        $this->assertEqualsWithDelta(100, $this->sale()->assertCreated()->json('total'), 0.001);
+    }
+
+    public function test_integrated_terminal_cannot_be_charged_after_the_fact(): void
+    {
+        $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->firstOrFail();
+        $terminal->update(['integration' => 'integrated', 'driver' => 'geidea']);
+
+        $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => now()->subMinutes(3)->toIso8601String(), 'expected_total' => 100,
+            'payments' => [['method' => 'card', 'amount' => 100, 'payment_terminal_id' => $terminal->id]]])
+            ->assertUnprocessable()->assertJsonFragment(['جهاز الشبكة المربوط ما يُستخدم في البيع بدون اتصال.']);
+    }
+
+    public function test_pos_ships_offline_queue_and_ping_returns_fresh_token(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee("'pos.queue.' + register", false)
+            ->assertSee("register('/pos-sw.js', {scope: '/pos'})", false)
+            ->assertSee('id="syncDlg"', false)
+            ->assertSee('إيصال مؤقت');
+        $this->actingAs($this->owner)->getJson(route('pos.ping'))->assertOk()->assertJsonStructure(['ok', 'csrf', 'time'])
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertFileExists(public_path('pos-sw.js'));
+    }
+}
