@@ -280,3 +280,30 @@ class AttendanceStatus {
 }
 
 String minutesLabel(int m) => m < 60 ? '$m د' : '${m ~/ 60} س${m % 60 > 0 ? ' ${m % 60} د' : ''}';
+
+/// عرض سعر أُرسل للعميل من التطبيق
+class Quote {
+  Quote({required this.id, required this.number, required this.statusLabel, required this.total, required this.customerName, this.customerPhone, this.publicUrl, this.pdfUrl, this.validUntil});
+
+  final int id;
+  final String number;
+  final String statusLabel;
+  final double total;
+  final String customerName;
+  final String? customerPhone;
+  final String? publicUrl;
+  final String? pdfUrl;
+  final String? validUntil;
+
+  factory Quote.fromJson(Map<String, dynamic> j) => Quote(
+        id: j['id'] as int,
+        number: '${j['order_number'] ?? j['number']}',
+        statusLabel: '${j['status_label']}',
+        total: (j['total'] as num).toDouble(),
+        customerName: '${j['customer']?['name'] ?? ''}',
+        customerPhone: j['customer']?['phone'] as String?,
+        publicUrl: j['public_url'] as String?,
+        pdfUrl: j['pdf_url'] as String?,
+        validUntil: j['valid_until'] as String?,
+      );
+}

@@ -179,6 +179,23 @@ class AppState extends ChangeNotifier {
     return r;
   }
 
+  /// عرض سعر من السلة للعميل (المسجل أو بالاسم والجوال) — يُرسل مباشرة ويرجع الرابط
+  Future<Quote> createQuote({String? buyerName, String? buyerPhone}) async {
+    final q = await api.createQuote({
+      'cash_register_id': register!.id,
+      'party_id': customer?.id,
+      if (customer == null) 'buyer_name': buyerName,
+      if (customer == null) 'buyer_phone': buyerPhone,
+      'notes': cartNotes.trim().isEmpty ? null : cartNotes.trim(),
+      'items': [
+        for (final l in cart)
+          {'product_id': l.product.id, 'unit_id': l.unitId, 'quantity': l.quantity, if (user!.can('discount')) 'discount': l.discount},
+      ],
+    });
+    clearCart();
+    return q;
+  }
+
   // ── المظهر ──
   void setTheme(ThemeMode m) {
     themeMode = m;

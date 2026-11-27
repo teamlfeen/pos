@@ -44,6 +44,18 @@
 `GET /invoice-requests?status=pending|accepted|rejected|cancelled` ← طلبات المستخدم (20 بالصفحة).
 `GET /invoice-requests/{id}` · `POST /invoice-requests/{id}/cancel` (المعلّق فقط، ولصاحبه).
 
+## عروض الأسعار (صلاحية `quote`)
+`POST /quotations`
+```json
+{ "cash_register_id": 1, "party_id": 12, "buyer_name": null, "buyer_phone": null, "valid_days": 15, "notes": "…", "send": true,
+  "items": [{ "product_id": 5, "unit_id": null, "quantity": 2, "discount": 0 }] }
+```
+عميل غير مسجل: `buyer_name` (+ `buyer_phone` لرابط واتساب). الأسعار بنفس قواعد الصندوق (سعر الفرع، الوحدات، العروض الترويجية) وتتثبت في العرض.
+← `201 {data: {id, number, status, total, public_url, pdf_url, whatsapp_url, items[], …}}` — `send=true` (الافتراضي) يجعله «مرسل للعميل» فيقدر العميل يقبل أو يرفض من `public_url`.
+
+`GET /quotations?status=&all=1` (عروضي، أو كل عروض فروعي مع all) · `GET /quotations/{id}` · `POST /quotations/{id}/send`.
+التأكيد كأمر بيع وحجز الكمية والفوترة من شاشة الويب.
+
 شكل الطلب:
 ```json
 {

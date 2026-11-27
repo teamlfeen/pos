@@ -9,6 +9,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
+import 'quote.dart';
 import 'requests.dart';
 
 class CartScreen extends StatefulWidget {
@@ -118,6 +119,23 @@ class _CartScreenState extends State<CartScreen> {
                 label: Text(app.user?.can('request-invoice') ?? false ? 'إرسال طلب الفاتورة للصندوق' : 'ما عندك صلاحية طلب فاتورة'),
               ),
             ),
+            if (app.user?.can('quote') ?? false) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _sending
+                      ? null
+                      : () async {
+                          setState(() => _sending = true);
+                          await startQuote(context);
+                          if (mounted) setState(() => _sending = false);
+                        },
+                  icon: const Icon(Icons.request_quote_outlined),
+                  label: const Text('عرض سعر للعميل (رابط وواتساب)'),
+                ),
+              ),
+            ],
           ]),
         ),
       ),

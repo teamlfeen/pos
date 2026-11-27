@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\InvoiceRequestController;
+use App\Http\Controllers\Api\QuotationController;
 use Illuminate\Support\Facades\Route;
 
 // API تطبيق الموظف (v1) — التوثيق في docs/API.md
@@ -24,6 +25,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/invoice-requests', [InvoiceRequestController::class, 'store']);
         Route::get('/invoice-requests/{invoiceRequest}', [InvoiceRequestController::class, 'show']);
         Route::post('/invoice-requests/{invoiceRequest}/cancel', [InvoiceRequestController::class, 'cancel']);
+
+        Route::get('/quotations', [QuotationController::class, 'index']);
+        Route::post('/quotations', [QuotationController::class, 'store']);
+        Route::get('/quotations/{quotation}', [QuotationController::class, 'show']);
+        Route::post('/quotations/{quotation}/send', [QuotationController::class, 'send']);
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

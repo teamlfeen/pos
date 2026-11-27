@@ -136,6 +136,8 @@ class Api {
   /// [action] = check-in | check-out
   Future<AttendanceStatus> punch(String action) async => AttendanceStatus.fromJson((await post('/attendance/$action'))['data']);
 
+  Future<Quote> createQuote(Map<String, dynamic> data) async => Quote.fromJson((await post('/quotations', data))['data']);
+
   Future<InvoiceRequest> cancelRequest(int id) async =>
       InvoiceRequest.fromJson((await post('/invoice-requests/$id/cancel'))['data']);
 }

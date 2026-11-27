@@ -109,4 +109,28 @@ class AppApiTest extends TestCase
         $this->assertSame(0, $user->tokens()->count());
         $this->assertNotSame($first, $second);
     }
+
+    public function test_cashier_creates_a_quote_from_the_app_and_the_customer_accepts_it(): void
+    {
+        $token = $this->login('cashier@sabeel.test', 'Cashier@123');
+        $auth = ['Authorization' => 'Bearer '.$token];
+        $register = \App\Models\CashRegister::whereIn('branch_id', User::where('email', 'cashier@sabeel.test')->first()->branchIds())->first();
+        $product = \App\Models\Product::where('type', 'stock')->where('is_active', true)->first();
+
+        $res = $this->postJson('/api/v1/quotations', ['cash_register_id' => $register->id, 'buyer_name' => 'زائر المعرض', 'buyer_phone' => '0501112233',
+            'items' => [['product_id' => $product->id, 'quantity' => 2]]], $auth)->assertCreated()
+            ->assertJsonPath('data.status', 'sent')->assertJsonPath('data.customer.name', 'زائر المعرض');
+        $this->assertStringContainsString('wa.me/966501112233', $res->json('data.whatsapp_url'));
+        $id = $res->json('data.id');
+        $this->getJson('/api/v1/quotations', $auth)->assertOk()->assertJsonPath('data.0.id', $id);
+
+        $token40 = \App\Models\Quotation::find($id)->public_token;
+        $this->post(route('quotations.public.respond', $token40), ['decision' => 'accept'])->assertSessionHasNoErrors();
+        $this->getJson('/api/v1/quotations/'.$id, $auth)->assertOk()->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.accepted_via', 'link');
+
+        // موظف الصالة بدون صلاحية العروض
+        $employee = $this->login();
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/quotations', [], ['Authorization' => 'Bearer '.$employee])->assertForbidden();
+    }
 }
