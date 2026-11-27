@@ -111,8 +111,8 @@
                         <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">+ خصم على الفاتورة</button>
                         <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="إزالة خصم الفاتورة" title="إزالة الخصم">✕</button></span>
                     </div>
-                    <div class="flex justify-between"><span>قبل الضريبة</span><span id="tNet" class="tabular-nums">0.00</span></div>
-                    <div class="flex justify-between"><span>الضريبة</span><span id="tVat" class="tabular-nums">0.00</span></div>
+                    <div class="flex justify-between"><span>قبل الضريبة</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div class="flex justify-between"><span>الضريبة</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                 </div>
 
@@ -462,6 +462,10 @@
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
+        // مبلغ برمز الريال (HTML) ونسبة مختصرة للعرض
+        const sarHtml = (n, sign = '') => `<span class="inline-block whitespace-nowrap" dir="rtl"><span class="tabular-nums" dir="ltr">${sign}${money(n)}</span> <span class="sar text-[0.85em] opacity-70" aria-label="ريال سعودي">\u20C1</span></span>`;
+        const pctOf = (part, whole) => whole > 0 ? Math.round(part / whole * 1000) / 10 : 0;
+        const pctBadge = p => p > 0 ? `<span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">${p}%</span>` : '';
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
         // العروض: نفس حساب الخادم (Promotion::discountFor) — أفضل عرض للسطر بدون تراكم
@@ -542,8 +546,9 @@
         }
         function renderInvDisc() {
             const off = r2(totals(false).total - totals().total), on = !!invDisc && cart.length > 0;
-            $('discBtn').textContent = on ? `خصم الفاتورة${invDisc.type === 'pct' ? ' ' + r2(invDisc.value) + '%' : ''} ✎` : '+ خصم على الفاتورة';
-            $('tDisc').textContent = '−' + money(off);
+            const pct = invDisc?.type === 'pct' ? r2(invDisc.value) : pctOf(off, totals(false).total);
+            $('discBtn').innerHTML = on ? `خصم الفاتورة ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : '+ خصم على الفاتورة';
+            $('tDisc').innerHTML = sarHtml(off, '−');
             $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
         }
         function discountDlg() {
@@ -554,7 +559,7 @@
                 chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v}))
                     : [1, 5, 10, 50].map(u => r2(before() - Math.floor(before() / u) * u)).filter((v, i, a) => v > 0.004 && a.indexOf(v) === i).map(v => ({label: `${money(before() - v)} (−${money(v)})`, value: v})),
                 info: (t, v) => { const b = before(), d = t === 'pct' ? b * Math.min(100, v) / 100 : Math.min(v, b);
-                    return `<div class="flex justify-between"><span class="text-slate-500">الإجمالي قبل الخصم</span><b class="tabular-nums">${money(b)}</b></div><div class="flex justify-between text-emerald-700 dark:text-emerald-400"><span>الخصم</span><b class="tabular-nums">−${money(d)}</b></div><div class="flex justify-between text-base"><span>بعد الخصم</span><b class="tabular-nums">${money(b - d)}</b></div>`
+                    return `<div class="flex items-center justify-between"><span class="text-slate-500">الإجمالي قبل الخصم</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`
                         + (DISC_LIMIT !== null && (t === 'pct' ? v : b > 0 ? v / b * 100 : 0) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">أعلى من حدك ${pctTxt(DISC_LIMIT)}% — يحتاج موافقة المدير عند الدفع</div>` : ''); },
                 validate: (t, v) => !(v > 0) ? 'اكتب قيمة الخصم' : t === 'pct' && v > 100 ? 'النسبة لا تتجاوز 100%' : t === 'amt' && v > before() + 0.004 ? 'الخصم أكبر من إجمالي الفاتورة' : null,
                 onOk: (t, v) => { invDisc = {type: t, value: v}; render(); },
@@ -1734,7 +1739,8 @@
             const l = cart[+inp.dataset.i]; if (!l) return;
             if (inp.dataset.f === 'qty') return openPad({title: 'الكمية — ' + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : 'اكتب الكمية', onOk: (t, v) => setQty(l, v)});
             openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
-                info: (t, v) => `<div class="flex justify-between"><span class="text-slate-500">قيمة السطر</span><b class="tabular-nums">${money(l.qty * l.price)}</b></div><div class="flex justify-between"><span class="text-slate-500">بعد الخصم</span><b class="tabular-nums">${money(Math.max(0, l.qty * l.price - v))}</b></div>`,
+                info: (t, v) => { const b = l.qty * l.price, d = Math.min(Math.max(0, v), b);
+                    return `<div class="flex items-center justify-between"><span class="text-slate-500">قيمة السطر</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`; },
                 validate: (t, v) => v < 0 ? 'قيمة غير صحيحة' : v > l.qty * l.price + 0.004 ? 'الخصم أكبر من قيمة السطر' : null,
                 onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
                 onClear: l.discount ? () => { l.discount = 0; render(); } : null});
