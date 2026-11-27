@@ -56,14 +56,14 @@ class PosVoids extends Report
     {
         if ($this->view($ctx) === 'cashier') {
             $rows = $this->base($ctx)->groupBy('v.user_id', 'u.name')
-                ->selectRaw("v.user_id, u.name as cashier, SUM(CASE WHEN v.action IN ('line_removed','qty_reduced') THEN 1 ELSE 0 END) as lines,
+                ->selectRaw("v.user_id, u.name as cashier, SUM(CASE WHEN v.action IN ('line_removed','qty_reduced') THEN 1 ELSE 0 END) as removed_lines,
                     SUM(CASE WHEN v.action IN ('sale_cleared','parked_deleted') THEN 1 ELSE 0 END) as cleared, SUM(v.amount) as amount")
                 ->orderByDesc('amount')->get();
             $sales = $ctx->invoices(DB::table('invoices'))->whereIn('invoices.user_id', $rows->pluck('user_id'))
                 ->groupBy('invoices.user_id')->selectRaw('invoices.user_id, SUM('.ReportContext::sign().' * invoices.total) as total')->pluck('total', 'user_id');
 
             return $rows->map(fn ($r) => [
-                'cashier' => $r->cashier, 'lines' => (int) $r->lines, 'cleared' => (int) $r->cleared, 'amount' => round((float) $r->amount, 2),
+                'cashier' => $r->cashier, 'lines' => (int) $r->removed_lines, 'cleared' => (int) $r->cleared, 'amount' => round((float) $r->amount, 2),
                 'sales' => $s = round((float) ($sales[$r->user_id] ?? 0), 2),
                 'ratio' => $s > 0 ? round($r->amount / $s * 100, 2) : 0.0,
             ]);
@@ -82,11 +82,11 @@ class PosVoids extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         $all = $this->base($ctx)->selectRaw("COUNT(*) as n, SUM(v.amount) as amount, SUM(CASE WHEN v.action = 'sale_cleared' THEN 1 ELSE 0 END) as cleared,
-            SUM(CASE WHEN v.action IN ('line_removed','qty_reduced') THEN 1 ELSE 0 END) as lines")->first();
+            SUM(CASE WHEN v.action IN ('line_removed','qty_reduced') THEN 1 ELSE 0 END) as removed_lines")->first();
 
         return [
             ['عدد الأحداث', (int) $all->n, 'int', null],
-            ['أصناف محذوفة/منقوصة', (int) $all->lines, 'int', null],
+            ['أصناف محذوفة/منقوصة', (int) $all->removed_lines, 'int', null],
             ['فواتير ممسوحة', (int) $all->cleared, 'int', $all->cleared ? 'bad' : null],
             ['قيمة الإلغاءات', (float) $all->amount, 'money', 'bad'],
         ];

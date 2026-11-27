@@ -77,9 +77,12 @@ class CustomFieldController extends Controller
     {
         abort_unless($customField->establishment_id === $request->user()->establishment_id, 404);
         $table = $customField->entity === 'product' ? 'products' : 'parties';
-        DB::transaction(function () use ($customField, $table) {
+        $path = '$."'.$customField->id.'"';
+        DB::transaction(function () use ($customField, $table, $path) {
             DB::table($table)->where('establishment_id', $customField->establishment_id)->whereNotNull('custom_fields')
-                ->update(['custom_fields' => DB::raw("NULLIF(json_remove(custom_fields, '$.\"".$customField->id."\"'), '{}')")]);
+                ->update(['custom_fields' => DB::raw(DB::connection()->getDriverName() === 'mysql'
+                    ? "IF(JSON_LENGTH(JSON_REMOVE(custom_fields, '{$path}')) = 0, NULL, JSON_REMOVE(custom_fields, '{$path}'))"
+                    : "NULLIF(json_remove(custom_fields, '{$path}'), '{}')")]);
             $customField->delete();
         });
 

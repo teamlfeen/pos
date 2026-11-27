@@ -261,7 +261,7 @@ class DatabaseSeeder extends Seeder
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
         foreach (['1001' => 'الصين', '1002' => 'الصين', '1003' => 'الصين', '1004' => 'ألمانيا', 'PHONE-A15' => 'كوريا', 'SHOE' => 'فيتنام', 'DATES-1KG' => 'السعودية'] as $sku => $country) {
-            Product::withTemplates()->where('establishment_id', $est->id)->where('sku', $sku)->update(['custom_fields' => json_encode([$origin->id => $country], JSON_UNESCAPED_UNICODE)]);
+            Product::withTemplates()->where('establishment_id', $est->id)->where('sku', (string) $sku)->update(['custom_fields' => json_encode([$origin->id => $country], JSON_UNESCAPED_UNICODE)]);
         }
         $source = CustomField::create(['establishment_id' => $est->id, 'entity' => 'customer', 'label' => 'عرفنا من', 'type' => 'select', 'options' => ['زيارة للمحل', 'إنستقرام', 'سناب شات', 'توصية عميل', 'قوقل'], 'show_in_list' => true, 'sort' => 1]);
         CustomField::create(['establishment_id' => $est->id, 'entity' => 'supplier', 'label' => 'المندوب', 'type' => 'text', 'show_in_list' => true, 'sort' => 1]);

@@ -3,6 +3,7 @@
 use App\Models\ZatcaEgsUnit;
 use App\Zatca\Reporter;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // إرسال الفواتير الموقّعة للهيئة (الإبلاغ خلال 24 ساعة) — يشتغل كل دقيقة
@@ -89,3 +90,33 @@ Artisan::command('integrations:sync-stock', function () {
     }
 })->purpose('إرسال المخزون إلى المتاجر الخارجية المربوطة');
 Schedule::command('integrations:sync-stock')->everyFifteenMinutes()->withoutOverlapping();
+
+// نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
+Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
+    $to = DB::connection();
+    $from = \App\Support\DatabaseCopier::sqlite($this->argument('path'));
+    if ($to->getDriverName() === 'sqlite' && realpath($to->getDatabaseName()) === realpath($from->getDatabaseName())) {
+        $this->error('المصدر والهدف القاعدة نفسها.');
+
+        return 1;
+    }
+    if (! $this->option('force') && ! $this->confirm("ستُمسح كل البيانات في {$to->getDatabaseName()} ({$to->getDriverName()}) وتُستبدل ببيانات الملف. متابعة؟")) {
+        return 1;
+    }
+    if ($this->option('fresh')) {
+        $this->call('migrate:fresh', ['--force' => true]);
+    }
+    $copier = new \App\Support\DatabaseCopier($from, $to);
+    [, $extra] = $copier->migrationGap();
+    if ($extra) {
+        $this->warn('ترحيلات أحدث في الهدف فقط (أعمدتها الجديدة تأخذ القيم الافتراضية): '.count($extra));
+    }
+    $counts = $copier->copy(progress: fn ($t, $n) => $this->line("  {$t}: {$n}"));
+    $bad = array_filter($counts, fn ($c) => $c[0] !== $c[1]);
+    foreach ($bad as $t => [$a, $b]) {
+        $this->error("  ✗ {$t}: المصدر {$a} / الهدف {$b}");
+    }
+    $this->info(($bad ? '✗' : '✓').' نُقل '.array_sum(array_column($counts, 1)).' صفًا من '.count($counts).' جدولًا.');
+
+    return $bad ? 1 : 0;
+})->purpose('نقل بيانات ملف SQLite إلى القاعدة الحالية (مثل MySQL) مع مطابقة عدد الصفوف');

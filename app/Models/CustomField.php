@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CustomField extends Model
@@ -118,9 +119,9 @@ class CustomField extends Model
     public static function filters(int $establishmentId, string $entity, Builder $base): \Illuminate\Support\Collection
     {
         return self::for($establishmentId, $entity)->whereIn('type', ['select', 'checkbox'])->values()->each(function (self $f) use ($base) {
-            $counts = (clone $base)->reorder()->selectRaw('json_extract(custom_fields, ?) as v, count(*) as c', [self::path($f->id)])->groupBy('v')->pluck('c', 'v');
+            $counts = (clone $base)->reorder()->selectRaw(self::valueSql().' as v, count(*) as c', [self::path($f->id)])->groupBy('v')->pluck('c', 'v');
             $f->setAttribute('counts', $f->type === 'checkbox'
-                ? ['1' => (int) ($counts['1'] ?? 0), '0' => (int) $counts->except('1')->sum()]
+                ? ['1' => (int) ($counts['1'] ?? $counts['true'] ?? 0), '0' => (int) $counts->except(['1', 'true'])->sum()]
                 : collect($f->options ?? [])->mapWithKeys(fn ($o) => [$o => (int) ($counts[$o] ?? 0)])->put('', (int) ($counts[''] ?? 0))->all());
         });
     }
@@ -134,11 +135,13 @@ class CustomField extends Model
                 continue;
             }
             $path = self::path($f->id);
+            $value = self::valueSql();
+            $true = self::trueSql();
             match (true) {
-                $f->type === 'checkbox' && $v === '1' => $query->whereRaw('json_extract(custom_fields, ?) = 1', [$path]),
-                $f->type === 'checkbox' => $query->whereRaw('COALESCE(json_extract(custom_fields, ?), 0) = 0', [$path]),
-                $v === '_none' => $query->whereRaw('json_extract(custom_fields, ?) IS NULL', [$path]),
-                default => $query->whereRaw('json_extract(custom_fields, ?) = ?', [$path, $v]),
+                $f->type === 'checkbox' && $v === '1' => $query->whereRaw("{$value} = {$true}", [$path]),
+                $f->type === 'checkbox' => $query->whereRaw("({$value} IS NULL OR {$value} <> {$true})", [$path, $path]),
+                $v === '_none' => $query->whereRaw("{$value} IS NULL", [$path]),
+                default => $query->whereRaw("{$value} = ?", [$path, $v]),
             };
         }
 
@@ -149,6 +152,18 @@ class CustomField extends Model
     public static function selected(mixed $input): array
     {
         return is_array($input) ? array_filter($input, fn ($v, $k) => is_numeric($k) && is_string($v) && $v !== '', ARRAY_FILTER_USE_BOTH) : [];
+    }
+
+    /** قيمة الحقل نصًا: في MySQL يرجع json_extract قيمة JSON (النص بين علامتي تنصيص) فتُفك */
+    private static function valueSql(): string
+    {
+        return DB::connection()->getDriverName() === 'mysql' ? 'JSON_UNQUOTE(JSON_EXTRACT(custom_fields, ?))' : 'json_extract(custom_fields, ?)';
+    }
+
+    /** قيمة «نعم» المحفوظة (true) كما يرجعها valueSql */
+    private static function trueSql(): string
+    {
+        return DB::connection()->getDriverName() === 'mysql' ? "'true'" : '1';
     }
 
     private static function path(int $id): string

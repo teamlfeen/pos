@@ -73,7 +73,7 @@ class PurchaseOrder extends Model
     /** الدفعة المقدمة المتبقية لدى المورد = المدفوع − المسترد − المحوّل لرصيده − المخصوم من فواتير الاستلام */
     public function advanceBalance(): float
     {
-        $by = $this->advances()->selectRaw('kind, SUM(amount) s')->groupBy('kind')->pluck('s', 'kind');
+        $by = $this->advances()->reorder()->selectRaw('kind, SUM(amount) s')->groupBy('kind')->pluck('s', 'kind');
         $applied = (float) $this->purchases()->sum('advance_applied');
 
         return round((float) ($by['paid'] ?? 0) - (float) ($by['refunded'] ?? 0) - (float) ($by['credited'] ?? 0) - $applied, 2);

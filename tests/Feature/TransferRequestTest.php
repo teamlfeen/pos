@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\StockTransfer;
 use App\Models\TransferRequest;
+use App\Models\Branch;
+use App\Models\Location;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,9 +30,9 @@ class TransferRequestTest extends TestCase
 
     private Product $b;
 
-    private int $mainShow = 1;
+    private int $mainShow;
 
-    private int $jedStore = 5;
+    private int $jedStore;
 
     protected function setUp(): void
     {
@@ -40,9 +42,13 @@ class TransferRequestTest extends TestCase
         $this->employee = User::where('email', 'employee@sabeel.test')->first();
         $store = User::where('email', 'store@sabeel.test')->first();
         // أمين مستودع لكل فرع لوحده
-        foreach (['jedKeeper' => 2, 'mainKeeper' => 1] as $prop => $branch) {
-            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$branch, 'email' => "keeper{$branch}@sabeel.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
-            $u->branches()->attach($branch, ['role' => 'storekeeper']);
+        // أرقام السيدر بالترتيب (العداد في MySQL لا يرجع للبداية بين الاختبارات)
+        $locations = Location::orderBy('id')->pluck('id');
+        [$this->mainShow, $this->jedStore] = [$locations[0], $locations[4]];
+        $branches = Branch::where('establishment_id', $store->establishment_id)->orderBy('id')->pluck('id');
+        foreach (['jedKeeper' => 2, 'mainKeeper' => 1] as $prop => $n) {
+            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$n, 'email' => "keeper{$n}@sabeel.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
+            $u->branches()->attach($branches[$n - 1], ['role' => 'storekeeper']);
             $this->{$prop} = $u;
         }
         [$this->a, $this->b] = Product::where('type', 'stock')->where('track_batches', false)->where('has_variants', false)->take(2)->get()->all();
@@ -69,7 +75,7 @@ class TransferRequestTest extends TestCase
     public function test_request_dispatch_by_source_branch_and_receive_from_app(): void
     {
         $r = $this->submit();
-        $this->assertSame(['pending', 'urgent', 2], [$r->status, $r->priority, $r->from_branch_id]);
+        $this->assertSame(['pending', 'urgent', $this->jedKeeper->branches()->value('branches.id')], [$r->status, $r->priority, $r->from_branch_id]);
         $this->assertStringStartsWith('TRQ-MAIN-', $r->number);
         $this->assertSame([12.0, 4.0], $r->items->pluck('quantity')->all()); // المكرر ينجمع
 

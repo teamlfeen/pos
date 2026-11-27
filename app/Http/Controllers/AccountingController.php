@@ -243,7 +243,7 @@ class AccountingController extends Controller
 
         return view('accounting.statement', $data + [
             'account' => $account, 'accounts' => $accounts, 'range' => $range, 'branches' => $this->branches($request),
-            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'type']), 'partyId' => $partyId,
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']), 'partyId' => $partyId,
         ]);
     }
 
@@ -565,7 +565,7 @@ class AccountingController extends Controller
     {
         return [
             'accounts' => LedgerAccount::where('establishment_id', $estId)->where('is_group', false)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'system_key']),
-            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'type']),
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']),
             'departments' => $this->departments($estId),
         ];
     }

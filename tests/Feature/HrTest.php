@@ -211,4 +211,11 @@ class HrTest extends TestCase
         $this->actingAs($this->owner)->get(route('hr.leaves'))->assertOk();
         $this->actingAs($this->owner)->get(route('hr.payroll'))->assertOk();
     }
+
+    public function test_department_filter_and_form_list_the_branch_departments(): void
+    {
+        $dept = \App\Models\Department::whereIn('branch_id', $this->owner->branchIds())->firstOrFail();
+        $this->actingAs($this->owner)->get(route('hr.index'))->assertOk()
+            ->assertSee('<option value="'.$dept->id.'"', false)->assertSee($dept->name);
+    }
 }

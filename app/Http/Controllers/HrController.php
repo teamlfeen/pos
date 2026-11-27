@@ -92,7 +92,7 @@ class HrController extends Controller
     {
         return [
             'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
-            'departments' => Department::where('establishment_id', $u->establishment_id)->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'departments' => Department::whereIn('branch_id', $u->branchIds())->orderBy('name')->get(['id', 'name', 'branch_id']),
             'users' => User::where('establishment_id', $u->establishment_id)->whereNotIn('id', Employee::whereNotNull('user_id')->pluck('user_id'))->orderBy('name')->get(['id', 'name', 'email']),
         ];
     }

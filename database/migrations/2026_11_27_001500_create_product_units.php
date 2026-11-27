@@ -34,7 +34,7 @@ return new class extends Migration
             $table->foreignId('branch_id')->constrained()->cascadeOnDelete();
             $table->foreignId('product_unit_id')->nullable()->constrained()->cascadeOnDelete();
             $table->decimal('price', 14, 2);
-            $table->unique(['product_id', 'branch_id', 'product_unit_id']);
+            $table->unique(['product_id', 'branch_id', 'product_unit_id'], 'product_branch_prices_unique');
         });
 
         foreach (['invoice_items', 'purchase_items'] as $t) {
