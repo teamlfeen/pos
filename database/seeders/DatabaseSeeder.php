@@ -342,7 +342,7 @@ class DatabaseSeeder extends Seeder
         $svc->send($po);
         $po->forceFill(['supplier_seen_at' => now()->subDays(5)])->save();
         $first = $po->items->first();
-        $svc->receive($po, [$first->id => 60, $po->items[1]->id => 40], ['supplier_invoice_number' => 'INV-55120', 'purchase_date' => now($tz)->subDays(2)->toDateString()], $owner);
+        $svc->receive($po, [$first->id => 60, $po->items[1]->id => 40], ['costs' => [$first->id => round((float) $first->unit_cost * 1.03, 2)], 'supplier_invoice_number' => 'INV-55120', 'purchase_date' => now($tz)->subDays(2)->toDateString()], $owner);
 
         $h = $ids(['غلاية كهربائية', 'طقم أكواب 6 قطع']);
         $late = $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'order_date' => now($tz)->subDays(10)->toDateString(), 'expected_on' => now($tz)->subDays(3)->toDateString(),

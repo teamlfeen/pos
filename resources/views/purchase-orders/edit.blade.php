@@ -21,14 +21,14 @@
                     <datalist id="po-products">@foreach ($products as $p)<option value="{{ $p['name'] }}{{ $p['sku'] ? ' · '.$p['sku'] : '' }}"></option>@endforeach</datalist></div>
                 <div class="overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
-                        <thead><tr><th class="w-8">#</th><th>الصنف</th><th class="w-36">الوحدة</th><th class="w-24">الكمية</th><th class="w-28">التكلفة قبل الضريبة</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
+                        <thead><tr><th class="w-8">#</th><th class="min-w-40">الصنف</th><th class="w-36">الوحدة</th><th class="w-24">الكمية</th><th class="w-28">التكلفة قبل الضريبة</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
                         <tbody id="po-lines"></tbody>
                     </table>
                 </div>
                 <div id="po-empty" class="py-6 text-center text-sm text-slate-500">ابحث عن صنف وأضفه.</div>
                 <template id="po-row"><tr>
                     <td data-n class="text-slate-400 tabular-nums"></td>
-                    <td><div data-name class="font-medium"></div><div data-hint class="text-xs text-slate-500"></div><input type="hidden" data-f="product_id"></td>
+                    <td><div data-name class="font-medium"></div><div data-hint class="text-xs text-slate-500"></div><div data-last class="text-xs text-slate-500"></div><input type="hidden" data-f="product_id"></td>
                     <td><select data-f="unit_id" class="input !px-2 !py-1 text-sm"></select></td>
                     <td><input data-f="quantity" type="number" step="any" min="0.001" class="input !px-2 !py-1 text-sm" dir="ltr"></td>
                     <td><input data-f="unit_cost" type="number" step="0.0001" min="0" class="input !px-2 !py-1 text-sm" dir="ltr"></td>
@@ -57,7 +57,7 @@
                 <div class="flex justify-between"><span class="text-slate-500">قبل الضريبة</span><span id="t-sub" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">ضريبة المدخلات</span><span id="t-vat" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold dark:border-slate-700"><span>الإجمالي</span><span id="t-total" class="tabular-nums">0.00</span></div>
-                <p class="pt-1 text-xs text-slate-500">الضريبة حسب الصنف؛ المورد غير المسجل بدون ضريبة. التكلفة الافتراضية = متوسط التكلفة الحالي.</p>
+                <p class="pt-1 text-xs text-slate-500">الضريبة حسب الصنف؛ المورد غير المسجل بدون ضريبة. التكلفة الافتراضية = آخر سعر من نفس المورد، وإن لم يوجد فمتوسط التكلفة الحالي.</p>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
                 <div class="grid gap-2 pt-2">
                     <button name="then" value="send" class="btn btn-primary">حفظ وتجهيز للإرسال</button>
@@ -74,6 +74,41 @@
         const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         const supplierVat = () => !/غير مسجل/.test(document.getElementById('po-sup').selectedOptions[0]?.textContent || '');
 
+        let lastCosts = {};
+        const dmy = d => String(d).slice(5, 10).split('-').reverse().join('/');
+        const factorOf = tr => { const p = poProducts.find(x => x.id === +tr.dataset.id), u = p.units.find(x => x.id === +tr.querySelector('[data-f="unit_id"]').value); return u ? u.factor : 1; };
+        function lastHint(tr) {
+            const el = tr.querySelector('[data-last]'), l = lastCosts[tr.dataset.id], k = factorOf(tr);
+            el.innerHTML = '';
+            if (!l) return;
+            const part = (label, cost, cls) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = `me-2 block text-start hover:underline ${cls}`; b.title = 'استخدم هذا السعر';
+                b.textContent = `${label} ${money(cost * k)}`;
+                b.onclick = () => { tr.querySelector('[data-f="unit_cost"]').value = +(cost * k).toFixed(4); calc(); };
+                el.append(b);
+            };
+            if (l.cost !== null) part(`آخر سعر (${dmy(l.date)}):`, l.cost, 'text-slate-600 dark:text-slate-300');
+            if (l.best) part(l.cost !== null ? `أرخص (${l.best.supplier}):` : `آخر سعر عند ${l.best.supplier}:`, l.best.cost, 'text-emerald-700 dark:text-emerald-400');
+            const c = +tr.querySelector('[data-f="unit_cost"]').value, ref = l.cost !== null ? l.cost * k : null;
+            if (ref && c && Math.abs(c - ref) / ref >= 0.005) {
+                const d = document.createElement('span');
+                d.className = c > ref ? 'text-rose-600' : 'text-emerald-700 dark:text-emerald-400';
+                d.textContent = `${c > ref ? '▲' : '▼'} ${Math.abs((c - ref) / ref * 100).toFixed(1)}% عن آخر سعر`;
+                el.append(d);
+            }
+        }
+        async function loadLastCosts() {
+            const sup = document.getElementById('po-sup').value;
+            lastCosts = {};
+            if (sup) {
+                const url = new URL(@js(route('purchase-orders.last-costs')), location.origin);
+                url.searchParams.set('supplier', sup);
+                try { lastCosts = await (await fetch(url, {headers: {Accept: 'application/json'}})).json(); } catch (e) {}
+            }
+            [...body.children].forEach(lastHint);
+        }
+
         function addRow(p, v = {}) {
             const tr = tpl.content.firstElementChild.cloneNode(true), f = n => tr.querySelector(`[data-f="${n}"]`);
             tr.dataset.id = p.id;
@@ -83,9 +118,10 @@
             f('unit_id').innerHTML = `<option value="">${esc(p.unit)}</option>` + p.units.map(u => `<option value="${u.id}">${esc(u.name)} · ${u.factor}</option>`).join('');
             f('unit_id').value = v.unit_id ?? (p.units.find(u => u.default)?.id ?? '');
             f('quantity').value = v.quantity ?? 1;
-            const cost = () => { const u = p.units.find(x => x.id === +f('unit_id').value); return u ? u.cost : p.cost; };
+            const cost = () => { const u = p.units.find(x => x.id === +f('unit_id').value), l = lastCosts[p.id]; return l && l.cost !== null ? l.cost * (u ? u.factor : 1) : (u ? u.cost : p.cost); };
             f('unit_cost').value = v.unit_cost ?? (+cost().toFixed(2));
             f('unit_id').addEventListener('change', () => { f('unit_cost').value = +cost().toFixed(2); calc(); });
+            lastHint(tr);
             tr.querySelector('[data-del]').onclick = () => { tr.remove(); renumber(); calc(); };
             body.append(tr);
             renumber();
@@ -104,13 +140,14 @@
                 const net = Math.round(q * c * 100) / 100, v = supplierVat() ? Math.round(net * p.vat) / 100 : 0;
                 sub += net; vat += v;
                 tr.querySelector('[data-total]').textContent = money(net + v);
+                lastHint(tr);
             });
             document.getElementById('t-sub').textContent = money(sub);
             document.getElementById('t-vat').textContent = money(vat);
             document.getElementById('t-total').textContent = money(sub + vat);
         }
         body.addEventListener('input', calc);
-        document.getElementById('po-sup').addEventListener('change', calc);
+        document.getElementById('po-sup').addEventListener('change', () => { calc(); loadLastCosts(); });
 
         const search = document.getElementById('po-search');
         const pick = () => {
@@ -131,6 +168,6 @@
             location.href = url;
         };
         poInitial.forEach(v => { const p = poProducts.find(p => p.id === +v.product_id); if (p) addRow(p, v); });
-        renumber(); calc();
+        renumber(); calc(); loadLastCosts();
     </script>
 </x-layouts.app>

@@ -176,4 +176,37 @@ class PurchaseOrderService
                 'quantity' => max(1, ceil((float) $r->reorder_level * 2 - max(0, (float) $r->quantity)))])
             ->all();
     }
+
+    /**
+     * آخر تكلفة لكل (مورد، صنف) من فواتير المشتريات المعتمدة، محوّلة للوحدة الأساسية.
+     * يرجّع [product_id => {cost, date, number, unit_name, unit_cost, best: {cost, date, supplier}|null}]،
+     * وbest = أقل آخر سعر عند مورد آخر لو أرخص من المورد المختار (أو ما اشترينا منه هذا الصنف).
+     */
+    public function lastCosts(int $estId, int $supplierId): array
+    {
+        $ranked = DB::table('purchase_items')->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->where('purchases.establishment_id', $estId)->where('purchases.kind', 'purchase')->where('purchases.status', '!=', 'cancelled')
+            ->where('purchase_items.quantity', '>', 0)
+            ->selectRaw('purchases.party_id, purchase_items.product_id, purchases.purchase_date, purchases.number, purchase_items.unit_name,
+                purchase_items.unit_cost, purchase_items.unit_factor,
+                ROW_NUMBER() OVER (PARTITION BY purchases.party_id, purchase_items.product_id ORDER BY purchases.purchase_date DESC, purchases.id DESC) rn');
+        $last = DB::query()->fromSub($ranked, 'x')->where('rn', 1)->get();
+        $names = Party::whereIn('id', $last->pluck('party_id')->unique())->pluck('name', 'id');
+        $base = fn ($r) => round((float) $r->unit_cost / max(0.0001, (float) ($r->unit_factor ?: 1)), 4);
+
+        $out = [];
+        foreach ($last->groupBy('product_id') as $productId => $rows) {
+            $mine = $rows->firstWhere('party_id', $supplierId);
+            $other = $rows->where('party_id', '!=', $supplierId)->sortBy($base)->first();
+            $best = $other && (! $mine || $base($other) < $base($mine) - 0.0001)
+                ? ['cost' => $base($other), 'date' => (string) $other->purchase_date, 'supplier' => $names[$other->party_id] ?? '—'] : null;
+            if (! $mine && ! $best) {
+                continue;
+            }
+            $out[$productId] = ($mine ? ['cost' => $base($mine), 'date' => (string) $mine->purchase_date, 'number' => $mine->number,
+                'unit_name' => $mine->unit_name, 'unit_cost' => (float) $mine->unit_cost] : ['cost' => null]) + ['best' => $best];
+        }
+
+        return $out;
+    }
 }

@@ -99,6 +99,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:purchase')->controller(\App\Http\Controllers\PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
+        Route::get('/last-costs', 'lastCosts')->name('last-costs');
         Route::post('/', 'store')->name('store');
         Route::get('/{purchaseOrder}', 'show')->name('show');
         Route::get('/{purchaseOrder}/edit', 'edit')->name('edit');

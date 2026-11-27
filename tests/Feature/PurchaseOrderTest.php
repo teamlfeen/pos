@@ -141,4 +141,50 @@ class PurchaseOrderTest extends TestCase
 
         $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
     }
+
+    public function test_supplier_performance_report(): void
+    {
+        DB::table('purchase_orders')->delete();
+        $po = $this->order(['order_date' => now()->subDays(6)->toDateString(), 'expected_on' => now()->subDays(3)->toDateString()]);
+        [$ia, $ib] = [$po->items[0], $po->items[1]];
+        // استلام متأخر يوم (بعد 4 أيام من الأمر) لكامل البند الأول بتكلفة أعلى بريال، والثاني ما وصل
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 10], 'costs' => [$ia->id => 13],
+            'purchase_date' => now()->subDays(2)->toDateString()])->assertRedirect();
+
+        $q = ['from' => now()->subDays(10)->toDateString(), 'to' => now()->toDateString(), 'supplier' => $this->supplier->id];
+        $rows = $this->get(route('reports.show', ['supplier-performance'] + $q))->assertOk()->assertSee('أداء الموردين')->viewData('rows');
+        $r = $rows->first();
+        $this->assertSame(1, $r['orders']);
+        $this->assertEqualsWithDelta(220, $r['ordered'], 0.01);
+        $this->assertEqualsWithDelta(120, $r['received'], 0.01);
+        $this->assertEqualsWithDelta(54.5, $r['fill_rate'], 0.1);
+        $this->assertSame([0, 1], [$r['on_time'], $r['late']]);
+        $this->assertSame('4.0', $r['lead_days']);
+        $this->assertEqualsWithDelta(10, $r['price_diff'], 0.01);
+        $this->assertEqualsWithDelta(8.3, $r['price_diff_pct'], 0.1);
+        $this->assertStringStartsWith('ضعيف', $r['rating']);
+        $this->get(route('reports.export', ['supplier-performance', 'csv'] + $q))->assertOk();
+    }
+
+    public function test_last_costs_for_supplier_and_cheaper_alternative(): void
+    {
+        $po = $this->order();
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$po->items[0]->id => 10, $po->items[1]->id => 5], 'costs' => [$po->items[0]->id => 13]])->assertRedirect();
+        $other = Party::create(['establishment_id' => $this->supplier->establishment_id, 'name' => 'مورد بديل', 'is_supplier' => true, 'vat_number' => '311111111100003']);
+        $po2 = $this->order(['party_id' => $other->id, 'items' => [['product_id' => $this->a->id, 'quantity' => 2, 'unit_cost' => 11.5]]]);
+        $this->post(route('purchase-orders.receive', $po2), ['lines' => [$po2->items[0]->id => 2]])->assertRedirect();
+
+        $j = $this->getJson(route('purchase-orders.last-costs', ['supplier' => $this->supplier->id]))->assertOk()->json();
+        $this->assertEqualsWithDelta(13, $j[$this->a->id]['cost'], 0.001);
+        $this->assertEqualsWithDelta(11.5, $j[$this->a->id]['best']['cost'], 0.001);
+        $this->assertSame($other->name, $j[$this->a->id]['best']['supplier']);
+        $this->assertEqualsWithDelta(20, $j[$this->b->id]['cost'], 0.001);
+        $this->assertNull($j[$this->b->id]['best']);
+        // المورد الآخر: هو الأرخص فما فيه بديل
+        $j2 = $this->getJson(route('purchase-orders.last-costs', ['supplier' => $other->id]))->json();
+        $this->assertNull($j2[$this->a->id]['best']);
+        $this->assertNull($j2[$this->b->id]['cost']);
+        $this->getJson(route('purchase-orders.last-costs', ['supplier' => 999999]))->assertNotFound();
+        $this->get(route('purchase-orders.create'))->assertOk()->assertSee('آخر سعر من نفس المورد');
+    }
 }

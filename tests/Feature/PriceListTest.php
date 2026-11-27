@@ -240,4 +240,27 @@ class PriceListTest extends TestCase
         $this->delete(route('customer-groups.destroy', $g))->assertRedirect();
         $this->assertNull($this->customer->fresh()->customer_group_id);
     }
+
+    public function test_sales_by_price_list_and_customer_group_report(): void
+    {
+        $list = $this->list(['adjust_pct' => -10, 'name' => 'قائمة التقرير']);
+        $group = CustomerGroup::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'مجموعة التقرير', 'price_list_id' => $list->id]);
+        $this->customer->update(['customer_group_id' => $group->id, 'price_list_id' => null]);
+        $inv = $this->sell([['product_id' => $this->product->id, 'quantity' => 3]], ['party_id' => $this->customer->id]);
+        $saving = (float) $inv->items->sum('price_list_saving');
+        $this->assertGreaterThan(0, $saving);
+
+        $q = ['from' => now()->subDay()->toDateString(), 'to' => now()->addDay()->toDateString()];
+        $rows = $this->actingAs($this->owner)->get(route('reports.show', ['sales-by-price-list'] + $q))->assertOk()
+            ->assertSee('قائمة التقرير')->viewData('rows');
+        $r = $rows->firstWhere('name', 'قائمة التقرير');
+        $this->assertSame([1, 1], [$r['count'], $r['customers']]);
+        $this->assertEqualsWithDelta((float) $inv->total, $r['net'], 0.01);
+        $this->assertEqualsWithDelta($saving, $r['saving'], 0.01);
+        $this->assertEqualsWithDelta(10, $r['saving_pct'], 0.6);
+
+        $g = $this->get(route('reports.show', ['sales-by-price-list'] + $q + ['pricing_view' => 'group']))->assertOk()->assertSee('مجموعة العملاء')->viewData('rows');
+        $this->assertEqualsWithDelta((float) $inv->total, $g->firstWhere('name', 'مجموعة التقرير')['net'], 0.01);
+        $this->get(route('reports.export', ['sales-by-price-list', 'csv'] + $q))->assertOk();
+    }
 }

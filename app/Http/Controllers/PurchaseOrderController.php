@@ -76,6 +76,15 @@ class PurchaseOrderController extends Controller
         return $this->editor($request, $purchaseOrder, $purchaseOrder->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all());
     }
 
+    /** آخر سعر شراء من المورد لكل صنف + أرخص آخر سعر عند غيره (بالوحدة الأساسية قبل الضريبة) */
+    public function lastCosts(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $estId = $request->user()->establishment_id;
+        $supplier = Party::where('establishment_id', $estId)->where('is_supplier', true)->findOrFail((int) $request->query('supplier'));
+
+        return response()->json($this->service->lastCosts($estId, $supplier->id));
+    }
+
     private function editor(Request $request, PurchaseOrder $po, array $rows): View
     {
         $u = $request->user();

@@ -53,7 +53,7 @@ abstract class SalesBreakdown extends Report
             return [
                 'name' => $this->label($r->name, $r->k), 'count' => (int) $r->count, 'sales' => (float) $r->sales, 'returns' => (float) $r->returns,
                 'net' => $net, 'avg' => $r->count ? round($r->sales / $r->count, 2) : 0, 'profit' => $profit,
-                'margin' => self::margin($profit, $net - (float) $r->vat), 'share' => round($net / $all * 100, 1), '_net_ex' => $net - (float) $r->vat,
+                'margin' => self::margin($profit, $net - (float) $r->vat), 'share' => round($net / $all * 100, 1), '_net_ex' => $net - (float) $r->vat, '_k' => $r->k,
             ];
         })->sortByDesc($this->sortKey())->values();
     }
