@@ -27,20 +27,7 @@ class TerminalPaymentService
         string $category = 'sale',
         ?string $description = null,
     ): TerminalTransaction {
-        if ($terminal->branch_id !== $register->branch_id) {
-            throw new InvalidArgumentException('الجهاز تابع لفرع آخر.');
-        }
-
-        $transaction = TerminalTransaction::create([
-            'uuid' => (string) Str::uuid(),
-            'payment_terminal_id' => $terminal->id,
-            'cash_register_id' => $register->id,
-            'source_type' => $source?->getMorphClass(),
-            'source_id' => $source?->getKey(),
-            'type' => 'purchase',
-            'amount' => round($amount, 2),
-            'user_id' => $user->id,
-        ]);
+        $transaction = $this->start($terminal, $register, $amount, $user, $source);
 
         try {
             $result = $this->manager->for($terminal)->purchase($terminal, $transaction);
@@ -49,7 +36,42 @@ class TerminalPaymentService
             $result = TerminalResult::failed('تعذّر الاتصال بالجهاز.');
         }
 
-        return DB::transaction(function () use ($transaction, $result, $terminal, $register, $user, $source, $category, $description) {
+        return $this->complete($transaction, $result, $category, $description);
+    }
+
+    /** يفتح عملية بانتظار الجهاز (للأجهزة المحلية يكملها متصفح الكاشير ثم يرسل النتيجة بـ complete) */
+    public function start(PaymentTerminal $terminal, CashRegister $register, float $amount, User $user, ?Model $source = null, ?string $category = null): TerminalTransaction
+    {
+        if ($terminal->branch_id !== $register->branch_id) {
+            throw new InvalidArgumentException('الجهاز تابع لفرع آخر.');
+        }
+
+        return TerminalTransaction::create([
+            'uuid' => (string) Str::uuid(),
+            'payment_terminal_id' => $terminal->id,
+            'cash_register_id' => $register->id,
+            'source_type' => $source?->getMorphClass(),
+            'source_id' => $source?->getKey(),
+            'type' => 'purchase',
+            'amount' => round($amount, 2),
+            'user_id' => $user->id,
+            'raw' => $category ? ['category' => $category] : null, // تصنيف حركة الصندوق عند الموافقة
+        ]);
+    }
+
+    /** يسجّل نتيجة الجهاز، ولو انقبلت ينشئ حركة الصندوق على حساب الجهاز */
+    public function complete(TerminalTransaction $transaction, TerminalResult $result, string $category = 'sale', ?string $description = null): TerminalTransaction
+    {
+        return DB::transaction(function () use ($transaction, $result, $category, $description) {
+            $transaction = TerminalTransaction::lockForUpdate()->findOrFail($transaction->id);
+            if ($transaction->status !== 'pending') {
+                throw new InvalidArgumentException('سُجّلت نتيجة هذه العملية من قبل.');
+            }
+            $terminal = $transaction->terminal;
+            $register = CashRegister::findOrFail($transaction->cash_register_id);
+            $user = $transaction->user;
+            $source = $transaction->source;
+            $category = $transaction->raw['category'] ?? $category;
             $transaction->fill([
                 'status' => $result->status,
                 'rrn' => $result->rrn,

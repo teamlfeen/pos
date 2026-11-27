@@ -43,6 +43,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\TaxController;
+use App\Http\Controllers\TerminalBridgeController;
 use App\Http\Controllers\TerminalChargeController;
 use App\Http\Controllers\TransferRequestController;
 use App\Http\Controllers\UserController;
@@ -100,6 +101,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
+    Route::post('/terminals/{terminal}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
+    Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');

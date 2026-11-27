@@ -464,6 +464,7 @@ class PosController extends Controller
             'payments.*.method' => ['required', Rule::in(SaleService::METHODS)],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer'],
+            'payments.*.terminal_transaction' => ['nullable', 'uuid'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],

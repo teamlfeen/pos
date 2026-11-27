@@ -13,6 +13,8 @@ use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\TerminalTransaction;
 use App\Models\User;
+use App\Models\PaymentTerminal;
+use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Support\DocumentNumber;
 use App\Support\ZatcaQr;
@@ -95,7 +97,9 @@ class SaleService
                     // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدويًا
                     throw ValidationException::withMessages(['payments' => 'لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.']);
                 }
-                $tx = $this->terminals->charge($terminal, $register, $p['amount'], $user);
+                $tx = app(TerminalManager::class)->runsInBrowser($terminal)
+                    ? $this->bridged($terminal, $register, $p, $user, $charged)
+                    : $this->terminals->charge($terminal, $register, $p['amount'], $user);
                 if ($tx->status !== 'approved') {
                     $this->voidCharged($charged);
                     throw ValidationException::withMessages(['payments' => 'عملية الشبكة لم تكتمل: '.($tx->message ?: $tx->status)]);
@@ -429,6 +433,25 @@ class SaleService
     }
 
     /** لو فشلت دفعة شبكة ثانية بعد ما انخصمت الأولى: نسجّل الأولى كمعلّقة للإلغاء اليدوي */
+    /**
+     * جهاز محلي: المتصفح أرسل المبلغ للجهاز قبل الإصدار، والفاتورة تعتمد على تلك العملية
+     * بشرط أن تكون مقبولة، وللجهاز والصندوق والمبلغ نفسه، ولم تُربط بمستند آخر.
+     *
+     * @param  array<int, TerminalTransaction>  $charged
+     */
+    private function bridged(PaymentTerminal $terminal, CashRegister $register, array $p, User $user, array $charged): TerminalTransaction
+    {
+        $uuid = $p['terminal_transaction'] ?? null;
+        $tx = $uuid ? TerminalTransaction::where('uuid', $uuid)->first() : null;
+        $used = collect($charged)->pluck('id')->contains($tx?->id);
+        if (! $tx || $used || $tx->payment_terminal_id !== $terminal->id || $tx->cash_register_id !== $register->id
+            || $tx->user_id !== $user->id || $tx->source_id !== null || abs((float) $tx->amount - (float) $p['amount']) > 0.004) {
+            throw ValidationException::withMessages(['payments' => 'أرسل مبلغ الشبكة إلى الجهاز وانتظر الموافقة قبل الإصدار.']);
+        }
+
+        return $tx;
+    }
+
     private function voidCharged(array $charged): void
     {
         foreach ($charged as $tx) {

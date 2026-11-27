@@ -72,11 +72,21 @@ class TerminalIntegrationTest extends TestCase
     public function test_provider_without_driver_fails_safely(): void
     {
         $terminal = $this->integrated();
-        $terminal->update(['driver' => 'geidea']);
+        $terminal->update(['driver' => 'surepay']);
 
         $this->actingAs($this->owner)->post(route('terminals.charge', $terminal), ['amount' => 10])
             ->assertSessionHasErrors('amount');
         $this->assertSame('failed', TerminalTransaction::first()->status);
+    }
+
+    public function test_local_terminal_is_not_charged_from_the_server(): void
+    {
+        $terminal = $this->integrated();
+        $terminal->update(['driver' => 'geidea']);
+
+        $this->actingAs($this->owner)->post(route('terminals.charge', $terminal), ['amount' => 10])
+            ->assertSessionHasErrors('amount');
+        $this->assertSame(0, TerminalTransaction::count());
     }
 
     public function test_connection_settings_are_encrypted_at_rest(): void

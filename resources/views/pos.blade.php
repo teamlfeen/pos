@@ -120,6 +120,7 @@
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
                 <div class="mt-3"><label class="sr-only" for="note">ملاحظة الفاتورة</label><textarea id="note" rows="2" maxlength="500" class="input resize-none text-sm" placeholder="ملاحظة على الفاتورة (تظهر في الطباعة)"></textarea></div>
+                <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 <div class="mt-4 grid grid-cols-3 gap-2">
                     <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">مسح</button>
@@ -308,6 +309,7 @@
                     <div class="flex justify-between text-base font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
                 </div>
             </div>
+            <div id="qTermSt" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
             <div id="qErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
             <div class="flex items-center gap-2">
                 <button type="button" id="qSplitBtn" class="btn btn-ghost" onclick="POS.splitPay()">تقسيم المبلغ</button>
@@ -419,6 +421,7 @@
     const POS = (() => {
         const products = @json($products);
         const terminals = @json($terminals);
+        const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
@@ -1086,6 +1089,12 @@
             if (!cart.length || !OPEN) return;
             if (needsApproval()) { if ($('payDlg').open) $('payDlg').close(); askApproval(); return; }
             $('payBtn').disabled = true; $('mPayBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
+            try { await chargeLocal(); } catch (e) {
+                const box = $('payDlg').open ? $('qErr') : $('err');
+                box.textContent = e.message; box.classList.remove('hidden');
+                $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false;
+                return;
+            }
             const body = {
                 client_uuid: uuid(),
                 cash_register_id: register,
@@ -1095,7 +1104,7 @@
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
                 items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
-                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
+                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
             try {
@@ -1126,6 +1135,25 @@
                 const box = $('payDlg').open ? $('qErr') : $('err');
                 box.textContent = msg; box.classList.remove('hidden');
             } finally { $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false; }
+        }
+
+        // جهاز الشبكة المحلي: المتصفح يرسل المبلغ للجهاز قبل الإصدار. الموافقة تبقى على السطر،
+        // فلو رُفضت الفاتورة لسبب آخر (المخزون مثلًا) لا يُخصم من العميل مرة ثانية عند إعادة المحاولة
+        const localTerm = id => { const t = terminals.find(x => x.id === +id); return t && t.integration === 'integrated' && window.Terminals?.local(t.driver) ? t : null; };
+        async function chargeLocal() {
+            const st = $('payDlg').open ? $('qTermSt') : $('termSt');
+            try {
+                for (const p of pays) {
+                    const amt = +p.amount || 0, t = p.method === 'card' && amt > 0 ? localTerm(p.payment_terminal_id) : null;
+                    if (!t || (p.tx && p.tx.amount === amt && p.tx.terminal === t.id)) continue;
+                    if (p.tx) throw new Error(`وافق الجهاز سابقًا على ${money(p.tx.amount)} لهذه الدفعة. أعد المبلغ نفسه، أو ألغِ العملية من الجهاز ثم ابدأ فاتورة جديدة.`);
+                    st.textContent = `جارٍ إرسال ${money(amt)} إلى «${t.name}»…`; st.classList.remove('hidden');
+                    let r;
+                    try { r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, m => st.textContent = `${t.name}: ${m}`); } catch (e) { throw new Error(e.message || 'تعذّر الاتصال بالخادم.'); }
+                    if (!r.approved) throw new Error('عملية الشبكة لم تكتمل: ' + (r.message || r.status));
+                    p.tx = {uuid: r.uuid, amount: amt, terminal: t.id}; p.reference = r.rrn;
+                }
+            } finally { st.classList.add('hidden'); }
         }
 
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)

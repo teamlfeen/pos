@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\PaymentTerminal;
 use App\Models\TerminalTransaction;
+use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,10 @@ class TerminalChargeController extends Controller
 
         if (! $terminal->isIntegrated()) {
             return back()->withErrors(['amount' => 'الجهاز غير مربوط بالصندوق؛ سجّل العملية يدويًا من حركة الصندوق.']);
+        }
+
+        if (app(TerminalManager::class)->runsInBrowser($terminal)) {
+            return back()->withErrors(['amount' => 'هذا الجهاز على شبكة المحل ويتصل به المتصفح؛ أعد تحميل الصفحة وحاول مرة أخرى.']);
         }
 
         $register = $terminal->cash_register_id

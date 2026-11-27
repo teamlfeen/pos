@@ -12,6 +12,7 @@ use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\RegisterSession;
+use App\Models\TerminalTransaction;
 use App\Models\User;
 use App\Support\ZatcaQr;
 use Database\Seeders\DatabaseSeeder;
@@ -116,6 +117,75 @@ class SalesFlowTest extends TestCase
         $payment = Invoice::find($res->json('id'))->payments->first();
         $this->assertNotNull($payment->reference); // RRN من الجهاز
         $this->assertSame('invoice', CashMovement::find($payment->cash_movement_id)->source_type);
+    }
+
+    public function test_local_terminal_is_charged_by_the_browser_then_invoice_uses_that_transaction(): void
+    {
+        $p = $this->product(80);
+        $terminal = PaymentTerminal::where('cash_register_id', $this->register->id)->where('integration', 'integrated')->first();
+        $terminal->update(['driver' => 'geidea', 'connection' => ['host' => '127.0.0.1', 'port' => 5050]]);
+        $sale = fn (array $pay) => $this->sell(['items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [$pay + ['method' => 'card', 'amount' => 80, 'payment_terminal_id' => $terminal->id]]]);
+
+        // بلا عملية من الجهاز لا تصدر الفاتورة، والخادم لا يحاول الاتصال بالجهاز بنفسه
+        $sale([])->assertUnprocessable()->assertJsonValidationErrors('payments');
+        $this->assertSame(0, TerminalTransaction::count());
+
+        $start = $this->postJson(route('terminals.bridge.start', $terminal), ['cash_register_id' => $this->register->id, 'amount' => 80])
+            ->assertOk()->assertJsonPath('minor', 8000)->assertJsonPath('terminal.driver', 'geidea')->assertJsonPath('terminal.port', 5050)
+            ->assertJsonMissingPath('terminal.api_key');
+        $uuid = $start->json('uuid');
+
+        // ما زالت بانتظار الجهاز
+        $sale(['terminal_transaction' => $uuid])->assertUnprocessable();
+
+        $this->postJson($start->json('result_url'), ['status' => 'approved', 'rrn' => '123456789012', 'auth_code' => '654321', 'card_scheme' => 'MADA', 'masked_pan' => '446404******1234', 'amount' => 80])
+            ->assertOk()->assertJsonPath('approved', true);
+        // إعادة الإرسال بعد انقطاع لا تكرر حركة الصندوق
+        $this->postJson($start->json('result_url'), ['status' => 'approved', 'rrn' => '123456789012'])->assertOk();
+        $this->assertSame(1, CashMovement::where('payment_terminal_id', $terminal->id)->where('reference', '123456789012')->count());
+
+        $res = $sale(['terminal_transaction' => $uuid])->assertCreated();
+        $payment = Invoice::find($res->json('id'))->payments->first();
+        $this->assertSame('123456789012', $payment->reference);
+        $this->assertSame('invoice', CashMovement::find($payment->cash_movement_id)->source_type);
+        $this->assertSame('mada', TerminalTransaction::first()->card_scheme);
+
+        // العملية نفسها لا تُستعمل لفاتورة ثانية
+        $sale(['terminal_transaction' => $uuid])->assertUnprocessable()->assertJsonValidationErrors('payments');
+        $this->assertSame(1, Invoice::count());
+    }
+
+    public function test_local_terminal_result_guards(): void
+    {
+        $terminal = PaymentTerminal::where('cash_register_id', $this->register->id)->where('integration', 'integrated')->first();
+        $start = fn ($amount = 40) => $this->actingAs($this->cashier)->postJson(route('terminals.bridge.start', $terminal), ['cash_register_id' => $this->register->id, 'amount' => $amount]);
+
+        $moves = CashMovement::where('payment_terminal_id', $terminal->id)->count();
+
+        // جهاز يعمل من الخادم (المحاكي) لا يُفتح له جسر
+        $start()->assertStatus(422);
+        $terminal->update(['driver' => 'local_simulator']);
+
+        // الجهاز خصم مبلغًا مختلفًا: تُسجَّل فاشلة بلا حركة
+        $url = $start()->json('result_url');
+        $this->postJson($url, ['status' => 'approved', 'rrn' => '111', 'amount' => 4])->assertJsonPath('status', 'failed');
+        // المقبولة بلا RRN مرفوضة
+        $this->postJson($start()->json('result_url'), ['status' => 'approved'])->assertJsonValidationErrors('rrn');
+
+        // نتيجة متأخرة بعد المهلة
+        $url = $start()->json('result_url');
+        $this->travel(20)->minutes();
+        $this->postJson($url, ['status' => 'approved', 'rrn' => '222'])->assertJsonPath('status', 'timeout');
+        $this->assertSame($moves, CashMovement::where('payment_terminal_id', $terminal->id)->count());
+
+        // إرسال من صفحة الصناديق: حركة إيداع على حساب الجهاز
+        $url = $this->postJson(route('terminals.bridge.start', $terminal), ['cash_register_id' => $this->register->id, 'amount' => 25, 'purpose' => 'deposit'])->json('result_url');
+        $this->postJson($url, ['status' => 'approved', 'rrn' => '333'])->assertJsonPath('approved', true);
+        $this->assertSame('deposit', CashMovement::where('reference', '333')->value('category'));
+
+        // مستخدم آخر لا يكمل عملية غيره
+        $url = $start()->json('result_url');
+        $this->actingAs($this->owner)->postJson($url, ['status' => 'declined'])->assertForbidden();
     }
 
     public function test_validation_rules_for_payments_and_stock(): void

@@ -59,11 +59,14 @@
                             <td class="min-w-56">
                                 @if ($terminal->isIntegrated())
                                     <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">مربوط · {{ TerminalManager::DRIVERS[$terminal->driver] ?? $terminal->driver }}</span>
-                                    <form method="POST" action="{{ route('terminals.charge', $terminal) }}" class="mt-2 flex gap-1">
+                                    @php($local = app(TerminalManager::class)->runsInBrowser($terminal))
+                                    <form method="POST" action="{{ route('terminals.charge', $terminal) }}" class="mt-2 flex gap-1"
+                                        @if ($local) data-terminal-bridge="{{ route('terminals.bridge.start', $terminal) }}" data-register="{{ $terminal->cash_register_id ?? $branch->cashRegisters->first()?->id }}" @endif>
                                         @csrf
                                         <input name="amount" type="number" step="0.01" min="0.01" class="input py-1" placeholder="المبلغ" required dir="ltr">
                                         <button class="btn btn-primary shrink-0 py-1">إرسال للجهاز</button>
                                     </form>
+                                    @if ($local)<div class="mt-1 text-xs text-slate-500" data-terminal-status role="status" aria-live="polite">يتصل المتصفح بالجهاز على شبكة المحل.</div>@endif
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">يدوي</span>
                                     <div class="mt-1 text-xs text-slate-500">يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.</div>
@@ -118,7 +121,7 @@
         <div><label class="label">عمولة البنك %</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
         <div><label class="label">طريقة الربط</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">يدوي (يُدخل الكاشير المبلغ)</option><option value="integrated">مربوط بالصندوق (ECR)</option></select></div>
         <div data-integrated><label class="label">مزود الربط</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::DRIVERS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <div data-integrated><label class="label">IP الجهاز</label><input name="connection[host]" class="input" dir="ltr" placeholder="192.168.1.50"></div>
+        <div data-integrated><label class="label">IP الجهاز</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">جيديا ونيوليب: عنوان الوكيل المحلي على جهاز الكاشير (127.0.0.1)، لأن المتصفح لا يتصل مباشرة بعنوان على شبكة المحل.</p></div>
         <div data-integrated><label class="label">المنفذ</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
         <div data-integrated><label class="label">مفتاح API (إن كان سحابيًا)</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="يبقى كما هو إذا تركته فارغًا"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
