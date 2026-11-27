@@ -55,7 +55,7 @@ class WebPagesTest extends TestCase
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');
         $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');
         $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
-        $this->get('/parties?type=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
+        $this->get('/customers?tab=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
         $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات');
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
         $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
@@ -83,7 +83,10 @@ class WebPagesTest extends TestCase
         $this->get('/transfers?from_location=1&product=1')->assertOk()->assertSee('بين الفروع');
         $this->get('/sessions?status=open')->assertOk()->assertSee('ورديات مفتوحة الآن');
         $this->get('/invoice-requests?status=pending&q=REQ')->assertOk()->assertSee('بانتظار الصندوق');
-        $this->get('/parties')->assertOk()->assertSee('مستحق علينا');
+        $this->get('/parties')->assertRedirect(route('customers'));
+        $this->get('/parties?type=suppliers')->assertRedirect(route('suppliers'));
+        $this->get('/suppliers')->assertOk()->assertSee('مستحق علينا')->assertSee('إجمالي المشتريات')->assertSee('مؤسسة التوريدات الحديثة')->assertDontSee('محمد العتيبي');
+        $this->get('/customers')->assertOk()->assertSee('مستحق لنا')->assertSee('حد الائتمان')->assertSee('محمد العتيبي')->assertDontSee('مؤسسة التوريدات الحديثة');
         $this->get('/products?low=1')->assertOk()->assertSee('قيمة المخزون (بالتكلفة)');
         $this->get('/stock-orders?from=bad&to=2026-13-40')->assertOk();
         $sessions = $this->get('/sessions?status=open')->viewData('sessions');

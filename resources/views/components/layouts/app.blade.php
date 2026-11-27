@@ -37,6 +37,12 @@
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
             ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
             ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
+            ['customers', 'العملاء', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('sell') || $u->can('reports') || $u->can('manage-cash')],
+            ['warranty.index', 'الضمان والوكلاء', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
+        ],
+        'المشتريات' => [
+            ['purchases.index', 'فواتير المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
+            ['suppliers', 'الموردين', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', $u->can('purchase') || $u->can('reports') || $u->can('manage-cash')],
         ],
         'الصندوق' => [
             ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
@@ -44,13 +50,8 @@
         ],
         'المخزون' => [
             ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
-            ['purchases.index', 'المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
             ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
             ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock')],
-        ],
-        'العلاقات' => [
-            ['warranty.index', 'الضمان والوكلاء', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
-            ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z', true],
         ],
     ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3])), $groups));
@@ -122,19 +123,19 @@
     </div>
 </div>
 <script>
-    // تعبئة نافذة الإضافة/التعديل
+    // تعبئة نافذة الإضافة/التعديل: التعديل = معه رابط، والقيم بدون رابط = إضافة بقيم مبدئية
     function openForm(id, values = null, action = null) {
         const dialog = document.getElementById(id), form = dialog.querySelector('form');
         form.reset();
         form.action = action || form.dataset.storeAction;
-        form.elements._method.value = values ? 'PUT' : 'POST';
+        form.elements._method.value = action ? 'PUT' : 'POST';
         for (const [name, value] of Object.entries(values || {})) {
             let el = form.elements[name];
             if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
             if (!el) continue;
             if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
         }
-        dialog.querySelector('[data-title]').textContent = (values ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
+        dialog.querySelector('[data-title]').textContent = (action ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
         form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
         dialog.showModal();
     }

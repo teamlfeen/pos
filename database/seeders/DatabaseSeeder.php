@@ -191,6 +191,9 @@ class DatabaseSeeder extends Seeder
         $products = Product::all();
         $registers = CashRegister::with('terminals')->where('code', 'POS2')->get();
         DB::table('stock_levels')->update(['quantity' => DB::raw('quantity + 200')]);
+        $individual = Party::where('name', 'محمد العتيبي')->first();
+        $company = Party::where('name', 'like', 'شركة الأفق%')->first();
+        $bank = FinancialAccount::where('type', 'bank')->first();
 
         foreach ($registers as $register) {
             $session = $sessions->open($register, 300, $cashier);
@@ -200,7 +203,16 @@ class DatabaseSeeder extends Seeder
                 $payments = rand(0, 1)
                     ? [['method' => 'cash', 'amount' => $total]]
                     : [['method' => 'card', 'amount' => $total, 'payment_terminal_id' => $register->terminals->first()->id, 'reference' => (string) rand(100000, 999999)]];
-                $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['items' => $items, 'payments' => $payments], $cashier);
+                // بعض الفواتير باسم عملاء: فرد نقدي، وشركة ضريبية نصفها آجل
+                $extra = match ($i % 6) {
+                    1 => ['party_id' => $individual->id],
+                    4 => ['party_id' => $company->id, 'type' => 'standard'],
+                    default => [],
+                };
+                if ($i % 6 === 4) {
+                    $payments = [['method' => 'transfer', 'amount' => round($total / 2, 2), 'reference' => 'TRX-'.rand(1000, 9999), 'financial_account_id' => $bank->id], ['method' => 'credit', 'amount' => $total - round($total / 2, 2)]];
+                }
+                $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['items' => $items, 'payments' => $payments, ...$extra], $cashier);
                 $when = now()->subDays(rand(1, 13))->setTime(rand(10, 22), rand(0, 59));
                 $invoice->update(['issued_at' => $when, 'created_at' => $when]);
                 foreach ($invoice->items()->whereNotNull('warranty_months')->get() as $item) {

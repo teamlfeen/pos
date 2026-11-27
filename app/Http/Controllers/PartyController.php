@@ -17,29 +17,73 @@ use Illuminate\View\View;
 
 class PartyController extends Controller
 {
-    public function index(Request $request): View
+    /** الرابط القديم: يحوّل لصفحة العملاء أو الموردين */
+    public function index(Request $request): RedirectResponse
     {
-        $type = $request->query('type');
-        $q = trim((string) $request->query('q'));
-        $parties = Party::where('establishment_id', $request->user()->establishment_id)
-            ->when($type === 'customers', fn ($q) => $q->where('is_customer', true))
-            ->when($type === 'suppliers', fn ($q) => $q->where('is_supplier', true))
-            ->when($type === 'companies', fn ($q) => $q->where('kind', 'company'))
-            ->when($type === 'debtors', fn ($q) => $q->where('balance', '>', 0))
-            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('vat_number', $q)))
-            ->orderBy('code')
-            ->paginate(20)->withQueryString();
+        return redirect()->route($request->query('type') === 'suppliers' ? 'suppliers' : 'customers', $request->only('q'));
+    }
 
-        $all = Party::where('establishment_id', $request->user()->establishment_id);
+    /** العملاء (تحت المبيعات): المديونيات وحد الائتمان والمبيعات */
+    public function customers(Request $request): View
+    {
+        $estId = $request->user()->establishment_id;
+        $tab = $request->query('tab');
+        $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
+        $parties = $this->search($request, Party::where('establishment_id', $estId)->where('is_customer', true))
+            ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
+            ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
+            ->when($tab === 'debtors', fn ($q) => $q->where('balance', '>', 0))
+            ->when($tab === 'over-limit', fn ($q) => $q->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit'))
+            ->withCount(['invoices as sales_count' => $sales])->withSum(['invoices as sales_total' => $sales], 'total')
+            ->withMax(['invoices as last_sale_at' => $sales], 'issued_at')
+            ->orderBy('code')->paginate(20)->withQueryString();
 
-        return view('parties', ['parties' => $parties, 'type' => $type, 'q' => $q, 'summary' => [
-            'customers' => (clone $all)->where('is_customer', true)->count(),
+        $all = Party::where('establishment_id', $estId)->where('is_customer', true);
+        $monthSales = Invoice::where('establishment_id', $estId)->whereNotNull('party_id')->where('kind', 'sale')->where('status', 'issued')
+            ->where('issued_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
+
+        return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'summary' => [
+            'count' => (clone $all)->count(),
             'companies' => (clone $all)->where('kind', 'company')->count(),
-            'suppliers' => (clone $all)->where('is_supplier', true)->count(),
             'receivable' => (float) (clone $all)->where('balance', '>', 0)->sum('balance'),
             'debtors' => (clone $all)->where('balance', '>', 0)->count(),
-            'payable' => (float) -(clone $all)->where('balance', '<', 0)->sum('balance'),
+            'over_limit' => (clone $all)->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit')->count(),
+            'month' => (float) (clone $monthSales)->sum('total'),
+            'month_count' => (clone $monthSales)->count(),
         ]]);
+    }
+
+    /** الموردين (تحت المشتريات): المستحقات والمشتريات */
+    public function suppliers(Request $request): View
+    {
+        $estId = $request->user()->establishment_id;
+        $tab = $request->query('tab');
+        $parties = $this->search($request, Party::where('establishment_id', $estId)->where('is_supplier', true))
+            ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
+            ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
+            ->when($tab === 'payable', fn ($q) => $q->where('balance', '<', 0))
+            ->withCount('purchases')->withSum('purchases', 'total')->withMax('purchases as last_purchase_at', 'created_at')
+            ->orderBy('code')->paginate(20)->withQueryString();
+
+        $all = Party::where('establishment_id', $estId)->where('is_supplier', true);
+        $month = Purchase::where('establishment_id', $estId)->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
+
+        return view('parties', ['role' => 'supplier', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'summary' => [
+            'count' => (clone $all)->count(),
+            'companies' => (clone $all)->where('kind', 'company')->count(),
+            'payable' => (float) -(clone $all)->where('balance', '<', 0)->sum('balance'),
+            'creditors' => (clone $all)->where('balance', '<', 0)->count(),
+            'month' => (float) (clone $month)->sum('total'),
+            'month_count' => (clone $month)->count(),
+        ]]);
+    }
+
+    private function search(Request $request, $query)
+    {
+        $q = trim((string) $request->query('q'));
+
+        return $query->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%{$q}%")
+            ->orWhere('phone', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('vat_number', $q)->orWhere('cr_number', $q)));
     }
 
     public function show(Request $request, Party $party): View
@@ -83,7 +127,8 @@ class PartyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $data['code'] ??= ($data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-').str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->count() + 1), 4, '0', STR_PAD_LEFT);
+        $prefix = $data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-';
+        $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
         Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
 
         return back()->with('status', 'تمت إضافة «'.$data['name'].'».');

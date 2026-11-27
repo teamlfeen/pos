@@ -1,5 +1,7 @@
 @php $f = fn ($v) => number_format((float) $v, 2); @endphp
 <x-layouts.app :title="'كشف حساب: '.$party->name">
+    @php $back = $party->is_supplier && ! $party->is_customer ? ['suppliers', 'الموردين'] : ['customers', 'العملاء']; @endphp
+    <a href="{{ route($back[0]) }}" class="mb-3 inline-block text-sm text-slate-500 hover:text-brand-600">→ {{ $back[1] }}</a>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <div class="card sm:col-span-2">
             <div class="text-lg font-bold">{{ $party->name }}</div>

@@ -46,6 +46,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
     Route::get('/parties', [PartyController::class, 'index'])->name('parties');
+    Route::get('/customers', [PartyController::class, 'customers'])->name('customers');
+    Route::get('/suppliers', [PartyController::class, 'suppliers'])->name('suppliers');
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
