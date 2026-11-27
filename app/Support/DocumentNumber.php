@@ -27,6 +27,8 @@ class DocumentNumber
         'stock_count' => 'SC',
         'customer_deposit' => 'DEP',
         'prepaid_expense' => 'PPE',
+        'quotation' => 'QT',
+        'sales_order' => 'SO',
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

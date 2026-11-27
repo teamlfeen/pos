@@ -11,7 +11,7 @@
 <style>
     @page { size: A4; margin: 10mm; }
     * { box-sizing: border-box; }
-    body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
+    body { font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
     .slip { background: #fff; max-width: 210mm; margin: 0 auto 12px; padding: 10mm 12mm; break-inside: avoid; border-bottom: 1px dashed #a1a1aa; }
     .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 2px solid #09090b; padding-bottom: 8px; }
     .brand { font-size: 16px; font-weight: bold; }

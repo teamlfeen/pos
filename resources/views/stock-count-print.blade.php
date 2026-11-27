@@ -17,7 +17,7 @@
 <style>
     @page { size: A4; margin: 12mm; }
     * { box-sizing: border-box; }
-    body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
+    body { font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
     .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: 14mm; }
     table { width: 100%; border-collapse: collapse; }
     .head td { vertical-align: top; }

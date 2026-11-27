@@ -30,6 +30,21 @@ class InvoicePdf
             $html = view('invoices.a4', $data)->render();
         }
 
+        return self::output($config, $html, $data['title'].' '.$invoice->number);
+    }
+
+    /** مستند HTML جاهز (عرض سعر، أمر بيع…) إلى PDF A4 بنفس الخط والإعدادات */
+    public static function fromHtml(string $html, string $title): string
+    {
+        return self::output([
+            'mode' => 'utf-8', 'tempDir' => storage_path('framework/cache/mpdf'), 'default_font' => 'xbriyaz',
+            'autoScriptToLang' => true, 'autoLangToFont' => true, 'directionality' => 'rtl',
+            'format' => 'A4', 'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 12, 'margin_bottom' => 12,
+        ], $html, $title);
+    }
+
+    private static function output(array $config, string $html, string $title): string
+    {
         if (! is_dir($config['tempDir'])) {
             mkdir($config['tempDir'], 0775, true);
         }
@@ -37,7 +52,7 @@ class InvoicePdf
         $level = error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
         try {
             $mpdf = new Mpdf($config);
-            $mpdf->SetTitle($data['title'].' '.$invoice->number);
+            $mpdf->SetTitle($title);
             $mpdf->WriteHTML($html);
 
             return $mpdf->Output('', 'S');

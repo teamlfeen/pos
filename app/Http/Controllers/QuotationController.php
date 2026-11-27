@@ -1,0 +1,395 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\Location;
+use App\Models\Party;
+use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\Quotation;
+use App\Services\PrepaymentService;
+use App\Services\QuotationService;
+use App\Services\Reservations;
+use App\Support\Barcode;
+use App\Support\InvoicePdf;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** عروض الأسعار وأوامر البيع */
+class QuotationController extends Controller
+{
+    public function __construct(private readonly QuotationService $service) {}
+
+    public function index(Request $request): View
+    {
+        $u = $request->user();
+        $tz = config('app.display_timezone');
+        $today = now($tz)->toDateString();
+        $base = Quotation::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())
+            ->when($request->query('branch'), fn ($q, $v) => $q->where('branch_id', $v));
+        $tab = $request->query('tab', 'open');
+        $open = fn ($q) => $q->whereIn('status', Quotation::OPEN)->where(fn ($w) => $w->whereNull('valid_until')->orWhere('valid_until', '>=', $today));
+        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,number')
+            ->when($tab === 'open', $open)
+            ->when($tab === 'ordered', fn ($q) => $q->where('status', 'ordered'))
+            ->when($tab === 'invoiced', fn ($q) => $q->where('status', 'invoiced'))
+            ->when($tab === 'expired', fn ($q) => $q->whereIn('status', Quotation::OPEN)->where('valid_until', '<', $today))
+            ->when($tab === 'closed', fn ($q) => $q->whereIn('status', ['rejected', 'cancelled']))
+            ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('order_number', 'like', "%{$v}%")
+                ->orWhere('buyer_name', 'like', "%{$v}%")->orWhere('buyer_phone', 'like', "%{$v}%")))
+            ->latest('issued_on')->latest('id')->paginate(25)->withQueryString();
+
+        // معدل التحويل آخر 90 يوم: العروض اللي صارت أمر بيع أو فاتورة من كل العروض المحسومة
+        $since = now($tz)->subDays(90)->toDateString();
+        $decided = (clone $base)->where('issued_on', '>=', $since)->where(fn ($w) => $w->whereNotIn('status', Quotation::OPEN)->orWhere('valid_until', '<', $today));
+        $won = (clone $decided)->whereIn('status', ['ordered', 'invoiced'])->count();
+        $all = (clone $decided)->count();
+
+        return view('quotations.index', [
+            'list' => $list,
+            'tab' => $tab,
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name', 'code']),
+            'counts' => [
+                'open' => $open(clone $base)->count(),
+                'ordered' => (clone $base)->where('status', 'ordered')->count(),
+                'expired' => (clone $base)->whereIn('status', Quotation::OPEN)->where('valid_until', '<', $today)->count(),
+            ],
+            'summary' => [
+                'open_value' => round((float) $open(clone $base)->sum('total'), 2),
+                'ordered_value' => round((float) (clone $base)->where('status', 'ordered')->sum('total'), 2),
+                'rate' => $all ? round($won / $all * 100) : null,
+                'won' => $won,
+                'all' => $all,
+                'month_invoiced' => round((float) (clone $base)->where('status', 'invoiced')->where('closed_at', '>=', now($tz)->startOfMonth()->utc())->sum('total'), 2),
+            ],
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
+        $source = null;
+        if ($request->query('party')) {
+            $source = new Quotation(['party_id' => (int) $request->query('party')]);
+        }
+
+        return $this->editor($request, $source ?? new Quotation);
+    }
+
+    public function edit(Request $request, Quotation $quotation): View|RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        if (! $quotation->isEditable()) {
+            return redirect()->route('quotations.show', $quotation)->with('error', 'العرض '.Quotation::STATUSES[$quotation->status].' — ما يتعدل.');
+        }
+
+        return $this->editor($request, $quotation->load('items'));
+    }
+
+    private function editor(Request $request, Quotation $q): View
+    {
+        $u = $request->user();
+        $branches = Branch::with(['locations' => fn ($l) => $l->where('is_active', true)->orderBy('id')])->whereIn('id', $u->branchIds())->orderBy('id')->get();
+        $est = $u->establishment;
+
+        return view('quotations.edit', [
+            'q' => $q,
+            'branches' => $branches,
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'vat_number']),
+            'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get()
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
+                    'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
+            'defaults' => [
+                'valid_days' => (int) ($est->settings['quote_valid_days'] ?? 15),
+                'terms' => $est->settings['quote_terms'] ?? "الأسعار بالريال السعودي.\nالعرض صالح حتى التاريخ المذكور، والكميات حسب التوفر وقت التأكيد.\nالتسليم بعد تأكيد الطلب ودفع العربون المتفق عليه.",
+            ],
+            'canPrice' => $u->can('price-override'),
+            'canDiscount' => $u->can('discount'),
+        ]);
+    }
+
+    public function preview(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'branch_id' => ['required', Rule::in($request->user()->branchIds()->all())],
+            'items' => ['array', 'max:300'],
+            'items.*.product_id' => ['nullable', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        $items = $this->guardItems($request, $data['items'] ?? []);
+        if (! array_filter($items, fn ($i) => ! empty($i['product_id']))) {
+            return response()->json(['lines' => [], 'totals' => ['subtotal' => 0, 'discount' => 0, 'vat' => 0, 'total' => 0]]);
+        }
+        try {
+            return response()->json($this->service->preview(Branch::findOrFail($data['branch_id']), $items));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
+        }
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $q = $this->service->save(null, $data, $request->user());
+        if ($request->input('after') === 'send') {
+            $this->service->markSent($q);
+        }
+
+        return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ عرض السعر '.$q->number.'.');
+    }
+
+    public function update(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $q = $this->service->save($quotation, $this->validated($request, true), $request->user());
+        if ($request->input('after') === 'send') {
+            $this->service->markSent($q);
+        }
+
+        return redirect()->route('quotations.show', $q)->with('status', 'تم تحديث العرض '.$q->number.'.');
+    }
+
+    public function show(Request $request, Quotation $quotation): View
+    {
+        $this->authorizeQuote($request, $quotation);
+        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'source:id,number', 'deposits.uses');
+        $u = $request->user();
+        $stocked = $q->items->filter(fn ($i) => $i->product?->isStocked());
+        $stock = $q->location_id && $stocked->isNotEmpty()
+            ? Reservations::available($q->location_id, $stocked->pluck('product_id')->unique()->values()->all(), $q->id) : [];
+        $registers = CashRegister::with('branch', 'openSession')->where('branch_id', $q->branch_id)->where('is_active', true)->get();
+
+        return view('quotations.show', [
+            'q' => $q,
+            'stock' => $stock,
+            'needs' => $stocked->groupBy('product_id')->map(fn ($r) => $r->sum(fn ($i) => $i->baseQuantity())),
+            'registers' => $registers,
+            'allRegisters' => CashRegister::with('branch', 'openSession')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->orderBy('name')->get(),
+            'depositAvailable' => app(PrepaymentService::class)->available($q->party),
+            'orderDeposit' => round((float) $q->deposits->where('status', 'open')->sum(fn ($d) => $d->remaining()), 2),
+            'publicUrl' => route('quotations.public', $q->public_token),
+            'locations' => Location::where('branch_id', $q->branch_id)->where('is_active', true)->get(),
+        ]);
+    }
+
+    public function send(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $this->service->markSent($quotation);
+
+        return back()->with('status', 'العرض صار «مرسل للعميل» — شارك الرابط أو PDF.');
+    }
+
+    public function accept(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $this->service->accept($quotation);
+
+        return back()->with('status', 'سُجّل قبول العميل للعرض '.$quotation->number.'.');
+    }
+
+    public function reject(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $this->service->reject($quotation, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
+
+        return back()->with('status', 'سُجّل رفض العرض.');
+    }
+
+    public function confirm(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $data = $request->validate([
+            'location_id' => ['nullable', Rule::exists('locations', 'id')->where('branch_id', $quotation->branch_id)],
+            'delivery_on' => ['nullable', 'date', 'after_or_equal:today'],
+        ], [], ['delivery_on' => 'تاريخ التسليم']);
+        if (! empty($data['location_id']) && in_array($quotation->status, Quotation::OPEN, true)) {
+            $quotation->update(['location_id' => $data['location_id']]);
+        }
+        $q = $this->service->confirm($quotation, $request->user(), $data['delivery_on'] ?? null);
+
+        return back()->with('status', 'تم تأكيد أمر البيع '.$q->order_number.' وحُجزت الكميات في '.$q->location->name.'.');
+    }
+
+    public function invoice(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $request->validate([
+            'cash_register_id' => ['required', Rule::exists('cash_registers', 'id')->where('branch_id', $quotation->branch_id)],
+            'type' => ['nullable', Rule::in(['simplified', 'standard'])],
+            'deposit_amount' => ['nullable', 'numeric', 'min:0'],
+            'method' => ['nullable', Rule::in(['cash', 'card', 'transfer', 'credit'])],
+            'payment_terminal_id' => ['nullable', 'required_if:method,card', 'integer'],
+            'financial_account_id' => ['nullable', 'required_if:method,transfer', 'integer'],
+            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+            'tendered' => ['nullable', 'numeric', 'min:0'],
+        ], ['reference.required_if' => 'اكتب رقم التحويل.']);
+        $total = (float) $quotation->total;
+        $deposit = round(min((float) ($data['deposit_amount'] ?? 0), $total), 2);
+        $rest = round($total - $deposit, 2);
+        $payments = [];
+        if ($deposit > 0) {
+            $payments[] = ['method' => 'deposit', 'amount' => $deposit];
+        }
+        if ($rest > 0) {
+            $payments[] = [
+                'method' => $data['method'] ?? 'cash',
+                'amount' => ($data['method'] ?? 'cash') === 'cash' && (float) ($data['tendered'] ?? 0) > $rest ? (float) $data['tendered'] : $rest,
+                'payment_terminal_id' => $data['payment_terminal_id'] ?? null,
+                'financial_account_id' => $data['financial_account_id'] ?? null,
+                'reference' => $data['reference'] ?? null,
+            ];
+        }
+        $register = CashRegister::findOrFail($data['cash_register_id']);
+        $invoice = $this->service->invoice($quotation, $register, $payments, $request->user(), $data['type'] ?? 'simplified');
+
+        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().'.');
+    }
+
+    public function cancel(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $this->service->cancel($quotation, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
+        $open = $quotation->deposits()->where('status', 'open')->count();
+
+        return back()->with('status', 'أُلغي '.$quotation->displayNumber().' وفُك الحجز.'.($open ? ' عربون الأمر ما زال قائماً للعميل — رده أو استخدمه من صفحة العربون.' : ''));
+    }
+
+    public function duplicate(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorizeQuote($request, $quotation);
+        $copy = $this->service->duplicate($quotation, $request->user());
+
+        return redirect()->route('quotations.edit', $copy)->with('status', 'نسخة جديدة '.$copy->number.' بأسعار اليوم — راجعها واحفظ.');
+    }
+
+    public function print(Request $request, Quotation $quotation): View
+    {
+        $this->authorizeQuote($request, $quotation);
+
+        return view('quotations.a4', $this->docData($quotation) + ['pdfUrl' => route('quotations.pdf', $quotation), 'backUrl' => route('quotations.show', $quotation)]);
+    }
+
+    public function pdf(Request $request, Quotation $quotation): Response
+    {
+        $this->authorizeQuote($request, $quotation);
+
+        return $this->pdfResponse($quotation);
+    }
+
+    // ───────────────────────── الرابط العام ─────────────────────────
+
+    public function publicShow(string $token): View
+    {
+        $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
+
+        return view('quotations.a4', $this->docData($q) + ['pdfUrl' => route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
+    }
+
+    public function publicPdf(string $token): Response
+    {
+        return $this->pdfResponse(Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail());
+    }
+
+    public function publicRespond(Request $request, string $token): RedirectResponse
+    {
+        $q = Quotation::where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'reject'])], 'reason' => ['nullable', 'string', 'max:255']]);
+        DB::transaction(fn () => $data['decision'] === 'accept'
+            ? $this->service->accept($q, 'link')
+            : $this->service->reject($q, $data['reason'] ?? null, 'link'));
+
+        return back()->with('status', $data['decision'] === 'accept' ? 'شكراً لك، تم تسجيل موافقتك على العرض وسيتواصل معك فريقنا.' : 'تم تسجيل رفض العرض. شكراً لوقتك.');
+    }
+
+    // ───────────────────────── مشترك ─────────────────────────
+
+    private function docData(Quotation $q, bool $forPdf = false): array
+    {
+        $q->loadMissing('items', 'party', 'branch', 'establishment', 'user', 'deposits');
+        $url = route('quotations.public', $q->public_token);
+        $isOrder = (bool) $q->order_number;
+
+        return [
+            'q' => $q,
+            'est' => $q->establishment,
+            'title' => $isOrder ? 'أمر بيع' : 'عرض سعر',
+            'titleEn' => $isOrder ? 'Sales Order' : 'Quotation',
+            'publicUrl' => $url,
+            'linkQr' => Barcode::qrDataUri($url, 160),
+            'barcode' => Barcode::code128DataUri($q->displayNumber(), 40),
+            'deposit' => round((float) $q->deposits->sum('amount') - (float) $q->deposits->sum('refunded_amount'), 2),
+            'forPdf' => $forPdf,
+        ];
+    }
+
+    private function pdfResponse(Quotation $q): Response
+    {
+        $data = $this->docData($q, true);
+
+        return response(InvoicePdf::fromHtml(view('quotations.a4', $data)->render(), $data['title'].' '.$q->displayNumber()), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$q->displayNumber().'.pdf"',
+        ]);
+    }
+
+    private function validated(Request $request, bool $updating = false): array
+    {
+        $u = $request->user();
+        $data = $request->validate([
+            'branch_id' => [$updating ? 'nullable' : 'required', Rule::in($u->branchIds()->all())],
+            'location_id' => ['nullable', 'integer'],
+            'party_id' => ['nullable', 'integer'],
+            'buyer_name' => ['nullable', 'required_without:party_id', 'string', 'max:150'],
+            'buyer_phone' => ['nullable', 'string', 'max:30'],
+            'valid_until' => ['nullable', 'date', 'after_or_equal:today'],
+            'delivery_on' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'terms' => ['nullable', 'string', 'max:3000'],
+            'items' => ['required', 'array', 'min:1', 'max:300'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'items.*.description' => ['nullable', 'string', 'max:500'],
+        ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.', 'items.required' => 'أضف صنفاً واحداً على الأقل.'], ['valid_until' => 'تاريخ الصلاحية']);
+        $data['items'] = $this->guardItems($request, $data['items']);
+
+        return $data;
+    }
+
+    /** السعر المعدّل لصلاحية تعديل السعر، والخصم لصلاحية الخصم */
+    private function guardItems(Request $request, array $items): array
+    {
+        $u = $request->user();
+        if (! $u->can('price-override')) {
+            $items = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $items);
+        }
+        if (! $u->can('discount') && collect($items)->sum(fn ($i) => (float) ($i['discount'] ?? 0)) > 0) {
+            abort(422, 'ليس لديك صلاحية الخصم.');
+        }
+
+        return $items;
+    }
+
+    private function authorizeQuote(Request $request, Quotation $q): void
+    {
+        $u = $request->user();
+        abort_unless($q->establishment_id === $u->establishment_id && $u->canAccessBranch($q->branch_id), 404);
+    }
+}

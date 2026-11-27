@@ -61,9 +61,13 @@ class PrepaymentController extends Controller
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'purpose' => ['nullable', 'string', 'max:255'],
             'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'ordered'])],
             ...$this->payRules($request),
-        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.'], ['expires_on' => 'تاريخ الصلاحية']);
+        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.', 'quotation_id.exists' => 'العرض ما يخص هذا العميل أو مقفل.'], ['expires_on' => 'تاريخ الصلاحية']);
         $deposit = $this->service->receiveDeposit($this->register($request, $data), $data, $u);
+        if ($deposit->quotation_id) {
+            return redirect()->route('quotations.show', $deposit->quotation_id)->with('status', 'تم قبض العربون '.$deposit->number.' على الطلب.')->with('print_deposit', $deposit->id);
+        }
 
         return redirect()->route('deposits.index')->with('status', 'تم قبض العربون '.$deposit->number.' بمبلغ '.number_format((float) $deposit->amount, 2).'.')->with('print', $deposit->id);
     }

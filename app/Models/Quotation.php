@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\DateOnly;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+/** عرض سعر للعميل؛ لما يتأكد يصير أمر بيع يحجز الكمية، ثم يتحول لفاتورة */
+class Quotation extends Model
+{
+    public const STATUSES = [
+        'draft' => 'مسودة',
+        'sent' => 'مرسل للعميل',
+        'accepted' => 'مقبول',
+        'ordered' => 'أمر بيع قائم',
+        'invoiced' => 'تمت الفوترة',
+        'rejected' => 'مرفوض',
+        'cancelled' => 'ملغي',
+        'expired' => 'منتهي الصلاحية',
+    ];
+
+    public const TONES = [
+        'draft' => 'badge', 'sent' => 'badge-warn', 'accepted' => 'badge-good', 'ordered' => 'badge-warn',
+        'invoiced' => 'badge-good', 'rejected' => 'badge-bad', 'cancelled' => 'badge', 'expired' => 'badge-bad',
+    ];
+
+    /** حالات العرض اللي لسه ما تأكدت (تقدر تنتهي صلاحيتها وتتعدل) */
+    public const OPEN = ['draft', 'sent', 'accepted'];
+
+    protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (Quotation $q) => $q->public_token ??= Str::random(40));
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'issued_on' => DateOnly::class, 'valid_until' => DateOnly::class, 'delivery_on' => DateOnly::class,
+            'subtotal' => 'decimal:2', 'discount' => 'decimal:2', 'vat' => 'decimal:2', 'total' => 'decimal:2',
+            'sent_at' => 'datetime', 'accepted_at' => 'datetime', 'ordered_at' => 'datetime', 'closed_at' => 'datetime',
+        ];
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(QuotationItem::class)->orderBy('sort')->orderBy('id');
+    }
+
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo(Establishment::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function orderedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ordered_by');
+    }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_id');
+    }
+
+    public function deposits(): HasMany
+    {
+        return $this->hasMany(CustomerDeposit::class);
+    }
+
+    public function isExpired(): bool
+    {
+        return in_array($this->status, self::OPEN, true) && $this->valid_until
+            && $this->valid_until->toDateString() < now(config('app.display_timezone'))->toDateString();
+    }
+
+    /** الحالة المعروضة: العرض المفتوح بعد تاريخ الصلاحية = منتهي */
+    public function displayStatus(): string
+    {
+        return $this->isExpired() ? 'expired' : $this->status;
+    }
+
+    public function isEditable(): bool
+    {
+        return in_array($this->status, ['draft', 'sent'], true);
+    }
+
+    /** العميل يقدر يقبل/يرفض من الرابط */
+    public function canRespond(): bool
+    {
+        return $this->status === 'sent' && ! $this->isExpired();
+    }
+
+    public function displayNumber(): string
+    {
+        return $this->order_number ?? $this->number;
+    }
+
+    public function customerName(): string
+    {
+        return $this->party?->name ?? $this->buyer_name ?? 'عميل';
+    }
+
+    public function customerPhone(): ?string
+    {
+        return $this->party?->phone ?? $this->buyer_phone;
+    }
+
+    /** رابط واتساب جاهز برسالة فيها رابط العرض */
+    public function whatsappUrl(): ?string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $this->customerPhone());
+        if (! $phone) {
+            return null;
+        }
+        if (str_starts_with($phone, '05')) {
+            $phone = '966'.substr($phone, 1);
+        }
+        $title = $this->order_number ? 'أمر البيع' : 'عرض السعر';
+        $text = "مرحباً {$this->customerName()}،\n{$title} {$this->displayNumber()} بمبلغ ".number_format((float) $this->total, 2)." ر.س\n".route('quotations.public', $this->public_token);
+
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
+    }
+}

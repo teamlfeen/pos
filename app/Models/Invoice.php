@@ -112,6 +112,11 @@ class Invoice extends Model
         return $this->belongsTo(ZatcaEgsUnit::class);
     }
 
+    public function quotation(): BelongsTo
+    {
+        return $this->belongsTo(Quotation::class);
+    }
+
     public function originalInvoice(): BelongsTo
     {
         return $this->belongsTo(self::class, 'original_invoice_id');

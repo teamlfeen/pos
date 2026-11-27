@@ -1,0 +1,64 @@
+@php
+    use App\Models\Quotation;
+    $f = fn ($v) => number_format((float) $v, 2);
+    $tabs = ['open' => 'العروض المفتوحة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
+@endphp
+<x-layouts.app title="عروض الأسعار وأوامر البيع" subtitle="عرض سعر يُرسل للعميل برابط أو PDF، يقبله من جواله، يتأكد أمر بيع يحجز الكمية في المستودع، ثم يتحول لفاتورة بالأسعار المتفق عليها.">
+    <x-slot:actions><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
+
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat label="قيمة العروض المفتوحة" :value="$summary['open_value']" money :hint="$counts['open'].' عرض بانتظار العميل'" />
+        <x-stat label="أوامر بيع قائمة (محجوزة)" :value="$summary['ordered_value']" money :hint="$counts['ordered'].' أمر بانتظار التسليم والفوترة'" :tone="$counts['ordered'] ? 'warn' : null" />
+        <x-stat label="معدل التحويل (90 يوم)" :value="$summary['rate'] === null ? '—' : $summary['rate'].'%'" :hint="$summary['won'].' من '.$summary['all'].' عرض محسوم'" :tone="$summary['rate'] !== null && $summary['rate'] >= 50 ? 'good' : null" />
+        <x-stat label="فُوتر هذا الشهر" :value="$summary['month_invoiced']" money />
+    </div>
+
+    <div class="mb-3 flex gap-1 overflow-x-auto border-b border-slate-200 text-sm dark:border-slate-800">
+        @foreach ($tabs as $k => $l)
+            <a href="{{ request()->fullUrlWithQuery(['tab' => $k, 'page' => null]) }}" @class(['whitespace-nowrap border-b-2 px-3 py-2 -mb-px', 'border-slate-900 font-semibold dark:border-white' => $tab === $k, 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white' => $tab !== $k])>
+                {{ $l }}@if (isset($counts[$k]) && $counts[$k]) <span class="ms-1 rounded-full bg-slate-100 px-1.5 text-xs tabular-nums dark:bg-slate-800">{{ $counts[$k] }}</span>@endif
+            </a>
+        @endforeach
+    </div>
+
+    <form method="GET" class="card mb-4 flex flex-wrap items-end gap-2 !p-3">
+        <input type="hidden" name="tab" value="{{ $tab }}">
+        @if ($branches->count() > 1)
+            <div><label class="label !text-xs" for="qt-branch">الفرع</label><select id="qt-branch" name="branch" class="input !w-44"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>
+        @endif
+        <div class="min-w-48 flex-1"><label class="label !text-xs" for="qt-q">بحث</label><input id="qt-q" name="q" value="{{ request('q') }}" class="input" placeholder="رقم العرض أو الأمر، العميل، الجوال"></div>
+        <button class="btn btn-primary">عرض</button>
+    </form>
+
+    <div class="card overflow-x-auto">
+        <table class="table">
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>صالح حتى / التسليم</th><th class="text-end">الإجمالي</th><th>الحالة</th><th>بواسطة</th></tr></thead>
+            <tbody>
+            @forelse ($list as $q)
+                @php $st = $q->displayStatus(); @endphp
+                <tr>
+                    <td dir="ltr" class="whitespace-nowrap text-start"><a href="{{ route('quotations.show', $q) }}" class="font-medium hover:underline">{{ $q->displayNumber() }}</a>@if ($q->order_number)<div class="text-xs text-slate-500">{{ $q->number }}</div>@endif</td>
+                    <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $q->issued_on->format('Y-m-d') }}<div class="text-xs">{{ $q->branch->code }}</div></td>
+                    <td>@if ($q->party)<a href="{{ route('parties.show', $q->party) }}" class="font-medium hover:underline">{{ $q->party->name }}</a>@else<span class="font-medium">{{ $q->buyer_name }}</span>@endif
+                        @if ($q->customerPhone())<div class="text-xs text-slate-500" dir="ltr">{{ $q->customerPhone() }}</div>@endif</td>
+                    <td class="whitespace-nowrap text-sm tabular-nums">
+                        @if ($q->status === 'ordered')
+                            {{ $q->delivery_on ? 'تسليم '.$q->delivery_on->format('Y-m-d') : 'بدون موعد تسليم' }}
+                        @elseif ($q->valid_until)
+                            <span @class(['text-rose-600 dark:text-rose-400' => $st === 'expired', 'text-slate-500' => $st !== 'expired'])>{{ $q->valid_until->format('Y-m-d') }}</span>
+                        @else — @endif
+                    </td>
+                    <td class="text-end font-semibold tabular-nums">{{ $f($q->total) }}</td>
+                    <td class="whitespace-nowrap"><span class="{{ Quotation::TONES[$st] }}">{{ Quotation::STATUSES[$st] }}</span>
+                        @if ($q->accepted_via === 'link')<div class="text-xs text-slate-500">قبِله العميل من الرابط</div>@endif
+                        @if ($q->invoice)<div class="text-xs"><a href="{{ route('invoices.show', $q->invoice) }}" class="hover:underline" dir="ltr">{{ $q->invoice->number }}</a></div>@endif</td>
+                    <td class="text-sm text-slate-500">{{ $q->user?->name }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="7" class="py-10 text-center text-slate-500">لا توجد عروض هنا. <a href="{{ route('quotations.create') }}" class="underline">أنشئ عرض سعر</a>.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        <div class="mt-4">{{ $list->links() }}</div>
+    </div>
+</x-layouts.app>

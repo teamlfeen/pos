@@ -40,6 +40,9 @@ Route::redirect('/app', '/staff/');
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
+    Route::get('/q/{token}', [\App\Http\Controllers\QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
+    Route::get('/q/{token}/pdf', [\App\Http\Controllers\QuotationController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public.pdf');
+    Route::post('/q/{token}/respond', [\App\Http\Controllers\QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
 Route::middleware('auth')->group(function () {
@@ -98,6 +101,20 @@ Route::middleware('auth')->group(function () {
     Route::get('/transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');
     Route::post('/transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('transfers.receive');
     Route::post('/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
+    Route::prefix('quotations')->name('quotations.')->middleware('can:quote')->controller(\App\Http\Controllers\QuotationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::post('/preview', 'preview')->name('preview');
+        Route::get('/{quotation}', 'show')->name('show');
+        Route::get('/{quotation}/edit', 'edit')->name('edit');
+        Route::put('/{quotation}', 'update')->name('update');
+        Route::get('/{quotation}/print', 'print')->name('print');
+        Route::get('/{quotation}/pdf', 'pdf')->name('pdf');
+        foreach (['send', 'accept', 'reject', 'confirm', 'invoice', 'cancel', 'duplicate'] as $action) {
+            Route::post('/{quotation}/'.$action, $action)->name($action);
+        }
+    });
     Route::get('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'deposits'])->name('deposits.index');
     Route::post('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'storeDeposit'])->name('deposits.store');
     Route::match(['post', 'put'], '/deposits/{deposit}/refund', [\App\Http\Controllers\PrepaymentController::class, 'refundDeposit'])->name('deposits.refund');

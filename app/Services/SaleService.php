@@ -52,6 +52,10 @@ class SaleService
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party);
         $locationId = $data['location_id'] ?? $register->location_id;
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
+        if (! $allowNegative) {
+            // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف
+            Reservations::assertAvailable((int) $locationId, $lines, $extra['quotation_id'] ?? null);
+        }
 
         // الشبكة المربوطة: نخصم من الجهاز قبل إصدار الفاتورة، ولو رُفضت ما تنصدر
         $charged = [];
@@ -97,7 +101,7 @@ class SaleService
 
             foreach ($lines as $line) {
                 $product = $line['product'];
-                unset($line['product'], $line['net']);
+                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked']);
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
@@ -113,6 +117,12 @@ class SaleService
 
             return $invoice->load('items', 'payments');
         });
+    }
+
+    /** تسعير الأسطر بنفس قواعد نقطة البيع (العروض والضريبة وسعر الفرع) — لعرض السعر */
+    public function priceLines($est, array $items, int $branchId): array
+    {
+        return $this->lines($est, $items, $branchId);
     }
 
     /** @return list<array<string, mixed>> */
@@ -150,6 +160,10 @@ class SaleService
             }
             // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدوياً ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
             $promo = isset($item['price']) && $item['price'] !== null ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
+            if (! empty($item['locked_promotion']['id'])) {
+                // عرض ترويجي مثبّت من عرض السعر (يبقى حتى لو انتهى العرض الترويجي)
+                $promo = ['promotion' => (object) ['id' => (int) $item['locked_promotion']['id'], 'name' => (string) $item['locked_promotion']['name']], 'discount' => (float) $item['locked_promotion']['discount']];
+            }
             $promoDiscount = round(min($promo['discount'], max(0, $qty * $price - $discount)), 2);
             $tax = Tax::forSale($product, $est);
             $calc = Pricing::line($qty, $price, $discount + $promoDiscount, $tax['vat_rate'], (bool) $est->prices_include_vat);
@@ -162,6 +176,8 @@ class SaleService
                 'product_unit_id' => $unit?->id,
                 'unit_name' => $unit?->name ?? Product::unitLabel($product->unit),
                 'unit_factor' => $factor,
+                'list_price' => $price,
+                'price_locked' => isset($item['price']) && $item['price'] !== null && empty($item['locked_promotion']['id']),
                 'unit_price' => $calc['unit_price'],
                 'discount' => $calc['discount'],
                 'promotion_id' => $promoDiscount > 0 ? $promo['promotion']->id : null,

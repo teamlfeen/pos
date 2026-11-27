@@ -151,6 +151,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPromotions($est, $owner, $cashier);
             $this->seedAssets($est, $owner);
             $this->seedPrepayments($est, $owner, $cashier);
+            $this->seedQuotations($est, $owner, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -229,6 +230,59 @@ class DatabaseSeeder extends Seeder
             'start_month' => now($tz)->subMonthsNoOverflow(4)->format('Y-m'), 'party_id' => $landlord->id, 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'عقد 2026/114'], $owner);
         $svc->createPrepaid($jed, ['expense_type' => 'other', 'description' => 'تأمين المخزون ضد الحريق والسرقة — فرع جدة', 'amount' => 3600, 'months' => 6,
             'start_month' => now($tz)->subMonthNoOverflow()->format('Y-m'), 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'POL-55120'], $owner);
+    }
+
+    /** عروض أسعار بكل الحالات: مسودة، مرسل، مقبول من الرابط، أمر بيع بعربون، مفوتر، منتهي، مرفوض */
+    private function seedQuotations(Establishment $est, User $owner, User $cashier): void
+    {
+        $svc = app(\App\Services\QuotationService::class);
+        $tz = config('app.display_timezone');
+        $main = CashRegister::with('branch')->whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('code', 'MAIN'))->first();
+        if (! $main) {
+            return;
+        }
+        $stock = DB::table('stock_levels')->where('location_id', $main->location_id)->where('quantity', '>=', 6)->pluck('product_id');
+        $products = Product::whereIn('id', $stock)->where('is_active', true)->orderBy('price', 'desc')->take(6)->pluck('id')->values();
+        $services = Product::where('establishment_id', $est->id)->where('type', '!=', 'stock')->where('is_active', true)->value('id');
+        $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('code', '!=', 'C-0001')->orderBy('id')->get()->values();
+        if ($products->count() < 4 || $customers->count() < 3) {
+            return;
+        }
+        $company = $customers->firstWhere('vat_number', '!=', null) ?? $customers[0];
+        $make = function (array $items, array $d, User $by) use ($svc, $main, $tz) {
+            return $svc->save(null, $d + ['branch_id' => $main->branch_id, 'location_id' => $main->location_id, 'valid_until' => now($tz)->addDays(14)->toDateString(),
+                'terms' => "الأسعار شاملة ضريبة القيمة المضافة.\nالعرض صالح 14 يوماً والكميات حسب التوفر وقت التأكيد.\nالتسليم خلال 3 أيام عمل من تأكيد الطلب ودفع العربون.",
+                'items' => $items], $by);
+        };
+        $line = fn (int $i, float $qty, array $x = []) => ['product_id' => $products[$i], 'quantity' => $qty] + $x;
+
+        // مسودة لشركة: أسطر متعددة + خدمة
+        $make(array_filter([$line(0, 3), $line(2, 5, ['discount' => 50]), $services ? ['product_id' => $services, 'quantity' => 1, 'description' => 'تركيب وتهيئة في موقع العميل'] : null]),
+            ['party_id' => $company->id, 'notes' => 'تجهيز مكتب الإدارة — 3 مواقع عمل'], $owner);
+        // مرسل للعميل
+        $svc->markSent($make([$line(1, 2), $line(3, 1)], ['party_id' => $customers[1]->id], $cashier));
+        // قبِله العميل من الرابط
+        $q = $make([$line(2, 2)], ['party_id' => $customers[2]->id], $cashier);
+        $svc->markSent($q);
+        $svc->accept($q, 'link');
+        // أمر بيع قائم بعربون مرتبط (يحجز الكمية)
+        $q = $make([$line(0, 1), $line(3, 2)], ['party_id' => $customers[0]->id, 'notes' => 'يستلم من المعرض'], $owner);
+        $svc->markSent($q);
+        $q = $svc->confirm($q, $owner, now($tz)->addDays(3)->toDateString());
+        app(\App\Services\PrepaymentService::class)->receiveDeposit($main, ['party_id' => $customers[0]->id, 'quotation_id' => $q->id, 'amount' => round((float) $q->total * 0.3, 0),
+            'purpose' => 'أمر بيع '.$q->order_number, 'method' => 'cash'], $cashier);
+        // مفوتر: أمر بعربون ثم فاتورة
+        $q = $make([$line(1, 1)], ['party_id' => $customers[1]->id], $cashier);
+        $q = $svc->confirm($q, $owner);
+        $svc->invoice($q, $main, [['method' => 'card', 'amount' => (float) $q->total, 'payment_terminal_id' => PaymentTerminal::where('branch_id', $main->branch_id)->where('is_active', true)->get()->first(fn ($t) => ! $t->isIntegrated())?->id]], $cashier);
+        // منتهي الصلاحية بدون رد
+        $q = $make([$line(4 % $products->count(), 2)], ['buyer_name' => 'مؤسسة الأفق للتجارة', 'buyer_phone' => '0559876543'], $cashier);
+        $svc->markSent($q);
+        $q->update(['issued_on' => now($tz)->subDays(20)->toDateString(), 'valid_until' => now($tz)->subDays(6)->toDateString(), 'sent_at' => now()->subDays(20)]);
+        // مرفوض
+        $q = $make([$line(5 % $products->count(), 1)], ['party_id' => $customers[2]->id], $cashier);
+        $svc->markSent($q);
+        $svc->reject($q, 'السعر أعلى من المنافس');
     }
 
     private function seedAssets(Establishment $est, User $owner): void

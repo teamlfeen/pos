@@ -164,7 +164,7 @@
                     ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(u.price)).join(' · ')}</div>` : ''}
                     <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
                         <span class="text-lg font-bold text-brand-600">${money(p.price)}</span>
-                        ${p.stocked ? `<span class="whitespace-nowrap text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock} ${esc(p.unit)}</span>` : ''}
+                        ${p.stocked ? `<span class="whitespace-nowrap text-xs ${p.stock <= 0 ? 'text-rose-600' : 'text-slate-500'}">متوفر ${p.stock} ${esc(p.unit)}${p.reserved ? ` · محجوز ${p.reserved}` : ''}</span>` : ''}
                     </div>
                 </button>`).join('') || '<div class="col-span-full py-8 text-center text-slate-500">لا توجد نتائج</div>';
         }

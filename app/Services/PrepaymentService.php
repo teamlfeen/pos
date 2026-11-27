@@ -47,6 +47,7 @@ class PrepaymentService
                 'party_id' => $party->id, 'number' => DocumentNumber::next($user->establishment_id, null, 'customer_deposit'),
                 'received_on' => now($this->tz())->toDateString(), 'amount' => round((float) $d['amount'], 2),
                 'purpose' => $d['purpose'] ?? null, 'expires_on' => $d['expires_on'] ?? null, 'user_id' => $user->id, 'status' => 'open',
+                'quotation_id' => $d['quotation_id'] ?? null,
             ]);
             $this->payments->record($register, 'in', $d, 'customer_deposit', $user, $deposit, $party->id,
                 'عربون '.$deposit->number.' — '.$party->name.(! empty($d['purpose']) ? ' — '.$d['purpose'] : ''));
@@ -70,7 +71,10 @@ class PrepaymentService
     public function consume(Invoice $invoice, Party $party, float $amount, User $user): void
     {
         $left = round($amount, 2);
-        $deposits = CustomerDeposit::where('party_id', $party->id)->where('status', 'open')->orderBy('received_on')->orderBy('id')->lockForUpdate()->get();
+        // عربون أمر البيع نفسه أولاً، ثم الأقدم
+        $deposits = CustomerDeposit::where('party_id', $party->id)->where('status', 'open')
+            ->when($invoice->quotation_id, fn ($q, $id) => $q->orderByRaw('CASE WHEN quotation_id = ? THEN 0 ELSE 1 END', [$id]))
+            ->orderBy('received_on')->orderBy('id')->lockForUpdate()->get();
         foreach ($deposits as $dep) {
             if ($left <= 0.004) {
                 break;

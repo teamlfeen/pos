@@ -16,6 +16,7 @@ class Role extends Model
             'price-override' => 'تعديل سعر البيع',
             'return' => 'عمل مرتجع (إشعار دائن)',
             'request-invoice' => 'إرسال طلب فاتورة للصندوق',
+            'quote' => 'عروض الأسعار وأوامر البيع',
         ],
         'الصندوق' => [
             'manage-cash' => 'فتح وإغلاق الوردية وتسجيل الحركات والسندات',
@@ -35,8 +36,8 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'manage-cash', 'purchase', 'stock', 'reports', 'settings', 'hr'],
-        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'manage-cash'],
+        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'manage-cash', 'purchase', 'stock', 'reports', 'settings', 'hr'],
+        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'manage-cash'],
         'موظف صالة' => ['request-invoice'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'stock'],
     ];

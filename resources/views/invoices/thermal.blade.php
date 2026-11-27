@@ -8,7 +8,7 @@
 <style>
     @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
-    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', Tahoma, sans-serif" }}; color: #000; }
+    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {{ $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" }}; color: #000; }
     .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }

@@ -27,6 +27,7 @@ class PosController extends Controller
         $products = collect();
         if ($register) {
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
+            $reserved = \App\Services\Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate')
@@ -36,7 +37,8 @@ class PosController extends Controller
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
                     'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked(),
-                    'stock' => (float) ($stock[$p->id] ?? 0),
+                    'stock' => round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
+                    'reserved' => $reserved[$p->id] ?? 0,
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                 ]);

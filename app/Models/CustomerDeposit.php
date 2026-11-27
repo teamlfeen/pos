@@ -27,6 +27,11 @@ class CustomerDeposit extends Model
         return $this->belongsTo(Party::class);
     }
 
+    public function quotation(): BelongsTo
+    {
+        return $this->belongsTo(Quotation::class);
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
