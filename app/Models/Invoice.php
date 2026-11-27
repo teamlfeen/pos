@@ -131,6 +131,14 @@ class Invoice extends Model
     }
 
     /** خصومات الدفعات المقدمة في هذه الفاتورة (سطر لكل عربون مخصوم) */
+    /** الدفعات المقدمة المخصومة اللي لها فاتورة 386 (PrepaidAmount) — المستحق = الإجمالي ناقصها */
+    public function prepaidDeducted(): float
+    {
+        return $this->kind === 'sale'
+            ? round((float) $this->depositUses()->whereHas('deposit', fn ($q) => $q->whereNotNull('invoice_id'))->sum('amount'), 2)
+            : 0.0;
+    }
+
     public function depositUses(): HasMany
     {
         return $this->hasMany(CustomerDepositUse::class)->where('kind', 'invoice');

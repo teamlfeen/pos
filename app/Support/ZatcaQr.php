@@ -25,7 +25,8 @@ class ZatcaQr
             $est->name,
             (string) $est->vat_number,
             $invoice->issued_at->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
-            number_format(abs((float) $invoice->total), 2, '.', ''),
+            // الوسم 4 = المبلغ المستحق (BT-115) بعد خصم الدفعات المقدمة، والوسم 5 = ضريبة الفاتورة كاملة (BT-110)
+            number_format(abs((float) $invoice->total - $invoice->prepaidDeducted()), 2, '.', ''),
             number_format(abs((float) $invoice->vat), 2, '.', ''),
         );
     }

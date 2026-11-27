@@ -57,7 +57,7 @@ class Invoicer
             'seller' => $invoice->establishment->name,
             'vat' => (string) $invoice->establishment->vat_number,
             'timestamp' => $ksa->format('Y-m-d\TH:i:s'),
-            'total' => number_format(abs((float) $invoice->total), 2, '.', ''),
+            'total' => number_format(abs((float) $invoice->total - $invoice->prepaidDeducted()), 2, '.', ''), // BT-115 بعد الدفعات المقدمة
             'tax' => number_format(abs((float) $invoice->vat), 2, '.', ''),
         ];
     }

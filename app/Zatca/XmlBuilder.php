@@ -69,7 +69,7 @@ class XmlBuilder
             $preKsa = $pre->issued_at->copy()->timezone('Asia/Riyadh');
             $prepaid += (float) $use->amount;
             $lines .= '<cac:InvoiceLine>'.$el('ID', ++$n).'<cbc:InvoicedQuantity unitCode="PCE">0.000000</cbc:InvoicedQuantity>'.$amt('LineExtensionAmount', 0)
-                .'<cac:DocumentReference>'.$el('ID', $pre->number).$el('IssueDate', $preKsa->format('Y-m-d')).$el('IssueTime', $preKsa->format('H:i:s')).'<cbc:DocumentTypeCode>386</cbc:DocumentTypeCode></cac:DocumentReference>'
+                .'<cac:DocumentReference>'.$el('ID', $pre->number).($pre->uuid ? $el('UUID', $pre->uuid) : '').$el('IssueDate', $preKsa->format('Y-m-d')).$el('IssueTime', $preKsa->format('H:i:s')).'<cbc:DocumentTypeCode>386</cbc:DocumentTypeCode></cac:DocumentReference>'
                 .'<cac:TaxTotal>'.$amt('TaxAmount', 0).$amt('RoundingAmount', 0)
                 .'<cac:TaxSubtotal>'.$amt('TaxableAmount', $net).$amt('TaxAmount', $vat).'<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>'.$rate.'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>'
                 .'<cac:Item>'.$el('Name', 'دفعة مقدمة '.$pre->number).'<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>'.$rate.'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>'

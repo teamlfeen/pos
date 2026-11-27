@@ -171,6 +171,11 @@ class PrepaymentTest extends TestCase
         $this->assertStringContainsString('<cbc:ID>'.$pre->number.'</cbc:ID>', $xml);
         $this->assertStringContainsString('<cbc:PrepaidAmount currencyID="SAR">115.00</cbc:PrepaidAmount><cbc:PayableAmount currencyID="SAR">115.00</cbc:PayableAmount>', $xml);
         $this->assertStringContainsString('<cbc:TaxableAmount currencyID="SAR">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="SAR">15.00</cbc:TaxAmount>', $xml);
+        // QR: الوسم 4 = المستحق بعد الدفعة المقدمة (BT-115)، والوسم 5 = ضريبة الفاتورة كاملة (BT-110)
+        $qr = \App\Support\ZatcaQr::decode($inv->fresh()->zatca_qr);
+        $this->assertSame('115.00', $qr[4]);
+        $this->assertSame('30.00', $qr[5]);
+        $this->assertSame('115.00', \App\Zatca\Invoicer::qrData($inv->fresh(), now())['total']);
         $this->actingAs($this->owner)->get(route('invoices.print', [$inv, 'format' => 'a4']))->assertOk()->assertSee('المستحق بعد الدفعات المقدمة')->assertSee($pre->number);
         $this->actingAs($this->owner)->get(route('invoices.print', [$inv, 'format' => 'thermal', 'width' => 80]))->assertOk()->assertSee('يُخصم دفعة مقدمة');
         $this->actingAs($this->owner)->get(route('invoices.show', $inv))->assertOk()->assertSee('الدفعات المقدمة المخصومة');
