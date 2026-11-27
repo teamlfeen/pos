@@ -132,6 +132,10 @@ class ReceivablesAgingTest extends TestCase
         $this->post(route('purchases.store'), $base + ['due_date' => '2026-11-20'])->assertSessionHasNoErrors();
         $this->assertSame('2026-11-20', Purchase::latest('id')->first()->due_date->toDateString());
 
+        Purchase::query()->update(['due_date' => now()->subDays(3)->toDateString()]);
+        Alerts::forget($this->owner);
+        $this->assertNotNull(collect(Alerts::for($this->owner))->firstWhere('key', 'payables_due'));
+
         // الشروط من نافذة المورد
         $this->put(route('parties.update', $supplier), ['kind' => $supplier->kind, 'name' => $supplier->name, 'vat_number' => $supplier->vat_number, 'is_supplier' => 1, 'is_customer' => 0, 'payment_terms_days' => 60])
             ->assertSessionHasNoErrors();
