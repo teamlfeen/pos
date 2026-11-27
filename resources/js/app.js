@@ -437,7 +437,7 @@ const productFinder = (() => {
             const r = await fetch('/products/quick', {
                 method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' },
-                body: JSON.stringify({ type: cfg.add === 'any' ? f.type.value : 'stock', name: f.name.value.trim(), price: f.price.value, cost: f.cost.value || null, unit: f.unit.value.trim() || null, sku: f.sku.value.trim() || null, barcode: f.barcode.value.trim() || null }),
+                body: JSON.stringify({ type: cfg.add === 'any' ? f.type.value : 'stock', name: f.name.value.trim(), price: f.price.value, cost: f.cost.value || null, unit: f.unit.value.trim() || null, sku: f.sku.value.trim() || null, barcode: f.barcode.value.trim() || null, preferred_supplier_id: cfg.supplier?.() || null }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) {

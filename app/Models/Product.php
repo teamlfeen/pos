@@ -130,6 +130,12 @@ class Product extends Model
         ];
     }
 
+    /** المورد اللي ينطلب منه الصنف (الطلبيات الذكية، والافتراضي آخر مورد) */
+    public function preferredSupplier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'preferred_supplier_id');
+    }
+
     public function locations(): BelongsToMany
     {
         return $this->belongsToMany(Location::class, 'stock_levels')

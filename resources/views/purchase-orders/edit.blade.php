@@ -173,6 +173,7 @@
             calc();
         };
         addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('po-search'), {items: poProducts, onPick: pick, add: @js(auth()->user()->can('stock') ? 'stock' : false),
+            supplier: () => document.querySelector('[name=party_id]')?.value, // الصنف الجديد من أمر الشراء ينطلب من نفس المورد
             meta: p => [p.sku && '#' + p.sku, p.unit, 'التكلفة ' + money(p.cost), 'المتوفر ' + (+p.stock || 0)].filter(Boolean).join(' · ')}));
         ['low', 'plan'].forEach(k => { const b = document.getElementById('po-' + k); if (b) b.onclick = () => {
             const url = new URL(@js(route('purchase-orders.create')), location.origin);
