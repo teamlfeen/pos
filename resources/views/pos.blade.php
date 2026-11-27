@@ -61,8 +61,8 @@
                 </div>
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div class="max-h-[42vh] overflow-y-auto">
-                    <table class="table">
-                        <thead><tr><th>الصنف</th><th class="w-20">الكمية</th><th class="w-16">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
+                    <table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
+                        <thead><tr><th>الصنف</th><th class="w-16 sm:w-20">الكمية</th><th class="w-14 sm:w-16">خصم</th><th class="text-end">الإجمالي</th><th></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
                     <div id="empty" class="py-8 text-center text-sm text-slate-500">السلة فاضية — امسح صنف للبدء</div>
@@ -108,6 +108,7 @@
         const products = @json($products);
         const terminals = @json($terminals);
         const accounts = @json($accounts);
+        const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }};
         const register = {{ $register->id }};
         const byCode = {};
@@ -121,9 +122,31 @@
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+        // العروض: نفس حساب الخادم (Promotion::discountFor) — أفضل عرض للسطر بدون تراكم
+        function promoRuns(p, now = new Date()) {
+            if ((p.starts && now < p.starts) || (p.ends && now > p.ends)) return false;
+            const k = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(now).map(x => [x.type, x.value]));
+            if (p.weekdays && !p.weekdays.includes(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(k.weekday))) return false;
+            if (p.from && p.to) { const t = k.hour + ':' + k.minute; return p.from <= p.to ? t >= p.from && t <= p.to : t >= p.from || t <= p.to; }
+            return true;
+        }
+        function promoFor(l) {
+            const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
+            let best = null;
+            for (const p of promos) {
+                if (!(p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(prod?.category_id) : p.products.includes(l.id))) || !promoRuns(p)) continue;
+                if (p.type !== 'bxgy' && p.min_qty && baseQty + 0.0005 < p.min_qty) continue;
+                let d = {percent: gross * Math.min(100, p.value) / 100, amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
+                    bxgy: p.buy && p.get ? Math.floor((baseQty + 0.0005) / (p.buy + p.get)) * p.get * basePrice * Math.min(100, p.get_pct) / 100 : 0}[p.type] || 0;
+                d = Math.round(Math.max(0, Math.min(gross, d)) * 100) / 100;
+                if (d > (best?.d ?? 0) + 0.0001) best = {d, name: p.name, summary: p.summary};
+            }
+            if (best) best.d = Math.round(Math.min(best.d, Math.max(0, l.qty * l.price - (l.discount || 0))) * 100) / 100;
+            return best?.d > 0 ? best : null;
+        }
         // نسبة كل صنف حسب نوع ضريبته (صفرية/معفاة = 0)
         function line(l) {
-            const gross = l.qty * l.price - (l.discount || 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
+            const gross = l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
             if (INCL) { const net = gross / (1 + r); return {net, vat: gross - net, total: gross}; }
             return {net: gross, vat: gross * r, total: gross * (1 + r)};
         }
@@ -166,7 +189,7 @@
         function render() {
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div><div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
+                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
                     <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>

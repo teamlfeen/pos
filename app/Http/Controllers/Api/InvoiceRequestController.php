@@ -73,15 +73,19 @@ class InvoiceRequestController extends Controller
         $est = $register->branch->establishment;
         $products = Product::with('units', 'branchPrices', 'taxRate')->whereIn('id', array_column($r->items, 'product_id'))->get()->keyBy('id');
         $total = 0;
-        $items = array_map(function ($i) use ($products, $register, $est, &$total) {
+        $running = \App\Services\Promotions::running($est->id, (int) $register->branch_id);
+        $items = array_map(function ($i) use ($products, $register, $est, $running, &$total) {
             $p = $products[$i['product_id']] ?? null;
             $unit = $p && ! empty($i['unit_id']) ? $p->units->firstWhere('id', (int) $i['unit_id']) : null;
             $price = $p ? $p->salePrice($unit, (int) $register->branch_id) : 0;
-            $line = $p ? Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0), \App\Services\Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat) : ['line_total' => 0];
+            // نفس العرض اللي بيطبقه الصندوق عند الإصدار
+            $promo = $p ? \App\Services\Promotions::best($running, $p, (float) $i['quantity'], $price, $unit ? (float) $unit->factor : 1.0) : ['promotion' => null, 'discount' => 0.0];
+            $promoDiscount = round(min($promo['discount'], max(0, (float) $i['quantity'] * $price - (float) ($i['discount'] ?? 0))), 2);
+            $line = $p ? Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0) + $promoDiscount, \App\Services\Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat) : ['line_total' => 0];
             $total += $line['line_total'];
 
             return ['product_id' => $i['product_id'], 'name' => $p?->name, 'unit_id' => $i['unit_id'] ?? null, 'unit' => $unit?->name ?? ($p ? Product::unitLabel($p->unit) : null),
-                'quantity' => (float) $i['quantity'], 'price' => $price, 'discount' => (float) ($i['discount'] ?? 0), 'line_total' => round($line['line_total'], 2)];
+                'quantity' => (float) $i['quantity'], 'price' => $price, 'discount' => (float) ($i['discount'] ?? 0), 'promotion' => $promoDiscount > 0 ? $promo['promotion']->name : null, 'promotion_discount' => $promoDiscount, 'line_total' => round($line['line_total'], 2)];
         }, $r->items);
 
         $inv = $r->invoice;

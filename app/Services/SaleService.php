@@ -123,6 +123,7 @@ class SaleService
         }
         $products = Product::with('taxRate', 'units', 'branchPrices')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $running = Promotions::running($est->id, $branchId);
 
         $lines = [];
         foreach ($items as $item) {
@@ -147,8 +148,11 @@ class SaleService
             if ($discount < 0 || $discount > $qty * $price) {
                 throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
             }
+            // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدوياً ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
+            $promo = isset($item['price']) && $item['price'] !== null ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
+            $promoDiscount = round(min($promo['discount'], max(0, $qty * $price - $discount)), 2);
             $tax = Tax::forSale($product, $est);
-            $calc = Pricing::line($qty, $price, $discount, $tax['vat_rate'], (bool) $est->prices_include_vat);
+            $calc = Pricing::line($qty, $price, $discount + $promoDiscount, $tax['vat_rate'], (bool) $est->prices_include_vat);
 
             $lines[] = [
                 'product' => $product,
@@ -160,6 +164,9 @@ class SaleService
                 'unit_factor' => $factor,
                 'unit_price' => $calc['unit_price'],
                 'discount' => $calc['discount'],
+                'promotion_id' => $promoDiscount > 0 ? $promo['promotion']->id : null,
+                'promotion_name' => $promoDiscount > 0 ? $promo['promotion']->name : null,
+                'promotion_discount' => $promoDiscount,
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],

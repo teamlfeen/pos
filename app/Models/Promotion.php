@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+
+/** عرض ترويجي: خصم نسبة/مبلغ/سعر ثابت أو اشترِ X واحصل على Y، بفترة وأيام وساعات وفروع */
+class Promotion extends Model
+{
+    public const TYPES = ['percent' => 'خصم نسبة %', 'amount' => 'خصم مبلغ لكل وحدة', 'fixed_price' => 'سعر خاص للوحدة', 'bxgy' => 'اشترِ X واحصل على Y'];
+
+    public const SCOPES = ['all' => 'كل الأصناف', 'categories' => 'تصنيفات محددة', 'products' => 'أصناف محددة'];
+
+    public const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'value' => 'float', 'get_percent' => 'float', 'min_qty' => 'float', 'is_active' => 'boolean',
+            'product_ids' => 'array', 'category_ids' => 'array', 'branch_ids' => 'array', 'weekdays' => 'array',
+            'starts_at' => 'datetime', 'ends_at' => 'datetime',
+        ];
+    }
+
+    /** الحالة الآن: active | scheduled | expired | paused */
+    public function state(?CarbonInterface $at = null): string
+    {
+        $at ??= now();
+        if (! $this->is_active) {
+            return 'paused';
+        }
+        if ($this->ends_at && $this->ends_at->lt($at)) {
+            return 'expired';
+        }
+        if ($this->starts_at && $this->starts_at->gt($at)) {
+            return 'scheduled';
+        }
+
+        return 'active';
+    }
+
+    /** ساري الآن في هذا الفرع (الفترة + اليوم + الساعة بتوقيت العرض) */
+    public function runsAt(CarbonInterface $at, ?int $branchId): bool
+    {
+        if ($this->state($at) !== 'active') {
+            return false;
+        }
+        if ($this->branch_ids && $branchId && ! in_array($branchId, array_map('intval', $this->branch_ids), true)) {
+            return false;
+        }
+        $local = $at->copy()->timezone(config('app.display_timezone'));
+        if ($this->weekdays && ! in_array($local->dayOfWeek, array_map('intval', $this->weekdays), true)) {
+            return false;
+        }
+        if ($this->time_from && $this->time_to) {
+            $t = $local->format('H:i:s');
+            $from = strlen($this->time_from) === 5 ? $this->time_from.':00' : $this->time_from;
+            $to = strlen($this->time_to) === 5 ? $this->time_to.':59' : $this->time_to;
+            // نافذة تعدّي منتصف الليل (مثلاً 22:00 → 02:00)
+            return $from <= $to ? ($t >= $from && $t <= $to) : ($t >= $from || $t <= $to);
+        }
+
+        return true;
+    }
+
+    public function appliesTo(Product $product): bool
+    {
+        return match ($this->scope) {
+            'all' => true,
+            'categories' => $product->category_id && in_array($product->category_id, array_map('intval', $this->category_ids ?? []), true),
+            default => in_array($product->id, array_map('intval', $this->product_ids ?? []), true),
+        };
+    }
+
+    /** خصم السطر: الكمية بالوحدة الأساسية وسعر الوحدة الأساسية، ولا يتجاوز قيمة السطر */
+    public function discountFor(float $baseQty, float $basePrice, float $gross): float
+    {
+        if ($this->type !== 'bxgy' && $this->min_qty && $baseQty + 0.0005 < $this->min_qty) {
+            return 0.0;
+        }
+        $d = match ($this->type) {
+            'percent' => $gross * min(100, $this->value) / 100,
+            'amount' => $this->value * $baseQty,
+            'fixed_price' => $gross - $this->value * $baseQty,
+            'bxgy' => ($this->buy_qty && $this->get_qty)
+                ? floor(($baseQty + 0.0005) / ($this->buy_qty + $this->get_qty)) * $this->get_qty * $basePrice * min(100, $this->get_percent) / 100
+                : 0,
+            default => 0,
+        };
+
+        return round(max(0, min($gross, $d)), 2);
+    }
+
+    /** وصف قصير للعرض على الشاشة والفاتورة */
+    public function summary(): string
+    {
+        $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+
+        return match ($this->type) {
+            'percent' => 'خصم '.$n($this->value).'%',
+            'amount' => 'خصم '.$n($this->value).' ر.س للوحدة',
+            'fixed_price' => 'السعر '.$n($this->value).' ر.س للوحدة',
+            'bxgy' => 'اشترِ '.$this->buy_qty.' واحصل على '.$this->get_qty.($this->get_percent >= 100 ? ' مجاناً' : ' بخصم '.$n($this->get_percent).'%'),
+            default => '',
+        }.($this->min_qty && $this->type !== 'bxgy' ? ' (من '.$n($this->min_qty).' وحدة)' : '');
+    }
+
+    /** شكل العرض في نقطة البيع (نفس الحساب في JS) */
+    public function forPos(): array
+    {
+        return [
+            'id' => $this->id, 'name' => $this->name, 'type' => $this->type, 'value' => $this->value,
+            'buy' => $this->buy_qty, 'get' => $this->get_qty, 'get_pct' => $this->get_percent, 'min_qty' => $this->min_qty,
+            'scope' => $this->scope, 'products' => array_map('intval', $this->product_ids ?? []), 'categories' => array_map('intval', $this->category_ids ?? []),
+            'summary' => $this->summary(),
+            // الجدولة عشان الشاشة تشغّل/توقف العرض بنفسها (مثلاً ساعة الخصم) بدون تحديث الصفحة
+            'starts' => $this->starts_at?->getTimestampMs(), 'ends' => $this->ends_at?->getTimestampMs(),
+            'weekdays' => $this->weekdays ? array_map('intval', $this->weekdays) : null,
+            'from' => $this->time_from ? substr($this->time_from, 0, 5) : null, 'to' => $this->time_to ? substr($this->time_to, 0, 5) : null,
+        ];
+    }
+}

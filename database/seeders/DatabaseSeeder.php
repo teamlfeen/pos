@@ -146,6 +146,29 @@ class DatabaseSeeder extends Seeder
             $this->seedTargets($est);
             $this->seedCounts($est, $owner);
             $this->seedPurchaseReturn($est, $owner);
+            $this->seedPromotions($est, $owner, $cashier);
+        }
+    }
+
+    /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
+    private function seedPromotions(Establishment $est, User $owner, User $cashier): void
+    {
+        $cat = fn ($name) => \App\Models\Category::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $prod = fn ($name) => Product::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $base = ['establishment_id' => $est->id, 'created_by' => $owner->id, 'is_active' => true];
+        \App\Models\Promotion::create($base + ['name' => 'خصم الإلكترونيات 10%', 'type' => 'percent', 'value' => 10, 'scope' => 'categories', 'category_ids' => [$cat('إلكترونيات')],
+            'starts_at' => now()->startOfMonth(), 'ends_at' => now()->endOfMonth()]);
+        \App\Models\Promotion::create($base + ['name' => 'اشترِ 2 والثالث مجاناً', 'type' => 'bxgy', 'buy_qty' => 2, 'get_qty' => 1, 'get_percent' => 100, 'scope' => 'products', 'product_ids' => [$prod('طقم أكواب 6 قطع')]]);
+        \App\Models\Promotion::create($base + ['name' => 'ساعة الخصم — نهاية الأسبوع', 'type' => 'percent', 'value' => 15, 'scope' => 'categories', 'category_ids' => [$cat('ملابس')],
+            'weekdays' => [4, 5], 'time_from' => '16:00', 'time_to' => '18:00', 'starts_at' => now()->addDays(1)->startOfDay()]);
+        \App\Models\Promotion::create($base + ['name' => 'اليوم الوطني', 'type' => 'fixed_price', 'value' => 99, 'scope' => 'products', 'product_ids' => [$prod('غلاية كهربائية')],
+            'starts_at' => now()->subMonths(2)->startOfMonth(), 'ends_at' => now()->subMonths(2)->startOfMonth()->addDays(3)]);
+
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        if ($register) {
+            $sales = app(\App\Services\SaleService::class);
+            $sales->create($register, ['items' => [['product_id' => $prod('سماعة بلوتوث'), 'quantity' => 1], ['product_id' => $prod('طقم أكواب 6 قطع'), 'quantity' => 3]], 'payments' => [['method' => 'cash', 'amount' => 500]]], $cashier);
+            $sales->create($register, ['items' => [['product_id' => $prod('شاحن سريع 25 واط'), 'quantity' => 2]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
     }
 

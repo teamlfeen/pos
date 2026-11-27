@@ -100,7 +100,7 @@
         @foreach ($invoice->items as $i => $item)
             <tr>
                 <td>{{ $i + 1 }}</td>
-                <td>{{ $item->name }}</td>
+                <td>{{ $item->name }}@if ($item->promotion_name)<div class="muted" style="font-size:10px">عرض: {{ $item->promotion_name }} (−{{ V::money($item->promotion_discount) }})</div>@endif</td>
                 <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                 <td class="num">{{ V::money($item->unit_price) }}</td>
                 <td class="num">{{ V::money($item->discount) }}</td>

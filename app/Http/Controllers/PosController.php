@@ -35,7 +35,7 @@ class PosController extends Controller
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => \App\Services\Tax::forSale($p, $est)['vat_rate'],
-                    'category' => $p->category?->name, 'stocked' => $p->isStocked(),
+                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked(),
                     'stock' => (float) ($stock[$p->id] ?? 0),
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
@@ -52,6 +52,11 @@ class PosController extends Controller
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
             'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
+            // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
+            'promotions' => $register ? \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
+                ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
+                ->map->forPos()->values() : collect(),
             'vatRate' => (float) $user->establishment->vat_rate,
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
         ]);
