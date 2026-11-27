@@ -98,11 +98,12 @@
         function addOItem() {
             const i = oN++, row = document.createElement('div');
             row.className = 'flex gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" onchange="this.parentElement.querySelector('input[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" data-picker="product" data-picker-add="0" onchange="this.parentElement.querySelector('input[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
                 + `<input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-20" dir="ltr">`
                 + `<input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input w-24" dir="ltr" data-only="fill" data-cost>`
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="حذف">✕</button>`;
             document.getElementById('oItems').append(row);
+            window.picker?.enhance(row.querySelector('select'));
             row.querySelector('select').dispatchEvent(new Event('change'));
             applyType();
         }

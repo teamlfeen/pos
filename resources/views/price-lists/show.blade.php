@@ -126,8 +126,7 @@
     <x-form-dialog id="dlg-item" label="سعر خاص" :action="route('price-lists.items.store', $list)">
         <input type="hidden" name="target" value="product">
         <div data-it="product" class="sm:col-span-2"><label class="label">الصنف</label>
-            <input class="input mb-1 !py-1 text-sm" placeholder="بحث بالاسم أو الرمز…" oninput="filterProducts(this.value)">
-            <select name="product_id" class="input" size="5" onchange="fillUnits()">@foreach ($products as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->has_variants ? ' (كل المتغيرات)' : '' }} · {{ $f($p->price) }}</option>@endforeach</select></div>
+            <select name="product_id" class="input" onchange="fillUnits()" data-picker="product" data-picker-add="0"><option value="">اختر الصنف…</option>@foreach ($products as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->has_variants ? ' (كل المتغيرات)' : '' }} · {{ $f($p->price) }}</option>@endforeach</select></div>
         <div data-it="product"><label class="label">الوحدة</label><select name="product_unit_id" class="input"></select></div>
         <div data-it="category" class="hidden"><label class="label">التصنيف</label><select name="category_id" class="input">@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">من كمية (شريحة)</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
@@ -192,11 +191,6 @@
             const p = plProducts.find(x => x.id === +dlgItem.querySelector('[name=product_id]').value), sel = dlgItem.querySelector('[name=product_unit_id]');
             sel.innerHTML = p ? `<option value="">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}">${u.name} · ${u.factor} ${p.unit}</option>`).join('') : '<option value="">اختر الصنف أولاً</option>';
             sel.value = selected;
-        }
-        function filterProducts(v) {
-            v = v.trim().toLowerCase();
-            const sel = dlgItem.querySelector('[name=product_id]');
-            [...sel.options].forEach(o => { const p = plProducts.find(x => x.id === +o.value); o.hidden = !!v && !(p.name.toLowerCase().includes(v) || (p.sku || '').toLowerCase().includes(v)); });
         }
     </script>
     @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => { const t = @js(old('target')); if (t) { dlgItem.showModal(); itemTarget(t); itemMode(@js(old('mode', 'price'))); fillUnits(@js((string) old('product_unit_id', ''))); } else if (@js(old('basis'))) document.getElementById('dlg-bulk').showModal(); })</script>@endif

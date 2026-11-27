@@ -8,7 +8,7 @@
         <x-stat label="غير مدفوع للموردين" :value="$stats['due']" money :tone="$stats['due'] > 0 ? 'warn' : null" />
     </div>
     <x-filter-bar :range="$range" search="رقم الفاتورة أو رقم فاتورة المورد">
-        <div><label class="label !text-xs">المورد</label><select name="supplier" class="input !w-48"><option value="">كل الموردين</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">المورد</label><select name="supplier" class="input !w-48" data-picker="supplier" data-picker-add="0"><option value="">كل الموردين</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
         @if ($branches->count() > 1)<div><label class="label !text-xs">الفرع</label><select name="branch" class="input !w-44"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
         <div><label class="label !text-xs">الدفع</label><select name="payment" class="input !w-32"><option value="">الكل</option>@foreach (['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'] as $k => $l)<option value="{{ $k }}" @selected(request('payment') === $k)>{{ $l }}</option>@endforeach</select></div>
     </x-filter-bar>

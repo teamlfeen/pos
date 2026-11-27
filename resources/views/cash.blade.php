@@ -82,7 +82,7 @@
                             <td>{{ $m->cashRegister?->name ?? '—' }}</td>
                             <td>{{ $categories[$m->category] ?? $m->category }}@if ($m->expense_type) · {{ (App\Models\CashMovement::EXPENSE_TYPES + App\Models\CashMovement::INCOME_TYPES)[$m->expense_type] ?? '' }}@endif
                                 @if ($m->budget_overrun)<span class="badge badge-warn" title="سُجّل رغم تجاوز الموازنة">تجاوز الموازنة {{ number_format($m->budget_overrun, 2) }}</span>@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
-                            <td>{{ $methods[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
+                            <td>{{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
                             <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
                             <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
                             <td>{{ $m->user->name }}</td>

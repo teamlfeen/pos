@@ -34,7 +34,7 @@
         <input type="hidden" name="status" value="{{ $status }}">
         <div class="flex flex-wrap gap-2">
             <div class="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1"><input name="q" value="{{ request('q') }}" class="input min-w-0 flex-1 !py-1.5 font-mono placeholder:font-sans" dir="ltr" placeholder="امسح أو اكتب الرقم التسلسلي / IMEI" autofocus aria-label="الرقم التسلسلي"><button class="btn btn-primary !py-1.5">بحث</button></div>
-            <select name="product" class="input w-full !py-1.5 sm:w-auto" onchange="this.form.submit()" aria-label="الصنف"><option value="">كل الأصناف المتتبَّعة</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(request('product') == $p->id)>{{ $p->name }}</option>@endforeach</select>
+            <select name="product" class="input w-full !py-1.5 sm:!w-56" data-picker="product" data-picker-add="0" onchange="this.form.submit()" aria-label="الصنف"><option value="">كل الأصناف المتتبَّعة</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(request('product') == $p->id)>{{ $p->name }}</option>@endforeach</select>
             <select name="location" class="input w-full !py-1.5 sm:w-auto" onchange="this.form.submit()" aria-label="الموقع"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach</select>
         </div>
     </form>

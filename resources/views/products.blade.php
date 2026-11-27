@@ -229,10 +229,11 @@
         function addRecipeRow(row = {}) {
             const i = rN++, el = document.createElement('div');
             el.className = 'flex gap-2';
-            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()">${rProducts.filter(p => p.id !== rSelf).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
                 + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-28" dir="ltr" oninput="recipeCost()">`
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); recipeCost()" aria-label="حذف">✕</button>`;
             document.getElementById('recipeRows').append(el);
+            window.picker?.enhance(el.querySelector('select'));
             recipeCost();
         }
         function recipeCost() {
