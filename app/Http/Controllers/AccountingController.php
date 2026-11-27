@@ -1,0 +1,303 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Accounting\Chart;
+use App\Accounting\Journal;
+use App\Accounting\Ledger;
+use App\Accounting\Statements;
+use App\Models\Branch;
+use App\Models\JournalEntry;
+use App\Models\LedgerAccount;
+use App\Models\Party;
+use App\Support\DateRange;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** المحاسبة: دليل الحسابات، دفتر اليومية، القيود اليدوية، والقوائم المالية */
+class AccountingController extends Controller
+{
+    public function overview(Request $request): View
+    {
+        $estId = $this->est($request);
+        $branchId = $this->branch($request);
+        $range = DateRange::fromRequest($request, 'month');
+        [$from, $to] = $range->dates();
+        $st = new Statements($estId, $branchId);
+        $income = $st->incomeStatement($from, $to);
+        $sheet = $st->balanceSheet($to);
+        $closing = $st->sums(to: $to);
+        $accounts = $st->accounts();
+        $bal = function (string $prefixOrKey) use ($accounts, $closing) {
+            $list = $accounts->filter(fn ($a) => ! $a->is_group && ($a->system_key === $prefixOrKey || str_starts_with($a->code, $prefixOrKey)));
+
+            return round($list->sum(fn ($a) => isset($closing[$a->id]) ? $a->natural($closing[$a->id]['debit'], $closing[$a->id]['credit']) : 0), 2);
+        };
+
+        return view('accounting.overview', [
+            'range' => $range, 'branches' => $this->branches($request), 'income' => $income, 'sheet' => $sheet,
+            'kpi' => [
+                'cash' => $bal('1101') + $bal('1103'), 'bank' => $bal('1102'), 'receivable' => $bal('receivable'), 'payable' => $bal('payable'),
+                'inventory' => $bal('inventory'), 'vat' => round($bal('vat_output') - $bal('vat_input'), 2),
+                'salaries' => $bal('salaries_payable') + $bal('gosi_payable'),
+            ],
+            'recent' => JournalEntry::with('lines.account')->where('establishment_id', $estId)
+                ->when($branchId, fn ($q) => $q->whereHas('lines', fn ($l) => $l->where('branch_id', $branchId)))
+                ->latest('entry_date')->latest('id')->limit(8)->get(),
+            'counts' => JournalEntry::where('establishment_id', $estId)->whereBetween('entry_date', [$from, $to])
+                ->selectRaw('kind, COUNT(*) c')->groupBy('kind')->pluck('c', 'kind'),
+            'locked' => $request->user()->establishment->books_locked_until,
+        ]);
+    }
+
+    public function chart(Request $request): View
+    {
+        $estId = $this->est($request);
+        Chart::ensure($estId);
+        $branchId = $this->branch($request);
+        $st = new Statements($estId, $branchId);
+        $tb = $st->trialBalance('1900-01-01', now(config('app.display_timezone'))->toDateString());
+
+        return view('accounting.chart', [
+            'rows' => $tb['rows'], 'branches' => $this->branches($request),
+            'groups' => LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->orderBy('code')->get(),
+            'usage' => \App\Models\JournalLine::whereIn('ledger_account_id', $tb['rows']->pluck('account.id'))->selectRaw('ledger_account_id, COUNT(*) c')->groupBy('ledger_account_id')->pluck('c', 'ledger_account_id'),
+            'q' => trim((string) $request->query('q')),
+        ]);
+    }
+
+    public function storeAccount(Request $request): RedirectResponse
+    {
+        $estId = $this->est($request);
+        $data = $this->validateAccount($request, $estId);
+        $parent = LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->findOrFail($data['parent_id']);
+        LedgerAccount::create($data + ['establishment_id' => $estId, 'type' => $parent->type, 'is_group' => $request->boolean('is_group')]);
+
+        return back()->with('status', 'تمت إضافة الحساب '.$data['code'].' — '.$data['name'].'.');
+    }
+
+    public function updateAccount(Request $request, LedgerAccount $account): RedirectResponse
+    {
+        $estId = $this->est($request);
+        abort_unless($account->establishment_id === $estId, 404);
+        $data = $this->validateAccount($request, $estId, $account);
+        if ($account->system_key || $account->financial_account_id) {
+            // حسابات النظام: الاسم والوصف فقط (الرمز والمكان ثابتين عشان الترحيل)
+            $data = array_intersect_key($data, array_flip(['name', 'name_en', 'description']));
+        } else {
+            $parent = LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->findOrFail($data['parent_id']);
+            abort_if($parent->id === $account->id || str_starts_with($parent->code, $account->code.''), 422, 'لا يمكن نقل الحساب تحت نفسه.');
+            $data['type'] = $parent->type;
+            $data['is_active'] = $request->boolean('is_active', true);
+        }
+        $account->update($data);
+
+        return back()->with('status', 'تم حفظ الحساب '.$account->code.'.');
+    }
+
+    public function journal(Request $request): View
+    {
+        $estId = $this->est($request);
+        $range = DateRange::fromRequest($request, 'month');
+        $branchId = $this->branch($request);
+        $query = JournalEntry::with(['lines.account', 'lines.party', 'user'])->where('establishment_id', $estId)
+            ->whereBetween('entry_date', $range->dates())
+            ->when($branchId, fn ($q) => $q->whereHas('lines', fn ($l) => $l->where('branch_id', $branchId)))
+            ->when($request->query('kind'), fn ($q, $v) => in_array($v, ['manual', 'opening'], true) ? $q->where('kind', $v) : $q->where('kind', 'auto')->where('source_kind', $v))
+            ->when($request->query('account'), fn ($q, $v) => $q->whereHas('lines', fn ($l) => $l->where('ledger_account_id', $v)))
+            ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('description', 'like', "%{$v}%")->orWhere('reference', 'like', "%{$v}%")));
+
+        return view('accounting.journal', [
+            'entries' => (clone $query)->latest('entry_date')->latest('id')->paginate(30)->withQueryString(),
+            'summary' => ['count' => (clone $query)->count(), 'total' => (float) (clone $query)->sum('total'),
+                'manual' => (clone $query)->where('kind', '!=', 'auto')->count()],
+            'range' => $range, 'branches' => $this->branches($request), 'form' => $this->formData($estId),
+            'locked' => $request->user()->establishment->books_locked_until,
+        ]);
+    }
+
+    public function storeEntry(Request $request, Journal $journal): RedirectResponse
+    {
+        $estId = $this->est($request);
+        $data = $request->validate([
+            'entry_date' => ['required', 'date', 'before_or_equal:'.now(config('app.display_timezone'))->addYear()->toDateString()],
+            'kind' => ['nullable', Rule::in(['manual', 'opening'])],
+            'description' => ['required', 'string', 'max:500'],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('establishment_id', $estId)],
+            'lines' => ['required', 'array', 'min:2', 'max:100'],
+            'lines.*.ledger_account_id' => ['nullable', 'integer'],
+            'lines.*.debit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'lines.*.credit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'lines.*.party_id' => ['nullable', 'integer'],
+            'lines.*.description' => ['nullable', 'string', 'max:255'],
+        ], ['description.required' => 'اكتب بيان القيد.']);
+        $entry = $journal->create($data, $request->user());
+
+        return redirect()->route('accounting.entries.show', $entry)->with('status', 'تم ترحيل القيد '.$entry->number.' بمبلغ '.number_format((float) $entry->total, 2).'.');
+    }
+
+    public function showEntry(Request $request, JournalEntry $entry): View
+    {
+        abort_unless($entry->establishment_id === $this->est($request), 404);
+        $entry->load(['lines.account', 'lines.party', 'lines.branch', 'user', 'reversalOf']);
+
+        return view('accounting.entry', [
+            'entry' => $entry,
+            'reversedBy' => JournalEntry::where('reversal_of_id', $entry->id)->first(),
+        ]);
+    }
+
+    public function printEntry(Request $request, JournalEntry $entry): View
+    {
+        abort_unless($entry->establishment_id === $this->est($request), 404);
+        $entry->load(['lines.account', 'lines.party', 'lines.branch', 'user']);
+
+        return view('accounting.entry-print', ['entry' => $entry, 'est' => $request->user()->establishment]);
+    }
+
+    public function reverseEntry(Request $request, JournalEntry $entry, Journal $journal): RedirectResponse
+    {
+        abort_unless($entry->establishment_id === $this->est($request), 404);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:400'], 'entry_date' => ['nullable', 'date']], ['reason.required' => 'اكتب سبب العكس.']);
+        $rev = $journal->reverse($entry, $request->user(), $data['reason'], $data['entry_date'] ?? null);
+
+        return redirect()->route('accounting.entries.show', $rev)->with('status', 'تم عكس القيد '.$entry->number.' بالقيد '.$rev->number.'.');
+    }
+
+    public function trialBalance(Request $request): View|StreamedResponse
+    {
+        $range = DateRange::fromRequest($request, 'year');
+        $tb = (new Statements($this->est($request), $this->branch($request)))->trialBalance(...$range->dates());
+        $level = (int) $request->query('level', 9);
+        $rows = $tb['rows']->filter(fn ($r) => $r['depth'] < $level && ($request->boolean('zero') || $r['active']));
+        if ($request->query('export') === 'csv') {
+            return $this->csv('trial-balance', ['الرمز', 'الحساب', 'افتتاحي مدين', 'افتتاحي دائن', 'حركة مدين', 'حركة دائن', 'ختامي مدين', 'ختامي دائن'],
+                $rows->map(fn ($r) => [$r['account']->code, $r['account']->name, max(0, $r['opening']), max(0, -$r['opening']), $r['debit'], $r['credit'], max(0, $r['closing']), max(0, -$r['closing'])]));
+        }
+
+        return view('accounting.trial-balance', ['rows' => $rows, 'totals' => $tb['totals'], 'range' => $range, 'branches' => $this->branches($request), 'level' => $level]);
+    }
+
+    public function incomeStatement(Request $request): View
+    {
+        $range = DateRange::fromRequest($request, 'month');
+        [$from, $to] = $range->dates();
+        $st = new Statements($this->est($request), $this->branch($request));
+        // نفس طول الفترة قبلها للمقارنة
+        $days = Carbon::parse($from)->diffInDays(Carbon::parse($to)) + 1;
+        $prevTo = Carbon::parse($from)->subDay();
+        $prevFrom = $prevTo->copy()->subDays((int) round($days) - 1);
+
+        return view('accounting.income', [
+            'is' => $st->incomeStatement($from, $to), 'prev' => $st->incomeStatement($prevFrom->toDateString(), $prevTo->toDateString()),
+            'prevLabel' => $prevFrom->toDateString().' → '.$prevTo->toDateString(), 'range' => $range, 'branches' => $this->branches($request),
+        ]);
+    }
+
+    public function balanceSheet(Request $request): View
+    {
+        $tz = config('app.display_timezone');
+        $asOf = rescue(fn () => $request->filled('date') ? Carbon::createFromFormat('Y-m-d', $request->query('date'), $tz) : null, null, false) ?? now($tz);
+
+        return view('accounting.balance-sheet', [
+            'bs' => (new Statements($this->est($request), $this->branch($request)))->balanceSheet($asOf->toDateString()),
+            'asOf' => $asOf, 'branches' => $this->branches($request),
+        ]);
+    }
+
+    public function statement(Request $request): View|StreamedResponse
+    {
+        $estId = $this->est($request);
+        $range = DateRange::fromRequest($request, 'month');
+        $accounts = LedgerAccount::where('establishment_id', $estId)->orderBy('code')->get();
+        $account = $accounts->firstWhere('id', (int) $request->query('account')) ?? $accounts->firstWhere('system_key', 'receivable');
+        $partyId = (int) $request->query('party') ?: null;
+        $data = (new Statements($estId, $this->branch($request)))->ledger($account, ...[...$range->dates(), $partyId]);
+        if ($request->query('export') === 'csv') {
+            return $this->csv('statement-'.$account->code, ['التاريخ', 'القيد', 'البيان', 'الطرف', 'مدين', 'دائن', 'الرصيد'],
+                collect([[$range->from->toDateString(), '', 'رصيد أول المدة', '', '', '', $data['opening']]])->concat($data['rows']->map(fn ($r) => [
+                    $r['line']->entry->entry_date->toDateString(), $r['line']->entry->number, $r['line']->description ?: $r['line']->entry->description,
+                    $r['line']->party?->name, (float) $r['line']->debit, (float) $r['line']->credit, $r['balance'],
+                ])));
+        }
+
+        return view('accounting.statement', $data + [
+            'account' => $account, 'accounts' => $accounts, 'range' => $range, 'branches' => $this->branches($request),
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'type']), 'partyId' => $partyId,
+        ]);
+    }
+
+    public function rebuild(Request $request, Ledger $ledger): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $r = $ledger->rebuild($this->est($request));
+
+        return back()->with('status', 'تمت إعادة الترحيل: '.$r['documents'].' مستند، '.$r['entries'].' قيد.');
+    }
+
+    public function lock(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate(['books_locked_until' => ['nullable', 'date', 'before_or_equal:today']]);
+        $request->user()->establishment->update(['books_locked_until' => $data['books_locked_until'] ?? null]);
+
+        return back()->with('status', ($data['books_locked_until'] ?? null) ? 'أُقفلت الدفاتر حتى '.$data['books_locked_until'].'.' : 'أُلغي إقفال الدفاتر.');
+    }
+
+    // ───────────────────────── مساعدات ─────────────────────────
+
+    private function est(Request $request): int
+    {
+        return (int) $request->user()->establishment_id;
+    }
+
+    private function branch(Request $request): ?int
+    {
+        $id = (int) $request->query('branch');
+
+        return $id && Branch::where('establishment_id', $this->est($request))->whereKey($id)->exists() ? $id : null;
+    }
+
+    private function branches(Request $request)
+    {
+        return Branch::where('establishment_id', $this->est($request))->orderBy('id')->get(['id', 'name', 'code']);
+    }
+
+    private function formData(int $estId): array
+    {
+        return [
+            'accounts' => LedgerAccount::where('establishment_id', $estId)->where('is_group', false)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'system_key']),
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'type']),
+        ];
+    }
+
+    private function validateAccount(Request $request, int $estId, ?LedgerAccount $account = null): array
+    {
+        return $request->validate([
+            'parent_id' => [$account?->system_key || $account?->financial_account_id ? 'nullable' : 'required', Rule::exists('ledger_accounts', 'id')->where('establishment_id', $estId)->where('is_group', true)],
+            'code' => [$account?->system_key || $account?->financial_account_id ? 'nullable' : 'required', 'string', 'max:20', 'regex:/^[0-9]+$/',
+                Rule::unique('ledger_accounts', 'code')->where('establishment_id', $estId)->ignore($account?->id)],
+            'name' => ['required', 'string', 'max:255'],
+            'name_en' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ], ['code.regex' => 'رمز الحساب أرقام فقط.', 'code.unique' => 'الرمز مستخدم لحساب آخر.']);
+    }
+
+    private function csv(string $name, array $head, $rows): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($head, $rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $head);
+            foreach ($rows as $r) {
+                fputcsv($out, $r);
+            }
+            fclose($out);
+        }, $name.'-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}

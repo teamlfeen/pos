@@ -1,0 +1,387 @@
+<?php
+
+namespace App\Accounting;
+
+use App\Models\CashMovement;
+use App\Models\Establishment;
+use App\Models\FinancialAccount;
+use App\Models\Invoice;
+use App\Models\JournalEntry;
+use App\Models\LedgerAccount;
+use App\Models\PayrollRun;
+use App\Models\Purchase;
+use App\Models\StockMovement;
+use App\Support\DocumentNumber;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
+
+/**
+ * الترحيل التلقائي: كل مستند يولّد قيده (أو يحدّثه) بعد ما تنحفظ المعاملة،
+ * والقيد مربوط بالمستند فإعادة الترحيل ما تكرر شي (idempotent).
+ *
+ * - فاتورة البيع: من ح/العملاء ← إلى ح/المبيعات + ضريبة المخرجات، ومن ح/تكلفة المبيعات ← إلى ح/المخزون.
+ * - المرتجع: العكس (مردودات المبيعات). التحصيل والاسترداد من حركات الصندوق.
+ * - المشتريات: من ح/المخزون + ضريبة المدخلات ← إلى ح/الموردين، والمردود عكسه.
+ * - حركة الصندوق: الحساب المالي مقابل العميل/المورد/المصروف/الدخل/جاري المالك/وسيط التحويلات.
+ * - الرواتب: استحقاق عند الاعتماد (مصروف ← رواتب مستحقة + تأمينات)، والصرف يقفل المستحق.
+ * - المخزون (تعبئة/إنتاج/إتلاف/جرد/تحويل/تسوية): الفرق على حسابه المقابل.
+ */
+class Ledger
+{
+    /** @var array<string, true> */
+    private array $pending = [];
+
+    /** @var array<int, array<string, int>> */
+    private array $keys = [];
+
+    public static function queue(Model $model): void
+    {
+        app(self::class)->enqueue($model->getMorphClass(), (int) $model->getKey());
+    }
+
+    public function enqueue(string $type, int $id): void
+    {
+        $key = $type.':'.$id;
+        if (isset($this->pending[$key])) {
+            return;
+        }
+        $this->pending[$key] = true;
+        DB::afterCommit(function () use ($key, $type, $id) {
+            unset($this->pending[$key]);
+            try {
+                $this->sync($type, $id);
+            } catch (Throwable $e) {
+                // المحاسبة ما توقف البيع؛ «إعادة الترحيل» تصلح أي نقص
+                report($e);
+            }
+        });
+    }
+
+    public function sync(string $type, int $id): void
+    {
+        $model = Relation::getMorphedModel($type);
+        $source = $model ? $model::query()->when(in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($model)), fn ($q) => $q->withTrashed())->find($id) : null;
+        if (! $source) {
+            return;
+        }
+        match (true) {
+            $source instanceof Invoice => $this->invoice($source),
+            $source instanceof Purchase => $this->purchase($source),
+            $source instanceof CashMovement => $this->movement($source),
+            $source instanceof PayrollRun => $this->payroll($source),
+            $source instanceof FinancialAccount => $this->openingCash($source),
+            $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
+            default => in_array($type, ['stock_order', 'transfer', 'stock_count'], true) ? $this->stock($source) : null,
+        };
+    }
+
+    /** يعيد بناء كل القيود التلقائية للمنشأة من المستندات */
+    public function rebuild(int $establishmentId): array
+    {
+        Chart::ensure($establishmentId);
+        $this->keys = [];
+        $count = 0;
+        $run = function ($query, callable $post) use (&$count) {
+            $query->chunkById(200, function ($rows) use ($post, &$count) {
+                foreach ($rows as $row) {
+                    $post($row);
+                    $count++;
+                }
+            });
+        };
+
+        DB::transaction(function () use ($establishmentId, $run) {
+            // مستندات انحذفت أو قيود يتيمة
+            JournalEntry::where('establishment_id', $establishmentId)->where('kind', '!=', 'manual')->whereNull('reversal_of_id')
+                ->where(fn ($q) => $q->whereNull('source_type')->where('kind', 'auto'))->delete();
+
+            $run(Invoice::where('establishment_id', $establishmentId), fn ($r) => $this->invoice($r));
+            $run(Purchase::where('establishment_id', $establishmentId), fn ($r) => $this->purchase($r));
+            $run(CashMovement::where('establishment_id', $establishmentId), fn ($r) => $this->movement($r));
+            $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
+            $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
+            $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
+            $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
+                ->select('source_type', 'source_id')->distinct()->get();
+            foreach ($sources as $s) {
+                $model = Relation::getMorphedModel($s->source_type);
+                if ($model && ($doc = $model::find($s->source_id))) {
+                    $this->stock($doc);
+                }
+            }
+            $run(StockMovement::whereIn('location_id', $locations)->whereNull('source_type'), fn ($r) => $this->stock($r));
+            $this->openingStock(Establishment::findOrFail($establishmentId));
+        });
+
+        return ['documents' => $count, 'entries' => JournalEntry::where('establishment_id', $establishmentId)->count()];
+    }
+
+    // ───────────────────────── المستندات ─────────────────────────
+
+    public function invoice(Invoice $inv): void
+    {
+        $kind = $inv->kind === 'credit_note' ? 'credit_note' : 'sale';
+        if ($inv->status !== 'issued') {
+            $this->remove($inv, $kind);
+
+            return;
+        }
+        $s = $kind === 'sale' ? 1 : -1;
+        $total = (float) $inv->total;
+        $vat = (float) $inv->vat;
+        $ctx = ['branch_id' => $inv->branch_id, 'department_id' => $inv->department_id];
+        $lines = [
+            ['receivable', $s * $total, 'party_id' => $inv->party_id] + $ctx,
+            [$kind === 'sale' ? 'sales' : 'sales_returns', -$s * ($total - $vat)] + $ctx,
+            ['vat_output', -$s * $vat] + $ctx,
+        ];
+        $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
+        if (abs($cost) >= 0.005) {
+            $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;
+            $lines[] = ['inventory', $cost] + $ctx;
+        }
+        $this->write($inv, $kind, $inv->establishment_id, $inv->branch_id, $inv->issued_at ?? $inv->created_at,
+            ($kind === 'sale' ? 'فاتورة مبيعات ' : 'إشعار دائن ').$inv->number.($inv->party ? ' — '.$inv->party->name : ''), $inv->number, $lines, $inv->user_id);
+    }
+
+    public function purchase(Purchase $p): void
+    {
+        $kind = in_array($p->kind, ['return', 'purchase_return'], true) ? 'purchase_return' : 'purchase';
+        if ($p->status !== 'received') {
+            $this->remove($p, $kind);
+
+            return;
+        }
+        $s = $kind === 'purchase' ? 1 : -1;
+        $total = (float) $p->total;
+        $vat = (float) $p->vat;
+        $stock = $this->stockValue($p);
+        $nonStocked = $s * (float) $p->items()->whereHas('product', fn ($q) => $q->where('type', '!=', 'stock'))->get()
+            ->sum(fn ($i) => (float) $i->line_total - (float) $i->vat);
+        $residual = $s * ($total - $vat) - $stock - $nonStocked;
+        $ctx = ['branch_id' => $p->branch_id];
+        $this->write($p, $kind, $p->establishment_id, $p->branch_id, $p->purchase_date ?? $p->created_at,
+            ($kind === 'purchase' ? 'فاتورة مشتريات ' : 'مردود مشتريات ').$p->number.' — '.($p->supplier?->name ?? ''), $p->supplier_invoice_number ?: $p->number, [
+                ['inventory', $stock] + $ctx,
+                ['expense_supplies', $nonStocked, 'description' => 'أصناف غير مخزنية'] + $ctx,
+                ['inventory_adjustment', $residual, 'description' => 'فرق تخصيص الخصم/التقريب'] + $ctx,
+                ['vat_input', $s * $vat] + $ctx,
+                ['payable', -$s * $total, 'party_id' => $p->party_id] + $ctx,
+            ], $p->user_id);
+    }
+
+    public function movement(CashMovement $m): void
+    {
+        $fin = FinancialAccount::withTrashed()->find($m->financial_account_id);
+        if (! $fin) {
+            return;
+        }
+        $signed = ($m->direction === 'in' ? 1 : -1) * (float) $m->amount;
+        $counter = match ($m->category) {
+            // مقبوضات مبيعات بدون فاتورة (بيانات قديمة/مستوردة) تنزل إيراد مباشرة
+            'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
+            'customer_payment' => 'receivable',
+            'purchase', 'supplier_payment' => 'payable',
+            'expense' => match (true) {
+                $m->source_type === 'payroll_run' => 'salaries_payable',
+                $m->source_type === 'account_transfer' => 'transfer_fees',
+                default => 'expense_'.($m->expense_type ?: 'other'),
+            },
+            'income' => 'income_'.($m->expense_type ?: 'other'),
+            'deposit', 'withdrawal' => 'owner_current',
+            'transfer' => 'transfer_clearing',
+            default => 'owner_current',
+        };
+        $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
+        $party = in_array($counter, ['receivable', 'payable'], true) ? $m->party_id : null;
+        $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
+            (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
+                [Chart::forFinancial($fin)->id, $signed] + $ctx,
+                [$counter, -$signed, 'party_id' => $party] + $ctx,
+            ], $m->user_id);
+    }
+
+    public function payroll(PayrollRun $run): void
+    {
+        if (! in_array($run->status, ['approved', 'paid'], true)) {
+            $this->remove($run, 'payroll');
+
+            return;
+        }
+        $lines = [];
+        foreach ($run->items()->get() as $i) {
+            $ctx = ['branch_id' => $i->branch_id, 'department_id' => $i->department_id];
+            $net = (float) $i->net;
+            $gosiEe = (float) $i->gosi_employee;
+            $gosiEr = (float) $i->gosi_employer;
+            $other = (float) $i->other_deductions; // سلف تُسترد من الراتب
+            // الغياب والتأخير ينقصون التكلفة نفسها، فالمصروف = الصافي + حصة الموظف في التأمينات + الاستقطاعات الأخرى
+            $lines[] = ['expense_salaries', $net + $gosiEe + $other] + $ctx;
+            $lines[] = ['expense_gosi', $gosiEr] + $ctx;
+            $lines[] = ['salaries_payable', -$net] + $ctx;
+            $lines[] = ['gosi_payable', -($gosiEe + $gosiEr)] + $ctx;
+            $lines[] = ['employee_advances', -$other, 'description' => 'استرداد سلف/استقطاعات'] + $ctx;
+        }
+        // الاستحقاق بتاريخ آخر يوم في شهر المسير (أو تاريخ الاعتماد لو قبله)
+        $approved = \Illuminate\Support\Carbon::parse($run->approved_at ?? $run->updated_at)->timezone(config('app.display_timezone'));
+        $monthEnd = rescue(fn () => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth(), $approved, false);
+        $this->write($run, 'payroll', $run->establishment_id, $run->branch_id, $monthEnd->lt($approved) ? $monthEnd : $approved,
+            'استحقاق رواتب '.$run->monthLabel().' ('.$run->number.')', $run->number, $lines, $run->approved_by);
+    }
+
+    /** الرصيد اللي كان في الحساب قبل أول حركة = قيد افتتاحي مقابل الأرصدة الافتتاحية */
+    public function openingCash(FinancialAccount $fa): void
+    {
+        $account = Chart::forFinancial($fa);
+        $net = (float) CashMovement::where('financial_account_id', $fa->id)
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) AS n")->value('n');
+        $opening = round((float) $fa->balance - $net, 2);
+        $this->write($fa, 'opening_cash', $fa->establishment_id, $fa->branch_id, $fa->created_at, 'رصيد افتتاحي — '.$fa->name, null, [
+            [$account->id, $opening, 'branch_id' => $fa->branch_id],
+            ['opening_equity', -$opening, 'branch_id' => $fa->branch_id],
+        ], null, 'opening');
+    }
+
+    /** حركات المخزون اللي مالها فاتورة: كل سبب على حسابه المقابل */
+    public function stock(Model $source): void
+    {
+        $query = $source instanceof StockMovement
+            ? StockMovement::whereKey($source->id)
+            : StockMovement::where('source_type', $source->getMorphClass())->where('source_id', $source->getKey());
+        $rows = $query->join('locations', 'locations.id', '=', 'stock_movements.location_id')
+            ->join('branches', 'branches.id', '=', 'locations.branch_id')
+            ->selectRaw('stock_movements.reason, locations.branch_id, branches.establishment_id, SUM(stock_movements.quantity * stock_movements.unit_cost) AS value, MAX(stock_movements.created_at) AS at')
+            ->groupBy('stock_movements.reason', 'locations.branch_id', 'branches.establishment_id')->get();
+        if ($rows->isEmpty()) {
+            $this->remove($source, 'stock');
+
+            return;
+        }
+        $counterFor = fn (string $reason) => match ($reason) {
+            'manual_fill' => 'opening_equity',
+            'waste' => 'inventory_loss',
+            'count' => 'count_variance',
+            'transfer_out', 'transfer_in', 'transfer_reject', 'transfer_cancel' => 'inventory_loss',
+            default => 'inventory_adjustment',
+        };
+        $lines = [];
+        foreach ($rows as $r) {
+            $v = (float) $r->value;
+            $lines[] = ['inventory', $v, 'branch_id' => $r->branch_id];
+            $lines[] = [$counterFor($r->reason), -$v, 'branch_id' => $r->branch_id];
+        }
+        $labels = ['stock_order' => 'أمر مخزون', 'transfer' => 'تحويل مخزون', 'stock_count' => 'جرد مخزون'];
+        $number = $source->number ?? null;
+        $label = $source instanceof StockMovement ? 'تسوية كمية — '.($source->product?->name ?? '') : ($labels[$source->getMorphClass()] ?? 'مخزون').($number ? ' '.$number : '');
+        $branches = $rows->pluck('branch_id')->unique();
+        $this->write($source, 'stock', (int) $rows->first()->establishment_id, $branches->count() === 1 ? $branches->first() : null,
+            $rows->max('at'), $label, $number, $lines, $source->user_id ?? $source->created_by ?? null);
+    }
+
+    /** المخزون اللي دخل بدون أي حركة (أرصدة قديمة) بتكلفته الحالية */
+    public function openingStock(Establishment $est): void
+    {
+        $rows = DB::table('stock_levels')
+            ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
+            ->join('branches', 'branches.id', '=', 'locations.branch_id')
+            ->join('products', 'products.id', '=', 'stock_levels.product_id')
+            ->where('branches.establishment_id', $est->id)
+            ->selectRaw('locations.branch_id, SUM((stock_levels.quantity - COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.location_id = stock_levels.location_id AND sm.product_id = stock_levels.product_id), 0)) * products.cost) AS value')
+            ->groupBy('locations.branch_id')->get();
+        $lines = [];
+        foreach ($rows as $r) {
+            $lines[] = ['inventory', (float) $r->value, 'branch_id' => $r->branch_id];
+            $lines[] = ['opening_equity', -(float) $r->value, 'branch_id' => $r->branch_id];
+        }
+        $this->write($est, 'opening_stock', $est->id, null, $est->created_at, 'مخزون افتتاحي (أرصدة بدون حركات)', null, $lines, null, 'opening');
+    }
+
+    // ───────────────────────── الكتابة ─────────────────────────
+
+    private function stockValue(Model $doc): float
+    {
+        return round((float) StockMovement::where('source_type', $doc->getMorphClass())->where('source_id', $doc->getKey())
+            ->selectRaw('COALESCE(SUM(quantity * unit_cost), 0) AS v')->value('v'), 2);
+    }
+
+    public function remove(Model $source, string $kind): void
+    {
+        JournalEntry::where(['source_type' => $source->getMorphClass(), 'source_id' => $source->getKey(), 'source_kind' => $kind])->delete();
+    }
+
+    /**
+     * @param  array  $lines  [account (system_key|id), signed amount (+ مدين / - دائن), party_id?, branch_id?, department_id?, description?]
+     */
+    public function write(Model $source, string $kind, int $establishmentId, $branchId, $date, string $description, ?string $reference, array $lines, ?int $userId, string $entryKind = 'auto'): ?JournalEntry
+    {
+        $rows = [];
+        foreach ($lines as $line) {
+            $amount = round((float) $line[1], 2);
+            if (abs($amount) < 0.005) {
+                continue;
+            }
+            $accountId = is_int($line[0]) ? $line[0] : $this->accountId($establishmentId, $line[0]);
+            $k = implode('|', [$accountId, $line['party_id'] ?? '', $line['branch_id'] ?? '', $line['department_id'] ?? '', $line['description'] ?? '']);
+            $rows[$k] ??= ['ledger_account_id' => $accountId, 'party_id' => $line['party_id'] ?? null, 'branch_id' => $line['branch_id'] ?? null,
+                'department_id' => $line['department_id'] ?? null, 'description' => $line['description'] ?? null, 'amount' => 0];
+            $rows[$k]['amount'] = round($rows[$k]['amount'] + $amount, 2);
+        }
+        $rows = array_filter($rows, fn ($r) => abs($r['amount']) >= 0.005);
+        $diff = round(array_sum(array_column($rows, 'amount')), 2);
+        if (abs($diff) >= 0.005) {
+            throw new RuntimeException("قيد غير متوازن ({$diff}) للمستند {$source->getMorphClass()}#{$source->getKey()}");
+        }
+
+        $existing = JournalEntry::where(['source_type' => $source->getMorphClass(), 'source_id' => $source->getKey(), 'source_kind' => $kind])->first();
+        if (! $rows) {
+            $existing?->delete();
+
+            return null;
+        }
+        $total = round(array_sum(array_map(fn ($r) => max(0, $r['amount']), $rows)), 2);
+        $attrs = [
+            'establishment_id' => $establishmentId, 'branch_id' => $branchId,
+            'entry_date' => \Illuminate\Support\Carbon::parse($date ?? now())->timezone(config('app.display_timezone'))->toDateString(),
+            'kind' => $entryKind, 'description' => mb_substr($description, 0, 500), 'reference' => $reference ? mb_substr($reference, 0, 100) : null,
+            'total' => $total, 'user_id' => $userId,
+        ];
+
+        return DB::transaction(function () use ($existing, $attrs, $rows, $source, $kind, $establishmentId) {
+            $entry = $existing ?? new JournalEntry([
+                'number' => DocumentNumber::next($establishmentId, null, 'journal'),
+                'source_type' => $source->getMorphClass(), 'source_id' => $source->getKey(), 'source_kind' => $kind,
+            ]);
+            $entry->fill($attrs)->save();
+            $entry->lines()->delete();
+            $entry->lines()->createMany(array_map(fn ($r) => [
+                'ledger_account_id' => $r['ledger_account_id'], 'party_id' => $r['party_id'], 'branch_id' => $r['branch_id'],
+                'department_id' => $r['department_id'], 'description' => $r['description'],
+                'debit' => max(0, $r['amount']), 'credit' => max(0, -$r['amount']),
+            ], array_values($rows)));
+
+            return $entry;
+        });
+    }
+
+    public function accountId(int $establishmentId, string $key): int
+    {
+        if (! isset($this->keys[$establishmentId])) {
+            Chart::ensure($establishmentId);
+            $this->keys[$establishmentId] = LedgerAccount::where('establishment_id', $establishmentId)->whereNotNull('system_key')->pluck('id', 'system_key')->all();
+        }
+        if (! isset($this->keys[$establishmentId][$key])) {
+            // نوع مصروف/دخل جديد ما له حساب
+            $fallback = str_starts_with($key, 'income_') ? 'income_other' : (str_starts_with($key, 'expense_') ? 'expense_other' : null);
+            if (! $fallback || ! isset($this->keys[$establishmentId][$fallback])) {
+                throw new RuntimeException("حساب النظام «{$key}» غير موجود في دليل الحسابات");
+            }
+
+            return $this->keys[$establishmentId][$fallback];
+        }
+
+        return $this->keys[$establishmentId][$key];
+    }
+}

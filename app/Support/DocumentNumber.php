@@ -20,6 +20,7 @@ class DocumentNumber
         'stock_waste' => 'WS',
         'account_transfer' => 'AT',
         'payroll' => 'PAY',
+        'journal' => 'JV',
         'stock_count' => 'SC',
     ];
 

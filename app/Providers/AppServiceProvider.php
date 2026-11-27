@@ -16,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Accounting\Ledger::class);
     }
 
     public function boot(): void
@@ -29,8 +29,19 @@ class AppServiceProvider extends ServiceProvider
             'cash_movement' => CashMovement::class,
             'account_transfer' => \App\Models\AccountTransfer::class,
             'stock_count' => \App\Models\StockCount::class,
+            'payroll_run' => \App\Models\PayrollRun::class,
+            'financial_account' => \App\Models\FinancialAccount::class,
+            'stock_movement' => \App\Models\StockMovement::class,
+            'establishment' => \App\Models\Establishment::class,
+            'journal_entry' => \App\Models\JournalEntry::class,
             'user' => User::class,
         ]);
+
+        // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class] as $model) {
+            $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
+        }
+        \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));
 
         // كل صلاحية = Gate باسمها، والقرار من دور المستخدم
         foreach (Role::keys() as $permission) {

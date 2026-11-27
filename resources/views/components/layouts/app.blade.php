@@ -55,6 +55,12 @@
             ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
             ['account-transfers.index', 'التحويل بين الحسابات', 'M4 7h14l-3-3M20 17H6l3 3', $u->can('manage-cash')],
         ],
+        'المحاسبة' => [
+            ['accounting.home', 'نظرة محاسبية', 'M9 7h6m-6 4h6m-6 4h3M5 3h14v18H5z', $u->can('accounting')],
+            ['accounting.journal', 'دفتر اليومية', 'M4 5a2 2 0 012-2h12v16H6a2 2 0 00-2 2zm0 0v16M8 7h6', $u->can('accounting')],
+            ['accounting.chart', 'دليل الحسابات', 'M4 4h6v6H4zM14 14h6v6h-6zM7 10v7h7M17 4v10', $u->can('accounting')],
+            ['accounting.income', 'القوائم المالية', 'M4 20V10M10 20V4M16 20v-7M22 20H2', $u->can('accounting')],
+        ],
         'الموارد البشرية' => [
             ['hr.index', 'الموظفين', 'M17 20h5v-1a4 4 0 00-5-3.9M9 20H2v-1a5 5 0 0110 0v1M12 7a3 3 0 11-6 0 3 3 0 016 0zm8 2a2 2 0 11-4 0 2 2 0 014 0z', $u->can('hr')],
             ['hr.attendance', 'الحضور والانصراف', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('hr')],

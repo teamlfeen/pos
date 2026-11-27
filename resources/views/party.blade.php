@@ -1,6 +1,10 @@
 @php $f = fn ($v) => number_format((float) $v, 2); @endphp
 <x-layouts.app :title="'كشف حساب: '.$party->name">
     @php $back = $party->is_supplier && ! $party->is_customer ? ['suppliers', 'الموردين'] : ['customers', 'العملاء']; @endphp
+    @php $ledgerAcc = auth()->user()->can('accounting') ? \App\Models\LedgerAccount::where('establishment_id', $party->establishment_id)->where('system_key', $back[0] === 'suppliers' ? 'payable' : 'receivable')->first() : null; @endphp
+    <x-slot:actions>
+        @if ($ledgerAcc)<a href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">كشف الحساب في الدفاتر</a>@endif
+    </x-slot:actions>
     <a href="{{ route($back[0]) }}" class="mb-3 inline-block text-sm text-slate-500 hover:text-brand-600">→ {{ $back[1] }}</a>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <div class="card sm:col-span-2">

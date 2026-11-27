@@ -127,6 +127,25 @@ Route::middleware('auth')->group(function () {
         Route::post('/payroll/{run}/{action}', 'payrollAction')->name('payroll.action');
     });
 
+    // المحاسبة
+    Route::prefix('accounting')->name('accounting.')->middleware('can:accounting')->controller(\App\Http\Controllers\AccountingController::class)->group(function () {
+        Route::get('/', 'overview')->name('home');
+        Route::get('/accounts', 'chart')->name('chart');
+        Route::post('/accounts', 'storeAccount')->name('accounts.store');
+        Route::put('/accounts/{account}', 'updateAccount')->name('accounts.update');
+        Route::get('/journal', 'journal')->name('journal');
+        Route::post('/journal', 'storeEntry')->name('entries.store');
+        Route::get('/journal/{entry}', 'showEntry')->name('entries.show');
+        Route::get('/journal/{entry}/print', 'printEntry')->name('entries.print');
+        Route::post('/journal/{entry}/reverse', 'reverseEntry')->name('entries.reverse');
+        Route::get('/trial-balance', 'trialBalance')->name('trial-balance');
+        Route::get('/income-statement', 'incomeStatement')->name('income');
+        Route::get('/balance-sheet', 'balanceSheet')->name('balance-sheet');
+        Route::get('/statement', 'statement')->name('statement');
+        Route::post('/rebuild', 'rebuild')->name('rebuild');
+        Route::post('/lock', 'lock')->name('lock');
+    });
+
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
     Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'csv|pdf'])->name('reports.export');

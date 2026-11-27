@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Accounting;
+
+use App\Models\CashMovement;
+use App\Models\FinancialAccount;
+use App\Models\LedgerAccount;
+
+/**
+ * دليل الحسابات الافتراضي (على نمط الدليل الموحد للمنشآت الصغيرة في السعودية).
+ * الحسابات اللي لها system_key يرحّل عليها النظام تلقائياً، وكل حساب مالي
+ * (صندوق/بنك/محفظة) حساب فرعي تحت مجموعته.
+ */
+class Chart
+{
+    /** [code, name, name_en, type, is_group, system_key, children] */
+    public static function tree(): array
+    {
+        $expenses = [];
+        $n = 1;
+        foreach (CashMovement::EXPENSE_TYPES as $key => $label) {
+            $expenses[] = ['52'.str_pad((string) $n++, 2, '0', STR_PAD_LEFT), $label === 'أخرى' ? 'مصروفات أخرى' : 'مصروف '.$label, ucfirst($key).' expense', 'expense', false, 'expense_'.$key];
+        }
+        $expenses[] = ['52'.str_pad((string) $n, 2, '0', STR_PAD_LEFT), 'حصة المنشأة في التأمينات الاجتماعية', 'Employer GOSI', 'expense', false, 'expense_gosi'];
+        $incomes = [];
+        $n = 1;
+        foreach (CashMovement::INCOME_TYPES as $key => $label) {
+            $incomes[] = ['42'.str_pad((string) $n++, 2, '0', STR_PAD_LEFT), $label === 'أخرى' ? 'إيرادات متنوعة' : 'إيرادات '.$label, ucfirst($key).' income', 'revenue', false, 'income_'.$key];
+        }
+
+        return [
+            ['1', 'الأصول', 'Assets', 'asset', true, null, [
+                ['11', 'الأصول المتداولة', 'Current assets', 'asset', true, null, [
+                    ['1101', 'النقدية في الصناديق', 'Cash on hand', 'asset', true, 'group_cash'],
+                    ['1102', 'البنوك', 'Banks', 'asset', true, 'group_bank'],
+                    ['1103', 'المحافظ الإلكترونية', 'E-wallets', 'asset', true, 'group_wallet'],
+                    ['1104', 'حساب وسيط التحويلات', 'Transfers clearing', 'asset', false, 'transfer_clearing'],
+                    ['1110', 'العملاء (ذمم مدينة)', 'Accounts receivable', 'asset', false, 'receivable'],
+                    ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
+                    ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
+                    ['1140', 'سلف وعهد الموظفين', 'Employee advances', 'asset', false, 'employee_advances'],
+                    ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, null],
+                ]],
+                ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
+                    ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, null],
+                    ['1202', 'الأجهزة والحاسبات', 'Equipment & computers', 'asset', false, null],
+                    ['1203', 'السيارات', 'Vehicles', 'asset', false, null],
+                    ['1209', 'مجمع الإهلاك', 'Accumulated depreciation', 'asset', false, null],
+                ]],
+            ]],
+            ['2', 'الخصوم', 'Liabilities', 'liability', true, null, [
+                ['21', 'الخصوم المتداولة', 'Current liabilities', 'liability', true, null, [
+                    ['2101', 'الموردون (ذمم دائنة)', 'Accounts payable', 'liability', false, 'payable'],
+                    ['2102', 'ضريبة القيمة المضافة — المخرجات', 'VAT output', 'liability', false, 'vat_output'],
+                    ['2103', 'الرواتب المستحقة', 'Salaries payable', 'liability', false, 'salaries_payable'],
+                    ['2104', 'التأمينات الاجتماعية المستحقة', 'GOSI payable', 'liability', false, 'gosi_payable'],
+                    ['2105', 'مصروفات مستحقة', 'Accrued expenses', 'liability', false, null],
+                ]],
+                ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
+                    ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],
+                    ['2202', 'مخصص مكافأة نهاية الخدمة', 'End of service provision', 'liability', false, null],
+                ]],
+            ]],
+            ['3', 'حقوق الملكية', 'Equity', 'equity', true, null, [
+                ['3101', 'رأس المال', 'Capital', 'equity', false, 'capital'],
+                ['3102', 'جاري المالك', 'Owner current account', 'equity', false, 'owner_current'],
+                ['3103', 'الأرصدة الافتتاحية', 'Opening balances', 'equity', false, 'opening_equity'],
+                ['3104', 'الأرباح المحتجزة', 'Retained earnings', 'equity', false, 'retained_earnings'],
+            ]],
+            ['4', 'الإيرادات', 'Revenue', 'revenue', true, null, [
+                ['41', 'إيرادات النشاط', 'Operating revenue', 'revenue', true, null, [
+                    ['4101', 'المبيعات', 'Sales', 'revenue', false, 'sales'],
+                    ['4102', 'مردودات المبيعات', 'Sales returns', 'revenue', false, 'sales_returns'],
+                ]],
+                ['42', 'إيرادات أخرى', 'Other income', 'revenue', true, null, $incomes],
+            ]],
+            ['5', 'المصروفات', 'Expenses', 'expense', true, null, [
+                ['51', 'تكلفة المبيعات والمخزون', 'Cost of sales', 'expense', true, null, [
+                    ['5101', 'تكلفة البضاعة المباعة', 'Cost of goods sold', 'expense', false, 'cogs'],
+                    ['5102', 'تلف وعجز المخزون', 'Inventory loss', 'expense', false, 'inventory_loss'],
+                    ['5103', 'فروقات الجرد', 'Stock count variance', 'expense', false, 'count_variance'],
+                    ['5104', 'تسويات المخزون', 'Inventory adjustments', 'expense', false, 'inventory_adjustment'],
+                ]],
+                ['52', 'المصروفات التشغيلية', 'Operating expenses', 'expense', true, null, $expenses],
+                ['53', 'المصروفات البنكية', 'Bank charges', 'expense', true, null, [
+                    ['5301', 'عمولات أجهزة الشبكة', 'Card terminal fees', 'expense', false, 'card_fees'],
+                    ['5302', 'رسوم التحويلات البنكية', 'Transfer fees', 'expense', false, 'transfer_fees'],
+                ]],
+            ]],
+        ];
+    }
+
+    /** ينشئ الدليل الناقص (ما يغيّر الموجود) ويربط الحسابات المالية */
+    public static function ensure(int $establishmentId): void
+    {
+        $existing = LedgerAccount::where('establishment_id', $establishmentId)->get();
+        $byCode = $existing->keyBy('code');
+        $byKey = $existing->whereNotNull('system_key')->keyBy('system_key');
+
+        $walk = function (array $nodes, ?int $parentId) use (&$walk, $establishmentId, $byCode, $byKey) {
+            foreach ($nodes as $node) {
+                [$code, $name, $nameEn, $type, $isGroup, $key] = $node;
+                $account = ($key ? $byKey->get($key) : null) ?? $byCode->get($code);
+                if (! $account) {
+                    $account = LedgerAccount::create([
+                        'establishment_id' => $establishmentId, 'parent_id' => $parentId, 'code' => $code, 'name' => $name,
+                        'name_en' => $nameEn, 'type' => $type, 'is_group' => $isGroup, 'system_key' => $key,
+                    ]);
+                }
+                if (! empty($node[6])) {
+                    $walk($node[6], $account->id);
+                }
+            }
+        };
+        $walk(self::tree(), null);
+
+        FinancialAccount::where('establishment_id', $establishmentId)->withTrashed()->get()->each(fn ($fa) => self::forFinancial($fa));
+    }
+
+    /** الحساب الفرعي للحساب المالي (ينشأ أول مرة تحت مجموعته) */
+    public static function forFinancial(FinancialAccount $fa): LedgerAccount
+    {
+        $account = LedgerAccount::where('financial_account_id', $fa->id)->first();
+        $name = $fa->name.($fa->bank_name && ! str_contains($fa->name, $fa->bank_name) ? ' — '.$fa->bank_name : '');
+        if ($account) {
+            if ($account->name !== $name || $account->is_active !== (bool) ($fa->is_active && ! $fa->trashed())) {
+                $account->update(['name' => $name, 'is_active' => $fa->is_active && ! $fa->trashed()]);
+            }
+
+            return $account;
+        }
+        $group = LedgerAccount::where('establishment_id', $fa->establishment_id)->where('system_key', 'group_'.$fa->type)->first();
+        if (! $group) {
+            self::ensure($fa->establishment_id);
+
+            return LedgerAccount::where('financial_account_id', $fa->id)->firstOrFail();
+        }
+        $last = LedgerAccount::where('parent_id', $group->id)->pluck('code')->map(fn ($c) => (int) substr($c, strlen($group->code)))->max() ?? 0;
+
+        return LedgerAccount::create([
+            'establishment_id' => $fa->establishment_id, 'parent_id' => $group->id,
+            'code' => $group->code.str_pad((string) ($last + 1), 2, '0', STR_PAD_LEFT), 'name' => $name,
+            'type' => 'asset', 'financial_account_id' => $fa->id, 'is_active' => $fa->is_active && ! $fa->trashed(),
+        ]);
+    }
+}

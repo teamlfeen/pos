@@ -14,3 +14,12 @@ Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $r
 })->purpose('إبلاغ/اعتماد الفواتير المعلقة لدى هيئة الزكاة');
 
 Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
+
+// إعادة بناء القيود التلقائية من المستندات (آمن للتكرار)
+Artisan::command('accounting:rebuild {establishment?}', function (\App\Accounting\Ledger $ledger) {
+    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : \App\Models\Establishment::pluck('id')->all();
+    foreach ($ids as $id) {
+        $r = $ledger->rebuild($id);
+        $this->info("المنشأة {$id}: رُحّل {$r['documents']} مستند — {$r['entries']} قيد");
+    }
+})->purpose('إعادة ترحيل القيود التلقائية لكل المستندات');

@@ -148,6 +148,9 @@ class DatabaseSeeder extends Seeder
             $this->seedPurchaseReturn($est, $owner);
             $this->seedPromotions($est, $owner, $cashier);
         }
+
+        // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
+        app(\App\Accounting\Ledger::class)->rebuild($est->id);
     }
 
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
