@@ -26,6 +26,10 @@
             </form>
         @endif
     </x-slot:actions>
+    {{-- تابات الفواتير تحت تابات العمل مباشرة: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
+    <x-slot:subbar>
+        <div id="invTabs" class="flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="الفواتير المفتوحة"></div>
+    </x-slot:subbar>
 
     {{-- طلبات المتجر الإلكتروني: ترسمها الشاشة وتتحدث كل 20 ثانية --}}
     {{-- طلبات المتجر والموظفين: سطر واحد لكل نوع يسكرول بالعرض عشان الفاتورة تبقى فوق --}}
@@ -49,8 +53,6 @@
 
     <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
-            {{-- تابات الفواتير: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
-            <div id="invTabs" class="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="الفواتير المفتوحة"></div>
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
                 <input id="scan" class="input text-lg" placeholder="امسح الباركود أو اكتب اسم الصنف / الرمز…" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">

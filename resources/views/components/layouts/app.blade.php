@@ -228,6 +228,10 @@
                 <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
         </div>
+        {{-- شريط ثانٍ تحت تابات العمل (مثل تابات الفواتير في نقطة البيع) --}}
+        @isset($subbar)
+            <div class="print:hidden border-b border-slate-200 bg-slate-50 px-3 py-1.5 sm:px-6 dark:border-slate-800 dark:bg-slate-950">{{ $subbar }}</div>
+        @endisset
 
         <main class="w-full flex-1 p-6 2xl:px-10">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">
