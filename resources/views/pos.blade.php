@@ -246,8 +246,9 @@
                 <label class="pk-seg"><input type="radio" name="ptype" value="pct" class="sr-only" checked><span>نسبة %</span></label>
                 <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>مبلغ (⃁)</span></label>
             </div>
-            <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="القيمة"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-lg text-slate-400"></span></div>
-            <div id="padChips" class="flex flex-wrap gap-1.5"></div>
+            <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="القيمة"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-2xl font-semibold text-slate-400"></span></div>
+            <p id="padHint" class="-mt-1 text-xs text-slate-500" hidden></p>
+            <div id="padChipsBox"><div id="padChipsHead" class="mb-1 text-xs font-medium text-slate-500" hidden></div><div id="padChips" class="flex flex-wrap gap-1.5"></div></div>
             <div id="padKeys" class="grid grid-cols-3 gap-2" dir="ltr">
                 @foreach (['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'] as $k)<button type="button" class="pad-key" data-k="{{ $k }}" @if ($k === '⌫') aria-label="مسح رقم" @endif>{{ $k }}</button>@endforeach
             </div>
@@ -557,7 +558,10 @@
             openPad({
                 title: 'خصم على إجمالي الفاتورة', seg: true, type: invDisc?.type || 'pct', value: invDisc ? String(invDisc.value) : '',
                 chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v}))
-                    : [1, 5, 10, 50].map(u => r2(before() - Math.floor(before() / u) * u)).filter((v, i, a) => v > 0.004 && a.indexOf(v) === i).map(v => ({label: `${money(before() - v)} (−${money(v)})`, value: v})),
+                    : [1, 5, 10, 50].map(u => r2(before() - Math.floor(before() / u) * u)).filter((v, i, a) => v > 0.004 && a.indexOf(v) === i).map(v => ({value: v,
+                        html: `<span class="font-semibold">${sarHtml(before() - v)}</span> <span class="text-xs text-emerald-700 dark:text-emerald-400">خصم ${money(v)}</span>`})),
+                chipsHead: t => t === 'pct' ? 'نسب جاهزة' : 'تقريب الإجمالي إلى',
+                hint: t => t === 'pct' ? 'اكتب نسبة الخصم من إجمالي الفاتورة — مثلاً 10 تعني 10%' : 'اكتب مبلغ الخصم بالريال — يُطرح من إجمالي الفاتورة',
                 info: (t, v) => { const b = before(), d = t === 'pct' ? b * Math.min(100, v) / 100 : Math.min(v, b);
                     return `<div class="flex items-center justify-between"><span class="text-slate-500">الإجمالي قبل الخصم</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`
                         + (DISC_LIMIT !== null && (t === 'pct' ? v : b > 0 ? v / b * 100 : 0) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">أعلى من حدك ${pctTxt(DISC_LIMIT)}% — يحتاج موافقة المدير عند الدفع</div>` : ''); },
@@ -585,9 +589,10 @@
         function padDraw() {
             const t = padType(), v = +($('padVal').value.replace(',', '.')) || 0;
             $('padUnit').textContent = t === 'pct' ? '%' : t === 'amt' ? '⃁' : (pad.unit || '');
-            const chips = pad.chips?.(t) || [];
-            $('padChips').innerHTML = chips.map(c => `<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm tabular-nums" data-chip="${c.value}">${esc(c.label)}</button>`).join('');
-            $('padChips').hidden = !chips.length;
+            const chips = pad.chips?.(t) || [], head = pad.chipsHead?.(t) || '', hint = pad.hint?.(t) || '';
+            $('padChips').innerHTML = chips.map(c => `<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm tabular-nums" data-chip="${c.value}">${c.html || esc(c.label)}</button>`).join('');
+            $('padChipsBox').hidden = !chips.length; $('padChipsHead').textContent = head; $('padChipsHead').hidden = !head;
+            $('padHint').textContent = hint; $('padHint').hidden = !hint;
             const info = pad.info?.(t, v) || '';
             $('padInfo').innerHTML = info; $('padInfo').hidden = !info;
         }
@@ -1739,6 +1744,7 @@
             const l = cart[+inp.dataset.i]; if (!l) return;
             if (inp.dataset.f === 'qty') return openPad({title: 'الكمية — ' + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : 'اكتب الكمية', onOk: (t, v) => setQty(l, v)});
             openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
+                hint: () => 'اكتب مبلغ الخصم على هذا السطر بالريال',
                 info: (t, v) => { const b = l.qty * l.price, d = Math.min(Math.max(0, v), b);
                     return `<div class="flex items-center justify-between"><span class="text-slate-500">قيمة السطر</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`; },
                 validate: (t, v) => v < 0 ? 'قيمة غير صحيحة' : v > l.qty * l.price + 0.004 ? 'الخصم أكبر من قيمة السطر' : null,
