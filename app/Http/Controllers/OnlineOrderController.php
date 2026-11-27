@@ -98,9 +98,12 @@ class OnlineOrderController extends Controller
         $payments = CashMovement::with('party:id,name')->whereIn('financial_account_id', $custodyAccounts->keys())->whereIn('branch_id', $branchIds)
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
             ->groupBy(fn ($m) => $custodyAccounts[$m->financial_account_id]);
+        // أوراق شيكات مع المحصّلين (تُستلم من شاشة الشيكات)
+        $heldCheques = \App\Models\Cheque::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->where('status', 'pending')->withCollector()
+            ->get(['id', 'holder_id', 'amount'])->groupBy('holder_id');
         // مندوبو فروعي + أي موظف عليه طلبات أو عهدة (حتى لو تغيّرت صلاحيته)
         $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))
-            ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys()->merge($payments->keys()))->get())->unique('id')->sortBy('name')->values();
+            ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys()->merge($payments->keys())->merge($heldCheques->keys()))->get())->unique('id')->sortBy('name')->values();
         $accounts = FinancialAccount::whereIn('custodian_id', $drivers->pluck('id'))->get()->keyBy('custodian_id');
         $today = now(config('app.display_timezone'))->startOfDay()->utc();
 
@@ -110,6 +113,7 @@ class OnlineOrderController extends Controller
                 'out' => ($orders[$d->id] ?? collect())->where('status', 'out_for_delivery')->values(),
                 'custody' => ($orders[$d->id] ?? collect())->filter->inCustody()->values(),
                 'payments' => $payments[$d->id] ?? collect(),
+                'cheques' => $heldCheques[$d->id] ?? collect(),
                 'balance' => (float) ($accounts[$d->id]->balance ?? 0),
                 'account' => $accounts[$d->id] ?? null,
                 'today' => OnlineOrder::where('driver_id', $d->id)->where('delivered_at', '>=', $today)->count(),

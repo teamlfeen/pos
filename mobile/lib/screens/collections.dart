@@ -62,6 +62,9 @@ class CollectionsSummaryCardState extends State<CollectionsSummaryCard> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(custody > 0 ? 'عهدتك ${money(custody)}' : 'ما عليك عهدة نقدية', style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text('تحصيلات اليوم ${s['today']['count']} · ${money(_d(s['today']['total']))}', style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+                  if ((s['cheques_held']?['count'] ?? 0) > 0)
+                    Text('${s['cheques_held']['count']} ورقة شيك معك · ${money(_d(s['cheques_held']['amount']))}',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.onSurface)),
                 ]),
               ),
               const Text('تحصيلاتي'),
@@ -153,6 +156,17 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
           ]),
         ),
       ),
+      if ((s['cheques_held']?['count'] ?? 0) > 0) ...[
+        const SizedBox(height: 8),
+        Card(
+          shape: RoundedRectangleBorder(side: BorderSide(color: c.onSurface, width: 1.5), borderRadius: BorderRadius.circular(12)),
+          child: ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: Text('${s['cheques_held']['count']} ورقة شيك معك · ${money(_d(s['cheques_held']['amount']))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('سلّم أوراق الشيكات للمكتب، ما تنودع في البنك قبل ما يستلمها المحاسب'),
+          ),
+        ),
+      ],
       const SizedBox(height: 8),
       Card(
         child: Padding(
@@ -205,7 +219,7 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
                   m['method_label'],
                   if (m['via'] != null) m['via'],
                   if (m['reference'] != null) '\u2066${m['reference']}\u2069',
-                  _time(m['at'], _days > 1 || m['status'] == 'custody'),
+                  _time(m['at'], _days > 1 || m['status'] == 'custody' || m['status'] == 'cheque_held'),
                 ].join(' · ')),
                 trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(money(_d(m['amount'])), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -228,8 +242,8 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final custody = m['status'] == 'custody';
-    final label = m['settlement'] != null ? 'تسلّم · ${m['settlement']['number']}' : m['status_label'];
+    final custody = m['status'] == 'custody' || m['status'] == 'cheque_held';
+    final label = m['settlement'] != null ? 'تسلّم · ${m['settlement']['number']}' : (m['status'] == 'cheque_held' ? 'الورقة معك' : m['status_label']);
     return Container(
       margin: const EdgeInsets.only(top: 2),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),

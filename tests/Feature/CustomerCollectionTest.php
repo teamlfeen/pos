@@ -98,9 +98,41 @@ class CustomerCollectionTest extends TestCase
 
         $mine = $this->getJson('/api/v1/collections/mine')->assertOk();
         $item = collect($mine->json('data.items'))->firstWhere('id', $m->id);
-        $this->assertSame('cheque_pending', $item['status']);
-        $this->assertStringContainsString('تحت التحصيل', $item['status_label']);
+        $this->assertSame('cheque_held', $item['status']);
+        $this->assertStringContainsString('سلّمه للمكتب', $item['status_label']);
+        $mine->assertJsonPath('data.cheques_held.count', 1)->assertJsonPath('data.cheques_held.amount', 400);
         $this->assertEqualsWithDelta(400, collect($mine->json('data.today.by_method'))->firstWhere('method', 'cheque')['amount'], 0.001);
+    }
+
+    public function test_cheque_paper_must_reach_the_office_before_deposit(): void
+    {
+        Sanctum::actingAs($this->collector);
+        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cheque', 'amount' => 250, 'cheque_number' => '55120',
+            'cheque_bank' => 'البنك الأهلي', 'due_date' => now()->toDateString()])->assertCreated()->json('data.id');
+        $cheque = CashMovement::findOrFail($id)->cheque;
+        $this->assertSame($this->collector->id, $cheque->holder_id);
+        $this->assertTrue($cheque->isWithCollector());
+
+        $bank = \App\Models\FinancialAccount::where('establishment_id', $this->owner->establishment_id)->where('type', 'bank')->where('is_active', true)->first();
+        $this->actingAs($this->owner)->get(route('cheques.index', ['dir' => 'in', 'holder' => 'collector']))->assertOk()
+            ->assertSee('أوراق شيكات مع المحصّلين')->assertSee('الورقة مع المحصّل سامي المحصّل')->assertSee('استلام الكل');
+        // ما يتحصّل والورقة مع المحصّل
+        $this->post(route('cheques.collect', $cheque), ['bank_account_id' => $bank->id, 'settled_on' => now()->toDateString()])->assertSessionHasErrors('cheque');
+        $this->assertSame('pending', $cheque->fresh()->status);
+
+        $this->post(route('cheques.receive'), ['holder_id' => $this->collector->id])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $cheque->refresh();
+        $this->assertFalse($cheque->isWithCollector());
+        $this->assertSame($this->owner->id, $cheque->received_by);
+        // استلام مرة ثانية مرفوض
+        $this->post(route('cheques.receive'), ['ids' => [$cheque->id]])->assertSessionHasErrors('cheque');
+
+        Sanctum::actingAs($this->collector);
+        $mine = $this->getJson('/api/v1/collections/mine')->assertOk()->assertJsonPath('data.cheques_held.count', 0);
+        $this->assertStringContainsString('في المكتب', collect($mine->json('data.items'))->firstWhere('id', $id)['status_label']);
+
+        $this->actingAs($this->owner)->post(route('cheques.collect', $cheque), ['bank_account_id' => $bank->id, 'settled_on' => now()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame('collected', $cheque->fresh()->status);
     }
 
     public function test_cashier_settles_collections_from_custody_page_and_cancel_returns_them(): void

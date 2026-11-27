@@ -27,9 +27,11 @@ class ChequeController extends Controller
             ->when($status !== 'all', fn ($w) => $w->where('status', $status))
             ->when($request->query('due') === 'overdue', fn ($w) => $w->whereDate('due_date', '<=', $today))
             ->when($request->query('due') === 'week', fn ($w) => $w->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString()))
+            ->when($request->query('holder') === 'collector', fn ($w) => $w->withCollector())
+            ->when($request->filled('holder_id'), fn ($w) => $w->where('holder_id', (int) $request->query('holder_id')))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', 'like', "%$q%")->orWhere('bank_name', 'like', "%$q%")
                 ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('phone', 'like', "%$q%"))))
-            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number')
+            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number', 'holder:id,name', 'receivedBy:id,name')
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderBy($status === 'pending' ? 'due_date' : 'updated_at', $status === 'pending' ? 'asc' : 'desc')
             ->paginate(25)->withQueryString();
 
@@ -42,8 +44,12 @@ class ChequeController extends Controller
                 'in' => $stat('in'), 'out' => $stat('out'),
                 'in_due' => $stat('in', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
                 'out_due' => $stat('out', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
+                'held' => (object) ['count' => ($h = (clone $pending)->where('direction', 'in')->withCollector())->count(), 'sum' => round((float) $h->sum('amount'), 2)],
                 'bounced' => (clone $base)->where('status', 'bounced')->where('bounced_at', '>=', now($tz)->startOfMonth()->utc())->count(),
             ],
+            // المحصّلين اللي معهم أوراق (فلتر + الاستلام الجماعي)
+            'holders' => (clone $base)->where('direction', 'in')->where('status', 'pending')->withCollector()->with('holder:id,name')->get(['id', 'holder_id', 'amount'])
+                ->groupBy('holder_id')->map(fn ($g) => (object) ['user' => $g->first()->holder, 'count' => $g->count(), 'sum' => round((float) $g->sum('amount'), 2)])->values(),
             'banks' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'balance', 'type']),
             'holding' => collect(['in', 'out'])->mapWithKeys(fn ($d) => [$d => FinancialAccount::where('establishment_id', $u->establishment_id)->where('type', $d === 'in' ? 'cheque_in' : 'cheque_out')->value('balance')]),
         ]);
@@ -59,6 +65,25 @@ class ChequeController extends Controller
         $cheques->collect($cheque, (int) $data['bank_account_id'], $data['settled_on'], $u);
 
         return back()->with('status', ($cheque->direction === 'in' ? 'تم تحصيل الشيك ' : 'تم تسجيل صرف الشيك ').$cheque->number.' بمبلغ '.number_format((float) $cheque->amount, 2).'.');
+    }
+
+    /** استلام أوراق الشيكات من المحصّل في المكتب (المحددة، أو كل اللي مع محصّل معيّن) */
+    public function receive(Request $request, ChequeService $cheques): RedirectResponse
+    {
+        $u = $request->user();
+        abort_unless($u->can('manage-cash'), 403);
+        $data = $request->validate(['ids' => ['nullable', 'array'], 'ids.*' => ['integer'], 'holder_id' => ['nullable', 'integer']]);
+        abort_if(empty($data['ids']) && empty($data['holder_id']), 422);
+        $list = Cheque::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())->where('direction', 'in')
+            ->when(! empty($data['ids']), fn ($w) => $w->whereIn('id', $data['ids']))
+            ->when(! empty($data['holder_id']), fn ($w) => $w->where('holder_id', $data['holder_id'])->withCollector()->where('status', 'pending'))
+            ->get();
+        if ($list->isEmpty()) {
+            return back()->withErrors(['cheque' => 'ما فيه شيكات مع المحصّل للاستلام.']);
+        }
+        $n = $cheques->receive($list, $u);
+
+        return back()->with('status', 'تم استلام '.$n.' '.($n === 1 ? 'شيك' : 'شيكات').' في المكتب بمبلغ '.number_format((float) $list->sum('amount'), 2).' — جاهزة للإيداع.');
     }
 
     public function bounce(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse

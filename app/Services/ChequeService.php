@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * دورة الشيك بعد السند:
  * - تحصيل الشيك المستلم: تحويل من «شيكات تحت التحصيل» للبنك. صرف الشيك الصادر: تحويل من البنك لـ«شيكات صادرة».
+ * - الشيك من محصّل ميداني: الورقة معه لين يستلمها المكتب (receive)، وقبلها ما يتحصّل.
  * - الارتداد: لو كان محصّل يُلغى تحويل التحصيل أول، ثم يُلغى السند بحركة عكسية فيرجع رصيد العميل/المورد.
  */
 class ChequeService
@@ -23,6 +24,9 @@ class ChequeService
             $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
             if ($c->status !== 'pending') {
                 throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
+            }
+            if ($c->isWithCollector()) {
+                throw ValidationException::withMessages(['cheque' => 'ورقة الشيك '.$c->number.' لسه مع المحصّل '.$c->holder?->name.'. سجّل استلامها في المكتب أول.']);
             }
             $bank = FinancialAccount::where('establishment_id', $c->establishment_id)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->where('is_active', true)->find($bankAccountId);
             if (! $bank) {
@@ -38,6 +42,31 @@ class ChequeService
             $c->update(['status' => 'collected', 'bank_account_id' => $bank->id, 'account_transfer_id' => $transfer->id, 'settled_on' => $date, 'settled_by' => $user->id]);
 
             return $c;
+        });
+    }
+
+    /**
+     * استلام أوراق شيكات من المحصّل في المكتب (دفعة واحدة لنفس المحصّل أو أكثر).
+     *
+     * @param  iterable<int, Cheque>  $cheques
+     */
+    public function receive(iterable $cheques, User $user): int
+    {
+        return DB::transaction(function () use ($cheques, $user) {
+            $n = 0;
+            foreach ($cheques as $cheque) {
+                $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
+                if (! $c->isWithCollector()) {
+                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' مو مع محصّل (أو تسلّم قبل).']);
+                }
+                if ($c->status !== 'pending') {
+                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
+                }
+                $c->update(['received_at' => now(), 'received_by' => $user->id]);
+                $n++;
+            }
+
+            return $n;
         });
     }
 

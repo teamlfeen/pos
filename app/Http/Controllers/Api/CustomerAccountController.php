@@ -77,7 +77,7 @@ class CustomerAccountController extends Controller
 
     /**
      * «تحصيلاتي» للمحصّل: إجمالي اليوم حسب الطريقة، والنقد اللي لسه في عهدته (ما تسلّم للصندوق)،
-     * والقائمة = تحصيلات آخر ?days= يوم (افتراضي اليوم) + أي نقد في العهدة مهما كان قديم.
+     * والقائمة = تحصيلات آخر ?days= يوم (افتراضي اليوم) + أي نقد في العهدة أو ورقة شيك معه مهما كان قديم.
      */
     public function mine(Request $request): JsonResponse
     {
@@ -91,11 +91,14 @@ class CustomerAccountController extends Controller
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->where('channel', 'app');
         $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');
         $inCustody = fn ($m) => $m->method === 'cash' && $custodyIds->contains($m->financial_account_id) && ! $m->custody_transfer_id;
+        $held = fn ($m) => $m->method === 'cheque' && $m->cheque?->status === 'pending' && $m->cheque->isWithCollector();
         $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name', 'cheque')
-            ->where(fn ($q) => $q->where('created_at', '>=', $from)->orWhere(fn ($w) => $w->where('method', 'cash')->whereIn('financial_account_id', $custodyIds)->whereNull('custody_transfer_id')))
+            ->where(fn ($q) => $q->where('created_at', '>=', $from)->orWhere(fn ($w) => $w->where('method', 'cash')->whereIn('financial_account_id', $custodyIds)->whereNull('custody_transfer_id'))
+                ->orWhereHas('cheque', fn ($c) => $c->where('status', 'pending')->withCollector()))
             ->latest()->limit(200)->get();
         $todayRows = $items->filter(fn ($m) => $m->created_at >= $today);
         $custody = $items->filter($inCustody);
+        $cheques = $items->filter($held);
 
         return response()->json(['data' => [
             'today' => ['count' => $todayRows->count(), 'total' => round((float) $todayRows->sum('amount'), 2),
@@ -104,14 +107,17 @@ class CustomerAccountController extends Controller
                 'oldest_at' => $custody->min('created_at')?->toIso8601String(),
                 // رصيد حساب العهدة كامل (يشمل نقد طلبات التوصيل) والحد من بيانات المستخدم
                 'balance' => $user->custodyBalance(), 'limit' => $user->custody_limit === null ? null : (float) $user->custody_limit],
+            // أوراق شيكات معه لسه ما سلّمها للمكتب
+            'cheques_held' => ['count' => $cheques->count(), 'amount' => round((float) $cheques->sum('amount'), 2)],
             'days' => $days,
             'items' => $items->map(fn (CashMovement $m) => [
                 'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
                 'reference' => $m->reference, 'at' => $m->created_at->toIso8601String(),
                 'party' => $m->party ? ['id' => $m->party->id, 'name' => $m->party->name] : null,
                 'via' => match ($m->method) { 'card' => $m->terminal?->name, 'transfer' => $m->financialAccount?->name, 'cheque' => $m->cheque?->bank_name, default => null },
-                'status' => $inCustody($m) ? 'custody' : match ($m->method) { 'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct' },
-                'status_label' => $inCustody($m) ? 'في عهدتك' : match ($m->method) { 'cash' => 'تسلّم للصندوق', 'cheque' => 'شيك '.$m->cheque?->statusLabel().' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة' },
+                'status' => $inCustody($m) ? 'custody' : ($held($m) ? 'cheque_held' : match ($m->method) { 'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct' }),
+                'status_label' => $inCustody($m) ? 'في عهدتك' : ($held($m) ? 'الشيك معك — سلّمه للمكتب · استحقاق '.$m->cheque->due_date->format('Y-m-d') : match ($m->method) { 'cash' => 'تسلّم للصندوق',
+                    'cheque' => 'شيك '.$m->cheque?->statusLabel().($m->cheque?->received_at ? ' · في المكتب' : '').' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة' }),
                 'settlement' => $m->custodyTransfer ? ['number' => $m->custodyTransfer->number, 'date' => $m->custodyTransfer->transfer_date?->toDateString()] : null,
             ])->values(),
         ]]);

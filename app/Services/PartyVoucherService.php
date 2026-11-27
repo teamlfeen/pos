@@ -61,6 +61,8 @@ class PartyVoucherService
                     'establishment_id' => $register->branch->establishment_id, 'branch_id' => $register->branch_id, 'direction' => $direction,
                     'party_id' => $locked->id, 'cash_movement_id' => $movement->id, 'number' => $payment['cheque_number'],
                     'bank_name' => $payment['cheque_bank'], 'due_date' => $payment['due_date'], 'amount' => $amount,
+                    // تحصيل ميداني: الورقة مع المحصّل لين يسلّمها للمكتب
+                    'holder_id' => $channel === 'app' && $direction === 'in' ? $user->id : null,
                 ]);
             }
             $movement->forceFill([

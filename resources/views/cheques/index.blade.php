@@ -16,8 +16,8 @@
     @endif
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="شيكات مستلمة تحت التحصيل" :value="$summary['in']->sum" money :hint="$summary['in']->count.' شيك'.($summary['bounced'] ? ' · '.$summary['bounced'].' مرتد هذا الشهر' : '')" />
-        <x-stat label="مستلمة تستحق خلال 7 أيام أو فاتت" :value="$summary['in_due']->sum" money :tone="$summary['in_due']->count ? 'warn' : null" :hint="$summary['in_due']->count.' شيك — جهّزها للإيداع'" />
+        <x-stat label="شيكات مستلمة تحت التحصيل" :value="$summary['in']->sum" money :hint="$summary['in']->count.' شيك'.($summary['held']->count ? ' · '.$summary['held']->count.' مع المحصّلين' : '').($summary['bounced'] ? ' · '.$summary['bounced'].' مرتد هذا الشهر' : '')" />
+ <x-stat label="مستلمة تستحق خلال 7 أيام أو فاتت" :value="$summary['in_due']->sum" money :tone="$summary['in_due']->count ? 'warn' : null" :hint="$summary['in_due']->count.' شيك — جهّزها للإيداع'" />
         <x-stat label="شيكات صادرة لم تُصرف" :value="$summary['out']->sum" money :hint="$summary['out']->count.' شيك'" />
         <x-stat label="صادرة تستحق خلال 7 أيام أو فاتت" :value="$summary['out_due']->sum" money :tone="$summary['out_due']->count ? 'warn' : null" :hint="$summary['out_due']->count.' شيك — تأكد من رصيد البنك'" />
     </div>
@@ -35,10 +35,40 @@
         </div>
     </div>
 
+    @if ($in && $holders->isNotEmpty())
+        <div class="card mb-4">
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="font-semibold">أوراق شيكات مع المحصّلين</h3>
+                <p class="text-xs text-slate-500">استلمها في المكتب قبل الإيداع — ما يتحصّل الشيك وورقته لسه مع المحصّل.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($holders as $h)
+                    <div class="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+                        <a href="{{ route('cheques.index', ['dir' => 'in', 'status' => 'pending', 'holder_id' => $h->user?->id]) }}" class="hover:underline">
+                            <div class="font-medium">{{ $h->user?->name }}</div>
+                            <div class="text-xs text-slate-500">{{ $h->count }} {{ $h->count === 1 ? 'شيك' : 'شيكات' }} · <bdi dir="ltr" class="tabular-nums">{{ $f($h->sum) }}</bdi></div>
+                        </a>
+                        @if ($canCash)
+                            <form method="POST" action="{{ route('cheques.receive') }}" onsubmit="return confirm('استلام {{ $h->count }} ورقة شيك من {{ $h->user?->name }} في المكتب؟')">
+                                @csrf <input type="hidden" name="holder_id" value="{{ $h->user?->id }}">
+                                <button class="btn btn-primary !px-3 !py-1.5 text-sm">استلام الكل</button>
+                            </form>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     <x-filter-bar search="رقم الشيك، البنك، الطرف، الجوال" :keep="['dir' => $dir, 'status' => $status]">
         <div><label class="label !text-xs" for="cf-due">الاستحقاق</label><select id="cf-due" name="due" class="input !w-40">
             @foreach (['' => 'كل التواريخ', 'overdue' => 'جا تاريخه', 'week' => 'خلال 7 أيام'] as $k => $l)<option value="{{ $k }}" @selected(request('due', '') === $k)>{{ $l }}</option>@endforeach
         </select></div>
+        @if ($in)
+            <div><label class="label !text-xs" for="cf-holder">الورقة</label><select id="cf-holder" name="holder" class="input !w-40">
+                @foreach (['' => 'الكل', 'collector' => 'مع المحصّلين'] as $k => $l)<option value="{{ $k }}" @selected(request('holder', '') === $k)>{{ $l }}</option>@endforeach
+            </select></div>
+        @endif
     </x-filter-bar>
 
     <div class="card overflow-x-auto">
@@ -57,10 +87,14 @@
                         <span @class(['badge', '!bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900' => $c->status === 'collected'])>{{ $c->statusLabel() }}</span>
                         @if ($c->status === 'collected')<div class="mt-1 text-xs text-slate-500">{{ $c->bankAccount?->name }} · <bdi dir="ltr">{{ $c->settled_on?->format('Y-m-d') }}</bdi>@if ($c->transfer) · <a href="{{ route('account-transfers.voucher', $c->transfer) }}" target="_blank" class="hover:underline" dir="ltr">{{ $c->transfer->number }}</a>@endif</div>@endif
                         @if ($c->status === 'bounced')<div class="mt-1 text-xs text-rose-600">{{ $c->bounce_reason }}</div>@endif
+                        @if ($c->isWithCollector())<div class="mt-1 text-xs font-semibold text-amber-600">الورقة مع المحصّل {{ $c->holder?->name }}</div>
+                        @elseif ($c->holder_id)<div class="mt-1 text-xs text-slate-500">من {{ $c->holder?->name }} · استلمها {{ $c->receivedBy?->name }} <bdi dir="ltr">{{ $c->received_at?->timezone($tz)->format('m-d H:i') }}</bdi></div>@endif
                     </td>
                     <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'line-through' => in_array($c->status, ['cancelled', 'bounced'], true)]) dir="ltr">{{ $f($c->amount) }}</td>
                     <td class="whitespace-nowrap text-sm">
-                        @if ($canCash && $c->status === 'pending')
+                        @if ($canCash && $c->status === 'pending' && $c->isWithCollector())
+                            <form method="POST" action="{{ route('cheques.receive') }}" class="me-2 inline">@csrf <input type="hidden" name="ids[]" value="{{ $c->id }}"><button class="font-medium hover:underline">استلام الورقة</button></form>
+                        @elseif ($canCash && $c->status === 'pending')
                             <button type="button" class="me-2 font-medium hover:underline" onclick='chqOpen("dlg-collect", {{ json_encode(route('cheques.collect', $c)) }}, {{ json_encode($c->number.' — '.$c->party?->name.' — '.$f($c->amount)) }})'>{{ $in ? 'تحصيل' : 'تم الصرف' }}</button>
                         @endif
                         @if ($canCash && in_array($c->status, ['pending', 'collected'], true))

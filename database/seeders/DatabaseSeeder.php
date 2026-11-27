@@ -1115,6 +1115,16 @@ class DatabaseSeeder extends Seeder
                 $chq($supplier, 'out', 4200, '500031', 'مصرف الراجحي', 2, 1);
                 $cheques->collect($chq($supplier, 'out', 2600, '500027', 'مصرف الراجحي', -1, 3), $bank, now()->subDay()->toDateString(), $owner);
             }
+            // شيكات ميدانية: واحد تسلّمت ورقته للمكتب، وواحد لسه مع المندوب من أمس (تنبيه «أوراق شيكات مع المحصّلين»)
+            if ($company && (float) ($left = $company->fresh()->balance) > 300) {
+                $col = app(CustomerCollection::class);
+                $given = $col->collect($company, $driver, ['method' => 'cheque', 'amount' => round($left * 0.3, -1), 'cheque_number' => '316604', 'cheque_bank' => 'بنك البلاد', 'due_date' => now()->addDays(10)->toDateString()]);
+                $held = $col->collect($company, $driver, ['method' => 'cheque', 'amount' => round($left * 0.25, -1), 'cheque_number' => '316611', 'cheque_bank' => 'بنك البلاد', 'due_date' => now()->addDays(20)->toDateString()]);
+                CashMovement::whereKey($given->id)->update(['created_at' => now()->subDays(2)->setTime(12, 10)]);
+                CashMovement::whereKey($held->id)->update(['created_at' => now()->subDay()->setTime(9, 40)]);
+                $held->cheque->forceFill(['created_at' => now()->subDay()->setTime(9, 40)])->save();
+                app(\App\Services\ChequeService::class)->receive([$given->cheque], $cashier);
+            }
         }
     }
 

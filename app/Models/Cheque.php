@@ -17,7 +17,7 @@ class Cheque extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'due_date' => 'date:Y-m-d', 'settled_on' => 'date:Y-m-d', 'bounced_at' => 'datetime'];
+        return ['amount' => 'decimal:2', 'due_date' => 'date:Y-m-d', 'settled_on' => 'date:Y-m-d', 'bounced_at' => 'datetime', 'received_at' => 'datetime'];
     }
 
     public function party(): BelongsTo
@@ -43,6 +43,28 @@ class Cheque extends Model
     public function transfer(): BelongsTo
     {
         return $this->belongsTo(AccountTransfer::class, 'account_transfer_id');
+    }
+
+    /** المحصّل الميداني اللي استلم ورقة الشيك */
+    public function holder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'holder_id');
+    }
+
+    public function receivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /** الورقة لسه مع المحصّل (ما تسلّمت للمكتب) */
+    public function isWithCollector(): bool
+    {
+        return $this->holder_id !== null && $this->received_at === null;
+    }
+
+    public function scopeWithCollector($q)
+    {
+        return $q->whereNotNull('holder_id')->whereNull('received_at');
     }
 
     public function settledBy(): BelongsTo

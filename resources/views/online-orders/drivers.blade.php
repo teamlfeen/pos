@@ -33,6 +33,12 @@
                         @if ($d['account'] && abs($d['balance'] - $sum) >= 0.01)<div class="text-xs text-slate-500" title="رصيد حساب العهدة في الدفاتر">رصيد الحساب {{ $f($d['balance']) }}</div>@endif
                     </div>
                 </div>
+                @if ($d['cheques']->isNotEmpty())
+                    <a href="{{ route('cheques.index', ['dir' => 'in', 'status' => 'pending', 'holder_id' => $u->id]) }}" class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+                        <span>معه {{ $d['cheques']->count() }} {{ $d['cheques']->count() === 1 ? 'ورقة شيك' : 'أوراق شيكات' }} · <bdi dir="ltr" class="tabular-nums">{{ $f($d['cheques']->sum('amount')) }}</bdi></span>
+                        <span class="font-semibold">استلام الأوراق ←</span>
+                    </a>
+                @endif
 
                 @if ($d['out']->isNotEmpty())
                     <div class="mt-3 border-t border-slate-200 pt-2 dark:border-slate-800">
