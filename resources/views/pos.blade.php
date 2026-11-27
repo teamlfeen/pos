@@ -475,8 +475,11 @@
         function flash(msg) { $('err').textContent = msg; $('err').classList.remove('hidden'); setTimeout(() => $('err').classList.add('hidden'), 3500); }
         const serialCell = (l, i) => {
             const p = products.find(x => x.id === l.id), used = usedSerials(), free = p.sn.filter(s => !used.has(s));
-            return `<div class="mt-1 flex flex-wrap items-center gap-1" dir="ltr">${l.serials.map(s => `<span class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] dark:border-slate-600 dark:bg-slate-800">${esc(s)}<button type="button" data-snrm="${i}" data-sn="${esc(s)}" class="text-rose-600" title="إزالة القطعة">✕</button></span>`).join('')}${l.loose ? `<span class="badge" dir="rtl">${l.loose} بدون رقم</span>` : ''}
-                ${free.length ? `<select data-snadd="${i}" class="input !w-auto !px-2 !py-0.5 font-mono text-xs" aria-label="إضافة قطعة برقمها"><option value="">＋ رقم…</option>${free.map(s => `<option>${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
+            return `<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span class="text-slate-500">الرقم التسلسلي / IMEI${l.qty > 1 ? ` (${l.qty} قطع)` : ''}:</span>
+                ${l.serials.map(s => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 py-0.5 pe-1 ps-2 dark:border-slate-600 dark:bg-slate-800"><span dir="ltr" class="font-mono tabular-nums">${esc(s)}</span><button type="button" data-snrm="${i}" data-sn="${esc(s)}" class="leading-none text-slate-400 hover:text-rose-600" title="شيل هذي القطعة من الفاتورة" aria-label="شيل القطعة ${esc(s)}">✕</button></span>`).join('')}
+                ${l.loose ? `<span class="badge">${l.loose} بدون رقم</span>` : ''}
+                ${free.length ? `<select data-snadd="${i}" class="input !w-auto !py-0.5 !ps-2 !pe-7 text-[11px]" aria-label="إضافة قطعة ثانية برقمها"><option value="">＋ إضافة قطعة ثانية</option>${free.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
         };
         function add(p, qty = 1, price = null, unit = null, serial = null) {
             if (p.track) return addSerial(p, serial);
