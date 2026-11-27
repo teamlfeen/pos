@@ -1,18 +1,19 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون']; $isSale = $invoice->kind === 'sale'; @endphp
-<x-layouts.app :title="($isSale ? 'فاتورة ' : 'إشعار دائن ').$invoice->number">
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+<x-layouts.app :title="$view['title'].' '.$invoice->number">
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
             <div class="card">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <div class="text-sm text-slate-500">{{ $isSale ? ($invoice->type === 'standard' ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسطة') : 'إشعار دائن' }}</div>
+                        <div class="text-sm text-slate-500">{{ $view['title'] }}</div>
                         <div class="text-2xl font-bold" dir="ltr">{{ $invoice->number }}</div>
                         <div class="mt-1 text-sm text-slate-500">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }} · {{ $invoice->branch->name }} · {{ $invoice->cashRegister?->name }} · {{ $invoice->user->name }}</div>
-                        @if ($invoice->originalInvoice)<div class="mt-1 text-sm">عن الفاتورة <a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></div>@endif
+                        @if ($deposit)<div class="mt-1 text-sm">العربون <a class="text-brand-600" dir="ltr" href="{{ route('deposits.voucher', $deposit) }}">{{ $deposit->number }}</a> · المتبقي {{ V::money($deposit->remaining()) }}</div>@endif
+                        @if ($invoice->originalInvoice)<div class="mt-1 text-sm">{{ $view['originalLabel'] }} <a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></div>@endif
                     </div>
                     <div class="text-end">
                         <div class="text-sm text-slate-500">الإجمالي</div>
-                        <div @class(['text-3xl font-bold tabular-nums', 'text-rose-600' => ! $isSale])>{{ V::money($invoice->total) }}</div>
+                        <div @class(['text-3xl font-bold tabular-nums', 'text-rose-600' => ! $positive])>{{ V::money($invoice->total) }}</div>
                         <div class="text-sm text-slate-500">ضريبة {{ V::money($invoice->vat) }}</div>
                     </div>
                 </div>
@@ -52,6 +53,19 @@
                 @endforeach
                 @if ((float) $invoice->change_due > 0)<div class="mt-2 text-sm text-slate-500">الباقي للعميل: {{ V::money($invoice->change_due) }}</div>@endif
             </div>
+
+            @if ($view['prepaid']->isNotEmpty())
+                <div class="card">
+                    <div class="mb-2 font-bold">الدفعات المقدمة المخصومة</div>
+                    @foreach ($view['prepaid'] as $pp)
+                        <div class="flex justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
+                            <span>فاتورة دفعة مقدمة <span dir="ltr">{{ $pp['number'] }}</span> <span class="text-slate-500">· خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</span></span>
+                            <span class="font-semibold tabular-nums">({{ V::money($pp['amount']) }})</span>
+                        </div>
+                    @endforeach
+                    <div class="mt-2 flex justify-between text-sm font-bold"><span>المستحق بعد الدفعات المقدمة</span><span class="tabular-nums">{{ V::money((float) $invoice->total - $view['prepaidTotal']) }}</span></div>
+                </div>
+            @endif
 
             @if ($creditNotes->isNotEmpty())
                 <div class="card">

@@ -43,7 +43,7 @@
         <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
         @if ($invoice->buyer_name)<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
         @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif
-        @if ($invoice->originalInvoice)<tr><td>عن فاتورة</td><td class="n">{{ $invoice->originalInvoice->number }}</td></tr>@endif
+        @if ($invoice->originalInvoice)<tr><td>{{ $invoice->kind === 'prepayment_refund' ? 'عن دفعة مقدمة' : 'عن فاتورة' }}</td><td class="n">{{ $invoice->originalInvoice->number }}</td></tr>@endif
     </table>
     <hr>
     <table>
@@ -64,6 +64,10 @@
         <tr><td>قبل الضريبة</td><td class="n">{{ V::money($invoice->subtotal) }}</td></tr>
         <tr><td>ضريبة القيمة المضافة</td><td class="n">{{ V::money($invoice->vat) }}</td></tr>
         <tr class="b lg"><td>الإجمالي</td><td class="n">{{ V::money($invoice->total) }}</td></tr>
+        @foreach ($prepaid as $pp)
+            <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }} (ضريبة {{ V::money($pp['vat']) }})</td><td class="n">({{ V::money($pp['amount']) }})</td></tr>
+        @endforeach
+        @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{{ V::money((float) $invoice->total - $prepaidTotal) }}</td></tr>@endif
     </table>
     @foreach ($invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
         <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>

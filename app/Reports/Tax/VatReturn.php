@@ -2,8 +2,12 @@
 
 namespace App\Reports\Tax;
 
+use App\Models\User;
 use App\Reports\Report;
 use App\Reports\ReportContext;
+use App\Support\DateRange;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -27,9 +31,16 @@ class VatReturn extends Report
 
     public function rows(ReportContext $ctx): Collection
     {
-        $sales = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'))
+        // الدفعة المقدمة مبيعات بتاريخ القبض (وردّها تعديل)، وتنخصم من الفاتورة النهائية حتى ما تتكرر ضريبتها
+        $sales = $ctx->invoices(DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id'), null)
             ->groupBy('invoices.kind', 'invoice_items.tax_category', 'invoice_items.tax_exemption_code')
-            ->selectRaw('invoices.kind k, invoice_items.tax_category c, invoice_items.tax_exemption_code x, SUM(invoice_items.line_total - invoice_items.vat) a, SUM(invoice_items.vat) v')->get();
+            ->selectRaw("CASE WHEN invoices.kind = 'prepayment_refund' THEN 'credit_note' WHEN invoices.kind = 'prepayment' THEN 'sale' ELSE invoices.kind END k, invoice_items.tax_category c, invoice_items.tax_exemption_code x, SUM(invoice_items.line_total - invoice_items.vat) a, SUM(invoice_items.vat) v")->get();
+        $prepaid = $ctx->invoices(DB::table('customer_deposit_uses')->join('invoices', 'invoices.id', '=', 'customer_deposit_uses.invoice_id'), ['sale'])
+            ->where('customer_deposit_uses.kind', 'invoice')->where('customer_deposit_uses.vat', '>', 0)
+            ->selectRaw("'sale' k, 'S' c, NULL x, -SUM(customer_deposit_uses.amount - customer_deposit_uses.vat) a, -SUM(customer_deposit_uses.vat) v")->first();
+        if ($prepaid && $prepaid->v) {
+            $sales->push($prepaid);
+        }
         $purchases = DB::table('purchase_items')->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->where('purchases.establishment_id', $ctx->estId)->whereIn('purchases.branch_id', $ctx->branchIds)
             ->whereBetween('purchases.purchase_date', $ctx->range->dates())
@@ -76,11 +87,11 @@ class VatReturn extends Report
     }
 
     /** أرقام الإقرار لفترة (للمنشأة كاملة) */
-    public static function figures(\App\Models\User $user, string $from, string $to): array
+    public static function figures(User $user, string $from, string $to): array
     {
         $tz = config('app.display_timezone');
-        $range = new \App\Support\DateRange(\Carbon\CarbonImmutable::parse($from, $tz)->startOfDay(), \Carbon\CarbonImmutable::parse($to, $tz)->endOfDay());
-        $rows = (new self)->rows(new ReportContext(\Illuminate\Http\Request::create('/'), $user, $range))->keyBy('no');
+        $range = new DateRange(CarbonImmutable::parse($from, $tz)->startOfDay(), CarbonImmutable::parse($to, $tz)->endOfDay());
+        $rows = (new self)->rows(new ReportContext(Request::create('/'), $user, $range))->keyBy('no');
 
         return ['output' => round((float) $rows['6']['vat'], 2), 'input' => round((float) $rows['12']['vat'], 2), 'net' => round((float) $rows['13']['vat'], 2),
             'sales' => round((float) $rows['6']['amount'] + (float) $rows['6']['adjustment'], 2), 'purchases' => round((float) $rows['12']['amount'] + (float) $rows['12']['adjustment'], 2)];

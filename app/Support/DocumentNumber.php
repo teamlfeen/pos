@@ -26,6 +26,8 @@ class DocumentNumber
         'journal' => 'JV',
         'stock_count' => 'SC',
         'customer_deposit' => 'DEP',
+        'prepayment' => 'ADI',
+        'prepayment_refund' => 'ACN',
         'prepaid_expense' => 'PPE',
         'quotation' => 'QT',
         'sales_order' => 'SO',

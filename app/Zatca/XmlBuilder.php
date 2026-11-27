@@ -3,11 +3,13 @@
 namespace App\Zatca;
 
 use App\Models\Invoice;
+use App\Models\TaxRate;
 use Carbon\CarbonInterface;
 
 /**
  * فاتورة UBL 2.1 غير موقّعة بنفس ترتيب عناصر مشروع لفين (بدون إعلان XML وبدون مسافات).
- * مبسطة 0200000 / ضريبية 0100000، والنوع 388 فاتورة / 381 إشعار دائن / 383 إشعار مدين.
+ * مبسطة 0200000 / ضريبية 0100000، والنوع 388 فاتورة / 381 إشعار دائن / 383 إشعار مدين / 386 دفعة مقدمة.
+ * الفاتورة اللي تخصم دفعة مقدمة: سطر صفري لكل فاتورة 386 (DocumentReference + الخاضع وضريبته) وPrepaidAmount.
  */
 class XmlBuilder
 {
@@ -17,11 +19,11 @@ class XmlBuilder
 
     public static function build(Invoice $invoice, int $icv, string $pih, CarbonInterface $issuedKsa): string
     {
-        $invoice->loadMissing('establishment', 'items', 'party', 'payments', 'originalInvoice');
+        $invoice->loadMissing('establishment', 'items', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
         $est = $invoice->establishment;
         $addr = (array) ($est->address ?? []);
         $standard = $invoice->type === 'standard';
-        $credit = $invoice->kind === 'credit_note';
+        $credit = $invoice->isCreditNote();
         $note = $credit || $invoice->kind === 'debit_note';
         $cur = $est->currency ?: 'SAR';
         $m = fn ($v) => '<cbc:%s currencyID="'.$cur.'">'.number_format(abs((float) $v), 2, '.', '').'</cbc:%s>';
@@ -41,7 +43,7 @@ class XmlBuilder
             // الفئة وسبب الإعفاء محفوظين على السطر وقت البيع (الأسطر القديمة: الصفر = خارج النطاق)
             $cat = $item->tax_category ?: ($rate > 0 ? 'S' : 'O');
             $code = $cat === 'S' ? null : ($item->tax_exemption_code ?: ($cat === 'O' ? 'VATEX-SA-OOS' : null));
-            $text = $cat === 'S' ? null : ($item->tax_exemption_reason ?: ($code ? (\App\Models\TaxRate::EXEMPTIONS[$cat][$code] ?? null) : null));
+            $text = $cat === 'S' ? null : ($item->tax_exemption_reason ?: ($code ? (TaxRate::EXEMPTIONS[$cat][$code] ?? null) : null));
             $key = $cat.'|'.$rate.'|'.$code;
             $subtotals[$key] ??= ['cat' => $cat, 'rate' => $rate, 'reason' => $code, 'text' => $text, 'net' => 0.0, 'vat' => 0.0];
             $subtotals[$key]['net'] += $net;
@@ -53,13 +55,33 @@ class XmlBuilder
                 .'<cac:Item>'.$el('Name', $item->name).'<cac:ClassifiedTaxCategory>'.$el('ID', $cat).'<cbc:Percent>'.number_format($rate, 2, '.', '').'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>'
                 .'<cac:Price><cbc:PriceAmount currencyID="'.$cur.'">'.self::price($price).'</cbc:PriceAmount></cac:Price></cac:InvoiceLine>';
         }
+        // خصم الدفعات المقدمة (الضريبة احتُسبت في فاتورة 386 وقت القبض)
+        $prepaid = 0.0;
+        $n = $invoice->items->count();
+        foreach ($invoice->kind === 'sale' ? $invoice->depositUses : [] as $use) {
+            $pre = $use->deposit?->invoice;
+            if (! $pre) {
+                continue;
+            }
+            $vat = (float) $use->vat;
+            $net = round((float) $use->amount - $vat, 2);
+            $rate = number_format((float) $use->deposit->vat_rate, 2, '.', '');
+            $preKsa = $pre->issued_at->copy()->timezone('Asia/Riyadh');
+            $prepaid += (float) $use->amount;
+            $lines .= '<cac:InvoiceLine>'.$el('ID', ++$n).'<cbc:InvoicedQuantity unitCode="PCE">0.000000</cbc:InvoicedQuantity>'.$amt('LineExtensionAmount', 0)
+                .'<cac:DocumentReference>'.$el('ID', $pre->number).$el('IssueDate', $preKsa->format('Y-m-d')).$el('IssueTime', $preKsa->format('H:i:s')).'<cbc:DocumentTypeCode>386</cbc:DocumentTypeCode></cac:DocumentReference>'
+                .'<cac:TaxTotal>'.$amt('TaxAmount', 0).$amt('RoundingAmount', 0)
+                .'<cac:TaxSubtotal>'.$amt('TaxableAmount', $net).$amt('TaxAmount', $vat).'<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>'.$rate.'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>'
+                .'<cac:Item>'.$el('Name', 'دفعة مقدمة '.$pre->number).'<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>'.$rate.'</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>'
+                .'<cac:Price>'.$amt('PriceAmount', 0).'</cac:Price></cac:InvoiceLine>';
+        }
         $netTotal = round(array_sum(array_column($subtotals, 'net')), 2);
         $vatTotal = round(array_sum(array_column($subtotals, 'vat')), 2);
 
         $x = '<Invoice '.self::NS.'>'
             .'<cbc:ProfileID>reporting:1.0</cbc:ProfileID>'.$el('ID', $invoice->number).$el('UUID', $invoice->uuid)
             .$el('IssueDate', $issuedKsa->format('Y-m-d')).$el('IssueTime', $issuedKsa->format('H:i:s'))
-            .'<cbc:InvoiceTypeCode name="'.($standard ? '0100000' : '0200000').'">'.($credit ? '381' : ($note ? '383' : '388')).'</cbc:InvoiceTypeCode>'
+            .'<cbc:InvoiceTypeCode name="'.($standard ? '0100000' : '0200000').'">'.($credit ? '381' : ($note ? '383' : ($invoice->kind === 'prepayment' ? '386' : '388'))).'</cbc:InvoiceTypeCode>'
             .'<cbc:DocumentCurrencyCode>'.$cur.'</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>'.$cur.'</cbc:TaxCurrencyCode>';
         if ($note) {
             $x .= '<cac:BillingReference><cac:InvoiceDocumentReference>'.$el('ID', $invoice->originalInvoice?->number ?? '-').'</cac:InvoiceDocumentReference></cac:BillingReference>';
@@ -98,7 +120,7 @@ class XmlBuilder
         }
         $method = $invoice->payments->sortByDesc('amount')->first()?->method ?? 'cash';
         $x .= '<cac:PaymentMeans>'.$el('PaymentMeansCode', self::PAYMENT_CODES[$method] ?? '1')
-            .($note ? $el('InstructionNote', $invoice->notes ?: ($credit ? 'إرجاع بضاعة' : 'تعديل بالزيادة')) : '').'</cac:PaymentMeans>';
+            .($note ? $el('InstructionNote', $invoice->notes ?: ($credit ? ($invoice->kind === 'prepayment_refund' ? 'رد دفعة مقدمة' : 'إرجاع بضاعة') : 'تعديل بالزيادة')) : '').'</cac:PaymentMeans>';
 
         $x .= '<cac:TaxTotal>'.$amt('TaxAmount', $vatTotal).'</cac:TaxTotal><cac:TaxTotal>'.$amt('TaxAmount', $vatTotal);
         foreach ($subtotals as $st) {
@@ -108,7 +130,7 @@ class XmlBuilder
                 .'<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>';
         }
         $x .= '</cac:TaxTotal><cac:LegalMonetaryTotal>'.$amt('LineExtensionAmount', $netTotal).$amt('TaxExclusiveAmount', $netTotal)
-            .$amt('TaxInclusiveAmount', $netTotal + $vatTotal).$amt('PrepaidAmount', 0).$amt('PayableAmount', $netTotal + $vatTotal).'</cac:LegalMonetaryTotal>'
+            .$amt('TaxInclusiveAmount', $netTotal + $vatTotal).$amt('PrepaidAmount', $prepaid).$amt('PayableAmount', round($netTotal + $vatTotal - $prepaid, 2)).'</cac:LegalMonetaryTotal>'
             .$lines.'</Invoice>';
 
         return $x;

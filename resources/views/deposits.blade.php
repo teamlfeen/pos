@@ -3,7 +3,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
 @endphp
 <x-layouts.app title="العربون والدفعات المقدمة" subtitle="مبالغ يدفعها العميل مقدماً لحجز طلبية أو بضاعة، تبقى التزاماً على المنشأة حتى تُخصم من فاتورته في نقطة البيع أو تُرد له.">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-deposit')">+ قبض عربون</button></x-slot:actions>
+    <x-slot:actions>@can('reports')<a href="{{ route('reports.show', 'deposit-aging') }}" class="btn btn-ghost">أعمار العربون</a>@endcan<button type="button" class="btn btn-primary" onclick="openForm('dlg-deposit')">+ قبض عربون</button></x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="العربون القائم (التزام)" :value="$summary['open']" money :hint="$summary['count'].' سند · '.$summary['customers'].' عميل'" />
@@ -26,7 +26,7 @@
             <tbody>
             @forelse ($list as $d)
                 <tr @class(['bg-emerald-50/60 dark:bg-emerald-950/30' => session('print') === $d->id])>
-                    <td dir="ltr" class="whitespace-nowrap text-start font-medium">{{ $d->number }}</td>
+                    <td dir="ltr" class="whitespace-nowrap text-start font-medium">{{ $d->number }}@if ($d->invoice)<a href="{{ route('invoices.show', $d->invoice) }}" class="block text-xs font-normal text-brand-600 hover:underline" title="فاتورة الدفعة المقدمة">{{ $d->invoice->number }}</a>@elseif ($vatRegistered)<div class="text-xs font-normal text-slate-500" dir="rtl">غير خاضع</div>@endif</td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $d->received_on->format('Y-m-d') }}<div class="text-xs">{{ $d->branch->code }}</div></td>
                     <td><a href="{{ route('parties.show', $d->party) }}" class="font-medium hover:underline">{{ $d->party->name }}</a>@if ($d->party->phone)<div class="text-xs text-slate-500" dir="ltr">{{ $d->party->phone }}</div>@endif</td>
                     <td class="max-w-56 text-sm">{{ $d->purpose ?? '—' }}@if ($d->expires_on)<div @class(['text-xs', 'text-rose-600' => $d->isExpired(), 'text-slate-500' => ! $d->isExpired()])>صالح حتى <bdi dir="ltr">{{ $d->expires_on->format('Y-m-d') }}</bdi></div>@endif</td>
@@ -57,8 +57,15 @@
         <div><label class="label" for="dp-amount">المبلغ</label><input id="dp-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('amount') }}"></div>
         <div><label class="label" for="dp-exp">صالح حتى (اختياري)</label><input id="dp-exp" name="expires_on" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('expires_on') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="dp-purpose">الغرض</label><input id="dp-purpose" name="purpose" class="input" maxlength="255" placeholder="مثال: حجز جوال آيفون 17 برو ماكس — يُستلم الأسبوع القادم" value="{{ old('purpose') }}"></div>
+        @if ($vatRegistered)
+            <div class="sm:col-span-2"><label class="label" for="dp-taxable">نوع المبلغ</label>
+                <select id="dp-taxable" name="taxable" class="input">
+                    <option value="1" @selected(old('taxable', '1') === '1')>دفعة مقدمة على مبيعات — تصدر فاتورة ضريبية (الضريبة مستحقة وقت القبض)</option>
+                    <option value="0" @selected(old('taxable') === '0')>تأمين مسترد — غير خاضع (بدون فاتورة)</option>
+                </select></div>
+        @endif
         @include('partials.pay-fields', ['prefix' => 'dp'])
-        <p class="text-xs text-slate-500 sm:col-span-2">يدخل المبلغ الصندوق ويُقيَّد التزاماً على حساب العميل (2107). عند البيع اختر العميل في نقطة البيع ثم «من العربون».</p>
+        <p class="text-xs text-slate-500 sm:col-span-2">يدخل المبلغ الصندوق ويُقيَّد التزاماً على حساب العميل (2107)@if ($vatRegistered)، والدفعة المقدمة تصدر لها فاتورة ضريبية تُبلَّغ للهيئة وتُخصم ضريبتها من الفاتورة النهائية@endif. عند البيع اختر العميل في نقطة البيع ثم «من العربون».</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-refund" label="رد عربون" :action="'#'" wide>

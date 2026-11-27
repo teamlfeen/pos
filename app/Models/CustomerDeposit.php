@@ -19,7 +19,7 @@ class CustomerDeposit extends Model
 
     protected function casts(): array
     {
-        return ['received_on' => DateOnly::class, 'expires_on' => DateOnly::class, 'amount' => 'decimal:2', 'used_amount' => 'decimal:2', 'refunded_amount' => 'decimal:2'];
+        return ['received_on' => DateOnly::class, 'expires_on' => DateOnly::class, 'amount' => 'decimal:2', 'taxable' => 'boolean', 'vat_rate' => 'decimal:2', 'vat' => 'decimal:2', 'used_amount' => 'decimal:2', 'refunded_amount' => 'decimal:2'];
     }
 
     public function party(): BelongsTo
@@ -45,6 +45,23 @@ class CustomerDeposit extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** فاتورة الدفعة المقدمة الضريبية (386) */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    /** الضريبة في جزء من العربون (يتوزع بالنسبة، والأخير يأخذ الباقي) */
+    public function vatFor(float $amount): float
+    {
+        if (! $this->invoice_id || (float) $this->amount <= 0) {
+            return 0;
+        }
+        $left = round((float) $this->vat - (float) $this->uses()->sum('vat'), 2);
+
+        return abs($amount - $this->remaining()) < 0.005 ? $left : min($left, round($amount * (float) $this->vat / (float) $this->amount, 2));
     }
 
     public function uses(): HasMany

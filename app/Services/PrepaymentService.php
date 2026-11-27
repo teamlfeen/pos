@@ -7,11 +7,13 @@ use App\Models\CustomerDeposit;
 use App\Models\CustomerDepositUse;
 use App\Models\Department;
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\Party;
-use App\Models\PrepaidAmortization;
 use App\Models\PrepaidExpense;
 use App\Models\User;
 use App\Support\DocumentNumber;
+use App\Support\ZatcaQr;
+use App\Zatca\Invoicer;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * المقبوضات والمدفوعات المقدمة:
  * - عربون العميل: قبض بالصندوق ← 2107 دفعات مقدمة من العملاء، ويُخصم من فواتيره (طريقة دفع «deposit») أو يُرد.
+ *   المنشأة المسجلة في الضريبة: العربون الخاضع (دفعة على مبيعات) تصدر له فاتورة دفعة مقدمة ضريبية (زاتكا 386)
+ *   والضريبة تستحق وقت القبض؛ الفاتورة النهائية تخصمه بسطر مرجعي، والرد إشعار دائن عليها. التأمين المسترد غير خاضع.
  * - المصروف المقدم: دفع بالصندوق ← 1150، ويُطفأ شهرياً على حساب نوع المصروف (قيد لكل شهر).
  */
 class PrepaymentService
@@ -32,28 +36,88 @@ class PrepaymentService
 
     // ───────────────────────── العربون ─────────────────────────
 
-    /** @param array{party_id:int, amount:float, method:string, payment_terminal_id?:int, financial_account_id?:int, reference?:string, purpose?:string, expires_on?:string} $d */
+    /** @param array{party_id:int, amount:float, method:string, payment_terminal_id?:int, financial_account_id?:int, reference?:string, purpose?:string, expires_on?:string, taxable?:bool} $d */
     public function receiveDeposit(CashRegister $register, array $d, User $user): CustomerDeposit
     {
         $party = Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->find($d['party_id']);
         if (! $party) {
             throw ValidationException::withMessages(['party_id' => 'اختر العميل.']);
         }
-        $register->loadMissing('branch');
+        $register->loadMissing('branch.establishment');
+        $est = $register->branch->establishment;
+        $amount = round((float) $d['amount'], 2);
+        $rate = $this->taxable($est, $d) ? $this->rate($est) : 0.0;
 
-        return DB::transaction(function () use ($register, $d, $user, $party) {
+        return DB::transaction(function () use ($register, $d, $user, $party, $amount, $rate) {
             $deposit = CustomerDeposit::create([
                 'establishment_id' => $user->establishment_id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id,
                 'party_id' => $party->id, 'number' => DocumentNumber::next($user->establishment_id, null, 'customer_deposit'),
-                'received_on' => now($this->tz())->toDateString(), 'amount' => round((float) $d['amount'], 2),
+                'received_on' => now($this->tz())->toDateString(), 'amount' => $amount,
+                'taxable' => $rate > 0, 'vat_rate' => $rate, 'vat' => $rate > 0 ? round($amount * $rate / (100 + $rate), 2) : 0,
                 'purpose' => $d['purpose'] ?? null, 'expires_on' => $d['expires_on'] ?? null, 'user_id' => $user->id, 'status' => 'open',
                 'quotation_id' => $d['quotation_id'] ?? null,
             ]);
-            $this->payments->record($register, 'in', $d, 'customer_deposit', $user, $deposit, $party->id,
+            $movement = $this->payments->record($register, 'in', $d, 'customer_deposit', $user, $deposit, $party->id,
                 'عربون '.$deposit->number.' — '.$party->name.(! empty($d['purpose']) ? ' — '.$d['purpose'] : ''));
+            if ($rate > 0) {
+                $invoice = $this->prepaymentDocument('prepayment', $deposit, $register, $amount, (float) $deposit->vat, $movement, $user);
+                $deposit->update(['invoice_id' => $invoice->id]);
+            }
 
             return $deposit;
         });
+    }
+
+    /** العربون خاضع للضريبة لو المنشأة مسجلة وما اختار المستخدم «تأمين مسترد» */
+    private function taxable($est, array $d): bool
+    {
+        return (bool) $est->vat_number && filter_var($d['taxable'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** النسبة الأساسية للمنشأة (الضريبة الافتراضية لو كانت خاضعة) */
+    private function rate($est): float
+    {
+        $t = Tax::default($est);
+
+        return $t && $t->category === 'S' ? (float) $t->rate : (float) ($est->vat_rate ?: 15);
+    }
+
+    /**
+     * فاتورة الدفعة المقدمة (386) أو إشعار دائن عليها (رد): سطر واحد بالمبلغ والضريبة، تدخل سلسلة زاتكا
+     * والإقرار، وما تدخل المبيعات ولا المخزون (Invoice::SALES_KINDS).
+     */
+    private function prepaymentDocument(string $kind, CustomerDeposit $deposit, CashRegister $register, float $total, float $vat, $movement, User $user): Invoice
+    {
+        $deposit->loadMissing('party', 'invoice');
+        $party = $deposit->party;
+        $est = $register->branch->establishment;
+        $refund = $kind === 'prepayment_refund';
+        $invoice = Invoice::create([
+            'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'cash_register_id' => $register->id, 'register_session_id' => $register->openSession?->id,
+            'party_id' => $party->id, 'buyer_name' => $party->name, 'buyer_vat_number' => $party->vat_number,
+            'number' => DocumentNumber::next($est->id, $register->branch_id, $kind, $register->branch->code),
+            'type' => $deposit->invoice?->type ?? ($party->vat_number ? 'standard' : 'simplified'),
+            'kind' => $kind, 'original_invoice_id' => $refund ? $deposit->invoice_id : null, 'status' => 'issued', 'payment_status' => 'paid',
+            'subtotal' => round($total - $vat, 2), 'discount' => 0, 'vat' => $vat, 'total' => $total, 'paid' => $total,
+            'notes' => $refund ? 'رد دفعة مقدمة — العربون '.$deposit->number : ($deposit->purpose ?: null),
+            'quotation_id' => $deposit->quotation_id, 'meta' => ['customer_deposit_id' => $deposit->id],
+            'user_id' => $user->id, 'issued_at' => now(),
+        ]);
+        $invoice->items()->create([
+            'name' => ($refund ? 'رد دفعة مقدمة' : 'دفعة مقدمة').($deposit->purpose ? ' — '.$deposit->purpose : '').' ('.$deposit->number.')',
+            'quantity' => 1, 'unit_price' => $total, 'discount' => 0, 'vat_rate' => (float) $deposit->vat_rate, 'tax_category' => 'S',
+            'vat' => $vat, 'line_total' => $total, 'unit_cost' => 0, 'unit_factor' => 1,
+        ]);
+        InvoicePayment::create([
+            'invoice_id' => $invoice->id, 'cash_movement_id' => $movement->id, 'method' => $movement->method, 'amount' => $total,
+            'payment_terminal_id' => $movement->payment_terminal_id, 'financial_account_id' => $movement->financial_account_id, 'reference' => $movement->reference,
+        ]);
+        $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
+        app(Invoicer::class)->issue($invoice);
+        $invoice->save();
+
+        return $invoice;
     }
 
     /** رصيد العربون المتاح للعميل (العربونات القائمة) */
@@ -83,7 +147,7 @@ class PrepaymentService
             if ($take <= 0.004) {
                 continue;
             }
-            $dep->uses()->create(['kind' => 'invoice', 'invoice_id' => $invoice->id, 'amount' => $take, 'note' => 'فاتورة '.$invoice->number, 'user_id' => $user->id]);
+            $dep->uses()->create(['kind' => 'invoice', 'invoice_id' => $invoice->id, 'amount' => $take, 'vat' => $dep->vatFor($take), 'note' => 'فاتورة '.$invoice->number, 'user_id' => $user->id]);
             $dep->used_amount = round((float) $dep->used_amount + $take, 2);
             $dep->refreshStatus();
             $left = round($left - $take, 2);
@@ -104,7 +168,13 @@ class PrepaymentService
             }
             $movement = $this->payments->record($register, 'out', ['amount' => $amount] + $d, 'customer_deposit_refund', $user, $deposit, $deposit->party_id,
                 'رد عربون '.$deposit->number.' — '.$deposit->party->name);
-            $use = $deposit->uses()->create(['kind' => 'refund', 'cash_movement_id' => $movement->id, 'amount' => $amount, 'note' => $d['note'] ?? null, 'user_id' => $user->id]);
+            $vat = $deposit->vatFor($amount);
+            $use = $deposit->uses()->create(['kind' => 'refund', 'cash_movement_id' => $movement->id, 'amount' => $amount, 'vat' => $vat, 'note' => $d['note'] ?? null, 'user_id' => $user->id]);
+            if ($deposit->invoice_id) {
+                // رد عربون عليه فاتورة دفعة مقدمة = إشعار دائن عليها يرجّع الضريبة
+                $register->loadMissing('branch.establishment');
+                $use->update(['credit_note_id' => $this->prepaymentDocument('prepayment_refund', $deposit, $register, $amount, $vat, $movement, $user)->id]);
+            }
             $deposit->refunded_amount = round((float) $deposit->refunded_amount + $amount, 2);
             $deposit->refreshStatus();
 

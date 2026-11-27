@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
@@ -30,7 +31,7 @@ class SalesAnalytics
     public function series(int $estId, Collection $branchIds, CarbonImmutable $from, CarbonImmutable $to, string $group = 'day', ?\Closure $scope = null): Collection
     {
         $base = fn () => DB::table('invoices')->where('invoices.establishment_id', $estId)->whereIn('invoices.branch_id', $branchIds)
-            ->where('invoices.status', 'issued')->whereBetween('invoices.issued_at', [$from->startOfDay(), $to->endOfDay()])
+            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', [$from->startOfDay(), $to->endOfDay()])
             ->when($scope, fn ($q) => $scope($q));
 
         $daily = $base()->selectRaw('DATE(issued_at) d, kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('d', 'kind')->get();
@@ -47,10 +48,14 @@ class SalesAnalytics
         foreach (CarbonPeriod::create($from->startOfDay(), $to->startOfDay()) as $day) {
             $start = $bucket(CarbonImmutable::instance($day));
             $key = $start->toDateString();
-            $end = match ($group) { 'week' => $start->addDays(6), 'month' => $start->endOfMonth(), default => $start };
+            $end = match ($group) {
+                'week' => $start->addDays(6), 'month' => $start->endOfMonth(), default => $start
+            };
             $rows[$key] ??= [
                 'key' => $key,
-                'label' => match ($group) { 'month' => $start->format('m/Y'), default => $start->format('d/m') },
+                'label' => match ($group) {
+                    'month' => $start->format('m/Y'), default => $start->format('d/m')
+                },
                 'from' => max($start, $from->startOfDay())->toDateString(),
                 'to' => min($end, $to->startOfDay())->toDateString(),
                 'sales' => 0.0, 'returns' => 0.0, 'count' => 0, 'vat' => 0.0, 'cogs' => 0.0,

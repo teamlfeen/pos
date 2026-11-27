@@ -5,9 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\CustomerDeposit;
+use App\Models\CustomerDepositUse;
 use App\Models\Department;
 use App\Models\FinancialAccount;
+use App\Models\JournalEntry;
 use App\Models\Party;
+use App\Models\PaymentTerminal;
+use App\Models\PrepaidAmortization;
 use App\Models\PrepaidExpense;
 use App\Services\PrepaymentService;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +32,7 @@ class PrepaymentController extends Controller
         abort_unless($u->can('sell') || $u->can('manage-cash'), 403);
         $base = CustomerDeposit::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
         $status = $request->query('status', 'open');
-        $list = (clone $base)->with('party', 'branch', 'user')
+        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,number')
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('purpose', 'like', "%{$v}%")
                 ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$v}%")->orWhere('phone', 'like', "%{$v}%"))))
@@ -44,10 +48,11 @@ class PrepaymentController extends Controller
                 'count' => (clone $open)->count(),
                 'customers' => (clone $open)->distinct()->count('party_id'),
                 'expired' => (clone $open)->whereNotNull('expires_on')->where('expires_on', '<', $today)->count(),
-                'month_used' => round((float) \App\Models\CustomerDepositUse::whereIn('customer_deposit_id', (clone $base)->select('id'))->where('kind', 'invoice')
+                'month_used' => round((float) CustomerDepositUse::whereIn('customer_deposit_id', (clone $base)->select('id'))->where('kind', 'invoice')
                     ->where('created_at', '>=', now(config('app.display_timezone'))->startOfMonth()->utc())->sum('amount'), 2),
             ],
             ...$this->payOptions($request),
+            'vatRegistered' => (bool) $u->establishment->vat_number,
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
         ]);
     }
@@ -61,6 +66,7 @@ class PrepaymentController extends Controller
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'purpose' => ['nullable', 'string', 'max:255'],
             'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'taxable' => ['nullable', 'boolean'],
             'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'ordered'])],
             ...$this->payRules($request),
         ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل.', 'quotation_id.exists' => 'العرض ما يخص هذا العميل أو مقفل.'], ['expires_on' => 'تاريخ الصلاحية']);
@@ -92,7 +98,7 @@ class PrepaymentController extends Controller
         abort_unless($deposit->establishment_id === $u->establishment_id && ($u->can('sell') || $u->can('manage-cash')), 403);
 
         return view('deposit-voucher', [
-            'd' => $deposit->load('party', 'branch', 'user', 'uses.invoice', 'uses.user'),
+            'd' => $deposit->load('party', 'branch', 'user', 'invoice', 'uses.invoice', 'uses.creditNote', 'uses.user'),
             'receipt' => $deposit->movements()->where('category', 'customer_deposit')->with('terminal', 'financialAccount')->first(),
             'est' => $u->establishment,
         ]);
@@ -114,7 +120,7 @@ class PrepaymentController extends Controller
             'summary' => [
                 'balance' => round((float) (clone $base)->sum('amount') - (float) (clone $base)->sum('amortized_amount'), 2),
                 'active' => (clone $base)->where('status', 'active')->count(),
-                'month' => round((float) \App\Models\PrepaidAmortization::whereIn('prepaid_expense_id', (clone $base)->select('id'))->where('month', $month)->sum('amount'), 2),
+                'month' => round((float) PrepaidAmortization::whereIn('prepaid_expense_id', (clone $base)->select('id'))->where('month', $month)->sum('amount'), 2),
                 'ending' => (clone $base)->where('status', 'active')->get()->filter(fn ($p) => $p->endMonth() <= now(config('app.display_timezone'))->addMonths(2)->format('Y-m'))->count(),
             ],
             ...$this->payOptions($request),
@@ -149,7 +155,7 @@ class PrepaymentController extends Controller
             'p' => $prepaid->load('branch', 'department', 'party', 'user'),
             'schedule' => $this->service->schedule($prepaid),
             'payment' => $prepaid->movements()->with('financialAccount', 'terminal')->first(),
-            'entries' => \App\Models\JournalEntry::where('source_type', 'prepaid_amortization')->whereIn('source_id', $prepaid->amortizations()->select('id'))->get()->keyBy('source_id'),
+            'entries' => JournalEntry::where('source_type', 'prepaid_amortization')->whereIn('source_id', $prepaid->amortizations()->select('id'))->get()->keyBy('source_id'),
             'rows' => $prepaid->amortizations()->get()->keyBy('month'),
         ]);
     }
@@ -174,7 +180,7 @@ class PrepaymentController extends Controller
     {
         return [
             'registers' => $this->registers($request),
-            'terminals' => \App\Models\PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get(),
             'accounts' => FinancialAccount::where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->orderBy('name')->get(),
         ];
     }

@@ -78,7 +78,7 @@
                     <div>رقم الفاتورة: <b dir="ltr">{{ $invoice->number }}</b></div>
                     <div>التاريخ: <span dir="ltr">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></div>
                     <div>الصندوق: {{ $invoice->cashRegister?->name }} · الكاشير: {{ $invoice->user->name }}</div>
-                    @if ($invoice->originalInvoice)<div>مرتجع للفاتورة: <b dir="ltr">{{ $invoice->originalInvoice->number }}</b></div>@endif
+                    @if ($invoice->originalInvoice)<div>{{ $originalLabel }}: <b dir="ltr">{{ $invoice->originalInvoice->number }}</b></div>@endif
                 </div>
             </td>
             <td style="width:50%;padding-right:6px">
@@ -159,6 +159,10 @@
                     @if ((float) $invoice->discount > 0)<tr><td>الخصم</td><td class="num">{{ V::money($invoice->discount) }}</td></tr>@endif
                     <tr><td>ضريبة القيمة المضافة</td><td class="num">{{ V::money($invoice->vat) }}</td></tr>
                     <tr class="grand"><td>الإجمالي شامل الضريبة</td><td class="num">{{ V::money($invoice->total) }} {{ $est->currency }}</td></tr>
+                    @foreach ($prepaid as $pp)
+                        <tr><td>يُخصم: دفعة مقدمة <span dir="ltr">{{ $pp['number'] }}</span><div class="muted">خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</div></td><td class="num">({{ V::money($pp['amount']) }})</td></tr>
+                    @endforeach
+                    @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة</td><td class="num">{{ V::money((float) $invoice->total - $prepaidTotal) }} {{ $est->currency }}</td></tr>@endif
                 </table>
             </td>
         </tr>

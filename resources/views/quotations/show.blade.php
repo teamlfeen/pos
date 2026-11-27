@@ -254,7 +254,7 @@
                     <div><label class="label" for="qd-exp">صالح حتى</label><input id="qd-exp" name="expires_on" type="date" class="input" min="{{ now($tz)->toDateString() }}"></div>
                     @include('partials.pay-fields', ['prefix' => 'qd', 'registers' => $allRegisters])
                 </div>
-                <p class="text-xs text-slate-500">يُخصم هذا العربون أولاً عند إصدار فاتورة الطلب.</p>
+                <p class="text-xs text-slate-500">يُخصم هذا العربون أولاً عند إصدار فاتورة الطلب.@if ($q->establishment?->vat_number ?? auth()->user()->establishment->vat_number) تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.@endif</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">قبض وطباعة السند</button></div>
             </form>
         </dialog>

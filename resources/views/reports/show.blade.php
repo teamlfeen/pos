@@ -54,7 +54,7 @@
                     <tr @class(['font-bold bg-slate-50 dark:bg-slate-800/50' => $row['_bold'] ?? false])>
                         @foreach ($columns as $k => [$label, $type])
                             @php $v = $row[$k] ?? null; @endphp
-                            <td data-v="{{ is_numeric($v) ? $v : '' }}" @class(['whitespace-nowrap tabular-nums text-end' => F::numeric($type), 'text-rose-600 dark:text-rose-400' => F::numeric($type) && is_numeric($v) && $v < 0])>@if (F::numeric($type))<span dir="ltr">{{ F::cell($v, $type) }}</span>@else{{ F::cell($v, $type) }}@endif</td>
+                            <td data-v="{{ is_numeric($v) ? $v : '' }}" @class(['whitespace-nowrap tabular-nums text-end' => F::numeric($type), 'whitespace-nowrap tabular-nums' => in_array($type, ['date', 'datetime', 'code'], true), 'text-rose-600 dark:text-rose-400' => F::numeric($type) && is_numeric($v) && $v < 0])>@if (F::numeric($type) || in_array($type, ['date', 'datetime', 'code'], true))<span dir="ltr">{{ F::cell($v, $type) }}</span>@else{{ F::cell($v, $type) }}@endif</td>
                         @endforeach
                     </tr>
                 @empty

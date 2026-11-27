@@ -11,7 +11,7 @@ class CustomerDepositUse extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2'];
+        return ['amount' => 'decimal:2', 'vat' => 'decimal:2'];
     }
 
     public function deposit(): BelongsTo
@@ -22,6 +22,12 @@ class CustomerDepositUse extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /** إشعار الدائن على فاتورة الدفعة المقدمة (رد عربون خاضع) */
+    public function creditNote(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'credit_note_id');
     }
 
     public function user(): BelongsTo

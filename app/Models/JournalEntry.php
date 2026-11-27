@@ -14,7 +14,7 @@ class JournalEntry extends Model
     public const KINDS = ['auto' => 'تلقائي', 'manual' => 'يدوي', 'opening' => 'افتتاحي', 'closing' => 'إقفال سنة'];
 
     public const SOURCE_KINDS = [
-        'sale' => 'فاتورة مبيعات', 'credit_note' => 'مرتجع مبيعات', 'cogs' => 'تكلفة المبيعات',
+        'sale' => 'فاتورة مبيعات', 'credit_note' => 'مرتجع مبيعات', 'prepayment' => 'فاتورة دفعة مقدمة', 'prepayment_refund' => 'رد دفعة مقدمة', 'cogs' => 'تكلفة المبيعات',
         'purchase' => 'فاتورة مشتريات', 'purchase_return' => 'مردود مشتريات', 'cash' => 'حركة صندوق/حساب',
         'payroll' => 'استحقاق رواتب', 'stock' => 'حركة مخزون', 'opening_cash' => 'رصيد افتتاحي لحساب مالي',
         'opening_stock' => 'مخزون افتتاحي',

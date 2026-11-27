@@ -29,12 +29,12 @@ class VatInvoices extends Report
     {
         $s = ReportContext::sign();
 
-        return $ctx->invoices(DB::table('invoices'))->leftJoin('parties', 'parties.id', '=', 'invoices.party_id')
+        return $ctx->invoices(DB::table('invoices'), null)->leftJoin('parties', 'parties.id', '=', 'invoices.party_id')
             ->orderBy('invoices.issued_at')
             ->selectRaw("invoices.issued_at date, invoices.number, invoices.kind, invoices.type, parties.name buyer, parties.vat_number buyer_vat,
                 $s * invoices.subtotal taxable, $s * invoices.vat vat, $s * invoices.total total")
             ->get()->map(fn ($r) => [
-                'date' => $r->date, 'number' => $r->number, 'doc' => $r->kind === 'sale' ? 'فاتورة' : 'إشعار دائن',
+                'date' => $r->date, 'number' => $r->number, 'doc' => ['sale' => 'فاتورة', 'credit_note' => 'إشعار دائن', 'prepayment' => 'فاتورة دفعة مقدمة', 'prepayment_refund' => 'إشعار دائن (دفعة مقدمة)'][$r->kind] ?? $r->kind,
                 'type' => $r->type === 'standard' ? 'ضريبية' : 'مبسطة', 'buyer' => $r->buyer ?? '—', 'buyer_vat' => $r->buyer_vat ?? '—',
                 'taxable' => (float) $r->taxable, 'vat' => (float) $r->vat, 'total' => (float) $r->total,
             ]);

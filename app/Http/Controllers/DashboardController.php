@@ -44,7 +44,7 @@ class DashboardController extends Controller
         [$prevFrom, $prevTo] = [$from->subDays($days), $from->subSecond()];
 
         $invoices = fn ($a, $b) => Invoice::where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)
-            ->where('invoices.status', 'issued')->whereBetween('invoices.issued_at', [$a, $b]);
+            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', [$a, $b]);
         $kpi = function ($a, $b) use ($invoices) {
             $rows = $invoices($a, $b)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v, SUM(subtotal) s')->groupBy('kind')->get()->keyBy('kind');
             $sales = (float) ($rows['sale']->t ?? 0);
@@ -63,7 +63,7 @@ class DashboardController extends Controller
         // تكلفة البضاعة المباعة → مجمل الربح، والمصروفات والدخل الآخر → صافي الربح (كل المبالغ قبل الضريبة)
         $profit = function ($a, $b, array $k) use ($est, $branchIds) {
             $cogs = (float) DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
-                ->where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)->where('invoices.status', 'issued')
+                ->whereIn('invoices.kind', Invoice::SALES_KINDS)->where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)->where('invoices.status', 'issued')
                 ->whereBetween('invoices.issued_at', [$a, $b])
                 ->selectRaw("SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")->value('c');
             $cash = CashMovement::where('establishment_id', $est->id)->whereIn('branch_id', $branchIds)->whereBetween('created_at', [$a, $b])

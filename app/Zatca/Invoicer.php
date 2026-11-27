@@ -17,7 +17,7 @@ class Invoicer
         $egs = ZatcaEgsUnit::where('branch_id', $invoice->branch_id)->lockForUpdate()->first();
         // المعطّل يصدر إشعارات التصحيح فقط
         $allowed = $egs && $egs->production_token
-            && ($egs->status === 'active' || ($egs->status === 'deactivated' && $invoice->kind === 'credit_note'));
+            && ($egs->status === 'active' || ($egs->status === 'deactivated' && $invoice->isCreditNote()));
         if (! $allowed) {
             return false;
         }
@@ -25,7 +25,7 @@ class Invoicer
         $icv = $egs->invoice_counter + 1;
         $pih = $egs->previous_hash ?: ZatcaEgsUnit::GENESIS_PIH;
         $ksa = $invoice->issued_at->copy()->timezone('Asia/Riyadh');
-        $invoice->load('establishment', 'items', 'party', 'payments', 'originalInvoice');
+        $invoice->load('establishment', 'items', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
 
         $signed = Signer::sign(
             XmlBuilder::build($invoice, $icv, $pih, $ksa),

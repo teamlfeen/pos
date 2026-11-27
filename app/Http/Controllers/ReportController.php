@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Reports;
 use App\Reports\Report;
 use App\Reports\ReportContext;
+use App\Services\SalesAnalytics;
 use App\Support\DateRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -43,7 +44,7 @@ class ReportController extends Controller
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\Reorder::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class,
-        Reports\Parties\PartyBalances::class,
+        Reports\Parties\PartyBalances::class, Reports\Parties\DepositAging::class,
     ];
 
     public function index(Request $request): View
@@ -78,7 +79,7 @@ class ReportController extends Controller
                 'supplier' => $need('supplier') ? Party::where('establishment_id', $estId)->where('is_supplier', true)->orderBy('name')->pluck('name', 'id') : null,
                 'reason' => $need('reason') ? Reports\Stock\StockMovements::REASONS : null,
                 'invoice_type' => $need('invoice_type') ? ['simplified' => 'مبسطة (أفراد)', 'standard' => 'ضريبية (شركات)'] : null,
-                'group_by' => $need('group_by') ? \App\Services\SalesAnalytics::GROUPS : null,
+                'group_by' => $need('group_by') ? SalesAnalytics::GROUPS : null,
                 'view' => $need('stock_view') ? ['product' => 'حسب الصنف', 'location' => 'حسب الموقع'] : null,
                 'party_type' => $need('party_type') ? ['customers' => 'مستحق لنا (عملاء)', 'suppliers' => 'مستحق علينا (موردين)'] : null,
             ],

@@ -2,11 +2,13 @@
 
 namespace App\Reports;
 
+use App\Models\Invoice;
 use App\Models\User;
 use App\Support\DateRange;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** فلاتر التقرير بعد التحقق: المنشأة، الفروع المسموحة، الفترة، وباقي القيم */
 class ReportContext
@@ -37,11 +39,15 @@ class ReportContext
         return in_array($v, $allowed, true) ? $v : $default;
     }
 
-    /** فواتير صادرة في الفترة والفروع + فلاتر القسم/الكاشير/العميل/الصندوق */
-    public function invoices(Builder $q): Builder
+    /**
+     * فواتير صادرة في الفترة والفروع + فلاتر القسم/الكاشير/العميل/الصندوق.
+     * الافتراضي مستندات المبيعات فقط؛ تقارير الضريبة تمرر null عشان تشمل فواتير الدفعات المقدمة.
+     */
+    public function invoices(Builder $q, ?array $kinds = Invoice::SALES_KINDS): Builder
     {
         return $q->where('invoices.establishment_id', $this->estId)->whereIn('invoices.branch_id', $this->branchIds)
             ->where('invoices.status', 'issued')
+            ->when($kinds, fn ($q, $k) => $q->whereIn('invoices.kind', $k))
             ->whereBetween('invoices.issued_at', $this->range->between())
             ->when($this->int('department'), fn ($q, $v) => $q->where('invoices.department_id', $v))
             ->when($this->int('cashier'), fn ($q, $v) => $q->where('invoices.user_id', $v))
@@ -53,7 +59,7 @@ class ReportContext
     /** دمج نصوص في SQL يشتغل على SQLite وMySQL */
     public static function concat(string ...$parts): string
     {
-        return \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
+        return DB::connection()->getDriverName() === 'mysql'
             ? 'CONCAT('.implode(', ', $parts).')'
             : '('.implode(' || ', $parts).')';
     }
@@ -61,6 +67,6 @@ class ReportContext
     /** +1 للبيع و -1 للمرتجع */
     public static function sign(string $col = 'invoices.kind'): string
     {
-        return "(CASE WHEN {$col} = 'sale' THEN 1 ELSE -1 END)";
+        return "(CASE WHEN {$col} IN ('sale', 'prepayment') THEN 1 ELSE -1 END)";
     }
 }

@@ -81,6 +81,7 @@
         <div class="box"><span class="muted">العميل</span><b>{{ $d->party->name }}</b>@if ($d->party->phone)<div class="muted num" style="text-align:right">{{ $d->party->phone }}</div>@endif</div>
         <div class="box"><span class="muted">طريقة الدفع</span><b>{{ $receipt ? ($methods[$receipt->method] ?? $receipt->method).($receipt->terminal ? ' — '.$receipt->terminal->name.' (TID '.$receipt->terminal->terminal_id.')' : '').($receipt->method === 'transfer' ? ' — '.$receipt->financialAccount?->name : '') : '—' }}</b>@if ($receipt?->reference)<div class="muted">المرجع: <span dir="ltr">{{ $receipt->reference }}</span></div>@endif</div>
         <div class="box"><span class="muted">الغرض</span><b>{{ $d->purpose ?: 'دفعة مقدمة على مشتريات قادمة' }}</b></div>
+        @if ($d->invoice)<div class="box"><span class="muted">فاتورة الدفعة المقدمة</span><b dir="ltr">{{ $d->invoice->number }}</b><div class="muted">خاضع {{ $f((float) $d->amount - (float) $d->vat) }} · ضريبة {{ $f($d->vat) }} ({{ (float) $d->vat_rate }}%)</div></div>@endif
         <div class="box"><span class="muted">الصلاحية</span><b>{{ $d->expires_on ? 'حتى '.$d->expires_on->format('Y-m-d') : 'بدون تاريخ انتهاء' }}</b></div>
     </div>
 
@@ -92,7 +93,7 @@
                 <tr>
                     <td class="num" style="text-align:right">{{ $u->created_at->timezone($tz)->format('Y-m-d H:i') }}</td>
                     <td>{{ $u->kind === 'invoice' ? 'خصم من فاتورة' : 'رد للعميل' }}</td>
-                    <td>@if ($u->invoice)<span dir="ltr">{{ $u->invoice->number }}</span>@endif {{ $u->kind === 'refund' ? $u->note : '' }}</td>
+                    <td>@if ($u->invoice)<span dir="ltr">{{ $u->invoice->number }}</span>@endif @if ($u->creditNote)إشعار دائن <span dir="ltr">{{ $u->creditNote->number }}</span>@endif {{ $u->kind === 'refund' ? $u->note : '' }}@if ((float) $u->vat > 0)<div class="muted">منها ضريبة {{ $f($u->vat) }}</div>@endif</td>
                     <td>{{ $u->user?->name }}</td>
                     <td class="num">{{ $f($u->amount) }}</td>
                 </tr>

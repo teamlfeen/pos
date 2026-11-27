@@ -3,10 +3,10 @@
 namespace App\Accounting;
 
 use App\Models\CashMovement;
-use App\Models\Establishment;
 use App\Models\DepreciationRun;
 use App\Models\EosRun;
 use App\Models\EosSettlement;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
 use App\Models\Invoice;
@@ -20,6 +20,8 @@ use App\Models\VatReturn;
 use App\Support\DocumentNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -69,7 +71,7 @@ class Ledger
     public function sync(string $type, int $id): void
     {
         $model = Relation::getMorphedModel($type);
-        $source = $model ? $model::query()->when(in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($model)), fn ($q) => $q->withTrashed())->find($id) : null;
+        $source = $model ? $model::query()->when(in_array(SoftDeletes::class, class_uses_recursive($model)), fn ($q) => $q->withTrashed())->find($id) : null;
         if (! $source) {
             return;
         }
@@ -107,36 +109,36 @@ class Ledger
 
         $this->rebuilding = true;
         try {
-        DB::transaction(function () use ($establishmentId, $run) {
-            // مستندات انحذفت أو قيود يتيمة
-            JournalEntry::where('establishment_id', $establishmentId)->where('kind', '!=', 'manual')->whereNull('reversal_of_id')
-                ->where(fn ($q) => $q->whereNull('source_type')->where('kind', 'auto'))->delete();
+            DB::transaction(function () use ($establishmentId, $run) {
+                // مستندات انحذفت أو قيود يتيمة
+                JournalEntry::where('establishment_id', $establishmentId)->where('kind', '!=', 'manual')->whereNull('reversal_of_id')
+                    ->where(fn ($q) => $q->whereNull('source_type')->where('kind', 'auto'))->delete();
 
-            $run(Invoice::where('establishment_id', $establishmentId), fn ($r) => $this->invoice($r));
-            $run(Purchase::where('establishment_id', $establishmentId), fn ($r) => $this->purchase($r));
-            $run(CashMovement::where('establishment_id', $establishmentId), fn ($r) => $this->movement($r));
-            $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
-            $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
-            $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
-            $run(PrepaidAmortization::whereHas('prepaid', fn ($q) => $q->where('establishment_id', $establishmentId)), fn ($r) => $this->amortization($r));
-            $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
-            $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
-            $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
-            $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
-            $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
-            $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
-                ->select('source_type', 'source_id')->distinct()->get();
-            foreach ($sources as $s) {
-                $model = Relation::getMorphedModel($s->source_type);
-                if ($model && ($doc = $model::find($s->source_id))) {
-                    $this->stock($doc);
+                $run(Invoice::where('establishment_id', $establishmentId), fn ($r) => $this->invoice($r));
+                $run(Purchase::where('establishment_id', $establishmentId), fn ($r) => $this->purchase($r));
+                $run(CashMovement::where('establishment_id', $establishmentId), fn ($r) => $this->movement($r));
+                $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
+                $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
+                $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
+                $run(PrepaidAmortization::whereHas('prepaid', fn ($q) => $q->where('establishment_id', $establishmentId)), fn ($r) => $this->amortization($r));
+                $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
+                $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
+                $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
+                $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
+                $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
+                $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
+                    ->select('source_type', 'source_id')->distinct()->get();
+                foreach ($sources as $s) {
+                    $model = Relation::getMorphedModel($s->source_type);
+                    if ($model && ($doc = $model::find($s->source_id))) {
+                        $this->stock($doc);
+                    }
                 }
-            }
-            $run(StockMovement::whereIn('location_id', $locations)->whereNull('source_type'), fn ($r) => $this->stock($r));
-            $this->openingStock(Establishment::findOrFail($establishmentId));
-            $this->rebuilding = false;
-            app(YearEnd::class)->refreshAll($establishmentId);
-        });
+                $run(StockMovement::whereIn('location_id', $locations)->whereNull('source_type'), fn ($r) => $this->stock($r));
+                $this->openingStock(Establishment::findOrFail($establishmentId));
+                $this->rebuilding = false;
+                app(YearEnd::class)->refreshAll($establishmentId);
+            });
         } finally {
             $this->rebuilding = false;
         }
@@ -148,6 +150,11 @@ class Ledger
 
     public function invoice(Invoice $inv): void
     {
+        if ($inv->isPrepayment()) {
+            $this->prepaymentInvoice($inv);
+
+            return;
+        }
         $kind = $inv->kind === 'credit_note' ? 'credit_note' : 'sale';
         if ($inv->status !== 'issued') {
             $this->remove($inv, $kind);
@@ -169,6 +176,12 @@ class Ledger
             $lines[] = ['customer_deposits', $deposit, 'party_id' => $inv->party_id, 'description' => 'خصم من العربون'] + $ctx;
             $lines[] = ['receivable', -$deposit, 'party_id' => $inv->party_id, 'description' => 'سداد من العربون'] + $ctx;
         }
+        // ضريبة الدفعات المقدمة المخصومة: استُحقت وقت القبض، فترجع من المخرجات للعربون (الفاتورة فيها الضريبة كاملة)
+        $prepaidVat = $kind === 'sale' ? (float) $inv->depositUses()->sum('vat') : 0;
+        if ($prepaidVat >= 0.005) {
+            $lines[] = ['vat_output', $prepaidVat, 'description' => 'ضريبة دفعة مقدمة سبق احتسابها'] + $ctx;
+            $lines[] = ['customer_deposits', -$prepaidVat, 'party_id' => $inv->party_id, 'description' => 'ضريبة دفعة مقدمة'] + $ctx;
+        }
         $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
         if (abs($cost) >= 0.005) {
             $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;
@@ -176,6 +189,25 @@ class Ledger
         }
         $this->write($inv, $kind, $inv->establishment_id, $inv->branch_id, $inv->issued_at ?? $inv->created_at,
             ($kind === 'sale' ? 'فاتورة مبيعات ' : 'إشعار دائن ').$inv->number.($inv->party ? ' — '.$inv->party->name : ''), $inv->number, $lines, $inv->user_id);
+    }
+
+    /** فاتورة دفعة مقدمة: ضريبة العربون تستحق وقت القبض (2107 → ضريبة المخرجات)، والإشعار يرجّعها عند الرد */
+    private function prepaymentInvoice(Invoice $inv): void
+    {
+        $kind = $inv->kind;
+        if ($inv->status !== 'issued') {
+            $this->remove($inv, $kind);
+
+            return;
+        }
+        $s = $kind === 'prepayment' ? 1 : -1;
+        $vat = (float) $inv->vat;
+        $ctx = ['branch_id' => $inv->branch_id, 'department_id' => $inv->department_id];
+        $this->write($inv, $kind, $inv->establishment_id, $inv->branch_id, $inv->issued_at ?? $inv->created_at,
+            ($kind === 'prepayment' ? 'فاتورة دفعة مقدمة ' : 'إشعار دائن دفعة مقدمة ').$inv->number.($inv->party ? ' — '.$inv->party->name : ''), $inv->number, [
+                ['customer_deposits', $s * $vat, 'party_id' => $inv->party_id, 'description' => 'ضريبة الدفعة المقدمة'] + $ctx,
+                ['vat_output', -$s * $vat] + $ctx,
+            ], $inv->user_id);
     }
 
     public function purchase(Purchase $p): void
@@ -297,7 +329,7 @@ class Ledger
             $lines[] = ['depreciation', (float) $l->amount] + $ctx;
             $lines[] = ['accumulated_depreciation', -(float) $l->amount] + $ctx;
         }
-        $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
+        $end = Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
         $this->write($run, 'depreciation', $run->establishment_id, null, $end, 'إهلاك الأصول الثابتة — '.$run->monthLabel(), 'DEP-'.$run->month, $lines, $run->user_id);
     }
 
@@ -323,7 +355,7 @@ class Ledger
             $lines[] = ['opening_equity', (float) $l->opening, 'description' => 'خدمة سابقة قبل أول ترحيل'] + $ctx;
             $lines[] = ['eos_provision', -((float) $l->amount + (float) $l->opening)] + $ctx;
         }
-        $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
+        $end = Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
         $this->write($run, 'eos_accrual', $run->establishment_id, null, $end, 'مخصص مكافأة نهاية الخدمة — '.$run->monthLabel(), 'EOSP-'.$run->month, $lines, $run->user_id);
     }
 
@@ -371,8 +403,8 @@ class Ledger
             $lines[] = ['employee_advances', -$advance, 'description' => 'استرداد أقساط سلف'] + $ctx;
         }
         // الاستحقاق بتاريخ آخر يوم في شهر المسير (أو تاريخ الاعتماد لو قبله)
-        $approved = \Illuminate\Support\Carbon::parse($run->approved_at ?? $run->updated_at)->timezone(config('app.display_timezone'));
-        $monthEnd = rescue(fn () => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth(), $approved, false);
+        $approved = Carbon::parse($run->approved_at ?? $run->updated_at)->timezone(config('app.display_timezone'));
+        $monthEnd = rescue(fn () => Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth(), $approved, false);
         $this->write($run, 'payroll', $run->establishment_id, $run->branch_id, $monthEnd->lt($approved) ? $monthEnd : $approved,
             'استحقاق رواتب '.$run->monthLabel().' ('.$run->number.')', $run->number, $lines, $run->approved_by);
     }
@@ -492,7 +524,7 @@ class Ledger
         $total = round(array_sum(array_map(fn ($r) => max(0, $r['amount']), $rows)), 2);
         $attrs = [
             'establishment_id' => $establishmentId, 'branch_id' => $branchId,
-            'entry_date' => \Illuminate\Support\Carbon::parse($date ?? now())->timezone(config('app.display_timezone'))->toDateString(),
+            'entry_date' => Carbon::parse($date ?? now())->timezone(config('app.display_timezone'))->toDateString(),
             'kind' => $entryKind, 'description' => mb_substr($description, 0, 500), 'reference' => $reference ? mb_substr($reference, 0, 100) : null,
             'total' => $total, 'user_id' => $userId,
         ];

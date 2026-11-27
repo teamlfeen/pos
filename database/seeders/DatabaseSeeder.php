@@ -225,6 +225,13 @@ class DatabaseSeeder extends Seeder
                 $svc->refundDeposit($d, $main, ['amount' => 1000, 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'TRX-88904', 'note' => 'قلّل العميل الكمية'], $owner);
             }
         }
+        // عربون استُخدم في فاتورة: الفاتورة النهائية تخصم فاتورة الدفعة المقدمة بسطر مرجعي
+        if (isset($customers[0]) && ($product = Product::where('type', 'stock')->orderByDesc('price')->first())) {
+            $svc->receiveDeposit($main, ['party_id' => $customers[0]->id, 'amount' => 100, 'purpose' => 'حجز '.$product->name, 'method' => 'cash'], $cashier);
+            $price = $product->salePrice(null, $main->branch_id);
+            app(SaleService::class)->create($main, ['party_id' => $customers[0]->id, 'items' => [['product_id' => $product->id, 'quantity' => 1]],
+                'payments' => [['method' => 'deposit', 'amount' => 100], ['method' => 'cash', 'amount' => round($price - 100, 2)]]], $cashier);
+        }
         $landlord = Party::firstOrCreate(['establishment_id' => $est->id, 'code' => 'S-RENT'], ['name' => 'شركة العقارات المتحدة', 'kind' => 'company', 'is_supplier' => true]);
         $svc->createPrepaid($main, ['expense_type' => 'rent', 'description' => 'إيجار معرض العليا — سنة كاملة', 'amount' => 96000, 'months' => 12,
             'start_month' => now($tz)->subMonthsNoOverflow(4)->format('Y-m'), 'party_id' => $landlord->id, 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'عقد 2026/114'], $owner);

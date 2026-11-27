@@ -5,10 +5,17 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Invoice extends Model
 {
+    /** مستندات المبيعات (فاتورة + إشعار دائن) — فواتير الدفعات المقدمة ما تدخل المبيعات والأرباح */
+    public const SALES_KINDS = ['sale', 'credit_note'];
+
+    /** فاتورة دفعة مقدمة (386) وإشعار دائن عليها عند رد العربون */
+    public const PREPAYMENT_KINDS = ['prepayment', 'prepayment_refund'];
+
     /** حالة الفاتورة عند الهيئة: [التسمية، اللون] */
     public const ZATCA_STATUSES = [
         'not_applicable' => ['المرحلة الأولى (QR)', ''], 'pending_report' => ['بانتظار الإبلاغ', 'warn'],
@@ -120,6 +127,29 @@ class Invoice extends Model
     public function originalInvoice(): BelongsTo
     {
         return $this->belongsTo(self::class, 'original_invoice_id');
+    }
+
+    /** خصومات الدفعات المقدمة في هذه الفاتورة (سطر لكل عربون مخصوم) */
+    public function depositUses(): HasMany
+    {
+        return $this->hasMany(CustomerDepositUse::class)->where('kind', 'invoice');
+    }
+
+    /** العربون اللي صدرت له هذه الفاتورة (للدفعة المقدمة) */
+    public function deposit(): HasOne
+    {
+        return $this->hasOne(CustomerDeposit::class);
+    }
+
+    public function isPrepayment(): bool
+    {
+        return in_array($this->kind, self::PREPAYMENT_KINDS, true);
+    }
+
+    /** إشعار دائن (مرتجع بيع أو رد دفعة مقدمة) */
+    public function isCreditNote(): bool
+    {
+        return in_array($this->kind, ['credit_note', 'prepayment_refund'], true);
     }
 
     public function getRouteKeyName(): string

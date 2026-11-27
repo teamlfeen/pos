@@ -10,12 +10,19 @@ use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
 use App\Models\Party;
+use App\Models\PaymentTerminal;
 use App\Models\PrepaidExpense;
 use App\Models\Product;
 use App\Models\User;
+use App\Reports\Parties\DepositAging;
+use App\Reports\ReportContext;
+use App\Reports\Tax\VatReturn;
 use App\Services\PrepaymentService;
+use App\Support\DateRange;
+use App\Zatca\XmlBuilder;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -65,8 +72,9 @@ class PrepaymentTest extends TestCase
     public function test_deposit_is_a_liability_consumed_by_pos_sale_and_refunded(): void
     {
         $cashBefore = (float) $this->register->cashAccount->fresh()->balance;
-        $d = $this->deposit(300);
+        $d = $this->deposit(300, ['taxable' => 0]); // تأمين مسترد: بدون فاتورة دفعة مقدمة
         $this->assertStringStartsWith('DEP', $d->number);
+        $this->assertNull($d->invoice_id);
         $this->assertEqualsWithDelta($cashBefore + 300, (float) $this->register->cashAccount->fresh()->balance, 0.01);
         $this->assertEqualsWithDelta(300, $this->balance('customer_deposits', $this->customer->id), 0.01);
         $this->assertSame('customer_deposit', CashMovement::where(['source_type' => 'customer_deposit', 'source_id' => $d->id])->value('category'));
@@ -99,7 +107,7 @@ class PrepaymentTest extends TestCase
         $this->assertEqualsWithDelta(0, $this->balance('customer_deposits', $this->customer->id), 0.01);
 
         // عربون ثاني يُرد جزء منه ثم الباقي
-        $d2 = $this->deposit(500, ['method' => 'card', 'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $this->register->branch_id)->value('id')]);
+        $d2 = $this->deposit(500, ['method' => 'card', 'payment_terminal_id' => PaymentTerminal::where('branch_id', $this->register->branch_id)->value('id')]);
         $this->actingAs($this->owner)->post(route('deposits.refund', $d2), ['amount' => 600, 'cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasErrors('amount');
         $this->actingAs($this->owner)->post(route('deposits.refund', $d2), ['amount' => 200, 'note' => 'ألغى جزء', 'cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasNoErrors();
         $this->assertSame('open', $d2->fresh()->status);
@@ -113,6 +121,106 @@ class PrepaymentTest extends TestCase
         $this->assertEqualsWithDelta(0, $this->balance('customer_deposits', $this->customer->id), 0.01);
         $this->assertEqualsWithDelta(0, $this->balance('receivable', $this->customer->id), 0.01);
         $this->assertBooksBalanced();
+    }
+
+    public function test_taxable_deposit_issues_prepayment_invoice_deducted_in_final_invoice_and_refund_credit_note(): void
+    {
+        $day = now(config('app.display_timezone'))->toDateString();
+        $vatBefore = VatReturn::figures($this->owner, $day, $day)['output'];
+        $outBefore = $this->balance('vat_output');
+
+        // القبض: 115 شامل الضريبة ← فاتورة دفعة مقدمة 100 + 15، والالتزام صافي 100
+        $d = $this->deposit(115);
+        $pre = $d->invoice;
+        $this->assertNotNull($pre);
+        $this->assertSame('prepayment', $pre->kind);
+        $this->assertStringStartsWith('ADI', $pre->number);
+        $this->assertEqualsWithDelta(15, (float) $d->vat, 0.001);
+        $this->assertEqualsWithDelta(15, (float) $pre->vat, 0.001);
+        $this->assertSame('cash', $pre->payments()->value('method'));
+        $this->assertEqualsWithDelta(100, $this->balance('customer_deposits', $this->customer->id), 0.01);
+        $this->assertEqualsWithDelta($outBefore + 15, $this->balance('vat_output'), 0.01);
+        $this->actingAs($this->owner)->get(route('invoices.show', $pre))->assertOk()->assertSee('دفعة مقدمة')->assertSee($d->number);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$pre, 'format' => 'a4']))->assertOk()->assertSee('فاتورة ضريبية مبسطة — دفعة مقدمة');
+        $this->actingAs($this->owner)->get(route('invoices.index', ['kind' => 'prepayment']))->assertOk()->assertSee($pre->number);
+        $this->actingAs($this->owner)->get(route('deposits.index'))->assertOk()->assertSee($pre->number);
+        $this->actingAs($this->owner)->get(route('deposits.voucher', $d))->assertOk()->assertSee('فاتورة الدفعة المقدمة');
+        $xml = XmlBuilder::build($pre->fresh(), 1, 'x', now());
+        $this->assertStringContainsString('>386</cbc:InvoiceTypeCode>', $xml);
+
+        // الفاتورة النهائية 230: 115 من العربون + 115 نقد ← سطر خصم بمرجع 386 وPrepaidAmount
+        $p = Product::where('type', 'stock')->first();
+        $p->update(['price' => 115, 'cost' => 60, 'tax_rate_id' => null]);
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->update(['quantity' => 20]);
+        $salesBefore = (float) Invoice::where('kind', 'sale')->sum('total');
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'party_id' => $this->customer->id, 'items' => [['product_id' => $p->id, 'quantity' => 2]],
+            'payments' => [['method' => 'deposit', 'amount' => 115], ['method' => 'cash', 'amount' => 115]],
+        ])->assertCreated();
+        $inv = Invoice::where('kind', 'sale')->latest('id')->first();
+        $this->assertEqualsWithDelta(30, (float) $inv->vat, 0.001);
+        $this->assertEqualsWithDelta(15, (float) $inv->depositUses()->value('vat'), 0.001);
+        $this->assertSame('used', $d->fresh()->status);
+        $this->assertEqualsWithDelta(0, $this->balance('customer_deposits', $this->customer->id), 0.01, 'الالتزام والضريبة يقفلون');
+        $this->assertEqualsWithDelta($outBefore + 30, $this->balance('vat_output'), 0.01, 'الضريبة الكلية = ضريبة التوريد مرة واحدة');
+        $this->assertEqualsWithDelta($vatBefore + 30, VatReturn::figures($this->owner, $day, $day)['output'], 0.01);
+        $this->assertEqualsWithDelta($salesBefore + 230, (float) Invoice::where('kind', 'sale')->sum('total'), 0.01);
+
+        $xml = XmlBuilder::build($inv->fresh(), 2, 'x', now());
+        $this->assertStringContainsString('<cbc:DocumentTypeCode>386</cbc:DocumentTypeCode>', $xml);
+        $this->assertStringContainsString('<cbc:ID>'.$pre->number.'</cbc:ID>', $xml);
+        $this->assertStringContainsString('<cbc:PrepaidAmount currencyID="SAR">115.00</cbc:PrepaidAmount><cbc:PayableAmount currencyID="SAR">115.00</cbc:PayableAmount>', $xml);
+        $this->assertStringContainsString('<cbc:TaxableAmount currencyID="SAR">100.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="SAR">15.00</cbc:TaxAmount>', $xml);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$inv, 'format' => 'a4']))->assertOk()->assertSee('المستحق بعد الدفعات المقدمة')->assertSee($pre->number);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$inv, 'format' => 'thermal', 'width' => 80]))->assertOk()->assertSee('يُخصم دفعة مقدمة');
+        $this->actingAs($this->owner)->get(route('invoices.show', $inv))->assertOk()->assertSee('الدفعات المقدمة المخصومة');
+
+        // الرد: عربون 230 (ضريبة 30)، رد 115 ← إشعار دائن على فاتورة الدفعة المقدمة بضريبة 15
+        $d2 = $this->deposit(230);
+        $this->actingAs($this->owner)->post(route('deposits.refund', $d2), ['amount' => 115, 'cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasNoErrors();
+        $use = $d2->uses()->where('kind', 'refund')->first();
+        $cn = $use->creditNote;
+        $this->assertSame('prepayment_refund', $cn->kind);
+        $this->assertSame($d2->invoice_id, $cn->original_invoice_id);
+        $this->assertEqualsWithDelta(15, (float) $cn->vat, 0.001);
+        $this->assertEqualsWithDelta(100, $this->balance('customer_deposits', $this->customer->id), 0.01);
+        $this->assertEqualsWithDelta($outBefore + 45, $this->balance('vat_output'), 0.01);
+        $this->assertEqualsWithDelta($vatBefore + 45, VatReturn::figures($this->owner, $day, $day)['output'], 0.01);
+        $xml = XmlBuilder::build($cn->fresh(), 3, 'x', now());
+        $this->assertStringContainsString('>381</cbc:InvoiceTypeCode>', $xml);
+        $this->assertStringContainsString('<cac:InvoiceDocumentReference><cbc:ID>'.$d2->invoice->number.'</cbc:ID>', $xml);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$cn, 'format' => 'a4']))->assertOk()->assertSee('رد دفعة مقدمة');
+
+        // الباقي من العربون الثاني (115 = 100 + 15) يتخصم بضريبته كاملة
+        $this->assertEqualsWithDelta(15, $d2->fresh()->vatFor(115), 0.001);
+
+        // التقارير واللوحة ما تحسب الدفعات المقدمة مبيعات، وإعادة البناء تعطي نفس الأرصدة
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
+        $this->actingAs($this->owner)->get(route('reports.show', 'vat-invoices'))->assertOk()->assertSee('فاتورة دفعة مقدمة');
+        $before = [$this->balance('customer_deposits'), $this->balance('vat_output')];
+        $this->artisan('accounting:rebuild')->assertSuccessful();
+        $this->assertEqualsWithDelta($before[0], $this->balance('customer_deposits'), 0.01);
+        $this->assertEqualsWithDelta($before[1], $this->balance('vat_output'), 0.01);
+        $this->assertBooksBalanced();
+    }
+
+    public function test_deposit_aging_report_buckets_open_deposits_by_age(): void
+    {
+        $old = $this->deposit(500, ['taxable' => 0, 'expires_on' => now(config('app.display_timezone'))->addDays(5)->toDateString()]);
+        $old->update(['received_on' => now(config('app.display_timezone'))->subDays(100)->toDateString(), 'expires_on' => now(config('app.display_timezone'))->subDays(10)->toDateString()]);
+        $new = $this->deposit(200);
+        $used = $this->deposit(50, ['taxable' => 0]);
+        $used->update(['status' => 'used', 'used_amount' => 50]);
+
+        session()->forget('status'); // رسالة القبض فيها رقم العربون
+        $this->actingAs($this->owner)->get(route('reports.show', ['deposit-aging', 'party' => $this->customer->id]))->assertOk()
+            ->assertSee('أعمار العربون')->assertSee($old->number)->assertSee($new->number)->assertDontSee($used->number)->assertSee('منتهي')->assertSee($new->invoice->number);
+        $rows = (new DepositAging)->rows(new ReportContext(Request::create('/', 'GET', ['party' => $this->customer->id]), $this->owner, DateRange::fromRequest(Request::create('/'))))->keyBy('number');
+        $this->assertEqualsWithDelta(500, $rows[$old->number]['b180'], 0.01);
+        $this->assertEqualsWithDelta(200, $rows[$new->number]['b30'], 0.01);
+        $this->assertTrue($rows[$old->number]['_expired']);
+        $this->actingAs($this->owner)->get(route('reports.export', ['deposit-aging', 'csv']))->assertOk();
+        $this->actingAs($this->owner)->get(route('deposits.index'))->assertSee(route('reports.show', 'deposit-aging'), false);
     }
 
     public function test_prepaid_expense_amortizes_monthly_and_closes_early(): void
