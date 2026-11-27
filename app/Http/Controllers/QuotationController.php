@@ -17,6 +17,7 @@ use App\Services\QuotationService;
 use App\Services\Reservations;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
+use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class QuotationController extends Controller
 {
     public function __construct(private readonly QuotationService $service) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
         $u = $request->user();
         $tz = config('app.display_timezone');
@@ -49,7 +50,14 @@ class QuotationController extends Controller
             ->when($tab === 'closed', fn ($q) => $q->whereIn('status', ['rejected', 'cancelled']))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('order_number', 'like', "%{$v}%")
                 ->orWhere('buyer_name', 'like', "%{$v}%")->orWhere('buyer_phone', 'like', "%{$v}%")))
-            ->latest('issued_on')->latest('id')->paginate(25)->withQueryString();
+            ->latest('issued_on')->latest('id');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download('quotations-'.$today, ['رقم العرض', 'رقم أمر البيع', 'التاريخ', 'صالح حتى', 'العميل', 'الجوال', 'الفرع', 'الحالة', 'قبل الضريبة', 'الخصم', 'الضريبة', 'الإجمالي', 'الفاتورة', 'المستخدم'],
+                $list->get()->map(fn ($q) => [$q->number, $q->order_number, $q->issued_on?->toDateString(), $q->valid_until?->toDateString(), $q->party?->name ?? $q->buyer_name, $q->party?->phone ?? $q->buyer_phone,
+                    $q->branch?->name, Quotation::STATUSES[$q->status] ?? $q->status, (float) $q->subtotal, (float) $q->discount, (float) $q->vat, (float) $q->total, $q->invoice?->number, $q->user?->name]),
+                $format, 'عروض الأسعار');
+        }
+        $list = $list->paginate(25)->withQueryString();
 
         // معدل التحويل آخر 90 يوم: العروض اللي صارت أمر بيع أو فاتورة من كل العروض المحسومة
         $since = now($tz)->subDays(90)->toDateString();
@@ -179,10 +187,15 @@ class QuotationController extends Controller
         return redirect()->route('quotations.show', $q)->with('status', 'تم تحديث '.($q->order_number ? 'أمر البيع '.$q->order_number : 'العرض '.$q->number).'.');
     }
 
-    public function show(Request $request, Quotation $quotation): View
+    public function show(Request $request, Quotation $quotation): View|\Symfony\Component\HttpFoundation\Response
     {
         $this->authorizeQuote($request, $quotation);
         $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download($q->number, ['#', 'الصنف', 'رمز الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'الخصم', 'قبل الضريبة', 'نسبة الضريبة %', 'الضريبة', 'الإجمالي', 'المسلَّم'],
+                $q->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->unit_price, (float) $i->discount + (float) $i->promotion_discount,
+                    (float) $i->net, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total, (float) $i->delivered_quantity]), $format, 'عرض السعر');
+        }
         $u = $request->user();
         $stocked = $q->items->filter(fn ($i) => $i->product?->isStocked());
         $stock = $q->location_id && $stocked->isNotEmpty()

@@ -4,7 +4,7 @@
     $tabs = ['open' => 'العروض المفتوحة', 'order_draft' => 'أوامر بيع مسودة', 'ordered' => 'أوامر البيع القائمة', 'invoiced' => 'المفوترة', 'expired' => 'منتهية الصلاحية', 'closed' => 'مرفوضة وملغاة', 'all' => 'الكل'];
 @endphp
 <x-layouts.app title="عروض الأسعار وأوامر البيع" subtitle="عرض سعر يُرسل للعميل برابط أو PDF فيقبله من جواله، ثم يُؤكَّد أمرَ بيع يحجز الكمية في المستودع، ثم يتحول إلى فاتورة بالأسعار المتفق عليها.">
-    <x-slot:actions><a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ أمر بيع جديد</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير القائمة الحالية بالتصفية نفسها">تصدير Excel</a><a href="{{ route('quotations.create', ['as' => 'order']) }}" class="btn btn-ghost">+ أمر بيع جديد</a><a href="{{ route('quotations.create') }}" class="btn btn-primary">+ عرض سعر جديد</a></x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat label="قيمة العروض المفتوحة" :value="$summary['open_value']" money :hint="$counts['open'].' عرض بانتظار العميل'" />

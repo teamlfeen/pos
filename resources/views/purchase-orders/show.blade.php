@@ -14,6 +14,7 @@
         @if ($po->isEditable())<a href="{{ route('purchase-orders.edit', $po) }}" class="btn btn-ghost">تعديل</a>@endif
         <a href="{{ route('purchase-orders.print', $po) }}" target="_blank" class="btn btn-ghost">طباعة</a>
         <a href="{{ route('purchase-orders.pdf', $po) }}" target="_blank" class="btn btn-ghost">PDF</a>
+        <a href="{{ route('purchase-orders.show', [$po, 'export' => 'xlsx']) }}" class="btn btn-ghost">Excel</a>
         <a href="{{ route('purchase-orders.create', ['from' => $po->id]) }}" class="btn btn-ghost">نسخ لأمر جديد</a>
         @if ($canReceive)<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-receive').showModal()">استلام بضاعة</button>@endif
     </x-slot:actions>

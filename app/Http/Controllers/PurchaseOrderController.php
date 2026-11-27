@@ -18,6 +18,7 @@ use App\Services\Tax;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
 use Illuminate\Http\JsonResponse;
+use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -30,7 +31,7 @@ class PurchaseOrderController extends Controller
 {
     public function __construct(private readonly PurchaseOrderService $service) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
         $u = $request->user();
         $base = PurchaseOrder::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
@@ -42,7 +43,14 @@ class PurchaseOrderController extends Controller
             ->when(in_array($tab, ['draft', 'received', 'closed', 'cancelled'], true), fn ($q) => $q->where('status', $tab === 'closed' ? 'closed' : $tab))
             ->when($request->integer('supplier'), fn ($q, $v) => $q->where('party_id', $v))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('supplier_reference', 'like', "%{$v}%")))
-            ->latest('id')->paginate(20)->withQueryString();
+            ->latest('id');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download('purchase-orders-'.$today, ['الرقم', 'التاريخ', 'المورد', 'رقم عرض المورد', 'يُستلم في', 'الحالة', 'التسليم المتوقع', 'عدد الأصناف', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'نسبة الاستلام %'],
+                $orders->get()->map(fn ($o) => [$o->number, $o->order_date?->toDateString(), $o->supplier?->name, $o->supplier_reference, $o->location?->branch?->code.' · '.$o->location?->name,
+                    PurchaseOrder::STATUSES[$o->status] ?? $o->status, $o->expected_on?->toDateString(), $o->items->count(), (float) $o->subtotal, (float) $o->vat, (float) $o->total, round($o->receivedPct(), 1)]),
+                $format, 'أوامر الشراء');
+        }
+        $orders = $orders->paginate(20)->withQueryString();
         $open = (clone $base)->whereIn('status', PurchaseOrder::OPEN)->with('items')->get();
 
         return view('purchase-orders.index', [
@@ -166,10 +174,15 @@ class PurchaseOrderController extends Controller
         return redirect()->route('purchase-orders.show', $po)->with('status', 'تم تحديث أمر الشراء '.$po->number.'.');
     }
 
-    public function show(Request $request, PurchaseOrder $purchaseOrder): View
+    public function show(Request $request, PurchaseOrder $purchaseOrder): View|\Symfony\Component\HttpFoundation\Response
     {
         $this->own($request, $purchaseOrder);
         $po = $purchaseOrder->load('items.product:id,track_batches,track_serials,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download($po->number, ['#', 'الصنف', 'رمز الصنف', 'الوحدة', 'الكمية', 'المستلم', 'المتبقي', 'تكلفة الوحدة', 'نسبة الضريبة %', 'الضريبة', 'الإجمالي'],
+                $po->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->received_quantity, (float) $i->remaining(),
+                    (float) $i->unit_cost, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total]), $format, 'أمر الشراء');
+        }
 
         return view('purchase-orders.show', [
             'po' => $po,

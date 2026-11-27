@@ -6,6 +6,7 @@
 @endphp
 <x-layouts.app title="أوامر الشراء">
     <x-slot:actions>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="تصدير القائمة الحالية بالتصفية نفسها">تصدير Excel</a>
         <a href="{{ route('purchase-orders.create') }}" class="btn btn-primary">+ أمر شراء</a>
     </x-slot:actions>
 

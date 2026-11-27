@@ -26,6 +26,7 @@
     <x-slot:actions>
         <a href="{{ route('quotations.print', $q) }}" target="_blank" class="btn btn-ghost">طباعة</a>
         <a href="{{ route('quotations.pdf', $q) }}" target="_blank" class="btn btn-ghost">PDF</a>
+        <a href="{{ route('quotations.show', [$q, 'export' => 'xlsx']) }}" class="btn btn-ghost">Excel</a>
         @if ($q->isEditable())<a href="{{ route('quotations.edit', $q) }}" class="btn btn-ghost">تعديل</a>@endif
         @if ($q->status === 'draft')
             <form method="POST" action="{{ route('quotations.send', $q) }}">@csrf<button class="btn btn-ghost">جاهز للإرسال</button></form>
