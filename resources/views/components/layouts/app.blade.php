@@ -243,6 +243,7 @@
             let el = form.elements[name] ?? form.elements[name + '[]'];
             // مجموعة اختيارات (مثل أيام الإجازة الأسبوعية): القيمة مصفوفة
             if (Array.isArray(value) && el) { (el instanceof RadioNodeList ? [...el] : [el]).forEach(c => c.checked = value.map(String).includes(c.value)); continue; }
+            if (el instanceof RadioNodeList && [...el].every(e => e.type === 'radio')) { el.value = value ?? ''; continue; }
             if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
             if (!el) continue;
             if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';

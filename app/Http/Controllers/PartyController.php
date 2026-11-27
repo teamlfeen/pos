@@ -12,6 +12,7 @@ use App\Models\PurchaseOrder;
 use App\Reports\Purchases\SupplierPerformance;
 use App\Reports\ReportContext;
 use App\Services\Aging;
+use App\Services\PartyAddressService;
 use App\Services\PartyStatement;
 use App\Services\PartyVoucherService;
 use App\Support\DateRange;
@@ -38,7 +39,7 @@ class PartyController extends Controller
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
-        $parties = $this->search($request, Party::with('priceList:id,name', 'group.priceList:id,name')->where('establishment_id', $estId)->where('is_customer', true))
+        $parties = $this->search($request, Party::with('priceList:id,name', 'group.priceList:id,name', 'addresses')->where('establishment_id', $estId)->where('is_customer', true))
             ->when($request->query('group'), fn ($q, $g) => $q->where('customer_group_id', (int) $g))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
@@ -68,7 +69,7 @@ class PartyController extends Controller
     {
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
-        $parties = $this->search($request, Party::where('establishment_id', $estId)->where('is_supplier', true))
+        $parties = $this->search($request, Party::with('addresses')->where('establishment_id', $estId)->where('is_supplier', true))
             ->when($tab === 'companies', fn ($q) => $q->where('kind', 'company'))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'payable', fn ($q) => $q->where('balance', '<', 0))
@@ -184,7 +185,10 @@ class PartyController extends Controller
         $data = $this->validated($request);
         $prefix = $data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-';
         $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
-        Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
+        $primary = $data['primary'] ?? [];
+        unset($data['primary']);
+        $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id]);
+        app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
 
         return back()->with('status', 'تمت إضافة «'.$data['name'].'».');
     }
@@ -212,6 +216,7 @@ class PartyController extends Controller
         }
         $prefix = $type === 'supplier' ? 'S-' : 'C-';
         $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
+        unset($data['primary']);
         $party = Party::create($data + ['establishment_id' => $estId]);
 
         return response()->json(['party' => $this->pickerRow($party)], 201);
@@ -230,7 +235,11 @@ class PartyController extends Controller
     public function update(Request $request, Party $party): RedirectResponse
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
-        $party->update($this->validated($request, $party));
+        $data = $this->validated($request, $party);
+        $primary = $data['primary'] ?? [];
+        unset($data['primary']);
+        $party->update($data);
+        app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
 
         return back()->with('status', 'تم تحديث «'.$party->name.'».');
     }
@@ -252,9 +261,25 @@ class PartyController extends Controller
             ->with('print_voucher', $voucher->id);
     }
 
+    /** النافذة اللي انحفظ منها الطرف تحدد: عنوان توصيل (عميل) أو فرع (مورد) */
+    private function primaryKind(Request $request, Party $party): string
+    {
+        return match ($request->input('role')) {
+            'supplier' => 'branch',
+            'customer' => 'address',
+            default => $party->is_supplier && ! $party->is_customer ? 'branch' : 'address',
+        };
+    }
+
     private function validated(Request $request, ?Party $party = null): array
     {
         $estId = $request->user()->establishment_id;
+        if ($request->input('kind') === 'individual') {
+            $request->merge(['vat_number' => null, 'cr_number' => null, 'address' => null]);
+        }
+        if ($request->filled('iban')) {
+            $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
+        }
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(Party::KINDS))],
             'code' => ['nullable', 'string', 'max:30', Rule::unique('parties', 'code')->where('establishment_id', $estId)->ignore($party?->id)],
@@ -263,6 +288,7 @@ class PartyController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'vat_number' => ['nullable', 'digits:15', 'required_if:kind,company'],
             'cr_number' => ['nullable', 'string', 'max:20'],
+            'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
             'address.city' => ['nullable', 'string', 'max:100'],
             'address.district' => ['nullable', 'string', 'max:100'],
             'address.street' => ['nullable', 'string', 'max:150'],
@@ -273,13 +299,21 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ], [
+        ] + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), [
+            'primary.phone.regex' => 'جوال العنوان لازم يكون سعودي (05xxxxxxxx).',
             'phone.regex' => 'رقم الجوال لازم يكون سعودي (05xxxxxxxx).',
+            'iban.regex' => 'الآيبان السعودي يبدأ بـ SA وبعده 22 رقم.',
             'vat_number.required_if' => 'الشركة تحتاج رقم ضريبي (15 رقم).',
         ]);
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');
-        $data['credit_limit'] ??= 0;
+        if (! $party || $request->has('credit_limit')) {
+            $data['credit_limit'] ??= 0; // نافذة المورد ما فيها حد ائتمان، فالتعديل منها ما يصفّره
+        }
+        // الفرد ما له رقم ضريبي ولا سجل تجاري ولا عنوان وطني (عناوينه في party_addresses)
+        if ($data['kind'] === 'individual') {
+            $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
+        }
         if (! $data['is_customer'] && ! $data['is_supplier']) {
             $data['is_customer'] = true;
         }

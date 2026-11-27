@@ -13,6 +13,9 @@
                 <div><label class="label" for="po-loc">يستلم في</label>
                     <select id="po-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $po->location_id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select>
                     @unless ($editing)<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs"><button type="button" id="po-low" class="text-brand-600 hover:underline">املأ من الأصناف اللي وصلت حد الطلب</button><button type="button" id="po-plan" class="text-brand-600 hover:underline" title="حسب بيع آخر 30 يوم، يغطي شهر، بعد خصم المطلوب في أوامر مفتوحة">املأ حسب سرعة البيع (يغطي شهر)</button></div>@endunless</div>
+                <div id="po-sb-box" class="sm:col-span-2" hidden><label class="label" for="po-sb">فرع المورد</label>
+                    <select id="po-sb" name="supplier_branch_id" class="input"></select>
+                    <p class="mt-1 truncate text-xs text-slate-500" id="po-sb-line"></p></div>
             </div>
 
             <div class="card">
@@ -150,7 +153,19 @@
             document.getElementById('t-total').textContent = money(sub + vat);
         }
         body.addEventListener('input', calc);
-        document.getElementById('po-sup').addEventListener('change', () => { calc(); loadLastCosts(); });
+        // فروع المورد المختار: الافتراضي يُختار تلقائياً، والمورد بدون فروع يخفي الحقل
+        const poBranches = @json($branches), sbSel = document.getElementById('po-sb'), sbLine = document.getElementById('po-sb-line');
+        let sbPick = @json(old('supplier_branch_id', $po->supplier_branch_id));
+        const syncSb = () => {
+            const list = poBranches[document.getElementById('po-sup').value] || [];
+            document.getElementById('po-sb-box').hidden = !list.length;
+            sbSel.innerHTML = '<option value="">— بدون تحديد فرع —</option>' + list.map(a => `<option value="${a.id}">${a.label.replace(/</g, '&lt;')}</option>`).join('');
+            sbSel.value = list.some(a => a.id == sbPick) ? sbPick : (list.find(a => a.default)?.id ?? '');
+            sbLine.textContent = list.find(a => a.id == sbSel.value)?.line || '';
+        };
+        sbSel.onchange = () => { sbPick = sbSel.value; sbLine.textContent = (poBranches[document.getElementById('po-sup').value] || []).find(a => a.id == sbSel.value)?.line || ''; };
+        syncSb();
+        document.getElementById('po-sup').addEventListener('change', () => { sbPick = null; syncSb(); calc(); loadLastCosts(); });
 
         const pick = p => {
             const same = [...body.children].find(tr => +tr.dataset.id === p.id);

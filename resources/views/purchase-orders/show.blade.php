@@ -43,6 +43,7 @@
             @endif
             <dl class="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">تاريخ الأمر</dt><dd class="tabular-nums">{{ $po->order_date->toDateString() }}</dd></div>
+                @if ($po->supplier_branch)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">فرع المورد</dt><dd>{{ $po->supplier_branch }}</dd></div>@endif
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">التسليم المتوقع</dt><dd @class(['tabular-nums', 'font-semibold text-rose-600' => $po->isLate()])>{{ $po->expected_on?->toDateString() ?? '—' }}{{ $po->isLate() ? ' (متأخر)' : '' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">شروط الدفع</dt><dd>{{ $po->payment_terms ?? '—' }}</dd></div>
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">عرض المورد</dt><dd dir="ltr" class="text-end sm:text-start">{{ $po->supplier_reference ?? '—' }}</dd></div>

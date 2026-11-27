@@ -67,7 +67,7 @@ class PurchaseOrderController extends Controller
             $request->attributes->set('plan_note', 'الكميات مقترحة حسب بيع آخر '.$days.' يوم لتغطي '.$target.' يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.');
         }
         if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
-            $po->fill($src->only(['party_id', 'location_id', 'payment_terms', 'notes', 'terms']));
+            $po->fill($src->only(['party_id', 'supplier_branch_id', 'location_id', 'payment_terms', 'notes', 'terms']));
             $rows = $src->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all();
         }
 
@@ -112,6 +112,10 @@ class PurchaseOrderController extends Controller
             'fromRequests' => $request->attributes->get('requests') ?? \App\Models\PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'number']),
             'rows' => old('items', $rows),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'vat_number']),
+            // فروع كل مورد (للاختيار في المحرر)
+            'branches' => \App\Models\PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->select('id'))
+                ->where('kind', 'branch')->orderByDesc('is_default')->orderBy('label')->get()
+                ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => collect([$a->line(), $a->contact_name, $a->phone])->filter()->implode(' · '), 'default' => $a->is_default])->values()),
             'locations' => Location::with('branch')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'products' => Product::with('taxRate', 'units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'stock' => (float) ($stock[$p->id] ?? 0),
@@ -298,6 +302,7 @@ class PurchaseOrderController extends Controller
             'location_id' => ['required', 'integer'],
             'order_date' => ['nullable', 'date'],
             'expected_on' => ['nullable', 'date'],
+            'supplier_branch_id' => ['nullable', 'integer'],
             'supplier_reference' => ['nullable', 'string', 'max:60'],
             'payment_terms' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:2000'],

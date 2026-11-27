@@ -230,4 +230,18 @@ class PurchaseOrderTest extends TestCase
         $this->getJson(route('purchase-orders.last-costs', ['supplier' => 999999]))->assertNotFound();
         $this->get(route('purchase-orders.create'))->assertOk()->assertSee('آخر سعر من نفس المورد');
     }
+
+    public function test_order_keeps_the_chosen_supplier_branch(): void
+    {
+        $jed = \App\Models\PartyAddress::create(['party_id' => $this->supplier->id, 'kind' => 'branch', 'label' => 'فرع جدة', 'city' => 'جدة', 'contact_name' => 'سامي', 'phone' => '0500000001']);
+        $po = $this->order(['supplier_branch_id' => $jed->id]);
+        $this->assertSame($jed->id, $po->supplier_branch_id);
+        $this->assertSame('فرع جدة — جدة — سامي — 0500000001', $po->supplier_branch);
+        $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee('فرع جدة');
+
+        // فرع لمورد ثاني يتجاهل
+        $other = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'name' => 'مورد ثاني', 'code' => 'S-X9', 'is_supplier' => true]);
+        $b = \App\Models\PartyAddress::create(['party_id' => $other->id, 'kind' => 'branch', 'label' => 'غريب']);
+        $this->assertNull($this->order(['supplier_branch_id' => $b->id])->supplier_branch_id);
+    }
 }

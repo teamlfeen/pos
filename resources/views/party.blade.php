@@ -12,6 +12,12 @@
     $showPerf = $party->is_supplier && ! empty($perf['orders']);
     $stUrl = $party->statementUrl();
     $stPhone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
+    // تابات العناوين (للعميل) والفروع (للمورد) — الطرف اللي هو الاثنين يشوف التابين
+    $addrTabs = array_filter([
+        'addresses' => $party->is_customer ? ['address', 'العناوين', 'عنوان', 'عناوين التوصيل — تختار منها في أمر البيع وعرض السعر'] : null,
+        'branches' => $party->is_supplier ? ['branch', 'الفروع', 'فرع', 'فروع المورد ونقاط التواصل — تختار منها في أمر الشراء'] : null,
+    ]);
+    $editRole = $party->is_customer ? 'customer' : 'supplier';
     $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100';
 @endphp
 <x-layouts.app :title="$party->name" :subtitle="\App\Models\Party::KINDS[$party->kind].' · '.$party->code.($party->is_customer && $party->is_supplier ? ' · عميل ومورد' : ($party->is_supplier ? ' · مورد' : ' · عميل'))">
@@ -19,6 +25,7 @@
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
         @if ($ledgerAcc)<a href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">كشف الحساب في الدفاتر</a>@endif
         @if ($party->is_customer && $u->can('quote'))<a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="btn btn-ghost">+ عرض سعر</a>@endif
+        <button type="button" class="btn btn-ghost" onclick='openForm("dlg-{{ $editRole }}", {{ json_encode($party->formValues($editRole)) }}, "{{ route('parties.update', $party) }}")'>تعديل البيانات</button>
         @can('manage-cash')<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-pay').showModal()">سند قبض / صرف</button>@endcan
     </x-slot:actions>
 
@@ -29,7 +36,10 @@
             <div class="mt-2 space-y-1 text-sm">
                 <div>@if ($party->phone)<a href="tel:{{ $party->phone }}" dir="ltr" class="font-semibold hover:underline">{{ $party->phone }}</a>@else<span class="text-slate-400">بدون جوال</span>@endif</div>
                 @if ($party->vat_number)<div class="text-slate-500">الرقم الضريبي <span dir="ltr" class="tabular-nums">{{ $party->vat_number }}</span></div>@endif
-                @if ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
+                @if ($party->iban)<div class="text-slate-500">الآيبان <span dir="ltr" class="tabular-nums">{{ trim(chunk_split($party->iban, 4, ' ')) }}</span></div>@endif
+                @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
+                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>
+                @elseif ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
             </div>
         </div>
         <div class="card !p-4 sm:!p-5">
@@ -62,6 +72,7 @@
             @if ($quotes->isNotEmpty() || ($party->is_customer && $u->can('quote')))<button type="button" role="tab" class="tab" data-tab="quotes">عروض وأوامر البيع @if ($quotes->isNotEmpty())<span class="tab-count">{{ $quotes->count() }}</span>@endif</button>@endif
             @if ($showLoyalty)<button type="button" role="tab" class="tab" data-tab="loyalty">نقاط الولاء</button>@endif
             @if ($showPerf)<button type="button" role="tab" class="tab" data-tab="perf">أداء المورد</button>@endif
+            @foreach ($addrTabs as $tabKey => [$aKind, $aTitle])<button type="button" role="tab" class="tab" data-tab="{{ $tabKey }}">{{ $aTitle }} <span class="tab-count">{{ $party->addresses->where('kind', $aKind)->count() }}</span></button>@endforeach
             <button type="button" role="tab" class="tab" data-tab="share">رابط الكشف</button>
         </div>
 
@@ -196,6 +207,44 @@
             </section>
         @endif
 
+        @foreach ($addrTabs as $tabKey => [$aKind, $aTitle, $aOne, $aHint])
+            @php $list = $party->addresses->where('kind', $aKind); @endphp
+            <section data-panel="{{ $tabKey }}" role="tabpanel" hidden>
+                <div class="mb-3 flex items-center justify-between gap-2">
+                    <div class="text-sm text-slate-500">{{ $aHint }}</div>
+                    <button type="button" class="btn btn-primary shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm" onclick='openForm("dlg-{{ $aKind }}")'>+ {{ $aOne }}</button>
+                </div>
+                @if ($list->isEmpty())
+                    <div class="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد {{ $aTitle }} بعد.</div>
+                @else
+                    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($list as $a)
+                            <div @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $a->is_default, 'border-slate-200 dark:border-slate-800' => ! $a->is_default])>
+                                <div class="flex items-center gap-2">
+                                    <div class="min-w-0 flex-1 truncate font-semibold">{{ $a->label }}</div>
+                                    @if ($a->is_default)<span class="badge">الافتراضي</span>@endif
+                                </div>
+                                <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $a->line() ?: 'بدون تفاصيل عنوان' }}</div>
+                                @if ($a->contact_name || $a->phone)
+                                    <div class="mt-1 text-xs text-slate-500">{{ $a->contact_name }}{{ $a->contact_name && $a->phone ? ' · ' : '' }}@if ($a->phone)<a href="tel:{{ $a->phone }}" dir="ltr" class="tabular-nums hover:underline">{{ $a->phone }}</a>@endif</div>
+                                @endif
+                                <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
+                                    <button type="button" class="text-slate-500 hover:text-slate-900 dark:hover:text-white" onclick='openForm("dlg-{{ $aKind }}", {{ json_encode($a->only(\App\Models\PartyAddress::FIELDS) + ['is_default' => $a->is_default]) }}, "{{ route('parties.addresses.update', [$party, $a]) }}")'>تعديل</button>
+                                    @unless ($a->is_default)
+                                        <form method="POST" action="{{ route('parties.addresses.update', [$party, $a]) }}">@csrf @method('PUT')
+                                            @foreach ($a->only(\App\Models\PartyAddress::FIELDS) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+                                            <input type="hidden" name="is_default" value="1"><button class="text-slate-500 hover:text-slate-900 dark:hover:text-white">اجعله الافتراضي</button>
+                                        </form>
+                                    @endunless
+                                    <form method="POST" action="{{ route('parties.addresses.destroy', [$party, $a]) }}" class="ms-auto" onsubmit="return confirm('حذف «{{ $a->label }}»؟')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">حذف</button></form>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </section>
+        @endforeach
+
         <section data-panel="share" role="tabpanel" hidden class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <div class="font-semibold">رابط كشف الحساب</div>
@@ -218,6 +267,22 @@
             </div>
         </section>
     </div>
+
+    @include($editRole === 'customer' ? 'partials.customer-dialog' : 'partials.supplier-dialog')
+    @foreach ($addrTabs as [$aKind, $aTitle, $aOne])
+        <x-form-dialog :id="'dlg-'.$aKind" :label="$aOne" :action="route('parties.addresses.store', $party)" wide>
+            <input type="hidden" name="kind" value="{{ $aKind }}">
+            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-label">{{ $aKind === 'branch' ? 'اسم الفرع' : 'التسمية' }}</label><input id="ad-{{ $aKind }}-label" name="label" class="input" required maxlength="100" placeholder="{{ $aKind === 'branch' ? 'فرع جدة، المستودع الرئيسي…' : 'البيت، العمل، المستودع…' }}"></div>
+            <div><label class="label" for="ad-{{ $aKind }}-city">المدينة</label><input id="ad-{{ $aKind }}-city" name="city" class="input"></div>
+            <div><label class="label" for="ad-{{ $aKind }}-dist">الحي</label><input id="ad-{{ $aKind }}-dist" name="district" class="input"></div>
+            <div><label class="label" for="ad-{{ $aKind }}-street">الشارع</label><input id="ad-{{ $aKind }}-street" name="street" class="input"></div>
+            <div class="grid grid-cols-2 gap-2"><div><label class="label" for="ad-{{ $aKind }}-bld">المبنى</label><input id="ad-{{ $aKind }}-bld" name="building" class="input" dir="ltr"></div><div><label class="label" for="ad-{{ $aKind }}-zip">الرمز البريدي</label><input id="ad-{{ $aKind }}-zip" name="postal_code" class="input" dir="ltr" inputmode="numeric" maxlength="5"></div></div>
+            <div><label class="label" for="ad-{{ $aKind }}-contact">{{ $aKind === 'branch' ? 'مسؤول التواصل' : 'اسم المستلم' }}</label><input id="ad-{{ $aKind }}-contact" name="contact_name" class="input"></div>
+            <div><label class="label" for="ad-{{ $aKind }}-phone">الجوال</label><input id="ad-{{ $aKind }}-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
+            <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-details">وصف أو رابط الموقع</label><input id="ad-{{ $aKind }}-details" name="details" class="input" maxlength="255" placeholder="بجانب…، أو رابط خرائط قوقل"></div>
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1"><span><span class="block font-medium">{{ $aKind === 'branch' ? 'الفرع الافتراضي' : 'العنوان الافتراضي' }}</span><span class="text-xs text-slate-500">يُختار تلقائياً في {{ $aKind === 'branch' ? 'أوامر الشراء' : 'أوامر البيع' }}</span></span></label>
+        </x-form-dialog>
+    @endforeach
 
     @if ($showLoyalty)
     @can('settings')

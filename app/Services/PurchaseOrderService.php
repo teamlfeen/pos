@@ -104,10 +104,13 @@ class PurchaseOrderService
         $supplier = Party::where('establishment_id', $estId)->where('is_supplier', true)->find($d['party_id'] ?? 0)
             ?? throw ValidationException::withMessages(['party_id' => 'اختر المورد.']);
         $lines = $this->lines($location->branch->establishment, $supplier, $d['items'] ?? []);
+        // فرع المورد من فروعه هو فقط، والنص ينحفظ مع الأمر
+        $sb = ! empty($d['supplier_branch_id']) ? \App\Models\PartyAddress::where('party_id', $supplier->id)->where('kind', 'branch')->find($d['supplier_branch_id']) : null;
 
-        return DB::transaction(function () use ($po, $d, $user, $estId, $location, $supplier, $lines) {
+        return DB::transaction(function () use ($po, $d, $user, $estId, $location, $supplier, $lines, $sb) {
             $fields = [
                 'branch_id' => $location->branch_id, 'location_id' => $location->id, 'party_id' => $supplier->id,
+                'supplier_branch_id' => $sb?->id, 'supplier_branch' => $sb?->snapshot(),
                 'expected_on' => $d['expected_on'] ?? null, 'supplier_reference' => $d['supplier_reference'] ?? null,
                 'payment_terms' => $d['payment_terms'] ?? null, 'notes' => $d['notes'] ?? null, 'terms' => $d['terms'] ?? null,
                 'subtotal' => round(array_sum(array_column($lines, 'net')), 2),

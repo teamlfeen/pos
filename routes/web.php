@@ -16,6 +16,7 @@ use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\ManageController;
 use App\Http\Controllers\OnlineOrderController;
+use App\Http\Controllers\PartyAddressController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PosController;
@@ -120,6 +121,9 @@ Route::middleware('auth')->group(function () {
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
     Route::post('/parties/{party}/statement-link', [PartyController::class, 'shareStatement'])->name('parties.statement-link');
     Route::delete('/parties/{party}/statement-link', [PartyController::class, 'revokeStatement'])->name('parties.statement-link.revoke');
+    Route::post('/parties/{party}/addresses', [PartyAddressController::class, 'store'])->name('parties.addresses.store');
+    Route::put('/parties/{party}/addresses/{address}', [PartyAddressController::class, 'update'])->name('parties.addresses.update');
+    Route::delete('/parties/{party}/addresses/{address}', [PartyAddressController::class, 'destroy'])->name('parties.addresses.destroy');
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
     Route::get('/vouchers', [PartyVoucherController::class, 'index'])->name('vouchers.index');
     Route::post('/vouchers', [PartyVoucherController::class, 'store'])->name('vouchers.store');

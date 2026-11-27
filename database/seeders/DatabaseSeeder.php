@@ -1176,6 +1176,20 @@ class DatabaseSeeder extends Seeder
                 'phone' => '05'.rand(10000000, 99999999),
             ]);
         }
+
+        // عناوين التوصيل للعملاء وفروع المورد
+        $p = fn ($code) => Party::where('establishment_id', $est->id)->where('code', $code)->first();
+        $svc = app(\App\Services\PartyAddressService::class);
+        $p('C-0003')->update(['cr_number' => '1010334455', 'address' => ['city' => 'الرياض', 'district' => 'الصحافة', 'street' => 'طريق العليا', 'building' => '7421', 'postal_code' => '13315']]);
+        $svc->save($p('C-0002'), 'address', ['label' => 'البيت', 'city' => 'الرياض', 'district' => 'النرجس', 'street' => 'شارع الأمير محمد', 'details' => 'فيلا 12، البوابة الشرقية']);
+        $svc->save($p('C-0002'), 'address', ['label' => 'العمل', 'city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building' => '2322', 'contact_name' => 'الاستقبال', 'phone' => '0551112233']);
+        $svc->save($p('C-0003'), 'address', ['label' => 'المكتب الرئيسي', 'city' => 'الرياض', 'district' => 'الصحافة', 'street' => 'طريق العليا', 'building' => '7421', 'postal_code' => '13315']);
+        $svc->save($p('C-0003'), 'address', ['label' => 'موقع مشروع الملقا', 'city' => 'الرياض', 'district' => 'الملقا', 'details' => 'بجانب مسجد الملقا الكبير', 'contact_name' => 'م. فهد', 'phone' => '0553334444']);
+        $sup = $p('S-0001');
+        $sup->update(['iban' => 'SA0380000000608010167519', 'payment_terms_days' => 30, 'cr_number' => '1010998877']);
+        $svc->save($sup, 'branch', ['label' => 'الفرع الرئيسي — الرياض', 'city' => 'الرياض', 'district' => 'السلي', 'street' => 'طريق الخرج', 'contact_name' => 'خالد المطيري', 'phone' => '0501234567']);
+        $svc->save($sup, 'branch', ['label' => 'فرع جدة', 'city' => 'جدة', 'district' => 'الصناعية', 'contact_name' => 'سامي الغامدي', 'phone' => '0559876500']);
+        $svc->save($sup, 'branch', ['label' => 'مستودع الدمام', 'city' => 'الدمام', 'district' => 'الثانية الصناعية', 'details' => 'الاستلام 7ص–3م']);
     }
 
     /** وردية مفتوحة على الصندوق الأول مع حركات داخل/طالع لعرض الصندوق */

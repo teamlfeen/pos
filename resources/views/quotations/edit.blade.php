@@ -73,6 +73,9 @@
                     <div><label class="label" for="q-valid">صالح حتى</label><input id="q-valid" name="valid_until" type="date" class="input" min="{{ now($tz)->toDateString() }}" value="{{ old('valid_until', $q->valid_until?->toDateString() ?? now($tz)->addDays($defaults['valid_days'])->toDateString()) }}"></div>
                     <div><label class="label" for="q-deliv">التسليم المتوقع</label><input id="q-deliv" name="delivery_on" type="date" class="input" value="{{ old('delivery_on', $q->delivery_on?->toDateString()) }}"></div>
                 </div>
+                <div id="q-addr-box" hidden><label class="label" for="q-addr">عنوان التسليم</label>
+                    <select id="q-addr" name="delivery_address_id" class="input"></select>
+                    <p class="mt-1 truncate text-xs text-slate-500" id="q-addr-line"></p></div>
             </div>
 
             <div class="card xl:sticky xl:top-4">
@@ -190,10 +193,21 @@
             [...loc.options].forEach(o => o.hidden = o.dataset.branch !== branch.value);
             if (loc.selectedOptions[0]?.hidden) loc.value = [...loc.options].find(o => !o.hidden)?.value ?? '';
         };
-        party.onchange = () => { syncParty(); schedule(); };
+        // عناوين العميل المختار: الافتراضي يُختار تلقائياً، والعميل بدون عناوين يخفي الحقل
+        const qAddresses = @json($addresses), addr = document.getElementById('q-addr'), addrLine = document.getElementById('q-addr-line');
+        let addrPick = @json(old('delivery_address_id', $q->delivery_address_id));
+        const syncAddr = () => {
+            const list = qAddresses[party.value] || [];
+            document.getElementById('q-addr-box').hidden = !list.length;
+            addr.innerHTML = '<option value="">— بدون عنوان (استلام من الفرع) —</option>' + list.map(a => `<option value="${a.id}">${a.label.replace(/</g, '&lt;')}</option>`).join('');
+            addr.value = list.some(a => a.id == addrPick) ? addrPick : (list.find(a => a.default)?.id ?? '');
+            addrLine.textContent = list.find(a => a.id == addr.value)?.line || '';
+        };
+        addr.onchange = () => { addrPick = addr.value; addrLine.textContent = (qAddresses[party.value] || []).find(a => a.id == addr.value)?.line || ''; };
+        party.onchange = () => { syncParty(); addrPick = null; syncAddr(); schedule(); };
         document.getElementById('q-pl')?.addEventListener('change', schedule);
         branch.onchange = () => { syncBranch(); schedule(); };
-        syncParty(); syncBranch();
+        syncParty(); syncBranch(); syncAddr();
         @if ($editing)
             form.addEventListener('submit', () => branch.disabled = false);
         @endif

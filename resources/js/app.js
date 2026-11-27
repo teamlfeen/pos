@@ -149,9 +149,9 @@ const picker = (() => {
                     <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>شركة / مؤسسة</span></label>
                 </div>
                 <div><label class="label" for="pk-name">الاسم</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
-                <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid gap-3 sm:grid-cols-2" data-pk-grid>
                     <div><label class="label" for="pk-phone">الجوال</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
-                    <div><label class="label" for="pk-vat">الرقم الضريبي <span class="text-xs font-normal text-slate-400" data-vat-hint>(اختياري)</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
+                    <div data-pk-vatbox><label class="label" for="pk-vat">الرقم الضريبي <span class="text-xs font-normal text-slate-400" data-vat-hint>(مطلوب للشركة)</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                 </div>
                 <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
                 <p class="text-xs text-slate-500">باقي البيانات (العنوان، حد الائتمان، مدة السداد) تكملها لاحقاً من صفحته.</p>
@@ -211,13 +211,20 @@ const picker = (() => {
         sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true }));
     };
     const findMode = () => { $('[data-pk-form]').hidden = true; $('[data-pk-find]').hidden = false; $('[data-pk-title]').textContent = 'اختر ' + T[sel.dataset.picker][0]; $('[data-pk-q]').focus(); };
-    const vatHint = () => { const co = $('[name=kind]:checked').value === 'company'; $('[data-vat-hint]').textContent = co ? '(مطلوب للشركة)' : '(اختياري)'; $('#pk-vat').required = co; };
+    // الفرد ما له رقم ضريبي: الحقل يختفي ويتصفر، والشركة يلزمها
+    const vatHint = () => {
+        const co = $('[name=kind]:checked').value === 'company';
+        $('[data-pk-vatbox]').hidden = !co; $('#pk-vat').required = co; if (!co) $('#pk-vat').value = '';
+        $('[data-pk-grid]').classList.toggle('sm:grid-cols-2', co);
+    };
     const addMode = () => {
         if (sel.dataset.pickerAdd === '0') return;
         const f = $('[data-pk-form]'), q = $('[data-pk-q]').value.trim();
         f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
         const digits = q.replace(/[^\d٠-٩+]/g, '');
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
+        // المورد غالباً شركة، والعميل غالباً فرد
+        f.kind.value = sel.dataset.picker === 'supplier' ? 'company' : 'individual';
         $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = 'إضافة ' + T[sel.dataset.picker][1] + ' جديد';
         vatHint(); (f.name.value ? f.phone : f.name).focus();
     };
@@ -240,7 +247,7 @@ const picker = (() => {
             const r = await fetch(sel.dataset.pickerUrl || '/parties/quick', {
                 method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
-                body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: f.phone.value.trim() || null, vat_number: f.vat_number.value.trim() || null }),
+                body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: f.phone.value.trim() || null, vat_number: f.kind.value === 'company' ? f.vat_number.value.trim() || null : null }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) { addOption(d.party); return; }
@@ -515,8 +522,18 @@ const secTabs = (dlg) => {
         const k = groups.findIndex((els) => els.some((el) => el.contains(e.target)));
         if (k >= 0 && !groups[k].some((el) => el.querySelector(':invalid'))) bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.add('hidden');
     });
+    // تاب مشروط: <div class="fd-sec" data-when="kind=company"> يظهر بس لما الحقل بهالقيمة، وحقوله تتعطل (ما تنرسل ولا تتحقق) لما يختفي
+    const conds = secs.map((sec) => sec.dataset.when?.split('='));
+    const applyWhen = () => conds.forEach((c, k) => {
+        if (!c) return;
+        const on = form.elements[c[0]]?.value === c[1], tab = bar.querySelector(`[data-i="${k}"]`);
+        tab.hidden = !on;
+        groups[k].forEach((g) => (g.matches('input,select,textarea') ? [g] : g.querySelectorAll('input,select,textarea')).forEach((el) => (el.disabled = !on)));
+        if (!on && tab.classList.contains('tab-on')) show(0);
+    });
+    if (conds.some(Boolean)) { form.addEventListener('change', applyWhen); form.addEventListener('reset', () => setTimeout(applyWhen)); }
     // كل فتح للنافذة يبدأ من أول تاب
-    new MutationObserver(() => { if (dlg.open) { show(0); bar.querySelectorAll('[data-err-count]').forEach((c) => c.classList.add('hidden')); } }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(() => { if (dlg.open) { applyWhen(); show(0); bar.querySelectorAll('[data-err-count]').forEach((c) => c.classList.add('hidden')); } }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     show(0);
 };
 const bootSecTabs = () => document.querySelectorAll('dialog[data-sec-tabs]').forEach(secTabs);

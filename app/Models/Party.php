@@ -66,6 +66,33 @@ class Party extends Model
         return $this->statementUrl();
     }
 
+    /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولاً */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PartyAddress::class)->orderByDesc('is_default')->orderBy('label');
+    }
+
+    public function deliveryAddresses(): HasMany
+    {
+        return $this->addresses()->where('kind', 'address');
+    }
+
+    public function branches(): HasMany
+    {
+        return $this->addresses()->where('kind', 'branch');
+    }
+
+    /** قيم نافذة التعديل (customer|supplier): البيانات + العنوان الوطني + العنوان/الفرع الافتراضي */
+    public function formValues(string $role): array
+    {
+        $kind = $role === 'supplier' ? 'branch' : 'address';
+        $main = $this->addresses->where('kind', $kind)->firstWhere('is_default', true);
+
+        return $this->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
+            + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
+            + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all();
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);

@@ -7,6 +7,7 @@ use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Quotation;
 use App\Models\User;
 use App\Support\DocumentNumber;
@@ -59,12 +60,14 @@ class QuotationService
         if (! $party && empty($d['buyer_name'])) {
             throw ValidationException::withMessages(['party_id' => 'اختر العميل أو اكتب اسمه.']);
         }
+        // عنوان التسليم من عناوين العميل نفسه فقط، وينحفظ نصه وقت الحفظ (لو تعدل العنوان لاحقاً يبقى المستند كما هو)
+        $address = $party && ! empty($d['delivery_address_id']) ? PartyAddress::where('party_id', $party->id)->where('kind', 'address')->find($d['delivery_address_id']) : null;
         $location = ! empty($d['location_id']) ? Location::where('branch_id', $branch->id)->find($d['location_id']) : null;
         $location ??= Location::where('branch_id', $branch->id)->where('is_active', true)->orderByRaw("CASE WHEN type = 'warehouse' THEN 0 ELSE 1 END")->orderBy('id')->first();
         $list = PriceLists::resolve($branch->establishment_id, $party, $branch->id, ! empty($d['price_list_id']) ? (int) $d['price_list_id'] : null);
         $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($d['items'] ?? []), $branch->id, $list);
 
-        return DB::transaction(function () use ($q, $d, $user, $branch, $party, $location, $lines, $list) {
+        return DB::transaction(function () use ($q, $d, $user, $branch, $party, $address, $location, $lines, $list) {
             $fields = [
                 'party_id' => $party?->id,
                 'price_list_id' => $list?->id,
@@ -73,6 +76,8 @@ class QuotationService
                 'location_id' => $location?->id,
                 'valid_until' => $d['valid_until'] ?? null,
                 'delivery_on' => $d['delivery_on'] ?? null,
+                'delivery_address_id' => $address?->id,
+                'delivery_address' => $address?->snapshot(),
                 'notes' => $d['notes'] ?? null,
                 'terms' => $d['terms'] ?? null,
                 ...$this->totals($lines),

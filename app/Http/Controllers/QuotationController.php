@@ -106,6 +106,10 @@ class QuotationController extends Controller
             'q' => $q,
             'branches' => $branches,
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'vat_number']),
+            // عناوين التوصيل لكل عميل (للاختيار في المحرر)
+            'addresses' => \App\Models\PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->select('id'))
+                ->where('kind', 'address')->orderByDesc('is_default')->orderBy('label')->get()
+                ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => $a->line(), 'default' => $a->is_default])->values()),
             'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
@@ -369,6 +373,7 @@ class QuotationController extends Controller
             'buyer_phone' => ['nullable', 'string', 'max:30'],
             'valid_until' => ['nullable', 'date', 'after_or_equal:today'],
             'delivery_on' => ['nullable', 'date'],
+            'delivery_address_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'terms' => ['nullable', 'string', 'max:3000'],
             'items' => ['required', 'array', 'min:1', 'max:300'],

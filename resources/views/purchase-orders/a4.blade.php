@@ -82,6 +82,7 @@
                     <div style="font-weight:bold;font-size:13px">{{ $sup->name }}</div>
                     @if ($sup->vat_number)<div>الرقم الضريبي: {{ $sup->vat_number }}</div>@endif
                     @if ($sup->cr_number)<div>السجل التجاري: {{ $sup->cr_number }}</div>@endif
+                    @if ($po->supplier_branch)<div>الفرع: {{ $po->supplier_branch }}</div>@endif
                     @if ($sup->phone)<div dir="ltr" style="text-align:right">{{ $sup->phone }}</div>@endif
                 </div>
             </td>

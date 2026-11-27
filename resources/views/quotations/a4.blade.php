@@ -105,6 +105,7 @@
                     <div>التاريخ: <span dir="ltr">{{ $q->issued_on->format('Y-m-d') }}</span></div>
                     @if ($q->valid_until && ! $q->order_number)<div>صالح حتى: <b dir="ltr">{{ $q->valid_until->format('Y-m-d') }}</b></div>@endif
                     @if ($q->delivery_on)<div>التسليم المتوقع: <span dir="ltr">{{ $q->delivery_on->format('Y-m-d') }}</span></div>@endif
+                    @if ($q->delivery_address)<div>عنوان التسليم: {{ $q->delivery_address }}</div>@endif
                     <div>المسؤول: {{ $q->user?->name }}</div>
                 </div>
             </td>

@@ -134,6 +134,7 @@
                         <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800"><dt class="text-xs text-slate-500">موعد التسليم</dt><dd class="mt-1 font-semibold tabular-nums">{{ $q->delivery_on?->format('Y-m-d') ?? 'غير محدد' }}</dd></div>
                         <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800"><dt class="text-xs text-slate-500">المستودع</dt><dd class="mt-1 font-semibold">{{ $q->location?->name ?? '—' }}</dd></div>
                         <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800"><dt class="text-xs text-slate-500">الباقي للتسليم</dt><dd class="mt-1 font-semibold tabular-nums">{{ $f($remainingTotal) }}</dd></div>
+                        @if ($q->delivery_address)<div class="rounded-xl border border-slate-200 p-3 sm:col-span-3 dark:border-slate-800"><dt class="text-xs text-slate-500">عنوان التسليم</dt><dd class="mt-1 font-semibold">{{ $q->delivery_address }}</dd></div>@endif
                     </dl>
                     @if ($isDraftOrder)
                         <p class="text-slate-500">الأمر مسودة: أكّده عشان تنحجز الكميات وتقدر تسلّم وتفوتر (كاملاً أو على دفعات).</p>

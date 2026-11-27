@@ -283,4 +283,21 @@ class QuotationTest extends TestCase
         $this->assertSame('order_draft', $new->status);
         $this->assertNotNull($new->order_number);
     }
+
+    public function test_delivery_address_comes_from_the_customers_own_addresses_and_is_snapshotted(): void
+    {
+        $home = \App\Models\PartyAddress::create(['party_id' => $this->customer->id, 'kind' => 'address', 'label' => 'البيت', 'city' => 'الرياض', 'district' => 'الملقا', 'is_default' => true]);
+        $stranger = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'آخر', 'code' => 'C-QX', 'is_customer' => true]);
+        $foreign = \App\Models\PartyAddress::create(['party_id' => $stranger->id, 'kind' => 'address', 'label' => 'عنوان غيره']);
+
+        $q = $this->quote(2, ['delivery_address_id' => $home->id]);
+        $this->assertSame($home->id, $q->delivery_address_id);
+        $this->assertStringContainsString('البيت — الرياض، الملقا', $q->delivery_address);
+        $home->update(['city' => 'جدة']);
+        $this->assertStringContainsString('الرياض', $q->fresh()->delivery_address); // المستند يحتفظ بنصه
+        $this->get(route('quotations.edit', $q))->assertOk()->assertSee('q-addr', false)->assertSee('عنوان التسليم');
+
+        $q2 = $this->quote(1, ['delivery_address_id' => $foreign->id]);
+        $this->assertNull($q2->delivery_address_id);
+    }
 }

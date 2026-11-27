@@ -5,10 +5,11 @@
         ? ['' => 'كل العملاء', 'individuals' => 'أفراد', 'companies' => 'شركات', 'debtors' => 'عليهم مبالغ', 'over-limit' => 'تجاوزوا حد الائتمان']
         : ['' => 'كل الموردين', 'companies' => 'شركات', 'individuals' => 'أفراد', 'payable' => 'لهم مستحقات'];
     $f = fn ($v) => number_format((float) $v, 2);
-    $edit = fn ($party) => json_encode($party->only(['kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'credit_limit', 'payment_terms_days', 'notes', 'is_customer', 'is_supplier', 'customer_group_id', 'price_list_id']) + collect($party->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all());
+    $dlg = $customer ? 'dlg-customer' : 'dlg-supplier';
+    $edit = fn ($party) => json_encode($party->formValues($role));
 @endphp
 <x-layouts.app :title="$customer ? 'العملاء' : 'الموردين'">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("dlg-party", {kind: "{{ $customer ? 'individual' : 'company' }}", is_customer: {{ $customer ? 1 : 0 }}, is_supplier: {{ $customer ? 0 : 1 }}})'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? 'عميل' : 'مورد' }}</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @if ($customer)
             <x-stat label="العملاء" :value="$summary['count']" :hint="$summary['companies'].' شركة'" />
@@ -76,7 +77,7 @@
                     @endif
                     <td class="whitespace-nowrap text-end">
                         <a href="{{ route('parties.show', $party) }}" class="text-sm text-slate-500 hover:text-brand-600">كشف الحساب</a>
-                        <button type="button" class="ms-2 text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-party", {{ $edit($party) }}, "{{ route('parties.update', $party) }}")'>تعديل</button>
+                        <button type="button" class="ms-2 text-sm text-slate-500 hover:text-brand-600" onclick='openForm("{{ $dlg }}", {{ $edit($party) }}, "{{ route('parties.update', $party) }}")'>تعديل</button>
                     </td>
                 </tr>
             @empty
@@ -87,5 +88,5 @@
         <div class="mt-4">{{ $parties->links() }}</div>
     </div>
 
-    @include('partials.party-dialog', ['label' => $customer ? 'عميل' : 'مورد'])
+    @include($customer ? 'partials.customer-dialog' : 'partials.supplier-dialog')
 </x-layouts.app>
