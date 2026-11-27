@@ -35,6 +35,17 @@ class Cheque extends Model
         return $this->belongsTo(CashMovement::class, 'cash_movement_id');
     }
 
+    /** الشيك المرتد اللي هذا إعادة تقديمه */
+    public function representedFrom(): BelongsTo
+    {
+        return $this->belongsTo(Cheque::class, 'represented_from_id');
+    }
+
+    public function representation(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Cheque::class, 'represented_from_id');
+    }
+
     public function book(): BelongsTo
     {
         return $this->belongsTo(ChequeBook::class, 'cheque_book_id');

@@ -99,7 +99,7 @@
             <tbody>
             @forelse ($list as $c)
                 @php $days = (int) $today->diffInDays($c->due_date, false); @endphp
-                <tr @class(['opacity-60' => in_array($c->status, ['cancelled', 'bounced'], true)])>
+                <tr @class(['opacity-60' => $c->status === 'cancelled' || ($c->status === 'bounced' && $c->representation)])>
                     <td class="whitespace-nowrap"><div class="font-medium tabular-nums" dir="ltr">{{ $c->number }}</div><div class="text-xs text-slate-500">{{ $c->bank_name }} · {{ $c->branch?->code }}</div></td>
                     <td class="whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ $c->due_date->format('Y-m-d') }}</bdi>
                         @if ($c->status === 'pending')<div @class(['text-xs', 'font-semibold text-rose-600' => $days < 0, 'font-semibold text-amber-600' => $days >= 0 && $days <= 7, 'text-slate-500' => $days > 7])>{{ $days < 0 ? 'فات من '.abs($days).' يوم' : ($days === 0 ? 'يستحق اليوم' : 'بعد '.$days.' يوم') }}</div>@endif</td>
@@ -108,7 +108,8 @@
                     <td class="min-w-36 text-sm">
                         <span @class(['badge', '!bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900' => $c->status === 'collected'])>{{ $c->statusLabel() }}</span>
                         @if ($c->status === 'collected')<div class="mt-1 text-xs text-slate-500">{{ $c->bankAccount?->name }} · <bdi dir="ltr">{{ $c->settled_on?->format('Y-m-d') }}</bdi>@if ($c->transfer) · <a href="{{ route('account-transfers.voucher', $c->transfer) }}" target="_blank" class="hover:underline" dir="ltr">{{ $c->transfer->number }}</a>@endif</div>@endif
-                        @if ($c->status === 'bounced')<div class="mt-1 text-xs text-rose-600">{{ $c->bounce_reason }}</div>@endif
+                        @if ($c->status === 'bounced')<div class="mt-1 text-xs text-rose-600">{{ $c->bounce_reason }}</div>@if ($c->representation)<div class="text-xs text-slate-500">أُعيد تقديمه ({{ $c->representation->statusLabel() }})</div>@endif @endif
+                        @if ($c->representedFrom)<div class="mt-1 text-xs text-slate-500">إعادة تقديم بعد ارتداد</div>@endif
                         @if ($c->isWithCollector())<div class="mt-1 text-xs font-semibold text-amber-600">الورقة مع المحصّل {{ $c->holder?->name }}</div>
                         @elseif ($c->holder_id)<div class="mt-1 text-xs text-slate-500">من {{ $c->holder?->name }} · استلمها {{ $c->receivedBy?->name }} <bdi dir="ltr">{{ $c->received_at?->timezone($tz)->format('m-d H:i') }}</bdi></div>@endif
                     </td>
@@ -121,6 +122,9 @@
                             <form method="POST" action="{{ route('cheques.receive') }}" class="me-2 inline">@csrf <input type="hidden" name="ids[]" value="{{ $c->id }}"><button class="font-medium hover:underline">استلام الورقة</button></form>
                         @elseif ($canCash && $c->status === 'pending')
                             <button type="button" class="me-2 font-medium hover:underline" onclick='chqOpen("dlg-collect", {{ json_encode(route('cheques.collect', $c)) }}, {{ json_encode($c->number.' — '.$c->party?->name.' — '.$f($c->amount)) }})'>{{ $in ? 'تحصيل' : 'تم الصرف' }}</button>
+                        @endif
+                        @if ($canCash && $in && $c->status === 'bounced' && ! $c->representation)
+                            <button type="button" class="font-medium hover:underline" onclick='chqOpen("dlg-represent", {{ json_encode(route('cheques.represent', $c)) }}, {{ json_encode($c->number.' — '.$c->party?->name.' — '.$f($c->amount)) }})'>إعادة تقديم</button>
                         @endif
                         @if ($canCash && in_array($c->status, ['pending', 'collected'], true))
                             <button type="button" class="text-rose-600 hover:underline" onclick='chqOpen("dlg-bounce", {{ json_encode(route('cheques.bounce', $c)) }}, {{ json_encode($c->number.' — '.$c->party?->name.' — '.$f($c->amount)) }})'>ارتداد</button>
@@ -153,6 +157,12 @@
             <div><label class="label" for="bk-first">رقم أول ورقة</label><input id="bk-first" name="first_number" class="input" required inputmode="numeric" pattern="[0-9]+" dir="ltr" value="{{ old('first_number') }}"></div>
             <div><label class="label" for="bk-leaves">عدد الأوراق</label><input id="bk-leaves" name="leaves" type="number" min="1" max="500" class="input" required dir="ltr" value="{{ old('leaves', 25) }}"></div>
             <div class="sm:col-span-2"><label class="label" for="bk-notes">ملاحظات</label><input id="bk-notes" name="notes" class="input" maxlength="255"></div>
+        </x-form-dialog>
+
+        <x-form-dialog id="dlg-represent" label="إعادة تقديم شيك مرتد" :action="'#'">
+            <div class="sm:col-span-2 text-sm">الشيك: <b data-chq></b></div>
+            <div><label class="label" for="cr-due">تاريخ الاستحقاق الجديد</label><input id="cr-due" name="due_date" type="date" class="input" required dir="ltr" value="{{ now($tz)->addDays(3)->toDateString() }}"></div>
+            <p class="text-xs text-slate-500 sm:col-span-2">يُسجل سند قبض جديد بنفس الشيك فينقص رصيد العميل مرة ثانية، والشيك يرجع «تحت التحصيل» لين يتحصّل أو يرتد.</p>
         </x-form-dialog>
 
         <x-form-dialog id="dlg-bounce" label="تسجيل ارتداد شيك" :action="'#'">

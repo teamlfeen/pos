@@ -70,6 +70,30 @@ class ChequeService
         });
     }
 
+    /**
+     * إعادة تقديم شيك مستلم مرتد: سند قبض جديد بنفس الشيك (الرقم والبنك والمبلغ) واستحقاق جديد،
+     * فينقص رصيد العميل مرة ثانية ويرجع الشيك تحت التحصيل. مرة وحدة لكل شيك مرتد.
+     */
+    public function represent(Cheque $cheque, string $dueDate, User $user): Cheque
+    {
+        return DB::transaction(function () use ($cheque, $dueDate, $user) {
+            $c = Cheque::with('party', 'voucher')->whereKey($cheque->id)->lockForUpdate()->firstOrFail();
+            if ($c->direction !== 'in' || $c->status !== 'bounced') {
+                throw ValidationException::withMessages(['cheque' => 'إعادة التقديم للشيكات المستلمة المرتدة فقط.']);
+            }
+            if (Cheque::where('represented_from_id', $c->id)->exists()) {
+                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' أُعيد تقديمه قبل.']);
+            }
+            $register = \App\Models\CashRegister::with('branch', 'openSession')->findOrFail($c->voucher->cash_register_id);
+            $voucher = $this->vouchers->create($c->party, $register, 'in', ['method' => 'cheque', 'amount' => $c->amount, 'cheque_number' => $c->number,
+                'cheque_bank' => $c->bank_name, 'due_date' => $dueDate], $user, 'إعادة تقديم شيك مرتد '.$c->number.' — '.$c->voucher->voucher_number);
+            $new = $voucher->cheque;
+            $new->update(['represented_from_id' => $c->id]);
+
+            return $new;
+        });
+    }
+
     public function bounce(Cheque $cheque, string $reason, User $user): Cheque
     {
         return DB::transaction(function () use ($cheque, $reason, $user) {

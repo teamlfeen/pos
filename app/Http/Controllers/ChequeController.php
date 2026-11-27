@@ -31,7 +31,7 @@ class ChequeController extends Controller
             ->when($request->filled('holder_id'), fn ($w) => $w->where('holder_id', (int) $request->query('holder_id')))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', 'like', "%$q%")->orWhere('bank_name', 'like', "%$q%")
                 ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('phone', 'like', "%$q%"))))
-            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number', 'holder:id,name', 'receivedBy:id,name')
+            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number', 'holder:id,name', 'receivedBy:id,name', 'representedFrom:id,number,cash_movement_id', 'representation:id,represented_from_id,status')
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderBy($status === 'pending' ? 'due_date' : 'updated_at', $status === 'pending' ? 'asc' : 'desc')
             ->paginate(25)->withQueryString();
 
@@ -85,6 +85,15 @@ class ChequeController extends Controller
         $n = $cheques->receive($list, $u);
 
         return back()->with('status', 'تم استلام '.$n.' '.($n === 1 ? 'شيك' : 'شيكات').' في المكتب بمبلغ '.number_format((float) $list->sum('amount'), 2).' — جاهزة للإيداع.');
+    }
+
+    public function represent(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
+    {
+        $u = $this->authorizeAction($request, $cheque);
+        $data = $request->validate(['due_date' => ['required', 'date', 'after:2000-01-01', 'before:+5 years']], ['due_date.required' => 'حدد تاريخ الاستحقاق الجديد.']);
+        $new = $cheques->represent($cheque, $data['due_date'], $u);
+
+        return redirect()->route('cheques.index', ['dir' => 'in'])->with('status', 'أُعيد تقديم الشيك '.$cheque->number.' بسند '.$new->voucher->voucher_number.' ورجع تحت التحصيل.');
     }
 
     /** دفتر شيكات جديد لحساب بنكي */

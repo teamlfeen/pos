@@ -215,4 +215,19 @@ class ChequeTest extends TestCase
         \App\Models\ChequeBook::create(['establishment_id' => $this->owner->establishment_id, 'financial_account_id' => $this->bank->id, 'first_number' => 1, 'last_number' => 10, 'next_number' => 7]);
         $this->assertContains('cheque_book_low', collect(Alerts::for($this->owner))->pluck('key')->all());
     }
+
+    public function test_bounced_cheque_can_be_represented_once(): void
+    {
+        $c = $this->cheque($this->client, 'in', 400, now()->toDateString());
+        $this->post(route('cheques.bounce', $c), ['reason' => 'رصيد غير كافٍ'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(1000, (float) $this->client->fresh()->balance, 0.001);
+
+        $this->post(route('cheques.represent', $c), ['due_date' => now()->addDays(3)->toDateString()])->assertSessionHasNoErrors();
+        $new = Cheque::latest('id')->first();
+        $this->assertSame([$c->number, 'pending', $c->id], [$new->number, $new->status, $new->represented_from_id]);
+        $this->assertEqualsWithDelta(600, (float) $this->client->fresh()->balance, 0.001);
+        $this->assertEqualsWithDelta(400, $this->holding('in'), 0.001);
+        $this->post(route('cheques.represent', $c), ['due_date' => now()->addDays(3)->toDateString()])->assertSessionHasErrors('cheque');
+        $this->get(route('cheques.index', ['status' => 'all']))->assertSee('أُعيد تقديمه')->assertSee('إعادة تقديم بعد ارتداد');
+    }
 }
