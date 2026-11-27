@@ -159,8 +159,9 @@ class Api {
   Future<Map<String, dynamic>> cancelTransferRequest(int id) async => (await post('/transfer-requests/$id/cancel'))['data'];
 
   /// صرف (أمين مخزون المصدر): quantities [item_id => الكمية]
-  Future<Map<String, dynamic>> dispatchTransferRequest(int id, {Map<String, double>? quantities, String? note}) async =>
-      (await post('/transfer-requests/$id/dispatch', {'quantities': ?quantities, if (note != null && note.isNotEmpty) 'review_note': note}))['data'];
+  /// serials [item_id => القطع المختارة] للأصناف المتتبَّعة (بدونها الأقدم)
+  Future<Map<String, dynamic>> dispatchTransferRequest(int id, {Map<String, double>? quantities, String? note, Map<String, List<String>>? serials}) async =>
+      (await post('/transfer-requests/$id/dispatch', {'quantities': ?quantities, if (note != null && note.isNotEmpty) 'review_note': note, if (serials != null && serials.isNotEmpty) 'serials': serials}))['data'];
 
   Future<Map<String, dynamic>> rejectTransferRequest(int id, String note) async => (await post('/transfer-requests/$id/reject', {'review_note': note}))['data'];
 

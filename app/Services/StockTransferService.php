@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Location;
 use App\Models\Product;
+use App\Models\SerialNumber;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Support\DocumentNumber;
@@ -41,6 +42,9 @@ class StockTransferService
             $p = $products[$r['product_id']] ?? throw ValidationException::withMessages(['items' => 'صنف غير موجود.']);
             $items[$p->id] ??= ['product_id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'unit' => $p->unit, 'cost' => (float) $p->cost, 'quantity' => 0.0, 'received_quantity' => null];
             $items[$p->id]['quantity'] += (float) $r['quantity'];
+            if ($p->track_serials && ! empty($r['serials'])) {
+                $items[$p->id]['serials'] = array_values(array_unique([...($items[$p->id]['serials'] ?? []), ...SerialNumber::parse($r['serials'])]));
+            }
         }
         $items = array_values($items);
 
@@ -55,8 +59,17 @@ class StockTransferService
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $user->id,
             ]);
-            foreach ($items as $i) {
-                $this->stock->move($from->id, $products[$i['product_id']], -$i['quantity'], 'transfer_out', $transfer, $user);
+            foreach ($items as $k => $i) {
+                $product = $products[$i['product_id']];
+                // القطع المتتبَّعة: المختارة يدوياً ثم الأقدم، وتنحفظ على السطر للسند والاستلام
+                $movement = $this->stock->move($from->id, $product, -$i['quantity'], 'transfer_out', $transfer, $user,
+                    batch: $product->track_serials ? ['serials' => $i['serials'] ?? []] : null);
+                if ($product->track_serials) {
+                    $items[$k]['serials'] = SerialService::forMovement($movement);
+                }
+            }
+            if ($products->contains('track_serials', true)) {
+                $transfer->update(['items' => $items]);
             }
 
             return $transfer;

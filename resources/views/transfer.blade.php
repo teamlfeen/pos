@@ -58,6 +58,7 @@
                     <td dir="ltr" class="text-start text-slate-500">{{ $i['sku'] ?? '' }}</td>
                     <td>
                         <div class="font-medium">{{ $i['name'] ?? ('#'.$pid) }}</div>
+                        @if (! empty($i['serials']))<div class="mt-1 flex flex-wrap gap-1">@foreach ($i['serials'] as $sn)<a href="{{ route('serials.show', $sn) }}" class="rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" dir="ltr">{{ $sn }}</a>@endforeach</div>@endif
                         @if (! $canReceive && ($rej > 0 || ! empty($i['note'])))
                             <div class="mt-0.5 text-xs text-slate-500">
                                 @if ($rej > 0)<span class="badge badge-bad">{{ \App\Models\StockTransfer::REJECT_REASONS[$i['reject_reason']] ?? '' }} · {{ \App\Models\StockTransfer::REJECT_ACTIONS[$i['reject_action']] ?? '' }}</span>@endif

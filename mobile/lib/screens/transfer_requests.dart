@@ -342,6 +342,8 @@ class _DispatchTransferScreenState extends State<DispatchTransferScreen> {
     for (final i in _items) i['item_id'] as int: _d(i['quantity']).clamp(0, _d(i['src']) < 0 ? 0 : _d(i['src'])).toDouble(),
   };
   final _note = TextEditingController();
+  // القطع المختارة لكل سطر متتبَّع (IMEI/رقم تسلسلي) — الكمية = عددها
+  final Map<int, Set<String>> _sn = {};
   bool _busy = false;
   String? _error;
 
@@ -354,7 +356,8 @@ class _DispatchTransferScreenState extends State<DispatchTransferScreen> {
       _error = null;
     });
     try {
-      final r = await context.read<AppState>().api.dispatchTransferRequest(widget.r['id'], quantities: {for (final e in _q.entries) '${e.key}': e.value}, note: _note.text.trim());
+      final r = await context.read<AppState>().api.dispatchTransferRequest(widget.r['id'], quantities: {for (final e in _q.entries) '${e.key}': e.value}, note: _note.text.trim(),
+          serials: {for (final e in _sn.entries) if (e.value.isNotEmpty) '${e.key}': e.value.toList()});
       if (mounted) Navigator.pop(context, r);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -393,20 +396,50 @@ class _DispatchTransferScreenState extends State<DispatchTransferScreen> {
             final src = _d(i['src']);
             final q = _q[id]!;
             final warn = src < want;
+            final sn = ((i['sn'] as List?) ?? const []).cast<String>();
+            final picked = _sn[id] ?? <String>{};
+            final locked = picked.isNotEmpty;
             return Card(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text('المطلوب ${qty(want)} · المتوفر ${qty(src)} ${i['unit']}', style: TextStyle(color: warn ? c.error : c.onSurfaceVariant, fontSize: 12.5)),
-                      if (i['note'] != null) Text('${i['note']}', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5)),
-                    ]),
-                  ),
-                  IconButton(onPressed: q <= 0 ? null : () => setState(() => _q[id] = (q - 1).clamp(0, src).toDouble()), icon: const Icon(Icons.remove_rounded)),
-                  Text(qty(q), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: q + 0.0005 < want ? c.error : null)),
-                  IconButton(onPressed: q + 1 > src + 0.0005 ? null : () => setState(() => _q[id] = q + 1), icon: const Icon(Icons.add_rounded)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${i['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text('المطلوب ${qty(want)} · المتوفر ${qty(src)} ${i['unit']}', style: TextStyle(color: warn ? c.error : c.onSurfaceVariant, fontSize: 12.5)),
+                        if (i['note'] != null) Text('${i['note']}', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5)),
+                      ]),
+                    ),
+                    IconButton(onPressed: locked || q <= 0 ? null : () => setState(() => _q[id] = (q - 1).clamp(0, src).toDouble()), icon: const Icon(Icons.remove_rounded)),
+                    Text(qty(q), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: q + 0.0005 < want ? c.error : null)),
+                    IconButton(onPressed: locked || q + 1 > src + 0.0005 ? null : () => setState(() => _q[id] = q + 1), icon: const Icon(Icons.add_rounded)),
+                  ]),
+                  if (i['track'] == true) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 6),
+                      child: Text(locked ? 'مختار ${picked.length} — الكمية تتبع الاختيار' : 'اختر القطع (بدون اختيار تُصرف الأقدم)', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
+                    ),
+                    if (sn.isEmpty) Text('لا توجد قطع بأرقام في المصدر.', style: TextStyle(color: c.error, fontSize: 12)),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final s in sn)
+                          FilterChip(
+                            label: Text('\u2066$s\u2069', style: TextStyle(fontSize: 12.5, letterSpacing: .5, color: picked.contains(s) ? c.onPrimary : null)),
+                            checkmarkColor: c.onPrimary,
+                            selectedColor: c.primary,
+                            visualDensity: VisualDensity.compact,
+                            selected: picked.contains(s),
+                            onSelected: (on) => setState(() {
+                              final set = _sn.putIfAbsent(id, () => <String>{});
+                              on ? set.add(s) : set.remove(s);
+                              _q[id] = set.isEmpty ? want.clamp(0, src).toDouble() : set.length.toDouble();
+                            }),
+                          ),
+                      ]),
+                    ),
+                  ],
                 ]),
               ),
             );

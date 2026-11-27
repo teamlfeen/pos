@@ -65,6 +65,12 @@ class BundlesTest extends TestCase
             ['component_id' => $this->a->id, 'quantity' => 1], ['component_id' => $this->b->id, 'quantity' => 2],
         ]])->assertSessionHasNoErrors();
         $this->assertEqualsWithDelta(30, (float) $this->kit->fresh()->cost, 0.001); // 20 + 2×5
+        // تطبيق الموظف: رصيد الطقم = الأطقم المتاحة في موقع الصندوق، مع مكوناته
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $kit = collect($this->getJson('/api/v1/products?register_id='.$this->register->id.'&q=KIT')->assertOk()->json('data'))->firstWhere('id', $this->kit->id);
+        $this->assertEquals(3, $kit['stock']);
+        $this->assertSame([['name' => $this->b->name, 'quantity' => 2]], array_values(array_filter($kit['bundle'], fn ($c) => $c['quantity'] == 2)));
+        $this->app['auth']->forgetGuards();
         // المتاح = أقل عدد أطقم (كيبل 7 ÷ 2 = 3)
         $this->assertEqualsWithDelta(3, $this->kit->fresh()->load('components')->bundleAvailable([$this->a->id => 5, $this->b->id => 7]), 0.001);
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('طقم الشحن');

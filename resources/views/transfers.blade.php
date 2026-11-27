@@ -57,14 +57,29 @@
         @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
     <script>
-        const tProducts = @json($products);
+        const tProducts = @json($products), tSerials = @json($serials);
+        const tFrom = () => document.querySelector('#dlg-new [name=from_location_id]').value;
         let tN = 0;
+        // الصنف المتتبَّع: قائمة القطع المتوفرة في المصدر، والكمية = المختار (بدون اختيار = الأقدم تلقائياً)
+        function tSerialBox(row) {
+            const i = row.dataset.i, p = tProducts.find(x => x.id === +row.querySelector('select').value), box = row.querySelector('[data-sn]'), qty = row.querySelector('[data-qty]');
+            const list = p?.track_serials ? (tSerials[p.id]?.[tFrom()] ?? []) : [];
+            box.hidden = !p?.track_serials;
+            if (!p?.track_serials) { qty.readOnly = false; return; }
+            box.innerHTML = `<div class="mb-1 flex justify-between text-xs text-slate-500"><span>اختر القطع (${list.length} متوفرة في المصدر)</span><span data-cnt></span></div>`
+                + (list.length ? `<div class="flex max-h-32 flex-wrap gap-1 overflow-y-auto">${list.map(s => `<label class="flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-xs has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" dir="ltr"><input type="checkbox" class="sr-only" name="items[${i}][serials][]" value="${s}">${s}</label>`).join('')}</div>` : '<div class="text-xs text-rose-600">لا توجد قطع بأرقام في هذا الموقع.</div>');
+            const sync = () => { const n = box.querySelectorAll(':checked').length; qty.readOnly = n > 0; if (n) qty.value = n; box.querySelector('[data-cnt]').textContent = n ? `مختار ${n}` : 'بدون اختيار = الأقدم'; };
+            box.onchange = sync; sync();
+        }
         function addTItem() {
             const i = tN++, row = document.createElement('div');
-            row.className = 'flex gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input">${tProducts.map(p => `<option value="${p.id}">${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select><input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-24">`;
+            row.className = 'space-y-1'; row.dataset.i = i;
+            row.innerHTML = `<div class="flex gap-2"><select name="items[${i}][product_id]" class="input">${tProducts.map(p => `<option value="${p.id}">${p.name.replace(/</g, '&lt;')}${p.track_serials ? ' (أرقام تسلسلية)' : ''}</option>`).join('')}</select><input data-qty name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-24"></div><div data-sn hidden class="rounded-xl border border-dashed border-slate-300 p-2 dark:border-slate-700"></div>`;
+            row.querySelector('select').onchange = () => tSerialBox(row);
             document.getElementById('tItems').append(row);
+            tSerialBox(row);
         }
+        document.querySelector('#dlg-new [name=from_location_id]').addEventListener('change', () => document.querySelectorAll('#tItems > div').forEach(tSerialBox));
         addTItem();
     </script>
 </x-layouts.app>

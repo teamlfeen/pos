@@ -102,8 +102,9 @@ class TransferRequestController extends Controller
     {
         $this->own($request, $transferRequest);
         abort_unless($this->canDispatch($request, $transferRequest), 403, 'الصرف لأمين مخزون فرع المصدر.');
-        $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'], 'review_note' => ['nullable', 'string', 'max:500']]);
-        $this->service->dispatch($transferRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null);
+        $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'], 'review_note' => ['nullable', 'string', 'max:500'],
+            'serials' => ['nullable', 'array'], 'serials.*' => ['array', 'max:1000'], 'serials.*.*' => ['string', 'max:60']]);
+        $this->service->dispatch($transferRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null, $d['serials'] ?? []);
 
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
     }
@@ -142,7 +143,7 @@ class TransferRequestController extends Controller
 
     private function with(): array
     {
-        return ['items.product:id,name,unit', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer'];
+        return ['items.product:id,name,unit,track_serials', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer'];
     }
 
     private function canDispatch(Request $request, TransferRequest $r): bool
@@ -158,6 +159,11 @@ class TransferRequestController extends Controller
     private function payload(TransferRequest $r, Request $request): array
     {
         $src = DB::table('stock_levels')->where('location_id', $r->from_location_id)->pluck('quantity', 'product_id');
+        $dispatch = $this->canDispatch($request, $r);
+        // القطع المتوفرة في المصدر للأصناف المتتبَّعة (لاختيارها عند الصرف)
+        $sn = $dispatch && $r->status === 'pending' ? \App\Models\SerialNumber::where('location_id', $r->from_location_id)->where('status', 'in_stock')
+            ->whereIn('product_id', $r->items->filter(fn ($i) => $i->product->track_serials)->pluck('product_id'))
+            ->orderBy('received_on')->orderBy('id')->get(['product_id', 'serial'])->groupBy('product_id') : collect();
         $loc = fn ($l) => ['id' => $l->id, 'name' => $l->name, 'branch' => $l->branch->name];
 
         return [
@@ -168,13 +174,16 @@ class TransferRequestController extends Controller
             'transfer' => $r->transfer ? ['number' => $r->transfer->number, 'status' => $r->transfer->status, 'status_label' => StockTransfer::STATUSES[$r->transfer->status],
                 'receipt_number' => $r->transfer->receipt_number] : null,
             'requester' => $r->requester?->name,
-            'can_dispatch' => $this->canDispatch($request, $r),
+            'can_dispatch' => $dispatch,
             'can_receive' => $can = $this->canReceive($request, $r),
             'reject_reasons' => $can ? StockTransfer::REJECT_REASONS : null,
             'reject_actions' => $can ? StockTransfer::REJECT_ACTIONS : null,
             'items' => $r->items->map(fn ($i) => [
                 'item_id' => $i->id, 'product_id' => $i->product_id, 'name' => $i->product->name, 'unit' => Product::unitLabel($i->product->unit),
                 'quantity' => $i->quantity, 'sent_quantity' => $i->sent_quantity, 'note' => $i->note, 'src' => (float) ($src[$i->product_id] ?? 0),
+                'track' => (bool) $i->product->track_serials,
+                'sn' => $i->product->track_serials ? ($sn[$i->product_id] ?? collect())->pluck('serial')->values() : null,
+                'serials' => $r->transfer ? (collect($r->transfer->items)->firstWhere('product_id', $i->product_id)['serials'] ?? null) : null,
             ])->values(),
         ];
     }

@@ -66,19 +66,20 @@ class TransferRequestService
     }
 
     /** صرف الطلب: quantities [item_id => الكمية المصروفة] (الفاضي = المطلوب، صفر = بدون) */
-    public function dispatch(TransferRequest $req, User $user, array $quantities = [], ?string $note = null): StockTransfer
+    /** @param array<int, string[]> $serials القطع المختارة لكل سطر (item_id) — بدونها الأقدم */
+    public function dispatch(TransferRequest $req, User $user, array $quantities = [], ?string $note = null, array $serials = []): StockTransfer
     {
         $this->expect($req, ['pending']);
         $req->load('items.product');
 
-        return DB::transaction(function () use ($req, $user, $quantities, $note) {
+        return DB::transaction(function () use ($req, $user, $quantities, $note, $serials) {
             $items = [];
             foreach ($req->items as $i) {
                 $q = array_key_exists($i->id, $quantities) && $quantities[$i->id] !== null && $quantities[$i->id] !== ''
                     ? round(max(0, (float) $quantities[$i->id]), 3) : $i->quantity;
                 $i->update(['sent_quantity' => $q]);
                 if ($q > 0) {
-                    $items[] = ['product_id' => $i->product_id, 'quantity' => $q];
+                    $items[] = ['product_id' => $i->product_id, 'quantity' => $q, 'serials' => $serials[$i->id] ?? []];
                 }
             }
             if (! $items) {

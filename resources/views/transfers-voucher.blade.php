@@ -94,6 +94,7 @@
                 <td>{{ $n + 1 }}</td>
                 <td class="num" style="text-align:right">{{ $i['sku'] ?? '' }}</td>
                 <td>{{ $i['name'] ?? ('#'.$i['product_id']) }}
+                    @if (! empty($i['serials']))<div style="font-size:10px;direction:ltr;text-align:right;font-family:monospace">{{ implode(' · ', $i['serials']) }}</div>@endif
                     @if (! $issue && ($rej > 0 || ! empty($i['note'])))<div class="muted" style="font-size:10px">@if ($rej > 0){{ \App\Models\StockTransfer::REJECT_REASONS[$i['reject_reason']] ?? '' }} — {{ \App\Models\StockTransfer::REJECT_ACTIONS[$i['reject_action']] ?? '' }}. @endif{{ $i['note'] ?? '' }}</div>@endif
                 </td>
                 <td>{{ \App\Models\Product::unitLabel($i['unit'] ?? null) }}</td>

@@ -137,6 +137,46 @@ class SerialNumbersTest extends TestCase
         $this->assertSame('sold', $this->sn('T3')->status);
     }
 
+    public function test_transfer_with_manually_chosen_pieces_from_the_form(): void
+    {
+        $this->receive("M1\nM2\nM3", 3);
+        $to = Location::where('id', '!=', $this->register->location_id)->first();
+        $this->actingAs($this->owner)->get(route('transfers.index'))->assertOk()->assertSee('M3');
+        $this->actingAs($this->owner)->post(route('transfers.store'), [
+            'from_location_id' => $this->register->location_id, 'to_location_id' => $to->id,
+            'items' => [['product_id' => $this->phone->id, 'quantity' => 2, 'serials' => ['M3', 'M2']]],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(['in_stock', 'in_transit', 'in_transit'], [$this->sn('M1')->status, $this->sn('M2')->status, $this->sn('M3')->status]);
+        $t = \App\Models\StockTransfer::latest('id')->first();
+        $this->assertEqualsCanonicalizing(['M2', 'M3'], $t->items[0]['serials']);
+        $this->get(route('transfers.show', $t))->assertOk()->assertSee('M3');
+        $this->get(route('transfers.voucher', [$t, 'issue']))->assertOk()->assertSee('M2');
+        // أكثر من الكمية، أو قطعة مو موجودة في المصدر → مرفوض
+        $this->post(route('transfers.store'), ['from_location_id' => $this->register->location_id, 'to_location_id' => $to->id,
+            'items' => [['product_id' => $this->phone->id, 'quantity' => 1, 'serials' => ['M1', 'M2']]]])->assertSessionHasErrors('items');
+        $this->post(route('transfers.store'), ['from_location_id' => $this->register->location_id, 'to_location_id' => $to->id,
+            'items' => [['product_id' => $this->phone->id, 'quantity' => 1, 'serials' => ['M2']]]])->assertSessionHasErrors('items');
+        app(StockTransferService::class)->receive($t->fresh(), [], null, $this->owner);
+        $this->assertSame([$to->id, 'in_stock'], [$this->sn('M3')->location_id, $this->sn('M3')->status]);
+        $this->assertEqualsCanonicalizing(['M2', 'M3'], $t->fresh()->items[0]['serials']);
+    }
+
+    public function test_app_dispatch_of_transfer_request_with_chosen_pieces(): void
+    {
+        $this->receive("D1\nD2\nD3", 3);
+        $to = Location::where('id', '!=', $this->register->location_id)->whereIn('branch_id', $this->owner->branchIds())->first();
+        $r = app(\App\Services\TransferRequestService::class)->submit(['from_location_id' => $this->register->location_id, 'to_location_id' => $to->id,
+            'items' => [['product_id' => $this->phone->id, 'quantity' => 2]]], $this->owner, 'app');
+        \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+        $item = $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertOk()->json('data.items.0');
+        $this->assertTrue($item['track']);
+        $this->assertSame(['D1', 'D2', 'D3'], $item['sn']);
+        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch", ['quantities' => [$item['item_id'] => 2], 'serials' => [$item['item_id'] => ['D3', 'D1']]])
+            ->assertOk()->assertJsonPath('data.status', 'sent');
+        $this->assertSame(['in_transit', 'in_stock', 'in_transit'], [$this->sn('D1')->status, $this->sn('D2')->status, $this->sn('D3')->status]);
+        $this->assertEqualsCanonicalizing(['D1', 'D3'], $this->getJson("/api/v1/transfer-requests/{$r->id}")->json('data.items.0.serials'));
+    }
+
     public function test_staff_invoice_request_collected_with_chosen_serial(): void
     {
         $this->receive("R1\nR2", 2);

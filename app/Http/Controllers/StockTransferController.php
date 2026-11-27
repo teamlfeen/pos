@@ -45,7 +45,11 @@ class StockTransferController extends Controller
             ],
             'transfers' => (clone $filtered)->with('fromLocation.branch', 'toLocation.branch', 'creator')->latest('id')->paginate(20)->withQueryString(),
             'locations' => $locations,
-            'products' => Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku']),
+            'products' => Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'track_serials']),
+            // القطع المتوفرة لكل صنف متتبَّع حسب الموقع (لاختيارها في التحويل)
+            'serials' => \App\Models\SerialNumber::where('establishment_id', $user->establishment_id)->where('status', 'in_stock')->whereIn('location_id', $locations->pluck('id'))
+                ->orderBy('received_on')->orderBy('id')->get(['product_id', 'location_id', 'serial'])
+                ->groupBy('product_id')->map(fn ($g) => $g->groupBy('location_id')->map(fn ($l) => $l->pluck('serial')->values())),
         ]);
     }
 
@@ -59,6 +63,8 @@ class StockTransferController extends Controller
             'items' => ['required', 'array'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
+            'items.*.serials' => ['nullable', 'array', 'max:1000'],
+            'items.*.serials.*' => ['string', 'max:60'],
             'notes' => ['nullable', 'string', 'max:500'],
             'receive_now' => ['nullable', 'boolean'],
         ]);

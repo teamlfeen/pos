@@ -38,7 +38,7 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
-        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate')
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'components')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
@@ -146,11 +146,20 @@ class CatalogController extends Controller
             'price' => $price(null),
             'base_price' => $list ? $p->salePrice(null, $branchId) : null, // سعر التجزئة لو فيه قائمة أسعار للعميل
             'vat_rate' => Tax::forSale($p, $register->branch->establishment)['vat_rate'],
-            'stock' => $p->isStocked() ? (float) $stock : null,
+            'stock' => $p->isStocked() ? (float) $stock : ($p->isBundle() ? $this->bundleStock($p, $register) : null),
+            'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => ['name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values() : null,
             'barcodes' => $p->barcodes->pluck('barcode')->values(),
             'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $price($u), 'barcode' => $u->barcode])->values(),
             'warranty_months' => $p->hasWarranty() ? (int) $p->warranty_months : null,
         ];
+    }
+
+    /** كم طقم تكفي مكوناته في موقع الصندوق */
+    private function bundleStock(Product $p, CashRegister $register): float
+    {
+        $p->loadMissing('components');
+
+        return $p->bundleAvailable(DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $p->components->pluck('id'))->pluck('quantity', 'product_id'));
     }
 
     /** الأسعار والرصيد حسب الصندوق (فرعه ومعرضه)؛ بدون صندوق = أول صندوق متاح */
