@@ -271,10 +271,12 @@ class DatabaseSeeder extends Seeder
         $q = $svc->confirm($q, $owner, now($tz)->addDays(3)->toDateString());
         app(\App\Services\PrepaymentService::class)->receiveDeposit($main, ['party_id' => $customers[0]->id, 'quotation_id' => $q->id, 'amount' => round((float) $q->total * 0.3, 0),
             'purpose' => 'أمر بيع '.$q->order_number, 'method' => 'cash'], $cashier);
+        // استلم العميل قطعة من الصنف الثاني (تسليم جزئي) والباقي محجوز
+        $svc->invoice($q, $main, ['method' => 'cash'], $cashier, 'simplified', [$q->items[1]->id => 1]);
         // مفوتر: أمر بعربون ثم فاتورة
         $q = $make([$line(1, 1)], ['party_id' => $customers[1]->id], $cashier);
         $q = $svc->confirm($q, $owner);
-        $svc->invoice($q, $main, [['method' => 'card', 'amount' => (float) $q->total, 'payment_terminal_id' => PaymentTerminal::where('branch_id', $main->branch_id)->where('is_active', true)->get()->first(fn ($t) => ! $t->isIntegrated())?->id]], $cashier);
+        $svc->invoice($q, $main, ['method' => 'card', 'payment_terminal_id' => PaymentTerminal::where('branch_id', $main->branch_id)->where('is_active', true)->get()->first(fn ($t) => ! $t->isIntegrated())?->id], $cashier);
         // منتهي الصلاحية بدون رد
         $q = $make([$line(4 % $products->count(), 2)], ['buyer_name' => 'مؤسسة الأفق للتجارة', 'buyer_phone' => '0559876543'], $cashier);
         $svc->markSent($q);

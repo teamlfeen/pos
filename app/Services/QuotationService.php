@@ -177,35 +177,93 @@ class QuotationService
         }
     }
 
-    /** إصدار الفاتورة من العرض/الأمر بالأسعار المثبتة، وعربون الأمر يُخصم أولاً */
-    public function invoice(Quotation $q, CashRegister $register, array $payments, User $user, string $type = 'simplified'): Invoice
+    /**
+     * إصدار فاتورة من العرض/الأمر بالأسعار المثبتة. أمر البيع يقبل تسليماً جزئياً ($quantities: item_id => كمية)،
+     * والدفع: deposit_amount من العربون (عربون الأمر أولاً) والباقي بـ method.
+     */
+    public function invoice(Quotation $q, CashRegister $register, array $pay, User $user, string $type = 'simplified', ?array $quantities = null): Invoice
     {
-        return DB::transaction(function () use ($q, $register, $payments, $user, $type) {
-            $q = Quotation::with('items')->lockForUpdate()->findOrFail($q->id);
+        return DB::transaction(function () use ($q, $register, $pay, $user, $type, $quantities) {
+            $q = Quotation::with('items', 'branch.establishment')->lockForUpdate()->findOrFail($q->id);
             if (! in_array($q->status, ['accepted', 'ordered'], true)) {
                 throw ValidationException::withMessages(['quotation' => 'أكّد العرض (قبول أو أمر بيع) قبل الفوترة.']);
             }
             if ($register->branch_id !== $q->branch_id) {
                 throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقاً من فرع العرض.']);
             }
-            $items = $q->items->map(fn ($i) => [
-                'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => (float) $i->quantity,
-                'price' => (float) $i->list_price, 'discount' => (float) $i->discount,
-                'locked_promotion' => $i->promotion_id ? ['id' => $i->promotion_id, 'name' => $i->promotion_name, 'discount' => (float) $i->promotion_discount] : null,
-            ])->all();
+            if ($quantities !== null && $q->status !== 'ordered') {
+                throw ValidationException::withMessages(['quantities' => 'التسليم الجزئي لأوامر البيع المؤكدة فقط.']);
+            }
+
+            $deliver = [];
+            foreach ($q->items as $i) {
+                $qty = $quantities === null ? $i->remaining() : round((float) ($quantities[$i->id] ?? 0), 3);
+                if ($qty < 0 || $qty - $i->remaining() > 0.0005) {
+                    throw ValidationException::withMessages(['quantities' => "كمية «{$i->name}» أكبر من الباقي (".Reservations::fmt($i->remaining()).').']);
+                }
+                if ($qty > 0) {
+                    $deliver[$i->id] = $qty;
+                }
+            }
+            if (! $deliver) {
+                throw ValidationException::withMessages(['quantities' => 'حدد كمية صنف واحد على الأقل.']);
+            }
+
+            // الخصم اليدوي وخصم العرض الترويجي يتوزعون بنسبة الكمية المسلّمة
+            $items = $q->items->filter(fn ($i) => isset($deliver[$i->id]))->map(function ($i) use ($deliver) {
+                $ratio = $deliver[$i->id] / (float) $i->quantity;
+
+                return [
+                    'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $deliver[$i->id],
+                    'price' => (float) $i->list_price, 'discount' => round((float) $i->discount * $ratio, 2),
+                    'locked_promotion' => $i->promotion_id ? ['id' => $i->promotion_id, 'name' => $i->promotion_name, 'discount' => round((float) $i->promotion_discount * $ratio, 2)] : null,
+                ];
+            })->values()->all();
+
+            $total = $this->totals($this->sales->priceLines($q->branch->establishment, $items, $q->branch_id))['total'];
             $invoice = $this->sales->create($register, [
                 'party_id' => $q->party_id,
                 'buyer_name' => $q->party_id ? null : $q->buyer_name,
                 'type' => $type,
                 'items' => $items,
-                'payments' => $payments,
+                'payments' => $this->payments($pay, $total),
                 'notes' => trim(($q->order_number ? 'أمر بيع '.$q->order_number : 'عرض سعر '.$q->number).($q->notes ? ' — '.$q->notes : '')),
                 'location_id' => $q->location_id ?? $register->location_id,
             ], $user, ['quotation_id' => $q->id]);
-            $q->update(['status' => 'invoiced', 'invoice_id' => $invoice->id, 'closed_at' => now()]);
+
+            foreach ($q->items as $i) {
+                if (isset($deliver[$i->id])) {
+                    $i->update(['delivered_quantity' => round((float) $i->delivered_quantity + $deliver[$i->id], 3)]);
+                }
+            }
+            $done = $q->items->every(fn ($i) => $i->remaining() <= 0.0005);
+            $q->update(['invoice_id' => $invoice->id] + ($done ? ['status' => 'invoiced', 'closed_at' => now()] : []));
 
             return $invoice;
         });
+    }
+
+    /** دفعات الفاتورة: من العربون أولاً ثم الباقي بالطريقة المختارة (النقد يقبل مبلغ مستلم أكبر) */
+    private function payments(array $pay, float $total): array
+    {
+        if (isset($pay[0]['method'])) {
+            return $pay; // دفعات جاهزة
+        }
+        $deposit = round(min((float) ($pay['deposit_amount'] ?? 0), $total), 2);
+        $rest = round($total - $deposit, 2);
+        $out = $deposit > 0 ? [['method' => 'deposit', 'amount' => $deposit]] : [];
+        if ($rest > 0) {
+            $method = $pay['method'] ?? 'cash';
+            $out[] = [
+                'method' => $method,
+                'amount' => $method === 'cash' && (float) ($pay['tendered'] ?? 0) > $rest ? (float) $pay['tendered'] : $rest,
+                'payment_terminal_id' => $pay['payment_terminal_id'] ?? null,
+                'financial_account_id' => $pay['financial_account_id'] ?? null,
+                'reference' => $pay['reference'] ?? null,
+            ];
+        }
+
+        return $out;
     }
 
     /** إلغاء العرض أو أمر البيع: يفك الحجز (العربون المرتبط يبقى للعميل ويُرد أو يُستخدم) */
@@ -214,7 +272,11 @@ class QuotationService
         if (in_array($q->status, ['invoiced', 'cancelled'], true)) {
             throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
         }
-        $q->update(['status' => 'cancelled', 'close_reason' => $reason ? mb_substr($reason, 0, 255) : null, 'closed_at' => now()]);
+        $q->loadMissing('items');
+        // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوتراً بما سُلّم
+        $partly = $q->isPartlyDelivered();
+        $q->update(['status' => $partly ? 'invoiced' : 'cancelled', 'closed_at' => now(),
+            'close_reason' => mb_substr(($partly ? 'أُلغي الباقي بدون تسليم' : '').($partly && $reason ? ': ' : '').($reason ?? ''), 0, 255) ?: null]);
 
         return $q;
     }

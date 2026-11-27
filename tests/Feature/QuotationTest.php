@@ -48,10 +48,10 @@ class QuotationTest extends TestCase
 
     private function quote(float $qty = 4, array $extra = []): Quotation
     {
-        $this->actingAs($this->owner)->post(route('quotations.store'), [
+        $this->actingAs($this->owner)->post(route('quotations.store'), $extra + [
             'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'party_id' => $this->customer->id,
             'valid_until' => '2026-12-05', 'items' => [['product_id' => $this->product->id, 'quantity' => $qty, 'description' => 'لون أسود']],
-        ] + $extra)->assertSessionHasNoErrors()->assertRedirect();
+        ])->assertSessionHasNoErrors()->assertRedirect();
 
         return Quotation::latest('id')->firstOrFail();
     }
@@ -184,5 +184,45 @@ class QuotationTest extends TestCase
         // موظف بدون صلاحية العروض
         $employee = User::where('email', 'employee@sabeel.test')->first();
         $this->actingAs($employee)->get(route('quotations.index'))->assertForbidden();
+    }
+
+    public function test_partial_delivery_invoices_part_and_keeps_the_rest_reserved(): void
+    {
+        $q = $this->quote(6, ['items' => [['product_id' => $this->product->id, 'quantity' => 6, 'discount' => 6]]]);
+        $this->post(route('quotations.confirm', $q))->assertSessionHasNoErrors();
+        $item = $q->items()->first();
+        $total = (float) $q->fresh()->total;
+
+        // أكثر من الباقي مرفوض
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'partial' => 1, 'quantities' => [$item->id => 7]])->assertSessionHasErrors('quantities');
+
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'partial' => 1, 'quantities' => [$item->id => 2]])->assertSessionHasNoErrors();
+        $q->refresh();
+        $first = $q->invoice;
+        $this->assertSame('ordered', $q->status);
+        $this->assertEqualsWithDelta($total / 3, (float) $first->total, 0.02); // الخصم توزّع بنسبة الكمية
+        $this->assertSame(4.0, Reservations::reserved($this->register->location_id)[$this->product->id]);
+        $this->assertSame(8.0, $this->onHand());
+        $this->get(route('quotations.show', $q))->assertOk()->assertSee('تسليم جزئي')->assertSee($first->number);
+
+        // الباقي كامل يقفل الأمر
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash'])->assertSessionHasNoErrors();
+        $q->refresh();
+        $this->assertSame('invoiced', $q->status);
+        $this->assertSame(2, $q->invoices()->count());
+        $this->assertEqualsWithDelta($total, (float) $q->invoices()->sum('total'), 0.02);
+        $this->assertSame([], Reservations::reserved($this->register->location_id));
+    }
+
+    public function test_cancelling_a_partly_delivered_order_closes_the_rest(): void
+    {
+        $q = $this->quote(5);
+        $this->post(route('quotations.confirm', $q));
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'partial' => 1, 'quantities' => [$q->items()->first()->id => 1]])->assertSessionHasNoErrors();
+        $this->post(route('quotations.cancel', $q), ['reason' => 'اكتفى العميل'])->assertSessionHasNoErrors();
+        $q->refresh();
+        $this->assertSame('invoiced', $q->status);
+        $this->assertStringContainsString('اكتفى العميل', $q->close_reason);
+        $this->assertSame([], Reservations::reserved($this->register->location_id));
     }
 }

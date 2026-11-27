@@ -16,7 +16,7 @@ class Reservations
             ->where('q.status', 'ordered')->where('q.location_id', $locationId)
             ->when($productIds !== null, fn ($w) => $w->whereIn('i.product_id', $productIds))
             ->when($exceptQuotationId, fn ($w, $id) => $w->where('q.id', '!=', $id))
-            ->groupBy('i.product_id')->selectRaw('i.product_id, SUM(i.quantity * i.unit_factor) qty')
+            ->groupBy('i.product_id')->selectRaw('i.product_id, SUM((i.quantity - i.delivered_quantity) * i.unit_factor) qty')
             ->pluck('qty', 'product_id')->map(fn ($v) => round((float) $v, 3))->all();
     }
 

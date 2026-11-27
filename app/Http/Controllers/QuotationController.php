@@ -163,7 +163,7 @@ class QuotationController extends Controller
     public function show(Request $request, Quotation $quotation): View
     {
         $this->authorizeQuote($request, $quotation);
-        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'source:id,number', 'deposits.uses');
+        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
         $u = $request->user();
         $stocked = $q->items->filter(fn ($i) => $i->product?->isStocked());
         $stock = $q->location_id && $stocked->isNotEmpty()
@@ -237,27 +237,16 @@ class QuotationController extends Controller
             'financial_account_id' => ['nullable', 'required_if:method,transfer', 'integer'],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
             'tendered' => ['nullable', 'numeric', 'min:0'],
+            'quantities' => ['nullable', 'array'],
+            'quantities.*' => ['nullable', 'numeric', 'min:0'],
         ], ['reference.required_if' => 'اكتب رقم التحويل.']);
-        $total = (float) $quotation->total;
-        $deposit = round(min((float) ($data['deposit_amount'] ?? 0), $total), 2);
-        $rest = round($total - $deposit, 2);
-        $payments = [];
-        if ($deposit > 0) {
-            $payments[] = ['method' => 'deposit', 'amount' => $deposit];
-        }
-        if ($rest > 0) {
-            $payments[] = [
-                'method' => $data['method'] ?? 'cash',
-                'amount' => ($data['method'] ?? 'cash') === 'cash' && (float) ($data['tendered'] ?? 0) > $rest ? (float) $data['tendered'] : $rest,
-                'payment_terminal_id' => $data['payment_terminal_id'] ?? null,
-                'financial_account_id' => $data['financial_account_id'] ?? null,
-                'reference' => $data['reference'] ?? null,
-            ];
-        }
         $register = CashRegister::findOrFail($data['cash_register_id']);
-        $invoice = $this->service->invoice($quotation, $register, $payments, $request->user(), $data['type'] ?? 'simplified');
+        $partial = $quotation->status === 'ordered' && $request->boolean('partial');
+        $invoice = $this->service->invoice($quotation, $register, $data, $request->user(), $data['type'] ?? 'simplified', $partial ? array_map('floatval', $data['quantities'] ?? []) : null);
 
-        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().'.');
+        $left = $quotation->fresh()->status === 'ordered';
+
+        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().($left ? ' — تسليم جزئي، والباقي ما زال محجوزاً على الأمر.' : '.'));
     }
 
     public function cancel(Request $request, Quotation $quotation): RedirectResponse

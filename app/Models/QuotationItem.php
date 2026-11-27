@@ -12,7 +12,7 @@ class QuotationItem extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'list_price' => 'decimal:4', 'unit_price' => 'decimal:4',
+            'quantity' => 'decimal:3', 'delivered_quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'list_price' => 'decimal:4', 'unit_price' => 'decimal:4',
             'discount' => 'decimal:2', 'promotion_discount' => 'decimal:2', 'vat_rate' => 'decimal:2', 'vat' => 'decimal:2',
             'net' => 'decimal:2', 'line_total' => 'decimal:2', 'price_locked' => 'boolean',
         ];
@@ -28,10 +28,16 @@ class QuotationItem extends Model
         return $this->belongsTo(Product::class);
     }
 
-    /** الكمية بالوحدة الأساسية (للحجز من المخزون) */
+    /** الكمية الباقية بالوحدة الأساسية (للحجز من المخزون) */
     public function baseQuantity(): float
     {
-        return (float) $this->quantity * (float) $this->unit_factor;
+        return $this->remaining() * (float) $this->unit_factor;
+    }
+
+    /** الباقي بدون تسليم (بوحدة السطر) */
+    public function remaining(): float
+    {
+        return round((float) $this->quantity - (float) $this->delivered_quantity, 3);
     }
 
     public function unitSuffix(): string

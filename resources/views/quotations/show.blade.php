@@ -7,13 +7,15 @@
     $st = $q->displayStatus();
     $u = auth()->user();
     $isOpen = in_array($q->status, Quotation::OPEN, true);
+    $partly = $q->isPartlyDelivered();
+    $remainingTotal = round($q->items->sum(fn ($i) => (float) $i->quantity > 0 ? (float) $i->line_total * $i->remaining() / (float) $i->quantity : 0), 2);
     $short = $q->location_id ? collect($needs)->filter(fn ($need, $pid) => $need - ($stock[$pid]['available'] ?? 0) > 0.0001) : collect();
     $steps = [
         ['أُنشئ', $q->created_at, true],
         ['أُرسل للعميل', $q->sent_at, (bool) $q->sent_at],
         [$q->accepted_via === 'link' ? 'قبِله العميل من الرابط' : 'قبول العميل', $q->accepted_at, (bool) $q->accepted_at],
         ['أمر بيع '.($q->order_number ?? ''), $q->ordered_at, (bool) $q->ordered_at],
-        ['فاتورة '.($q->invoice?->number ?? ''), $q->status === 'invoiced' ? $q->closed_at : null, $q->status === 'invoiced'],
+        [$partly && $q->status === 'ordered' ? 'تسليم جزئي ('.$q->invoices->count().' فاتورة)' : 'فاتورة '.($q->invoice?->number ?? ''), $q->status === 'invoiced' ? $q->closed_at : $q->invoice?->issued_at, $q->status === 'invoiced' || $partly],
     ];
     $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100';
 @endphp
@@ -52,7 +54,7 @@
         <div class="card !p-5">
             <div class="text-xs font-medium text-slate-500">العربون على الطلب</div>
             <div class="mt-2 text-2xl font-bold tabular-nums">{{ $f($orderDeposit) }}</div>
-            <div class="mt-1 text-xs text-slate-500">@if ($q->party)رصيد العميل الكلي {{ $f($depositAvailable) }} · المتبقي بعد العربون {{ $f(max(0, $q->total - $orderDeposit)) }}@else يحتاج عميل مسجل @endif</div>
+            <div class="mt-1 text-xs text-slate-500">@if ($q->party)رصيد العميل الكلي {{ $f($depositAvailable) }} · المتبقي بعد العربون {{ $f(max(0, $remainingTotal - $orderDeposit)) }}@else يحتاج عميل مسجل @endif</div>
             @if ($q->party && in_array($q->status, ['sent', 'accepted', 'ordered'], true) && ($u->can('sell') || $u->can('manage-cash')))
                 <button type="button" class="mt-2 text-sm font-medium underline" onclick="document.getElementById('dlg-deposit').showModal()">+ قبض عربون</button>
             @endif
@@ -80,7 +82,7 @@
                 @if ($q->location && $q->status !== 'invoiced')<div class="text-xs text-slate-500">التوفر في {{ $q->location->name }}{{ $q->status === 'ordered' ? ' — الكمية محجوزة لهذا الأمر' : '' }}</div>@endif
             </div>
             <table class="table">
-                <thead><tr><th>#</th><th>الصنف</th><th class="text-end">الكمية</th><th class="text-end">السعر</th><th class="text-end">الخصم</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th>@if ($stock && $q->status !== 'invoiced')<th class="text-end">المتاح</th>@endif</tr></thead>
+                <thead><tr><th>#</th><th>الصنف</th><th class="text-end">الكمية</th><th class="text-end">السعر</th><th class="text-end">الخصم</th><th class="text-end">الضريبة</th><th class="text-end">الإجمالي</th>@if ($partly)<th class="text-end">المسلَّم</th>@endif @if ($stock && $q->status !== 'invoiced')<th class="text-end">المتاح</th>@endif</tr></thead>
                 <tbody>
                 @foreach ($q->items as $i)
                     @php $s = $stock[$i->product_id] ?? null; @endphp
@@ -95,6 +97,7 @@
                         <td class="text-end tabular-nums text-slate-500">{{ (float) ($i->discount + $i->promotion_discount) ? $f($i->discount + $i->promotion_discount) : '—' }}</td>
                         <td class="text-end tabular-nums text-slate-500">{{ $f($i->vat) }}</td>
                         <td class="text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</td>
+                        @if ($partly)<td @class(['text-end tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $i->remaining() <= 0])>{{ $n($i->delivered_quantity) }}@if ($i->remaining() > 0)<div class="text-xs text-slate-500">باقي {{ $n($i->remaining()) }}</div>@endif</td>@endif
                         @if ($stock && $q->status !== 'invoiced')
                             <td class="whitespace-nowrap text-end text-xs tabular-nums">
                                 @if ($s)
@@ -143,7 +146,8 @@
                     <dt class="text-slate-500">أنشأه</dt><dd>{{ $q->user?->name }}</dd>
                     @if ($q->orderedBy)<dt class="text-slate-500">أكّده</dt><dd>{{ $q->orderedBy->name }}</dd>@endif
                     @if ($q->source)<dt class="text-slate-500">منسوخ من</dt><dd><a href="{{ route('quotations.show', $q->source) }}" class="hover:underline" dir="ltr">{{ $q->source->number }}</a></dd>@endif
-                    @if ($q->invoice)<dt class="text-slate-500">الفاتورة</dt><dd><a href="{{ route('invoices.show', $q->invoice) }}" class="font-medium hover:underline" dir="ltr">{{ $q->invoice->number }}</a></dd>@endif
+                    @if ($q->invoices->isNotEmpty())<dt class="text-slate-500">{{ $q->invoices->count() > 1 ? 'الفواتير' : 'الفاتورة' }}</dt>
+                        <dd>@foreach ($q->invoices as $inv)<div><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline" dir="ltr">{{ $inv->number }}</a> <span class="text-xs text-slate-500 tabular-nums">{{ $f($inv->total) }}</span></div>@endforeach</dd>@endif
                 </dl>
             </div>
 
@@ -194,7 +198,25 @@
         <form method="POST" action="{{ route('quotations.invoice', $q) }}" class="space-y-4 p-6" id="invForm">
             @csrf
             <div class="flex items-center justify-between"><h3 class="text-lg font-bold">إصدار فاتورة {{ $q->displayNumber() }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div class="flex items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span class="text-sm text-slate-500">الإجمالي</span><b class="text-xl tabular-nums">{{ $f($q->total) }}</b></div>
+            @if ($q->status === 'ordered')
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="partial" value="1" id="iv-partial" class="size-4"> تسليم جزئي (فاتورة لجزء من الأمر والباقي يبقى محجوزاً)</label>
+                <div id="iv-lines" hidden class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <table class="w-full text-sm">
+                        <thead><tr class="text-xs text-slate-500"><th class="p-2 text-start">الصنف</th><th class="p-2 text-end">الباقي</th><th class="w-28 p-2">يُسلَّم الآن</th></tr></thead>
+                        <tbody>
+                        @foreach ($q->items as $i)
+                            <tr class="border-t border-slate-100 dark:border-slate-800">
+                                <td class="p-2">{{ $i->name }}</td>
+                                <td class="p-2 text-end tabular-nums">{{ $n($i->remaining()) }}{{ $i->unitSuffix() }}</td>
+                                <td class="p-2"><input name="quantities[{{ $i->id }}]" type="number" step="any" min="0" max="{{ $i->remaining() }}" value="{{ $i->remaining() }}" class="input !py-1 tabular-nums" dir="ltr"
+                                    data-unit-total="{{ (float) $i->quantity > 0 ? (float) $i->line_total / (float) $i->quantity : 0 }}" @disabled($i->remaining() <= 0)></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span class="text-sm text-slate-500">إجمالي الفاتورة</span><b class="text-xl tabular-nums" id="iv-total">{{ $f($remainingTotal) }}</b></div>
             @if ($registers->whereNotNull('openSession')->isEmpty())
                 <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">ما فيه وردية مفتوحة على صناديق فرع {{ $q->branch->name }} — افتح وردية أولاً من <a href="{{ route('sessions.index') }}" class="underline">الورديات</a>.</div>
             @endif
@@ -202,7 +224,7 @@
                 <div><label class="label" for="iv-reg">الصندوق</label><select id="iv-reg" name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession)>{{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach</select></div>
                 <div><label class="label" for="iv-type">نوع الفاتورة</label><select id="iv-type" name="type" class="input"><option value="simplified">مبسطة</option><option value="standard" @selected($q->party?->vat_number) @disabled(! $q->party?->vat_number)>ضريبية (للمنشآت)</option></select></div>
                 @if ($depositAvailable > 0)
-                    <div class="sm:col-span-2"><label class="label" for="iv-dep">من العربون (المتاح {{ $f($depositAvailable) }})</label><input id="iv-dep" name="deposit_amount" type="number" step="0.01" min="0" max="{{ min($depositAvailable, (float) $q->total) }}" value="{{ min($orderDeposit > 0 ? $orderDeposit : $depositAvailable, $depositAvailable, (float) $q->total) }}" class="input tabular-nums" dir="ltr">
+                    <div class="sm:col-span-2"><label class="label" for="iv-dep">من العربون (المتاح {{ $f($depositAvailable) }})</label><input id="iv-dep" name="deposit_amount" type="number" step="0.01" min="0" max="{{ min($depositAvailable, $remainingTotal) }}" value="{{ min($orderDeposit > 0 ? $orderDeposit : $depositAvailable, $depositAvailable, $remainingTotal) }}" class="input tabular-nums" dir="ltr">
                         @if ($orderDeposit > 0 && $depositAvailable > $orderDeposit)<div class="mt-1 text-xs text-slate-500">عربون هذا الطلب {{ $f($orderDeposit) }}، والباقي عربونات أخرى للعميل.</div>@endif</div>
                 @endif
                 <div><label class="label" for="iv-method">الباقي <b id="iv-rest" class="tabular-nums"></b> بـ</label><select id="iv-method" name="method" class="input">
@@ -256,9 +278,13 @@
             f.closest('dialog').showModal();
         }
         (() => {
-            const total = {{ (float) $q->total }}, dep = document.getElementById('iv-dep'), method = document.getElementById('iv-method');
+            const full = {{ $remainingTotal }}, dep = document.getElementById('iv-dep'), method = document.getElementById('iv-method');
+            const partial = document.getElementById('iv-partial'), qtys = [...document.querySelectorAll('#iv-lines input')];
+            const total = () => partial?.checked ? Math.round(qtys.reduce((t, i) => t + (+i.value || 0) * +i.dataset.unitTotal, 0) * 100) / 100 : full;
             const sync = () => {
-                const rest = Math.max(0, total - (+dep?.value || 0));
+                if (partial) document.getElementById('iv-lines').hidden = !partial.checked;
+                document.getElementById('iv-total').textContent = total().toFixed(2);
+                const rest = Math.max(0, total() - (+dep?.value || 0));
                 document.getElementById('iv-rest').textContent = rest.toFixed(2);
                 method.disabled = rest <= 0;
                 document.querySelectorAll('#invForm [data-m]').forEach(el => {
@@ -266,7 +292,8 @@
                     el.querySelectorAll('input,select').forEach(i => i.disabled = el.hidden);
                 });
             };
-            dep?.addEventListener('input', sync); method.addEventListener('change', sync); sync();
+            dep?.addEventListener('input', sync); method.addEventListener('change', sync); partial?.addEventListener('change', sync);
+            qtys.forEach(i => i.addEventListener('input', sync)); sync();
         })();
     </script>
     @if (session('print_deposit'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(route('deposits.voucher', session('print_deposit'), false)), '_blank'))</script>@endif

@@ -86,6 +86,17 @@ class Quotation extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** فواتير الأمر (التسليم الجزئي يعطي أكثر من فاتورة) */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class)->where('kind', 'sale')->orderBy('id');
+    }
+
+    public function isPartlyDelivered(): bool
+    {
+        return $this->items->contains(fn ($i) => (float) $i->delivered_quantity > 0);
+    }
+
     public function source(): BelongsTo
     {
         return $this->belongsTo(self::class, 'source_id');
