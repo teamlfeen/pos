@@ -35,6 +35,7 @@
             @if ($tab)<input type="hidden" name="tab" value="{{ $tab }}">@endif
             <input name="q" value="{{ $q }}" class="input w-64" placeholder="الاسم، الجوال، الرمز، الرقم الضريبي">
         </form>
+        <a href="{{ route($route, array_filter(['tab' => $tab, 'q' => $q, 'export' => 'csv'])) }}" class="btn btn-ghost" title="تصدير القائمة الحالية (بنفس الفلتر والبحث) لإكسل">تصدير</a>
     </div>
 
     <div class="card overflow-x-auto">

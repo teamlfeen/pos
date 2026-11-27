@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PartyController extends Controller
 {
@@ -36,7 +37,7 @@ class PartyController extends Controller
     }
 
     /** العملاء (تحت المبيعات): المديونيات وحد الائتمان والمبيعات */
-    public function customers(Request $request): View
+    public function customers(Request $request): View|StreamedResponse
     {
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
@@ -49,7 +50,13 @@ class PartyController extends Controller
             ->when($tab === 'over-limit', fn ($q) => $q->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit'))
             ->withCount(['invoices as sales_count' => $sales])->withSum(['invoices as sales_total' => $sales], 'total')
             ->withMax(['invoices as last_sale_at' => $sales], 'issued_at')
-            ->orderBy('code')->paginate(20)->withQueryString();
+            ->orderBy('code');
+        if ($request->query('export') === 'csv') {
+            return $this->csv('customers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'المدينة', 'الفواتير', 'إجمالي المبيعات', 'آخر شراء', 'حد الائتمان', 'الرصيد (مستحق لنا +)'],
+                $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->addresses->firstWhere('is_default', true)?->city ?? ($p->address['city'] ?? null),
+                    $p->sales_count, round((float) $p->sales_total, 2), $p->last_sale_at ? substr((string) $p->last_sale_at, 0, 10) : null, (float) $p->credit_limit, (float) $p->balance]));
+        }
+        $parties = $parties->paginate(20)->withQueryString();
 
         $all = Party::where('establishment_id', $estId)->where('is_customer', true);
         $monthSales = Invoice::where('establishment_id', $estId)->whereNotNull('party_id')->where('kind', 'sale')->where('status', 'issued')
@@ -67,7 +74,7 @@ class PartyController extends Controller
     }
 
     /** الموردين (تحت المشتريات): المستحقات والمشتريات */
-    public function suppliers(Request $request): View
+    public function suppliers(Request $request): View|StreamedResponse
     {
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
@@ -76,7 +83,13 @@ class PartyController extends Controller
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))
             ->when($tab === 'payable', fn ($q) => $q->where('balance', '<', 0))
             ->withCount('purchases')->withSum('purchases', 'total')->withMax('purchases as last_purchase_at', 'created_at')
-            ->orderBy('code')->paginate(20)->withQueryString();
+            ->orderBy('code');
+        if ($request->query('export') === 'csv') {
+            return $this->csv('suppliers', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'السجل التجاري', 'الآيبان', 'مدة السداد', 'الفواتير', 'إجمالي المشتريات', 'آخر توريد', 'المستحق له'],
+                $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->cr_number, $p->iban, $p->payment_terms_days,
+                    $p->purchases_count, round((float) $p->purchases_sum_total, 2), $p->last_purchase_at ? substr((string) $p->last_purchase_at, 0, 10) : null, max(0, -(float) $p->balance)]));
+        }
+        $parties = $parties->paginate(20)->withQueryString();
 
         $all = Party::where('establishment_id', $estId)->where('is_supplier', true);
         $month = Purchase::where('establishment_id', $estId)->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
@@ -89,6 +102,20 @@ class PartyController extends Controller
             'month' => (float) (clone $month)->sum('total'),
             'month_count' => (clone $month)->count(),
         ]]);
+    }
+
+    /** تصدير القائمة (بنفس الفلتر والبحث) CSV يفتح في إكسل بالعربي */
+    private function csv(string $name, array $head, $rows): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($head, $rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $head);
+            foreach ($rows as $r) {
+                fputcsv($out, $r);
+            }
+            fclose($out);
+        }, $name.'-'.now(config('app.display_timezone'))->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     private function search(Request $request, $query)

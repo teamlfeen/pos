@@ -102,6 +102,10 @@ class PartyAddressesTest extends TestCase
         $this->post(route('parties.store'), ['role' => 'supplier', 'is_supplier' => 1, 'kind' => 'individual', 'name' => 'مورد', 'iban' => 'GB123'])->assertSessionHasErrors('iban');
         $this->get(route('suppliers'))->assertOk()->assertSee('dlg-supplier', false)->assertDontSee('dlg-customer', false);
         $this->get(route('customers'))->assertOk()->assertSee('dlg-customer', false)->assertDontSee('dlg-supplier', false);
+        $csv = $this->get(route('suppliers', ['export' => 'csv', 'q' => 'مورد الفروع']))->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8')->streamedContent();
+        $this->assertStringContainsString('SA0380000000608010167519', $csv);
+        $this->assertSame(2, substr_count(trim($csv), "\n") + 1); // العنوان + المورد فقط
+        $this->assertStringContainsString('الرصيد', $this->get(route('customers', ['export' => 'csv']))->assertOk()->streamedContent());
         $this->get(route('parties.show', $s))->assertOk()->assertSee('data-tab="branches"', false)->assertSee('فرع جدة')->assertDontSee('data-tab="addresses"', false);
     }
 }
