@@ -11,7 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * تحصيل دفعة من عميل خارج الصندوق (من التطبيق): سند قبض على رصيد العميل.
- * النقد يدخل عهدة المحصّل (خارج وردية الدرج) ويتسلّم للصندوق من «عهدة المندوبين»، والشبكة/التحويل على حساباتها مباشرة.
+ * النقد يدخل عهدة المحصّل (خارج وردية الدرج) ويتسلّم للصندوق من «عهدة المندوبين»، والشبكة/التحويل على حساباتها مباشرة،
+ * والشيك تحت التحصيل (شاشة الشيكات) لين يتحصّل في البنك أو يرتد.
  */
 class CustomerCollection
 {
@@ -25,7 +26,8 @@ class CustomerCollection
             ? PaymentTerminal::whereIn('branch_id', $user->branchIds())->whereKey($data['payment_terminal_id'])->value('branch_id') : null;
         $register = $this->register($user, $data['register_id'] ?? null, $terminalBranch);
         $payment = ['method' => $data['method'], 'amount' => round((float) $data['amount'], 2), 'reference' => $data['reference'] ?? null,
-            'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null];
+            'payment_terminal_id' => $data['payment_terminal_id'] ?? null, 'financial_account_id' => $data['financial_account_id'] ?? null,
+            'cheque_number' => $data['cheque_number'] ?? null, 'cheque_bank' => $data['cheque_bank'] ?? null, 'due_date' => $data['due_date'] ?? null];
         if ($data['method'] === 'cash') {
             $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
             if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {

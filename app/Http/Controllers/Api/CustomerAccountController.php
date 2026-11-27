@@ -51,14 +51,18 @@ class CustomerAccountController extends Controller
         $this->authorizeParty($request, $party, true);
         abort_unless($request->user()->can('collect'), 403);
         $data = $request->validate([
-            'method' => ['required', 'in:cash,card,transfer'],
+            'method' => ['required', 'in:cash,card,transfer,cheque'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'register_id' => ['nullable', 'integer'],
             'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card'],
             'financial_account_id' => ['nullable', 'integer', 'required_if:method,transfer'],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+            'cheque_number' => ['nullable', 'string', 'max:40', 'required_if:method,cheque'],
+            'cheque_bank' => ['nullable', 'string', 'max:100', 'required_if:method,cheque'],
+            'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
             'note' => ['nullable', 'string', 'max:200'],
-        ], ['payment_terminal_id.required_if' => 'اختر جهاز الشبكة.', 'financial_account_id.required_if' => 'اختر الحساب المحوَّل إليه.', 'reference.required_if' => 'اكتب رقم التحويل.']);
+        ], ['payment_terminal_id.required_if' => 'اختر جهاز الشبكة.', 'financial_account_id.required_if' => 'اختر الحساب المحوَّل إليه.', 'reference.required_if' => 'اكتب رقم التحويل.']
+            + \App\Services\PartyVoucherService::PAYMENT_MESSAGES);
         $movement = $collections->collect($party, $request->user(), $data);
 
         return response()->json(['data' => [
@@ -87,7 +91,7 @@ class CustomerAccountController extends Controller
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->where('channel', 'app');
         $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');
         $inCustody = fn ($m) => $m->method === 'cash' && $custodyIds->contains($m->financial_account_id) && ! $m->custody_transfer_id;
-        $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name')
+        $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name', 'cheque')
             ->where(fn ($q) => $q->where('created_at', '>=', $from)->orWhere(fn ($w) => $w->where('method', 'cash')->whereIn('financial_account_id', $custodyIds)->whereNull('custody_transfer_id')))
             ->latest()->limit(200)->get();
         $todayRows = $items->filter(fn ($m) => $m->created_at >= $today);
@@ -95,7 +99,7 @@ class CustomerAccountController extends Controller
 
         return response()->json(['data' => [
             'today' => ['count' => $todayRows->count(), 'total' => round((float) $todayRows->sum('amount'), 2),
-                'by_method' => collect(CashMovement::METHODS)->map(fn ($label, $k) => ['method' => $k, 'label' => $label, 'amount' => round((float) $todayRows->where('method', $k)->sum('amount'), 2)])->values()],
+                'by_method' => collect(CashMovement::VOUCHER_METHODS)->map(fn ($label, $k) => ['method' => $k, 'label' => $label, 'amount' => round((float) $todayRows->where('method', $k)->sum('amount'), 2)])->values()],
             'custody' => ['amount' => round((float) $custody->sum('amount'), 2), 'count' => $custody->count(),
                 'oldest_at' => $custody->min('created_at')?->toIso8601String(),
                 // رصيد حساب العهدة كامل (يشمل نقد طلبات التوصيل) والحد من بيانات المستخدم
@@ -105,9 +109,9 @@ class CustomerAccountController extends Controller
                 'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
                 'reference' => $m->reference, 'at' => $m->created_at->toIso8601String(),
                 'party' => $m->party ? ['id' => $m->party->id, 'name' => $m->party->name] : null,
-                'via' => $m->method === 'card' ? $m->terminal?->name : ($m->method === 'transfer' ? $m->financialAccount?->name : null),
-                'status' => $inCustody($m) ? 'custody' : ($m->method === 'cash' ? 'settled' : 'direct'),
-                'status_label' => $inCustody($m) ? 'في عهدتك' : ($m->method === 'cash' ? 'تسلّم للصندوق' : 'على الحساب مباشرة'),
+                'via' => match ($m->method) { 'card' => $m->terminal?->name, 'transfer' => $m->financialAccount?->name, 'cheque' => $m->cheque?->bank_name, default => null },
+                'status' => $inCustody($m) ? 'custody' : match ($m->method) { 'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct' },
+                'status_label' => $inCustody($m) ? 'في عهدتك' : match ($m->method) { 'cash' => 'تسلّم للصندوق', 'cheque' => 'شيك '.$m->cheque?->statusLabel().' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة' },
                 'settlement' => $m->custodyTransfer ? ['number' => $m->custodyTransfer->number, 'date' => $m->custodyTransfer->transfer_date?->toDateString()] : null,
             ])->values(),
         ]]);

@@ -381,10 +381,16 @@ class _CollectSheet extends StatefulWidget {
   State<_CollectSheet> createState() => _CollectSheetState();
 }
 
+const _saudiBanks = ['البنك الأهلي السعودي', 'مصرف الراجحي', 'بنك الرياض', 'البنك السعودي الأول', 'البنك العربي الوطني', 'بنك البلاد', 'بنك الجزيرة', 'مصرف الإنماء', 'البنك السعودي للاستثمار', 'بنك الخليج الدولي'];
+
+String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class _CollectSheetState extends State<_CollectSheet> {
   String _method = 'cash';
   int? _terminal, _bank;
   late final TextEditingController _amount, _ref = TextEditingController(), _note = TextEditingController();
+  final _chqNo = TextEditingController(), _chqBank = TextEditingController();
+  DateTime _due = DateTime.now();
   bool _busy = false;
   String? _error;
 
@@ -411,12 +417,15 @@ class _CollectSheetState extends State<_CollectSheet> {
     _amount.dispose();
     _ref.dispose();
     _note.dispose();
+    _chqNo.dispose();
+    _chqBank.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     final amount = double.tryParse(_amount.text.trim().replaceAll(',', ''));
     if (amount == null || amount <= 0) return setState(() => _error = 'اكتب المبلغ المستلم.');
+    if (_method == 'cheque' && (_chqNo.text.trim().isEmpty || _chqBank.text.trim().isEmpty)) return setState(() => _error = 'اكتب رقم الشيك والبنك.');
     setState(() => (_busy = true, _error = null));
     try {
       final r = await context.read<AppState>().api.collectPayment(widget.account['id'], {
@@ -424,6 +433,7 @@ class _CollectSheetState extends State<_CollectSheet> {
         'amount': amount,
         if (_method == 'card') 'payment_terminal_id': _terminal,
         if (_method == 'transfer') ...{'financial_account_id': _bank, 'reference': _ref.text.trim()},
+        if (_method == 'cheque') ...{'cheque_number': _chqNo.text.trim(), 'cheque_bank': _chqBank.text.trim(), 'due_date': _ymd(_due)},
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
       });
       if (mounted) Navigator.pop(context, r);
@@ -456,7 +466,9 @@ class _CollectSheetState extends State<_CollectSheet> {
               const ButtonSegment(value: 'cash', icon: Icon(Icons.payments_outlined), label: Text('نقد')),
               ButtonSegment(value: 'card', icon: const Icon(Icons.credit_card_rounded), label: const Text('شبكة'), enabled: _terminals.isNotEmpty),
               ButtonSegment(value: 'transfer', icon: const Icon(Icons.account_balance_outlined), label: const Text('تحويل'), enabled: _banks.isNotEmpty),
+              const ButtonSegment(value: 'cheque', icon: Icon(Icons.receipt_long_outlined), label: Text('شيك')),
             ],
+            showSelectedIcon: false,
             selected: {_method},
             onSelectionChanged: (v) => setState(() => _method = v.first),
           ),
@@ -487,6 +499,30 @@ class _CollectSheetState extends State<_CollectSheet> {
             ),
             const SizedBox(height: 12),
             TextField(controller: _ref, decoration: const InputDecoration(labelText: 'رقم التحويل')),
+          ],
+          if (_method == 'cheque') ...[
+            Row(children: [
+              Expanded(child: TextField(controller: _chqNo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رقم الشيك'))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: () async {
+                    final d = await showDatePicker(context: context, initialDate: _due, firstDate: DateTime.now().subtract(const Duration(days: 180)), lastDate: DateTime.now().add(const Duration(days: 730)));
+                    if (d != null) setState(() => _due = d);
+                  },
+                  child: InputDecorator(decoration: const InputDecoration(labelText: 'الاستحقاق'), child: Text(_ymd(_due))),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Autocomplete<String>(
+              optionsBuilder: (v) => _saudiBanks.where((b) => v.text.isEmpty || b.contains(v.text)),
+              onSelected: (b) => _chqBank.text = b,
+              fieldViewBuilder: (context, ctrl, focus, onSubmit) =>
+                  TextField(controller: ctrl, focusNode: focus, onChanged: (v) => _chqBank.text = v, decoration: const InputDecoration(labelText: 'البنك المسحوب عليه')),
+            ),
+            const SizedBox(height: 8),
+            Text('الشيك يدخل «تحت التحصيل» ويتابعه المكتب لين يتحصّل في البنك — سلّم الورقة للكاشير.', textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant, fontSize: 12)),
           ],
           const SizedBox(height: 12),
           TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),

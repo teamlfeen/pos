@@ -83,6 +83,26 @@ class CustomerCollectionTest extends TestCase
         $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 10])->assertForbidden();
     }
 
+    public function test_cheque_collection_goes_under_collection_not_custody(): void
+    {
+        Sanctum::actingAs($this->collector);
+        $url = '/api/v1/customers/'.$this->client->id.'/payments';
+        $this->postJson($url, ['method' => 'cheque', 'amount' => 400])->assertUnprocessable()->assertJsonValidationErrors(['cheque_number', 'cheque_bank', 'due_date']);
+        $res = $this->postJson($url, ['method' => 'cheque', 'amount' => 400, 'cheque_number' => '778812', 'cheque_bank' => 'بنك البلاد', 'due_date' => now()->addDays(15)->toDateString()])
+            ->assertCreated()->assertJsonPath('data.in_custody', false)->assertJsonPath('data.balance', 100)->assertJsonPath('data.method_label', 'شيك');
+        $m = CashMovement::findOrFail($res->json('data.id'));
+        $this->assertSame('cheque_in', $m->financialAccount->type);
+        $this->assertSame('app', $m->channel);
+        $this->assertSame(['778812', 'pending'], [$m->cheque->number, $m->cheque->status]);
+        $this->assertEqualsWithDelta(0, $this->collector->custodyBalance(), 0.001);
+
+        $mine = $this->getJson('/api/v1/collections/mine')->assertOk();
+        $item = collect($mine->json('data.items'))->firstWhere('id', $m->id);
+        $this->assertSame('cheque_pending', $item['status']);
+        $this->assertStringContainsString('تحت التحصيل', $item['status_label']);
+        $this->assertEqualsWithDelta(400, collect($mine->json('data.today.by_method'))->firstWhere('method', 'cheque')['amount'], 0.001);
+    }
+
     public function test_cashier_settles_collections_from_custody_page_and_cancel_returns_them(): void
     {
         Sanctum::actingAs($this->collector);
