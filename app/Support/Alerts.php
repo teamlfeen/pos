@@ -94,6 +94,8 @@ class Alerts
             $chq = fn ($d) => \App\Models\Cheque::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('direction', $d)->where('status', 'pending');
             $add('cheques_in_due', 'warn', 'شيكات مستلمة جا تاريخ استحقاقها', 'أودعها في البنك وسجّل التحصيل', $chq('in')->whereDate('due_date', '<=', $today)->count(), route('cheques.index', ['dir' => 'in', 'due' => 'overdue']));
             $add('cheques_with_collector', 'warn', 'أوراق شيكات مع المحصّلين من أكثر من يوم', 'استلمها منهم في المكتب قبل الإيداع', $chq('in')->withCollector()->where('created_at', '<', $staleCut)->count(), route('cheques.index', ['dir' => 'in', 'holder' => 'collector']));
+            $low = \App\Models\ChequeBook::where('establishment_id', $est)->where('is_active', true)->whereRaw('last_number - next_number + 1 <= 5')->count();
+            $add('cheque_book_low', 'info', 'دفتر شيكات قارب يخلص', 'باقي 5 أوراق أو أقل — اطلب دفتر جديد من البنك', $low, route('cheques.index', ['dir' => 'out']));
             $add('cheques_out_due', 'info', 'شيكات صادرة تستحق خلال 3 أيام', 'تأكد إن رصيد البنك يغطيها', $chq('out')->whereDate('due_date', '<=', now($tz)->addDays(3)->toDateString())->count(), route('cheques.index', ['dir' => 'out', 'due' => 'week']));
 
             $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))

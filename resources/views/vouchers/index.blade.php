@@ -103,7 +103,7 @@
                         <table class="table !text-sm"><thead><tr><th class="w-8"></th><th>الفاتورة</th><th>الاستحقاق</th><th class="text-end">المتبقي</th><th class="w-32 text-end">يُسدد</th></tr></thead><tbody data-rows></tbody></table>
                     </div>
                 </div>
-                @include('partials.pay-fields', ['prefix' => $px, 'cheque' => true])
+                @include('partials.pay-fields', ['prefix' => $px, 'cheque' => true, 'chequeBooks' => $dir === 'out' ? $books : null])
                 <p class="text-xs text-slate-500 sm:col-span-2">الفواتير المختارة تُسدد بمبالغها، والباقي من المبلغ يتوزع على الأقدم، والزائد يبقى دفعة على الحساب. التوزيع يظهر في السند وكشف الحساب.</p>
             </x-form-dialog>
         @endforeach

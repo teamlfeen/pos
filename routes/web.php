@@ -125,6 +125,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/vouchers/{voucher}', [PartyVoucherController::class, 'show'])->name('vouchers.show');
     Route::post('/vouchers/{voucher}/cancel', [PartyVoucherController::class, 'cancel'])->name('vouchers.cancel');
     Route::get('/cheques', [\App\Http\Controllers\ChequeController::class, 'index'])->name('cheques.index');
+    Route::post('/cheques/books', [\App\Http\Controllers\ChequeController::class, 'storeBook'])->name('cheques.books.store');
+    Route::post('/cheques/books/{book}/toggle', [\App\Http\Controllers\ChequeController::class, 'toggleBook'])->name('cheques.books.toggle');
     Route::post('/cheques/receive', [\App\Http\Controllers\ChequeController::class, 'receive'])->name('cheques.receive');
     Route::get('/cheques/{cheque}/print', [\App\Http\Controllers\ChequeController::class, 'print'])->name('cheques.print');
     Route::post('/cheques/{cheque}/collect', [\App\Http\Controllers\ChequeController::class, 'collect'])->name('cheques.collect');

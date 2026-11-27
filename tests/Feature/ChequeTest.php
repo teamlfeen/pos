@@ -188,4 +188,31 @@ class ChequeTest extends TestCase
         $in = $this->cheque($this->client, 'in', 100, now()->toDateString());
         $this->get(route('cheques.print', $in))->assertNotFound();
     }
+
+    public function test_issued_cheque_takes_the_next_leaf_from_the_cheque_book(): void
+    {
+        $this->actingAs($this->owner)->post(route('cheques.books.store'), ['financial_account_id' => $this->bank->id, 'first_number' => '000098', 'leaves' => 3])->assertSessionHasNoErrors();
+        $book = \App\Models\ChequeBook::latest('id')->first();
+        $this->assertSame([98, 100, 6], [(int) $book->first_number, (int) $book->last_number, (int) $book->digits]);
+        $this->post(route('cheques.books.store'), ['financial_account_id' => $this->bank->id, 'first_number' => '100', 'leaves' => 5])->assertSessionHasErrors('first_number');
+        $this->get(route('vouchers.index'))->assertSee('الورقة 000098');
+
+        $pay = fn () => $this->post(route('vouchers.store'), ['direction' => 'out', 'party_id' => $this->supplier->id, 'cash_register_id' => $this->register->id,
+            'method' => 'cheque', 'amount' => 100, 'cheque_book_id' => $book->id, 'due_date' => now()->addDays(5)->toDateString()]);
+        foreach (['000098', '000099', '000100'] as $no) {
+            $pay()->assertSessionHasNoErrors();
+            $c = Cheque::latest('id')->first();
+            $this->assertSame([$no, $this->bank->name, $book->id], [$c->number, $c->bank_name, $c->cheque_book_id]);
+        }
+        $this->assertFalse($book->fresh()->is_active);
+        $pay()->assertSessionHasErrors('cheque_book_id');
+        $this->assertSame(0, $book->fresh()->remaining());
+        $this->get(route('cheques.index', ['dir' => 'out']))->assertSee('خلص الدفتر');
+    }
+
+    public function test_book_low_alert(): void
+    {
+        \App\Models\ChequeBook::create(['establishment_id' => $this->owner->establishment_id, 'financial_account_id' => $this->bank->id, 'first_number' => 1, 'last_number' => 10, 'next_number' => 7]);
+        $this->assertContains('cheque_book_low', collect(Alerts::for($this->owner))->pluck('key')->all());
+    }
 }

@@ -1111,6 +1111,9 @@ class DatabaseSeeder extends Seeder
                 $cheques->collect($chq($c2, 'in', round($c2->balance * 0.25, -1), '090877', 'مصرف الإنماء', -3, 3), $bank, now()->subDay()->toDateString(), $owner);
                 $cheques->bounce($chq($c1, 'in', round($c1->balance * 0.15, -1), '004402', 'البنك الأهلي السعودي', -2, 2), 'عدم كفاية الرصيد', $owner);
             }
+            // دفتر شيكات للبنك: الصادر الجديد ياخذ الورقة التالية
+            \App\Models\ChequeBook::create(['establishment_id' => $est->id, 'financial_account_id' => $bank, 'first_number' => 500041, 'last_number' => 500065, 'next_number' => 500041,
+                'digits' => 6, 'notes' => 'دفتر 25 ورقة', 'created_by' => $owner->id]);
             if ($supplier) {
                 $chq($supplier, 'out', 4200, '500031', 'مصرف الراجحي', 2, 1);
                 $cheques->collect($chq($supplier, 'out', 2600, '500027', 'مصرف الراجحي', -1, 3), $bank, now()->subDay()->toDateString(), $owner);

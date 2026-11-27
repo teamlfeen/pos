@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Cheque;
+use App\Models\ChequeBook;
 use App\Models\FinancialAccount;
 use App\Models\Party;
 use App\Models\User;
@@ -31,8 +32,10 @@ class PartyVoucherService
             'payment_terminal_id' => ['nullable', 'integer'],
             'financial_account_id' => ['nullable', 'integer'],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
-            'cheque_number' => ['nullable', 'string', 'max:40', 'required_if:method,cheque'],
-            'cheque_bank' => ['nullable', 'string', 'max:100', 'required_if:method,cheque'],
+            // الشيك الصادر من دفتر: الرقم والبنك من الدفتر
+            'cheque_book_id' => ['nullable', 'integer'],
+            'cheque_number' => ['exclude_with:cheque_book_id', 'nullable', 'string', 'max:40', 'required_if:method,cheque'],
+            'cheque_bank' => ['exclude_with:cheque_book_id', 'nullable', 'string', 'max:100', 'required_if:method,cheque'],
             'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
             'description' => ['nullable', 'string', 'max:255'],
             // اختيار الفواتير يدوياً: [رقم المستند => المبلغ]
@@ -59,10 +62,17 @@ class PartyVoucherService
                 $user, null, $locked->id, $description ?: $locked->name);
             $register->loadMissing('branch');
             if ($payment['method'] === 'cheque') {
+                $book = $direction === 'out' && ! empty($payment['cheque_book_id']) ? $this->takeLeaf($register->branch->establishment_id, (int) $payment['cheque_book_id']) : null;
+                if ($book) {
+                    [$payment['cheque_number'], $payment['cheque_bank']] = [$book->format((int) $book->next_number - 1), $book->account->name];
+                }
+                if (empty($payment['cheque_number']) || empty($payment['cheque_bank'])) {
+                    throw ValidationException::withMessages(['cheque_number' => 'اكتب رقم الشيك والبنك.']);
+                }
                 $movement->forceFill(['reference' => $payment['cheque_number']]);
                 Cheque::create([
                     'establishment_id' => $register->branch->establishment_id, 'branch_id' => $register->branch_id, 'direction' => $direction,
-                    'party_id' => $locked->id, 'cash_movement_id' => $movement->id, 'number' => $payment['cheque_number'],
+                    'party_id' => $locked->id, 'cash_movement_id' => $movement->id, 'cheque_book_id' => $book?->id, 'number' => $payment['cheque_number'],
                     'bank_name' => $payment['cheque_bank'], 'due_date' => $payment['due_date'], 'amount' => $amount,
                     // تحصيل ميداني: الورقة مع المحصّل لين يسلّمها للمكتب
                     'holder_id' => $channel === 'app' && $direction === 'in' ? $user->id : null,
@@ -123,6 +133,20 @@ class PartyVoucherService
         }
 
         return $rows;
+    }
+
+    /** الورقة التالية من دفتر الشيكات (يقفل الدفتر ويقدّمه، ويوقفه لما تخلص أوراقه) */
+    private function takeLeaf(int $estId, int $bookId): ChequeBook
+    {
+        $book = ChequeBook::with('account')->where('establishment_id', $estId)->lockForUpdate()->find($bookId);
+        if (! $book || ! $book->is_active || $book->remaining() < 1) {
+            throw ValidationException::withMessages(['cheque_book_id' => 'دفتر الشيكات المختار خلصت أوراقه أو موقوف.']);
+        }
+        $book->next_number++;
+        $book->is_active = $book->remaining() > 0;
+        $book->save();
+
+        return $book;
     }
 
     /** المبالغ المختارة يدوياً تُربط بالمستند (allocated)، و$sign = -1 عند إلغاء السند */

@@ -61,6 +61,27 @@
         </div>
     @endif
 
+    @if (! $in)
+        <div class="card mb-4">
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="font-semibold">دفاتر الشيكات</h3>
+                @if ($canCash)<button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-book')">+ دفتر جديد</button>@endif
+            </div>
+            @forelse ($books as $b)
+                @php $left = $b->remaining(); $used = (int) $b->last_number - (int) $b->first_number + 1 - $left; $size = (int) $b->last_number - (int) $b->first_number + 1; @endphp
+                <div @class(['flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 py-2 text-sm first-of-type:border-0 dark:border-slate-800', 'opacity-60' => ! $b->is_active])>
+                    <div class="min-w-40 flex-1"><div class="font-medium">{{ $b->account?->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $b->format((int) $b->first_number) }} – {{ $b->format((int) $b->last_number) }}</div></div>
+                    <div class="w-40"><div class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full bg-slate-900 dark:bg-white" style="width: {{ round(100 * $used / max(1, $size)) }}%"></div></div>
+                        <div @class(['mt-1 text-xs', 'font-semibold text-amber-600' => $b->is_active && $left <= 5, 'text-slate-500' => ! ($b->is_active && $left <= 5)])>{{ $left ? 'باقي '.$left.' ورقة · التالي '.$b->format((int) $b->next_number) : 'خلص الدفتر' }}</div></div>
+                    <span class="badge">{{ $b->is_active ? 'فعّال' : 'موقوف' }}</span>
+                    @if ($canCash && $left)<form method="POST" action="{{ route('cheques.books.toggle', $b) }}">@csrf<button class="text-xs hover:underline">{{ $b->is_active ? 'إيقاف' : 'تفعيل' }}</button></form>@endif
+                </div>
+            @empty
+                <p class="text-sm text-slate-500">سجّل دفتر الشيكات لكل حساب بنكي، وسند الصرف بشيك ياخذ رقم الورقة التالية تلقائياً.</p>
+            @endforelse
+        </div>
+    @endif
+
     <x-filter-bar search="رقم الشيك، البنك، الطرف، الجوال" :keep="['dir' => $dir, 'status' => $status]">
         <div><label class="label !text-xs" for="cf-due">الاستحقاق</label><select id="cf-due" name="due" class="input !w-40">
             @foreach (['' => 'كل التواريخ', 'overdue' => 'جا تاريخه', 'week' => 'خلال 7 أيام'] as $k => $l)<option value="{{ $k }}" @selected(request('due', '') === $k)>{{ $l }}</option>@endforeach
@@ -123,6 +144,15 @@
             </select></div>
             <div><label class="label" for="cc-date">تاريخ {{ $in ? 'التحصيل' : 'الصرف' }}</label><input id="cc-date" name="settled_on" type="date" class="input" required value="{{ now($tz)->toDateString() }}" max="{{ now($tz)->toDateString() }}" dir="ltr"></div>
             <p class="text-xs text-slate-500 sm:col-span-2">{{ $in ? 'يُسجل تحويل من «شيكات تحت التحصيل» إلى الحساب البنكي.' : 'يُسجل تحويل من الحساب البنكي إلى «شيكات صادرة» فيُقفل الالتزام.' }}</p>
+        </x-form-dialog>
+
+        <x-form-dialog id="dlg-book" label="دفتر شيكات جديد" :action="route('cheques.books.store')">
+            <div class="sm:col-span-2"><label class="label" for="bk-acc">الحساب البنكي</label><select id="bk-acc" name="financial_account_id" class="input" required>
+                @foreach ($banks->where('type', 'bank') as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach
+            </select></div>
+            <div><label class="label" for="bk-first">رقم أول ورقة</label><input id="bk-first" name="first_number" class="input" required inputmode="numeric" pattern="[0-9]+" dir="ltr" value="{{ old('first_number') }}"></div>
+            <div><label class="label" for="bk-leaves">عدد الأوراق</label><input id="bk-leaves" name="leaves" type="number" min="1" max="500" class="input" required dir="ltr" value="{{ old('leaves', 25) }}"></div>
+            <div class="sm:col-span-2"><label class="label" for="bk-notes">ملاحظات</label><input id="bk-notes" name="notes" class="input" maxlength="255"></div>
         </x-form-dialog>
 
         <x-form-dialog id="dlg-bounce" label="تسجيل ارتداد شيك" :action="'#'">

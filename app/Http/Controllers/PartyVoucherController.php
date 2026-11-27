@@ -147,6 +147,7 @@ class PartyVoucherController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
+            'books' => \App\Models\ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('id')->get(),
         ];
     }
 }

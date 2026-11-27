@@ -19,8 +19,15 @@
     </select></div>
 <div data-pay-for="cash card transfer"><label class="label" for="{{ $px }}-ref">رقم العملية / التحويل</label><input id="{{ $px }}-ref" name="reference" class="input" dir="auto" maxlength="100" value="{{ old('reference') }}"></div>
 @if ($cheque ?? false)
-<div data-pay-for="cheque"><label class="label" for="{{ $px }}-chq">رقم الشيك</label><input id="{{ $px }}-chq" name="cheque_number" class="input" dir="ltr" maxlength="40" required value="{{ old('cheque_number') }}"></div>
-<div data-pay-for="cheque"><label class="label" for="{{ $px }}-chb">البنك المسحوب عليه</label><input id="{{ $px }}-chb" name="cheque_bank" class="input" maxlength="100" required list="{{ $px }}-banks" value="{{ old('cheque_bank') }}">
+@if (! empty($chequeBooks) && count($chequeBooks))
+<div data-pay-for="cheque" class="sm:col-span-2"><label class="label" for="{{ $px }}-book">دفتر الشيكات</label>
+    <select id="{{ $px }}-book" name="cheque_book_id" class="input" data-cheque-book>
+        @foreach ($chequeBooks as $b)<option value="{{ $b->id }}" @selected(old('cheque_book_id') == $b->id)>{{ $b->account?->name }} — الورقة {{ $b->format((int) $b->next_number) }} (باقي {{ $b->remaining() }})</option>@endforeach
+        <option value="" @selected(old('method') === 'cheque' && ! old('cheque_book_id'))>إدخال رقم الشيك يدوياً</option>
+    </select></div>
+@endif
+<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chq">رقم الشيك</label><input id="{{ $px }}-chq" name="cheque_number" class="input" dir="ltr" maxlength="40" required value="{{ old('cheque_number') }}"></div>
+<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chb">البنك المسحوب عليه</label><input id="{{ $px }}-chb" name="cheque_bank" class="input" maxlength="100" required list="{{ $px }}-banks" value="{{ old('cheque_bank') }}">
     <datalist id="{{ $px }}-banks">@foreach (['البنك الأهلي السعودي', 'مصرف الراجحي', 'بنك الرياض', 'البنك السعودي الأول', 'البنك العربي الوطني', 'بنك البلاد', 'بنك الجزيرة', 'مصرف الإنماء', 'البنك السعودي للاستثمار', 'بنك الخليج الدولي'] as $b)<option value="{{ $b }}">@endforeach</datalist></div>
 <div data-pay-for="cheque"><label class="label" for="{{ $px }}-due">تاريخ الاستحقاق</label><input id="{{ $px }}-due" name="due_date" type="date" class="input" dir="ltr" required value="{{ old('due_date', now(config('app.display_timezone'))->toDateString()) }}"></div>
 @endif
@@ -34,7 +41,11 @@
             const b = reg.selectedOptions[0]?.dataset.branch, tid = form.querySelector('[name=payment_terminal_id]');
             [...tid.options].forEach(o => o.hidden = o.dataset.branch !== b);
             if (tid.selectedOptions[0]?.hidden) tid.value = [...tid.options].find(o => !o.hidden)?.value ?? '';
+            // شيك من دفتر: الرقم والبنك من الدفتر
+            const book = form.querySelector('[data-cheque-book]');
+            if (book && !book.disabled && book.value) form.querySelectorAll('[data-manual-cheque]').forEach(el => { el.hidden = true; el.querySelectorAll('input').forEach(i => i.disabled = true); });
         };
+        form.querySelector('[data-cheque-book]')?.addEventListener('change', sync);
         sel.addEventListener('change', sync); reg.addEventListener('change', sync); sync();
     }));
 </script>

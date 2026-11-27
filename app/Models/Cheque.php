@@ -35,6 +35,11 @@ class Cheque extends Model
         return $this->belongsTo(CashMovement::class, 'cash_movement_id');
     }
 
+    public function book(): BelongsTo
+    {
+        return $this->belongsTo(ChequeBook::class, 'cheque_book_id');
+    }
+
     public function bankAccount(): BelongsTo
     {
         return $this->belongsTo(FinancialAccount::class, 'bank_account_id')->withTrashed();
