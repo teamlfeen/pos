@@ -140,7 +140,14 @@ class Employee extends Model
 
     public function serviceDays(?CarbonInterface $asOf = null): int
     {
-        $end = $this->end_date ?? $asOf ?? now(config('app.display_timezone'));
+        // asOf يحسب لتاريخ معيّن (ترحيل شهر)، وما يتجاوز تاريخ انتهاء الخدمة
+        $end = $asOf ?? $this->end_date ?? now(config('app.display_timezone'));
+        if ($asOf && $this->end_date && $this->end_date->lt($asOf)) {
+            $end = $this->end_date;
+        }
+        if ($this->hire_date->gt($end)) {
+            return 0;
+        }
 
         return max(0, (int) $this->hire_date->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
     }
@@ -159,12 +166,13 @@ class Employee extends Model
         return ['years' => round($years, 2), 'wage' => $wage, 'full' => round($award, 2), 'ratio' => $ratio, 'amount' => round($award * $ratio, 2)];
     }
 
-    /** رصيد الإجازة السنوية: المستحق بالأيام من تاريخ التعيين (30 يوم بعد 5 سنوات) ناقص المأخوذ */
+    /** رصيد الإجازة السنوية: المستحق بالأيام من تاريخ التعيين (30 يوم عن السنوات بعد الخامسة) ناقص المأخوذ */
     public function leaveBalance(?CarbonInterface $asOf = null): array
     {
+        // م109: 21 يوم (أو حسب العقد) لأول 5 سنوات، و30 يوم عن كل سنة بعدها
         $days = $this->serviceDays($asOf);
         $rate = $days >= 5 * 365 ? max(30, $this->annual_leave_days) : $this->annual_leave_days;
-        $accrued = round($days / 365 * $rate, 1);
+        $accrued = round(min($days, 5 * 365) / 365 * $this->annual_leave_days + max(0, $days - 5 * 365) / 365 * $rate, 1);
         $taken = (int) $this->leaves()->where('type', 'annual')->where('status', 'approved')->sum('days');
 
         return ['accrued' => $accrued, 'taken' => $taken, 'balance' => round($accrued - $taken, 1), 'rate' => $rate];

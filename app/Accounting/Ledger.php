@@ -5,6 +5,8 @@ namespace App\Accounting;
 use App\Models\CashMovement;
 use App\Models\Establishment;
 use App\Models\DepreciationRun;
+use App\Models\EosRun;
+use App\Models\EosSettlement;
 use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
 use App\Models\Invoice;
@@ -78,6 +80,8 @@ class Ledger
             $source instanceof FixedAsset => $this->fixedAsset($source),
             $source instanceof VatReturn => $this->vatReturn($source),
             $source instanceof DepreciationRun => $this->depreciation($source),
+            $source instanceof EosRun => $this->eosAccrual($source),
+            $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count'], true) ? $this->stock($source) : null,
@@ -113,6 +117,8 @@ class Ledger
             $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
             $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
             $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
+            $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
+            $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
             $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
             $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
             $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -192,8 +198,8 @@ class Ledger
     public function movement(CashMovement $m): void
     {
         $fin = FinancialAccount::withTrashed()->find($m->financial_account_id);
-        if (! $fin || $m->source_type === 'fixed_asset') {
-            // دفع/قبض الأصول الثابتة داخل قيد الأصل نفسه (مع الضريبة والأرباح والخسائر)
+        if (! $fin || in_array($m->source_type, ['fixed_asset', 'eos_settlement'], true)) {
+            // دفع/قبض الأصول الثابتة والمخالصات داخل قيد المستند نفسه (مع الضريبة/الأرباح أو المخصص والسلف)
             $this->remove($m, 'cash');
 
             return;
@@ -282,6 +288,42 @@ class Ledger
         }
         $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
         $this->write($run, 'depreciation', $run->establishment_id, null, $end, 'إهلاك الأصول الثابتة — '.$run->monthLabel(), 'DEP-'.$run->month, $lines, $run->user_id);
+    }
+
+    /** مخصص نهاية الخدمة لشهر: الفرق في المستحق لكل موظف بفرعه وقسمه، والخدمة السابقة لأول ترحيل على الأرصدة الافتتاحية */
+    public function eosAccrual(EosRun $run): void
+    {
+        $lines = [];
+        foreach ($run->lines()->get() as $l) {
+            $ctx = ['branch_id' => $l->branch_id, 'department_id' => $l->department_id];
+            $lines[] = ['eos_expense', (float) $l->amount] + $ctx;
+            $lines[] = ['opening_equity', (float) $l->opening, 'description' => 'خدمة سابقة قبل أول ترحيل'] + $ctx;
+            $lines[] = ['eos_provision', -((float) $l->amount + (float) $l->opening)] + $ctx;
+        }
+        $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
+        $this->write($run, 'eos_accrual', $run->establishment_id, null, $end, 'مخصص مكافأة نهاية الخدمة — '.$run->monthLabel(), 'EOSP-'.$run->month, $lines, $run->user_id);
+    }
+
+    /** المخالصة: إقفال مخصص الموظف + فرق المكافأة على المصروف + بدل الإجازات، ناقص السلف، والصافي من الحساب المالي */
+    public function eosSettlement(EosSettlement $s): void
+    {
+        if ($s->status !== 'paid') {
+            $this->remove($s, 'eos_settlement');
+
+            return;
+        }
+        $ctx = ['branch_id' => $s->branch_id, 'department_id' => $s->department_id];
+        $fin = $s->financial_account_id ? FinancialAccount::withTrashed()->find($s->financial_account_id) : null;
+        $provision = (float) $s->provision;
+        $this->write($s, 'eos_settlement', $s->establishment_id, $s->branch_id, $s->end_date,
+            'مخالصة نهائية '.$s->number.' — '.$s->employee()->value('name').' ('.$s->reasonLabel().')', $s->number, [
+                ['eos_provision', $provision, 'description' => 'إقفال مخصص الموظف'] + $ctx,
+                ['eos_expense', round((float) $s->award - $provision, 2), 'description' => 'فرق المكافأة عن المخصص'] + $ctx,
+                ['expense_salaries', round((float) $s->leave_amount + (float) $s->other_dues, 2), 'description' => 'بدل الإجازات ومستحقات أخرى'] + $ctx,
+                ['employee_advances', -(float) $s->advance_deduction, 'description' => 'استرداد السلف القائمة'] + $ctx,
+                ['expense_salaries', -(float) $s->other_deductions, 'description' => 'استقطاعات أخرى'] + $ctx,
+                [$fin ? Chart::forFinancial($fin)->id : 'salaries_payable', -(float) $s->net] + $ctx,
+            ], $s->user_id);
     }
 
     public function payroll(PayrollRun $run): void

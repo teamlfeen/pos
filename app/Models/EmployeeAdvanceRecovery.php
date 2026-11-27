@@ -32,6 +32,6 @@ class EmployeeAdvanceRecovery extends Model
 
     public function isConfirmed(): bool
     {
-        return $this->kind === 'cash' || in_array($this->payrollItem?->run?->status, ['approved', 'paid'], true);
+        return in_array($this->kind, ['cash', 'settlement'], true) || in_array($this->payrollItem?->run?->status, ['approved', 'paid'], true);
     }
 }

@@ -24,6 +24,7 @@ class Chart
         $expenses[] = ['52'.str_pad((string) $n, 2, '0', STR_PAD_LEFT), 'حصة المنشأة في التأمينات الاجتماعية', 'Employer GOSI', 'expense', false, 'expense_gosi'];
         $expenses[] = ['5220', 'مصروف الإهلاك', 'Depreciation expense', 'expense', false, 'depreciation'];
         $expenses[] = ['5221', 'خسائر استبعاد أصول ثابتة', 'Loss on asset disposal', 'expense', false, 'loss_on_disposal'];
+        $expenses[] = ['5222', 'مصروف مكافأة نهاية الخدمة', 'End of service expense', 'expense', false, 'eos_expense'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
@@ -65,7 +66,7 @@ class Chart
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],
-                    ['2202', 'مخصص مكافأة نهاية الخدمة', 'End of service provision', 'liability', false, null],
+                    ['2202', 'مخصص مكافأة نهاية الخدمة', 'End of service provision', 'liability', false, 'eos_provision'],
                 ]],
             ]],
             ['3', 'حقوق الملكية', 'Equity', 'equity', true, null, [

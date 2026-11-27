@@ -39,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
             'fixed_asset' => \App\Models\FixedAsset::class,
             'depreciation_run' => \App\Models\DepreciationRun::class,
             'vat_return' => \App\Models\VatReturn::class,
+            'eos_run' => \App\Models\EosRun::class,
+            'eos_settlement' => \App\Models\EosSettlement::class,
             'user' => User::class,
         ]);
 

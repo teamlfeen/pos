@@ -11,6 +11,7 @@ class DocumentNumber
         'invoice' => 'INV',
         'advance' => 'ADV',
         'fixed_asset' => 'FA',
+        'eos_settlement' => 'EOS',
         'credit_note' => 'CN',
         'purchase' => 'PO',
         'purchase_return' => 'PR',

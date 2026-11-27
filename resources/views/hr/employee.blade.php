@@ -23,7 +23,7 @@
         <x-stat label="الراتب الشهري" :value="$e->gross()" money :hint="'الأساسي '.number_format((float) $e->basic_salary, 2)" />
         <x-stat label="رصيد الإجازة السنوية" :value="$balance['balance'].' يوم'" :hint="'مستحق '.$balance['accrued'].' · مأخوذ '.$balance['taken'].' ('.$balance['rate'].' يوم/سنة)'" />
         <x-stat label="مدة الخدمة" :value="$years.' سنة '.$months.' شهر'" :hint="'منذ '.$ltr($e->hire_date)" />
-        <x-stat label="مكافأة نهاية الخدمة" :value="$eos[0]['amount']" money :hint="'بالاستقالة: '.number_format($eos[1]['amount'], 2)" />
+        <a href="{{ route('hr.eos') }}" class="block"><x-stat label="مكافأة نهاية الخدمة" :value="$eos[0]['amount']" money :hint="'بالاستقالة '.number_format($eos[1]['amount'], 2).' · المخصص '.number_format($eosBalance, 2)" class="h-full hover:border-slate-400" /></a>
     </div>
 
     <div class="mb-6 grid gap-6 xl:grid-cols-3">

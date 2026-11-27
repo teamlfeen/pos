@@ -143,6 +143,8 @@ class DatabaseSeeder extends Seeder
             $this->seedTransfers($owner);
             $this->seedAccountTransfers($owner);
             $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
+            // مخصص نهاية الخدمة مرحّل حتى الشهر الماضي (الخدمة السابقة افتتاحي)، والشهر الحالي يترحّل من الشاشة
+            app(\App\Services\EndOfServiceService::class)->accrue($est->id, now(config('app.display_timezone'))->subMonthNoOverflow()->format('Y-m'), $owner);
             $this->seedTargets($est);
             $this->seedCounts($est, $owner);
             $this->seedPurchaseReturn($est, $owner);

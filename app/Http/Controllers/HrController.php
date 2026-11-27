@@ -114,6 +114,7 @@ class HrController extends Controller
             'leaves' => $leaves,
             'balance' => $employee->leaveBalance(),
             'eos' => [$employee->endOfService(), $employee->endOfService(true)],
+            'eosBalance' => app(\App\Services\EndOfServiceService::class)->balance($employee),
             'slips' => PayrollItem::with('run')->where('employee_id', $employee->id)->latest('id')->take(12)->get(),
             'advances' => EmployeeAdvance::with('recoveries.payrollItem.run')->where('employee_id', $employee->id)->latest('issued_on')->latest('id')->get(),
             'accounts' => $this->accounts($request->user()),

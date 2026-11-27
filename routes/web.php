@@ -107,6 +107,17 @@ Route::middleware('auth')->group(function () {
     Route::post('/warranty/agents', [WarrantyController::class, 'store'])->name('warranty.agents.store');
     Route::put('/warranty/agents/{agent}', [WarrantyController::class, 'update'])->name('warranty.agents.update');
 
+    // الموارد البشرية — مكافأة نهاية الخدمة
+    Route::prefix('hr/end-of-service')->name('hr.eos')->controller(\App\Http\Controllers\EndOfServiceController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/accrue', 'accrue')->name('.accrue');
+        Route::delete('/runs/{run}', 'destroyRun')->name('.runs.destroy');
+        Route::get('/employees/{employee}/quote', 'quote')->whereNumber('employee')->name('.quote');
+        Route::post('/employees/{employee}/settle', 'settle')->whereNumber('employee')->name('.settle');
+        Route::post('/settlements/{settlement}/cancel', 'cancel')->name('.cancel');
+        Route::get('/settlements/{settlement}', 'voucher')->name('.voucher');
+    });
+
     // الموارد البشرية
     Route::prefix('hr')->name('hr.')->controller(HrController::class)->group(function () {
         Route::get('/', 'index')->name('index');

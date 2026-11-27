@@ -66,6 +66,7 @@
             ['hr.attendance', 'الحضور والانصراف', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('hr')],
             ['hr.leaves', 'الإجازات', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z', $u->can('hr')],
             ['hr.advances', 'السلف', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M4 4h16v16H4z', $u->can('hr')],
+            ['hr.eos', 'نهاية الخدمة', 'M9 12l2 2 4-4M7 3h10l4 4v14H3V3h4z', $u->can('hr')],
             ['hr.payroll', 'مسيرات الرواتب', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('hr')],
         ],
         'المخزون' => [
@@ -76,7 +77,11 @@
         ],
     ];
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3])), $groups));
-    $isActive = fn ($route) => request()->routeIs($route, str_replace('.index', '.*', $route));
+    // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
+    $current = (string) request()->route()?->getName();
+    $activeRoute = collect($groups)->flatten(1)->pluck(0)->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])
+        ->filter(fn ($x) => $x[1] >= 0)->sortByDesc(1)->first()[0] ?? null;
+    $isActive = fn ($route) => $route === $activeRoute;
 @endphp
 <div class="flex min-h-screen">
     <aside class="print:!hidden sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
