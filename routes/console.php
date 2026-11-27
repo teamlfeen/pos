@@ -54,3 +54,17 @@ Artisan::command('stock:smart-reorder {establishment?}', function (\App\Services
     }
 })->purpose('الطلبيات الذكية اليومية (تنبيه أو مسودات أوامر شراء)');
 Schedule::command('stock:smart-reorder')->dailyAt('07:00')->timezone(config('app.display_timezone'));
+
+Artisan::command('accounting:check {establishment?}', function () {
+    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : \App\Models\Establishment::pluck('id')->all();
+    $bad = 0;
+    foreach ($ids as $id) {
+        $this->info("المنشأة #{$id}");
+        foreach (\App\Accounting\LedgerAudit::run($id) as $c) {
+            $bad += $c['ok'] ? 0 : 1;
+            $this->line(($c['ok'] ? '  ✓ ' : '  ✗ ').$c['label'].($c['diff'] !== null ? " — الدفاتر {$c['ledger']} / الفعلي {$c['actual']} / الفرق {$c['diff']}" : '').' — '.$c['note']);
+        }
+    }
+
+    return $bad ? 1 : 0;
+})->purpose('فحص سلامة الدفاتر: توازن القيود والمستندات بدون قيد ومطابقة حسابات المراقبة');

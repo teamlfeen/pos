@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Accounting;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * فحص سلامة الدفاتر: كل قيد متوازن، والمستندات المرحّلة لها قيود، وحسابات المراقبة
+ * (الذمم، المخزون، بطاقات الهدايا، العربون) مطابقة لأرصدتها الفعلية في النظام.
+ */
+class LedgerAudit
+{
+    /** فرق مقبول من تقريب الكسور (ر.س) */
+    public const TOLERANCE = 1.0;
+
+    /** @return list<array{key: string, label: string, ok: bool, ledger: ?float, actual: ?float, diff: ?float, note: string}> */
+    public static function run(int $estId): array
+    {
+        $checks = [];
+        $add = function (string $key, string $label, ?float $ledger, ?float $actual, string $note, ?bool $ok = null) use (&$checks) {
+            $diff = $ledger !== null && $actual !== null ? round($ledger - $actual, 2) : null;
+            $checks[] = ['key' => $key, 'label' => $label, 'ok' => $ok ?? abs((float) $diff) < self::TOLERANCE,
+                'ledger' => $ledger !== null ? round($ledger, 2) : null, 'actual' => $actual !== null ? round($actual, 2) : null, 'diff' => $diff, 'note' => $note];
+        };
+
+        // 1) كل قيد مرحّل: المدين = الدائن
+        $unbalanced = DB::table('journal_lines')->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+            ->where('e.establishment_id', $estId)->where('e.status', 'posted')
+            ->groupBy('journal_lines.journal_entry_id')->havingRaw('ABS(SUM(debit) - SUM(credit)) > 0.005')->pluck('journal_lines.journal_entry_id');
+        $add('entries', 'توازن القيود (المدين = الدائن)', null, null,
+            $unbalanced->isEmpty() ? 'كل القيود متوازنة.' : $unbalanced->count().' قيد غير متوازن.', $unbalanced->isEmpty());
+
+        // 2) مستندات مرحّلة بدون قيد
+        $missing = fn (string $table, string $morph, array $where) => DB::table($table)->where('establishment_id', $estId)->where($where)
+            ->whereNotExists(fn ($q) => $q->from('journal_entries')->where('source_type', $morph)->whereColumn('source_id', $table.'.id'))->count();
+        $inv = $missing('invoices', 'invoice', [['status', '=', 'issued']]);
+        $pur = $missing('purchases', 'purchase', [['status', '=', 'received']]);
+        $add('missing', 'مستندات بدون قيد', null, null,
+            $inv + $pur ? trim(($inv ? $inv.' فاتورة بيع ' : '').($pur ? $pur.' فاتورة مشتريات' : '')).' بدون قيد — شغّل إعادة الترحيل.' : 'كل الفواتير المصدرة والمشتريات المستلمة لها قيود.', ($inv + $pur) === 0);
+
+        // أرصدة حسابات المراقبة (مدين − دائن)
+        $bal = DB::table('journal_lines')->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+            ->join('ledger_accounts as a', 'a.id', '=', 'journal_lines.ledger_account_id')
+            ->where('e.establishment_id', $estId)->where('e.status', 'posted')
+            ->whereIn('a.system_key', ['receivable', 'payable', 'inventory', 'gift_cards', 'customer_deposits'])
+            ->groupBy('a.system_key')->selectRaw('a.system_key k, SUM(debit) - SUM(credit) b')->pluck('b', 'k')->map(fn ($v) => (float) $v);
+
+        // 3) الذمم: صافي حسابي العملاء والموردين = مجموع أرصدة الأطراف (مستحق لنا +)
+        $parties = (float) DB::table('parties')->where('establishment_id', $estId)->whereNull('deleted_at')->sum('balance');
+        $add('parties', 'أرصدة العملاء والموردين', ($bal['receivable'] ?? 0) + ($bal['payable'] ?? 0), $parties,
+            'صافي حسابي العملاء والموردين مقابل مجموع أرصدة الأطراف.');
+
+        // 4) المخزون: حساب المخزون = الكميات × متوسط التكلفة
+        $stock = (float) DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
+            ->where('p.establishment_id', $estId)->where('p.type', 'stock')->selectRaw('SUM(stock_levels.quantity * p.cost) v')->value('v');
+        $add('inventory', 'المخزون', $bal['inventory'] ?? 0, $stock, 'حساب المخزون مقابل الكميات الحالية × متوسط التكلفة.');
+
+        // 5) بطاقات الهدايا: الالتزام = أرصدة البطاقات السارية
+        $cards = (float) DB::table('gift_cards')->where('establishment_id', $estId)->where('status', 'active')->sum('balance');
+        $add('gift_cards', 'التزام بطاقات الهدايا', -($bal['gift_cards'] ?? 0), $cards, 'حساب الالتزام مقابل أرصدة البطاقات السارية.');
+
+        // 6) العربون: الالتزام (بدون الضريبة اللي استحقت وقت القبض) = المتبقي من العربون المفتوح
+        $deposits = (float) DB::table('customer_deposits')->where('establishment_id', $estId)->where('status', 'open')
+            ->selectRaw('SUM((amount - used_amount - refunded_amount) * 100.0 / (100 + vat_rate)) v')->value('v');
+        $add('deposits', 'التزام العربون', -($bal['customer_deposits'] ?? 0), $deposits, 'حساب العربون مقابل المتبقي من العربون المفتوح (قبل الضريبة).');
+
+        return $checks;
+    }
+}

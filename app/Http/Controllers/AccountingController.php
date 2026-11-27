@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Accounting\Chart;
 use App\Accounting\Journal;
 use App\Accounting\Ledger;
+use App\Accounting\LedgerAudit;
 use App\Accounting\Statements;
 use App\Accounting\VatFiling;
 use App\Accounting\YearEnd;
@@ -62,6 +63,7 @@ class AccountingController extends Controller
             'counts' => JournalEntry::where('establishment_id', $estId)->whereBetween('entry_date', [$from, $to])
                 ->selectRaw('kind, COUNT(*) c')->groupBy('kind')->pluck('c', 'kind'),
             'locked' => $request->user()->establishment->books_locked_until,
+            'audit' => LedgerAudit::run($estId),
         ]);
     }
 

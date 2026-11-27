@@ -42,6 +42,31 @@
         </div>
     </div>
 
+    @php $bad = collect($audit)->where('ok', false); @endphp
+    <details @class(['card mb-4 !p-4', '!border-rose-400' => $bad->isNotEmpty()]) @if ($bad->isNotEmpty()) open @endif>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2">
+            <span class="font-bold">سلامة الدفاتر</span>
+            <span @class(['badge whitespace-nowrap', 'badge-good' => $bad->isEmpty(), 'badge-bad' => $bad->isNotEmpty()])>{{ $bad->isEmpty() ? 'كل الفحوص سليمة ✓ ('.count($audit).')' : $bad->count().' فحص يحتاج مراجعة' }}</span>
+        </summary>
+        <p class="mt-2 text-xs text-slate-500">مقارنة الدفاتر بالأرصدة الفعلية في النظام (كل الفروع): توازن القيود، والمستندات بدون قيد، والذمم، والمخزون، وبطاقات الهدايا، والعربون.</p>
+        <div class="mt-3 overflow-x-auto">
+            <table class="table">
+                <thead><tr><th>الفحص</th><th class="text-end">الدفاتر</th><th class="text-end">الفعلي</th><th class="text-end">الفرق</th><th>النتيجة</th></tr></thead>
+                <tbody>
+                @foreach ($audit as $c)
+                    <tr>
+                        <td class="min-w-48"><div class="font-medium">{{ $c['label'] }}</div><div class="text-xs text-slate-500">{{ $c['note'] }}</div></td>
+                        <td class="whitespace-nowrap text-end tabular-nums">{{ $c['ledger'] !== null ? number_format($c['ledger'], 2) : '—' }}</td>
+                        <td class="whitespace-nowrap text-end tabular-nums">{{ $c['actual'] !== null ? number_format($c['actual'], 2) : '—' }}</td>
+                        <td @class(['whitespace-nowrap text-end tabular-nums', 'font-semibold text-rose-600 dark:text-rose-400' => ! $c['ok'] && $c['diff'] !== null])>{{ $c['diff'] !== null ? number_format($c['diff'], 2) : '—' }}</td>
+                        <td><span @class(['badge whitespace-nowrap', 'badge-good' => $c['ok'], 'badge-bad' => ! $c['ok']])>{{ $c['ok'] ? 'سليم' : 'راجع' }}</span></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    </details>
+
     <div class="grid gap-4 lg:grid-cols-3">
         <div class="card lg:col-span-2">
             <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">آخر القيود</h2><a href="{{ route('accounting.journal', request()->only('branch')) }}" class="text-sm text-slate-500 hover:underline">دفتر اليومية ←</a></div>

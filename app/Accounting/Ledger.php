@@ -9,9 +9,13 @@ use App\Models\EosSettlement;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
+use App\Models\GiftCard;
+use App\Models\GiftCardTransaction;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
+use App\Models\LoyaltyTransaction;
+use App\Models\Party;
 use App\Models\PayrollRun;
 use App\Models\PrepaidAmortization;
 use App\Models\Purchase;
@@ -89,9 +93,9 @@ class Ledger
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
-            $source instanceof \App\Models\Party => $this->partyOpening($source),
-            $source instanceof \App\Models\LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
-            $source instanceof \App\Models\GiftCardTransaction => $this->giftCard($source),
+            $source instanceof Party => $this->partyOpening($source),
+            $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
+            $source instanceof GiftCardTransaction => $this->giftCard($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
@@ -131,9 +135,9 @@ class Ledger
                 $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
                 $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
-                $run(\App\Models\Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
-                $run(\App\Models\LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
-                $run(\App\Models\GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
+                $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
+                $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
                     ->select('source_type', 'source_id')->distinct()->get();
@@ -192,7 +196,7 @@ class Ledger
             $lines[] = ['customer_deposits', -$prepaidVat, 'party_id' => $inv->party_id, 'description' => 'ضريبة دفعة مقدمة'] + $ctx;
         }
         // نقاط الولاء: الكسب مصروف مقابل التزام، والاستبدال يقفل الالتزام مقابل الذمة (والمرتجع عكسها)
-        $points = \App\Models\LoyaltyTransaction::where('invoice_id', $inv->id)->get();
+        $points = LoyaltyTransaction::where('invoice_id', $inv->id)->get();
         $earned = (float) $points->whereIn('type', ['earn', 'reverse'])->sum(fn ($t) => $t->points > 0 ? (float) $t->value : -(float) $t->value);
         if (abs($earned) >= 0.005) {
             $lines[] = ['loyalty_expense', $earned, 'description' => 'نقاط ولاء'] + $ctx;
@@ -238,7 +242,7 @@ class Ledger
     }
 
     /** نقاط بدون فاتورة: منح/خصم يدوي أو انتهاء صلاحية (الانتهاء يرجّع المصروف) */
-    public function loyalty(\App\Models\LoyaltyTransaction $t): void
+    public function loyalty(LoyaltyTransaction $t): void
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
         $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
@@ -252,7 +256,7 @@ class Ledger
      * حركة بطاقة بدون فاتورة ولا صندوق: الإصدار الترويجي (مصروف ↔ التزام)، والانتهاء والإلغاء بدون رد (التزام ↔ إيراد/عكس المصروف).
      * البيع والشحن والاسترداد النقدي قيود حركات الصندوق، والاستخدام داخل قيد الفاتورة.
      */
-    public function giftCard(\App\Models\GiftCardTransaction $t): void
+    public function giftCard(GiftCardTransaction $t): void
     {
         if ($t->invoice_id || $t->cash_movement_id || ! $t->counter) {
             $this->remove($t, 'gift_card');
@@ -261,7 +265,7 @@ class Ledger
         }
         $card = $t->card;
         $this->write($t, 'gift_card', $t->establishment_id, $t->branch_id, $t->created_at,
-            (\App\Models\GiftCard::TX_TYPES[$t->type] ?? $t->type).' — '.(\App\Models\GiftCard::TYPES[$card->type] ?? '').' '.$card->maskedCode(), $card->maskedCode(), [
+            (GiftCard::TX_TYPES[$t->type] ?? $t->type).' — '.(GiftCard::TYPES[$card->type] ?? '').' '.$card->maskedCode(), $card->maskedCode(), [
                 ['gift_cards', -(float) $t->amount, 'branch_id' => $t->branch_id],
                 [$t->counter, (float) $t->amount, 'branch_id' => $t->branch_id, 'description' => $t->note],
             ], $t->user_id);
@@ -491,7 +495,7 @@ class Ledger
 
     /** الرصيد اللي كان في الحساب قبل أول حركة = قيد افتتاحي مقابل الأرصدة الافتتاحية */
     /** الرصيد الافتتاحي للعميل/المورد: ذمم مدينة أو دائنة مقابل الأرصدة الافتتاحية */
-    public function partyOpening(\App\Models\Party $p): void
+    public function partyOpening(Party $p): void
     {
         $amount = (float) $p->opening_balance;
         if (! $amount || $p->trashed()) {
@@ -555,16 +559,35 @@ class Ledger
             $rows->max('at'), $label, $number, $lines, $source->user_id ?? $source->created_by ?? null);
     }
 
-    /** المخزون اللي دخل بدون أي حركة (أرصدة قديمة) بتكلفته الحالية */
+    /**
+     * المخزون اللي دخل بدون أي حركة (أرصدة قديمة): يتقيّم بحيث رصيد المخزون في الدفاتر
+     * = الكمية الحالية × متوسط التكلفة الحالي بعد كل الحركات اللي جت بعده (المتوسط المرجّح
+     * اتحسب على الكمية القديمة بتكلفتها الأصلية، فتقييمها بالمتوسط الحالي لوحده يسيب فرق).
+     */
     public function openingStock(Establishment $est): void
     {
-        $rows = DB::table('stock_levels')
+        $open = DB::table('stock_levels')
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->join('branches', 'branches.id', '=', 'locations.branch_id')
             ->join('products', 'products.id', '=', 'stock_levels.product_id')
             ->where('branches.establishment_id', $est->id)
-            ->selectRaw('locations.branch_id, SUM((stock_levels.quantity - COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.location_id = stock_levels.location_id AND sm.product_id = stock_levels.product_id), 0)) * products.cost) AS value')
-            ->groupBy('locations.branch_id')->get();
+            ->selectRaw('locations.branch_id, stock_levels.product_id, products.cost, stock_levels.quantity - COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.location_id = stock_levels.location_id AND sm.product_id = stock_levels.product_id), 0) AS qty')
+            ->get()->filter(fn ($r) => abs((float) $r->qty) > 0.0001);
+        // تصحيح كل صنف: (كميات حركاته × المتوسط الحالي) − قيم حركاته الفعلية — يتحمّله فرع أكبر رصيد قديم
+        $moves = DB::table('stock_movements')->whereIn('product_id', $open->pluck('product_id')->unique())
+            ->groupBy('product_id')->selectRaw('product_id, SUM(quantity) q, SUM(quantity * unit_cost) v')->get()->keyBy('product_id');
+        $values = [];
+        foreach ($open->groupBy('product_id') as $productId => $rs) {
+            $cost = (float) $rs->first()->cost;
+            $m = $moves[$productId] ?? null;
+            $fix = $m ? (float) $m->q * $cost - (float) $m->v : 0.0;
+            foreach ($rs as $r) {
+                $values[$r->branch_id] = ($values[$r->branch_id] ?? 0) + (float) $r->qty * $cost;
+            }
+            $main = $rs->sortByDesc(fn ($r) => (float) $r->qty)->first()->branch_id;
+            $values[$main] += $fix;
+        }
+        $rows = collect($values)->map(fn ($v, $b) => (object) ['branch_id' => $b, 'value' => round($v, 2)])->values();
         $lines = [];
         foreach ($rows as $r) {
             $lines[] = ['inventory', (float) $r->value, 'branch_id' => $r->branch_id];
