@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\StoreIntegration;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -139,6 +140,10 @@ class StoreSync
             $this->fail($integration, "طلب #{$o['number']}: ".collect($e->errors())->flatten()->first());
 
             return null;
+        } catch (UniqueConstraintViolationException) {
+            // إشعار مكرر وصل في الوقت نفسه وسبقه إنشاء الطلب
+            return OnlineOrder::where('establishment_id', $integration->establishment_id)
+                ->where('source', $integration->provider)->where('external_id', $o['id'])->first();
         }
         $integration->forceFill(['last_order_at' => now()] + ($unmapped ? ['last_error' => "طلب #{$o['number']}: أصناف بلا SKU مطابق (".implode('، ', $unmapped).')'] : []))->save();
 

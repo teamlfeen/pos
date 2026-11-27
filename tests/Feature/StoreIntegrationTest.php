@@ -11,7 +11,9 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\StoreIntegration;
 use App\Models\User;
+use App\Services\OnlineOrderService;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -140,6 +142,20 @@ class StoreIntegrationTest extends TestCase
         $this->postJson(route('integrations.webhook', ['zid', str_repeat('b', 48)]), $this->zidOrder())->assertNotFound();
         $this->postJson($hook, ['id' => 5, 'code' => 'X5', 'products' => [['sku' => 'NOPE', 'quantity' => 1, 'price' => 3]]])->assertOk()->assertJsonPath('order', null);
         $this->assertStringContainsString('X5', $i->fresh()->last_error);
+    }
+
+    public function test_concurrent_duplicate_webhook_returns_existing_order(): void
+    {
+        $i = $this->connected();
+        $real = app(OnlineOrderService::class);
+        // إشعار متزامن أنشأ الطلب قبل هذا الطلب مباشرة، فيصطدم الإنشاء بالقيد الفريد
+        $this->mock(OnlineOrderService::class)->shouldReceive('placeExternal')->once()->andReturnUsing(function (...$args) use ($real) {
+            $real->placeExternal(...$args);
+            throw new UniqueConstraintViolationException('sqlite', 'insert', [], new \Exception('UNIQUE constraint failed'));
+        });
+
+        $this->postJson(route('integrations.webhook', ['zid', $i->webhook_token]), $this->zidOrder())->assertOk()->assertJsonPath('ok', true)->assertJsonPath('order', fn ($n) => filled($n));
+        $this->assertSame(1, OnlineOrder::where('source', 'zid')->count());
     }
 
     public function test_stock_push_sends_available_after_reservations_in_chunks(): void
