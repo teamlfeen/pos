@@ -15,7 +15,10 @@ use App\Models\Product;
 use App\Models\RegisterSession;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\RegisterSessionService;
+use App\Services\SaleService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 /** بيانات تجريبية لعرض النظام */
 class DatabaseSeeder extends Seeder
@@ -127,6 +130,38 @@ class DatabaseSeeder extends Seeder
         $this->seedCatalog($est);
         $this->seedParties($est);
         $this->seedTodayMovements($est, $owner);
+
+        if (! app()->runningUnitTests()) {
+            $this->seedSalesHistory($cashier);
+        }
+    }
+
+    /** مبيعات آخر 14 يوم على الصناديق الثانية عشان لوحة المعلومات تبان حيّة */
+    private function seedSalesHistory(User $cashier): void
+    {
+        $sales = app(SaleService::class);
+        $sessions = app(RegisterSessionService::class);
+        $products = Product::all();
+        $registers = CashRegister::with('terminals')->where('code', 'POS2')->get();
+        DB::table('stock_levels')->update(['quantity' => DB::raw('quantity + 200')]);
+
+        foreach ($registers as $register) {
+            $session = $sessions->open($register, 300, $cashier);
+            for ($i = 0; $i < 22; $i++) {
+                $items = $products->random(rand(1, 3))->map(fn ($p) => ['product_id' => $p->id, 'quantity' => rand(1, 3)])->values()->all();
+                $total = collect($items)->sum(fn ($it) => $products->firstWhere('id', $it['product_id'])->price * $it['quantity']);
+                $payments = rand(0, 1)
+                    ? [['method' => 'cash', 'amount' => $total]]
+                    : [['method' => 'card', 'amount' => $total, 'payment_terminal_id' => $register->terminals->first()->id, 'reference' => (string) rand(100000, 999999)]];
+                $invoice = $sales->create($register->fresh(['branch.establishment', 'openSession']), ['items' => $items, 'payments' => $payments], $cashier);
+                $when = now()->subDays(rand(1, 13))->setTime(rand(10, 22), rand(0, 59));
+                $invoice->update(['issued_at' => $when, 'created_at' => $when]);
+                CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->update(['created_at' => $when]);
+            }
+            $sessions->close($session->fresh(), (float) $sessions->summary($session)['expected_cash'], $cashier);
+        }
+        // نرجّع بعض الأصناف تحت حد الطلب للتنبيه
+        DB::table('stock_levels')->whereIn('product_id', $products->take(2)->pluck('id'))->update(['quantity' => 3]);
     }
 
     private function seedCatalog(Establishment $est): void

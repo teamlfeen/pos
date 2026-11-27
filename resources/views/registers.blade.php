@@ -4,30 +4,7 @@
     $cashAccounts = $accounts->where('type', 'cash');
     $canOwner = auth()->user()->isOwner();
 @endphp
-<x-layouts.app title="الصناديق وأجهزة الشبكة والحسابات">
-    {{-- الحسابات المالية: كل حركة داخل/طالع تنزل على حساب --}}
-    <section class="mb-8">
-        <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-lg font-bold">الحسابات المالية</h2>
-            @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account')">+ حساب</button>@endif
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ($accounts as $a)
-                <div class="card">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="font-bold">{{ $a->name }}</div>
-                            <div class="text-xs text-slate-500">{{ \App\Models\FinancialAccount::TYPES[$a->type] }}@if ($a->branch) · {{ $a->branch->name }}@endif @unless ($a->is_active)· موقوف@endunless</div>
-                        </div>
-                        @if ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"])) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>تعديل</button>@endif
-                    </div>
-                    <div class="mt-3 text-2xl font-bold tabular-nums">{{ number_format((float) $a->balance, 2) }}</div>
-                    @if ($a->iban)<div class="mt-1 text-xs text-slate-500" dir="ltr">{{ $a->iban }}</div>@endif
-                </div>
-            @endforeach
-        </div>
-    </section>
-
+<x-layouts.app title="الصناديق وأجهزة الشبكة">
     @foreach ($branches as $branch)
         <section class="mb-10">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -147,15 +124,6 @@
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-account" label="حساب مالي" :action="route('manage.store', 'account')">
-        <div><label class="label">النوع</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <div><label class="label">الفرع (اختياري)</label><select name="branch_id" class="input"><option value="">كل الفروع</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
-        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required placeholder="بنك الرياض - المبيعات"></div>
-        <div><label class="label">البنك</label><input name="bank_name" class="input"></div>
-        <div><label class="label">رقم الحساب</label><input name="account_number" class="input" dir="ltr"></div>
-        <div class="sm:col-span-2"><label class="label">الآيبان</label><input name="iban" class="input" dir="ltr" placeholder="SA0000000000000000000000"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
-    </x-form-dialog>
 
     <script>
         // يعرض خيارات الفرع المختار فقط في القوائم التابعة

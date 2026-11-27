@@ -15,60 +15,95 @@
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @php
     $u = auth()->user();
-    $nav = array_values(array_filter([
-        ['dashboard', 'الرئيسية', 'M3 12l9-9 9 9M5 10v10h14V10', true],
-        ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
-        ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
-        ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
-        ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
-        ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
-        ['purchases.index', 'المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
-        ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
-        ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
-        ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z', true],
-        ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
-        ['users.index', 'المستخدمين والأدوار', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M19 8v6M22 11h-6', $u->can('users')],
-        ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
-    ], fn ($i) => $i[3]));
+    $inSettings = request()->is('settings', 'settings/*');
+    $canSettings = $u->can('settings-area');
+    // [route, label, icon, visible]
+    $groups = $inSettings ? [
+        'المنشأة' => [
+            ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
+            ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
+            ['accounts', 'الحسابات المالية', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $u->can('settings')],
+        ],
+        'الوصول' => [
+            ['users.index', 'المستخدمين', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users')],
+            ['roles.index', 'الأدوار والصلاحيات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', $u->can('users')],
+        ],
+    ] : [
+        '' => [
+            ['dashboard', 'لوحة المعلومات', 'M3 12l9-9 9 9M5 10v10h14V10', true],
+        ],
+        'المبيعات' => [
+            ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
+            ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
+            ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
+        ],
+        'الصندوق' => [
+            ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
+            ['cash.index', 'حركة الصندوق', 'M12 4v16m-6-6l6 6 6-6', $u->can('manage-cash')],
+        ],
+        'المخزون' => [
+            ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
+            ['purchases.index', 'المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
+            ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
+        ],
+        'العلاقات' => [
+            ['parties', 'العملاء والموردين', 'M17 20h5v-2a4 4 0 00-5-3.9M9 20H2v-2a4 4 0 015-3.9M12 12a4 4 0 100-8 4 4 0 000 8z', true],
+        ],
+    ];
+    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3])), $groups));
+    $isActive = fn ($route) => request()->routeIs($route, str_replace('.index', '.*', $route));
 @endphp
 <div class="flex min-h-screen">
     <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-6 flex items-center gap-3 px-2">
+        <div class="mb-5 flex items-center gap-3 px-2">
             <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
-            <div>
+            <div class="min-w-0">
                 <div class="font-bold">{{ config('app.name') }}</div>
-                <div class="text-xs text-slate-500">{{ auth()->user()->establishment?->name }}</div>
+                <div class="truncate text-xs text-slate-500">{{ $u->establishment?->name }}</div>
             </div>
         </div>
-        <nav class="flex-1 space-y-1">
-            @foreach ($nav as [$route, $label, $icon])
-                <a href="{{ route($route) }}" @class(['nav-link', 'active' => request()->routeIs($route, str_replace('.index', '.*', $route))])>
-                    <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                    {{ $label }}
-                </a>
+        @if ($inSettings)
+            <div class="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">الإعدادات</div>
+        @endif
+        <nav class="flex-1 space-y-4 overflow-y-auto">
+            @foreach ($groups as $group => $items)
+                <div class="space-y-1">
+                    @if ($group)<div class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ $group }}</div>@endif
+                    @foreach ($items as [$route, $label, $icon])
+                        <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)])>
+                            <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
+                            {{ $label }}
+                        </a>
+                    @endforeach
+                </div>
             @endforeach
         </nav>
         <div class="border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
-            <div class="px-2 font-medium">{{ auth()->user()->name }}</div>
-            <div class="px-2 text-xs text-slate-500">{{ auth()->user()->roleName() }}</div>
+            <div class="px-2 font-medium">{{ $u->name }}</div>
+            <div class="px-2 text-xs text-slate-500">{{ $u->roleName() }}</div>
         </div>
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/80 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
-            <h1 class="text-lg font-bold">{{ $title ?? 'لوحة التحكم' }}</h1>
+        <header class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/80 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+            <h1 class="truncate text-lg font-bold">{{ $title ?? 'لوحة المعلومات' }}</h1>
+            @if ($canSettings)
+                <div class="flex rounded-xl border border-slate-200 p-1 text-sm dark:border-slate-700">
+                    <a href="{{ route('dashboard') }}" @class(['rounded-lg px-4 py-1.5 font-medium', 'bg-brand-600 text-on-brand' => ! $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $inSettings])>التشغيل</a>
+                    <a href="{{ route($u->can('settings') ? 'structure' : 'users.index') }}" @class(['rounded-lg px-4 py-1.5 font-medium', 'bg-brand-600 text-on-brand' => $inSettings, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => ! $inSettings])>الإعدادات</a>
+                </div>
+            @endif
             <div class="flex items-center gap-2">
                 <button type="button" onclick="toggleTheme()" class="btn btn-ghost" title="الوضع الفاتح/الداكن">
                     <svg class="size-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
                     <svg class="hidden size-5 dark:block" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-                    <span class="dark:hidden">داكن</span><span class="hidden dark:inline">فاتح</span>
                 </button>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn btn-ghost">خروج</button></form>
             </div>
         </header>
         <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
-            @foreach ($nav as [$route, $label])
-                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => request()->routeIs($route, str_replace('.index', '.*', $route))])>{{ $label }}</a>
+            @foreach (collect($groups)->flatten(1) as [$route, $label])
+                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ $label }}</a>
             @endforeach
         </nav>
 

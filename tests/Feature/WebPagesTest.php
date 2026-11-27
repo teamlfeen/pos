@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -48,12 +49,24 @@ class WebPagesTest extends TestCase
     {
         $this->actingAs($this->owner());
 
-        $this->get('/')->assertOk()->assertSee('الداخل اليوم');
-        $this->get('/structure')->assertOk()->assertSee('الفرع الرئيسي - العليا')->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
-        $this->get('/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
+        $this->get('/')->assertOk()->assertSee('صافي المبيعات');
+        $this->get('/settings')->assertOk()->assertSee('الفرع الرئيسي - العليا')->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
+        $this->get('/settings/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');
         $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->assertDontSee('غلاية');
         $this->get('/parties?type=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
+        $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات');
+        $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
+        $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
+    }
+
+    public function test_settings_area_is_hidden_from_regular_staff(): void
+    {
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->actingAs($cashier)->get('/')->assertOk()->assertDontSee('الإعدادات');
+        foreach (['/settings', '/settings/registers', '/settings/accounts', '/settings/users', '/settings/roles'] as $url) {
+            $this->get($url)->assertForbidden();
+        }
     }
 
     public function test_card_movement_goes_to_terminal_settlement_account(): void
@@ -98,7 +111,7 @@ class WebPagesTest extends TestCase
     public function test_cannot_use_register_of_another_establishment(): void
     {
         $other = User::factory()->create(['establishment_id' => null]);
-        $other->forceFill(['establishment_id' => \App\Models\Establishment::create(['name' => 'منشأة أخرى'])->id])->save();
+        $other->forceFill(['establishment_id' => Establishment::create(['name' => 'منشأة أخرى'])->id])->save();
 
         $this->actingAs($other)->post('/cash', [
             'cash_register_id' => CashRegister::first()->id, 'direction' => 'out', 'method' => 'cash',

@@ -89,7 +89,11 @@
             @if ($isSale && auth()->user()->can('return'))
                 <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="card space-y-3">
                     @csrf
-                    <div class="font-bold">مرتجع (إشعار دائن)</div>
+                    <div class="flex items-center justify-between">
+                        <div class="font-bold">مرتجع (إشعار دائن)</div>
+                        <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="this.form.querySelectorAll('input[name$=\'[quantity]\']:not(:disabled)').forEach(i => i.value = i.max)">إرجاع الكل</button>
+                    </div>
+                    <p class="text-xs text-slate-500">اختر كمية لكل صنف، أو «إرجاع الكل» لإرجاع كامل المتبقي من الفاتورة.</p>
                     @foreach ($invoice->items as $i => $item)
                         @php $left = (float) $item->quantity - (float) ($returned[$item->id] ?? 0); @endphp
                         <div class="flex items-center gap-2 text-sm">

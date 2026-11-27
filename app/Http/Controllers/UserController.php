@@ -41,6 +41,15 @@ class UserController extends Controller
         ]);
     }
 
+    public function roles(Request $request): View
+    {
+        abort_unless($request->user()->can('users'), 403);
+
+        return view('roles', [
+            'roles' => Role::withCount('users')->where('establishment_id', $request->user()->establishment_id)->orderBy('name')->get(),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('users'), 403);

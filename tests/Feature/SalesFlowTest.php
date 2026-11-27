@@ -312,4 +312,29 @@ class SalesFlowTest extends TestCase
         $this->get('/i/'.str_repeat('a', 40))->assertNotFound();
         $this->get(route('invoices.show', $invoice))->assertRedirect(route('login'));
     }
+
+    public function test_full_return_of_all_items(): void
+    {
+        $products = Product::take(2)->get();
+        foreach ($products as $p) {
+            DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
+        }
+        $total = $products->sum(fn ($p) => (float) $p->price * 2);
+        $res = $this->sell(['items' => $products->map(fn ($p) => ['product_id' => $p->id, 'quantity' => 2])->all(), 'payments' => [['method' => 'cash', 'amount' => $total]]]);
+        $invoice = Invoice::with('items')->find($res->json('id'));
+
+        $this->actingAs($this->cashier)->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id,
+            'items' => $invoice->items->map(fn ($i) => ['invoice_item_id' => $i->id, 'quantity' => 2])->all(),
+            'refund' => ['method' => 'cash'],
+        ])->assertSessionHasNoErrors();
+
+        $note = Invoice::where('kind', 'credit_note')->first();
+        $this->assertSame($invoice->total, $note->total);
+        $this->assertSame($invoice->vat, $note->vat);
+        foreach ($products as $p) {
+            $this->assertSame(10.0, $this->stock($p));
+        }
+        $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))->assertOk()->assertSee($note->number);
+    }
 }

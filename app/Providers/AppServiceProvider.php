@@ -33,5 +33,6 @@ class AppServiceProvider extends ServiceProvider
         foreach (Role::keys() as $permission) {
             Gate::define($permission, fn (User $user) => $user->hasPermission($permission));
         }
+        Gate::define('settings-area', fn (User $user) => $user->hasPermission('settings') || $user->hasPermission('users'));
     }
 }

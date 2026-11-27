@@ -33,11 +33,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::get('/', DashboardController::class)->name('dashboard');
-    Route::get('/structure', StructureController::class)->name('structure');
-    Route::put('/manage/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
-    Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
-    Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
-    Route::get('/registers', RegisterController::class)->name('registers');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
@@ -75,12 +70,23 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
-    Route::get('/users', [UserController::class, 'index'])->name('users.index');
-    Route::post('/users', [UserController::class, 'store'])->name('users.store');
-    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
-    Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
-    Route::put('/roles/{role}', [UserController::class, 'updateRole'])->name('roles.update');
 
     Route::get('/transfers', [StockTransferController::class, 'index'])->name('transfers.index');
     Route::post('/transfers', [StockTransferController::class, 'store'])->name('transfers.store');
+
+    // منطقة الإعدادات: سايد بار خاص، وممنوعة على اللي ما عنده صلاحية إعدادات أو مستخدمين
+    Route::prefix('settings')->middleware('can:settings-area')->group(function () {
+        Route::get('/', StructureController::class)->name('structure');
+        Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
+        Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
+        Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
+        Route::get('/registers', RegisterController::class)->name('registers');
+        Route::get('/accounts', [RegisterController::class, 'accounts'])->name('accounts');
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::get('/roles', [UserController::class, 'roles'])->name('roles.index');
+        Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
+        Route::put('/roles/{role}', [UserController::class, 'updateRole'])->name('roles.update');
+    });
 });

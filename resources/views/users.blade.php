@@ -1,4 +1,4 @@
-<x-layouts.app title="المستخدمين والأدوار">
+<x-layouts.app title="المستخدمين">
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat label="المستخدمين" :value="$stats['total']" />
         <x-stat label="نشط" :value="$stats['active']" tone="good" />
@@ -6,8 +6,8 @@
         <x-stat label="الأدوار" :value="$stats['roles']" />
     </div>
 
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="xl:col-span-2">
+    <div>
+        <div>
             <div class="card mb-4 flex flex-wrap items-center gap-2">
                 <form method="GET" class="flex flex-1 flex-wrap gap-2">
                     <input name="q" value="{{ $q }}" class="input max-w-xs" placeholder="الاسم، البريد، الجوال">
@@ -35,26 +35,6 @@
             </div>
         </div>
 
-        <div>
-            <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">الأدوار</h2><button type="button" class="btn btn-ghost" onclick="openRole()">+ دور مخصص</button></div>
-            <div class="space-y-3">
-                @foreach ($roles as $r)
-                    <div class="card !p-4">
-                        <div class="flex items-center justify-between">
-                            <div class="font-semibold">{{ $r->name }} <span class="text-xs font-normal text-slate-500">· {{ $r->users_count }} مستخدم</span></div>
-                            <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openRole({{ json_encode(["name" => $r->name]) }}, {{ json_encode($r->permissions) }}, "{{ route('roles.update', $r) }}")'>تعديل</button>
-                        </div>
-                        <div class="mt-2 flex flex-wrap gap-1">
-                            @foreach (\App\Models\Role::PERMISSIONS as $group => $perms)
-                                @foreach ($perms as $key => $label)
-                                    @if (in_array($key, $r->permissions, true))<span class="badge border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300">{{ $label }}</span>@endif
-                                @endforeach
-                            @endforeach
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
     </div>
 
     <x-form-dialog id="dlg-user" label="مستخدم" :action="route('users.store')" wide>
@@ -69,19 +49,6 @@
         </div>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-role" label="دور" :action="route('roles.store')" wide>
-        <div class="sm:col-span-2"><label class="label">اسم الدور</label><input name="name" class="input" required placeholder="مشرف صالة"></div>
-        @foreach (\App\Models\Role::PERMISSIONS as $group => $perms)
-            <div class="sm:col-span-2">
-                <div class="mb-2 text-sm font-semibold text-slate-500">{{ $group }}</div>
-                <div class="grid gap-2 sm:grid-cols-2">
-                    @foreach ($perms as $key => $label)
-                        <label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="permissions[]" value="{{ $key }}"> {{ $label }}</label>
-                    @endforeach
-                </div>
-            </div>
-        @endforeach
-    </x-form-dialog>
 
     <script>
         function check(dialogId, name, values) {
