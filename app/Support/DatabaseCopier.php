@@ -12,7 +12,7 @@ use RuntimeException;
  */
 class DatabaseCopier
 {
-    private const SKIP = ['migrations', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs'];
+    private const SKIP = ['migrations', 'cache', 'cache_locks'];
 
     public function __construct(private readonly Connection $from, private readonly Connection $to) {}
 
