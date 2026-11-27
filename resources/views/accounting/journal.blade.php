@@ -97,7 +97,7 @@
     </dialog>
     <template id="jvTpl">
         <tr>
-            <td><select data-f="ledger_account_id" class="input !py-1.5"><option value="">اختر الحساب…</option>@foreach ($form['accounts'] as $a)<option value="{{ $a->id }}">{{ $a->code }} — {{ $a->name }}</option>@endforeach</select></td>
+            <td><select data-f="ledger_account_id" class="input !py-1.5" data-picker="account" data-picker-add="0"><option value="">اختر الحساب…</option>@foreach ($form['accounts'] as $a)<option value="{{ $a->id }}">{{ $a->name }} · {{ $a->code }}</option>@endforeach</select></td>
             <td><select data-f="party_id" class="input !py-1.5" data-picker="any" data-picker-add="0"><option value="">—</option>@foreach ($form['parties'] as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></td>
             <td><select data-f="department_id" class="input !py-1.5"><option value="">—</option>@foreach ($form['departments'] as $d)<option value="{{ $d->id }}">{{ $d->label }}</option>@endforeach</select></td>
             <td><input data-f="debit" type="number" step="0.01" min="0" class="input !py-1.5" dir="ltr" oninput="jvSide(this)"></td>
@@ -113,6 +113,7 @@
             tr.querySelectorAll('[data-f]').forEach(el => { if (v[el.dataset.f] != null) el.value = v[el.dataset.f]; });
             jvBody().appendChild(tr);
             window.picker?.enhance(tr.querySelector('[data-f=party_id]'));
+            window.picker?.enhance(tr.querySelector('[data-f=ledger_account_id]'));
             jvNames(); jvSum();
         }
         function jvNames() {

@@ -297,6 +297,10 @@ class QuotationTest extends TestCase
         $this->assertStringContainsString('الرياض', $q->fresh()->delivery_address); // المستند يحتفظ بنصه
         $this->get(route('quotations.edit', $q))->assertOk()->assertSee('q-addr', false)->assertSee('عنوان التسليم');
 
+        $copy = app(\App\Services\QuotationService::class)->duplicate($q, $this->owner);
+        $this->assertSame($home->id, $copy->delivery_address_id); // النسخة تاخذ نفس العنوان (بنصه الحالي)
+        $this->assertStringContainsString('جدة', $copy->delivery_address);
+
         $q2 = $this->quote(1, ['delivery_address_id' => $foreign->id]);
         $this->assertNull($q2->delivery_address_id);
     }

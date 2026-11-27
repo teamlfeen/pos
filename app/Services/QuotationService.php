@@ -322,7 +322,7 @@ class QuotationService
 
         return $this->save(null, [
             'branch_id' => $q->branch_id, 'party_id' => $q->party_id, 'buyer_name' => $q->buyer_name, 'buyer_phone' => $q->buyer_phone,
-            'location_id' => $q->location_id, 'notes' => $q->notes, 'terms' => $q->terms, 'source_id' => $q->id,
+            'location_id' => $q->location_id, 'delivery_address_id' => $q->delivery_address_id, 'notes' => $q->notes, 'terms' => $q->terms, 'source_id' => $q->id,
             'valid_until' => $q->valid_until ? now(config('app.display_timezone'))->addDays(max(1, $q->issued_on->diffInDays($q->valid_until)))->toDateString() : null,
             'items' => $q->items->map(fn ($i) => [
                 'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => (float) $i->quantity,
