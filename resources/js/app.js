@@ -591,11 +591,11 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
     const place = () => {
         const menu = box.lastElementChild;
         menu.style.insetInlineStart = menu.style.insetInlineEnd = '';
-        if (!box.open) return;
-        const r = menu.getBoundingClientRect();
+        const r = menu.getBoundingClientRect(); // المحتوى المقفول له مقاس برضه (content-visibility)، فنضبطه من البداية
         if (r.left < 8 || r.right > innerWidth - 8) { menu.style.insetInlineEnd = 'auto'; menu.style.insetInlineStart = '0'; }
     };
     box.addEventListener('toggle', place);
+    addEventListener('resize', place);
     const slot = document.querySelector(`[data-cols-slot="${key}"]`);
     if (slot) slot.append(box);
     else {
