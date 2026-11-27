@@ -68,9 +68,7 @@ class PosController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
             'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
-            'onlineOrders' => $register && $user->can('sell') ? \App\Models\OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
-                ->whereIn('status', ['new', ...\App\Models\OnlineOrder::HOLDING])->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'accepted' THEN 2 ELSE 3 END")->oldest()->get()
-                ->map(fn ($o) => self::onlinePayload($o)) : collect(),
+            'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
             'autoOnline' => $request->integer('online') ?: null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
             'promotions' => $register ? \App\Models\Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
@@ -148,7 +146,7 @@ class PosController extends Controller
 
         return [
             'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
-            'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
+            'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => \App\Models\OnlineOrder::STATUSES[$o->status], 'tone' => \App\Models\OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
             'hold' => in_array($o->status, \App\Models\OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
         ];
     }
@@ -156,8 +154,20 @@ class PosController extends Controller
     /** فحص الاتصال لنقطة البيع: يرجّع رمز CSRF الحالي (لو انتهت الصفحة المخزّنة) ووقت الخادم */
     public function ping(Request $request): JsonResponse
     {
-        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()])
+        $user = $request->user();
+        // طلبات المتجر الإلكتروني المفتوحة لفرع الصندوق (الشاشة تنبّه على الجديد بدون إعادة تحميل)
+        $register = $request->integer('register') && $user->can('sell') ? CashRegister::whereIn('branch_id', $user->branchIds())->find($request->integer('register')) : null;
+
+        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()] + ($register ? ['online' => self::onlineFor($register)] : []))
             ->header('Cache-Control', 'no-store');
+    }
+
+    /** طلبات المتجر المفتوحة لفرع الصندوق: الجاهز أولاً ثم مع المندوب ثم قيد التجهيز ثم الجديد */
+    public static function onlineFor(CashRegister $register): \Illuminate\Support\Collection
+    {
+        return \App\Models\OnlineOrder::with('items')->where('branch_id', $register->branch_id)->whereNull('invoice_id')
+            ->whereIn('status', ['new', ...\App\Models\OnlineOrder::HOLDING])->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'out_for_delivery' THEN 1 WHEN 'accepted' THEN 2 ELSE 3 END")->oldest()->get()
+            ->map(fn ($o) => self::onlinePayload($o))->values();
     }
 
     private function byUuid(int $establishmentId, string $uuid): ?Invoice

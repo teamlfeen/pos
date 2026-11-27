@@ -26,19 +26,11 @@
         @endif
     </div>
 
-    @if ($onlineOrders->isNotEmpty())
-        <div class="card mb-4">
-            <div class="mb-2 flex items-center gap-2 font-bold">طلبات المتجر الإلكتروني ({{ $onlineOrders->count() }}) <a href="{{ route('online-orders.index') }}" class="ms-auto text-xs font-normal underline">اللوحة</a></div>
-            <div class="flex flex-wrap gap-2">
-                @foreach ($onlineOrders as $o)
-                    <button type="button" data-req="{{ $o['key'] }}" data-request="{{ json_encode($o) }}" class="btn btn-ghost" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
-                        <span dir="ltr">{{ $o['number'] }}</span> · {{ $o['customer'] }} · <span class="tabular-nums">{{ number_format($o['total'], 2) }}</span>
-                        <span class="{{ \App\Models\OnlineOrder::TONES[$o['status']] }}">{{ \App\Models\OnlineOrder::STATUSES[$o['status']] }}</span>
-                    </button>
-                @endforeach
-            </div>
-        </div>
-    @endif
+    {{-- طلبات المتجر الإلكتروني: ترسمها الشاشة وتتحدث كل 20 ثانية --}}
+    <div id="onlineBox" class="card mb-4 hidden">
+        <div class="mb-2 flex items-center gap-2 font-bold">طلبات المتجر الإلكتروني <span id="onlineCount" class="badge tabular-nums">0</span> <a href="{{ route('online-orders.index') }}" class="ms-auto text-xs font-normal underline">اللوحة</a></div>
+        <div id="onlineList" class="flex flex-wrap gap-2"></div>
+    </div>
 
     @if ($requests->isNotEmpty())
         <div class="card mb-4">
@@ -1115,6 +1107,27 @@
         ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'keysDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) $('scan').focus(); }));
 
         clear(); renderGrid(); saveParked(parkedList()); renderNet(); syncNow();
+        // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
+        let onlineSeen = null;
+        function renderOnline(list) {
+            const ids = list.map(o => o.id), fresh = onlineSeen ? list.filter(o => !onlineSeen.has(o.id)) : [];
+            onlineSeen = new Set([...(onlineSeen || []), ...ids]);
+            $('onlineBox').classList.toggle('hidden', !list.length); $('onlineCount').textContent = list.length;
+            $('onlineList').innerHTML = list.map(o => `<button type="button" data-req="${o.key}" data-request="${esc(JSON.stringify(o))}" class="btn btn-ghost ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
+                <span dir="ltr">${esc(o.number)}</span> · ${esc(o.customer)} · <span class="tabular-nums">${money(o.total)}</span> <span class="${o.tone}">${esc(o.status_label)}</span></button>`).join('');
+            $('onlineList').querySelectorAll('[data-req]').forEach(b => b.addEventListener('click', () => loadRequest(JSON.parse(b.dataset.request))));
+            if (fresh.length) { beep(); flash(`طلب أونلاين جديد: ${fresh.map(o => o.number + ' · ' + o.customer).join('، ')}`); }
+        }
+        function beep() {
+            try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.15, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.5); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.5); } catch {}
+        }
+        async function pollOnline() {
+            if (!online || document.hidden) return;
+            try { const r = await fetch(`{{ route('pos.ping') }}?register=${register}`, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) { const d = await r.json(); csrf = d.csrf; if (d.online) renderOnline(d.online); } } catch {}
+        }
+        renderOnline({{ Illuminate\Support\Js::from($onlineOrders) }});
+        setInterval(pollOnline, 20000);
+
         // فتح من لوحة الطلبات: ?online=<id> يحمّل الطلب مباشرة
         @if ($autoOnline)
             (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));

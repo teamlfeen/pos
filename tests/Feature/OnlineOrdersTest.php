@@ -177,6 +177,10 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز');
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
         $this->assertContains('online_new', array_column(\App\Support\Alerts::for($this->owner), 'key'));
+        // نقطة البيع تسحب الطلبات المفتوحة مع ping (تنبيه بدون إعادة تحميل)
+        $this->actingAs($this->owner)->getJson(route('pos.ping', ['register' => $this->register->id]))->assertOk()
+            ->assertJsonPath('online.0.number', $order->number)->assertJsonPath('online.0.key', 'w'.$order->id)->assertJsonPath('online.0.status_label', 'جديد');
+        $this->actingAs($this->owner)->getJson(route('pos.ping'))->assertOk()->assertJsonMissingPath('online');
         $this->actingAs($this->owner)->get(route('online-stores.index'))->assertOk()->assertSee($this->store->url());
 
         $data = ['name' => 'متجر جديد', 'slug' => 'Bad Slug', 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id, 'pickup' => 1];
