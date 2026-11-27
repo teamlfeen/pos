@@ -4,7 +4,9 @@ namespace App\Accounting;
 
 use App\Models\CashMovement;
 use App\Models\Establishment;
+use App\Models\DepreciationRun;
 use App\Models\FinancialAccount;
+use App\Models\FixedAsset;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
@@ -72,6 +74,8 @@ class Ledger
             $source instanceof Purchase => $this->purchase($source),
             $source instanceof CashMovement => $this->movement($source),
             $source instanceof PayrollRun => $this->payroll($source),
+            $source instanceof FixedAsset => $this->fixedAsset($source),
+            $source instanceof DepreciationRun => $this->depreciation($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count'], true) ? $this->stock($source) : null,
@@ -104,6 +108,8 @@ class Ledger
             $run(Purchase::where('establishment_id', $establishmentId), fn ($r) => $this->purchase($r));
             $run(CashMovement::where('establishment_id', $establishmentId), fn ($r) => $this->movement($r));
             $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
+            $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
+            $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
             $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
             $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
             $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -183,7 +189,10 @@ class Ledger
     public function movement(CashMovement $m): void
     {
         $fin = FinancialAccount::withTrashed()->find($m->financial_account_id);
-        if (! $fin) {
+        if (! $fin || $m->source_type === 'fixed_asset') {
+            // دفع/قبض الأصول الثابتة داخل قيد الأصل نفسه (مع الضريبة والأرباح والخسائر)
+            $this->remove($m, 'cash');
+
             return;
         }
         $signed = ($m->direction === 'in' ? 1 : -1) * (float) $m->amount;
@@ -210,6 +219,54 @@ class Ledger
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,
                 [$counter, -$signed, 'party_id' => $party] + $ctx,
             ], $m->user_id);
+    }
+
+    /** شراء الأصل (من حساب أو رصيد افتتاحي) واستبعاده (بيع/إتلاف) */
+    public function fixedAsset(FixedAsset $a): void
+    {
+        $ctx = ['branch_id' => $a->branch_id, 'department_id' => $a->department_id];
+        $cost = (float) $a->cost;
+        $lines = [[$a->ledgerKey(), $cost] + $ctx];
+        if ($a->funding === 'opening') {
+            $lines[] = ['accumulated_depreciation', -(float) $a->opening_accumulated, 'description' => 'إهلاك سابق'] + $ctx;
+            $lines[] = ['opening_equity', -($cost - (float) $a->opening_accumulated)] + $ctx;
+        } else {
+            $fin = FinancialAccount::withTrashed()->find($a->financial_account_id);
+            $lines[] = ['vat_input', (float) $a->vat] + $ctx;
+            $lines[] = [$fin ? Chart::forFinancial($fin)->id : 'transfer_clearing', -($cost + (float) $a->vat)] + $ctx;
+        }
+        $this->write($a, 'asset_purchase', $a->establishment_id, $a->branch_id, $a->acquired_on,
+            ($a->funding === 'opening' ? 'أصل ثابت قائم (افتتاحي) ' : 'شراء أصل ثابت ').$a->code.' — '.$a->name, $a->supplier_invoice ?: $a->code, $lines, $a->user_id);
+
+        if ($a->status !== 'disposed') {
+            $this->remove($a, 'asset_disposal');
+
+            return;
+        }
+        $acc = $a->accumulated();
+        $proceeds = (float) $a->disposal_amount;
+        $gain = round($proceeds - ($cost - $acc), 2);
+        $fin = $a->disposal_account_id ? FinancialAccount::withTrashed()->find($a->disposal_account_id) : null;
+        $this->write($a, 'asset_disposal', $a->establishment_id, $a->branch_id, $a->disposed_on,
+            ($a->disposal_type === 'sale' ? 'بيع أصل ثابت ' : 'إتلاف أصل ثابت ').$a->code.' — '.$a->name, $a->code, [
+                ['accumulated_depreciation', $acc] + $ctx,
+                [$fin ? Chart::forFinancial($fin)->id : 'transfer_clearing', $proceeds] + $ctx,
+                [$a->ledgerKey(), -$cost] + $ctx,
+                [$gain >= 0 ? 'gain_on_disposal' : 'loss_on_disposal', -$gain] + $ctx,
+            ], $a->user_id);
+    }
+
+    /** إهلاك شهر: مصروف الإهلاك لكل أصل بفرعه وقسمه، مقابل مجمع الإهلاك */
+    public function depreciation(DepreciationRun $run): void
+    {
+        $lines = [];
+        foreach ($run->lines()->with('asset')->get() as $l) {
+            $ctx = ['branch_id' => $l->asset->branch_id, 'department_id' => $l->asset->department_id];
+            $lines[] = ['depreciation', (float) $l->amount] + $ctx;
+            $lines[] = ['accumulated_depreciation', -(float) $l->amount] + $ctx;
+        }
+        $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
+        $this->write($run, 'depreciation', $run->establishment_id, null, $end, 'إهلاك الأصول الثابتة — '.$run->monthLabel(), 'DEP-'.$run->month, $lines, $run->user_id);
     }
 
     public function payroll(PayrollRun $run): void

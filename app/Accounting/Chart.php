@@ -22,11 +22,15 @@ class Chart
             $expenses[] = ['52'.str_pad((string) $n++, 2, '0', STR_PAD_LEFT), $label === 'أخرى' ? 'مصروفات أخرى' : 'مصروف '.$label, ucfirst($key).' expense', 'expense', false, 'expense_'.$key];
         }
         $expenses[] = ['52'.str_pad((string) $n, 2, '0', STR_PAD_LEFT), 'حصة المنشأة في التأمينات الاجتماعية', 'Employer GOSI', 'expense', false, 'expense_gosi'];
+        $expenses[] = ['5220', 'مصروف الإهلاك', 'Depreciation expense', 'expense', false, 'depreciation'];
+        $expenses[] = ['5221', 'خسائر استبعاد أصول ثابتة', 'Loss on asset disposal', 'expense', false, 'loss_on_disposal'];
         $incomes = [];
         $n = 1;
         foreach (CashMovement::INCOME_TYPES as $key => $label) {
             $incomes[] = ['42'.str_pad((string) $n++, 2, '0', STR_PAD_LEFT), $label === 'أخرى' ? 'إيرادات متنوعة' : 'إيرادات '.$label, ucfirst($key).' income', 'revenue', false, 'income_'.$key];
         }
+
+        $incomes[] = ['4220', 'أرباح بيع أصول ثابتة', 'Gain on asset disposal', 'revenue', false, 'gain_on_disposal'];
 
         return [
             ['1', 'الأصول', 'Assets', 'asset', true, null, [
@@ -42,10 +46,12 @@ class Chart
                     ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, null],
                 ]],
                 ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
-                    ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, null],
-                    ['1202', 'الأجهزة والحاسبات', 'Equipment & computers', 'asset', false, null],
-                    ['1203', 'السيارات', 'Vehicles', 'asset', false, null],
-                    ['1209', 'مجمع الإهلاك', 'Accumulated depreciation', 'asset', false, null],
+                    ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, 'asset_furniture'],
+                    ['1202', 'الأجهزة والحاسبات', 'Equipment & computers', 'asset', false, 'asset_equipment'],
+                    ['1203', 'السيارات', 'Vehicles', 'asset', false, 'asset_vehicles'],
+                    ['1204', 'ديكورات وتحسينات المحلات', 'Leasehold improvements', 'asset', false, 'asset_improvements'],
+                    ['1205', 'أصول ثابتة أخرى', 'Other fixed assets', 'asset', false, 'asset_other'],
+                    ['1209', 'مجمع الإهلاك', 'Accumulated depreciation', 'asset', false, 'accumulated_depreciation'],
                 ]],
             ]],
             ['2', 'الخصوم', 'Liabilities', 'liability', true, null, [
@@ -101,6 +107,9 @@ class Chart
             foreach ($nodes as $node) {
                 [$code, $name, $nameEn, $type, $isGroup, $key] = $node;
                 $account = ($key ? $byKey->get($key) : null) ?? $byCode->get($code);
+                if ($account && $key && ! $account->system_key && $account->code === $code) {
+                    $account->update(['system_key' => $key]); // حساب قديم صار النظام يرحّل عليه
+                }
                 if (! $account) {
                     $account = LedgerAccount::create([
                         'establishment_id' => $establishmentId, 'parent_id' => $parentId, 'code' => $code, 'name' => $name,

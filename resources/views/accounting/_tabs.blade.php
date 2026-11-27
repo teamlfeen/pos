@@ -2,14 +2,14 @@
 @php
     $tabs = [
         'accounting.home' => 'نظرة عامة', 'accounting.journal' => 'دفتر اليومية', 'accounting.chart' => 'دليل الحسابات',
-        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية العمومية', 'accounting.cost-centers' => 'مراكز التكلفة', 'accounting.years' => 'السنوات المالية',
+        'accounting.statement' => 'كشف حساب', 'accounting.trial-balance' => 'ميزان المراجعة', 'accounting.income' => 'قائمة الدخل', 'accounting.balance-sheet' => 'الميزانية العمومية', 'accounting.cost-centers' => 'مراكز التكلفة', 'accounting.assets' => 'الأصول الثابتة', 'accounting.years' => 'السنوات المالية',
     ];
     $keep = request()->only(['branch', 'from', 'to']);
 @endphp
 <div class="print:hidden mb-4 flex flex-wrap items-center justify-between gap-2">
     <nav class="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
         @foreach ($tabs as $route => $label)
-            <a href="{{ route($route, $keep) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => request()->routeIs($route), 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => ! request()->routeIs($route)])>{{ $label }}</a>
+            <a href="{{ route($route, $keep) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => request()->routeIs($route, $route.'.*'), 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => ! request()->routeIs($route, $route.'.*')])>{{ $label }}</a>
         @endforeach
     </nav>
     @if (($branches ?? collect())->count() > 1)

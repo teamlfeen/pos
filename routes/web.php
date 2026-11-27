@@ -150,6 +150,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
         Route::get('/cost-centers', 'costCenters')->name('cost-centers');
+        Route::get('/assets', 'assets')->name('assets');
+        Route::post('/assets', 'storeAsset')->name('assets.store');
+        Route::post('/assets/depreciate', 'depreciate')->name('assets.depreciate');
+        Route::delete('/assets/runs/{run}', 'deleteRun')->name('assets.runs.destroy');
+        Route::get('/assets/{asset}', 'showAsset')->name('assets.show');
+        Route::put('/assets/{asset}', 'updateAsset')->name('assets.update');
+        Route::post('/assets/{asset}/dispose', 'disposeAsset')->name('assets.dispose');
         Route::get('/years', 'years')->name('years');
         Route::post('/years', 'closeYear')->name('years.close');
         Route::delete('/years/{year}', 'reopenYear')->name('years.reopen');

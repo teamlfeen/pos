@@ -36,11 +36,13 @@ class AppServiceProvider extends ServiceProvider
             'journal_entry' => \App\Models\JournalEntry::class,
             'fiscal_year' => \App\Models\FiscalYear::class,
             'employee_advance' => \App\Models\EmployeeAdvance::class,
+            'fixed_asset' => \App\Models\FixedAsset::class,
+            'depreciation_run' => \App\Models\DepreciationRun::class,
             'user' => User::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
-        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class] as $model) {
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class] as $model) {
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));

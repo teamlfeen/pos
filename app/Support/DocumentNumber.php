@@ -10,6 +10,7 @@ class DocumentNumber
     public const PREFIXES = [
         'invoice' => 'INV',
         'advance' => 'ADV',
+        'fixed_asset' => 'FA',
         'credit_note' => 'CN',
         'purchase' => 'PO',
         'purchase_return' => 'PR',

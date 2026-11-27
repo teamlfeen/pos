@@ -147,10 +147,37 @@ class DatabaseSeeder extends Seeder
             $this->seedCounts($est, $owner);
             $this->seedPurchaseReturn($est, $owner);
             $this->seedPromotions($est, $owner, $cashier);
+            $this->seedAssets($est, $owner);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(\App\Accounting\Ledger::class)->rebuild($est->id);
+    }
+
+    /** أصول ثابتة: ديكور وأثاث قائم قبل النظام، وأجهزة كاشير وكاميرات مشتراة من البنك، وإهلاك حتى الشهر الماضي */
+    private function seedAssets(Establishment $est, User $owner): void
+    {
+        $svc = app(\App\Services\FixedAssetService::class);
+        $tz = config('app.display_timezone');
+        $lastMonth = now($tz)->subMonthNoOverflow()->startOfMonth();
+        $bankId = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id');
+        $dept = fn (string $branch, int $n) => Branch::where('code', $branch)->first()->departments()->orderBy('id')->skip($n)->value('id');
+        foreach ([
+            ['ديكور وواجهة المعرض — العليا', 'improvements', 'MAIN', 0, '2024-03-01', 85000, 0, 60, 'opening', 36833.33],
+            ['أرفف وطاولات عرض', 'furniture', 'MAIN', 1, '2024-03-01', 24000, 2000, 120, 'opening', 4950],
+            ['ديكور فرع جدة', 'improvements', 'JED', 0, '2025-06-01', 60000, 0, 60, 'opening', 17000],
+            ['أجهزة كاشير ونقاط بيع (3)', 'equipment', 'MAIN', 0, $lastMonth->copy()->subMonthNoOverflow()->addDays(4)->toDateString(), 9600, 0, 48, 'account', 0],
+            ['نظام كاميرات مراقبة', 'equipment', 'JED', 0, $lastMonth->copy()->addDays(9)->toDateString(), 7200, 500, 36, 'account', 0],
+        ] as [$name, $cat, $branch, $d, $date, $cost, $salvage, $life, $funding, $acc]) {
+            $svc->create([
+                'name' => $name, 'category' => $cat, 'department_id' => $dept($branch, $d), 'branch_id' => Branch::where('code', $branch)->value('id'),
+                'acquired_on' => $date, 'depreciation_start' => $funding === 'opening' ? $lastMonth->copy()->subMonthNoOverflow()->format('Y-m') : substr($date, 0, 7),
+                'cost' => $cost, 'vat' => $funding === 'account' ? round($cost * 0.15, 2) : 0, 'salvage_value' => $salvage, 'useful_life_months' => $life,
+                'funding' => $funding, 'financial_account_id' => $bankId, 'opening_accumulated' => $acc,
+                'supplier_name' => $funding === 'account' ? 'مؤسسة التقنية الحديثة' : null,
+            ], $owner);
+        }
+        $svc->depreciate($est->id, $lastMonth->format('Y-m'), $owner);
     }
 
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */

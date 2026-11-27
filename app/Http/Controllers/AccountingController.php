@@ -8,7 +8,10 @@ use App\Accounting\Ledger;
 use App\Accounting\Statements;
 use App\Accounting\YearEnd;
 use App\Models\Branch;
+use App\Models\DepreciationRun;
 use App\Models\FiscalYear;
+use App\Models\FixedAsset;
+use App\Services\FixedAssetService;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\Party;
@@ -280,6 +283,160 @@ class AccountingController extends Controller
         }
 
         return view('accounting.cost-centers', ['report' => $report, 'by' => $by, 'range' => $range, 'branches' => $this->branches($request)]);
+    }
+
+    // ───────────────────────── الأصول الثابتة ─────────────────────────
+
+    public function assets(Request $request): View
+    {
+        $estId = $this->est($request);
+        $branchId = $this->branch($request);
+        $all = FixedAsset::with('depreciations')->where('establishment_id', $estId)->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get();
+        $active = $all->where('status', 'active');
+        $status = $request->query('status', 'active');
+        $list = $all->when($status !== 'all', fn ($c) => $c->where('status', $status === 'disposed' ? 'disposed' : 'active'))
+            ->when($request->query('category'), fn ($c, $v) => $c->where('category', $v))
+            ->sortBy('code')->values();
+        $month = now(config('app.display_timezone'))->format('Y-m');
+        $runs = DepreciationRun::with('entry')->where('establishment_id', $estId)->orderByDesc('month')->limit(12)->get();
+        $lastRun = $runs->first()?->month;
+
+        return view('accounting.assets', [
+            'assets' => $list->load('branch', 'department'), 'status' => $status, 'runs' => $runs, 'month' => $month, 'lastRun' => $lastRun,
+            'stats' => [
+                'cost' => round($active->sum(fn ($a) => (float) $a->cost), 2),
+                'accumulated' => round($active->sum(fn ($a) => $a->accumulated()), 2),
+                'book' => round($active->sum(fn ($a) => $a->bookValue()), 2),
+                'monthly' => round($active->reject(fn ($a) => $a->fullyDepreciated())->sum(fn ($a) => min($a->monthly(), $a->depreciable() - $a->accumulated())), 2),
+                'count' => $active->count(),
+                'pending' => $lastRun ? max(0, Carbon::createFromFormat('Y-m-d', $lastRun.'-01')->diffInMonths(Carbon::createFromFormat('Y-m-d', $month.'-01'))) : ($all->isNotEmpty() ? null : 0),
+            ],
+            'branches' => $this->branches($request),
+        ] + $this->assetForm($estId));
+    }
+
+    private function assetForm(int $estId): array
+    {
+        return [
+            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'departments' => $this->departments($estId),
+            'allBranches' => Branch::where('establishment_id', $estId)->orderBy('id')->get(['id', 'name']),
+        ];
+    }
+
+    private function assetRules(int $estId, bool $create): array
+    {
+        return array_merge([
+            'name' => ['required', 'string', 'max:150'],
+            'serial' => ['nullable', 'string', 'max:100'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('establishment_id', $estId)],
+            'department_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], $create ? [
+            'category' => ['required', Rule::in(array_keys(FixedAsset::CATEGORIES))],
+            'acquired_on' => ['required', 'date', 'before_or_equal:'.now(config('app.display_timezone'))->toDateString()],
+            'cost' => ['required', 'numeric', 'min:1', 'max:999999999'],
+            'vat' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'salvage_value' => ['nullable', 'numeric', 'min:0'],
+            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'],
+            'depreciation_start' => ['nullable', 'date_format:Y-m'],
+            'funding' => ['required', Rule::in(array_keys(FixedAsset::FUNDING))],
+            'financial_account_id' => ['nullable', 'integer'],
+            'supplier_name' => ['nullable', 'string', 'max:150'],
+            'supplier_invoice' => ['nullable', 'string', 'max:60'],
+            'opening_accumulated' => ['nullable', 'numeric', 'min:0'],
+        ] : []);
+    }
+
+    private function checkDepartment(array &$data, int $estId): void
+    {
+        if (! empty($data['department_id'])) {
+            $branch = $this->departments($estId)->firstWhere('id', (int) $data['department_id'])?->branch_id;
+            abort_unless($branch, 422, 'قسم غير معروف.');
+            $data['branch_id'] = $branch; // القسم يحدد الفرع
+        }
+    }
+
+    public function storeAsset(Request $request, FixedAssetService $svc): RedirectResponse
+    {
+        $estId = $this->est($request);
+        $data = $request->validate($this->assetRules($estId, true), [], ['cost' => 'التكلفة', 'useful_life_months' => 'العمر الإنتاجي', 'acquired_on' => 'تاريخ الشراء']);
+        $this->checkDepartment($data, $estId);
+        $asset = $svc->create($data, $request->user());
+
+        return redirect()->route('accounting.assets.show', $asset)->with('status', 'أُضيف الأصل '.$asset->code.' — إهلاك شهري '.number_format($asset->monthly(), 2).'.');
+    }
+
+    public function showAsset(Request $request, FixedAsset $asset): View
+    {
+        abort_unless($asset->establishment_id === $this->est($request), 404);
+        $asset->load(['branch', 'department', 'account', 'disposalAccount', 'depreciations.run']);
+        // الجدول: المرحّل فعلاً + المتوقع للأشهر الباقية
+        $posted = $asset->depreciations->sortBy(fn ($d) => $d->run->month)->values();
+        $rows = [];
+        $acc = (float) $asset->opening_accumulated;
+        foreach ($posted as $d) {
+            $acc = round($acc + (float) $d->amount, 2);
+            $rows[] = ['month' => $d->run->month, 'amount' => (float) $d->amount, 'accumulated' => $acc, 'book' => round((float) $asset->cost - $acc, 2), 'posted' => true];
+        }
+        if ($asset->status === 'active') {
+            $m = Carbon::createFromFormat('Y-m-d', max($asset->depreciation_start, $posted->last() ? Carbon::createFromFormat('Y-m-d', $posted->last()->run->month.'-01')->addMonth()->format('Y-m') : $asset->depreciation_start).'-01');
+            for ($i = 0; $i < 600 && $acc < $asset->depreciable() - 0.004; $i++, $m->addMonth()) {
+                $amount = round(min($asset->monthly(), $asset->depreciable() - $acc), 2);
+                $acc = round($acc + $amount, 2);
+                $rows[] = ['month' => $m->format('Y-m'), 'amount' => $amount, 'accumulated' => $acc, 'book' => round((float) $asset->cost - $acc, 2), 'posted' => false];
+            }
+        }
+
+        return view('accounting.asset', [
+            'asset' => $asset, 'rows' => $rows,
+            'entries' => JournalEntry::where(['source_type' => 'fixed_asset', 'source_id' => $asset->id])->orderBy('entry_date')->get(),
+            'branches' => $this->branches($request),
+        ] + $this->assetForm($asset->establishment_id));
+    }
+
+    public function updateAsset(Request $request, FixedAsset $asset): RedirectResponse
+    {
+        $estId = $this->est($request);
+        abort_unless($asset->establishment_id === $estId, 404);
+        $data = $request->validate($this->assetRules($estId, false));
+        $this->checkDepartment($data, $estId);
+        $asset->update($data);
+
+        return back()->with('status', 'تم تحديث بيانات الأصل.');
+    }
+
+    public function disposeAsset(Request $request, FixedAsset $asset, FixedAssetService $svc): RedirectResponse
+    {
+        abort_unless($asset->establishment_id === $this->est($request), 404);
+        $data = $request->validate([
+            'disposed_on' => ['required', 'date', 'before_or_equal:'.now(config('app.display_timezone'))->toDateString()],
+            'disposal_type' => ['required', Rule::in(array_keys(FixedAsset::DISPOSALS))],
+            'disposal_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'disposal_account_id' => ['nullable', 'integer'],
+            'disposal_note' => ['nullable', 'string', 'max:255'],
+        ]);
+        $svc->dispose($asset, $data, $request->user());
+        $asset->refresh();
+        $result = round((float) $asset->disposal_amount - $asset->bookValue(), 2);
+
+        return back()->with('status', 'استُبعد الأصل '.$asset->code.' — '.($result >= 0 ? 'ربح ' : 'خسارة ').number_format(abs($result), 2).'.');
+    }
+
+    public function depreciate(Request $request, FixedAssetService $svc): RedirectResponse
+    {
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
+        $runs = $svc->depreciate($this->est($request), $data['month'], $request->user());
+
+        return back()->with('status', $runs ? 'رُحّل إهلاك '.count($runs).' شهر بإجمالي '.number_format(collect($runs)->sum(fn ($r) => (float) $r->total), 2).'.' : 'ما فيه إهلاك جديد حتى '.$data['month'].'.');
+    }
+
+    public function deleteRun(Request $request, DepreciationRun $run, FixedAssetService $svc): RedirectResponse
+    {
+        abort_unless($run->establishment_id === $this->est($request), 404);
+        $svc->deleteRun($run);
+
+        return back()->with('status', 'حُذف ترحيل إهلاك '.$run->monthLabel().'.');
     }
 
     // ───────────────────────── السنوات المالية ─────────────────────────
