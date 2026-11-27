@@ -98,6 +98,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');
     Route::post('/transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('transfers.receive');
     Route::post('/transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
+    Route::get('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'deposits'])->name('deposits.index');
+    Route::post('/deposits', [\App\Http\Controllers\PrepaymentController::class, 'storeDeposit'])->name('deposits.store');
+    Route::match(['post', 'put'], '/deposits/{deposit}/refund', [\App\Http\Controllers\PrepaymentController::class, 'refundDeposit'])->name('deposits.refund');
+    Route::get('/deposits/{deposit}/voucher', [\App\Http\Controllers\PrepaymentController::class, 'voucher'])->name('deposits.voucher');
+    Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(\App\Http\Controllers\PrepaymentController::class)->group(function () {
+        Route::get('/', 'prepaids');
+        Route::post('/', 'storePrepaid')->name('.store');
+        Route::get('/{prepaid}', 'showPrepaid')->name('.show');
+        Route::post('/{prepaid}/close', 'closePrepaid')->name('.close');
+    });
     Route::get('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'index'])->name('account-transfers.index');
     Route::post('/account-transfers', [\App\Http\Controllers\AccountTransferController::class, 'store'])->name('account-transfers.store');
     Route::match(['post', 'put'], '/account-transfers/{transfer}/cancel', [\App\Http\Controllers\AccountTransferController::class, 'cancel'])->name('account-transfers.cancel');

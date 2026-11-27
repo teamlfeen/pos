@@ -23,3 +23,9 @@ Artisan::command('accounting:rebuild {establishment?}', function (\App\Accountin
         $this->info("المنشأة {$id}: رُحّل {$r['documents']} مستند — {$r['entries']} قيد");
     }
 })->purpose('إعادة ترحيل القيود التلقائية لكل المستندات');
+
+// إطفاء المصروفات المدفوعة مقدماً: قسط كل شهر يُرحَّل أول يوم فيه (ويلحق أي شهر فات)
+Artisan::command('prepaid:amortize', function (\App\Services\PrepaymentService $service) {
+    $this->info('أشهر مُطفأة: '.$service->amortizeAll());
+})->purpose('إطفاء المستحق من المصروفات المدفوعة مقدماً حتى الشهر الحالي');
+Schedule::command('prepaid:amortize')->dailyAt('00:10')->timezone(config('app.display_timezone'));

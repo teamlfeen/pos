@@ -51,7 +51,7 @@
                     <select id="party" class="input">
                         <option value="">عميل نقدي</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}</option>
+                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}</option>
                         @endforeach
                     </select>
                     <select id="type" class="input w-44" title="نوع الفاتورة">
@@ -79,6 +79,7 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('card')">+ شبكة</button>
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('transfer')">+ تحويل</button>
                     <button type="button" class="btn btn-ghost" onclick="POS.addPay('credit')">+ آجل</button>
+                    <button type="button" id="depBtn" class="btn btn-ghost hidden" onclick="POS.addPay('deposit')">+ من العربون</button>
                 </div>
                 <div class="mt-3 flex justify-between text-sm"><span>المدفوع</span><span id="tPaid" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between text-sm font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
@@ -204,10 +205,10 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل'};
+            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون'};
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>
+                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? ' (مربوط)' : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
@@ -222,14 +223,30 @@
             $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
         }
 
+        // رصيد عربون العميل المختار
+        const depositOf = () => +($('party').selectedOptions[0]?.dataset.deposit || 0);
+        function syncDeposit() {
+            $('depBtn').classList.toggle('hidden', depositOf() <= 0);
+            if (depositOf() <= 0 && pays.some(p => p.method === 'deposit')) { pays = pays.filter(p => p.method !== 'deposit'); renderPays(); }
+        }
+
         function addPay(method) {
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
+            if (method === 'deposit') {
+                if (pays.some(p => p.method === 'deposit')) return;
+                // العربون أولاً: يحل محل الدفعة التلقائية الوحيدة لو ما انلمست
+                const amount = Math.min(depositOf(), t);
+                if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(Math.max(0, t - amount));
+                pays.forEach(p => p.touched = true);
+                pays.unshift({method, amount: money(amount), touched: true});
+                return renderPays();
+            }
             pays.forEach(p => p.touched = true);
             pays.push({method, amount: money(Math.max(0, t - paid)), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: pays.length > 0});
             renderPays();
         }
 
-        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('err').classList.add('hidden'); render(); }
+        function clear() { cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
 
         async function submit() {
             if (!cart.length) return;
@@ -252,6 +269,8 @@
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
                 $('dLink').textContent = 'نسخ الرابط';
                 products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
+                const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
+                if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
                 if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
                 clear(); renderGrid();
                 $('done').showModal();
@@ -285,7 +304,7 @@
         $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });
-        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; });
+        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); });
         document.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); submit(); } });
 
         clear(); renderGrid();

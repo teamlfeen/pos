@@ -25,6 +25,8 @@ class DocumentNumber
         'payroll' => 'PAY',
         'journal' => 'JV',
         'stock_count' => 'SC',
+        'customer_deposit' => 'DEP',
+        'prepaid_expense' => 'PPE',
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

@@ -47,7 +47,9 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
-                ->get(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit']),
+                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit'])
+                ->selectSub(\App\Models\CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
+                ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
@@ -110,7 +112,7 @@ class PosController extends Controller
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
-            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
+            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'deposit'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],

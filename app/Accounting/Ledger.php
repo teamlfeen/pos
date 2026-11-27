@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\PayrollRun;
+use App\Models\PrepaidAmortization;
 use App\Models\Purchase;
 use App\Models\StockMovement;
 use App\Models\VatReturn;
@@ -80,6 +81,7 @@ class Ledger
             $source instanceof FixedAsset => $this->fixedAsset($source),
             $source instanceof VatReturn => $this->vatReturn($source),
             $source instanceof DepreciationRun => $this->depreciation($source),
+            $source instanceof PrepaidAmortization => $this->amortization($source),
             $source instanceof EosRun => $this->eosAccrual($source),
             $source instanceof EosSettlement => $this->eosSettlement($source),
             $source instanceof FinancialAccount => $this->openingCash($source),
@@ -116,6 +118,7 @@ class Ledger
             $run(PayrollRun::where('establishment_id', $establishmentId), fn ($r) => $this->payroll($r));
             $run(FixedAsset::where('establishment_id', $establishmentId), fn ($r) => $this->fixedAsset($r));
             $run(DepreciationRun::where('establishment_id', $establishmentId), fn ($r) => $this->depreciation($r));
+            $run(PrepaidAmortization::whereHas('prepaid', fn ($q) => $q->where('establishment_id', $establishmentId)), fn ($r) => $this->amortization($r));
             $run(VatReturn::where('establishment_id', $establishmentId), fn ($r) => $this->vatReturn($r));
             $run(EosRun::where('establishment_id', $establishmentId), fn ($r) => $this->eosAccrual($r));
             $run(EosSettlement::where('establishment_id', $establishmentId), fn ($r) => $this->eosSettlement($r));
@@ -160,6 +163,12 @@ class Ledger
             [$kind === 'sale' ? 'sales' : 'sales_returns', -$s * ($total - $vat)] + $ctx,
             ['vat_output', -$s * $vat] + $ctx,
         ];
+        // الجزء المسدد من عربون العميل: يقفل الالتزام مقابل الذمة
+        $deposit = $kind === 'sale' ? (float) $inv->payments()->where('method', 'deposit')->sum('amount') : 0;
+        if ($deposit >= 0.005) {
+            $lines[] = ['customer_deposits', $deposit, 'party_id' => $inv->party_id, 'description' => 'خصم من العربون'] + $ctx;
+            $lines[] = ['receivable', -$deposit, 'party_id' => $inv->party_id, 'description' => 'سداد من العربون'] + $ctx;
+        }
         $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
         if (abs($cost) >= 0.005) {
             $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;
@@ -209,6 +218,8 @@ class Ledger
             // مقبوضات مبيعات بدون فاتورة (بيانات قديمة/مستوردة) تنزل إيراد مباشرة
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
+            'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
+            'prepaid_expense' => 'prepaid_expenses',
             'advance' => 'employee_advances',
             'vat' => 'vat_payable',
             'purchase', 'supplier_payment' => 'payable',
@@ -223,7 +234,7 @@ class Ledger
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
-        $party = in_array($counter, ['receivable', 'payable'], true) ? $m->party_id : null;
+        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits'], true) ? $m->party_id : null;
         $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
             (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,
@@ -288,6 +299,18 @@ class Ledger
         }
         $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $run->month.'-01', config('app.display_timezone'))->endOfMonth();
         $this->write($run, 'depreciation', $run->establishment_id, null, $end, 'إهلاك الأصول الثابتة — '.$run->monthLabel(), 'DEP-'.$run->month, $lines, $run->user_id);
+    }
+
+    /** إطفاء شهر من مصروف مدفوع مقدماً على حساب نوع المصروف بفرعه وقسمه */
+    public function amortization(PrepaidAmortization $a): void
+    {
+        $p = $a->prepaid;
+        $ctx = ['branch_id' => $p->branch_id, 'department_id' => $p->department_id];
+        $this->write($a, 'amortization', $p->establishment_id, $p->branch_id, $a->date(),
+            ($a->is_early_close ? 'إنهاء مبكر لمصروف مقدم ' : 'إطفاء مصروف مقدم ').$p->number.' — '.$p->description.' ('.$a->month.')', $p->number, [
+                ['expense_'.$p->expense_type, (float) $a->amount] + $ctx,
+                ['prepaid_expenses', -(float) $a->amount] + $ctx,
+            ], $p->user_id);
     }
 
     /** مخصص نهاية الخدمة لشهر: الفرق في المستحق لكل موظف بفرعه وقسمه، والخدمة السابقة لأول ترحيل على الأرصدة الافتتاحية */

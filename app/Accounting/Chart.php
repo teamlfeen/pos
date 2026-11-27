@@ -44,7 +44,7 @@ class Chart
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
                     ['1140', 'سلف وعهد الموظفين', 'Employee advances', 'asset', false, 'employee_advances'],
-                    ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, null],
+                    ['1150', 'مصروفات مدفوعة مقدماً', 'Prepaid expenses', 'asset', false, 'prepaid_expenses'],
                 ]],
                 ['12', 'الأصول الثابتة', 'Fixed assets', 'asset', true, null, [
                     ['1201', 'الأثاث والتجهيزات', 'Furniture & fixtures', 'asset', false, 'asset_furniture'],
@@ -63,6 +63,7 @@ class Chart
                     ['2104', 'التأمينات الاجتماعية المستحقة', 'GOSI payable', 'liability', false, 'gosi_payable'],
                     ['2105', 'مصروفات مستحقة', 'Accrued expenses', 'liability', false, null],
                     ['2106', 'ضريبة القيمة المضافة — صافي مستحق للهيئة', 'VAT payable (net)', 'liability', false, 'vat_payable'],
+                    ['2107', 'دفعات مقدمة من العملاء (عربون)', 'Customer deposits', 'liability', false, 'customer_deposits'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],

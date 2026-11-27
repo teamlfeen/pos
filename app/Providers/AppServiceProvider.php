@@ -41,11 +41,14 @@ class AppServiceProvider extends ServiceProvider
             'vat_return' => \App\Models\VatReturn::class,
             'eos_run' => \App\Models\EosRun::class,
             'eos_settlement' => \App\Models\EosSettlement::class,
+            'customer_deposit' => \App\Models\CustomerDeposit::class,
+            'prepaid_expense' => \App\Models\PrepaidExpense::class,
+            'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
             'user' => User::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة
-        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class] as $model) {
+        foreach ([Invoice::class, Purchase::class, CashMovement::class, \App\Models\PayrollRun::class, \App\Models\FinancialAccount::class, \App\Models\FixedAsset::class, \App\Models\PrepaidAmortization::class] as $model) {
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));

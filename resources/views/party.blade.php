@@ -16,6 +16,14 @@
         <div class="card"><div class="text-sm text-slate-500">حد الائتمان</div><div class="text-2xl font-bold tabular-nums">{{ (float) $party->credit_limit > 0 ? $f($party->credit_limit) : 'بدون حد' }}</div></div>
     </div>
 
+    @php $depositBalance = $party->is_customer ? app(\App\Services\PrepaymentService::class)->available($party) : 0; @endphp
+    @if ($depositBalance > 0)
+        <div class="card mb-6 flex flex-wrap items-center justify-between gap-3 !py-3">
+            <div><span class="text-sm text-slate-500">عربون قائم للعميل (يُخصم من فاتورته القادمة في نقطة البيع)</span><div class="text-xl font-bold tabular-nums">{{ $f($depositBalance) }}</div></div>
+            <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="btn btn-ghost">سندات العربون</a>
+        </div>
+    @endif
+
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="card overflow-x-auto xl:col-span-2">
             <div class="mb-3 flex items-center justify-between"><div class="font-bold">الحركات</div><button type="button" class="btn btn-ghost" onclick="print()">طباعة الكشف</button></div>

@@ -196,7 +196,7 @@ class SaleService
         $cash = 0;
         foreach ($payments as &$p) {
             $p['amount'] = round((float) $p['amount'], 2);
-            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit'], true)) {
+            if (! in_array($p['method'] ?? null, ['cash', 'card', 'transfer', 'credit', 'deposit'], true)) {
                 throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);
             }
             if ($p['method'] === 'transfer' && empty($p['reference'])) {
@@ -220,6 +220,14 @@ class SaleService
             }
             if ((float) $party->credit_limit > 0 && (float) $party->balance + $credit > (float) $party->credit_limit) {
                 throw ValidationException::withMessages(['payments' => 'تجاوز حد الائتمان للعميل ('.number_format((float) $party->credit_limit, 2).').']);
+            }
+        }
+
+        $deposit = array_sum(array_map(fn ($p) => $p['method'] === 'deposit' ? $p['amount'] : 0, $payments));
+        if ($deposit > 0) {
+            $available = app(PrepaymentService::class)->available($party);
+            if (! $party || $deposit - $available > 0.004) {
+                throw ValidationException::withMessages(['payments' => $party ? 'رصيد العربون للعميل '.number_format($available, 2).' فقط.' : 'الخصم من العربون يحتاج اختيار العميل.']);
             }
         }
 
@@ -253,6 +261,11 @@ class SaleService
 
             if ($p['method'] === 'credit') {
                 $party->increment('balance', $direction === 'in' ? $p['amount'] : -$p['amount']);
+            } elseif ($p['method'] === 'deposit') {
+                if ($direction !== 'in') {
+                    throw ValidationException::withMessages(['payments' => 'الرد على العربون غير متاح — رجّع نقداً أو على حساب العميل.']);
+                }
+                app(PrepaymentService::class)->consume($doc, $party, (float) $p['amount'], $user);
             } elseif (isset($charged[$i])) {
                 $movement = CashMovement::find($charged[$i]->cash_movement_id);
                 $movement->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id, 'party_id' => $party?->id, 'category' => $category]);

@@ -150,6 +150,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPurchaseReturn($est, $owner);
             $this->seedPromotions($est, $owner, $cashier);
             $this->seedAssets($est, $owner);
+            $this->seedPrepayments($est, $owner, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -200,6 +201,36 @@ class DatabaseSeeder extends Seeder
     }
 
     /** أصول ثابتة: ديكور وأثاث قائم قبل النظام، وأجهزة كاشير وكاميرات مشتراة من البنك، وإهلاك حتى الشهر الماضي */
+    /** عربون عملاء (قائم ومنتهي الصلاحية ومستخدم جزئياً بالرد) + إيجار سنوي وتأمين مدفوعين مقدماً */
+    private function seedPrepayments(Establishment $est, User $owner, User $cashier): void
+    {
+        $svc = app(\App\Services\PrepaymentService::class);
+        $tz = config('app.display_timezone');
+        $main = CashRegister::whereHas('openSession')->whereHas('branch', fn ($q) => $q->where('code', 'MAIN'))->first() ?? CashRegister::first();
+        $jed = CashRegister::whereHas('branch', fn ($q) => $q->where('code', 'JED'))->first() ?? $main;
+        $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->take(3)->get();
+        $bank = FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->first();
+        foreach ([
+            [0, 1500, 'حجز آيفون 17 برو ماكس 512 — يوصل الأسبوع القادم', 'cash', now($tz)->addDays(14)->toDateString()],
+            [1, 4000, 'دفعة مقدمة على توريد 20 شاشة للمكتب', 'transfer', null],
+            [2, 250, 'حجز سماعة — العرض القادم', 'cash', now($tz)->subDays(3)->toDateString()],
+        ] as [$i, $amount, $purpose, $method, $expires]) {
+            if (! isset($customers[$i])) {
+                continue;
+            }
+            $d = $svc->receiveDeposit($main, ['party_id' => $customers[$i]->id, 'amount' => $amount, 'purpose' => $purpose, 'expires_on' => $expires,
+                'method' => $method, 'financial_account_id' => $bank?->id, 'reference' => $method === 'transfer' ? 'TRX-88213' : null], $cashier);
+            if ($i === 1) {
+                $svc->refundDeposit($d, $main, ['amount' => 1000, 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'TRX-88904', 'note' => 'قلّل العميل الكمية'], $owner);
+            }
+        }
+        $landlord = Party::firstOrCreate(['establishment_id' => $est->id, 'code' => 'S-RENT'], ['name' => 'شركة العقارات المتحدة', 'kind' => 'company', 'is_supplier' => true]);
+        $svc->createPrepaid($main, ['expense_type' => 'rent', 'description' => 'إيجار معرض العليا — سنة كاملة', 'amount' => 96000, 'months' => 12,
+            'start_month' => now($tz)->subMonthsNoOverflow(4)->format('Y-m'), 'party_id' => $landlord->id, 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'عقد 2026/114'], $owner);
+        $svc->createPrepaid($jed, ['expense_type' => 'other', 'description' => 'تأمين المخزون ضد الحريق والسرقة — فرع جدة', 'amount' => 3600, 'months' => 6,
+            'start_month' => now($tz)->subMonthNoOverflow()->format('Y-m'), 'method' => 'transfer', 'financial_account_id' => $bank?->id, 'reference' => 'POL-55120'], $owner);
+    }
+
     private function seedAssets(Establishment $est, User $owner): void
     {
         $svc = app(\App\Services\FixedAssetService::class);

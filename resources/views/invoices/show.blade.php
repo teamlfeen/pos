@@ -1,4 +1,4 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل']; $isSale = $invoice->kind === 'sale'; @endphp
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون']; $isSale = $invoice->kind === 'sale'; @endphp
 <x-layouts.app :title="($isSale ? 'فاتورة ' : 'إشعار دائن ').$invoice->number">
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="space-y-4 xl:col-span-2">
