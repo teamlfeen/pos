@@ -257,16 +257,42 @@
                 </tbody>
             </table>
         </div>
+        @php $h = $stockHealth; $rep = fn ($v) => route('reports.show', ['key' => 'stock-planning', 'plan_view' => $v]); @endphp
         <div class="card">
-            <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">تنبيهات المخزون</h2><a href="{{ route('products', ['low' => 1]) }}" class="text-sm text-slate-500 hover:underline">الكل</a></div>
-            @forelse ($lowStock as $s)
-                <div class="flex items-center justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                    <div><div class="font-medium">{{ $s->product }}</div><div class="text-xs text-slate-500">{{ $s->location }} · حد الطلب {{ (float) $s->reorder_level }}</div></div>
-                    <span class="badge bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">⚠ {{ (float) $s->quantity }}</span>
+            <div class="mb-3 flex items-center justify-between gap-2"><h2 class="font-bold">صحة المخزون</h2><a href="{{ $rep('buy') }}" class="text-sm text-slate-500 hover:underline">التخطيط ←</a></div>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+                <a href="{{ $rep('buy') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                    <div class="text-xs text-slate-500">ينفد خلال أسبوع</div>
+                    <div @class(['mt-1 text-xl font-bold tabular-nums', 'text-rose-600 dark:text-rose-400' => $h['runout']])>{{ $h['runout'] }}</div>
+                    <div class="text-[11px] text-slate-400">{{ $h['out'] ? 'منها '.$h['out'].' نفدت' : 'حسب سرعة البيع' }}</div>
+                </a>
+                <a href="{{ route('products', ['low' => 1]) }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                    <div class="text-xs text-slate-500">تحت حد الطلب</div>
+                    <div @class(['mt-1 text-xl font-bold tabular-nums', 'text-amber-600 dark:text-amber-400' => $h['below']])>{{ $h['below'] }}</div>
+                    <div class="text-[11px] text-slate-400">صنف في موقع</div>
+                </a>
+                <a href="{{ $rep('dead') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                    <div class="text-xs text-slate-500">راكد (بدون بيع 30 يوم)</div>
+                    <div class="mt-1 text-xl font-bold tabular-nums">{{ $h['dead'] }}</div>
+                    <div class="text-[11px] tabular-nums text-slate-400">قيمته {{ $f($h['dead_value']) }}</div>
+                </a>
+                <a href="{{ $rep('buy') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                    <div class="text-xs text-slate-500">الشراء المقترح</div>
+                    <div class="mt-1 text-xl font-bold tabular-nums">{{ $f($h['buy_cost']) }}</div>
+                    <div class="text-[11px] text-slate-400">بالتكلفة لتغطية شهر</div>
+                </a>
+            </div>
+            <div class="mt-4 mb-1 text-xs font-semibold text-slate-500">الأقرب للنفاد</div>
+            @forelse ($h['soon'] as $r)
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
+                    <div class="min-w-0"><div class="truncate font-medium">{{ $r->name }}</div><div class="truncate text-xs text-slate-500">{{ $r->code }} · {{ $r->loc }} · الرصيد {{ (float) $r->stock }} · اطلب {{ (float) $r->suggested }}</div></div>
+                    <span @class(['badge shrink-0 whitespace-nowrap', 'badge-bad' => $r->stock <= 0 || $r->cover < 2, 'badge-warn' => $r->stock > 0 && $r->cover >= 2])>{{ $r->stock <= 0 ? 'نفد' : ($r->cover < 1 ? 'أقل من يوم' : 'يكفي '.floor($r->cover).' يوم') }}</span>
                 </div>
             @empty
-                <div class="text-sm text-slate-500">كل الأصناف فوق حد الطلب.</div>
+                <div class="py-2 text-sm text-slate-500">ما فيه صنف قريب من النفاد حسب بيع آخر 30 يوم.</div>
             @endforelse
+            @if ($h['runout'] && auth()->user()->can('purchase'))<a href="{{ $rep('buy') }}" class="btn btn-ghost mt-3 w-full text-sm">أمر شراء بالمقترح ←</a>@endif
+        </div>
         </div>
     </div>
 

@@ -146,7 +146,22 @@ class DashboardController extends Controller
             ->selectRaw('method, direction, SUM(amount) t, COUNT(*) c')->groupBy('method', 'direction')->get();
         [$methodsNow, $methodsPrev] = [$byMethod($from, $to), $byMethod($prevFrom, $prevTo)];
 
+        // صحة المخزون (نفس حسابات تقرير تخطيط المخزون: بيع آخر 30 يوم)
+        $plan = \App\Services\StockPlanning::plan($est->id, DB::table('locations')->whereIn('branch_id', $branchIds)->pluck('id'));
+        $runout = $plan->filter(fn ($r) => $r->velocity > 0 && $r->suggested > 0 && ($r->stock <= 0 || $r->cover < 7));
+        $dead = $plan->filter(fn ($r) => $r->stock > 0 && $r->used <= 0);
+        $stockHealth = [
+            'runout' => $runout->count(),
+            'out' => $runout->filter(fn ($r) => $r->stock <= 0)->count(),
+            'below' => $plan->filter(fn ($r) => $r->reorder_level > 0 && $r->stock <= $r->reorder_level)->count(),
+            'dead' => $dead->count(),
+            'dead_value' => round($dead->sum(fn ($r) => $r->stock * (float) $r->cost), 2),
+            'buy_cost' => round($plan->sum(fn ($r) => $r->suggested * (float) $r->cost), 2),
+            'soon' => $runout->sortBy(fn ($r) => $r->stock <= 0 ? -1 : $r->cover)->take(5)->values(),
+        ];
+
         return view('dashboard', [
+            'stockHealth' => $stockHealth,
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
             'presets' => $presets,
             'branches' => Branch::where('establishment_id', $est->id)->whereIn('id', $user->branchIds())->get(),
@@ -177,12 +192,6 @@ class DashboardController extends Controller
                 ->where('invoices.kind', 'sale')->whereBetween('invoices.issued_at', [$from, $to])
                 ->selectRaw('invoice_items.name n, SUM(invoice_items.quantity * invoice_items.unit_factor) q, SUM(invoice_items.line_total) t')
                 ->groupBy('invoice_items.name')->orderByDesc('t')->limit(6)->get(),
-            'lowStock' => DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
-                ->join('products', 'products.id', '=', 'stock_levels.product_id')
-                ->whereIn('locations.branch_id', $branchIds)->where('products.type', 'stock')
-                ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')
-                ->select('products.name as product', 'locations.name as location', 'stock_levels.quantity', 'stock_levels.reorder_level')
-                ->orderBy('stock_levels.quantity')->limit(6)->get(),
             'openSessions' => RegisterSession::with('cashRegister.branch', 'opener')->whereNull('closed_at')
                 ->whereHas('cashRegister', fn ($q) => $q->whereIn('branch_id', $branchIds))->get(),
             'pendingRequests' => InvoiceRequest::whereIn('branch_id', $branchIds)->where('status', 'pending')->count(),
