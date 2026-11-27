@@ -143,6 +143,18 @@ class DatabaseSeeder extends Seeder
             $this->seedTransfers($owner);
             $this->seedAccountTransfers($owner);
             $this->seedHr($est, $owner, [$cashier, $employee, $storekeeper]);
+            $this->seedTargets($est);
+        }
+    }
+
+    /** هدف الشهر لكل فرع = صافي آخر 30 يوم + 15% مقرّب لأقرب ألف */
+    private function seedTargets(Establishment $est): void
+    {
+        foreach (\App\Models\Branch::where('establishment_id', $est->id)->get() as $branch) {
+            $net = (float) \App\Models\Invoice::where('branch_id', $branch->id)->where('status', 'issued')->where('issued_at', '>=', now()->subDays(30))
+                ->selectRaw("SUM(CASE WHEN kind = 'sale' THEN total ELSE -total END) t")->value('t');
+            \App\Models\SalesTarget::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'month' => now()->format('Y-m'),
+                'amount' => max(5000, ceil($net * 1.15 / 1000) * 1000)]);
         }
     }
 
@@ -228,7 +240,10 @@ class DatabaseSeeder extends Seeder
         $hr->adjust($run->items()->where('employee_id', $employees[0]->id)->first(), ['additions' => 1500, 'additions_note' => 'مكافأة تحقيق الهدف']);
         $hr->adjust($run->items()->where('employee_id', $employees[2]->id)->first(), ['other_deductions' => 500, 'deductions_note' => 'قسط سلفة']);
         $hr->approve($run->fresh(), $owner);
+        // الصرف أول الشهر الحالي (مو اليوم) عشان مقارنات اللوحة تكون واقعية
+        \Illuminate\Support\Carbon::setTestNow(now()->startOfMonth()->addHours(10));
         $hr->pay($run->fresh(), FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->orderBy('id')->value('id'), $owner);
+        \Illuminate\Support\Carbon::setTestNow();
     }
 
     /** تحويلات بين الحسابات: إيداع نقدية صندوق في البنك، وتحويل بين بنكين برسوم، وواحد ملغي */

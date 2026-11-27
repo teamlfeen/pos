@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Party;
 use App\Models\RegisterSession;
+use App\Models\SalesTarget;
 use App\Services\SalesAnalytics;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -39,8 +40,8 @@ class DashboardController extends Controller
             default => [$now->startOfDay(), $now->endOfDay()],
         };
         // الفترة السابقة بنفس الطول للمقارنة
-        $days = $from->diffInDays($to) + 1;
-        [$prevFrom, $prevTo] = [$from->subDays((int) ceil($days)), $from->subSecond()];
+        $days = (int) round($from->startOfDay()->diffInDays($to->startOfDay())) + 1;
+        [$prevFrom, $prevTo] = [$from->subDays($days), $from->subSecond()];
 
         $invoices = fn ($a, $b) => Invoice::where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)
             ->where('invoices.status', 'issued')->whereBetween('invoices.issued_at', [$a, $b]);
@@ -59,15 +60,63 @@ class DashboardController extends Controller
                 'vat' => (float) ($rows['sale']->v ?? 0) - (float) ($rows['credit_note']->v ?? 0),
             ];
         };
-        $current = $kpi($from, $to);
-        $previous = $kpi($prevFrom, $prevTo);
+        // تكلفة البضاعة المباعة → مجمل الربح، والمصروفات والدخل الآخر → صافي الربح (كل المبالغ قبل الضريبة)
+        $profit = function ($a, $b, array $k) use ($est, $branchIds) {
+            $cogs = (float) DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+                ->where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)->where('invoices.status', 'issued')
+                ->whereBetween('invoices.issued_at', [$a, $b])
+                ->selectRaw("SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")->value('c');
+            $cash = CashMovement::where('establishment_id', $est->id)->whereIn('branch_id', $branchIds)->whereBetween('created_at', [$a, $b])
+                ->whereIn('category', ['expense', 'income'])
+                ->selectRaw("category, SUM(CASE WHEN (category = 'expense' AND direction = 'out') OR (category = 'income' AND direction = 'in') THEN amount ELSE -amount END) v")
+                ->groupBy('category')->pluck('v', 'category');
+            $netExVat = $k['net'] - $k['vat'];
+            $gross = $netExVat - $cogs;
+            $expenses = (float) ($cash['expense'] ?? 0);
+            $income = (float) ($cash['income'] ?? 0);
 
-        // تكلفة البضاعة المباعة → مجمل الربح
-        $cogs = (float) DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
-            ->where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)->where('invoices.status', 'issued')
-            ->whereBetween('invoices.issued_at', [$from, $to])
-            ->selectRaw("SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")->value('c');
-        $netExVat = $current['net'] - $current['vat'];
+            return $k + [
+                'net_ex_vat' => $netExVat,
+                'gross' => $gross,
+                'margin' => $netExVat > 0 ? $gross / $netExVat * 100 : null,
+                'expenses' => $expenses,
+                'income' => $income,
+                'net_profit' => $gross + $income - $expenses,
+            ];
+        };
+        $current = $profit($from, $to, $kpi($from, $to));
+        $previous = $profit($prevFrom, $prevTo, $kpi($prevFrom, $prevTo));
+
+        // هدف الشهر الحالي: مجموع أهداف الفروع المختارة مقابل صافي مبيعات الشهر حتى الآن
+        $month = $now->format('Y-m');
+        $targetRows = SalesTarget::where('establishment_id', $est->id)->where('month', $month)->whereIn('branch_id', $branchIds)->pluck('amount', 'branch_id');
+        $target = null;
+        if ($targetRows->isNotEmpty()) {
+            $achieved = $kpi($now->startOfMonth(), $now->endOfDay())['net'];
+            $amount = (float) $targetRows->sum();
+            $daysInMonth = $now->daysInMonth;
+            $daysLeft = $daysInMonth - $now->day + 1;
+            $expected = $amount * $now->day / $daysInMonth;
+            $target = [
+                'month' => $month,
+                'amount' => $amount,
+                'achieved' => $achieved,
+                'percent' => $amount > 0 ? $achieved / $amount * 100 : 0,
+                'expected_percent' => $now->day / $daysInMonth * 100,
+                'pace' => $expected > 0 ? $achieved / $expected * 100 : 0,
+                'remaining' => max(0, $amount - $achieved),
+                'per_day' => max(0, $amount - $achieved) / max(1, $daysLeft),
+                'days_left' => $daysLeft,
+            ];
+        }
+
+        // قيمة المخزون الحالية بالتكلفة وبسعر البيع في مواقع الفروع المختارة
+        $stock = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
+            ->join('products', 'products.id', '=', 'stock_levels.product_id')
+            ->whereIn('locations.branch_id', $branchIds)->where('products.type', 'stock')->whereNull('products.deleted_at')
+            ->where('stock_levels.quantity', '>', 0)
+            ->selectRaw('SUM(stock_levels.quantity * products.cost) cost, SUM(stock_levels.quantity * products.price) retail, COUNT(DISTINCT stock_levels.product_id) items, SUM(stock_levels.quantity) qty')
+            ->first();
 
         // الرسم له فلتر خاص: الفترة + التجميع + المؤشر
         $chartPresets = ['week' => 'هذا الأسبوع', 'month' => 'هذا الشهر', 'last_month' => 'الشهر الماضي', 'quarter' => 'آخر 3 أشهر', 'year' => 'هذه السنة', 'custom' => 'مخصص'];
@@ -93,8 +142,9 @@ class DashboardController extends Controller
         $cMetric = array_key_exists($request->query('c_metric'), SalesAnalytics::METRICS) ? $request->query('c_metric') : 'net';
         $chart = $analytics->series($est->id, $branchIds, $cFrom, $cTo, $cGroup);
 
-        $movements = CashMovement::where('establishment_id', $est->id)->whereIn('branch_id', $branchIds)->whereBetween('created_at', [$from, $to]);
-        $byMethod = (clone $movements)->selectRaw('method, direction, SUM(amount) t')->groupBy('method', 'direction')->get();
+        $byMethod = fn ($a, $b) => CashMovement::where('establishment_id', $est->id)->whereIn('branch_id', $branchIds)->whereBetween('created_at', [$a, $b])
+            ->selectRaw('method, direction, SUM(amount) t, COUNT(*) c')->groupBy('method', 'direction')->get();
+        [$methodsNow, $methodsPrev] = [$byMethod($from, $to), $byMethod($prevFrom, $prevTo)];
 
         return view('dashboard', [
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
@@ -102,15 +152,20 @@ class DashboardController extends Controller
             'branches' => Branch::where('establishment_id', $est->id)->whereIn('id', $user->branchIds())->get(),
             'current' => $current,
             'previous' => $previous,
-            'grossProfit' => $netExVat - $cogs,
-            'margin' => $netExVat > 0 ? ($netExVat - $cogs) / $netExVat * 100 : null,
+            'prevRange' => [$prevFrom->toDateString(), $prevTo->toDateString()],
+            'target' => $target,
+            'targetMonth' => $month,
+            'targetsByBranch' => $targetRows,
+            'stock' => ['cost' => (float) ($stock->cost ?? 0), 'retail' => (float) ($stock->retail ?? 0), 'items' => (int) ($stock->items ?? 0), 'qty' => (float) ($stock->qty ?? 0)],
             'chart' => $chart,
             'chartFilters' => ['range' => $cRange, 'from' => $cFrom->toDateString(), 'to' => $cTo->toDateString(), 'group' => $cGroup, 'metric' => $cMetric],
             'chartPresets' => $chartPresets,
             'methods' => collect(CashMovement::METHODS)->map(fn ($label, $m) => [
                 'label' => $label,
-                'in' => (float) $byMethod->where('method', $m)->where('direction', 'in')->sum('t'),
-                'out' => (float) $byMethod->where('method', $m)->where('direction', 'out')->sum('t'),
+                'in' => (float) $methodsNow->where('method', $m)->where('direction', 'in')->sum('t'),
+                'count' => (int) $methodsNow->where('method', $m)->where('direction', 'in')->sum('c'),
+                'out' => (float) $methodsNow->where('method', $m)->where('direction', 'out')->sum('t'),
+                'prev_in' => (float) $methodsPrev->where('method', $m)->where('direction', 'in')->sum('t'),
             ]),
             'byBranch' => $invoices($from, $to)->join('branches', 'branches.id', '=', 'invoices.branch_id')
                 ->selectRaw("branches.name n, SUM(CASE WHEN kind = 'sale' THEN total ELSE -total END) t, SUM(CASE WHEN kind = 'sale' THEN 1 ELSE 0 END) c")

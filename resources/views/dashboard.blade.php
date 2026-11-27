@@ -23,33 +23,77 @@
         <button class="btn btn-primary">عرض</button>
     </form>
 
-    {{-- المؤشرات --}}
+    {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
+    @php
+        $prevLabel = $prevRange[0] === $prevRange[1] ? $prevRange[0] : $prevRange[0].' → '.$prevRange[1];
+        $cards = [
+            ['صافي المبيعات', 'net', true, false, 'شامل الضريبة · منها ضريبة '.$f($current['vat'])],
+            ['عدد الفواتير', 'count', false, false, null],
+            ['متوسط الفاتورة', 'avg', true, false, null],
+            ['مجمل الربح', 'gross', true, false, 'هامش '.($current['margin'] !== null ? number_format($current['margin'], 1).'%' : '—').' · قبل الضريبة'],
+            ['المرتجعات', 'returns', true, true, null],
+            ['المصروفات', 'expenses', true, true, $current['income'] ? 'دخل آخر '.$f($current['income']) : null],
+            ['صافي الربح', 'net_profit', true, false, 'مجمل الربح + الدخل الآخر − المصروفات'],
+        ];
+    @endphp
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        @foreach ([
-            ['صافي المبيعات', $current['net'], $previous['net'], true],
-            ['عدد الفواتير', $current['count'], $previous['count'], false],
-            ['متوسط الفاتورة', $current['avg'], $previous['avg'], true],
-            ['مجمل الربح', $grossProfit, null, true],
-        ] as [$label, $value, $prev, $money])
-            @php $d = $prev !== null ? $delta($value, $prev) : null; @endphp
-            <div class="card !p-5">
+        @foreach ($cards as [$label, $key, $money, $inverse, $hint])
+            @php
+                $value = $current[$key];
+                $prev = $previous[$key];
+                $d = $delta($value, $prev);
+                $good = $d !== null && ($inverse ? $d <= 0 : $d >= 0);
+            @endphp
+            <div class="card !p-5" title="الفترة السابقة {{ $prevLabel }}: {{ $money ? $f($prev) : $prev }}">
                 <div class="text-xs font-medium text-slate-500">{{ $label }}</div>
-                <div class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ $money ? $f($value) : $value }}</div>
-                <div class="mt-1 text-xs text-slate-500">
-                    @if ($label === 'مجمل الربح')
-                        هامش {{ $margin !== null ? number_format($margin, 1).'%' : '—' }} · قبل الضريبة
-                    @elseif ($d !== null)
-                        <span @class(['font-semibold', 'text-emerald-600 dark:text-emerald-400' => $d >= 0, 'text-rose-600 dark:text-rose-400' => $d < 0])>{{ $d >= 0 ? '▲' : '▼' }} {{ number_format(abs($d), 1) }}%</span> عن الفترة السابقة
+                <div @class(['mt-2 text-3xl font-bold tabular-nums tracking-tight', 'text-rose-600 dark:text-rose-400' => $value < 0])><bdi dir="ltr">{{ $money ? $f($value) : $value }}</bdi></div>
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                    @if ($d !== null)
+                        <span @class(['inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold tabular-nums', 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $good, 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => ! $good])>{{ $d >= 0 ? '▲' : '▼' }} {{ number_format(abs($d), 1) }}%</span>
+                        <span class="tabular-nums">السابق <bdi dir="ltr">{{ $money ? $f($prev) : $prev }}</bdi></span>
                     @else
-                        لا توجد فترة سابقة للمقارنة
+                        <span>{{ $value == 0 ? 'لا حركة في الفترتين' : 'جديد — لا شيء في الفترة السابقة' }}</span>
                     @endif
                 </div>
+                @if ($hint)<div class="mt-1 text-[11px] text-slate-400">{{ $hint }}</div>@endif
             </div>
         @endforeach
+        <div class="card !p-5">
+            <div class="text-xs font-medium text-slate-500">قيمة المخزون الحالية (بالتكلفة)</div>
+            <div class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ $f($stock['cost']) }}</div>
+            <div class="mt-1 text-xs text-slate-500 tabular-nums">بسعر البيع {{ $f($stock['retail']) }}</div>
+            <div class="mt-1 text-[11px] text-slate-400 tabular-nums">{{ $stock['items'] }} صنف · {{ number_format($stock['qty'], 0) }} وحدة أساسية · هامش متوقع {{ $f($stock['retail'] - $stock['cost']) }}</div>
+        </div>
     </div>
+
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="المرتجعات" :value="$current['returns']" money tone="bad" />
-        <x-stat label="ضريبة القيمة المضافة المستحقة" :value="$current['vat']" money />
+        {{-- هدف الشهر: المحقق مقابل الهدف، وخط المتوقع حسب أيام الشهر --}}
+        <div class="card !p-5 sm:col-span-2" id="target">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <div class="text-xs font-medium text-slate-500">هدف المبيعات — شهر <bdi dir="ltr" class="tabular-nums">{{ $targetMonth }}</bdi></div>
+                    @if ($target)
+                        <div class="mt-2 flex flex-wrap items-baseline gap-x-2"><span class="text-3xl font-bold tabular-nums tracking-tight">{{ number_format($target['percent'], 1) }}%</span><span class="text-sm text-slate-500 tabular-nums">{{ $f($target['achieved']) }} من {{ $f($target['amount']) }}</span></div>
+                    @else
+                        <div class="mt-2 text-sm text-slate-500">لم يحدد هدف لهذا الشهر{{ $filters['branch_id'] ? ' لهذا الفرع' : '' }}.</div>
+                    @endif
+                </div>
+                @can('settings')
+                    <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="openForm('dlg-target')">{{ $target ? 'تعديل الهدف' : 'تحديد هدف' }}</button>
+                @endcan
+            </div>
+            @if ($target)
+                <div class="relative mt-4 h-3 rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-3 rounded-full bg-brand-600" style="width: {{ min(100, $target['percent']) }}%"></div>
+                    <div class="absolute -top-1 h-5 w-0.5 rounded bg-slate-400 dark:bg-slate-500" style="inset-inline-start: {{ $target['expected_percent'] }}%" title="المتوقع حتى اليوم {{ number_format($target['expected_percent'], 0) }}%"></div>
+                </div>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div><div class="text-slate-500">الوتيرة</div><div @class(['font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $target['pace'] >= 100, 'text-amber-600 dark:text-amber-400' => $target['pace'] < 100])>{{ number_format($target['pace'], 0) }}% من المتوقع</div></div>
+                    <div><div class="text-slate-500">المتبقي</div><div class="font-semibold tabular-nums">{{ $target['remaining'] > 0 ? $f($target['remaining']) : 'تحقق الهدف ✓' }}</div></div>
+                    <div><div class="text-slate-500">المطلوب يومياً</div><div class="font-semibold tabular-nums">{{ $target['remaining'] > 0 ? $f($target['per_day']) : '—' }} <span class="font-normal text-slate-400">({{ $target['days_left'] }} يوم)</span></div></div>
+                </div>
+            @endif
+        </div>
         <x-stat label="مستحق لنا من العملاء" :value="$receivables" money tone="warn" :hint="'مستحق للموردين '.$f($payables)" />
         <x-stat label="طلبات فواتير بانتظار الصندوق" :value="$pendingRequests" :tone="$pendingRequests ? 'warn' : null" />
     </div>
@@ -70,7 +114,7 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h2 class="font-bold">{{ $metricLabels[$metric] }} — {{ App\Services\SalesAnalytics::GROUPS[$cf['group']] }}</h2>
-                    <div class="text-xs text-slate-500 tabular-nums">{{ $cf['from'] }} → {{ $cf['to'] }}</div>
+                    <div class="text-xs text-slate-500 tabular-nums"><bdi dir="ltr">{{ $cf['from'] }} → {{ $cf['to'] }}</bdi></div>
                 </div>
                 <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-xs dark:bg-slate-800">
                     @foreach (App\Services\SalesAnalytics::GROUPS as $g => $gl)
@@ -132,13 +176,21 @@
         </div>
 
         <div class="card">
-            <h2 class="mb-4 font-bold">الداخل حسب طريقة الدفع</h2>
+            <h2 class="font-bold">التحصيل حسب طريقة الدفع</h2>
+            <div class="mb-4 text-xs text-slate-500 tabular-nums">الداخل {{ $f($methods->sum('in')) }} · مقارنة بـ <bdi dir="ltr">{{ $prevLabel }}</bdi></div>
             <div class="space-y-4">
                 @foreach ($methods as $m)
+                    @php $md = $delta($m['in'], $m['prev_in']); @endphp
                     <div>
-                        <div class="mb-1 flex justify-between text-sm"><span>{{ $m['label'] }}</span><span class="font-semibold tabular-nums">{{ $f($m['in']) }}</span></div>
+                        <div class="mb-1 flex items-center justify-between gap-2 text-sm">
+                            <span>{{ $m['label'] }} <span class="text-xs text-slate-400 tabular-nums">{{ $m['count'] }} عملية</span></span>
+                            <span class="flex items-center gap-2">
+                                @if ($md !== null)<span @class(['text-[11px] font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $md >= 0, 'text-rose-600 dark:text-rose-400' => $md < 0])>{{ $md >= 0 ? '▲' : '▼' }}{{ number_format(abs($md), 0) }}%</span>@endif
+                                <span class="font-semibold tabular-nums">{{ $f($m['in']) }}</span>
+                            </span>
+                        </div>
                         <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-2 rounded-full bg-brand-600" style="width: {{ $m['in'] / $methodMax * 100 }}%"></div></div>
-                        @if ($m['out'] > 0)<div class="mt-1 text-xs text-slate-500">طالع {{ $f($m['out']) }} · صافي {{ $f($m['in'] - $m['out']) }}</div>@endif
+                        @if ($m['out'] > 0)<div class="mt-1 text-xs text-slate-500">طالع {{ $f($m['out']) }} · صافي <bdi dir="ltr">{{ $f($m['in'] - $m['out']) }}</bdi></div>@endif
                     </div>
                 @endforeach
             </div>
@@ -210,4 +262,14 @@
             @endforelse
         </div>
     </div>
+
+    @can('settings')
+        <x-form-dialog id="dlg-target" label="هدف المبيعات" :action="route('sales-targets.store')">
+            <div class="sm:col-span-2"><label class="label">الشهر</label><input name="month" type="month" class="input" value="{{ $targetMonth }}" required dir="ltr"></div>
+            @foreach ($branches as $b)
+                <div><label class="label">{{ $b->name }}</label><input name="targets[{{ $b->id }}]" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0.00" value="{{ isset($targetsByBranch[$b->id]) ? (float) $targetsByBranch[$b->id] : '' }}"></div>
+            @endforeach
+            <p class="sm:col-span-2 text-xs text-slate-500">الهدف = صافي المبيعات شامل الضريبة (المبيعات − المرتجعات). هدف المنشأة مجموع الفروع، واترك الحقل فارغاً لحذف هدف الفرع.</p>
+        </x-form-dialog>
+    @endcan
 </x-layouts.app>
