@@ -21,9 +21,10 @@
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <div class="font-bold">{{ $a->name }}</div>
-                            <div class="text-xs text-slate-500">{{ \App\Models\FinancialAccount::TYPES[$a->type] }}@if ($a->branch) · {{ $a->branch->name }}@endif @unless ($a->is_active)· موقوف@endunless</div>
+                            <div class="text-xs text-slate-500">{{ \App\Models\FinancialAccount::LABELS[$a->type] }}@if ($a->branch) · {{ $a->branch->name }}@endif @unless ($a->is_active)· موقوف@endunless</div>
                         </div>
-                        @if ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"])) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>تعديل</button>@endif
+                        @if ($a->isCheque())<a href="{{ route('cheques.index', ['dir' => $a->type === 'cheque_in' ? 'in' : 'out']) }}" class="text-sm text-slate-500 hover:underline">الشيكات</a>
+                        @elseif ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"])) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>تعديل</button>@endif
                     </div>
                     <div class="mt-3 text-2xl font-bold tabular-nums">{{ number_format((float) $a->balance, 2) }}</div>
                     @if ($a->iban)<div class="mt-1 text-xs text-slate-500" dir="ltr">{{ $a->iban }}</div>@endif

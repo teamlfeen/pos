@@ -280,7 +280,7 @@ class GiftCardController extends Controller
         return [
             'registers' => $this->registers($request),
             'terminals' => PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
         ];
     }
 

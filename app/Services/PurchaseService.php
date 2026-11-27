@@ -142,7 +142,7 @@ class PurchaseService
                 }
                 $accountId = match ($p['method']) {
                     'cash' => $register?->cash_account_id ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق اللي يصرف النقد.']),
-                    'transfer' => FinancialAccount::where('establishment_id', $estId)->findOrFail($p['financial_account_id'] ?? 0)->id,
+                    'transfer' => FinancialAccount::where('establishment_id', $estId)->selectable()->findOrFail($p['financial_account_id'] ?? 0)->id,
                     default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير مدعومة للمشتريات.']),
                 };
                 CashMovement::create([
@@ -215,7 +215,7 @@ class PurchaseService
                     ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر الصندوق اللي يستلم النقد من المورد.']);
                 $accountId = $register->cash_account_id;
             } elseif ($method === 'transfer') {
-                $accountId = FinancialAccount::where('establishment_id', $original->establishment_id)->where('type', '!=', 'cash')->find($data['financial_account_id'] ?? 0)?->id
+                $accountId = FinancialAccount::where('establishment_id', $original->establishment_id)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->find($data['financial_account_id'] ?? 0)?->id
                     ?? throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب اللي استلم التحويل.']);
             }
 

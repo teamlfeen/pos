@@ -31,10 +31,12 @@ class PartyStatement
                 // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقداً منه يلغي أثره
                 'debit' => (float) ($p->isReturn() ? $p->total : $p->paid), 'credit' => (float) ($p->isReturn() ? $p->paid : $p->total),
             ]))
-            ->merge(CashMovement::where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [
+            ->merge(CashMovement::with('cheque')->where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [
                 'date' => $m->created_at, 'doc' => $m->voucher_number ?? $m->reference,
                 'url' => $m->voucher_token ? ($public ? $m->voucherPublicUrl() : route('vouchers.show', $m)) : null,
-                'desc' => ($m->reversal_of_id ? 'إلغاء '.CashMovement::CATEGORIES[$m->category].' '.$m->reference : CashMovement::CATEGORIES[$m->category].' — '.CashMovement::METHODS[$m->method].($m->voucher_number && $m->reference ? ' · '.$m->reference : ''))
+                'desc' => ($m->reversal_of_id
+                        ? ($m->method === 'cheque' && str_contains((string) $m->description, 'شيك مرتد') ? 'ارتداد شيك — '.$m->reference : 'إلغاء '.CashMovement::CATEGORIES[$m->category].' '.$m->reference)
+                        : CashMovement::CATEGORIES[$m->category].' — '.($m->cheque ? $m->cheque->summary() : $m->methodLabel().($m->voucher_number && $m->reference ? ' · '.$m->reference : '')))
                     .($m->cancelled_at ? ' (ملغي)' : ''),
                 'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
             ]))

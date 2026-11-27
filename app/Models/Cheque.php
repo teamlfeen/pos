@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** شيك مستلم (تحت التحصيل) أو صادر، مربوط بسند القبض/الصرف */
+class Cheque extends Model
+{
+    public const STATUSES = ['pending' => 'تحت التحصيل', 'collected' => 'محصّل', 'bounced' => 'مرتد', 'cancelled' => 'ملغي'];
+
+    /** تسميات الحالة للشيك الصادر */
+    public const OUT_STATUSES = ['pending' => 'لم يُصرف بعد', 'collected' => 'مصروف من البنك', 'bounced' => 'مرتد', 'cancelled' => 'ملغي'];
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['amount' => 'decimal:2', 'due_date' => 'date:Y-m-d', 'settled_on' => 'date:Y-m-d', 'bounced_at' => 'datetime'];
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(CashMovement::class, 'cash_movement_id');
+    }
+
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(FinancialAccount::class, 'bank_account_id')->withTrashed();
+    }
+
+    public function transfer(): BelongsTo
+    {
+        return $this->belongsTo(AccountTransfer::class, 'account_transfer_id');
+    }
+
+    public function settledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'settled_by');
+    }
+
+    public function statusLabel(): string
+    {
+        return ($this->direction === 'out' ? self::OUT_STATUSES : self::STATUSES)[$this->status] ?? $this->status;
+    }
+
+    /** تحت التحصيل وتاريخه فات */
+    public function isOverdue(): bool
+    {
+        return $this->status === 'pending' && $this->due_date->lt(now(config('app.display_timezone'))->startOfDay());
+    }
+
+    /** وصف قصير للكشف والطباعة */
+    public function summary(): string
+    {
+        return 'شيك '.$this->number.' — '.$this->bank_name.' — استحقاق '.$this->due_date->format('Y-m-d');
+    }
+}

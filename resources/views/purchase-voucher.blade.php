@@ -108,7 +108,7 @@
     </table>
     <div class="notes"><span class="muted">المبلغ كتابة:</span> {{ \App\Support\Tafqeet::sar((float) $p->total) }}</div>
     @foreach ($p->movements as $m)
-        <div class="notes"><span class="muted">{{ $isReturn ? 'استرداد' : 'دفعة' }}:</span> {{ \App\Models\CashMovement::METHODS[$m->method] }} · {{ $m->financialAccount->name }} · {{ $f($m->amount) }}@if ($m->reference) · {{ $m->reference }}@endif</div>
+        <div class="notes"><span class="muted">{{ $isReturn ? 'استرداد' : 'دفعة' }}:</span> {{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }} · {{ $m->financialAccount->name }} · {{ $f($m->amount) }}@if ($m->reference) · {{ $m->reference }}@endif</div>
     @endforeach
     @if ($p->notes)<div class="notes"><span class="muted">ملاحظات:</span> {{ $p->notes }}</div>@endif
 

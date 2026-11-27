@@ -183,9 +183,14 @@
                 <option value="out" @selected($party->balance < 0)>سند صرف (ندفع للمورد)</option>
             </select>
             <select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach</select>
-            <select name="method" class="input" onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer'">
-                @foreach (\App\Models\CashMovement::METHODS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
+            <select name="method" class="input" onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden);this.form.reference.hidden=!c.hidden">
+                @foreach (\App\Models\CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach
             </select>
+            <div id="pC" hidden class="grid grid-cols-2 gap-2">
+                <input name="cheque_number" class="input" required disabled placeholder="رقم الشيك" dir="ltr" maxlength="40">
+                <input name="cheque_bank" class="input" required disabled placeholder="البنك" maxlength="100">
+                <label class="col-span-2 text-xs text-slate-500">تاريخ الاستحقاق<input name="due_date" type="date" class="input mt-1" required disabled dir="ltr" value="{{ now(config('app.display_timezone'))->toDateString() }}"></label>
+            </div>
             <select id="pT" hidden name="payment_terminal_id" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
             <select id="pA" hidden name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
             <input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required placeholder="المبلغ" value="{{ abs((float) $party->balance) ?: '' }}">

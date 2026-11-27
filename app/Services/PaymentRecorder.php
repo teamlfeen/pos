@@ -37,6 +37,9 @@ class PaymentRecorder
             'cash' => $custody?->id ?? $register->cash_account_id,
             'card' => ($terminal = $this->terminal($register, $payment['payment_terminal_id'] ?? null))->settlement_account_id,
             'transfer' => $this->account($register, $payment['financial_account_id'] ?? null)->id,
+            // الشيك يقعد في الحساب الوسيط لين يتحصّل أو يرتد
+            // (عكس سند شيك يرجع على نفس حسابه: cheque_account_id)
+            'cheque' => $payment['cheque_account_id'] ?? FinancialAccount::chequeAccount($register->branch->establishment_id, $direction)->id,
             default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']),
         };
 
@@ -44,7 +47,7 @@ class PaymentRecorder
             'establishment_id' => $register->branch->establishment_id,
             'branch_id' => $register->branch_id,
             'cash_register_id' => $register->id,
-            'register_session_id' => $custody ? null : $register->openSession?->id,
+            'register_session_id' => $custody || $payment['method'] === 'cheque' ? null : $register->openSession?->id,
             'direction' => $direction,
             'method' => $payment['method'],
             'amount' => round((float) $payment['amount'], 2),
@@ -72,7 +75,7 @@ class PaymentRecorder
 
     public function account(CashRegister $register, $id): FinancialAccount
     {
-        $account = $id ? FinancialAccount::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->find($id) : null;
+        $account = $id ? FinancialAccount::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->whereNotIn('type', array_keys(FinancialAccount::CHEQUE_TYPES))->find($id) : null;
         if (! $account) {
             throw ValidationException::withMessages(['payments' => 'اختر الحساب المحوَّل إليه.']);
         }

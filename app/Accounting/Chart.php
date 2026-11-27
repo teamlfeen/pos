@@ -43,6 +43,7 @@ class Chart
                     ['1102', 'البنوك', 'Banks', 'asset', true, 'group_bank'],
                     ['1103', 'المحافظ الإلكترونية', 'E-wallets', 'asset', true, 'group_wallet'],
                     ['1104', 'حساب وسيط التحويلات', 'Transfers clearing', 'asset', false, 'transfer_clearing'],
+                    ['1105', 'شيكات تحت التحصيل', 'Cheques under collection', 'asset', true, 'group_cheque_in'],
                     ['1110', 'العملاء (ذمم مدينة)', 'Accounts receivable', 'asset', false, 'receivable'],
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],
@@ -70,6 +71,7 @@ class Chart
                     ['2107', 'دفعات مقدمة من العملاء (عربون)', 'Customer deposits', 'liability', false, 'customer_deposits'],
                     ['2108', 'التزام نقاط الولاء', 'Loyalty points liability', 'liability', false, 'loyalty_liability'],
                     ['2109', 'التزام بطاقات الهدايا والقسائم', 'Gift cards liability', 'liability', false, 'gift_cards'],
+                    ['2110', 'شيكات صادرة مؤجلة الدفع', 'Post-dated cheques payable', 'liability', true, 'group_cheque_out'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],
@@ -161,7 +163,7 @@ class Chart
         return LedgerAccount::create([
             'establishment_id' => $fa->establishment_id, 'parent_id' => $group->id,
             'code' => $group->code.str_pad((string) ($last + 1), 2, '0', STR_PAD_LEFT), 'name' => $name,
-            'type' => 'asset', 'financial_account_id' => $fa->id, 'is_active' => $fa->is_active && ! $fa->trashed(),
+            'type' => $group->type, 'financial_account_id' => $fa->id, 'is_active' => $fa->is_active && ! $fa->trashed(),
         ]);
     }
 }

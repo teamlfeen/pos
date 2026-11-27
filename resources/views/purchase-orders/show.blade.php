@@ -105,7 +105,7 @@
                                 <tr>
                                     <td class="whitespace-nowrap tabular-nums">{{ $a->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                                     <td>{{ $AK[$a->kind] }}{{ $a->note ? ' — '.$a->note : '' }}</td>
-                                    <td class="whitespace-nowrap">{{ $a->movement ? \App\Models\CashMovement::METHODS[$a->movement->method].($a->movement->reference ? ' · '.$a->movement->reference : '') : 'قيد على حساب المورد' }}</td>
+                                    <td class="whitespace-nowrap">{{ $a->movement ? \App\Models\CashMovement::VOUCHER_METHODS[$a->movement->method].($a->movement->reference ? ' · '.$a->movement->reference : '') : 'قيد على حساب المورد' }}</td>
                                     <td class="whitespace-nowrap">{{ $a->user->name }}</td>
                                     <td @class(['text-end tabular-nums', 'text-rose-600' => $a->kind !== 'paid'])>{{ $a->kind === 'paid' ? '' : '−' }}{{ $f($a->amount) }}</td>
                                 </tr>

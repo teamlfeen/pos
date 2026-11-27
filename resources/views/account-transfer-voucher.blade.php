@@ -1,7 +1,7 @@
 @php
     use App\Models\FinancialAccount;
     $tz = config('app.display_timezone');
-    $acc = fn ($a) => $a->name.' ('.(FinancialAccount::TYPES[$a->type] ?? $a->type).($a->branch ? ' · '.$a->branch->name : '').')';
+    $acc = fn ($a) => $a->name.' ('.(FinancialAccount::LABELS[$a->type] ?? $a->type).($a->branch ? ' · '.$a->branch->name : '').')';
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">

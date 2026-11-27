@@ -47,7 +47,7 @@ class PurchaseController extends Controller
             'suppliers' => Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->orderBy('name')->get(),
             'locations' => Location::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             'products' => Product::with('taxRate', 'units')->where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'batches' => (bool) $p->track_batches, 'serials' => (bool) $p->track_serials,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'cost' => $u->cost !== null ? (float) $u->cost : round((float) $p->cost * (float) $u->factor, 4), 'default' => $u->is_default_purchase])->values(),
@@ -101,7 +101,7 @@ class PurchaseController extends Controller
             'serialsInStock' => \App\Models\SerialNumber::where(['purchase_id' => $purchase->id, 'location_id' => $purchase->location_id, 'status' => 'in_stock'])->orderBy('serial')->get(['id', 'product_id', 'serial'])->groupBy('product_id'),
             'canReturn' => ! $purchase->isReturn() && $purchase->items->contains(fn ($i) => (float) $i->quantity - ($returned[$i->id] ?? 0) > 0.0005),
             'registers' => CashRegister::where('branch_id', $purchase->branch_id)->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $purchase->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $purchase->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
     }
 

@@ -40,7 +40,7 @@ class PartyVoucherController extends Controller
 
         return view('vouchers.index', [
             'list' => (clone $base)->when($status === 'active', fn ($q) => $q->whereNull('cancelled_at'))->when($status === 'cancelled', fn ($q) => $q->whereNotNull('cancelled_at'))
-                ->with('party:id,name,phone,code', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name')->latest()->latest('id')->paginate(25)->withQueryString(),
+                ->with('party:id,name,phone,code', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name', 'cheque')->latest()->latest('id')->paginate(25)->withQueryString(),
             'range' => $range, 'type' => $type, 'status' => $status,
             'summary' => [
                 'in' => $sum('in'), 'out' => $sum('out'),
@@ -61,13 +61,7 @@ class PartyVoucherController extends Controller
             'direction' => ['required', Rule::in(['in', 'out'])],
             'party_id' => ['required', 'integer', Rule::exists('parties', 'id')->where('establishment_id', $u->establishment_id)->whereNull('deleted_at')],
             'cash_register_id' => ['required', Rule::in($u->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $u->branchIds())->pluck('id')->all())],
-            'method' => ['required', Rule::in(array_keys(CashMovement::METHODS))],
-            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
-            'payment_terminal_id' => ['nullable', 'integer'],
-            'financial_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
-            'description' => ['nullable', 'string', 'max:255'],
-        ], ['reference.required_if' => 'اكتب رقم التحويل.', 'party_id.required' => 'اختر العميل أو المورد.']);
+        ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES + ['party_id.required' => 'اختر العميل أو المورد.']);
 
         $voucher = $vouchers->create(Party::findOrFail($data['party_id']), CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']),
             $data['direction'], $data, $u, $data['description'] ?? null);
@@ -104,7 +98,7 @@ class PartyVoucherController extends Controller
 
     private function render(Request $request, CashMovement $voucher, bool $public): View|Response
     {
-        $voucher->load('party.establishment', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name', 'cancelledBy:id,name');
+        $voucher->load('party.establishment', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name', 'cancelledBy:id,name', 'cheque');
         $format = in_array($request->query('format'), ['thermal', 'pdf'], true) ? $request->query('format') : 'a4';
         $data = [
             'forPdf' => $format === 'pdf',
@@ -133,7 +127,7 @@ class PartyVoucherController extends Controller
         return [
             'registers' => CashRegister::with('branch', 'openSession')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
             'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
         ];

@@ -90,6 +90,11 @@ class Alerts
                 || \App\Models\OnlineOrder::where('driver_id', $a->custodian_id)->where('collected_method', 'cash')->whereNull('driver_settlement_id')->where('delivered_at', '<', $staleCut)->exists());
             $add('custody_stale', 'warn', 'نقد في العهدة من أكثر من يوم', 'سلّمه للصندوق من «عهدة المندوبين»', $stale->count(), route('online-orders.drivers'));
 
+            // الشيكات: المستلمة اللي جا تاريخها (أودعها)، والصادرة اللي تستحق خلال 3 أيام (جهّز رصيد البنك)
+            $chq = fn ($d) => \App\Models\Cheque::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('direction', $d)->where('status', 'pending');
+            $add('cheques_in_due', 'warn', 'شيكات مستلمة جا تاريخ استحقاقها', 'أودعها في البنك وسجّل التحصيل', $chq('in')->whereDate('due_date', '<=', $today)->count(), route('cheques.index', ['dir' => 'in', 'due' => 'overdue']));
+            $add('cheques_out_due', 'info', 'شيكات صادرة تستحق خلال 3 أيام', 'تأكد إن رصيد البنك يغطيها', $chq('out')->whereDate('due_date', '<=', now($tz)->addDays(3)->toDateString())->count(), route('cheques.index', ['dir' => 'out', 'due' => 'week']));
+
             $long = RegisterSession::whereNull('closed_at')->where('opened_at', '<', now()->subHours(14))
                 ->whereHas('cashRegister', fn ($w) => $w->whereIn('branch_id', $branches));
             $add('sessions_long', 'warn', 'ورديات مفتوحة أكثر من 14 ساعة', 'أغلقها وطابق النقد', $long->count(), route('sessions.index'));

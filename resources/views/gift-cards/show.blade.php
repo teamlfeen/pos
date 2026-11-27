@@ -66,7 +66,7 @@
                         <td class="text-sm font-medium">{{ GiftCard::TX_TYPES[$t->type] ?? $t->type }}</td>
                         <td class="text-sm">
                             @if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline" dir="ltr">{{ $t->invoice->number }}</a>@endif
-                            @if ($t->movement){{ \App\Models\CashMovement::METHODS[$t->movement->method] ?? $t->movement->method }}<span class="text-slate-500"> · {{ $t->movement->terminal?->name ?? $t->movement->financialAccount?->name }}</span>@endif
+                            @if ($t->movement){{ \App\Models\CashMovement::VOUCHER_METHODS[$t->movement->method] ?? $t->movement->method }}<span class="text-slate-500"> · {{ $t->movement->terminal?->name ?? $t->movement->financialAccount?->name }}</span>@endif
                             @if ($t->note && $t->note !== $t->invoice?->number)<div class="text-xs text-slate-500">{{ $t->note }}</div>@endif
                         </td>
                         <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->amount > 0, 'text-rose-600 dark:text-rose-400' => $t->amount < 0])>{{ (float) $t->amount ? ($t->amount > 0 ? '+' : '').$f($t->amount) : '—' }}</td>

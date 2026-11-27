@@ -167,7 +167,7 @@ class FixedAssetService
         return DB::transaction(function () use ($asset, $d, $by, $date, $amount) {
             $account = null;
             if ($amount > 0) {
-                $account = FinancialAccount::where('establishment_id', $asset->establishment_id)->where('is_active', true)->find($d['disposal_account_id'] ?? 0);
+                $account = FinancialAccount::where('establishment_id', $asset->establishment_id)->selectable()->where('is_active', true)->find($d['disposal_account_id'] ?? 0);
                 if (! $account) {
                     throw ValidationException::withMessages(['disposal_account_id' => 'اختر الحساب اللي دخل فيه مبلغ البيع.']);
                 }

@@ -27,7 +27,7 @@
             <div class="text-xs text-slate-500">حسب الطريقة</div>
             <div class="mt-2 space-y-1 text-sm">
                 @forelse ($summary['by_method'] as $m => $t)
-                    <div class="flex justify-between gap-2"><span>{{ CashMovement::METHODS[$m] ?? $m }}</span><span class="tabular-nums" dir="ltr">@if ($t['in'])<span>+{{ $f($t['in']) }}</span>@endif @if ($t['out'])<span class="text-slate-500">−{{ $f($t['out']) }}</span>@endif</span></div>
+                    <div class="flex justify-between gap-2"><span>{{ CashMovement::VOUCHER_METHODS[$m] ?? $m }}</span><span class="tabular-nums" dir="ltr">@if ($t['in'])<span>+{{ $f($t['in']) }}</span>@endif @if ($t['out'])<span class="text-slate-500">−{{ $f($t['out']) }}</span>@endif</span></div>
                 @empty
                     <div class="text-slate-500">—</div>
                 @endforelse
@@ -40,7 +40,7 @@
             @foreach (['active' => 'الفعّالة', 'cancelled' => 'الملغية', 'all' => 'الكل'] as $k => $l)<option value="{{ $k }}" @selected($status === $k)>{{ $l }}</option>@endforeach
         </select></div>
         <div><label class="label !text-xs" for="vf-method">الطريقة</label><select id="vf-method" name="method" class="input !w-28">
-            <option value="">الكل</option>@foreach (CashMovement::METHODS as $k => $l)<option value="{{ $k }}" @selected(request('method') === $k)>{{ $l }}</option>@endforeach
+            <option value="">الكل</option>@foreach (CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}" @selected(request('method') === $k)>{{ $l }}</option>@endforeach
         </select></div>
         <div><label class="label !text-xs" for="vf-channel">المصدر</label><select id="vf-channel" name="channel" class="input !w-36">
             @foreach (['' => 'الكل', 'office' => 'الصندوق/المكتب', 'app' => 'تحصيل ميداني'] as $k => $l)<option value="{{ $k }}" @selected(request('channel', '') === $k)>{{ $l }}</option>@endforeach
@@ -59,8 +59,8 @@
                     </td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500"><bdi dir="ltr">{{ $v->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi><div class="text-xs">{{ $v->cashRegister?->branch?->code }} · {{ $v->cashRegister?->name }}</div><div class="text-xs">{{ $v->user?->name }}</div></td>
                     <td class="min-w-32">@if ($v->party)<a href="{{ route('parties.show', $v->party) }}" class="font-medium hover:underline">{{ $v->party->name }}</a>@if ($v->party->phone)<div class="text-xs text-slate-500" dir="ltr">{{ $v->party->phone }}</div>@endif @endif</td>
-                    <td class="whitespace-nowrap text-sm">{{ CashMovement::METHODS[$v->method] ?? $v->method }}
-                        <div class="text-xs text-slate-500">@if ($v->terminal)TID <bdi dir="ltr">{{ $v->terminal->terminal_id }}</bdi>@elseif ($v->method === 'transfer'){{ $v->financialAccount?->name }}@elseif ($v->channel === 'app')عهدة ميدانية@endif @if ($v->reference) · <bdi dir="ltr">{{ $v->reference }}</bdi>@endif</div></td>
+                    <td class="whitespace-nowrap text-sm">{{ $v->methodLabel() }}
+                        <div class="text-xs text-slate-500">@if ($v->cheque)<bdi dir="ltr">{{ $v->cheque->number }}</bdi> · {{ $v->cheque->bank_name }} · <bdi dir="ltr">{{ $v->cheque->due_date->format('Y-m-d') }}</bdi><div><a href="{{ route('cheques.index', ['dir' => $v->direction, 'status' => 'all', 'q' => $v->cheque->number]) }}" class="hover:underline">{{ $v->cheque->statusLabel() }}</a></div>@elseif ($v->terminal)TID <bdi dir="ltr">{{ $v->terminal->terminal_id }}</bdi>@elseif ($v->method === 'transfer'){{ $v->financialAccount?->name }}@elseif ($v->channel === 'app')عهدة ميدانية@endif @if ($v->reference && ! $v->cheque) · <bdi dir="ltr">{{ $v->reference }}</bdi>@endif</div></td>
                     <td class="min-w-48 max-w-72 text-sm">{{ $v->description }}
                         @if ($v->allocations)<div class="text-xs text-slate-500">سداد: @foreach (collect($v->allocations)->take(3) as $a)<bdi dir="ltr" class="whitespace-nowrap">{{ $a['number'] }}</bdi>{{ $loop->last ? '' : '، ' }}@endforeach{{ count($v->allocations) > 3 ? ' +'.(count($v->allocations) - 3) : '' }}</div>@endif
                         @if ($v->isCancelled())<div class="text-xs text-rose-600">السبب: {{ $v->cancel_reason }}</div>@endif</td>
@@ -69,7 +69,7 @@
                         <a href="{{ route('vouchers.show', $v) }}" target="_blank" class="me-2 hover:underline">A4</a>
                         <a href="{{ route('vouchers.show', [$v, 'format' => 'thermal']) }}" target="_blank" class="me-2 hover:underline">حراري</a>
                         <button type="button" class="me-2 hover:underline" onclick="navigator.clipboard.writeText({{ json_encode($v->voucherPublicUrl()) }}).then(() => this.textContent = 'نُسخ')">الرابط</button>
-                        @if ($canCash && ! $v->isCancelled() && ! $v->custody_transfer_id)
+                        @if ($canCash && ! $v->isCancelled() && ! $v->custody_transfer_id && (! $v->cheque || $v->cheque->status === 'pending'))
                             <button type="button" class="text-rose-600 hover:underline" onclick='openForm("dlg-cancel", {}, {{ json_encode(route('vouchers.cancel', $v)) }}, "POST"); document.getElementById("cvNo").textContent = {{ json_encode($v->voucherTitle().' '.$v->voucher_number.' — '.$v->party?->name.' — '.$f($v->amount)) }}; document.querySelector("#dlg-cancel [data-title]").textContent = "إلغاء سند"'>إلغاء</button>
                         @endif
                     </td>
@@ -94,7 +94,7 @@
                     <div id="{{ $px }}-due" class="mt-1 text-xs text-slate-500"></div></div>
                 <div><label class="label" for="{{ $px }}-amount">المبلغ</label><input id="{{ $px }}-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('direction') === $dir ? old('amount') : '' }}"></div>
                 <div><label class="label" for="{{ $px }}-desc">البيان</label><input id="{{ $px }}-desc" name="description" class="input" maxlength="255" placeholder="{{ $dir === 'in' ? 'سداد دفعة من الحساب' : 'سداد مستحقات' }}"></div>
-                @include('partials.pay-fields', ['prefix' => $px])
+                @include('partials.pay-fields', ['prefix' => $px, 'cheque' => true])
                 <p class="text-xs text-slate-500 sm:col-span-2">المبلغ يتوزع تلقائياً على أقدم الفواتير المفتوحة ويظهر التوزيع في السند، والزائد يبقى دفعة على الحساب.</p>
             </x-form-dialog>
         @endforeach

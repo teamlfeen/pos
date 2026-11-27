@@ -33,7 +33,7 @@ class AccountsSummary extends Report
             ->whereBetween('created_at', $ctx->range->between())->groupBy('financial_account_id')
             ->selectRaw("financial_account_id a, COUNT(*) c, SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END) i, SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END) o")
             ->get()->keyBy('a');
-        $types = FinancialAccount::TYPES;
+        $types = FinancialAccount::LABELS;
 
         return FinancialAccount::where('establishment_id', $ctx->estId)->orderBy('type')->orderBy('name')->get()
             ->filter(fn ($a) => isset($mov[$a->id]) || $a->is_active)

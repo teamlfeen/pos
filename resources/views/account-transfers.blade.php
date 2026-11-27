@@ -1,7 +1,7 @@
 @php
     use App\Models\FinancialAccount;
-    $label = fn ($a) => $a->name.' — '.FinancialAccount::TYPES[$a->type].($a->branch ? ' · '.$a->branch->code : '');
-    $grouped = $accounts->where('is_active', true)->groupBy('type');
+    $label = fn ($a) => $a->name.' — '.FinancialAccount::LABELS[$a->type].($a->branch ? ' · '.$a->branch->code : '');
+    $grouped = $accounts->where('is_active', true)->whereNotIn('type', array_keys(FinancialAccount::CHEQUE_TYPES))->groupBy('type');
 @endphp
 <x-layouts.app title="التحويل بين الحسابات" subtitle="إيداع نقدية الصندوق في البنك، تغذية الصندوق بفكّة، أو تحويل بين البنوك والمحافظ — بسند مرقّم يتطبع.">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-transfer', {transfer_date: '{{ now(config('app.display_timezone'))->toDateString() }}'})">+ تحويل جديد</button></x-slot:actions>
@@ -10,7 +10,7 @@
     <div class="mb-4 flex gap-3 overflow-x-auto pb-1">
         @foreach ($accounts->where('is_active', true) as $a)
             <a href="{{ request()->fullUrlWithQuery(['account' => request('account') == $a->id ? null : $a->id, 'page' => null]) }}" @class(['card min-w-52 shrink-0 !p-3 transition hover:border-slate-400', '!border-slate-900 dark:!border-white' => request('account') == $a->id])>
-                <div class="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{{ FinancialAccount::TYPES[$a->type] }}{{ $a->branch ? ' · '.$a->branch->code : '' }}</span>@if (request('account') == $a->id)<span class="badge">مفلتر</span>@endif</div>
+                <div class="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{{ FinancialAccount::LABELS[$a->type] }}{{ $a->branch ? ' · '.$a->branch->code : '' }}</span>@if (request('account') == $a->id)<span class="badge">مفلتر</span>@endif</div>
                 <div class="mt-1 truncate font-semibold">{{ $a->name }}</div>
                 <div @class(['mt-1 text-lg font-bold tabular-nums', 'text-rose-600' => (float) $a->balance < 0])>{{ number_format((float) $a->balance, 2) }}</div>
             </a>
@@ -36,9 +36,9 @@
                 <tr @class(['opacity-60' => $t->isCancelled(), 'bg-emerald-50/60 dark:bg-emerald-950/30' => session('print') === $t->id])>
                     <td dir="ltr" class="whitespace-nowrap text-start font-medium">{{ $t->number }}</td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->transfer_date->format('Y-m-d') }}</td>
-                    <td><div class="font-medium">{{ $t->from->name }}</div><div class="text-xs text-slate-500">{{ FinancialAccount::TYPES[$t->from->type] ?? '' }}</div></td>
+                    <td><div class="font-medium">{{ $t->from->name }}</div><div class="text-xs text-slate-500">{{ FinancialAccount::LABELS[$t->from->type] ?? '' }}</div></td>
                     <td class="text-slate-400">←</td>
-                    <td><div class="font-medium">{{ $t->to->name }}</div><div class="text-xs text-slate-500">{{ FinancialAccount::TYPES[$t->to->type] ?? '' }}</div></td>
+                    <td><div class="font-medium">{{ $t->to->name }}</div><div class="text-xs text-slate-500">{{ FinancialAccount::LABELS[$t->to->type] ?? '' }}</div></td>
                     <td class="text-end font-semibold tabular-nums">{{ number_format((float) $t->amount, 2) }}</td>
                     <td class="text-end tabular-nums text-slate-500">{{ (float) $t->fee ? number_format((float) $t->fee, 2) : '—' }}</td>
                     <td class="text-xs text-slate-500" dir="auto">{{ $t->reference ?? '—' }}@if ($t->notes)<div class="max-w-48 truncate" title="{{ $t->notes }}">{{ $t->notes }}</div>@endif</td>
@@ -58,8 +58,8 @@
     </div>
 
     <x-form-dialog id="dlg-transfer" label="تحويل" :action="route('account-transfers.store')" wide>
-        <div><label class="label">من حساب</label><select name="from_account_id" class="input" required onchange="trHint()"><option value="">اختر…</option>@foreach ($grouped as $type => $list)<optgroup label="{{ FinancialAccount::TYPES[$type] }}">@foreach ($list as $a)<option value="{{ $a->id }}" data-balance="{{ (float) $a->balance }}" @selected(old('from_account_id') == $a->id)>{{ $label($a) }}</option>@endforeach</optgroup>@endforeach</select><div id="trBal" class="mt-1 text-xs text-slate-500"></div></div>
-        <div><label class="label">إلى حساب</label><select name="to_account_id" class="input" required><option value="">اختر…</option>@foreach ($grouped as $type => $list)<optgroup label="{{ FinancialAccount::TYPES[$type] }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected(old('to_account_id') == $a->id)>{{ $label($a) }}</option>@endforeach</optgroup>@endforeach</select></div>
+        <div><label class="label">من حساب</label><select name="from_account_id" class="input" required onchange="trHint()"><option value="">اختر…</option>@foreach ($grouped as $type => $list)<optgroup label="{{ FinancialAccount::LABELS[$type] }}">@foreach ($list as $a)<option value="{{ $a->id }}" data-balance="{{ (float) $a->balance }}" @selected(old('from_account_id') == $a->id)>{{ $label($a) }}</option>@endforeach</optgroup>@endforeach</select><div id="trBal" class="mt-1 text-xs text-slate-500"></div></div>
+        <div><label class="label">إلى حساب</label><select name="to_account_id" class="input" required><option value="">اختر…</option>@foreach ($grouped as $type => $list)<optgroup label="{{ FinancialAccount::LABELS[$type] }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected(old('to_account_id') == $a->id)>{{ $label($a) }}</option>@endforeach</optgroup>@endforeach</select></div>
         <div><label class="label">المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" value="{{ old('amount') }}"></div>
         <div><label class="label">رسوم التحويل (اختياري)</label><input name="fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0.00" value="{{ old('fee') }}"></div>
         <div><label class="label">التاريخ</label><input name="transfer_date" type="date" class="input" max="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('transfer_date') }}"></div>

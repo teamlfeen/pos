@@ -246,7 +246,7 @@
                     <tr>
                         <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $m->created_at->format('m-d H:i') }}</td>
                         <td>{{ $m->cashRegister?->name ?? '—' }}</td>
-                        <td>{{ \App\Models\CashMovement::METHODS[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">{{ $m->terminal->terminal_id }}</div>@endif</td>
+                        <td>{{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">{{ $m->terminal->terminal_id }}</div>@endif</td>
                         <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
                         <td>{{ $m->description ?? \App\Models\CashMovement::CATEGORIES[$m->category] }}</td>
                         <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in', 'text-rose-600 dark:text-rose-400' => $m->direction === 'out'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</td>

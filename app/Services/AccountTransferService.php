@@ -19,15 +19,19 @@ use Illuminate\Validation\ValidationException;
  */
 class AccountTransferService
 {
-    public function create(array $data, User $user): AccountTransfer
+    /** $system: تحويل من النظام (تحصيل/صرف شيك) — يسمح بحسابات الشيكات الوسيطة */
+    public function create(array $data, User $user, bool $system = false): AccountTransfer
     {
-        return DB::transaction(function () use ($data, $user) {
+        return DB::transaction(function () use ($data, $user, $system) {
             $accounts = FinancialAccount::where('establishment_id', $user->establishment_id)
                 ->whereIn('id', [$data['from_account_id'], $data['to_account_id']])->lockForUpdate()->get()->keyBy('id');
             $from = $accounts[$data['from_account_id']] ?? null;
             $to = $accounts[$data['to_account_id']] ?? null;
             if (! $from || ! $to || $from->id === $to->id) {
                 throw ValidationException::withMessages(['to_account_id' => 'اختر حسابين مختلفين.']);
+            }
+            if (! $system && ($from->isCheque() || $to->isCheque())) {
+                throw ValidationException::withMessages(['from_account_id' => 'حسابات الشيكات تتحرك من شاشة الشيكات (تحصيل أو ارتداد).']);
             }
             if (! $from->is_active || ! $to->is_active) {
                 throw ValidationException::withMessages(['from_account_id' => 'أحد الحسابين موقوف.']);
@@ -64,10 +68,13 @@ class AccountTransferService
     }
 
     /** الإلغاء يعكس الحركات بحركات مقابلة (السجل يبقى كامل) */
-    public function cancel(AccountTransfer $transfer, User $user, string $reason): AccountTransfer
+    public function cancel(AccountTransfer $transfer, User $user, string $reason, bool $system = false): AccountTransfer
     {
-        return DB::transaction(function () use ($transfer, $user, $reason) {
+        return DB::transaction(function () use ($transfer, $user, $reason, $system) {
             $transfer = AccountTransfer::whereKey($transfer->id)->lockForUpdate()->firstOrFail();
+            if (! $system && \App\Models\Cheque::where('account_transfer_id', $transfer->id)->exists()) {
+                throw ValidationException::withMessages(['transfer' => 'هذا تحويل تحصيل شيك — سجّل ارتداد الشيك من شاشة الشيكات.']);
+            }
             if ($transfer->isCancelled()) {
                 throw ValidationException::withMessages(['transfer' => 'السند ملغي بالفعل.']);
             }

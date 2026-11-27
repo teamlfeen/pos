@@ -113,7 +113,7 @@
         <div><label class="label" for="eos-leave">أيام إجازة غير مستخدمة</label><input id="eos-leave" name="leave_days" type="number" step="0.5" min="0" max="365" class="input" dir="ltr" oninput="eosQuote()"></div>
         <div><label class="label" for="eos-dues">مستحقات أخرى</label><input id="eos-dues" name="other_dues" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="راتب أيام، عمولات…" oninput="eosQuote()"></div>
         <div><label class="label" for="eos-ded">استقطاعات أخرى</label><input id="eos-ded" name="other_deductions" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="عهد، أضرار…" oninput="eosQuote()"></div>
-        <div><label class="label" for="eos-acc">تُصرف من حساب</label><select id="eos-acc" name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type }} ({{ $fmt($a->balance) }})</option>@endforeach</select></div>
+        <div><label class="label" for="eos-acc">تُصرف من حساب</label><select id="eos-acc" name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::LABELS[$a->type] ?? $a->type }} ({{ $fmt($a->balance) }})</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label" for="eos-notes">ملاحظات</label><input id="eos-notes" name="notes" maxlength="255" class="input" placeholder="اختياري"></div>
         <div id="eos-preview" class="rounded-xl border border-slate-200 p-3 text-sm sm:col-span-2 dark:border-slate-700"><span class="text-slate-500">…</span></div>
     </x-form-dialog>

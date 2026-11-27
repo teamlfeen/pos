@@ -1089,6 +1089,32 @@ class DatabaseSeeder extends Seeder
         if ($supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->where('balance', '<', -500)->orderBy('id')->first()) {
             $vouchers->create($supplier, $register, 'out', ['method' => $bank ? 'transfer' : 'cash', 'amount' => 500, 'financial_account_id' => $bank, 'reference' => $bank ? 'TRF-5521' : null], $cashier, 'دفعة على الحساب');
         }
+        // الشيكات (لشاشة «الشيكات»): مستلمة جا تاريخها وقادمة ومحصّلة ومرتدة، وصادرة للمورد تستحق قريب ومصروفة
+        if ($bank) {
+            $owner = User::where('establishment_id', $est->id)->where('email', 'admin@sabeel.test')->first() ?? $cashier;
+            $cheques = app(\App\Services\ChequeService::class);
+            $chq = function (Party $party, string $dir, float $amount, string $number, string $bankName, int $dueIn, int $agoDays) use ($vouchers, $register, $cashier) {
+                $v = $vouchers->create($party, $register, $dir, ['method' => 'cheque', 'amount' => $amount, 'cheque_number' => $number, 'cheque_bank' => $bankName,
+                    'due_date' => now()->addDays($dueIn)->toDateString()], $cashier, $dir === 'in' ? 'سداد بشيك مؤجل' : 'دفعة بشيك');
+                $v->forceFill(['created_at' => now()->subDays($agoDays)->setTime(10, 15)])->save();
+
+                return $v->cheque;
+            };
+            $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->orderBy('id')->get();
+            $c1 = $customers->first();
+            $c2 = $customers->get(1) ?? $c1;
+            if ($c1) {
+                $chq($c1, 'in', 1250, '004518', 'البنك الأهلي السعودي', -1, 2);
+                $chq($c2, 'in', 3400, '117302', 'مصرف الراجحي', 6, 1);
+                $chq($c1, 'in', 2000, '220145', 'بنك الرياض', 25, 0);
+                $cheques->collect($chq($c2, 'in', 1800, '090877', 'مصرف الإنماء', -3, 3), $bank, now()->subDay()->toDateString(), $owner);
+                $cheques->bounce($chq($c1, 'in', 950, '004402', 'البنك الأهلي السعودي', -2, 2), 'عدم كفاية الرصيد', $owner);
+            }
+            if ($supplier) {
+                $chq($supplier, 'out', 4200, '500031', 'مصرف الراجحي', 2, 1);
+                $cheques->collect($chq($supplier, 'out', 2600, '500027', 'مصرف الراجحي', -1, 3), $bank, now()->subDay()->toDateString(), $owner);
+            }
+        }
     }
 
     private function seedParties(Establishment $est): void

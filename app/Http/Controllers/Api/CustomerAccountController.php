@@ -62,7 +62,7 @@ class CustomerAccountController extends Controller
         $movement = $collections->collect($party, $request->user(), $data);
 
         return response()->json(['data' => [
-            'id' => $movement->id, 'amount' => (float) $movement->amount, 'method' => $movement->method, 'method_label' => CashMovement::METHODS[$movement->method],
+            'id' => $movement->id, 'amount' => (float) $movement->amount, 'method' => $movement->method, 'method_label' => CashMovement::VOUCHER_METHODS[$movement->method],
             'in_custody' => $movement->register_session_id === null && $movement->method === 'cash',
             'balance' => (float) $party->balance,
             'voucher_number' => $movement->voucher_number,
@@ -102,7 +102,7 @@ class CustomerAccountController extends Controller
                 'balance' => $user->custodyBalance(), 'limit' => $user->custody_limit === null ? null : (float) $user->custody_limit],
             'days' => $days,
             'items' => $items->map(fn (CashMovement $m) => [
-                'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::METHODS[$m->method] ?? $m->method,
+                'id' => $m->id, 'amount' => (float) $m->amount, 'method' => $m->method, 'method_label' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
                 'reference' => $m->reference, 'at' => $m->created_at->toIso8601String(),
                 'party' => $m->party ? ['id' => $m->party->id, 'name' => $m->party->name] : null,
                 'via' => $m->method === 'card' ? $m->terminal?->name : ($m->method === 'transfer' ? $m->financialAccount?->name : null),
@@ -127,7 +127,7 @@ class CustomerAccountController extends Controller
             'custody' => ['balance' => $user->custodyBalance(), 'limit' => $limit, 'available' => $limit === null ? null : round(max(0, $limit - $user->custodyBalance()), 2)],
             'terminals' => PaymentTerminal::whereIn('branch_id', $user->branchIds())->where('is_active', true)->where('integration', '!=', 'integrated')->orderBy('name')
                 ->get(['id', 'name', 'terminal_id', 'branch_id']),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('custodian_id')->where('type', '!=', 'cash')->orderBy('name')
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('custodian_id')->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')
                 ->get(['id', 'name', 'type']),
         ];
     }

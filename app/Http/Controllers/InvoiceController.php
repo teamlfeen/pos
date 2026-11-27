@@ -54,7 +54,7 @@ class InvoiceController extends Controller
             'returned' => $returned,
             'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
             'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
     }
 

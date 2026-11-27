@@ -346,7 +346,7 @@ class HrController extends Controller
         return view('hr.payroll-run', [
             'run' => $run->load('branch', 'account'),
             'items' => $run->items()->with('employee.branch', 'employee.department')->get()->sortBy('employee.code'),
-            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
         ]);
     }
 
@@ -387,7 +387,7 @@ class HrController extends Controller
 
     private function accounts(User $u)
     {
-        return FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('type')->orderBy('name')->get();
+        return FinancialAccount::where('establishment_id', $u->establishment_id)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get();
     }
 
     private function ownAdvance(Request $request, EmployeeAdvance $advance): User

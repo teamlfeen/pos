@@ -11,6 +11,9 @@ class CashMovement extends Model
 {
     public const METHODS = ['cash' => 'نقد', 'card' => 'شبكة', 'transfer' => 'تحويل'];
 
+    /** طرق سندات القبض والصرف (الشيك للسندات فقط — ما يدخل الدرج ولا نقطة البيع) */
+    public const VOUCHER_METHODS = self::METHODS + ['cheque' => 'شيك'];
+
     public const CATEGORIES = [
         'sale' => 'مبيعات',
         'sale_return' => 'مرتجع مبيعات',
@@ -118,6 +121,17 @@ class CashMovement extends Model
     public function reversal(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    /** الشيك المربوط بالسند */
+    public function cheque(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Cheque::class);
+    }
+
+    public function methodLabel(): string
+    {
+        return self::VOUCHER_METHODS[$this->method] ?? $this->method;
     }
 
     public function cancelledBy(): BelongsTo

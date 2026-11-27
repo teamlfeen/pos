@@ -81,7 +81,7 @@ class EndOfServiceController extends Controller
                 'count' => $current->count(),
             ],
             'nextMonth' => $this->eos->nextMonth($estId),
-            'accounts' => FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'active' => $rows->filter(fn ($r) => ! $r['settled'])->pluck('e'),
         ]);
     }

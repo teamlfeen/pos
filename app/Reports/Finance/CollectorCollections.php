@@ -63,7 +63,7 @@ class CollectorCollections extends Report
         if ($this->view($ctx) === 'details') {
             return $period->map(fn (CashMovement $m) => [
                 'at' => $m->created_at, 'collector' => $m->user?->name, 'customer' => $m->party?->name ?? '—',
-                'channel' => $m->channel === 'app' ? 'ميداني' : 'الصندوق', 'method' => CashMovement::METHODS[$m->method] ?? $m->method,
+                'channel' => $m->channel === 'app' ? 'ميداني' : 'الصندوق', 'method' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
                 'via' => $m->method === 'card' ? ($m->terminal?->name ?? '—') : ($m->method === 'transfer' ? ($m->financialAccount?->name ?? '—') : ($m->channel === 'app' ? 'عهدة نقدية' : 'درج الصندوق')),
                 'reference' => $m->reference ?: '—',
                 'status' => $inCustody($m) ? 'في العهدة' : ($m->custodyTransfer ? 'مسلّم ('.$m->custodyTransfer->number.')' : 'مقبوض'),

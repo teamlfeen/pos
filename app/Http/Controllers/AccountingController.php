@@ -304,7 +304,7 @@ class AccountingController extends Controller
         return view('accounting.vat', [
             'periods' => $periods, 'frequency' => $frequency,
             'unsettled' => ['output' => $vat->books($estId, 'vat_output', null, now(config('app.display_timezone'))->toDateString()), 'input' => $vat->books($estId, 'vat_input', null, now(config('app.display_timezone'))->toDateString()), 'payable' => $vat->books($estId, 'vat_payable', null, now(config('app.display_timezone'))->toDateString())],
-            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'lastFiled' => $filed->sortByDesc(fn ($r) => $r->period_end)->first(),
         ]);
     }
@@ -375,7 +375,7 @@ class AccountingController extends Controller
     private function assetForm(int $estId): array
     {
         return [
-            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => \App\Models\FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'departments' => $this->departments($estId),
             'allBranches' => Branch::where('establishment_id', $estId)->orderBy('id')->get(['id', 'name']),
         ];

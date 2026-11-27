@@ -65,7 +65,7 @@ class PosController extends Controller
                 ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(['id', 'name', 'type']),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(['id', 'name', 'type']),
             'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),

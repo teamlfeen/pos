@@ -120,7 +120,7 @@ class VatFiling
         if ($amount <= 0 || $amount - abs($open) > 0.004) {
             throw ValidationException::withMessages(['amount' => 'المبلغ بين 0.01 و'.number_format(abs($open), 2).'.']);
         }
-        $account = FinancialAccount::where('establishment_id', $r->establishment_id)->where('is_active', true)->find($accountId);
+        $account = FinancialAccount::where('establishment_id', $r->establishment_id)->selectable()->where('is_active', true)->find($accountId);
         if (! $account) {
             throw ValidationException::withMessages(['financial_account_id' => 'اختر حساباً مالياً فعّالاً.']);
         }

@@ -11,13 +11,13 @@
     <div><label class="label" for="adv-inst">عدد الأقساط</label><input id="adv-inst" name="installments" type="number" min="1" max="{{ \App\Services\AdvanceService::MAX_INSTALLMENTS }}" value="1" class="input" dir="ltr" required oninput="advPlan()"></div>
     <div><label class="label" for="adv-start">أول قسط من راتب</label><input id="adv-start" name="start_month" type="month" value="{{ $tzNow->format('Y-m') }}" min="{{ $tzNow->format('Y-m') }}" class="input" required></div>
     <div><label class="label" for="adv-date">تاريخ الصرف</label><input id="adv-date" name="issued_on" type="date" value="{{ $tzNow->toDateString() }}" max="{{ $tzNow->toDateString() }}" class="input"></div>
-    <div class="sm:col-span-2"><label class="label" for="adv-acc">يُصرف من حساب</label><select id="adv-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type }} ({{ number_format((float) $a->balance, 2) }})</option>@endforeach</select></div>
+    <div class="sm:col-span-2"><label class="label" for="adv-acc">يُصرف من حساب</label><select id="adv-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::LABELS[$a->type] ?? $a->type }} ({{ number_format((float) $a->balance, 2) }})</option>@endforeach</select></div>
     <div class="sm:col-span-2"><label class="label" for="adv-reason">السبب</label><input id="adv-reason" name="reason" maxlength="255" class="input" placeholder="اختياري"></div>
     <p id="adv-plan" class="text-sm text-slate-500 sm:col-span-2"></p>
 </x-form-dialog>
 <x-form-dialog id="dlg-repay" label="سداد سلفة" :action="'#'">
     <div><label class="label" for="rep-amount">المبلغ</label><input id="rep-amount" name="amount" type="number" step="0.01" min="0.01" class="input" dir="ltr" required></div>
-    <div><label class="label" for="rep-acc">يدخل حساب</label><select id="rep-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type }}</option>@endforeach</select></div>
+    <div><label class="label" for="rep-acc">يدخل حساب</label><select id="rep-acc" name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} — {{ \App\Models\FinancialAccount::LABELS[$a->type] ?? $a->type }}</option>@endforeach</select></div>
     <div class="sm:col-span-2"><label class="label" for="rep-note">ملاحظة</label><input id="rep-note" name="note" maxlength="120" class="input" placeholder="اختياري"></div>
 </x-form-dialog>
 <script>

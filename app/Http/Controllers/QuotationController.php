@@ -180,7 +180,7 @@ class QuotationController extends Controller
             'registers' => $registers,
             'allRegisters' => CashRegister::with('branch', 'openSession')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('name')->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'depositAvailable' => app(PrepaymentService::class)->available($q->party),
             'orderDeposit' => round((float) $q->deposits->where('status', 'open')->sum(fn ($d) => $d->remaining()), 2),
             'publicUrl' => route('quotations.public', $q->public_token),

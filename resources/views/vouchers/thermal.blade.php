@@ -49,8 +49,12 @@
         <tr><td>التاريخ</td><td class="n">{{ $v->created_at->timezone($tz)->format('Y-m-d H:i') }}</td></tr>
         <tr><td>{{ $in ? 'العميل' : 'المورد' }}</td><td style="text-align:left">{{ $party->name }}</td></tr>
         @if ($party->phone)<tr><td>الجوال</td><td class="n">{{ $party->phone }}</td></tr>@endif
-        <tr><td>الطريقة</td><td style="text-align:left">{{ CashMovement::METHODS[$v->method] ?? $v->method }}{{ $v->terminal ? ' · TID '.$v->terminal->terminal_id : '' }}{{ $v->method === 'transfer' ? ' · '.$v->financialAccount?->name : '' }}</td></tr>
-        @if ($v->reference)<tr><td>المرجع</td><td class="n">{{ $v->reference }}</td></tr>@endif
+        <tr><td>الطريقة</td><td style="text-align:left">{{ $v->methodLabel() }}{{ $v->terminal ? ' · TID '.$v->terminal->terminal_id : '' }}{{ $v->method === 'transfer' ? ' · '.$v->financialAccount?->name : '' }}</td></tr>
+        @if ($v->cheque)
+            <tr><td>رقم الشيك</td><td class="n">{{ $v->cheque->number }}</td></tr>
+            <tr><td>البنك</td><td style="text-align:left">{{ $v->cheque->bank_name }}</td></tr>
+            <tr><td>الاستحقاق</td><td class="n">{{ $v->cheque->due_date->format('Y-m-d') }}</td></tr>
+        @elseif ($v->reference)<tr><td>المرجع</td><td class="n">{{ $v->reference }}</td></tr>@endif
     </table>
     <div class="box c"><div>{{ $in ? 'المبلغ المستلم' : 'المبلغ المصروف' }}</div><div class="b lg n" style="text-align:center">{{ $f($v->amount) }} SAR</div><div style="font-size:.9em">{{ \App\Support\Tafqeet::sar((float) $v->amount) }}</div></div>
     @if ($allocs->isNotEmpty())

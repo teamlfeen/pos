@@ -157,7 +157,7 @@ class PurchaseOrderController extends Controller
             'advance' => ['balance' => $po->advanceBalance(), 'paid' => $po->advancePaid(), 'applied' => round((float) $po->purchases->sum('advance_applied'), 2), 'limit' => $this->service->advanceLimit($po)],
             'link' => $po->public_token ? route('purchase-orders.public', $po->public_token) : null,
             'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $po->branch_id)->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $po->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $po->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
     }
 

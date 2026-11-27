@@ -157,7 +157,7 @@
                 <label class="label">الحساب</label>
                 <select name="financial_account_id" class="input">
                     <option value="">—</option>
-                    @foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}" @selected(old('financial_account_id') == $a->id)>{{ $a->name }}</option>@endforeach
+                    @foreach ($accounts->whereIn('type', \App\Models\FinancialAccount::TRANSFER_TYPES) as $a)<option value="{{ $a->id }}" @selected(old('financial_account_id') == $a->id)>{{ $a->name }}</option>@endforeach
                 </select>
             </div>
             <div>

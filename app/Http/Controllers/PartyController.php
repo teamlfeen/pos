@@ -117,7 +117,7 @@ class PartyController extends Controller
             'perf' => $perf,
             'rows' => $rows,
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->where('type', '!=', 'cash')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
     }
 
@@ -201,13 +201,7 @@ class PartyController extends Controller
         $data = $request->validate([
             'direction' => ['required', Rule::in(['in', 'out'])],
             'cash_register_id' => ['required', Rule::in($user->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $user->branchIds())->pluck('id')->all())],
-            'method' => ['required', Rule::in(['cash', 'card', 'transfer'])],
-            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
-            'payment_terminal_id' => ['nullable', 'integer'],
-            'financial_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
-            'description' => ['nullable', 'string', 'max:255'],
-        ], ['reference.required_if' => 'اكتب رقم التحويل.']);
+        ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES);
 
         $register = CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']);
         $voucher = $vouchers->create($party, $register, $data['direction'], $data, $user, $data['description'] ?? null);

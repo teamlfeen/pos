@@ -37,7 +37,7 @@ class RegisterController extends Controller
 
         return view('registers', [
             'branches' => $branches,
-            'accounts' => FinancialAccount::with('branch')->where('establishment_id', $request->user()->establishment_id)->orderBy('type')->orderBy('name')->get(),
+            'accounts' => FinancialAccount::with('branch')->where('establishment_id', $request->user()->establishment_id)->selectable()->orderBy('type')->orderBy('name')->get(),
         ]);
     }
 }

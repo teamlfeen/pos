@@ -88,7 +88,7 @@
                 @csrf
                 <h3 class="text-lg font-bold">صرف رواتب {{ $run->monthLabel() }}</h3>
                 <p class="text-sm text-slate-500">يُسجَّل صافي كل موظف ({{ number_format((float) $run->total_net, 2) }} إجمالاً) كمصروف «رواتب» من الحساب المختار، على فرع الموظف وقسمه.</p>
-                <div><label class="label">الصرف من حساب</label><select name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ FinancialAccount::TYPES[$a->type] ?? $a->type }}) — رصيد {{ number_format((float) $a->balance, 2) }}</option>@endforeach</select></div>
+                <div><label class="label">الصرف من حساب</label><select name="financial_account_id" class="input" required>@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ FinancialAccount::LABELS[$a->type] ?? $a->type }}) — رصيد {{ number_format((float) $a->balance, 2) }}</option>@endforeach</select></div>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button>
                     <button class="btn btn-primary">تأكيد الصرف</button>

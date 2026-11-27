@@ -8,7 +8,8 @@
     $branch = $v->cashRegister?->branch;
     $allocs = collect($v->allocations ?? []);
     $onAccount = round((float) $v->amount - $allocs->sum('applied'), 2);
-    $method = CashMovement::METHODS[$v->method] ?? $v->method;
+    $method = $v->methodLabel();
+    if ($v->cheque) $method .= ' رقم '.$v->cheque->number.' — '.$v->cheque->bank_name.' — استحقاق '.$v->cheque->due_date->format('Y-m-d');
     if ($v->method === 'card' && $v->terminal) $method .= ' — '.$v->terminal->name.' (TID '.$v->terminal->terminal_id.')';
     if ($v->method === 'transfer' && $v->financialAccount) $method .= ' — '.$v->financialAccount->name;
     if ($v->method === 'cash' && $v->financialAccount?->custodian_id) $method .= ' — تحصيل ميداني';
@@ -109,7 +110,7 @@
     <table class="info">
         <tr>
             <td><span class="muted">{{ $in ? 'العميل' : 'المورد' }}</span><b>{{ $party->name }}</b><span class="muted">{{ $party->code }}@if ($party->phone) · <bdi dir="ltr">{{ $party->phone }}</bdi>@endif @if ($party->vat_number) · ض {{ $party->vat_number }}@endif</span></td>
-            <td><span class="muted">طريقة {{ $in ? 'القبض' : 'الصرف' }}</span><b>{{ $method }}</b>@if ($v->reference)<span class="muted">المرجع: <bdi dir="ltr">{{ $v->reference }}</bdi></span>@endif</td>
+            <td><span class="muted">طريقة {{ $in ? 'القبض' : 'الصرف' }}</span><b>{{ $method }}</b>@if ($v->reference && ! $v->cheque)<span class="muted">المرجع: <bdi dir="ltr">{{ $v->reference }}</bdi></span>@endif @if ($v->cheque && $v->cheque->status !== 'pending')<span class="muted">حالة الشيك: {{ $v->cheque->statusLabel() }}</span>@endif</td>
         </tr>
         <tr>
             <td><span class="muted">الفرع / الصندوق</span><b>{{ $branch?->name }} — {{ $v->cashRegister?->name }}</b></td>

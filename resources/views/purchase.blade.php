@@ -77,7 +77,7 @@
                 <h2 class="mb-3 font-bold">{{ $isReturn ? 'الاسترداد' : 'المدفوعات' }}</h2>
                 @forelse ($p->movements as $m)
                     <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                        <span>{{ \App\Models\CashMovement::METHODS[$m->method] }} · <span class="text-slate-500">{{ $m->financialAccount->name }}</span>@if ($m->reference)<div class="text-xs text-slate-500" dir="ltr">{{ $m->reference }}</div>@endif</span>
+                        <span>{{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }} · <span class="text-slate-500">{{ $m->financialAccount->name }}</span>@if ($m->reference)<div class="text-xs text-slate-500" dir="ltr">{{ $m->reference }}</div>@endif</span>
                         <span @class(['font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</span>
                     </div>
                 @empty

@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Cheque;
+use App\Models\FinancialAccount;
+use App\Services\ChequeService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/** الشيكات المستلمة والصادرة: المتابعة حسب الاستحقاق، التحصيل في البنك، الارتداد */
+class ChequeController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $u = $request->user();
+        abort_unless($u->can('manage-cash') || $u->can('reports'), 403);
+        $dir = $request->query('dir') === 'out' ? 'out' : 'in';
+        $status = array_key_exists((string) $request->query('status'), Cheque::STATUSES) || $request->query('status') === 'all' ? $request->query('status') : 'pending';
+        $tz = config('app.display_timezone');
+        $today = now($tz)->toDateString();
+        $base = Cheque::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
+        $q = trim((string) $request->query('q'));
+
+        $list = (clone $base)->where('direction', $dir)
+            ->when($status !== 'all', fn ($w) => $w->where('status', $status))
+            ->when($request->query('due') === 'overdue', fn ($w) => $w->whereDate('due_date', '<=', $today))
+            ->when($request->query('due') === 'week', fn ($w) => $w->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString()))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', 'like', "%$q%")->orWhere('bank_name', 'like', "%$q%")
+                ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('phone', 'like', "%$q%"))))
+            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number')
+            ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderBy($status === 'pending' ? 'due_date' : 'updated_at', $status === 'pending' ? 'asc' : 'desc')
+            ->paginate(25)->withQueryString();
+
+        $pending = (clone $base)->where('status', 'pending');
+        $stat = fn ($d, $w = null) => (object) ['count' => ($x = (clone $pending)->where('direction', $d)->when($w, $w))->count(), 'sum' => round((float) $x->sum('amount'), 2)];
+
+        return view('cheques.index', [
+            'list' => $list, 'dir' => $dir, 'status' => $status,
+            'summary' => [
+                'in' => $stat('in'), 'out' => $stat('out'),
+                'in_due' => $stat('in', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
+                'out_due' => $stat('out', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
+                'bounced' => (clone $base)->where('status', 'bounced')->where('bounced_at', '>=', now($tz)->startOfMonth()->utc())->count(),
+            ],
+            'banks' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'balance', 'type']),
+            'holding' => collect(['in', 'out'])->mapWithKeys(fn ($d) => [$d => FinancialAccount::where('establishment_id', $u->establishment_id)->where('type', $d === 'in' ? 'cheque_in' : 'cheque_out')->value('balance')]),
+        ]);
+    }
+
+    public function collect(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
+    {
+        $u = $this->authorizeAction($request, $cheque);
+        $data = $request->validate([
+            'bank_account_id' => ['required', 'integer'],
+            'settled_on' => ['required', 'date', 'before_or_equal:today'],
+        ], ['bank_account_id.required' => 'اختر الحساب البنكي.', 'settled_on.before_or_equal' => 'تاريخ التحصيل ما يكون في المستقبل.']);
+        $cheques->collect($cheque, (int) $data['bank_account_id'], $data['settled_on'], $u);
+
+        return back()->with('status', ($cheque->direction === 'in' ? 'تم تحصيل الشيك ' : 'تم تسجيل صرف الشيك ').$cheque->number.' بمبلغ '.number_format((float) $cheque->amount, 2).'.');
+    }
+
+    public function bounce(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
+    {
+        $u = $this->authorizeAction($request, $cheque);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'اكتب سبب الارتداد.']);
+        $cheques->bounce($cheque, $data['reason'], $u);
+
+        return back()->with('status', 'تم تسجيل ارتداد الشيك '.$cheque->number.' ورجع المبلغ على حساب '.$cheque->party?->name.'.');
+    }
+
+    private function authorizeAction(Request $request, Cheque $cheque)
+    {
+        $u = $request->user();
+        abort_unless($cheque->establishment_id === $u->establishment_id && $u->can('manage-cash') && $u->branchIds()->contains($cheque->branch_id), 404);
+
+        return $u;
+    }
+}
