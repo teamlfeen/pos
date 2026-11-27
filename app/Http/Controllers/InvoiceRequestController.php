@@ -65,9 +65,12 @@ class InvoiceRequestController extends Controller
         $data = $request->validate([
             'party_id' => ['nullable', 'integer'],
             'type' => ['nullable', 'in:simplified,standard'],
+            // أرقام القطع اللي اختارها الكاشير للأصناف المتتبَّعة
+            'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
             ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.financial_account_id', 'payments.*.reference'])),
         ]);
-        $invoice = $this->service->accept($invoiceRequest, $data['payments'], $user, array_filter(['party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null]));
+        $invoice = $this->service->accept($invoiceRequest, $data['payments'], $user, array_filter(['party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
+            'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all()]));
 
         return response()->json(PosController::invoicePayload($invoice), 201);
     }

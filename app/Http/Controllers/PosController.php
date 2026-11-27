@@ -30,6 +30,9 @@ class PosController extends Controller
             $reserved = \App\Services\Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
+            // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
+            $serials = \App\Models\SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
+                ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
@@ -41,6 +44,7 @@ class PosController extends Controller
                     'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked(),
                     'stock' => round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
                     'reserved' => $reserved[$p->id] ?? 0,
+                    'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                 ]);
@@ -124,6 +128,8 @@ class PosController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],
+            'items.*.serials' => ['nullable', 'array', 'max:1000'],
+            'items.*.serials.*' => ['string', 'max:60'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
             'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'deposit', 'points'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],

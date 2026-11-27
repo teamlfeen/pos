@@ -58,7 +58,8 @@
                 <tbody>
                 @foreach ($p->items as $i)
                     <tr>
-                        <td><div class="font-medium">{{ $i->product->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $i->product->sku }}</div>@if ($i->batch_no)<div class="text-xs text-slate-500">دفعة <span dir="ltr">{{ $i->batch_no }}</span> · ينتهي <bdi dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</bdi></div>@endif</td>
+                        <td><div class="font-medium">{{ $i->product->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $i->product->sku }}</div>@if ($i->batch_no)<div class="text-xs text-slate-500">دفعة <span dir="ltr">{{ $i->batch_no }}</span> · ينتهي <bdi dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</bdi></div>@endif
+                            @if ($i->serials)<details class="mt-1 text-xs"><summary class="cursor-pointer text-slate-500">{{ count($i->serials) }} رقم تسلسلي</summary><div class="mt-1 flex flex-wrap gap-1" dir="ltr">@foreach ($i->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div></details>@endif</td>
                         <td class="text-end tabular-nums">{{ $q($i->quantity) }}</td>
                         <td class="text-slate-500">{{ $i->unit_name }}</td>
                         <td class="text-end tabular-nums">{{ number_format((float) $i->unit_cost, 2) }}</td>
@@ -117,6 +118,14 @@
                                 <td @class(['text-end tabular-nums', 'text-rose-600 dark:text-rose-400' => $avail < $left])>{{ $q($avail) }}</td>
                                 <td><input name="lines[{{ $i->id }}]" type="number" step="any" min="0" max="{{ min($left, max(0, $avail)) }}" class="input !w-20 text-center tabular-nums sm:!w-28" dir="ltr" placeholder="0" @disabled($left <= 0) data-cost="{{ (float) $i->unit_cost }}" data-vat="{{ (float) $i->vat_rate }}" oninput="retTotal()"></td>
                             </tr>
+                            @if ($i->product->track_serials && ($serialsInStock[$i->product_id] ?? collect())->isNotEmpty())
+                                <tr><td colspan="5" class="!pt-0"><div class="flex flex-wrap gap-1.5 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-800/60" dir="ltr" data-ret-serials="{{ $i->id }}" data-factor="{{ max(1, (float) $i->unit_factor) }}">
+                                    <span class="w-full text-slate-500" dir="rtl">اختر القطع المردودة (بدون اختيار = الأقدم):</span>
+                                    @foreach ($serialsInStock[$i->product_id] as $sn)
+                                        <label class="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 font-mono dark:border-slate-700"><input type="checkbox" name="serials[{{ $i->id }}][]" value="{{ $sn->serial }}" onchange="retSerial(this)"> {{ $sn->serial }}</label>
+                                    @endforeach
+                                </div></td></tr>
+                            @endif
                         @endforeach
                         </tbody>
                     </table>
@@ -140,6 +149,12 @@
         </dialog>
         @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
         <script>
+            // اختيار القطع يحدد كمية المردود (القطع بالوحدة الأساسية)
+            function retSerial(cb) {
+                const box = cb.closest('[data-ret-serials]'), input = document.querySelector(`#dlg-return [name="lines[${box.dataset.retSerials}]"]`);
+                input.value = (box.querySelectorAll('input:checked').length / box.dataset.factor) || '';
+                retTotal();
+            }
             function retTotal() {
                 let t = 0;
                 document.querySelectorAll('#dlg-return [data-cost]').forEach(i => { const n = Math.round((parseFloat(i.value) || 0) * i.dataset.cost * 100) / 100; t += n + Math.round(n * i.dataset.vat) / 100; });

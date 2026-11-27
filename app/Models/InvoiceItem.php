@@ -14,6 +14,7 @@ class InvoiceItem extends Model
     protected function casts(): array
     {
         return [
+            'serials' => 'array',
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:4',
             'discount' => 'decimal:2',

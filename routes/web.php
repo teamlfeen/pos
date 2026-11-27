@@ -304,6 +304,8 @@ Route::middleware('auth')->group(function () {
     });
     Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'index'])->name('labels.index');
     Route::post('/labels/print', [\App\Http\Controllers\LabelController::class, 'print'])->name('labels.print');
+    Route::get('/serials', [\App\Http\Controllers\SerialNumberController::class, 'index'])->name('serials.index');
+    Route::get('/serials/{serial}', [\App\Http\Controllers\SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
     Route::get('/batches', [\App\Http\Controllers\StockBatchController::class, 'index'])->name('batches.index');
     Route::match(['post', 'put'], '/batches/{batch}/dispose', [\App\Http\Controllers\StockBatchController::class, 'dispose'])->name('batches.dispose');
     Route::get('/stock-counts', [\App\Http\Controllers\StockCountController::class, 'index'])->name('stock-counts.index');

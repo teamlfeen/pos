@@ -61,7 +61,7 @@ class InvoiceRequestService
             $invoice = $this->sales->create($locked->cashRegister, [
                 'party_id' => $overrides['party_id'] ?? $locked->party_id,
                 'type' => $overrides['type'] ?? 'simplified',
-                'items' => $locked->items,
+                'items' => array_map(fn ($i) => isset($overrides['serials'][(int) $i['product_id']]) ? $i + ['serials' => $overrides['serials'][(int) $i['product_id']]] : $i, $locked->items),
                 'payments' => $payments,
                 'notes' => $locked->notes,
             ], $cashier, ['invoice_request_id' => $locked->id]);

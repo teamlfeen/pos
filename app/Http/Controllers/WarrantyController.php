@@ -27,6 +27,8 @@ class WarrantyController extends Controller
         return view('warranty', [
             'items' => (clone $base)->with('invoice.party', 'invoice.branch', 'warrantyAgent')
                 ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('serial_number', $q)
+                    // جهاز من عدة قطع بنفس السطر: الأرقام محفوظة مفصولة بفواصل
+                    ->orWhere('serial_number', 'like', '%'.mb_strtoupper($q).'%')
                     ->orWhereHas('invoice', fn ($i) => $i->where('number', 'like', "%{$q}%")
                         ->orWhereHas('party', fn ($p) => $p->where('phone', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")))))
                 ->when($status === 'active', fn ($w) => $w->where('warranty_ends_on', '>=', $today))

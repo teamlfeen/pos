@@ -10,6 +10,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseOrder;
+use App\Models\SerialNumber;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,15 @@ class PurchaseService
             if ($product->track_batches && ($batchNo === '' || empty($row['expires_on']))) {
                 throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الدفعات: اكتب رقم الدفعة وتاريخ الانتهاء."]);
             }
-            $lines[] = ['purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            // الصنف المتتبَّع بالرقم التسلسلي: رقم لكل قطعة (بالوحدة الأساسية)
+            $serials = $product->track_serials ? SerialNumber::parse($row['serials'] ?? []) : null;
+            if ($product->track_serials) {
+                $pieces = $qty * ($unit ? (float) $unit->factor : 1.0);
+                if (abs($pieces - round($pieces)) > 0.0005 || count($serials) !== (int) round($pieces)) {
+                    throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: اكتب رقم لكل قطعة (".(int) round($pieces).' رقم، مكتوب '.count($serials).').']);
+                }
+            }
+            $lines[] = ['serials' => $serials, 'purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -107,12 +116,12 @@ class PurchaseService
                     'product_id' => $product->id, 'quantity' => $line['quantity'], 'unit_cost' => $line['unit_cost'],
                     'product_unit_id' => $line['unit']?->id, 'unit_name' => $line['unit']?->name ?? Product::unitLabel($product->unit), 'unit_factor' => $line['factor'],
                     'vat_rate' => $line['vat_rate'], 'tax_category' => $line['tax_category'], 'tax_exemption_code' => $line['tax_exemption_code'], 'tax_exemption_reason' => $line['tax_exemption_reason'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
-                    'batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'], 'purchase_order_item_id' => $line['purchase_order_item_id'],
+                    'batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'], 'purchase_order_item_id' => $line['purchase_order_item_id'], 'serials' => $line['serials'],
                 ]);
                 $baseQty = $line['quantity'] * $line['factor'];
                 $baseCost = $line['unit_cost'] / $line['factor'];
                 $this->stock->move($location->id, $product, $baseQty, 'purchase', $purchase, $user, $baseCost, true,
-                    $line['batch_no'] ? ['batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on']] : null);
+                    array_filter(['batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'], 'serials' => $line['serials']]) ?: null);
                 $this->stock->updateAverageCost($product, $baseQty, $baseCost);
             }
 
@@ -189,7 +198,8 @@ class PurchaseService
                 }
                 $net = round($qty * (float) $item->unit_cost, 2);
                 $vat = round($net * (float) $item->vat_rate / 100, 2);
-                $lines[] = compact('item', 'qty', 'net', 'vat') + ['total' => round($net + $vat, 2)];
+                // الصنف المتتبَّع: القطع المختارة للمردود، وإلا الأقدم من نفس فاتورة الشراء
+                $lines[] = compact('item', 'qty', 'net', 'vat') + ['total' => round($net + $vat, 2), 'serials' => SerialNumber::parse($data['serials'][$item->id] ?? [])];
             }
             if (! $lines) {
                 throw ValidationException::withMessages(['lines' => 'حدد كمية مردود لصنف واحد على الأقل.']);
@@ -244,7 +254,7 @@ class PurchaseService
                 $baseQty = $l['qty'] * $factor;
                 $baseCost = (float) $item->unit_cost / $factor;
                 // مردود صنف متتبَّع يخرج من نفس دفعة الاستلام
-                $this->stock->move($original->location_id, $item->product, -$baseQty, 'purchase_return', $return, $user, $baseCost, false, $item->batch_no ? ['batch_no' => $item->batch_no] : null);
+                $this->stock->move($original->location_id, $item->product, -$baseQty, 'purchase_return', $return, $user, $baseCost, false, array_filter(['batch_no' => $item->batch_no, 'serials' => $l['serials'] ?? null, 'prefer_purchase' => $original->id]));
                 $this->stock->updateAverageCost($item->product->refresh(), -$baseQty, $baseCost);
             }
 

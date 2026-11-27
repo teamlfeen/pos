@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\SerialNumber;
 use App\Models\User;
 use App\Support\DocumentNumber;
 use App\Support\ZatcaQr;
@@ -58,6 +59,7 @@ class ReturnService
                 'discount' => round((float) $item->discount * $ratio, 2),
                 'vat' => round((float) $item->vat * $ratio, 2),
                 'line_total' => round((float) $item->line_total * $ratio, 2),
+                'serials' => SerialNumber::parse($row['serials'] ?? []),
             ];
         }
         if (! $lines) {
@@ -98,7 +100,7 @@ class ReturnService
 
             foreach ($lines as $line) {
                 $item = $line['item'];
-                $note->items()->create([
+                $noteItem = $note->items()->create([
                     'product_id' => $item->product_id,
                     'original_item_id' => $item->id,
                     'name' => $item->name,
@@ -118,7 +120,10 @@ class ReturnService
                 ]);
                 if ($item->product) {
                     $factor = (float) $item->unit_factor ?: 1;
-                    $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original]);
+                    $movement = $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
+                    if ($item->product->track_serials && ($back = SerialService::forMovement($movement))) {
+                        $noteItem->update(['serials' => $back, 'serial_number' => mb_substr(implode(', ', $back), 0, 100)]);
+                    }
                 }
             }
 

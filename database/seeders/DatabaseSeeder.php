@@ -159,6 +159,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPurchaseRequests($est, $owner);
             $this->seedInvoiceRequests($est, $cashier, $employee);
             $this->seedTransferRequests($est, $owner, $employee);
+            $this->seedSerials($est, $owner, $cashier);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -868,6 +869,44 @@ class DatabaseSeeder extends Seeder
                 \App\Models\StockBatch::create(['product_id' => $dates->id, 'location_id' => $location->id, 'batch_no' => $no.'-'.$location->id,
                     'expires_on' => now($tz)->addDays($days)->toDateString(), 'quantity' => $qty, 'received_on' => now($tz)->subDays(30)->toDateString()]);
             }
+        }
+    }
+
+    /** جوال بأرقام IMEI: 10 قطع مشتراة، 3 مباعة (واحدة لعميل)، 2 في الطريق لمستودع الفرع */
+    private function seedSerials(Establishment $est, User $owner, User $cashier): void
+    {
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        $supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->first();
+        if (! $register || ! $supplier) {
+            return;
+        }
+        $phone = Product::create([
+            'establishment_id' => $est->id, 'category_id' => Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'إلكترونيات'])->id, 'sku' => 'PHONE-A15',
+            'name' => 'جوال جالكسي A15 128GB', 'price' => 799, 'cost' => 610, 'unit' => 'حبة', 'track_serials' => true,
+            'warranty_months' => 24, 'warranty_by' => 'store',
+        ]);
+        $phone->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '8806095300015']);
+        // IMEI صالحة (رقم التحقق Luhn)
+        $imei = function (int $n): string {
+            $body = '35693811'.str_pad((string) (420000 + $n), 6, '0', STR_PAD_LEFT);
+            $sum = 0;
+            foreach (str_split($body) as $i => $d) {
+                $d = (int) $d * ($i % 2 ? 2 : 1);
+                $sum += $d > 9 ? $d - 9 : $d;
+            }
+
+            return $body.((10 - $sum % 10) % 10);
+        };
+        $serials = array_map($imei, range(1, 10));
+        app(\App\Services\PurchaseService::class)->create(['party_id' => $supplier->id, 'location_id' => $register->location_id, 'supplier_invoice_number' => 'SAM-88120',
+            'items' => [['product_id' => $phone->id, 'quantity' => 10, 'unit_cost' => 610, 'serials' => implode("\n", $serials)]]], $owner);
+        $sales = app(\App\Services\SaleService::class);
+        $customer = Party::where('establishment_id', $est->id)->where('name', 'محمد العتيبي')->first();
+        $sales->create($register, ['party_id' => $customer?->id, 'items' => [['product_id' => $phone->id, 'quantity' => 1, 'serials' => [$serials[2]]]], 'payments' => [['method' => 'cash', 'amount' => 1000]]], $cashier);
+        $sales->create($register, ['items' => [['product_id' => $phone->id, 'quantity' => 2, 'serials' => [$serials[0], $serials[5]]]], 'payments' => [['method' => 'cash', 'amount' => 2000]]], $cashier);
+        $to = Location::where('branch_id', $register->branch_id)->where('id', '!=', $register->location_id)->first();
+        if ($to) {
+            app(\App\Services\StockTransferService::class)->transfer(['from_location_id' => $register->location_id, 'to_location_id' => $to->id, 'items' => [['product_id' => $phone->id, 'quantity' => 2]], 'notes' => 'جوالات للمستودع'], $owner);
         }
     }
 

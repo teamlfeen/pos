@@ -136,6 +136,7 @@
             byCode[p.sku] = {p, qty: 1};
             p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
+            p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
         });
         let cart = [], pays = [], requestId = null, cat = null;
         const $ = id => document.getElementById(id);
@@ -234,7 +235,26 @@
         }
 
         // السطر = صنف + وحدة؛ الكمية بوحدة البيع والمخزون بالأساسية (× المعامل)
-        function add(p, qty = 1, price = null, unit = null) {
+        // الصنف المتتبَّع بالرقم التسلسلي: سطر واحد بالوحدة الأساسية، الكمية = القطع المختارة (+ «بدون رقم» لو الرصيد قديم)
+        const usedSerials = () => new Set(cart.flatMap(l => l.serials || []));
+        function addSerial(p, serial = null) {
+            let l = cart.find(x => x.id === p.id && x.track);
+            const used = usedSerials();
+            if (serial && used.has(serial)) return flash(`الرقم ${serial} مضاف للفاتورة مسبقاً`);
+            serial ??= p.sn.find(s => !used.has(s)) ?? null; // بدون مسح = الأقدم المتوفر (يقدر يبدّله)
+            if (!l) cart.push(l = {id: p.id, name: p.name, unit_id: null, unit: p.unit, factor: 1, price: p.price, base: p.price, fixed: false, qty: 0, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', track: true, serials: [], loose: 0});
+            if (serial) l.serials.push(serial); else if (p.stock - l.qty > 0 || !p.stocked) l.loose++; else return flash(`لا توجد قطع متوفرة من «${p.name}»`);
+            l.qty = l.serials.length + l.loose;
+            render();
+        }
+        function flash(msg) { $('err').textContent = msg; $('err').classList.remove('hidden'); setTimeout(() => $('err').classList.add('hidden'), 3500); }
+        const serialCell = (l, i) => {
+            const p = products.find(x => x.id === l.id), used = usedSerials(), free = p.sn.filter(s => !used.has(s));
+            return `<div class="mt-1 flex flex-wrap items-center gap-1" dir="ltr">${l.serials.map(s => `<span class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] dark:border-slate-600 dark:bg-slate-800">${esc(s)}<button type="button" data-snrm="${i}" data-sn="${esc(s)}" class="text-rose-600" title="إزالة القطعة">✕</button></span>`).join('')}${l.loose ? `<span class="badge" dir="rtl">${l.loose} بدون رقم</span>` : ''}
+                ${free.length ? `<select data-snadd="${i}" class="input !w-auto !px-2 !py-0.5 font-mono text-xs" aria-label="إضافة قطعة برقمها"><option value="">＋ رقم…</option>${free.map(s => `<option>${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
+        };
+        function add(p, qty = 1, price = null, unit = null, serial = null) {
+            if (p.track) return addSerial(p, serial);
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
             const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr);
             if (found) found.qty += qty; else cart.push({id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
@@ -255,8 +275,8 @@
             reprice();
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr>
-                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
-                    <td><input type="number" min="0.001" step="any" value="${l.qty}" data-i="${i}" data-f="qty" class="input !px-2 !py-1 tabular-nums"></td>
+                    <td><div class="font-medium">${esc(l.name)}</div>${(pr => pr ? `<div class="mt-0.5 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></div>` : '')(promoFor(l))}<div class="flex flex-wrap items-center gap-1 text-xs text-slate-500">${unitPicker(l, i)} <span class="tabular-nums">${money(l.price)}</span>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="tabular-nums text-slate-400">${money(l.base)}</s>` : ''}${l.warranty ? ` · <span class="badge">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}</div>${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}</td>
+                    <td><input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"`} class="input !px-2 !py-1 tabular-nums ${l.track ? 'bg-slate-50 dark:bg-slate-800' : ''}"></td>
                     <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount" class="input !px-2 !py-1 tabular-nums" placeholder="0"></td>
                     <td class="text-end font-semibold tabular-nums">${money(line(l).total)}</td>
                     <td><button type="button" data-del="${i}" class="text-rose-600" title="حذف">✕</button></td>
@@ -338,7 +358,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.serial || null})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: +l.discount || 0, serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null})),
             };
             const url = requestId ? `{{ url('/invoice-requests') }}/${requestId}/accept` : `{{ route('pos.store') }}`;
@@ -351,6 +371,7 @@
                 $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
                 $('dLink').textContent = 'نسخ الرابط';
+                const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
                 products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l) * 1000) / 1000; });
                 const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
                 if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
@@ -368,7 +389,7 @@
         function loadRequest(r) {
             clear(); requestId = r.id;
             $('party').value = r.party_id || '';
-            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (p) { add(p, +i.quantity, null, p.units.find(u => u.id === i.unit_id) ?? null); cart[cart.length - 1].discount = +i.discount || 0; } });
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); cart.find(l => l.id === p.id && l.track).discount = +i.discount || 0; return; } add(p, +i.quantity, null, p.units.find(u => u.id === i.unit_id) ?? null); cart[cart.length - 1].discount = +i.discount || 0; });
             $('reqBadge').textContent = 'تحصيل طلب ' + r.number; $('reqBadge').classList.remove('hidden');
             render();
         }
@@ -379,7 +400,8 @@
             const v = e.target.value.trim();
             let m = byCode[v];
             if (!m) { const hits = products.filter(p => p.name.toLowerCase().includes(v.toLowerCase())); if (hits.length === 1) m = {p: hits[0], qty: 1}; }
-            if (m) { add(m.p, m.qty, m.price, m.unit); e.target.value = ''; renderGrid(); }
+            if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
+            if (m) { add(m.p, m.qty, m.price, m.unit, m.serial); e.target.value = ''; renderGrid(); }
         });
         $('scan').addEventListener('input', renderGrid);
         $('grid').addEventListener('click', e => {
@@ -402,6 +424,8 @@
         $('cart').addEventListener('change', e => { const i = e.target.dataset.i; if (i !== undefined) { cart[i][e.target.dataset.f] = Math.max(0, +e.target.value); if (!cart[i].qty) cart.splice(i, 1); render(); } });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
+        $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
+        $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i]; l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); render(); } });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { cart.splice(i, 1); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => { const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); } });

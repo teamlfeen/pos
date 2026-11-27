@@ -80,6 +80,10 @@
                 <div class="col-span-6 grid min-w-0 sm:col-span-8 grid-cols-1 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-2 dark:bg-slate-800/60" data-batch hidden>
                     <input name="items[${i}][batch_no]" class="input !py-1.5" placeholder="رقم الدفعة (Lot)" maxlength="40" dir="ltr" aria-label="رقم الدفعة">
                     <label class="flex min-w-0 items-center gap-2 text-xs text-slate-500"><span class="shrink-0">ينتهي</span><input name="items[${i}][expires_on]" type="date" class="input min-w-0 flex-1 !py-1.5" aria-label="تاريخ الانتهاء"></label>
+                </div>
+                <div class="col-span-6 min-w-0 space-y-1 rounded-lg bg-slate-50 p-2 sm:col-span-8 dark:bg-slate-800/60" data-serials hidden>
+                    <textarea name="items[${i}][serials]" rows="2" class="input !py-1.5 font-mono text-xs placeholder:font-sans" dir="ltr" placeholder="الأرقام التسلسلية / IMEI — رقم في كل سطر (امسح بالقارئ)" aria-label="الأرقام التسلسلية"></textarea>
+                    <div class="text-xs text-slate-500" data-serial-count></div>
                 </div>`;
             const [ps, us] = row.querySelectorAll('select'), cost = row.querySelector('[name$="[unit_cost]"]');
             // وحدات الصنف: الأساسية + علبة/كرتون، وتكلفة الوحدة المختارة
@@ -91,10 +95,25 @@
                 const b = row.querySelector('[data-batch]');
                 b.hidden = !p.batches;
                 b.querySelectorAll('input').forEach(el => el.required = p.batches);
+                row.querySelector('[data-serials]').hidden = !p.serials;
+                row.querySelector('[data-serials] textarea').required = p.serials;
+                countSerials();
                 cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2);
             };
+            // عدّاد الأرقام مقابل عدد القطع (الكمية × معامل الوحدة)
+            const countSerials = () => {
+                const box = row.querySelector('[data-serials]');
+                if (box.hidden) return;
+                const factor = +(pProducts.find(x => x.id === +ps.value).units.find(u => u.id === +us.value)?.factor || 1);
+                const need = Math.round((+row.querySelector('[name$="[quantity]"]').value || 0) * factor);
+                const list = [...new Set(box.querySelector('textarea').value.split(/[\s,;،]+/).map(s => s.trim().toUpperCase()).filter(Boolean))];
+                const out = box.querySelector('[data-serial-count]');
+                out.textContent = `${list.length} من ${need} قطعة` + (list.length === need ? ' ✓' : '');
+                out.className = 'text-xs ' + (list.length === need ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400');
+            };
+            row.addEventListener('input', countSerials);
             ps.onchange = fillUnits;
-            us.onchange = () => cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2);
+            us.onchange = () => { cost.value = (+us.selectedOptions[0].dataset.cost).toFixed(2); countSerials(); };
             fillUnits();
             document.getElementById('pItems').append(row);
         }

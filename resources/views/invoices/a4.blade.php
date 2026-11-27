@@ -100,7 +100,7 @@
         @foreach ($invoice->items as $i => $item)
             <tr>
                 <td>{{ $i + 1 }}</td>
-                <td>{{ $item->name }}@if ($item->promotion_name)<div class="muted" style="font-size:10px">عرض: {{ $item->promotion_name }} (−{{ V::money($item->promotion_discount) }})</div>@endif</td>
+                <td>{{ $item->name }}@if ($item->promotion_name)<div class="muted" style="font-size:10px">عرض: {{ $item->promotion_name }} (−{{ V::money($item->promotion_discount) }})</div>@endif @if ($item->serials)<div class="muted" dir="ltr" style="font-size:10px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td>
                 <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                 <td class="num">{{ V::money($item->unit_price) }}</td>
                 <td class="num">{{ V::money($item->discount) }}</td>
@@ -127,7 +127,7 @@
             <b>الضمان</b>
             @foreach ($warranties as $item)
                 <div style="margin-top:4px">
-                    <b>{{ $item->name }}</b>@if ($item->serial_number) <span class="muted" dir="ltr">S/N {{ $item->serial_number }}</span>@endif — {{ $item->warrantyText() }}
+                    <b>{{ $item->name }}</b>@if ($item->serials) <span class="muted" dir="ltr">SN {{ implode(' · ', $item->serials) }}</span>@elseif ($item->serial_number) <span class="muted" dir="ltr">S/N {{ $item->serial_number }}</span>@endif — {{ $item->warrantyText() }}
                     @if ($item->warranty_by === 'agent' && $item->warrantyAgent)
                         <div class="muted">الوكيل: {{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) · <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @if ($item->warrantyAgent->service_center ?: $item->warrantyAgent->address) · {{ $item->warrantyAgent->service_center ?: trim($item->warrantyAgent->city.' '.$item->warrantyAgent->address) }}@endif</div>
                     @endif

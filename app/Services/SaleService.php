@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\PriceList;
 use App\Models\Product;
+use App\Models\SerialNumber;
 use App\Models\TerminalTransaction;
 use App\Models\User;
 use App\Payments\Terminals\TerminalPaymentService;
@@ -108,8 +109,13 @@ class SaleService
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
-                $invoice->items()->create($line);
-                $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative);
+                $item = $invoice->items()->create($line);
+                $movement = $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative,
+                    $product->track_serials ? ['serials' => $line['serials'] ?? []] : null);
+                // القطع اللي انباعت فعلاً (المختارة أو الأقدم) تنحفظ على السطر للفاتورة والضمان
+                if ($product->track_serials && ($sold = SerialService::forMovement($movement))) {
+                    $item->update(['serials' => $sold, 'serial_number' => mb_substr(implode(', ', $sold), 0, 100)]);
+                }
             }
 
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
@@ -206,6 +212,7 @@ class SaleService
                 'warranty_agent_id' => $product->hasWarranty() && $product->warranty_by === 'agent' ? $product->warranty_agent_id : null,
                 'warranty_ends_on' => $product->hasWarranty() ? now(config('app.display_timezone'))->addMonthsNoOverflow((int) $product->warranty_months)->toDateString() : null,
                 'serial_number' => isset($item['serial_number']) ? (mb_substr(trim((string) $item['serial_number']), 0, 100) ?: null) : null,
+                'serials' => $product->track_serials ? (SerialNumber::parse($item['serials'] ?? ($item['serial_number'] ?? null)) ?: null) : null,
             ];
         }
 

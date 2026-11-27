@@ -48,13 +48,13 @@
     <hr>
     <table>
         @foreach ($invoice->items as $item)
-            <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif</td></tr>
+            <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif @if ($item->serials)<div dir="ltr" style="font-weight:normal;font-size:11px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td></tr>
             <tr>
                 <td>{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }} × {{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}@if ((float) $item->discount > 0) <span>(خصم {{ V::money($item->discount) }})</span>@endif</td>
                 <td class="n">{{ V::money($item->line_total) }}</td>
             </tr>
             @if ($invoice->kind === 'sale' && $item->hasWarranty())
-                <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
+                <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
                     @if ($item->warranty_by === 'agent' && $item->warrantyAgent)<br>{{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @endif</td></tr>
             @endif
         @endforeach

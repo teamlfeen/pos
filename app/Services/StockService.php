@@ -62,6 +62,10 @@ class StockService
         if ($product->track_batches) {
             app(BatchService::class)->apply($movement, $product, $current, $batch);
         }
+        // الأرقام التسلسلية/IMEI: كل قطعة وين راحت ($batch['serials'] / restore_from)
+        if ($product->track_serials) {
+            app(SerialService::class)->apply($movement, $product, $current, $batch);
+        }
 
         return $movement;
     }

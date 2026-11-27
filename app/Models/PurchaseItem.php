@@ -14,6 +14,7 @@ class PurchaseItem extends Model
     protected function casts(): array
     {
         return [
+            'serials' => 'array',
             'quantity' => 'decimal:3',
             'unit_cost' => 'decimal:4',
             'expires_on' => \App\Casts\DateOnly::class,
