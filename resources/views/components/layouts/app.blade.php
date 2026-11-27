@@ -153,10 +153,6 @@
                 </div>
             @endforeach
         </nav>
-        <div class="rail-text border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
-            <div class="px-2 font-medium">{{ $u->name }}</div>
-            <div class="px-2 text-xs text-slate-500">{{ $u->roleName() }}</div>
-        </div>
     </aside>
     </div>
 
