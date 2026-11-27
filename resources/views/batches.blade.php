@@ -27,7 +27,7 @@
         <div class="flex flex-wrap gap-1">@foreach ($tabs as $k => $label)<a href="{{ route('batches.index', ['state' => $k] + request()->only('location', 'q')) }}" @class(['btn !py-1.5', 'btn-primary' => $state === $k, 'btn-ghost' => $state !== $k])>{{ $label }}</a>@endforeach</div>
         <input type="hidden" name="state" value="{{ $state }}">
         <select name="location" class="input w-full !py-1.5 sm:w-auto" onchange="this.form.submit()" aria-label="الموقع"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach</select>
-        <div class="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1"><input name="q" value="{{ request('q') }}" class="input min-w-0 flex-1 !py-1.5" placeholder="الصنف أو رقم الدفعة"><button class="btn btn-ghost !py-1.5">بحث</button></div>
+        <div class="flex w-full min-w-0 gap-2 sm:w-auto sm:min-w-64 sm:flex-1"><input name="q" value="{{ request('q') }}" class="input min-w-0 flex-1 !py-1.5" placeholder="الصنف أو رقم الدفعة"><button class="btn btn-ghost !py-1.5">بحث</button></div>
     </form>
 
     <div class="card overflow-x-auto">

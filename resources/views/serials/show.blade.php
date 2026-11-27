@@ -22,7 +22,7 @@
                 <dt class="text-slate-500">الصنف</dt><dd class="font-medium">{{ $sn->product->name }} <span class="text-xs text-slate-500" dir="ltr">#{{ $sn->product->sku }}</span></dd>
                 <dt class="text-slate-500">الموقع</dt><dd>{{ $sn->location ? $sn->location->branch->name.' · '.$sn->location->name : '—' }}</dd>
                 <dt class="text-slate-500">التكلفة</dt><dd class="tabular-nums">{{ number_format((float) $sn->cost, 2) }}</dd>
-                <dt class="text-slate-500">المورد</dt><dd>{{ $sn->supplier?->name ?? '—' }}@if ($sn->purchase) · <a href="{{ route('purchases.show', $sn->purchase) }}" class="text-brand-600 hover:underline" dir="ltr">{{ $sn->purchase->number }}</a>@endif</dd>
+                <dt class="text-slate-500">المورد</dt><dd>{{ $sn->supplier?->name ?? '—' }}@if ($sn->purchase) · @can('purchase')<a href="{{ route('purchases.show', $sn->purchase) }}" class="text-brand-600 hover:underline" dir="ltr">{{ $sn->purchase->number }}</a>@else<bdi dir="ltr">{{ $sn->purchase->number }}</bdi>@endcan @endif</dd>
                 <dt class="text-slate-500">الاستلام</dt><dd><bdi dir="ltr">{{ $sn->received_on?->format('Y-m-d') ?? '—' }}</bdi></dd>
                 @if ($sn->status === 'sold')
                     <dt class="text-slate-500">العميل</dt><dd>@if ($sn->customer)<a href="{{ route('parties.show', $sn->customer) }}" class="text-brand-600 hover:underline">{{ $sn->customer->name }}</a>@else عميل نقدي @endif</dd>

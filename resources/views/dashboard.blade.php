@@ -257,11 +257,11 @@
                 </tbody>
             </table>
         </div>
-        @php $h = $stockHealth; $rep = fn ($v) => route('reports.show', ['key' => 'stock-planning', 'plan_view' => $v]); @endphp
+        @php $h = $stockHealth; $rep = fn ($v) => route('reports.show', ['key' => 'stock-planning', 'plan_view' => $v]); $repOk = auth()->user()->can('reports'); @endphp
         <div class="card">
-            <div class="mb-3 flex items-center justify-between gap-2"><h2 class="font-bold">صحة المخزون</h2><a href="{{ $rep('buy') }}" class="text-sm text-slate-500 hover:underline">التخطيط ←</a></div>
+            <div class="mb-3 flex items-center justify-between gap-2"><h2 class="font-bold">صحة المخزون</h2>@if ($repOk)<a href="{{ $rep('buy') }}" class="text-sm text-slate-500 hover:underline">التخطيط ←</a>@endif</div>
             <div class="grid grid-cols-2 gap-2 text-sm">
-                <a href="{{ $rep('buy') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                <a @if ($repOk) href="{{ $rep('buy') }}" @endif class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
                     <div class="text-xs text-slate-500">ينفد خلال أسبوع</div>
                     <div @class(['mt-1 text-xl font-bold tabular-nums', 'text-rose-600 dark:text-rose-400' => $h['runout']])>{{ $h['runout'] }}</div>
                     <div class="text-[11px] text-slate-400">{{ $h['out'] ? 'منها '.$h['out'].' نفدت' : 'حسب سرعة البيع' }}</div>
@@ -271,12 +271,12 @@
                     <div @class(['mt-1 text-xl font-bold tabular-nums', 'text-amber-600 dark:text-amber-400' => $h['below']])>{{ $h['below'] }}</div>
                     <div class="text-[11px] text-slate-400">صنف في موقع</div>
                 </a>
-                <a href="{{ $rep('dead') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                <a @if ($repOk) href="{{ $rep('dead') }}" @endif class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
                     <div class="text-xs text-slate-500">راكد (بدون بيع 30 يوم)</div>
                     <div class="mt-1 text-xl font-bold tabular-nums">{{ $h['dead'] }}</div>
                     <div class="text-[11px] tabular-nums text-slate-400">قيمته {{ $f($h['dead_value']) }}</div>
                 </a>
-                <a href="{{ $rep('buy') }}" class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                <a @if ($repOk) href="{{ $rep('buy') }}" @endif class="rounded-xl border border-slate-200 p-3 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
                     <div class="text-xs text-slate-500">الشراء المقترح</div>
                     <div class="mt-1 text-xl font-bold tabular-nums">{{ $f($h['buy_cost']) }}</div>
                     <div class="text-[11px] text-slate-400">بالتكلفة لتغطية شهر</div>
@@ -291,7 +291,7 @@
             @empty
                 <div class="py-2 text-sm text-slate-500">ما فيه صنف قريب من النفاد حسب بيع آخر 30 يوم.</div>
             @endforelse
-            @if ($h['runout'] && auth()->user()->can('purchase'))<a href="{{ $rep('buy') }}" class="btn btn-ghost mt-3 w-full text-sm">أمر شراء بالمقترح ←</a>@endif
+            @if ($h['runout'] && $repOk && auth()->user()->can('purchase'))<a href="{{ $rep('buy') }}" class="btn btn-ghost mt-3 w-full text-sm">أمر شراء بالمقترح ←</a>@endif
         </div>
         </div>
     </div>

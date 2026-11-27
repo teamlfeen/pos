@@ -10,7 +10,7 @@
 <x-layouts.app title="الشيكات" subtitle="الشيكات المستلمة من العملاء والصادرة للموردين: تُسجل بسند قبض/صرف بطريقة «شيك»، تقعد تحت التحصيل لين تاريخ الاستحقاق، ثم تُحصّل في البنك أو تُسجل مرتدة فيرجع المبلغ على الطرف.">
     @if ($canCash)
         <x-slot:actions>
-            <a href="{{ route('reports.show', 'cheques-maturity') }}" class="btn btn-ghost">تقرير الاستحقاق</a>
+            @can('reports')<a href="{{ route('reports.show', 'cheques-maturity') }}" class="btn btn-ghost">تقرير الاستحقاق</a>@endcan
             <a href="{{ route('vouchers.index', ['type' => 'out']) }}" class="btn btn-ghost">+ شيك صادر لمورد</a>
             <a href="{{ route('vouchers.index', ['type' => 'in']) }}" class="btn btn-primary">+ شيك مستلم من عميل</a>
         </x-slot:actions>

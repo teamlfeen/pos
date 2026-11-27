@@ -44,7 +44,7 @@
                         @endif
                     </td>
                     <td class="whitespace-nowrap text-end text-sm">
-                        <a href="{{ route('reports.show', ['vat-return', 'from' => $p['start'], 'to' => $p['end']]) }}" class="text-slate-600 hover:underline dark:text-slate-300">الإقرار</a>
+                        @can('reports')<a href="{{ route('reports.show', ['vat-return', 'from' => $p['start'], 'to' => $p['end']]) }}" class="text-slate-600 hover:underline dark:text-slate-300">الإقرار</a>@endcan
                         @if ($r)
                             @if ($r->entry) · <a href="{{ route('accounting.entries.show', $r->entry) }}" class="text-slate-600 hover:underline dark:text-slate-300">القيد</a>@endif
                             @if ($owner && abs($r->outstanding()) >= 0.005)

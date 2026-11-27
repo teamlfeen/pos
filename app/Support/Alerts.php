@@ -84,14 +84,17 @@ class Alerts
         }
 
         if ($u->can('manage-cash')) {
+            // الرابط لتقرير الأعمار لمن يملك التقارير، وإلا لقائمة الأطراف المدينة
+            $aging = fn ($side) => $u->can('reports') ? route('reports.show', ['receivables-aging', 'party_type' => $side])
+                : route($side, ['tab' => $side === 'customers' ? 'debtors' : 'payable']);
             // آجل العملاء المتأخر عن تاريخ استحقاقه (الرصيد القائم موزّع FIFO)
             $late = Aging::parties($est, 'customers')->filter(fn ($r) => $r['overdue'] > 0);
             $add('receivables_overdue', $late->contains(fn ($r) => $r['buckets']['over'] > 0) ? 'bad' : 'warn', 'عملاء تأخروا عن سداد الآجل',
-                'المتأخر '.number_format((float) $late->sum('overdue'), 2).' — تابع التحصيل', $late->count(), route('reports.show', ['receivables-aging', 'party_type' => 'customers']));
+                'المتأخر '.number_format((float) $late->sum('overdue'), 2).' — تابع التحصيل', $late->count(), $aging('customers'));
             // مستحقات الموردين: المتأخر أو اللي يستحق خلال 7 أيام
             $due = Aging::parties($est, 'suppliers')->flatMap(fn ($r) => $r['docs'])->filter(fn ($d) => $d['days'] >= -7);
             $add('payables_due', $due->contains(fn ($d) => $d['days'] > 0) ? 'warn' : 'info', 'فواتير موردين مستحقة السداد', 'متأخرة أو تستحق خلال 7 أيام — بمبلغ '.number_format((float) $due->sum('open'), 2),
-                $due->count(), route('reports.show', ['receivables-aging', 'party_type' => 'suppliers']));
+                $due->count(), $aging('suppliers'));
 
             // عهد المندوبين/المحصّلين: تجاوز الحد، أو نقد ما تسلّم من أكثر من 24 ساعة
             $custodians = FinancialAccount::where('establishment_id', $est)->whereNotNull('custodian_id')->where('balance', '>', 0)->with('custodian:id,custody_limit')->get()

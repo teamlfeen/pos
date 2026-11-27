@@ -106,7 +106,7 @@
                     <div class="flex flex-wrap items-center gap-2 whitespace-nowrap">
                         @if ($aging['overdue'] > 0)<span class="badge">متأخر {{ $f($aging['overdue']) }}</span>@endif
                         @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->name))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">تذكير بالسداد</a>@endif
-                        <a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">تقرير الأعمار</a>
+                        @can('reports')<a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">تقرير الأعمار</a>@endcan
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3 sm:grid-cols-6">
@@ -195,7 +195,7 @@
                     <div><div class="font-semibold">أداء المورد</div><div class="text-xs text-slate-500">آخر 12 شهر · {{ $perf['orders'] }} أمر شراء{{ $perf['open'] ? ' · '.$perf['open'].' مفتوح' : '' }}</div></div>
                     <div class="flex items-center gap-2">
                         <span class="badge">{{ $perf['rating'] }}</span>
-                        <a href="{{ route('reports.show', ['supplier-performance', 'supplier' => $party->id, 'from' => $perf['range']->from->toDateString(), 'to' => $perf['range']->to->toDateString()]) }}" class="btn btn-ghost">التقرير</a>
+                        @can('reports')<a href="{{ route('reports.show', ['supplier-performance', 'supplier' => $party->id, 'from' => $perf['range']->from->toDateString(), 'to' => $perf['range']->to->toDateString()]) }}" class="btn btn-ghost">التقرير</a>@endcan
                         <a href="{{ route('purchase-orders.index', ['tab' => 'all', 'supplier' => $party->id]) }}" class="btn btn-ghost">أوامر الشراء</a>
                     </div>
                 </div>
