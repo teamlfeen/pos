@@ -37,6 +37,11 @@ class Purchase extends Model
         return $this->belongsTo(Location::class);
     }
 
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_id');
+    }
+
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'party_id');

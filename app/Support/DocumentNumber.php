@@ -31,6 +31,7 @@ class DocumentNumber
         'prepaid_expense' => 'PPE',
         'quotation' => 'QT',
         'sales_order' => 'SO',
+        'purchase_order' => 'LPO', // أمر شراء (PO مستخدم لفواتير المشتريات)
     ];
 
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string

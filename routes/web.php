@@ -42,6 +42,8 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
     Route::get('/q/{token}', [\App\Http\Controllers\QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
     Route::get('/q/{token}/pdf', [\App\Http\Controllers\QuotationController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public.pdf');
+    Route::get('/po/{token}', [\App\Http\Controllers\PurchaseOrderController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public');
+    Route::get('/po/{token}/pdf', [\App\Http\Controllers\PurchaseOrderController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('purchase-orders.public.pdf');
     Route::post('/q/{token}/respond', [\App\Http\Controllers\QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
@@ -94,6 +96,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/sessions/{session}', [RegisterSessionController::class, 'show'])->name('sessions.show');
     Route::post('/sessions/{session}/close', [RegisterSessionController::class, 'close'])->name('sessions.close');
 
+    Route::middleware('can:purchase')->controller(\App\Http\Controllers\PurchaseOrderController::class)->prefix('purchase-orders')->name('purchase-orders.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{purchaseOrder}', 'show')->name('show');
+        Route::get('/{purchaseOrder}/edit', 'edit')->name('edit');
+        Route::put('/{purchaseOrder}', 'update')->name('update');
+        Route::post('/{purchaseOrder}/send', 'send')->name('send');
+        Route::post('/{purchaseOrder}/receive', 'receive')->name('receive');
+        Route::post('/{purchaseOrder}/cancel', 'cancel')->name('cancel');
+        Route::get('/{purchaseOrder}/print', 'print')->name('print');
+        Route::get('/{purchaseOrder}/pdf', 'pdf')->name('pdf');
+    });
     Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
     Route::get('/purchases/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show');

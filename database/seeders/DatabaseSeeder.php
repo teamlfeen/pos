@@ -155,6 +155,7 @@ class DatabaseSeeder extends Seeder
             $this->seedPrepayments($est, $owner, $cashier);
             $this->seedQuotations($est, $owner, $cashier);
             $this->seedPriceLists($est, $cashier);
+            $this->seedPurchaseOrders($est, $owner);
         }
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
@@ -323,6 +324,35 @@ class DatabaseSeeder extends Seeder
     }
 
     /** عروض: نسبة على تصنيف، اشترِ 2 والثالث مجاناً، ساعة خصم نهاية الأسبوع (مجدولة)، وعرض منتهي؛ وفاتورتين تستخدمها */
+    /** أوامر شراء: مستلم جزئياً، متأخر بانتظار المورد، ومسودة من النواقص */
+    private function seedPurchaseOrders(Establishment $est, User $owner): void
+    {
+        $svc = app(\App\Services\PurchaseOrderService::class);
+        $supplier = Party::where('establishment_id', $est->id)->where('is_supplier', true)->whereNotNull('vat_number')->first();
+        $loc = \App\Models\Location::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->where('type', 'warehouse')->orderBy('id')->first();
+        $ids = fn (array $names) => Product::where('establishment_id', $est->id)->whereIn('name', $names)->pluck('id', 'name');
+        if (! $supplier || ! $loc) {
+            return;
+        }
+        $tz = config('app.display_timezone');
+        $p = $ids(['كيبل USB-C', 'شاحن سريع 25 واط', 'سماعة بلوتوث']);
+        $po = $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'order_date' => now($tz)->subDays(6)->toDateString(), 'expected_on' => now($tz)->subDays(1)->toDateString(),
+            'payment_terms' => 'آجل 30 يوم', 'supplier_reference' => 'Q-7781',
+            'items' => [['product_id' => $p['كيبل USB-C'] ?? 0, 'quantity' => 100], ['product_id' => $p['شاحن سريع 25 واط'] ?? 0, 'quantity' => 40], ['product_id' => $p['سماعة بلوتوث'] ?? 0, 'quantity' => 20]]], $owner);
+        $svc->send($po);
+        $po->forceFill(['supplier_seen_at' => now()->subDays(5)])->save();
+        $first = $po->items->first();
+        $svc->receive($po, [$first->id => 60, $po->items[1]->id => 40], ['supplier_invoice_number' => 'INV-55120', 'purchase_date' => now($tz)->subDays(2)->toDateString()], $owner);
+
+        $h = $ids(['غلاية كهربائية', 'طقم أكواب 6 قطع']);
+        $late = $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'order_date' => now($tz)->subDays(10)->toDateString(), 'expected_on' => now($tz)->subDays(3)->toDateString(),
+            'payment_terms' => 'نقداً عند الاستلام', 'items' => [['product_id' => $h['غلاية كهربائية'] ?? 0, 'quantity' => 24], ['product_id' => $h['طقم أكواب 6 قطع'] ?? 0, 'quantity' => 36]]], $owner);
+        $svc->send($late);
+
+        $svc->save(null, ['party_id' => $supplier->id, 'location_id' => $loc->id, 'expected_on' => now($tz)->addDays(7)->toDateString(),
+            'items' => [['product_id' => $p['سماعة بلوتوث'] ?? 0, 'quantity' => 30]]], $owner);
+    }
+
     /** قائمة الجملة (خصم عام + شرائح كمية + نسبة تصنيف) وقائمة الشركات، ومجموعات عملاء، وفاتورة جملة */
     private function seedPriceLists(Establishment $est, User $cashier): void
     {

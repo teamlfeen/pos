@@ -83,6 +83,11 @@ class Alerts
             $add('low_stock', 'info', 'أصناف وصلت حد الطلب', 'اطلبها من المورد أو حوّلها من مستودع آخر', $low, route('products', ['low' => 1]));
         }
 
+        if ($u->can('purchase')) {
+            $poLate = \App\Models\PurchaseOrder::whereIn('branch_id', $branches)->whereIn('status', \App\Models\PurchaseOrder::OPEN)->whereNotNull('expected_on')->where('expected_on', '<', $today)->count();
+            $add('po_late', 'warn', 'أوامر شراء متأخرة عن موعد التسليم', 'تابعها مع المورد أو أغلق الباقي', $poLate, route('purchase-orders.index', ['tab' => 'late']));
+        }
+
         if ($u->can('accounting')) {
             $ending = PrepaidExpense::where('establishment_id', $est)->where('status', 'active')->get()
                 ->filter(fn ($p) => $p->endMonth() <= now($tz)->addMonths(2)->format('Y-m'));

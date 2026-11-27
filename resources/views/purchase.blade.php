@@ -36,6 +36,9 @@
         </div>
     </div>
 
+    @if ($p->order)
+        <div class="card mb-4 text-sm">استلام من أمر الشراء <a href="{{ route('purchase-orders.show', $p->order) }}" class="font-semibold underline" dir="ltr">{{ $p->order->number }}</a> — {{ \App\Models\PurchaseOrder::STATUSES[$p->order->status] }}</div>
+    @endif
     @if ($isReturn || $p->supplier_invoice_number || $p->notes)
         <div class="card mb-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             @if ($isReturn)

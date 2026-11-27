@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Location;
+use App\Models\Party;
+use App\Models\Product;
+use App\Models\Purchase;
+use App\Models\PurchaseOrder;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class PurchaseOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private Party $supplier;
+
+    private Location $loc;
+
+    private Product $a;
+
+    private Product $b;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->supplier = Party::where('is_supplier', true)->whereNotNull('vat_number')->first();
+        $this->loc = Location::orderBy('id')->first();
+        [$this->a, $this->b] = Product::where('type', 'stock')->where('track_batches', false)->whereDoesntHave('units')->take(2)->get()->all();
+    }
+
+    private function order(array $extra = []): PurchaseOrder
+    {
+        $this->actingAs($this->owner)->post(route('purchase-orders.store'), $extra + [
+            'party_id' => $this->supplier->id, 'location_id' => $this->loc->id, 'expected_on' => now()->addDays(3)->toDateString(), 'then' => 'send',
+            'items' => [['product_id' => $this->a->id, 'quantity' => 10, 'unit_cost' => 12], ['product_id' => $this->b->id, 'quantity' => 5, 'unit_cost' => 20]],
+        ])->assertRedirect();
+
+        return PurchaseOrder::with('items')->latest('id')->first();
+    }
+
+    private function stock(Product $p): float
+    {
+        return (float) DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $p->id])->value('quantity');
+    }
+
+    public function test_create_send_totals_and_public_link(): void
+    {
+        $po = $this->order();
+        $this->assertSame('sent', $po->status);
+        $this->assertStringStartsWith('LPO-', $po->number);
+        $this->assertEqualsWithDelta(220, $po->subtotal, 0.001);
+        $this->assertEqualsWithDelta(33, $po->vat, 0.001);
+        $this->assertEqualsWithDelta(253, $po->total, 0.001);
+        $this->assertNotNull($po->public_token);
+
+        $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee($po->number);
+        $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء');
+        $this->get(route('purchase-orders.pdf', $po))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        auth()->logout();
+        $this->get(route('purchase-orders.public', $po->public_token))->assertOk()->assertSee($this->a->name);
+        $this->assertNotNull($po->fresh()->supplier_seen_at);
+    }
+
+    public function test_partial_then_full_receipt_creates_purchases_and_stock(): void
+    {
+        $po = $this->order();
+        [$ia, $ib] = $po->items->all();
+        $sa = $this->stock($this->a);
+        $balance = (float) $this->supplier->fresh()->balance;
+
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 4], 'supplier_invoice_number' => 'S-1'])->assertRedirect();
+        $po->refresh();
+        $this->assertSame('partial', $po->status);
+        $this->assertEqualsWithDelta($sa + 4, $this->stock($this->a), 0.001);
+        $p1 = Purchase::with('items')->where('purchase_order_id', $po->id)->first();
+        $this->assertEqualsWithDelta(4 * 12 * 1.15, (float) $p1->total, 0.01);
+        $this->assertSame($ia->id, $p1->items->first()->purchase_order_item_id);
+        $this->assertEqualsWithDelta($balance - (float) $p1->total, (float) $this->supplier->fresh()->balance, 0.01); // آجل
+
+        // أكثر من الباقي ممنوع
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 7]])->assertSessionHasErrors('lines');
+
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 6, $ib->id => 5]])->assertRedirect();
+        $this->assertSame('received', $po->fresh()->status);
+        $this->assertSame(2, Purchase::where('purchase_order_id', $po->id)->count());
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 1]])->assertSessionHasErrors('order');
+    }
+
+    public function test_edit_only_before_receipt_and_cancel_vs_close(): void
+    {
+        $po = $this->order();
+        $this->get(route('purchase-orders.edit', $po))->assertOk();
+        $this->put(route('purchase-orders.update', $po), ['party_id' => $this->supplier->id, 'location_id' => $this->loc->id, 'items' => [['product_id' => $this->a->id, 'quantity' => 3, 'unit_cost' => 10]]])->assertRedirect();
+        $this->assertSame(1, $po->items()->count());
+
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$po->items()->first()->id => 1]])->assertRedirect();
+        $this->get(route('purchase-orders.edit', $po))->assertRedirect(route('purchase-orders.show', $po));
+        $this->post(route('purchase-orders.cancel', $po), ['reason' => 'المورد ما عنده'])->assertRedirect();
+        $this->assertSame('closed', $po->fresh()->status);
+
+        $other = $this->order();
+        $this->post(route('purchase-orders.cancel', $other))->assertRedirect();
+        $this->assertSame('cancelled', $other->fresh()->status);
+        auth()->logout();
+        $this->get(route('purchase-orders.public', $other->public_token))->assertNotFound();
+    }
+
+    public function test_receipt_with_cash_payment_and_cost_override(): void
+    {
+        $po = $this->order();
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $this->loc->branch_id)->first();
+        $ia = $po->items->first();
+        $this->post(route('purchase-orders.receive', $po), ['lines' => [$ia->id => 10], 'costs' => [$ia->id => 11], 'pay_method' => 'cash', 'pay_amount' => 50, 'cash_register_id' => $register->id])->assertRedirect();
+        $p = Purchase::with('items')->where('purchase_order_id', $po->id)->first();
+        $this->assertEquals(11, $p->items->first()->unit_cost);
+        $this->assertEqualsWithDelta(50, (float) $p->paid, 0.001);
+        $this->assertSame('partial', $p->payment_status);
+    }
+
+    public function test_low_stock_suggestions_index_tabs_and_permissions(): void
+    {
+        DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 2, 'reorder_level' => 10]);
+        $this->actingAs($this->owner)->get(route('purchase-orders.create', ['low' => $this->loc->id]))->assertOk()->assertSee($this->a->name);
+        $s = collect(\App\Services\PurchaseOrderService::suggestions($this->loc->id))->firstWhere('product_id', $this->a->id);
+        $this->assertEquals(18, $s['quantity']);
+
+        $late = $this->order(['expected_on' => now()->subDays(2)->toDateString()]);
+        $this->get(route('purchase-orders.index', ['tab' => 'late']))->assertOk()->assertSee($late->number);
+        $this->get(route('purchase-orders.index', ['tab' => 'all']))->assertOk();
+        \App\Support\Alerts::forget($this->owner);
+        $this->assertContains('po_late', array_column(\App\Support\Alerts::for($this->owner->fresh()), 'key'));
+
+        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
+    }
+}

@@ -49,7 +49,7 @@ class PurchaseService
             if ($product->track_batches && ($batchNo === '' || empty($row['expires_on']))) {
                 throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الدفعات: اكتب رقم الدفعة وتاريخ الانتهاء."]);
             }
-            $lines[] = ['batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
+            $lines[] = ['purchase_order_item_id' => $row['purchase_order_item_id'] ?? null, 'batch_no' => $product->track_batches ? $batchNo : null, 'expires_on' => $product->track_batches ? $row['expires_on'] : null, 'product' => $product, 'unit' => $unit, 'factor' => $unit ? (float) $unit->factor : 1.0, 'quantity' => $qty, 'unit_cost' => $cost, ...$tax, 'vat' => $vat, 'line_total' => round($net + $vat, 2), 'net' => $net];
         }
         if (! $lines) {
             throw ValidationException::withMessages(['items' => 'أضف صنفاً واحداً على الأقل.']);
@@ -75,6 +75,7 @@ class PurchaseService
                 'party_id' => $supplier->id,
                 'number' => DocumentNumber::next($estId, $location->branch_id, 'purchase', $location->branch->code),
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
+                'purchase_order_id' => $data['purchase_order_id'] ?? null,
                 'kind' => 'purchase',
                 'status' => 'received',
                 'subtotal' => round(array_sum(array_column($lines, 'net')), 2),
@@ -91,7 +92,7 @@ class PurchaseService
                     'product_id' => $product->id, 'quantity' => $line['quantity'], 'unit_cost' => $line['unit_cost'],
                     'product_unit_id' => $line['unit']?->id, 'unit_name' => $line['unit']?->name ?? Product::unitLabel($product->unit), 'unit_factor' => $line['factor'],
                     'vat_rate' => $line['vat_rate'], 'tax_category' => $line['tax_category'], 'tax_exemption_code' => $line['tax_exemption_code'], 'tax_exemption_reason' => $line['tax_exemption_reason'], 'vat' => $line['vat'], 'line_total' => $line['line_total'],
-                    'batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'],
+                    'batch_no' => $line['batch_no'], 'expires_on' => $line['expires_on'], 'purchase_order_item_id' => $line['purchase_order_item_id'],
                 ]);
                 $baseQty = $line['quantity'] * $line['factor'];
                 $baseCost = $line['unit_cost'] / $line['factor'];
