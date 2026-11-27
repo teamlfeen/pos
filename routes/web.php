@@ -124,7 +124,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->whereNumber('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
-        Route::post('/{order}/{action}', 'action')->whereNumber('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'cancel'])->name('action');
+        Route::post('/{order}/{action}', 'action')->whereNumber('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel'])->name('action');
+        Route::get('/drivers', 'drivers')->name('drivers');
+        Route::post('/drivers/{driver}/settle', 'settle')->whereNumber('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');

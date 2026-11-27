@@ -17,6 +17,7 @@ class Role extends Model
             'return' => 'عمل مرتجع (إشعار دائن)',
             'request-invoice' => 'إرسال طلب فاتورة للصندوق',
             'quote' => 'عروض الأسعار وأوامر البيع',
+            'deliver' => 'توصيل طلبات المتجر (مندوب: التسليم والتحصيل)',
         ],
         'الصندوق' => [
             'manage-cash' => 'فتح وإغلاق الوردية وتسجيل الحركات والسندات',
@@ -37,10 +38,11 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
+        'مدير فرع' => ['sell', 'discount', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
         'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
+        'مندوب توصيل' => ['deliver', 'request-invoice'],
     ];
 
     protected $guarded = ['id'];

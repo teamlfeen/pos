@@ -54,6 +54,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/notifications/read-all', [\App\Http\Controllers\Api\NotificationController::class, 'readAll']);
         Route::post('/notifications/{id}/read', [\App\Http\Controllers\Api\NotificationController::class, 'read'])->whereUuid('id');
 
+        Route::get('/deliveries', [\App\Http\Controllers\Api\DeliveryController::class, 'index']);
+        Route::get('/deliveries/{order}', [\App\Http\Controllers\Api\DeliveryController::class, 'show'])->whereNumber('order');
+        Route::post('/deliveries/{order}/pickup', [\App\Http\Controllers\Api\DeliveryController::class, 'pickup'])->whereNumber('order');
+        Route::post('/deliveries/{order}/deliver', [\App\Http\Controllers\Api\DeliveryController::class, 'deliver'])->whereNumber('order');
+
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');
     });

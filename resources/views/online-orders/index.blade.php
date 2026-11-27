@@ -6,6 +6,7 @@
 @endphp
 <x-layouts.app title="طلبات المتجر الإلكتروني" subtitle="طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصير فاتورة.">
     <x-slot:actions>
+        <a href="{{ route('online-orders.drivers') }}" class="btn btn-ghost">عهدة المندوبين</a>
         @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">التقرير</a>@endcan
         @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-ghost">إعدادات المتجر</a>@endcan
         @foreach ($stores->where('is_active', true)->take(2) as $s)<a href="{{ $s->url() }}" target="_blank" class="btn btn-ghost">فتح {{ $s->name }} ↗</a>@endforeach
@@ -43,7 +44,7 @@
                     <td class="whitespace-nowrap"><a href="{{ route('online-orders.show', $o) }}" class="font-semibold tabular-nums hover:underline" dir="ltr">{{ $o->number }}</a>
                         <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $o->created_at->locale('ar')->diffForHumans(short: true) }}</div></td>
                     <td class="text-sm">{{ $o->customer_name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $o->customer_phone }}</div></td>
-                    <td class="text-sm">{{ OnlineOrder::FULFILMENTS[$o->fulfilment] }}@if ($o->zone_name) · {{ $o->zone_name }}@endif @if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}">{{ $o->address }}</div>@endif</td>
+                    <td class="text-sm">{{ OnlineOrder::FULFILMENTS[$o->fulfilment] }}@if ($o->zone_name) · {{ $o->zone_name }}@endif @if ($o->driver)<div class="text-xs">🛵 {{ $o->driver->name }}</div>@endif @if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}">{{ $o->address }}</div>@endif</td>
                     <td class="max-w-72 text-sm">{{ $o->items->take(3)->map(fn ($i) => (float) $i->quantity.' × '.$i->name)->implode('، ') }}@if ($o->items->count() > 3)<span class="text-slate-500"> +{{ $o->items->count() - 3 }}</span>@endif</td>
                     <td class="text-end font-bold tabular-nums">{{ $f($o->total) }}</td>
                     <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ OnlineOrder::STATUSES[$o->status] }}</span>@if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>

@@ -151,6 +151,14 @@ class Api {
 
   Future<Map<String, dynamic>> transferRequestLocations() => get('/transfer-requests/locations');
 
+  // توصيلات المندوب: طلباته، الاستلام من الفرع، التسليم والتحصيل
+  Future<Map<String, dynamic>> deliveries() => get('/deliveries');
+
+  Future<Map<String, dynamic>> pickupDelivery(int id) async => (await post('/deliveries/$id/pickup'))['data'];
+
+  Future<Map<String, dynamic>> deliverOrder(int id, String method, {int? terminalId}) async =>
+      (await post('/deliveries/$id/deliver', {'method': method, 'payment_terminal_id': ?terminalId}))['data'];
+
   /// رصيد بطاقة هدية (الرمز السري لو البطاقة تطلبه)
   Future<Map<String, dynamic>> giftCard(String code, {String? pin}) async => (await get('/gift-cards/lookup', {'code': code, if (pin != null && pin.isNotEmpty) 'pin': pin}))['data'];
 

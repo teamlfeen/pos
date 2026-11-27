@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Notifications\StaffUpdate;
 use App\Models\Invoice;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
@@ -131,16 +133,143 @@ class OnlineOrderService
         });
     }
 
-    public function dispatch(OnlineOrder $order, User $user): OnlineOrder
+    public function dispatch(OnlineOrder $order, User $user, ?int $driverId = null): OnlineOrder
     {
         if ($order->fulfilment !== 'delivery') {
             throw ValidationException::withMessages(['order' => 'الطلب استلام من الفرع، ما له توصيل.']);
         }
+        $driver = $driverId ? $this->driver($order, $driverId) : null;
 
-        return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) {
+        $order = $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($driver) {
             $o->ready_at ??= now();
             $o->out_at = now();
+            if ($driver) {
+                $o->driver_id = $driver->id;
+                $o->assigned_at = now();
+            }
         });
+        if ($driver) {
+            $this->notifyDriver($order, $driver, $user);
+        }
+
+        return $order;
+    }
+
+    /** تعيين/تغيير المندوب قبل التسليم (أو قبل الخروج) */
+    public function assign(OnlineOrder $order, User $user, int $driverId): OnlineOrder
+    {
+        if ($order->fulfilment !== 'delivery') {
+            throw ValidationException::withMessages(['order' => 'الطلب استلام من الفرع، ما له توصيل.']);
+        }
+        $driver = $this->driver($order, $driverId);
+        $order = $this->move($order, ['new', 'accepted', 'ready', 'out_for_delivery'], null, $user, function (OnlineOrder $o) use ($driver) {
+            $o->driver_id = $driver->id;
+            $o->assigned_at = now();
+        });
+        $this->notifyDriver($order, $driver, $user);
+
+        return $order;
+    }
+
+    /** موظفو فرع الطلب اللي لهم صلاحية التوصيل */
+    public static function drivers(int $establishmentId, int $branchId)
+    {
+        return User::where('establishment_id', $establishmentId)->where('is_active', true)->with('roleModel')->orderBy('name')->get()
+            ->filter(fn (User $u) => ! $u->isOwner() && $u->hasPermission('deliver') && $u->canAccessBranch($branchId))->values();
+    }
+
+    /**
+     * التسليم: فاتورة الطلب تصدر الآن (وقت التوريد) — النقد يدخل عهدة المندوب (ما يمس درج الكاشير)،
+     * والشبكة على جهاز الفرع (المتنقل) مباشرة. اللي سلّم = المندوب نفسه أو موظف بيع في الفرع نيابةً عنه.
+     */
+    public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
+    {
+        if (! in_array($method, ['cash', 'card'], true)) {
+            throw ValidationException::withMessages(['method' => 'طريقة التحصيل نقد أو شبكة.']);
+        }
+        if ($order->status !== 'out_for_delivery') {
+            throw ValidationException::withMessages(['order' => 'الطلب الآن «'.OnlineOrder::STATUSES[$order->status].'» — حدّث الصفحة.']);
+        }
+        $driver = $order->driver_id ? User::find($order->driver_id) : null;
+        if (! $driver) {
+            throw ValidationException::withMessages(['order' => 'عيّن مندوب للطلب أولاً.']);
+        }
+        $register = $this->deliveryRegister($order);
+        $payment = ['method' => $method, 'amount' => (float) $order->total];
+        if ($method === 'card') {
+            $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => 'اختر جهاز الشبكة.']);
+        }
+
+        return DB::transaction(function () use ($order, $register, $payment, $method, $driver, $user) {
+            $custody = $method === 'cash' ? self::custodyAccount($driver, (int) $order->branch_id) : null;
+            $invoice = $this->invoice($order, $register, [$payment], $driver, $custody ? ['custody_account_id' => $custody->id] : []);
+            OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method, 'collected_amount' => $invoice->total,
+                'processed_by' => $user->id]);
+
+            return $invoice;
+        });
+    }
+
+    /**
+     * استلام العهدة: الكاشير يستلم نقد طلبات مختارة من المندوب ← سند تحويل من حساب عهدته لنقدية الصندوق
+     * (يدخل في الوردية المفتوحة)، والطلبات تتعلّم «مسوّاة».
+     *
+     * @param  list<int>  $orderIds
+     */
+    public function settle(User $driver, CashRegister $register, array $orderIds, User $user): \App\Models\AccountTransfer
+    {
+        $register->loadMissing('openSession');
+        if (! $register->openSession) {
+            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولاً.']);
+        }
+
+        return DB::transaction(function () use ($driver, $register, $orderIds, $user) {
+            $orders = OnlineOrder::where('driver_id', $driver->id)->where('establishment_id', $user->establishment_id)->whereIn('id', $orderIds)
+                ->where('collected_method', 'cash')->whereNull('driver_settlement_id')->lockForUpdate()->get();
+            if ($orders->isEmpty() || $orders->count() !== count(array_unique($orderIds))) {
+                throw ValidationException::withMessages(['orders' => 'اختر طلبات نقدية ما تسلّمت للصندوق بعد.']);
+            }
+            $account = FinancialAccount::where('custodian_id', $driver->id)->where('establishment_id', $user->establishment_id)->firstOrFail();
+            $amount = round((float) $orders->sum('collected_amount'), 2);
+            $transfer = app(AccountTransferService::class)->create([
+                'from_account_id' => $account->id, 'to_account_id' => $register->cash_account_id, 'amount' => $amount,
+                'reference' => 'عهدة '.$driver->name,
+                'notes' => 'تسليم عهدة المندوب '.$driver->name.': '.$orders->pluck('number')->join('، '),
+            ], $user);
+            OnlineOrder::whereIn('id', $orders->pluck('id'))->update(['driver_settlement_id' => $transfer->id, 'settled_at' => now()]);
+
+            return $transfer;
+        });
+    }
+
+    /** حساب عهدة نقدية للمندوب (ينشأ أول مرة تحت النقدية) */
+    public static function custodyAccount(User $driver, int $branchId): FinancialAccount
+    {
+        return FinancialAccount::firstOrCreate(['establishment_id' => $driver->establishment_id, 'custodian_id' => $driver->id],
+            ['type' => 'cash', 'name' => 'عهدة المندوب — '.$driver->name, 'branch_id' => $branchId, 'is_active' => true]);
+    }
+
+    /** صندوق فواتير التوصيل: صندوق المتجر لو وردّيته مفتوحة، وإلا أول صندوق مفتوح في الفرع */
+    private function deliveryRegister(OnlineOrder $order): CashRegister
+    {
+        $store = $order->store;
+        $registers = CashRegister::with('openSession', 'branch')->where('branch_id', $order->branch_id)->where('is_active', true)->orderBy('id')->get();
+        $register = $registers->firstWhere('id', $store->cash_register_id);
+        $register = $register?->openSession ? $register : $registers->first(fn ($r) => $r->openSession);
+
+        return $register ?? throw ValidationException::withMessages(['order' => 'ما فيه وردية مفتوحة في '.$order->branch->name.' لإصدار الفاتورة — اطلب من الكاشير يفتح الوردية.']);
+    }
+
+    private function driver(OnlineOrder $order, int $driverId): User
+    {
+        return self::drivers($order->establishment_id, (int) $order->branch_id)->firstWhere('id', $driverId)
+            ?? throw ValidationException::withMessages(['driver_id' => 'المندوب لازم يكون موظف في الفرع وله صلاحية التوصيل.']);
+    }
+
+    private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
+    {
+        StaffUpdate::send($driver, $by, new StaffUpdate('delivery', 'توصيل جديد '.$order->number,
+            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format((float) $order->total, 2).' ر.س', 'online_order', $order->id, 'warn'));
     }
 
     public function cancel(OnlineOrder $order, string $reason, ?User $user = null): OnlineOrder
@@ -177,7 +306,7 @@ class OnlineOrderService
                 'items' => $items,
                 'payments' => $payments,
                 'notes' => trim('طلب أونلاين '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
-            ], $cashier, ['online_order_id' => $locked->id]);
+            ], $cashier, ['online_order_id' => $locked->id] + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
@@ -212,7 +341,8 @@ class OnlineOrderService
         return preg_match('/^05\d{8}$/', $d) ? $d : null;
     }
 
-    private function move(OnlineOrder $order, array $from, string $to, ?User $user, callable $apply): OnlineOrder
+    /** $to null = نفس الحالة (تعديل بدون انتقال) */
+    private function move(OnlineOrder $order, array $from, ?string $to, ?User $user, callable $apply): OnlineOrder
     {
         return DB::transaction(function () use ($order, $from, $to, $user, $apply) {
             $locked = OnlineOrder::with('items.product')->whereKey($order->id)->lockForUpdate()->first();
@@ -220,7 +350,7 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['order' => 'الطلب الآن «'.OnlineOrder::STATUSES[$locked->status].'» — حدّث الصفحة.']);
             }
             $apply($locked);
-            $locked->status = $to;
+            $locked->status = $to ?? $locked->status;
             if ($user) {
                 $locked->processed_by = $user->id;
                 Alerts::forget($user);

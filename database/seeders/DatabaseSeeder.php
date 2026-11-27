@@ -74,6 +74,15 @@ class DatabaseSeeder extends Seeder
             'role_id' => $roles['أمين مستودع']->id,
             'password' => 'Store@123',
         ]);
+        $driver = User::create([
+            'establishment_id' => $est->id,
+            'name' => 'ماجد المندوب',
+            'email' => 'driver@sabeel.test',
+            'phone' => '0550001111',
+            'role' => 'employee',
+            'role_id' => $roles['مندوب توصيل']->id,
+            'password' => 'Driver@123',
+        ]);
 
         $retail = Activity::create(['establishment_id' => $est->id, 'name' => 'التجزئة', 'mode' => 'retail']);
         Activity::create(['establishment_id' => $est->id, 'name' => 'المطعم', 'mode' => 'restaurant', 'is_active' => false]);
@@ -100,7 +109,7 @@ class DatabaseSeeder extends Seeder
             $branch->users()->attach([
                 $owner->id => ['role' => 'owner'], $cashier->id => ['role' => 'cashier'],
                 $employee->id => ['role' => 'employee'], $storekeeper->id => ['role' => 'storekeeper'],
-            ]);
+            ] + ($i === 0 ? [$driver->id => ['role' => 'employee']] : []));
 
             $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => 'المعرض']);
             $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => 'المستودع الرئيسي', 'is_sellable' => false]);
@@ -993,6 +1002,17 @@ class DatabaseSeeder extends Seeder
         $ready = $place('فهد الدوسري', '0564445566', 'pickup', [[2, 1], [3, 2]], ['notes' => 'بمر بعد العصر']);
         $svc->ready($ready, $cashier);
         $svc->accept($place('ريم الشهري', '0539998877', 'delivery', [[4, 3], [0, 1]], $address), $cashier);
+        // المندوب: طلب في الطريق، وطلبين سلّمهم نقداً (واحد في عهدته وواحد سلّمه للصندوق)، وواحد بالشبكة
+        $driver = User::where('email', 'driver@sabeel.test')->first();
+        $center = ['address' => 'حي الملز، شارع الجامعة، عمارة 4 — الدور الثاني', 'zone_id' => $zones[0]->id];
+        $out = fn ($o) => $svc->dispatch($svc->accept($o, $cashier), $cashier, $driver->id);
+        $out($place('نواف القحطاني', '0583332211', 'delivery', [[2, 1], [5, 1]], $center));
+        $settled = $out($place('لمى العنزي', '0598887766', 'delivery', [[0, 2]], $center));
+        $svc->deliver($settled, $driver, 'cash');
+        $svc->settle($driver, $register, [$settled->id], $cashier);
+        $svc->deliver($out($place('سعود الحربي', '0571119988', 'delivery', [[1, 2]], $center + ['notes' => 'الباب الخلفي'])), $driver, 'cash');
+        $terminal = \App\Models\PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->value('id');
+        $svc->deliver($out($place('أمل الزهراني', '0562224433', 'delivery', [[3, 1]], $center)), $driver, 'card', $terminal);
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
         $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');

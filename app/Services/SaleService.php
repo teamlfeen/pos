@@ -58,6 +58,10 @@ class SaleService
             throw ValidationException::withMessages(['expected_total' => 'الإجمالي تغيّر عند المزامنة ('.number_format((float) $data['expected_total'], 2).' على الجهاز، '.number_format($total, 2).' الآن).']);
         }
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
+        if (! empty($extra['custody_account_id'])) {
+            // نقد يحصّله المندوب: يدخل حساب عهدته بدل درج الصندوق
+            $payments = array_map(fn ($p) => $p['method'] === 'cash' ? $p + ['custody_account_id' => (int) $extra['custody_account_id']] : $p, $payments);
+        }
         $locationId = $data['location_id'] ?? $register->location_id;
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {
@@ -109,7 +113,7 @@ class SaleService
                 'notes' => $data['notes'] ?? null,
                 'user_id' => $user->id,
                 'issued_at' => now(),
-                ...$extra,
+                ...array_diff_key($extra, ['custody_account_id' => 1]),
             ]);
 
             foreach ($lines as $line) {
@@ -275,6 +279,7 @@ class SaleService
         $nonCash = 0;
         $cash = 0;
         foreach ($payments as &$p) {
+            unset($p['custody_account_id']); // يُحدد من الخدمة فقط (عهدة المندوب)، مو من الطلب
             $p['amount'] = round((float) $p['amount'], 2);
             if (! in_array($p['method'] ?? null, self::METHODS, true)) {
                 throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);

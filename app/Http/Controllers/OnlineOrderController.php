@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\PaymentTerminal;
+use App\Models\User;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
@@ -36,7 +39,7 @@ class OnlineOrderController extends Controller
         return view('online-orders.index', [
             'tab' => $tab,
             'counts' => $counts,
-            'orders' => (clone $scoped)->with('store:id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,number')
+            'orders' => (clone $scoped)->with('store:id,name', 'driver:id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,number')
                 ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab))
                 ->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 WHEN 'out_for_delivery' THEN 3 ELSE 4 END")
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
@@ -52,10 +55,12 @@ class OnlineOrderController extends Controller
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,name');
+        $order->load('items.product:id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,name', 'driver:id,name,phone', 'settlement:id,number');
 
         return view('online-orders.show', [
             'order' => $order,
+            'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
+            'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'name']),
             'trackQr' => Barcode::qrDataUri(route('store.track', $order->public_token), 140),
         ]);
@@ -68,12 +73,54 @@ class OnlineOrderController extends Controller
         match ($action) {
             'accept' => $this->service->accept($order, $user),
             'ready' => $this->service->ready($order, $user),
-            'dispatch' => $this->service->dispatch($order, $user),
+            'dispatch' => $this->service->dispatch($order, $user, $request->validate(['driver_id' => ['nullable', 'integer']])['driver_id'] ?? null),
+            'assign' => $this->service->assign($order, $user, (int) $request->validate(['driver_id' => ['required', 'integer']])['driver_id']),
+            'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
         };
-        $done = ['accept' => 'تم قبول الطلب وحجز الكمية.', 'ready' => 'الطلب جاهز.', 'dispatch' => 'الطلب مع المندوب.', 'cancel' => 'تم إلغاء الطلب وفك الحجز.'];
+        $done = ['accept' => 'تم قبول الطلب وحجز الكمية.', 'ready' => 'الطلب جاهز.', 'dispatch' => 'الطلب مع المندوب.', 'assign' => 'تم تعيين المندوب وإشعاره.', 'deliver' => 'تم التسليم وصدرت الفاتورة.', 'cancel' => 'تم إلغاء الطلب وفك الحجز.'];
 
         return back()->with('status', $order->number.': '.$done[$action]);
+    }
+
+    /** عهدة المندوبين: نقد حصّلوه من طلبات التوصيل ولسه ما سلّموه، وطلباتهم الحالية */
+    public function drivers(Request $request): View
+    {
+        $user = $request->user();
+        $branchIds = $user->branchIds();
+        $orders = OnlineOrder::with('invoice:id,number')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->whereNotNull('driver_id')
+            ->where(fn ($q) => $q->where('status', 'out_for_delivery')->orWhere(fn ($w) => $w->where('collected_method', 'cash')->whereNull('driver_settlement_id')))
+            ->orderBy('delivered_at')->get()->groupBy('driver_id');
+        // مندوبو فروعي + أي موظف عليه طلبات أو عهدة (حتى لو تغيّرت صلاحيته)
+        $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))
+            ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys())->get())->unique('id')->sortBy('name')->values();
+        $accounts = FinancialAccount::whereIn('custodian_id', $drivers->pluck('id'))->get()->keyBy('custodian_id');
+        $today = now(config('app.display_timezone'))->startOfDay()->utc();
+
+        return view('online-orders.drivers', [
+            'drivers' => $drivers->map(fn (User $d) => [
+                'user' => $d,
+                'out' => ($orders[$d->id] ?? collect())->where('status', 'out_for_delivery')->values(),
+                'custody' => ($orders[$d->id] ?? collect())->filter->inCustody()->values(),
+                'balance' => (float) ($accounts[$d->id]->balance ?? 0),
+                'account' => $accounts[$d->id] ?? null,
+                'today' => OnlineOrder::where('driver_id', $d->id)->where('delivered_at', '>=', $today)->count(),
+            ]),
+            'registers' => CashRegister::whereIn('branch_id', $branchIds)->where('is_active', true)->whereHas('openSession')->with('branch:id,name')->get(),
+            'settlements' => \App\Models\AccountTransfer::whereIn('id', OnlineOrder::whereIn('branch_id', $branchIds)->whereNotNull('driver_settlement_id')->distinct()->pluck('driver_settlement_id'))
+                ->with('from.custodian:id,name', 'to:id,name', 'user:id,name')->latest()->take(15)->get(),
+        ]);
+    }
+
+    public function settle(Request $request, User $driver): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($driver->establishment_id === $user->establishment_id, 404);
+        $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['required', 'array', 'min:1'], 'orders.*' => ['integer']], ['orders.required' => 'اختر الطلبات اللي استلمت نقدها.']);
+        $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders']), $user);
+
+        return redirect()->route('online-orders.drivers')->with('status', 'استلمت '.number_format((float) $transfer->amount, 2).' من '.$driver->name.' في '.$register->name.' — سند '.$transfer->number.'.');
     }
 
     /** التحصيل من نقطة البيع (نفس شكل تحصيل طلبات الموظفين) */

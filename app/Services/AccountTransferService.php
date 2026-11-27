@@ -81,6 +81,8 @@ class AccountTransferService
             if ((float) $transfer->fee > 0) {
                 $this->movement($transfer, $from, $to, 'in', (float) $transfer->fee, 'expense', 'عكس رسوم تحويل '.$transfer->number, $user, 'other');
             }
+            // إلغاء سند استلام عهدة مندوب: طلباته ترجع في عهدته
+            \App\Models\OnlineOrder::where('driver_settlement_id', $transfer->id)->update(['driver_settlement_id' => null, 'settled_at' => null]);
             $transfer->update(['status' => 'cancelled', 'cancelled_by' => $user->id, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
 
             return $transfer;

@@ -1,0 +1,192 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashMovement;
+use App\Models\CashRegister;
+use App\Models\FinancialAccount;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\OnlineOrderService;
+use App\Services\RegisterSessionService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class DeliveryDriversTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $driver;
+
+    private OnlineStore $store;
+
+    private CashRegister $register;
+
+    private Product $product;
+
+    private OnlineOrderService $svc;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->with('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'drv-shop', 'name' => 'متجر', 'is_active' => true, 'pickup' => true, 'delivery' => true, 'delivery_fee' => 10]);
+        $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $this->store->location_id)->where('quantity', '>=', 10)->pluck('product_id'))->firstOrFail();
+        $this->product->update(['price' => 50, 'tax_rate_id' => null, 'vat_rate' => null]);
+        $this->driver = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'ماجد المندوب', 'email' => 'driver@test.sa', 'role' => 'employee',
+            'role_id' => Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مندوب توصيل')->value('id'), 'password' => 'Driver@123', 'phone' => '0550001111']);
+        $this->driver->branches()->attach($this->register->branch_id);
+        $this->svc = app(OnlineOrderService::class);
+    }
+
+    private function outOrder(?int $driverId = null): OnlineOrder
+    {
+        $o = $this->svc->place($this->store, ['name' => 'هند', 'phone' => '0551234567', 'fulfilment' => 'delivery', 'address' => 'حي الورود',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 2]]]);
+        $this->svc->accept($o, $this->owner);
+
+        return $this->svc->dispatch($o, $this->owner, $driverId ?? $this->driver->id);
+    }
+
+    public function test_dispatch_assigns_a_driver_from_the_branch_and_notifies_them(): void
+    {
+        $this->assertTrue(OnlineOrderService::drivers($this->owner->establishment_id, $this->register->branch_id)->contains('id', $this->driver->id));
+        $order = $this->outOrder();
+        $this->assertSame($this->driver->id, $order->driver_id);
+        $this->assertNotNull($order->assigned_at);
+        $this->assertSame('delivery', $this->driver->notifications()->first()->data['kind']);
+
+        // موظف بدون صلاحية التوصيل ما ينعيّن
+        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->svc->assign($order, $this->owner, $employee->id);
+    }
+
+    public function test_cash_delivery_goes_to_driver_custody_then_to_the_drawer_on_settlement(): void
+    {
+        $session = $this->register->openSession;
+        $before = app(RegisterSessionService::class)->summary($session)['expected_cash'];
+        $a = $this->outOrder();
+        $b = $this->outOrder();
+
+        $invoice = $this->svc->deliver($a, $this->driver, 'cash');
+        $this->svc->deliver($b, $this->driver, 'cash');
+        $a->refresh();
+        $this->assertSame('completed', $a->status);
+        $this->assertSame($invoice->id, $a->invoice_id);
+        $this->assertEquals(110, $invoice->total);
+        $this->assertSame('cash', $a->collected_method);
+        $this->assertTrue($a->inCustody());
+        $custody = FinancialAccount::where('custodian_id', $this->driver->id)->firstOrFail();
+        $this->assertEquals(220, $custody->fresh()->balance);
+        $mv = CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->first();
+        $this->assertSame($custody->id, $mv->financial_account_id);
+        $this->assertNull($mv->register_session_id);
+        // الدرج ما تغيّر
+        $this->assertEquals($before, app(RegisterSessionService::class)->summary($session)['expected_cash']);
+
+        // تسليم طلب واحد للصندوق
+        $t = $this->svc->settle($this->driver, $this->register, [$a->id], $this->owner);
+        $this->assertEquals(110, $t->amount);
+        $this->assertEquals(110, $custody->fresh()->balance);
+        $this->assertEquals($before + 110, app(RegisterSessionService::class)->summary($session)['expected_cash']);
+        $this->assertFalse($a->fresh()->inCustody());
+        $this->assertTrue($b->fresh()->inCustody());
+        // ما يتسلّم مرتين
+        try {
+            $this->svc->settle($this->driver, $this->register, [$a->id], $this->owner);
+            $this->fail('settled twice');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+
+        // إلغاء السند يرجّع الطلب للعهدة
+        app(\App\Services\AccountTransferService::class)->cancel($t, $this->owner, 'خطأ');
+        $this->assertTrue($a->fresh()->inCustody());
+        $this->assertEquals(220, $custody->fresh()->balance);
+    }
+
+    public function test_card_delivery_goes_to_the_terminal_and_needs_no_settlement(): void
+    {
+        $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
+        $order = $this->outOrder();
+        $invoice = $this->svc->deliver($order, $this->driver, 'card', $terminal->id);
+        $this->assertSame('card', $order->fresh()->collected_method);
+        $this->assertFalse($order->fresh()->inCustody());
+        $this->assertSame($terminal->id, CashMovement::where('source_type', 'invoice')->where('source_id', $invoice->id)->value('payment_terminal_id'));
+        $this->assertNull(FinancialAccount::where('custodian_id', $this->driver->id)->first());
+    }
+
+    public function test_delivery_needs_an_open_shift_and_an_assigned_driver(): void
+    {
+        $o = $this->svc->place($this->store, ['name' => 'هند', 'phone' => '0551234567', 'fulfilment' => 'delivery', 'address' => 'حي الورود', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]]);
+        $this->svc->accept($o, $this->owner);
+        $o = $this->svc->dispatch($o, $this->owner);
+        $this->assertNull($o->driver_id);
+        try {
+            $this->svc->deliver($o, $this->owner, 'cash');
+            $this->fail('no driver');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString('عيّن مندوب', $e->getMessage());
+        }
+        // متطفل: custody_account_id من الطلب يتجاهل
+        $this->assertArrayNotHasKey('custody_account_id', app(\App\Services\SaleService::class)->normalizePayments([['method' => 'cash', 'amount' => 5, 'custody_account_id' => 1]], 5, null)[0]);
+    }
+
+    public function test_web_screens_assign_deliver_and_settle(): void
+    {
+        $order = $this->outOrder();
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('ماجد المندوب')->assertSee('تم التسليم وإصدار الفاتورة');
+        $this->post(route('online-orders.action', [$order, 'deliver']), ['method' => 'cash'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->get(route('online-orders.drivers'))->assertOk()->assertSee('ماجد المندوب')->assertSee('110.00');
+        $this->post(route('online-orders.drivers.settle', $this->driver), ['cash_register_id' => $this->register->id, 'orders' => [$order->id]])->assertRedirect(route('online-orders.drivers'))->assertSessionHasNoErrors();
+        $this->assertNotNull($order->fresh()->driver_settlement_id);
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('سُلّم للصندوق');
+
+        // الكاشير بدون صلاحية التوصيل يقدر يشوف، والموظف بدون بيع لا
+        $this->actingAs(User::where('email', 'employee@sabeel.test')->first())->get(route('online-orders.drivers'))->assertForbidden();
+    }
+
+    public function test_driver_app_lists_picks_up_and_delivers(): void
+    {
+        $o = $this->svc->place($this->store, ['name' => 'هند', 'phone' => '0551234567', 'fulfilment' => 'delivery', 'address' => 'حي الورود', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]]);
+        $this->svc->accept($o, $this->owner);
+        $this->svc->assign($o, $this->owner, $this->driver->id);
+        \Laravel\Sanctum\Sanctum::actingAs($this->driver);
+
+        $list = $this->getJson('/api/v1/deliveries')->assertOk();
+        $this->assertSame($o->number, $list->json('data.0.number'));
+        $this->assertTrue($list->json('data.0.can_pickup'));
+        $this->assertFalse($list->json('data.0.can_deliver'));
+        $this->assertEquals(60, $list->json('data.0.total'));
+        $this->assertStringContainsString('maps.google.com', $list->json('data.0.map_url'));
+
+        $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'cash'])->assertUnprocessable();
+        $this->postJson("/api/v1/deliveries/{$o->id}/pickup")->assertOk()->assertJsonPath('data.status', 'out_for_delivery');
+        $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'card'])->assertUnprocessable()->assertJsonValidationErrors('payment_terminal_id');
+        $res = $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'cash'])->assertOk();
+        $this->assertTrue($res->json('data.in_custody'));
+        $this->assertNotNull($res->json('data.invoice.url'));
+        $this->assertEquals(60, $this->getJson('/api/v1/deliveries')->json('custody.amount'));
+
+        // طلب مندوب ثاني ما يشوفه، والموظف بدون صلاحية ممنوع
+        $other = $this->outOrder($this->driver->id);
+        $other->update(['driver_id' => null]);
+        $this->getJson("/api/v1/deliveries/{$other->id}")->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        \Laravel\Sanctum\Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
+        $this->getJson('/api/v1/deliveries')->assertForbidden();
+    }
+}

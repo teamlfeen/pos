@@ -26,6 +26,12 @@ class FinancialAccount extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    /** حساب عهدة باسم موظف (مندوب التوصيل) */
+    public function custodian(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'custodian_id');
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(CashMovement::class);

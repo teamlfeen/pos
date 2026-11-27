@@ -28,9 +28,13 @@ class PaymentRecorder
     ): CashMovement {
         $register->loadMissing('branch', 'openSession');
         $terminal = null;
+        // عهدة نقدية (مندوب): الحركة على حسابه وخارج وردية الصندوق — ما تدخل في النقد المتوقع بالدرج
+        $custody = $payment['method'] === 'cash' && ! empty($payment['custody_account_id'])
+            ? FinancialAccount::where('establishment_id', $register->branch->establishment_id)->whereNotNull('custodian_id')->findOrFail($payment['custody_account_id'])
+            : null;
 
         $accountId = match ($payment['method']) {
-            'cash' => $register->cash_account_id,
+            'cash' => $custody?->id ?? $register->cash_account_id,
             'card' => ($terminal = $this->terminal($register, $payment['payment_terminal_id'] ?? null))->settlement_account_id,
             'transfer' => $this->account($register, $payment['financial_account_id'] ?? null)->id,
             default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']),
@@ -40,7 +44,7 @@ class PaymentRecorder
             'establishment_id' => $register->branch->establishment_id,
             'branch_id' => $register->branch_id,
             'cash_register_id' => $register->id,
-            'register_session_id' => $register->openSession?->id,
+            'register_session_id' => $custody ? null : $register->openSession?->id,
             'direction' => $direction,
             'method' => $payment['method'],
             'amount' => round((float) $payment['amount'], 2),

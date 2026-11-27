@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state.dart';
 import '../widgets.dart';
 import 'attendance_card.dart';
+import 'deliveries.dart';
 import 'gift_card.dart';
 import 'notifications.dart';
 import 'purchase_requests.dart';
@@ -46,6 +47,19 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 12),
         const AttendanceCard(),
         const SizedBox(height: 12),
+        if (u.can('deliver')) ...[
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.delivery_dining_outlined),
+              title: const Text('توصيلاتي'),
+              subtitle: const Text('طلبات المتجر المعيّنة لك، التسليم والتحصيل والعهدة'),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeliveriesScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           clipBehavior: Clip.antiAlias,
           child: ListTile(

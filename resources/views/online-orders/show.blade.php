@@ -70,6 +70,32 @@
                 @if ($order->processor)<div class="text-xs text-slate-500">آخر إجراء: {{ $order->processor->name }}</div>@endif
             </div>
 
+            @if ($order->fulfilment === 'delivery')
+                <div class="card space-y-2 text-sm">
+                    <div class="flex items-center gap-2"><div class="font-bold">المندوب</div>
+                        @if ($order->collected_method)<span class="{{ $order->inCustody() ? 'badge badge-warn' : 'badge badge-good' }} ms-auto">{{ $order->collected_method === 'card' ? 'حُصّل بالشبكة' : ($order->inCustody() ? 'نقد في عهدته' : 'سُلّم للصندوق') }}</span>@endif
+                    </div>
+                    @if ($order->driver)
+                        <div>{{ $order->driver->name }}@if ($order->driver->phone) · <a href="tel:{{ $order->driver->phone }}" class="tabular-nums underline" dir="ltr">{{ $order->driver->phone }}</a>@endif</div>
+                        <div class="text-xs text-slate-500">
+                            @if ($order->assigned_at)تعيّن {{ $order->assigned_at->format('H:i') }}@endif
+                            @if ($order->delivered_at) · سلّم {{ $order->delivered_at->format('H:i') }} وحصّل <span class="tabular-nums">{{ number_format((float) $order->collected_amount, 2) }}</span>@endif
+                            @if ($order->settlement) · <a href="{{ route('account-transfers.voucher', $order->settlement) }}" class="underline">سند {{ $order->settlement->number }}</a>@endif
+                        </div>
+                    @else
+                        <div class="text-slate-500">ما تعيّن مندوب بعد.</div>
+                    @endif
+                    @if ($order->isOpen() && $drivers->isNotEmpty())
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'assign']) }}" class="flex gap-2 print:hidden">@csrf
+                            <select name="driver_id" class="input !py-1.5" required aria-label="المندوب"><option value="">اختر مندوب</option>@foreach ($drivers as $d)<option value="{{ $d->id }}" @selected($order->driver_id === $d->id)>{{ $d->name }}</option>@endforeach</select>
+                            <button class="btn btn-ghost !py-1.5 whitespace-nowrap">{{ $order->driver ? 'تغيير' : 'تعيين' }}</button>
+                        </form>
+                    @elseif ($order->isOpen())
+                        <div class="text-xs text-slate-500">أعطِ موظف دور «مندوب توصيل» (أو صلاحية التوصيل) في فرع {{ $order->branch->name }} عشان يظهر هنا وفي تطبيقه.</div>
+                    @endif
+                </div>
+            @endif
+
             @if ($order->isOpen())
                 <div class="card space-y-2 print:hidden">
                     <div class="font-bold">الإجراء التالي</div>
@@ -80,7 +106,23 @@
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->fulfilment === 'delivery' ? 'جاهز للتوصيل' : 'جاهز للاستلام' }}</button></form>
                     @endif
                     @if ($order->fulfilment === 'delivery' && in_array($order->status, ['accepted', 'ready'], true))
-                        <form method="POST" action="{{ route('online-orders.action', [$order, 'dispatch']) }}">@csrf<button class="btn btn-ghost w-full">خرج مع المندوب</button></form>
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'dispatch']) }}" class="space-y-2">@csrf
+                            @if ($drivers->isNotEmpty() && ! $order->driver_id)<select name="driver_id" class="input" aria-label="المندوب"><option value="">بدون تعيين مندوب</option>@foreach ($drivers as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                            @elseif ($order->driver_id)<input type="hidden" name="driver_id" value="{{ $order->driver_id }}">@endif
+                            <button class="btn btn-ghost w-full">خرج مع {{ $order->driver?->name ?? 'المندوب' }}</button>
+                        </form>
+                    @endif
+                    @if ($order->status === 'out_for_delivery' && $order->driver_id)
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'deliver']) }}" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" onsubmit="return confirm('تأكيد تسليم الطلب وإصدار الفاتورة؟')">@csrf
+                            <div class="text-sm font-semibold">تم التسليم — المندوب حصّل <span class="tabular-nums">{{ number_format((float) $order->total, 2) }}</span></div>
+                            <div class="flex gap-4 text-sm">
+                                <label class="flex items-center gap-1.5"><input type="radio" name="method" value="cash" checked onchange="this.form.querySelector('[data-term]').hidden = true"> نقد (عهدة)</label>
+                                @if ($terminals->isNotEmpty())<label class="flex items-center gap-1.5"><input type="radio" name="method" value="card" onchange="this.form.querySelector('[data-term]').hidden = false"> شبكة</label>@endif
+                            </div>
+                            <select name="payment_terminal_id" class="input" data-term hidden aria-label="جهاز الشبكة">@foreach ($terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
+                            <button class="btn btn-primary w-full">تم التسليم وإصدار الفاتورة</button>
+                            <div class="text-xs text-slate-500">عادةً يسجّله المندوب من تطبيقه. النقد يدخل عهدته لين يسلّمه للصندوق من «عهدة المندوبين».</div>
+                        </form>
                     @endif
                     <div class="border-t border-slate-200 pt-2 dark:border-slate-800">
                         <div class="mb-1 text-xs text-slate-500">التسليم والتحصيل يصدر فاتورة بنفس الأسعار من صندوق الفرع:</div>

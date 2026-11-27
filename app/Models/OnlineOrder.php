@@ -42,6 +42,7 @@ class OnlineOrder extends Model
     {
         return [
             'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2',
+            'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
     }
@@ -69,6 +70,22 @@ class OnlineOrder extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'driver_id');
+    }
+
+    public function settlement(): BelongsTo
+    {
+        return $this->belongsTo(AccountTransfer::class, 'driver_settlement_id');
+    }
+
+    /** نقد حصّله المندوب ولسه ما سلّمه للصندوق */
+    public function inCustody(): bool
+    {
+        return $this->collected_method === 'cash' && ! $this->driver_settlement_id;
     }
 
     public function processor(): BelongsTo

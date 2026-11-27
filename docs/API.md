@@ -80,3 +80,16 @@ TOKEN=$(curl -s -X POST $BASE/api/v1/auth/login -H 'Accept: application/json' \
   -d email=employee@sabeel.test -d password=Employee@123 -d device_name=test | jq -r .token)
 curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
 ```
+
+## توصيلات المندوب (صلاحية `deliver`)
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/deliveries` | `data` الطلبات المعيّنة لي (مقبولة/جاهزة/مع المندوب)، `done` اللي سلّمتها اليوم + النقد اللي لسه في عهدتي، `custody {amount, count, balance}`، `terminals` أجهزة الشبكة (غير المربوطة) في فروعي |
+| GET | `/deliveries/{id}` | تفاصيل الطلب: العميل والجوال والمنطقة والعنوان و`map_url` والأصناف و`total` (المطلوب تحصيله) و`eta_at` |
+| POST | `/deliveries/{id}/pickup` | استلمت الطلب من الفرع وطلعت (accepted/ready → out_for_delivery) |
+| POST | `/deliveries/{id}/deliver` | `method` = `cash` أو `card` (+ `payment_terminal_id`). تصدر الفاتورة فوراً من صندوق المتجر (أو أي صندوق مفتوح في الفرع)؛ النقد يدخل حساب عهدة المندوب، والشبكة على الجهاز |
+
+- الطلب لمندوب ثاني = 404. بدون صلاحية `deliver` = 403.
+- تسليم العهدة للصندوق من الويب: الطلبات ← «عهدة المندوبين» (سند تحويل من حساب العهدة لنقدية الصندوق، يدخل في الوردية المفتوحة).
+- إشعار `kind=delivery` (`ref_type=online_order`) يوصل للمندوب عند تعيينه.
