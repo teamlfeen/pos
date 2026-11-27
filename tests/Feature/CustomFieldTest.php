@@ -23,6 +23,10 @@ class CustomFieldTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        // البداية بدون حقول السيدر التجريبية
+        CustomField::query()->delete();
+        Product::withTemplates()->update(['custom_fields' => null]);
+        Party::query()->update(['custom_fields' => null]);
     }
 
     private function field(array $data): CustomField
