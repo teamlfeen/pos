@@ -12,7 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * تحويل المخزون على مرحلتين:
- * الإرسال يخرج الكمية من المصدر (سند صرف TR)، والاستلام يدخل المستلَم فعلاً للوجهة (سند استلام GR) والفرق عجز.
+ * الإرسال يخرج الكمية من المصدر (سند صرف TR)، والاستلام يدخل السليم للوجهة (سند استلام GR)،
+ * والمرفوض يرجع للمرسل أو يُتلف بسببه، والباقي عجز.
  * الإلغاء قبل الاستلام يرجّع الكمية للمصدر.
  */
 class StockTransferService
@@ -64,10 +65,13 @@ class StockTransferService
         return $receiveNow ? $this->receive($transfer, [], null, $user) : $transfer;
     }
 
-    /** @param array<int, float> $received  product_id => الكمية المستلمة (الافتراضي كامل المرسل) */
-    public function receive(StockTransfer $transfer, array $received, ?string $notes, User $user): StockTransfer
+    /**
+     * @param  array<int, float|array{received?: float, rejected?: float, reason?: string, note?: string, action?: string}>  $lines
+     *                                                                                                                             product_id => الكمية المستلمة، أو تفاصيل السطر (السليم والمرفوض وسببه وملاحظته ومصيره)
+     */
+    public function receive(StockTransfer $transfer, array $lines, ?string $notes, User $user): StockTransfer
     {
-        return DB::transaction(function () use ($transfer, $received, $notes, $user) {
+        return DB::transaction(function () use ($transfer, $lines, $notes, $user) {
             $transfer = StockTransfer::with('toLocation.branch')->lockForUpdate()->findOrFail($transfer->id);
             if ($transfer->status !== 'sent') {
                 throw ValidationException::withMessages(['transfer' => 'التحويل '.StockTransfer::STATUSES[$transfer->status].' بالفعل.']);
@@ -75,18 +79,34 @@ class StockTransferService
             $products = Product::whereIn('id', array_column($transfer->items, 'product_id'))->get()->keyBy('id');
             $items = [];
             foreach ($transfer->items as $i) {
-                $qty = array_key_exists($i['product_id'], $received) ? (float) $received[$i['product_id']] : (float) $i['quantity'];
-                if ($qty < 0 || $qty > (float) $i['quantity']) {
-                    throw ValidationException::withMessages(['received' => 'الكمية المستلمة من «'.$i['name'].'» لازم بين 0 و'.(float) $i['quantity'].'.']);
+                $sent = (float) $i['quantity'];
+                $in = $lines[$i['product_id']] ?? [];
+                $in = is_array($in) ? $in : ['received' => $in];
+                $rejected = round((float) ($in['rejected'] ?? 0), 3);
+                $qty = isset($in['received']) && $in['received'] !== '' ? round((float) $in['received'], 3) : max(0, $sent - $rejected);
+                $note = trim((string) ($in['note'] ?? '')) ?: null;
+                if ($qty < 0 || $rejected < 0 || $qty + $rejected > $sent + 0.0001) {
+                    throw ValidationException::withMessages(['received' => '«'.$i['name'].'»: السليم + المرفوض لازم ما يتجاوز المرسل ('.(float) $sent.').']);
                 }
-                $i['received_quantity'] = $qty;
-                $items[] = $i;
-                if ($qty > 0 && isset($products[$i['product_id']])) {
-                    $this->stock->move($transfer->to_location_id, $products[$i['product_id']], $qty, 'transfer_in', $transfer, $user, $i['cost'] ?? null);
+                $reason = $rejected > 0 ? ($in['reason'] ?? null) : null;
+                if ($rejected > 0 && ! isset(StockTransfer::REJECT_REASONS[$reason])) {
+                    throw ValidationException::withMessages(['received' => '«'.$i['name'].'»: اختر سبب رفض الكمية من زر الملاحظة.']);
+                }
+                $action = $rejected > 0 ? (($in['action'] ?? 'return') === 'waste' ? 'waste' : 'return') : null;
+                $items[] = [...$i, 'received_quantity' => $qty, 'rejected_quantity' => $rejected, 'reject_reason' => $reason, 'reject_action' => $action, 'note' => $note ? mb_substr($note, 0, 500) : null];
+
+                $product = $products[$i['product_id']] ?? null;
+                if ($product && $qty > 0) {
+                    $this->stock->move($transfer->to_location_id, $product, $qty, 'transfer_in', $transfer, $user, $i['cost'] ?? null);
+                }
+                // المرفوض يرجع للمرسل، أو يُتلف (يبقى خارج المخزون)
+                if ($product && $rejected > 0 && $action === 'return') {
+                    $this->stock->move($transfer->from_location_id, $product, $rejected, 'transfer_reject', $transfer, $user, $i['cost'] ?? null);
                 }
             }
-            if ($items && collect($items)->contains(fn ($i) => $i['received_quantity'] < $i['quantity']) && blank($notes)) {
-                throw ValidationException::withMessages(['receive_notes' => 'اكتب سبب العجز في الكمية المستلمة.']);
+            $short = collect($items)->filter(fn ($i) => $i['quantity'] - $i['received_quantity'] - $i['rejected_quantity'] > 0.0001);
+            if ($short->isNotEmpty() && blank($notes) && $short->contains(fn ($i) => ! $i['note'])) {
+                throw ValidationException::withMessages(['receive_notes' => 'فيه عجز في الكمية: اكتب السبب في ملاحظات الاستلام أو في ملاحظة الصنف.']);
             }
             $branch = $transfer->toLocation->branch;
             $transfer->update([

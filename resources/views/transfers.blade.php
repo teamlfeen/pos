@@ -3,7 +3,7 @@
         <x-stat label="التحويلات" :value="$stats['count']" :hint="$range->label()" />
         <x-stat label="الكميات المحوّلة" :value="(float) $stats['units']" :hint="$stats['lines'].' سطر صنف'" />
         <x-stat label="بانتظار الاستلام" :value="$stats['incoming']" :tone="$stats['incoming'] ? 'warn' : null" hint="واردة لمواقعك ولم تُستلم" />
-        <x-stat label="عجز الاستلام" :value="(float) $stats['shortage']" :tone="$stats['shortage'] > 0 ? 'bad' : null" :hint="$stats['inter'].' تحويل بين الفروع'" />
+        <x-stat label="عجز ومرفوض" :value="(float) $stats['shortage']" :tone="$stats['shortage'] > 0 ? 'bad' : null" :hint="$stats['inter'].' تحويل بين الفروع'" />
     </div>
     <x-filter-bar :range="$range" search="رقم التحويل">
         <div><label class="label !text-xs">الصنف</label><select name="product" class="input !w-48"><option value="">كل الأصناف</option>@foreach ($products as $p)<option value="{{ $p->id }}" @selected(request('product') == $p->id)>{{ $p->name }}</option>@endforeach</select></div>

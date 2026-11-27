@@ -38,7 +38,7 @@ class StockTransferController extends Controller
             'stats' => [
                 'count' => $all->count(),
                 'incoming' => $incoming,
-                'shortage' => $all->sum(fn ($t) => collect($t->items)->sum(fn ($i) => isset($i['received_quantity']) ? $i['quantity'] - $i['received_quantity'] : 0)),
+                'shortage' => $all->sum(fn ($t) => collect($t->items)->sum(fn ($i) => StockTransfer::shortage($i) + ($i['rejected_quantity'] ?? 0))),
                 'units' => $all->sum(fn ($t) => collect($t->items)->sum('quantity')),
                 'lines' => $all->sum(fn ($t) => count($t->items)),
                 'inter' => $all->filter(fn ($t) => $t->fromLocation?->branch_id !== $t->toLocation?->branch_id)->count(),
@@ -92,12 +92,18 @@ class StockTransferController extends Controller
         $this->authorizeView($request, $transfer);
         abort_unless($request->user()->branchIds()->contains($transfer->toLocation->branch_id), 403);
         $data = $request->validate([
+            'lines' => ['nullable', 'array'],
+            'lines.*.received' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.rejected' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.reason' => ['nullable', 'string', 'max:20'],
+            'lines.*.action' => ['nullable', 'in:return,waste'],
+            'lines.*.note' => ['nullable', 'string', 'max:500'],
             'received' => ['nullable', 'array'],
             'received.*' => ['nullable', 'numeric', 'min:0'],
             'receive_notes' => ['nullable', 'string', 'max:500'],
         ]);
-        $received = array_map('floatval', array_filter($data['received'] ?? [], fn ($v) => $v !== null && $v !== ''));
-        $t = $service->receive($transfer, $received, $data['receive_notes'] ?? null, $request->user());
+        $lines = $data['lines'] ?? array_map(fn ($v) => ['received' => $v], array_filter($data['received'] ?? [], fn ($v) => $v !== null && $v !== ''));
+        $t = $service->receive($transfer, $lines, $data['receive_notes'] ?? null, $request->user());
 
         return back()->with('status', 'تم الاستلام وصدر سند الاستلام '.$t->receipt_number.'.');
     }

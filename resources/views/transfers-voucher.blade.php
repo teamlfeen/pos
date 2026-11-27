@@ -75,19 +75,21 @@
     <table class="items">
         <thead><tr>
             <th>#</th><th>الرمز</th><th>الصنف</th><th>الوحدة</th><th class="num">الكمية المرسلة</th>
-            @unless ($issue)<th class="num">المستلمة</th><th class="num">العجز</th>@endunless
+            @unless ($issue)<th class="num">السليمة</th><th class="num">المرفوضة</th><th class="num">العجز</th>@endunless
             <th class="num">التكلفة</th><th class="num">القيمة</th>
         </tr></thead>
         <tbody>
         @foreach ($t->items as $n => $i)
-            @php $rq = $i['received_quantity'] ?? null; $short = $rq !== null ? $i['quantity'] - $rq : 0; @endphp
+            @php $rq = $i['received_quantity'] ?? null; $rej = (float) ($i['rejected_quantity'] ?? 0); $short = \App\Models\StockTransfer::shortage($i); @endphp
             <tr>
                 <td>{{ $n + 1 }}</td>
                 <td class="num" style="text-align:right">{{ $i['sku'] ?? '' }}</td>
-                <td>{{ $i['name'] ?? ('#'.$i['product_id']) }}</td>
+                <td>{{ $i['name'] ?? ('#'.$i['product_id']) }}
+                    @if (! $issue && ($rej > 0 || ! empty($i['note'])))<div class="muted" style="font-size:10px">@if ($rej > 0){{ \App\Models\StockTransfer::REJECT_REASONS[$i['reject_reason']] ?? '' }} — {{ \App\Models\StockTransfer::REJECT_ACTIONS[$i['reject_action']] ?? '' }}. @endif{{ $i['note'] ?? '' }}</div>@endif
+                </td>
                 <td>{{ \App\Models\Product::unitLabel($i['unit'] ?? null) }}</td>
                 <td class="num">{{ $q($i['quantity']) }}</td>
-                @unless ($issue)<td class="num">{{ $q($rq) }}</td><td class="num {{ $short > 0 ? 'short' : '' }}">{{ $short > 0 ? $q($short) : '—' }}</td>@endunless
+                @unless ($issue)<td class="num">{{ $q($rq) }}</td><td class="num {{ $rej > 0 ? 'short' : '' }}">{{ $rej > 0 ? $q($rej) : '—' }}</td><td class="num {{ $short > 0 ? 'short' : '' }}">{{ $short > 0 ? $q($short) : '—' }}</td>@endunless
                 <td class="num">{{ number_format((float) ($i['cost'] ?? 0), 2) }}</td>
                 <td class="num">{{ number_format((float) ($i['cost'] ?? 0) * ($issue ? $i['quantity'] : (float) $rq), 2) }}</td>
             </tr>
@@ -96,7 +98,7 @@
         <tfoot class="totals"><tr>
             <td colspan="4">الإجمالي — {{ count($t->items) }} صنف</td>
             <td class="num">{{ $q($tot['sent']) }}</td>
-            @unless ($issue)<td class="num">{{ $q($tot['received']) }}</td><td class="num {{ $tot['shortage'] > 0 ? 'short' : '' }}">{{ $tot['shortage'] > 0 ? $q($tot['shortage']) : '—' }}</td>@endunless
+            @unless ($issue)<td class="num">{{ $q($tot['received']) }}</td><td class="num {{ $tot['rejected'] > 0 ? 'short' : '' }}">{{ $tot['rejected'] > 0 ? $q($tot['rejected']) : '—' }}</td><td class="num {{ $tot['shortage'] > 0 ? 'short' : '' }}">{{ $tot['shortage'] > 0 ? $q($tot['shortage']) : '—' }}</td>@endunless
             <td></td>
             <td class="num">{{ number_format($issue ? $tot['value'] : collect($t->items)->sum(fn ($i) => ($i['cost'] ?? 0) * ($i['received_quantity'] ?? 0)), 2) }}</td>
         </tr></tfoot>

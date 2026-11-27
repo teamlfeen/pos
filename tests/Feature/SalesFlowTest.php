@@ -327,6 +327,38 @@ class SalesFlowTest extends TestCase
         $this->post(route('transfers.cancel', $t))->assertSessionHasErrors('transfer');
     }
 
+    public function test_receive_with_rejected_quantity_returns_or_wastes_with_reason_and_note(): void
+    {
+        [$p, $p2] = Product::where('type', 'stock')->take(2)->get();
+        DB::table('stock_levels')->update(['quantity' => 20]);
+        $warehouse = Location::where('branch_id', $this->register->branch_id)->where('type', 'warehouse')->first();
+        $this->actingAs($this->owner)->post(route('transfers.store'), [
+            'from_location_id' => $warehouse->id, 'to_location_id' => $this->register->location_id,
+            'items' => [['product_id' => $p->id, 'quantity' => 10], ['product_id' => $p2->id, 'quantity' => 5]],
+        ]);
+        $t = \App\Models\StockTransfer::first();
+        $this->assertSame(10.0, $this->stock($p, $warehouse->id));
+
+        // مرفوض بدون سبب يرفض، وسليم + مرفوض أكثر من المرسل يرفض
+        $this->post(route('transfers.receive', $t), ['lines' => [$p->id => ['received' => 8, 'rejected' => 2]]])->assertSessionHasErrors('received');
+        $this->post(route('transfers.receive', $t), ['lines' => [$p->id => ['received' => 9, 'rejected' => 2, 'reason' => 'damaged']]])->assertSessionHasErrors('received');
+
+        $this->post(route('transfers.receive', $t), ['lines' => [
+            $p->id => ['received' => 8, 'rejected' => 2, 'reason' => 'damaged', 'action' => 'return', 'note' => 'كرتونين مكسورين'],
+            $p2->id => ['received' => 4, 'rejected' => 1, 'reason' => 'expired', 'action' => 'waste'],
+        ]])->assertSessionHasNoErrors();
+
+        $t->refresh();
+        $this->assertSame(28.0, $this->stock($p));                    // 20 + 8 سليم
+        $this->assertSame(12.0, $this->stock($p, $warehouse->id));    // 10 + 2 راجع للمرسل
+        $this->assertSame(15.0, $this->stock($p2, $warehouse->id));   // التالف ما يرجع
+        $this->assertSame(24.0, $this->stock($p2));
+        $this->assertSame(['rejected' => 3.0, 'shortage' => 0.0], array_intersect_key($t->totals(), ['rejected' => 1, 'shortage' => 1]));
+        $this->assertSame('كرتونين مكسورين', $t->items[0]['note']);
+        $this->get(route('transfers.voucher', [$t, 'receipt']))->assertOk()->assertSee('المرفوضة')->assertSee('كرتونين مكسورين')->assertSee('منتهي الصلاحية');
+        $this->get(route('transfers.show', $t))->assertOk()->assertSee('يرجع للمرسل');
+    }
+
     public function test_cancelled_transfer_returns_stock_to_source(): void
     {
         $p = $this->product();

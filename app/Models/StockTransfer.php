@@ -10,6 +10,16 @@ class StockTransfer extends Model
 {
     public const STATUSES = ['draft' => 'مسودة', 'sent' => 'مرسل', 'received' => 'مستلم', 'cancelled' => 'ملغي'];
 
+    public const REJECT_REASONS = ['damaged' => 'تالف', 'expired' => 'منتهي الصلاحية', 'mismatch' => 'غير مطابق للطلب', 'quality' => 'مشكلة في الجودة', 'other' => 'سبب آخر'];
+
+    public const REJECT_ACTIONS = ['return' => 'يرجع للمرسل', 'waste' => 'إتلاف'];
+
+    /** العجز = المرسل − السليم − المرفوض */
+    public static function shortage(array $i): float
+    {
+        return isset($i['received_quantity']) ? max(0, round($i['quantity'] - $i['received_quantity'] - ($i['rejected_quantity'] ?? 0), 3)) : 0.0;
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -46,7 +56,8 @@ class StockTransfer extends Model
             'sent' => (float) $items->sum('quantity'),
             'received' => (float) $items->sum(fn ($i) => $i['received_quantity'] ?? 0),
             'value' => round((float) $items->sum(fn ($i) => ($i['cost'] ?? 0) * $i['quantity']), 2),
-            'shortage' => round((float) $items->sum(fn ($i) => isset($i['received_quantity']) ? $i['quantity'] - $i['received_quantity'] : 0), 3),
+            'rejected' => (float) $items->sum(fn ($i) => $i['rejected_quantity'] ?? 0),
+            'shortage' => round((float) $items->sum(fn ($i) => self::shortage($i)), 3),
         ];
     }
 
