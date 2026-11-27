@@ -167,6 +167,34 @@ class ProductController extends Controller
         return back()->with('status', $rows->isEmpty() ? 'تم حذف وصفة «'.$product->name.'».' : 'تم حفظ وصفة «'.$product->name.'» ('.$rows->count().' مكوّن).');
     }
 
+    public function uploadImage(Request $request, Product $product): RedirectResponse|\Illuminate\Http\JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => 'الصورة أكبر من 8 ميجا.']);
+        \App\Support\ProductImage::store($product, $request->file('image'));
+
+        return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', 'تم حفظ صورة «'.$product->name.'».');
+    }
+
+    public function removeImage(Request $request, Product $product): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        \App\Support\ProductImage::delete($product);
+
+        return back()->with('status', 'تم حذف صورة «'.$product->name.'».');
+    }
+
+    /** يعرض صورة الصنف من القرص (الرابط فيه رقم الصنف + رمز عشوائي) */
+    public function image(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
+        abort_unless($product->image_path && basename($product->image_path) === $file, 404);
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        abort_unless($disk->exists($product->image_path), 404);
+
+        return response()->file($disk->path($product->image_path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
     private function validated(Request $request, ?Product $product = null): array
     {
         $estId = $request->user()->establishment_id;

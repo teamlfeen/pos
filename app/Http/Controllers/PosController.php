@@ -35,10 +35,10 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = \App\Models\SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name', 'components:id,name')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
-                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
+                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),

@@ -95,3 +95,34 @@ class InfoRow extends StatelessWidget {
     );
   }
 }
+
+/// صورة الصنف 48×48 (أو [child] لو ما له صورة أو فشل التحميل)
+class ProductThumb extends StatelessWidget {
+  const ProductThumb({super.key, this.image, required this.child, this.size = 48});
+
+  final String? image;
+  final Widget child;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final box = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+      child: child,
+    );
+    if (image == null) return box;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: size,
+        height: size,
+        color: Colors.white,
+        child: Image.network(image!, fit: BoxFit.contain, errorBuilder: (_, _, _) => box),
+      ),
+    );
+  }
+}

@@ -48,6 +48,9 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/q/{token}/respond', [\App\Http\Controllers\QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
+// صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
+Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
+
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware('throttle:store')->group(function () {
     Route::get('/s/{slug}', [\App\Http\Controllers\StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
@@ -70,6 +73,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
+    Route::post('/products/{product}/image', [ProductController::class, 'uploadImage'])->name('products.image.upload');
+    Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
     Route::get('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'show'])->name('products.variants');
     Route::put('/products/{product}/variants/options', [\App\Http\Controllers\ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [\App\Http\Controllers\ProductVariantController::class, 'update'])->name('products.variants.update');

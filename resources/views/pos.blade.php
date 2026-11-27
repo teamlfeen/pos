@@ -287,6 +287,7 @@
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
         });
+        const HAS_IMG = products.some(p => p.img);
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}, cat = null; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -355,7 +356,7 @@
             const q = $('scan').value.trim().toLowerCase();
             const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
             $('cats').innerHTML = ['الكل', ...cats].map(c => `<button type="button" class="btn ${(c === 'الكل' ? !cat : cat === c) ? 'btn-primary' : 'btn-ghost'}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-            const hits = products.filter(p => (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q))));
+            const hits = products.filter(p => p.sku !== 'DELIVERY' && (!cat || p.category === cat) && (!q || p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q))));
             // بطاقة واحدة لكل صنف بمتغيرات (السعر من/إلى ومجموع المتوفر)، والضغط يفتح اختيار المتغير
             const seen = new Set(), list = [];
             for (const p of hits) {
@@ -363,11 +364,13 @@
                 if (seen.has(p.parent_id)) continue;
                 seen.add(p.parent_id);
                 const vs = hits.filter(x => x.parent_id === p.parent_id), prices = vs.map(x => x.price);
-                list.push({group: true, id: p.parent_id, name: p.group, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stock: Math.round(vs.reduce((s, x) => s + Math.max(0, x.stock), 0) * 1000) / 1000, unit: p.unit});
+                list.push({group: true, id: p.parent_id, name: p.group, img: vs.find(x => x.img)?.img, count: vs.length, min: Math.min(...prices), max: Math.max(...prices), stock: Math.round(vs.reduce((s, x) => s + Math.max(0, x.stock), 0) * 1000) / 1000, unit: p.unit});
             }
+            // الصور: لو فيه أصناف مصوّرة، الباقي ياخذ مربع بالحرف الأول عشان البطاقات تبقى متساوية
+            const pic = p => !HAS_IMG ? '' : p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-lg bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] w-full items-center justify-center rounded-lg bg-slate-100 text-2xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc(p.name.trim().charAt(0))}</div>`;
             $('grid').innerHTML = list.slice(0, 60).map(p => p.group ? `
                 <button type="button" data-group="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
-                    <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
+                    ${pic(p)}<div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
                     <div class="mt-1 text-xs text-slate-500">${p.count} متغير</div>
                     <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">
                         <span class="text-lg font-bold text-brand-600">${p.min === p.max ? money(p.min) : money(p.min) + '+'}</span>
@@ -375,7 +378,7 @@
                     </div>
                 </button>` : `
                 <button type="button" data-id="${p.id}" class="card !p-3 text-start transition hover:border-brand-500 hover:shadow">
-                    <div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
+                    ${pic(p)}<div class="line-clamp-2 min-h-10 font-medium">${esc(p.name)}</div>
                     ${p.bundle ? `<div class="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500" title="${esc(p.bundle)}">طقم: ${esc(p.bundle)}</div>` : ''}
                     ${p.units.length ? `<div class="mt-1 text-xs leading-5 text-slate-500">${p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ')}</div>` : ''}
                     <div class="mt-2 flex flex-wrap items-end justify-between gap-x-2">

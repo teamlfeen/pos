@@ -122,6 +122,7 @@ class Product {
     this.variant = const {},
     this.group,
     this.bundle = const [],
+    this.image,
   });
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
@@ -141,11 +142,14 @@ class Product {
         variant: j['variant'] is Map ? (j['variant'] as Map).map((k, v) => MapEntry('$k', '$v')) : const {},
         group: j['group'] == null ? null : VariantGroup.fromJson(j['group']),
         bundle: ((j['bundle'] ?? []) as List).map((e) => BundlePart(name: '${e['name']}', quantity: _d(e['quantity']))).toList(),
+        image: j['image']?.toString(),
       );
 
   final int id;
   final String sku;
   final String name;
+  /// رابط صورة الصنف (WebP مصغّرة) أو null
+  final String? image;
   final String? category;
   final String type;
   final String unit;
@@ -181,12 +185,13 @@ class BundlePart {
 }
 
 class VariantGroup {
-  VariantGroup({required this.parentId, required this.name, required this.count, required this.priceMin, required this.priceMax, required this.stock});
+  VariantGroup({required this.parentId, required this.name, required this.count, required this.priceMin, required this.priceMax, required this.stock, this.image});
 
   factory VariantGroup.fromJson(Map<String, dynamic> j) => VariantGroup(
-      parentId: j['parent_id'], name: '${j['name']}', count: j['count'] ?? 0, priceMin: _d(j['price_min']), priceMax: _d(j['price_max']), stock: _d(j['stock']));
+      parentId: j['parent_id'], name: '${j['name']}', count: j['count'] ?? 0, priceMin: _d(j['price_min']), priceMax: _d(j['price_max']), stock: _d(j['stock']), image: j['image']?.toString());
 
   final int parentId;
+  final String? image;
   final String name;
   final int count;
   final double priceMin;

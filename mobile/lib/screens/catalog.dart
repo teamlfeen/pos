@@ -269,11 +269,8 @@ class ProductTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+            ProductThumb(
+              image: p.image,
               child: p.isBundle
                   ? Icon(Icons.inventory_2_outlined, color: c.onSurfaceVariant)
                   : Text(p.name.characters.first, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
@@ -379,13 +376,7 @@ class _GroupTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.style_outlined, color: c.onSurface),
-            ),
+            ProductThumb(image: g.image, child: Icon(Icons.style_outlined, color: c.onSurface)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

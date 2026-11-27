@@ -38,7 +38,11 @@
                     $vPrices = $isParent ? $product->variants->where('is_active', true)->pluck('price')->map(fn ($p) => (float) $p) : collect();
                 @endphp
                 <tr @class(['opacity-50' => ! $product->is_active])>
-                    <td class="min-w-52"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ $product->variants->where('is_active', true)->count() }} متغير · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">طقم · {{ $product->components->count() }} مكوّن@if ($product->components->isNotEmpty()) · يوفّر {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</td>
+                    <td class="min-w-52"><div class="flex items-start gap-3">
+                        @php $img = $product->imageUrl(); @endphp
+                        <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? 'تغيير الصورة' : 'إضافة صورة' }}" aria-label="صورة {{ $product->name }}">
+                            @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else{{ mb_substr($product->name, 0, 1) }}@endif
+                        </button><div class="min-w-0"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · خدمة' : '' }}</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ $product->variants->where('is_active', true)->count() }} متغير · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">ضمان {{ $product->warranty_months }} شهر · {{ $product->warranty_by === 'agent' ? 'الوكيل' : 'المحل' }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">طقم · {{ $product->components->count() }} مكوّن@if ($product->components->isNotEmpty()) · يوفّر {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">مصنّع · {{ $product->components->count() }} مكوّن</span>@endif</div></div></td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">@if ($isParent)<span dir="rtl">على المتغيرات</span>@endif{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
@@ -167,6 +171,34 @@
             f.querySelector('[data-agent]').hidden = !on || f.warranty_by.value !== 'agent';
         }
     </script>
+
+    @can('stock')
+        <dialog id="dlg-image" class="m-auto w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" enctype="multipart/form-data" class="space-y-4 p-6" id="img-form">@csrf
+                <div class="flex items-center justify-between"><h3 class="text-lg font-bold">صورة <span id="img-name"></span></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+                <label class="flex aspect-square cursor-pointer items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800">
+                    <img id="img-preview" alt="" class="hidden h-full w-full object-contain">
+                    <span id="img-empty">اضغط لاختيار صورة أو تصويرها<br><span class="text-xs">JPG / PNG / WebP — تتصغّر تلقائياً</span></span>
+                    <input type="file" name="image" accept="image/*" class="sr-only" required onchange="const f = this.files[0]; if (f) { const p = document.getElementById('img-preview'); p.src = window.URL.createObjectURL(f); p.classList.remove('hidden'); document.getElementById('img-empty').classList.add('hidden'); }">
+                </label>
+                <div class="flex justify-between gap-2">
+                    <button type="submit" form="img-del" id="img-del-btn" class="btn btn-ghost text-rose-600" onclick="return confirm('حذف الصورة؟')">حذف الصورة</button>
+                    <span class="flex gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">حفظ</button></span>
+                </div>
+            </form>
+            <form method="POST" id="img-del">@csrf @method('DELETE')</form>
+        </dialog>
+        <script>
+            function openImage(p) {
+                const d = document.getElementById('dlg-image'), f = document.getElementById('img-form'), pv = document.getElementById('img-preview');
+                f.reset(); f.action = `{{ url('/products') }}/${p.id}/image`; document.getElementById('img-del').action = f.action;
+                document.getElementById('img-name').textContent = p.name;
+                pv.src = p.url || ''; pv.classList.toggle('hidden', !p.url); document.getElementById('img-empty').classList.toggle('hidden', !!p.url);
+                f.image.required = true; document.getElementById('img-del-btn').classList.toggle('invisible', !p.url);
+                d.showModal();
+            }
+        </script>
+    @endcan
 
     <x-form-dialog id="dlg-category" label="تصنيف" :action="route('categories.store')">
         <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required></div>

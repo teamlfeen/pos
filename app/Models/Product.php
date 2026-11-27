@@ -164,6 +164,14 @@ class Product extends Model
         return $this->hasMany(StockBatch::class);
     }
 
+    /** رابط الصورة (المتغير بدون صورة ياخذ صورة الأب) */
+    public function imageUrl(): ?string
+    {
+        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+
+        return $path ? route('products.image', basename($path)) : null;
+    }
+
     public function isStocked(): bool
     {
         return $this->type === 'stock';

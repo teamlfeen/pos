@@ -103,7 +103,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,name', 'taxRate', 'branchPrices', 'parent:id,name', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,name', 'taxRate', 'branchPrices', 'parent:id,name,image_path', 'components')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];
@@ -115,7 +115,7 @@ class StorefrontController extends Controller
             $stock = $p->isBundle() ? $p->bundleAvailable($levels) : ($p->isStocked() ? max(0, $avail[$p->id]['available'] ?? 0) : null);
 
             return [
-                'id' => $p->id, 'name' => $p->name, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
+                'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
                 'category' => $p->category?->name ?? 'أخرى', 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'stock' => $stock, // null = خدمة بدون مخزون
             ];

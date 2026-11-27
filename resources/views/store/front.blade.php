@@ -94,6 +94,14 @@
         {{ $est->name }}@if ($est->vat_number) · الرقم الضريبي <span dir="ltr">{{ $est->vat_number }}</span>@endif @if ($store->phone) · <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif
     </footer>
 
+    <dialog id="vDlg" class="m-auto w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <div class="p-5">
+            <div class="mb-2 flex items-center justify-between"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div id="vList" class="max-h-[60vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></div>
+            <button type="button" class="btn btn-primary mt-3 w-full" onclick="this.closest('dialog').close()">تم</button>
+        </div>
+    </dialog>
+
     <div id="mobileBar" class="fixed inset-x-3 bottom-3 z-20 hidden lg:hidden">
         <button type="button" class="btn btn-primary flex w-full justify-between py-3 text-base shadow-xl" onclick="S.openCart()"><span>عرض السلة (<span id="mbCount">0</span>)</span><span class="tabular-nums" id="mbTotal">0.00</span></button>
     </div>
@@ -128,7 +136,7 @@
             const q = cart[p.id] || 0, out = p.stock !== null && p.stock <= 0, low = p.stock !== null && p.stock > 0 && p.stock <= 5;
             const name = p.group ? `${esc(p.group)} <span class="text-slate-500">· ${esc(p.variant)}</span>` : esc(p.name);
             return `<div class="card flex flex-col !p-3 ${out ? 'opacity-60' : ''}">
-                <div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc((p.group || p.name).trim().charAt(0))}</div>
+                ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-xl bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc((p.group || p.name).trim().charAt(0))}</div>`}
                 <div class="min-h-10 text-sm font-medium leading-5">${name}</div>
                 <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${money(p.price)} <span class="text-xs font-normal text-slate-500">ر.س</span></span><span class="text-[11px] text-slate-500">${esc(p.unit)}</span></div>
                 <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-amber-600'}">${out ? 'نفدت الكمية' : low ? `باقي ${p.stock} فقط` : ''}</div>
@@ -137,10 +145,38 @@
                     : `<button type="button" class="btn btn-primary w-full" data-d="${p.id}" data-v="1">أضف للسلة</button>`}</div>
             </div>`;
         }
+        // المتغيرات (لون/مقاس) كرت واحد لصنفها، والاختيار من نافذة
+        function groupCard(g) {
+            const vs = products.filter(p => p.parent_id === g), first = vs[0], prices = vs.map(p => p.price), inCart = vs.reduce((s, p) => s + (cart[p.id] || 0), 0);
+            const stock = vs.some(p => p.stock === null) ? null : vs.reduce((s, p) => s + p.stock, 0), out = stock !== null && stock <= 0, img = vs.find(p => p.img)?.img;
+            const min = Math.min(...prices), max = Math.max(...prices);
+            return `<div class="card flex flex-col !p-3 ${out ? 'opacity-60' : ''}">
+                ${img ? `<img src="${esc(img)}" alt="${esc(first.group)}" loading="lazy" class="mb-2 aspect-[4/3] w-full rounded-xl bg-white object-contain">` : `<div class="mb-2 flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-100 text-3xl font-bold text-slate-300 dark:bg-slate-800 dark:text-slate-600">${esc(first.group.trim().charAt(0))}</div>`}
+                <div class="min-h-10 text-sm font-medium leading-5">${esc(first.group)}</div>
+                <div class="mt-1 flex items-baseline justify-between gap-1"><span class="font-bold tabular-nums">${min === max ? '' : 'من '}${money(min)} <span class="text-xs font-normal text-slate-500">ر.س</span></span><span class="text-[11px] text-slate-500">${vs.length} خيار</span></div>
+                <div class="mt-0.5 h-4 text-[11px] ${out ? 'text-rose-600' : 'text-slate-500'}">${out ? 'نفدت الكمية' : inCart ? `في السلة ${inCart}` : ''}</div>
+                <div class="mt-2">${out ? '<button class="btn btn-ghost w-full" disabled>غير متوفر</button>' : `<button type="button" class="btn ${inCart ? 'btn-ghost' : 'btn-primary'} w-full" data-g="${g}">اختر</button>`}</div>
+            </div>`;
+        }
+        let vOpen = null;
+        function renderVariants() {
+            if (!vOpen) return;
+            const vs = products.filter(p => p.parent_id === vOpen);
+            $('vTitle').textContent = vs[0]?.group || '';
+            $('vList').innerHTML = vs.map(p => {
+                const q = cart[p.id] || 0, out = p.stock !== null && p.stock <= 0;
+                return `<div class="flex items-center gap-3 py-2.5 text-sm ${out ? 'opacity-50' : ''}"><div class="min-w-0 flex-1"><div class="font-medium">${esc(p.variant)}</div><div class="text-xs text-slate-500 tabular-nums">${money(p.price)} ر.س${out ? ' · نفد' : p.stock !== null && p.stock <= 5 ? ` · باقي ${p.stock}` : ''}</div></div>
+                    ${out ? '' : q ? `<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-6 text-center font-bold tabular-nums">${q}</span><button type="button" class="btn btn-ghost !px-3" data-d="${p.id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>` : `<button type="button" class="btn btn-primary !py-1.5" data-d="${p.id}" data-v="1">أضف</button>`}</div>`;
+            }).join('');
+        }
         function renderGrid() {
             const q = $('q')?.value.trim().toLowerCase() || '';
-            const list = products.filter(p => (!cat || p.category === cat) && (!q || (p.name + ' ' + (p.group || '')).toLowerCase().includes(q)));
-            $('grid').innerHTML = list.map(card).join('');
+            const hits = products.filter(p => (!cat || p.category === cat) && (!q || (p.name + ' ' + (p.group || '')).toLowerCase().includes(q)));
+            const seen = new Set(), html = [];
+            hits.forEach(p => { if (!p.parent_id) return html.push(card(p)); if (seen.has(p.parent_id)) return; seen.add(p.parent_id); html.push(groupCard(p.parent_id)); });
+            const list = html;
+            $('grid').innerHTML = html.join('');
+            renderVariants();
             $('empty').classList.toggle('hidden', list.length > 0);
             document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.cat === cat));
         }
@@ -148,8 +184,8 @@
             const ids = Object.keys(cart), n = count();
             $('lines').innerHTML = ids.map(id => {
                 const p = products.find(x => x.id === +id), l = quote?.lines.find(x => x.product_id === +id);
-                return `<div class="flex items-center gap-2 py-2.5 text-sm"><div class="min-w-0 flex-1"><div class="truncate font-medium">${esc(p.name)}</div>
-                    <div class="text-xs text-slate-500 tabular-nums">${money(p.price)} × ${cart[id]}</div>${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 ${esc(l.promo)} −${money(l.saving)}</div>` : ''}</div>
+                return `<div class="flex items-center gap-2 py-2.5 text-sm">${p.img ? `<img src="${esc(p.img)}" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain">` : ''}<div class="min-w-0 flex-1"><div class="truncate font-medium">${esc(p.group || p.name)}</div>
+                    <div class="text-xs text-slate-500 tabular-nums">${p.variant ? esc(p.variant) + ' · ' : ''}${money(p.price)} × ${cart[id]}</div>${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 ${esc(l.promo)} −${money(l.saving)}</div>` : ''}</div>
                     <div class="flex items-center gap-1"><button type="button" class="btn btn-ghost !px-2 !py-0.5" data-d="${id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-6 text-center tabular-nums">${cart[id]}</span><button type="button" class="btn btn-ghost !px-2 !py-0.5" data-d="${id}" data-v="1" aria-label="زيادة" ${p.stock !== null && cart[id] >= p.stock ? 'disabled' : ''}>+</button></div>
                     <div class="w-20 text-end font-semibold tabular-nums">${money(l ? l.total : p.price * cart[id])}</div></div>`;
             }).join('');
@@ -187,7 +223,11 @@
             if (q) cart[id] = q; else delete cart[id];
             save(); quote = null; renderGrid(); refresh();
         }
-        document.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b && !b.disabled) bump(b.dataset.d, +b.dataset.v); });
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-d]'); if (b && !b.disabled) return bump(b.dataset.d, +b.dataset.v);
+            const g = e.target.closest('[data-g]'); if (g) { vOpen = +g.dataset.g; renderVariants(); $('vDlg').showModal(); }
+        });
+        $('vDlg')?.addEventListener('close', () => { vOpen = null; });
         document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { cat = c.dataset.cat; renderGrid(); }));
         $('q')?.addEventListener('input', renderGrid);
         document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { $('addrBox').classList.toggle('hidden', fulfilment() !== 'delivery'); $('c-addr').required = fulfilment() === 'delivery'; refresh(); }));
