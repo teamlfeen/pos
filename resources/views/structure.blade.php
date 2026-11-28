@@ -27,17 +27,46 @@
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-activity", {mode: "retail", is_active: 1})'>+ {{ __('نشاط') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
                     <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ {{ __('فرع') }}</button>
                 </div>
             @endif
         </div>
     </div>
 
+    {{-- الأنشطة ثابتة: تُفعَّل وتُوقف (لا تُضاف ولا تُحذف)، وكل فرع يتبع نشاطًا فعّالًا --}}
+    <div class="mb-6 grid gap-3 sm:grid-cols-2" data-activities>
+        @foreach ([
+            'retail' => ['التجزئة', 'بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
+            'restaurant' => ['المطعم والمقهى', 'الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4'],
+        ] as $mode => [$label, $desc, $icon])
+            @php
+                $acts = $est->activities->where('mode', $mode);
+                $on = $acts->contains('is_active', true);
+                $branchCount = $acts->sum(fn ($a) => $a->branches->count());
+            @endphp
+            <div @class(['card flex items-start gap-3 !p-4', 'opacity-70' => ! $on])>
+                <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2"><span class="font-bold">{{ __($label) }}</span>
+                        <span @class(['badge', 'border border-current' => $on])>{{ $on ? __('مفعّل') : __('غير مفعّل') }}</span>
+                        @if ($on)<span class="text-xs text-slate-500">{{ __(':n فرع', ['n' => $branchCount]) }}</span>@endif</div>
+                    <p class="mt-1 text-xs text-slate-500">{{ __($desc) }}</p>
+                </div>
+                @if ($isOwner)
+                    <form method="POST" action="{{ route('manage.activity-mode', $mode) }}" class="shrink-0" @if ($on) onsubmit="return confirm(@js(__('إيقاف نشاط «:name»؟ بياناته محفوظة ويعود بالتفعيل.', ['name' => __($label)])))" @endif>
+                        @csrf @method('PUT')
+                        <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
+                        <button @class(['btn !py-1.5 text-sm', 'btn-ghost' => $on, 'btn-primary' => ! $on])>{{ $on ? __('إيقاف') : __('تفعيل') }}</button>
+                    </form>
+                @endif
+            </div>
+        @endforeach
+    </div>
+
     <div class="card min-w-0 !pt-2" data-tabs="structure">
         <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام المنشأة') }}">
-            @foreach ($est->activities as $activity)
+            @foreach ($est->activities->filter(fn ($a) => $a->is_active || $a->branches->isNotEmpty()) as $activity)
                 <button type="button" role="tab" class="tab" data-tab="act-{{ $activity->id }}">{{ $activity->name }} <span class="tab-count">{{ $activity->branches->count() }}</span></button>
             @endforeach
             @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">{{ __('فروع بدون نشاط') }} <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
@@ -45,12 +74,12 @@
             <button type="button" role="tab" class="tab" data-tab="invoice">{{ __('الفاتورة المطبوعة') }} <span class="tab-count">{{ count($invoiceTerms['terms']) }}</span></button>
         </div>
 
-        @foreach ($est->activities as $activity)
+        @foreach ($est->activities->filter(fn ($a) => $a->is_active || $a->branches->isNotEmpty()) as $activity)
             <section data-panel="act-{{ $activity->id }}" role="tabpanel">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __(Activity::MODES[$activity->mode]) }}</span>
                     @unless ($activity->is_active)<span class="badge bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ __('غير مفعّل') }}</span>@endunless
-                    @if ($isOwner)<button type="button" class="btn btn-ghost ms-auto !py-1.5 text-sm" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode", "is_active"])) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل النشاط') }}</button>@endif
+                    @if ($isOwner)<button type="button" class="btn btn-ghost ms-auto !py-1.5 text-sm" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode"]) + ["is_active" => $activity->is_active ? 1 : 0]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل النشاط') }}</button>@endif
                 </div>
                 <div class="grid gap-4 xl:grid-cols-2">
                     @forelse ($activity->branches as $branch)
@@ -148,6 +177,7 @@
         <div><label class="label">{{ __('الرقم الإضافي') }}</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
         <div><label class="label">{{ __('الرمز البريدي') }}</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
         <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-sales" :label="__('إعدادات البيع والميزان')" :action="route('manage.sales-settings')" wide :tabs="true">
@@ -162,17 +192,27 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-activity" :label="__('نشاط')" :action="route('manage.store', 'activity')">
+        {{-- الاسم فقط: النوع ثابت، والتفعيل والإيقاف من بطاقة النشاط أعلى الصفحة --}}
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('التجزئة / المطعم') }}"></div>
-        <div><label class="label">{{ __('النوع') }}</label><select name="mode" class="input">@foreach (Activity::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
+        <input type="hidden" name="mode"><input type="hidden" name="is_active">
     </x-form-dialog>
 
     <x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')">
-        <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true) as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
+        <div class="fd-sec">{{ __('عنوان الفرع (اختياري)') }}</div>
+        <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
+        <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
+        <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>
+        <div><label class="label">{{ __('الشارع') }}</label><input name="address[street]" class="input"></div>
+        <div><label class="label">{{ __('رقم المبنى') }}</label><input name="address[building_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="2322"></div>
+        <div><label class="label">{{ __('الرقم الإضافي') }}</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
+        <div><label class="label">{{ __('الرمز البريدي') }}</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
+        <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-location" :label="__('معرض / مستودع')" :action="route('manage.store', 'location')">

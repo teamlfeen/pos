@@ -132,7 +132,7 @@ class OnlineOrderController extends Controller
         abort_unless($driver->establishment_id === $user->establishment_id, 404);
         $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['array', 'required_without:payments'], 'orders.*' => ['integer'], 'payments' => ['array'], 'payments.*' => ['integer']],
             ['orders.required_without' => __('اختر الطلبات أو التحصيلات التي استلمت نقدها.')]);
-        $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
         $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
         return redirect()->route('online-orders.drivers')->with('status', __('استلمت :amount من :driver في :register — سند :number.', ['amount' => number_format((float) $transfer->amount, 2), 'driver' => $driver->name, 'register' => $register->name, 'number' => $transfer->number]));
@@ -149,7 +149,7 @@ class OnlineOrderController extends Controller
             'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
             ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
         ]);
-        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $invoice = $this->service->invoice($order, $register, $data['payments'], $request->user(), array_filter([
             'party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
             'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all(),

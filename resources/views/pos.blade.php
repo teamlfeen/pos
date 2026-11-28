@@ -64,9 +64,10 @@
                 <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
             <div class="card !p-0">
-                <div class="min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
-                    {{-- الجوال: السطر صفين (الصنف كامل العرض، ثم الوحدة/الكمية/الخصم/الإجمالي)؛ الشاشة الكبيرة: أعمدة كاملة --}}
-                    <table class="table max-sm:[&_thead]:hidden max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] max-sm:[&_tbody_tr]:items-center max-sm:[&_tbody_tr]:gap-x-2 max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-slate-100 max-sm:[&_tbody_tr]:py-2 dark:max-sm:[&_tbody_tr]:border-slate-800 max-sm:[&_tbody_td]:border-0 max-sm:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
+                <div id="cartBox" class="@container min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+                    {{-- حسب عرض السلة نفسها (container): الضيقة سطر الصنف صفّان — الاسم كامل العرض يلتف بحرية، ثم الوحدة/السعر/الكمية/الخصم/الإجمالي
+     (والسعر ينتقل تحت الاسم في الجوال)؛ والواسعة أعمدة كاملة. فلا تمرير أفقي على أي شاشة --}}
+                    <table class="table @max-3xl:[&_thead]:hidden @max-3xl:[&_tbody_tr]:grid @max-3xl:[&_tbody_tr]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.75rem_3.75rem_minmax(0,1fr)_1rem] @max-md:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] @max-3xl:[&_tbody_tr]:items-center @max-3xl:[&_tbody_tr]:gap-x-2 @max-3xl:[&_tbody_tr]:border-b @max-3xl:[&_tbody_tr]:border-slate-100 @max-3xl:[&_tbody_tr]:p-2 dark:@max-3xl:[&_tbody_tr]:border-slate-800 @max-3xl:[&_tbody_td]:border-0 @max-3xl:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
                         <thead><tr><th class="w-6">#</th><th class="min-w-44">{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20 text-end">{{ __('السعر') }}</th><th class="w-28 text-center">{{ __('الكمية') }}</th><th class="w-20">{{ __('الخصم') }}</th><th class="w-24 text-end">{{ __('الإجمالي') }}</th><th class="w-6"></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
@@ -505,7 +506,6 @@
         let TOUCH = @json($register->pos_mode === 'touch');
         const AUTO_PRINT = @json((bool) $register->auto_print); // طباعة فورية بعد الإصدار (إعداد الصندوق)
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
-        const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
         const indexProduct = p => {
             byCode[p.sku] = {p, qty: 1};
@@ -850,14 +850,15 @@
             reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
+            const compact = $('cartBox').clientWidth < 768; // عرض الصفّين (@max-3xl): بلا عناوين أعمدة، فالخصم يُكتب في خانته
             $('cart').innerHTML = cart.map((l, i) => `
                 <tr data-row="${i}" class="${l === c ? 'pos-cur' : ''}">
-                    <td class="tabular-nums text-xs text-slate-400 max-sm:hidden">${i + 1}</td>
-                    <td class="max-sm:col-span-5 max-sm:pb-1.5">
+                    <td class="tabular-nums text-xs text-slate-400 @max-3xl:hidden">${i + 1}</td>
+                    <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         ${(d => d ? `<div class="mt-0.5 line-clamp-2 max-w-md text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
-                            <span class="tabular-nums text-slate-500 sm:hidden">${money(l.price)} / ${esc(l.unit)}</span>
+                            <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
                             ${relBtn(l, i)}
                             ${short[l.id] && !l.loc ? `<span class="font-semibold text-rose-600">${__('المتوفر :x فقط').replace(':x', Math.max(0, short[l.id].stock) + ' ' + esc(short[l.id].unit))}</span>` : ''}
                             ${(pr => pr ? `<span class="font-semibold text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></span>` : '')(promoFor(l))}
@@ -867,13 +868,13 @@
                         ${RST ? RST.noteCell(l, i) : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
-                    <td class="text-end tabular-nums max-sm:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
+                    <td class="text-end tabular-nums @max-md:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
                     <td><div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
                         <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('إنقاص')}" ${l.track ? 'disabled' : ''}>−</button>
                         <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? `readonly title="${__('الكمية = عدد القطع')}"` : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="${__('الكمية')}" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
                         <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('زيادة')}" ${l.track ? 'disabled' : ''}>+</button>
                     </div></td>
-                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="${__('الخصم')}" title="${__('الخصم')}" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? __('خصم') : '0'}"></td>
+                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="${__('الخصم')}" title="${__('الخصم')}" class="input !px-2 !py-1 tabular-nums @max-3xl:!px-1 @max-3xl:text-center" placeholder="${compact ? __('خصم') : '0'}"></td>
                     <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l, false).total)}</div></td>
                     <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="${__('حذف')}" aria-label="${__('حذف')}">✕</button></td>
                 </tr>`).join('');
@@ -2102,6 +2103,9 @@
         $('done').addEventListener('close', () => focusScan());
         ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
 
+        // تغيّر عرض السلة بين الأعمدة والصفّين يعيد رسمها (نص خانة الخصم)
+        let wasCompact = null;
+        new ResizeObserver(() => { const c = $('cartBox').clientWidth < 768; if (wasCompact !== null && c !== wasCompact) render(); wasCompact = c; }).observe($('cartBox'));
 @if ($restaurant)
 @include('pos.restaurant-js')
 @endif

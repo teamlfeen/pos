@@ -124,4 +124,35 @@ class TaxTest extends TestCase
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->actingAs($cashier)->get(route('taxes.index'))->assertForbidden();
     }
+
+    public function test_branch_address_is_the_seller_address_in_zatca_and_print(): void
+    {
+        $branch = $this->register->branch;
+        $est = $branch->establishment;
+        $this->assertSame((array) $est->address, $branch->sellerAddress()); // بلا عنوان للفرع: عنوان المنشأة
+
+        $this->actingAs($this->owner)->put(route('manage.update', ['branch', $branch->id]), [
+            'activity_id' => $branch->activity_id, 'code' => $branch->code, 'name' => $branch->name, 'is_active' => 1,
+            'address' => ['city' => 'جدة', 'district' => 'الروضة', 'street' => 'شارع الأمير سلطان', 'building_number' => '4321', 'postal_code' => '23435', 'short_address' => 'jera1234', 'note' => 'بجوار البنك الأهلي'],
+        ])->assertSessionHasNoErrors();
+        $branch->refresh();
+        $this->assertSame('JERA1234', $branch->address['short_address']);
+        $seller = $branch->sellerAddress();
+        $this->assertSame(['جدة', 'شارع الأمير سلطان'], [$seller['city'], $seller['street']]);
+        $this->assertSame($est->address['business_category_en'] ?? null, $seller['business_category_en'] ?? null); // النشاط للهيئة من المنشأة
+
+        $product = Product::where('type', 'stock')->first();
+        $inv = $this->sell([['product_id' => $product->id, 'quantity' => 1]]);
+        $xml = XmlBuilder::build($inv, 1, 'x', now());
+        $this->assertStringContainsString('<cbc:StreetName>شارع الأمير سلطان</cbc:StreetName>', $xml);
+        $this->assertStringContainsString('<cbc:CityName>جدة</cbc:CityName>', $xml);
+        $this->actingAs($this->owner)->get(route('invoices.print', $inv))->assertOk()->assertSee('4321 شارع الأمير سلطان')->assertSee('بجوار البنك الأهلي');
+        $this->assertNotContains(__('الحي'), \App\Zatca\Onboarding::missing($branch->fresh()));
+
+        // مسح عنوان الفرع يعيد عنوان المنشأة
+        $this->actingAs($this->owner)->put(route('manage.update', ['branch', $branch->id]), [
+            'activity_id' => $branch->activity_id, 'code' => $branch->code, 'name' => $branch->name, 'is_active' => 1, 'address' => ['city' => '', 'note' => ''],
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($branch->fresh()->address);
+    }
 }

@@ -186,7 +186,7 @@ class RestaurantController extends Controller
 
     private function register(Request $request, int $id): CashRegister
     {
-        return CashRegister::with('branch.establishment', 'branch.activity')->whereIn('branch_id', $request->user()->branchIds())->findOrFail($id);
+        return CashRegister::with('branch.establishment', 'branch.activity')->forUser($request->user())->findOrFail($id);
     }
 
     private function branch(Request $request, int $id): Branch

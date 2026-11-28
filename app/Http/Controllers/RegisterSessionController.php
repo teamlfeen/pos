@@ -54,6 +54,7 @@ class RegisterSessionController extends Controller
     public function open(Request $request, CashRegister $register): RedirectResponse
     {
         abort_unless($request->user()->can('open-registers') && $request->user()->canAccessBranch($register->branch_id), 403, __('فتح الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
+        abort_unless($request->user()->canUseRegister($register), 403, __('هذا الصندوق غير مخصص لك.'));
         $data = $request->validate([
             'opening_cash' => ['required_without:denominations', 'nullable', 'numeric', 'min:0', 'max:9999999'],
             'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],

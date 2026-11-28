@@ -14,7 +14,7 @@
                     <select name="role_id" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل الأدوار') }}</option>@foreach ($roles as $r)<option value="{{ $r->id }}" @selected(request('role_id') == $r->id)>{{ $r->name }}</option>@endforeach</select>
                     <select name="status" class="input w-36" onchange="this.form.submit()"><option value="">{{ __('كل الحالات') }}</option><option value="inactive" @selected(request('status') === 'inactive')>{{ __('الموقوفين') }}</option></select>
                 </form>
-                <button type="button" class="btn btn-primary" onclick='openForm("dlg-user", {is_active: 1})'>+ {{ __('مستخدم') }}</button>
+                <button type="button" class="btn btn-primary" onclick='openForm("dlg-user", {is_active: 1}); syncRegs()'>+ {{ __('مستخدم') }}</button>
             </div>
             <div class="card overflow-x-auto">
                 <table class="table">
@@ -27,7 +27,7 @@
                             <td class="text-sm text-slate-500">{{ $u->isOwner() ? __('كل الفروع') : $u->branches->pluck('code')->join('، ') }}</td>
                             <td>@if ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('نشط') }}</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('موقوف') }}</span>@endif</td>
                             <td class="text-sm tabular-nums text-slate-500">{{ $u->last_login_at?->diffForHumans() ?? '—' }}</td>
-                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
+                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}", {{ json_encode($u->cash_register_ids ?? []) }})'><x-icon name="edit" class="size-4" /></button>@endif</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -49,6 +49,11 @@
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label>
             <div class="flex flex-wrap gap-3">@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
         </div>
+        {{-- الصناديق (اختياري): يبيع ويفتح الوردية منها فقط؛ بلا اختيار = كل صناديق فروعه --}}
+        <div class="sm:col-span-2" data-reg-box><label class="label">{{ __('الصناديق المسموحة (اختياري)') }}</label>
+            <div class="flex flex-wrap gap-2">@foreach ($registers as $r)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-reg-branch="{{ $r->branch_id }}"><input type="checkbox" name="cash_register_ids[]" value="{{ $r->id }}"> {{ $r->name }} <span class="text-xs text-slate-500">· {{ $branches->firstWhere('id', $r->branch_id)?->name }}</span></label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('اتركها بلا اختيار ليعمل الموظف على كل صناديق فروعه. ولا ينطبق هذا على المالك.') }}</p>
+        </div>
     </x-form-dialog>
 
 
@@ -56,7 +61,14 @@
         function check(dialogId, name, values) {
             document.querySelectorAll(`#${dialogId} input[name="${name}"]`).forEach(c => c.checked = values.map(String).includes(c.value));
         }
-        function openUser(values, branches, action) { openForm('dlg-user', values, action); check('dlg-user', 'branches[]', branches); }
+        function openUser(values, branches, action, registers = []) { openForm('dlg-user', values, action); check('dlg-user', 'branches[]', branches); check('dlg-user', 'cash_register_ids[]', registers); syncRegs(); }
+        // الصناديق تظهر لفروع الموظف المختارة فقط، وصندوق فرع أُلغي اختياره يُلغى معه
+        function syncRegs() {
+            const dlg = document.getElementById('dlg-user'), on = [...dlg.querySelectorAll('input[name="branches[]"]:checked')].map(c => c.value);
+            dlg.querySelectorAll('[data-reg-branch]').forEach(l => { const show = on.includes(l.dataset.regBranch); l.classList.toggle('hidden', !show); if (!show) l.querySelector('input').checked = false; });
+            dlg.querySelector('[data-reg-box]').classList.toggle('hidden', !dlg.querySelector('[data-reg-branch]:not(.hidden)'));
+        }
+        document.getElementById('dlg-user').addEventListener('change', e => { if (e.target.name === 'branches[]') syncRegs(); });
         function openRole(values = null, permissions = [], action = null) { openForm('dlg-role', values, action); check('dlg-role', 'permissions[]', permissions); }
     </script>
 </x-layouts.app>

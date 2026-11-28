@@ -20,6 +20,15 @@ class TerminalManager
         'stc_pay' => 'STC Pay',
     ];
 
+    /** الأجهزة التجريبية (موافقة وهمية): للتطوير والاختبار فقط، ولا تظهر ولا تعمل في الإنتاج */
+    public const SIMULATORS = ['simulator', 'local_simulator'];
+
+    /** المزودون المتاحون في هذه البيئة @return array<string, string> */
+    public static function available(): array
+    {
+        return app()->environment('local', 'testing') ? self::DRIVERS : array_diff_key(self::DRIVERS, array_flip(self::SIMULATORS));
+    }
+
     /**
      * أجهزة على شبكة المحل: الخادم لا يصل إليها، فمتصفح الكاشير يكلّم الجهاز (أو وكيله المحلي)
      * ثم يرسل النتيجة. الرسائل لكل مزود في resources/js/terminals.js.
@@ -28,7 +37,7 @@ class TerminalManager
 
     public function runsInBrowser(PaymentTerminal $terminal): bool
     {
-        return $terminal->isIntegrated() && in_array($terminal->driver, self::LOCAL, true);
+        return $terminal->isIntegrated() && in_array($terminal->driver, self::LOCAL, true) && isset(self::available()[$terminal->driver]);
     }
 
     /** ما يحتاجه المتصفح للاتصال بالجهاز (بلا أسرار المزود) */
@@ -55,7 +64,7 @@ class TerminalManager
     public function for(PaymentTerminal $terminal): TerminalDriver
     {
         $driver = $terminal->driver;
-        if (! $terminal->isIntegrated() || ! isset(self::DRIVERS[$driver])) {
+        if (! $terminal->isIntegrated() || ! isset(self::available()[$driver])) {
             throw new InvalidArgumentException('الجهاز غير مربوط بالصندوق.');
         }
 

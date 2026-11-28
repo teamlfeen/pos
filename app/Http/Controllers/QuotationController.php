@@ -207,7 +207,7 @@ class QuotationController extends Controller
             'stock' => $stock,
             'needs' => $stocked->groupBy('product_id')->map(fn ($r) => $r->sum(fn ($i) => $i->baseQuantity())),
             'registers' => $registers,
-            'allRegisters' => CashRegister::with('branch', 'openSession')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
+            'allRegisters' => CashRegister::with('branch', 'openSession')->forUser($u)->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('name')->get(),
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'depositAvailable' => app(PrepaymentService::class)->available($q->party),

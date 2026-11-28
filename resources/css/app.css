@@ -86,8 +86,9 @@
     .inv-tab-on .inv-tab-amt { @apply bg-white/20 text-current; }
     .inv-tab-x { @apply grid size-7 place-items-center rounded-full text-xs opacity-60 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10; }
     /* البند الحالي في سلة نقطة البيع (رقم + Enter يضبط كميته) */
-    .pos-cur > td { @apply bg-slate-100/70 dark:bg-slate-800/60; }
-    .pos-cur > td:first-child { @apply font-bold text-slate-900 shadow-[inset_-3px_0_0_currentColor] dark:text-white; }
+    /* السطر الحالي: الخلفية والعلامة على الصف كله، فتبقى متصلة في عرض الأعمدة وعرض الصفّين */
+    .pos-cur { @apply bg-slate-100/70 shadow-[inset_-3px_0_0_var(--color-slate-900)] dark:bg-slate-800/60 dark:shadow-[inset_-3px_0_0_var(--color-white)]; }
+    .pos-cur > td:first-child { @apply font-bold text-slate-900 dark:text-white; }
     .pad-key { @apply rounded-xl border border-slate-200 bg-white py-3 text-xl font-semibold tabular-nums transition hover:bg-slate-50 active:scale-95 active:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800; }
     /* وضع الشاشة في نقطة البيع: كيبورد / لمس */
     /* فلاتر القوائم (نموذج GET في أعلى الصفحة) ثابتة تحت العنوان عند التمرير */

@@ -152,4 +152,31 @@ class ManagementTest extends TestCase
         $this->assertFalse($salem->fresh()->can('stock'));
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
     }
+
+    public function test_employee_can_be_bound_to_specific_registers(): void
+    {
+        $branch = \App\Models\Branch::where('establishment_id', $this->owner->establishment_id)->whereHas('cashRegisters', null, '>=', 2)->firstOrFail();
+        [$r1, $r2] = $branch->cashRegisters()->orderBy('id')->take(2)->get()->all();
+        $role = \App\Models\Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->first();
+        $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('name="cash_register_ids[]"', false);
+        $this->actingAs($this->owner)->post(route('users.store'), [
+            'name' => 'كاشير الصندوق', 'email' => 'bound@sabeel.test', 'password' => 'Bound1234', 'role_id' => $role->id,
+            'branches' => [$branch->id], 'cash_register_ids' => [$r1->id], 'is_active' => 1,
+        ])->assertSessionHasNoErrors();
+        $u = User::where('email', 'bound@sabeel.test')->first();
+        $this->assertSame([$r1->id], $u->cash_register_ids);
+        $this->assertTrue($u->canUseRegister($r1));
+        $this->assertFalse($u->canUseRegister($r2));
+
+        // نقطة البيع: الصندوق الآخر ممنوع في البيع وفي شاشة البيع
+        $this->actingAs($u)->get(route('pos', ['register' => $r2->id]))->assertOk()->assertDontSee('const register = '.$r2->id.',', false);
+        $this->actingAs($u)->postJson(route('pos.store'), ['cash_register_id' => $r2->id, 'items' => [['product_id' => \App\Models\Product::where('establishment_id', $u->establishment_id)->value('id'), 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 1000]]])->assertNotFound();
+
+        // صندوق من فرع آخر يُرفض، وبلا اختيار = كل صناديق فروعه
+        $other = \App\Models\CashRegister::where('branch_id', '!=', $branch->id)->first();
+        $this->actingAs($this->owner)->put(route('users.update', $u), ['name' => $u->name, 'email' => $u->email, 'role_id' => $role->id, 'branches' => [$branch->id], 'cash_register_ids' => [$other->id], 'is_active' => 1])->assertSessionHasErrors('cash_register_ids.0');
+        $this->actingAs($this->owner)->put(route('users.update', $u), ['name' => $u->name, 'email' => $u->email, 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($u->fresh()->cash_register_ids);
+        $this->assertTrue($u->fresh()->canUseRegister($r2));
+    }
 }

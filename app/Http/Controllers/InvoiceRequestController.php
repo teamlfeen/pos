@@ -40,7 +40,7 @@ class InvoiceRequestController extends Controller
             'requests' => (clone $scoped)->with('cashRegister.branch', 'requester', 'party', 'invoice')
                 ->when(array_key_exists((string) $request->query('status'), InvoiceRequest::STATUSES), fn ($q) => $q->where('invoice_requests.status', $request->query('status')))
                 ->latest()->paginate(25)->withQueryString(),
-            'registers' => CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
+            'registers' => CashRegister::with('branch')->forUser($user)->where('is_active', true)->get(),
             'products' => Product::with('units')->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'price' => $p->salePrice($u)])->values()]),
@@ -52,7 +52,7 @@ class InvoiceRequestController extends Controller
     {
         abort_unless($request->user()->can('request-invoice'), 403);
         $data = $request->validate(self::rules());
-        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         $req = $this->service->submit($register, $data, $request->user());
 

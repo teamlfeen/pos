@@ -267,12 +267,11 @@
 
         <main class="w-full flex-1 px-6 pb-6 pt-3 2xl:px-10">
             {{-- عنوان الصفحة وأزرارها ثابتة تحت الرأس عند التمرير (الشاشات من sm؛ --stick = ارتفاع الرأس، من app.js) --}}
-            <div id="pageHead" @class(['-mx-6 mb-3 flex flex-wrap items-end justify-between gap-3 bg-slate-50 px-6 py-3 transition-shadow print:hidden 2xl:-mx-10 2xl:px-10 dark:bg-slate-950', 'sm:sticky sm:top-[var(--stick,0px)] sm:z-[25]' => ! request()->routeIs('pos')])>
-                <div>
-                    <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $title ?? __('لوحة التحكم') }}</h1>
-                    <p class="mt-1 text-sm text-slate-500">{{ $subtitle ?? __('آخر تحديث: :time', ['time' => now()->timezone(config('app.display_timezone'))->translatedFormat('H:i')]) }}</p>
-                </div>
-                @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset
+            {{-- العنوان والأزرار في صف واحد، والوصف تحتهما بكامل العرض (الجوال: العنوان ثم الوصف ثم الأزرار) --}}
+            <div id="pageHead" @class(['-mx-6 mb-3 grid items-center gap-x-4 gap-y-1 bg-slate-50 px-6 py-3 transition-shadow print:hidden sm:grid-cols-[minmax(min(50%,24rem),1fr)_auto] 2xl:-mx-10 2xl:px-10 dark:bg-slate-950', 'sm:sticky sm:top-[var(--stick,0px)] sm:z-[25]' => ! request()->routeIs('pos')])>
+                <h1 class="text-2xl font-extrabold tracking-tight sm:col-start-1 sm:row-start-1 sm:text-3xl">{{ $title ?? __('لوحة التحكم') }}</h1>
+                <p class="text-sm text-slate-500 sm:col-span-2 sm:row-start-2">{{ $subtitle ?? __('آخر تحديث: :time', ['time' => now()->timezone(config('app.display_timezone'))->translatedFormat('H:i')]) }}</p>
+                @isset($actions)<div class="flex flex-wrap gap-2 max-sm:mt-2 sm:col-start-2 sm:row-start-1 sm:justify-end">{{ $actions }}</div>@endisset
             </div>
             @php $platformSub = \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
             @if ($platformSub && in_array($platformSub->state(), ['pending', 'trial', 'grace'], true) && ! request()->routeIs('subscription.*'))

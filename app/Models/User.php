@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit', 'pos_pin'])]
+#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit', 'pos_pin', 'cash_register_ids'])]
 #[Hidden(['password', 'remember_token', 'pos_pin'])]
 class User extends Authenticatable
 {
@@ -52,6 +52,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'custody_limit' => 'decimal:2',
             'last_login_at' => 'datetime',
+            'cash_register_ids' => 'array',
         ];
     }
 
@@ -100,6 +101,20 @@ class User extends Authenticatable
         return $this->isOwner()
             ? Branch::where('establishment_id', $this->establishment_id)->pluck('id')
             : $this->branches()->pluck('branches.id');
+    }
+
+    /** الصناديق المسموحة له إن حُددت (null = كل صناديق فروعه، والمالك بلا قيد) @return list<int>|null */
+    public function allowedRegisterIds(): ?array
+    {
+        return ! $this->isOwner() && ! empty($this->cash_register_ids) ? array_map('intval', $this->cash_register_ids) : null;
+    }
+
+    /** يبيع من الصندوق ويفتح ورديته: صندوق في فروعه، ومن المسموحة له إن حُددت */
+    public function canUseRegister(CashRegister $register): bool
+    {
+        $ids = $this->allowedRegisterIds();
+
+        return $this->canAccessBranch($register->branch_id) && ($ids === null || in_array((int) $register->id, $ids, true));
     }
 
     public function canAccessBranch(?int $branchId): bool

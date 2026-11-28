@@ -34,6 +34,9 @@
 <div class="r">
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $invoice->branch->name }}</div>
+    @php $sellerAddr = $invoice->branch->sellerAddress(); $addrLine = \App\Models\Branch::addressLine($sellerAddr); @endphp
+    @if ($addrLine)<div class="c" style="font-size:90%">{{ $addrLine }}</div>@endif
+    @if (! empty($sellerAddr['note']))<div class="c" style="font-size:85%">{{ $sellerAddr['note'] }}</div>@endif
     @if ($est->vat_number)<div class="c">الرقم الضريبي: {{ $est->vat_number }}</div>@endif
     <hr>
     <div class="c b">{{ $title }}</div>

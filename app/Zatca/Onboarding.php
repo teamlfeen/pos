@@ -50,7 +50,7 @@ class Onboarding
             throw ValidationException::withMessages(['otp' => __('الوحدة مسجّلة بالفعل.')]);
         }
         $est = $egs->establishment;
-        $addr = (array) $est->address;
+        $addr = $egs->branch->sellerAddress(); // عنوان الفرع المسجَّل (أو عنوان المنشأة)
         $keys = Csr::generate([
             'common_name' => $egs->common_name, 'organization' => $est->name, 'unit' => $egs->branch->name,
             'vat' => $est->vat_number, 'serial' => $egs->serial, 'invoice_types' => $egs->invoice_types,
@@ -160,7 +160,7 @@ class Onboarding
     public static function missing(Branch $branch): array
     {
         $est = $branch->establishment;
-        $a = (array) $est->address;
+        $a = $branch->sellerAddress();
         $out = [];
         if (! preg_match('/^3\d{13}3$/', (string) $est->vat_number)) {
             $out[] = __('الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3)');

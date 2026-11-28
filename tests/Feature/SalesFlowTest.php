@@ -155,6 +155,21 @@ class SalesFlowTest extends TestCase
         $this->assertSame(1, Invoice::count());
     }
 
+    public function test_simulator_terminals_are_hidden_and_disabled_in_production(): void
+    {
+        $terminal = PaymentTerminal::where('cash_register_id', $this->register->id)->where('integration', 'integrated')->first();
+        $terminal->update(['driver' => 'local_simulator']);
+        $manager = app(\App\Payments\Terminals\TerminalManager::class);
+        $this->assertTrue($manager->runsInBrowser($terminal));
+
+        $this->app['env'] = 'production';
+        $this->assertArrayNotHasKey('simulator', \App\Payments\Terminals\TerminalManager::available());
+        $this->assertArrayNotHasKey('local_simulator', \App\Payments\Terminals\TerminalManager::available());
+        $this->assertArrayHasKey('geidea', \App\Payments\Terminals\TerminalManager::available());
+        $this->assertFalse($manager->runsInBrowser($terminal));
+        $this->app['env'] = 'testing';
+    }
+
     public function test_local_terminal_result_guards(): void
     {
         $terminal = PaymentTerminal::where('cash_register_id', $this->register->id)->where('integration', 'integrated')->first();

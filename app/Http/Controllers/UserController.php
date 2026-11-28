@@ -34,6 +34,7 @@ class UserController extends Controller
             'users' => $users,
             'roles' => Role::withCount('users')->where('establishment_id', $estId)->orderBy('name')->get(),
             'branches' => Branch::where('establishment_id', $estId)->get(),
+            'registers' => \App\Models\CashRegister::query()->whereIn('branch_id', Branch::where('establishment_id', $estId)->pluck('id'))->where('is_active', true)->orderBy('branch_id')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'stats' => [
                 'total' => (clone $all)->count(),
                 'active' => (clone $all)->where('is_active', true)->count(),
@@ -130,14 +131,19 @@ class UserController extends Controller
             'branches.*' => [Rule::exists('branches', 'id')->where('establishment_id', $estId)],
             'is_active' => ['boolean'],
             'custody_limit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            // ربط الموظف بصناديق محددة (اختياري): من صناديق الفروع المختارة له
+            'cash_register_ids' => ['nullable', 'array'],
+            'cash_register_ids.*' => ['integer', Rule::exists('cash_registers', 'id')->whereIn('branch_id', array_map('intval', (array) $request->input('branches', [])))],
             'pos_pin' => ['nullable', 'digits_between:4,6'],
             'clear_pin' => ['boolean'],
         ], [
             'pos_pin.digits_between' => __('رمز الموافقة من 4 إلى 6 أرقام.'),
             'branches.required' => __('اختر فرعًا واحدًا على الأقل.'),
+            'cash_register_ids.*.exists' => __('اختر الصناديق من فروع الموظف فقط.'),
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
         ]);
         $data['is_active'] = $request->boolean('is_active');
+        $data['cash_register_ids'] = array_values(array_unique(array_map('intval', $data['cash_register_ids'] ?? []))) ?: null;
         $data['branches'] ??= [];
         // رمز الموافقة: فاضي = بدون تغيير، ولازم يكون مختلف عن رموز باقي المستخدمين (يتعرف المدير من رمزه)
         if (! empty($data['pos_pin']) && PosApprovalService::byPin($estId, $data['pos_pin'], $user?->id)) {

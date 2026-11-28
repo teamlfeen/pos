@@ -54,7 +54,7 @@ class PosReturnController extends Controller
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
         $user = $request->user();
-        $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
         $invoice = Invoice::where('establishment_id', $user->establishment_id)->findOrFail($data['invoice_id']);
 
         $exchange = $data['refund']['method'] === 'exchange';

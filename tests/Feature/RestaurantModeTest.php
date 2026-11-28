@@ -277,4 +277,33 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $otherBranch->id, 'name' => 'x', 'seats' => 2])->assertNotFound();
         $this->assertTrue(Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'restaurant'])->exists());
     }
+
+    public function test_activities_are_switched_on_and_off_not_added_and_deleted(): void
+    {
+        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $est = $retail->establishment;
+        $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)->assertDontSee('+ نشاط');
+
+        // تفعيل المطعم يعيد النشاط الموجود (لا ينشئ نسخة ثانية)
+        $before = Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->count();
+        $this->actingAs($retail)->put(route('manage.activity-mode', 'restaurant'), ['on' => 1])->assertRedirect();
+        $this->assertSame($before, Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->count());
+        $this->assertTrue(Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->first()->is_active);
+
+        // الإيقاف: بلا فروع يُوقف، وعليه فروع يُرفض، وآخر نشاط فعّال يُرفض
+        $this->actingAs($retail)->put(route('manage.activity-mode', 'restaurant'), ['on' => 0])->assertSessionHas('status');
+        $this->assertFalse(Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->first()->is_active);
+        $this->actingAs($retail)->put(route('manage.activity-mode', 'retail'), ['on' => 0])->assertSessionHas('error');
+        $this->assertTrue(Activity::where(['establishment_id' => $est->id, 'mode' => 'retail'])->first()->is_active);
+
+        // مطعم لم يكن له نشاط تجزئة: التفعيل ينشئه مرة واحدة، والمطعم بفروعه لا يُوقف
+        $this->actingAs($this->owner)->put(route('manage.activity-mode', 'retail'), ['on' => 1])->assertRedirect();
+        $this->actingAs($this->owner)->put(route('manage.activity-mode', 'retail'), ['on' => 1]);
+        $this->assertSame(1, Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'retail'])->count());
+        $this->actingAs($this->owner)->put(route('manage.activity-mode', 'restaurant'), ['on' => 0])->assertSessionHas('error');
+
+        // غير المالك ممنوع
+        $cashier = User::create(['establishment_id' => $est->id, 'name' => 'ك', 'email' => 'k@x.test', 'password' => 'Secret123', 'role' => 'cashier']);
+        $this->actingAs($cashier)->put(route('manage.activity-mode', 'restaurant'), ['on' => 1])->assertForbidden();
+    }
 }

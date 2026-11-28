@@ -188,7 +188,7 @@ class CatalogController extends Controller
 
     private function register(Request $request): CashRegister
     {
-        $q = CashRegister::with('branch.establishment')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true);
+        $q = CashRegister::with('branch.establishment')->forUser($request->user())->where('is_active', true);
         $register = $request->query('register_id') ? (clone $q)->find($request->query('register_id')) : $q->first();
         abort_unless($register, 422, __('لا يوجد صندوق متاح لك.'));
 

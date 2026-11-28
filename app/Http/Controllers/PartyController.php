@@ -183,7 +183,7 @@ class PartyController extends Controller
                 ? Quotation::where('party_id', $party->id)->whereIn('branch_id', $user->branchIds())->latest('issued_on')->latest('id')->limit(30)->get()
                 : collect(),
             'rows' => $rows,
-            'registers' => CashRegister::with('branch', 'openSession', 'terminals')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
+            'registers' => CashRegister::with('branch', 'openSession', 'terminals')->forUser($user)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
     }
@@ -327,7 +327,7 @@ class PartyController extends Controller
         abort_unless($party->establishment_id === $user->establishment_id && $user->can('manage-cash'), 403);
         $data = $request->validate([
             'direction' => ['required', Rule::in(['in', 'out'])],
-            'cash_register_id' => ['required', Rule::in($user->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $user->branchIds())->pluck('id')->all())],
+            'cash_register_id' => ['required', Rule::in($user->branchIds()->isEmpty() ? [] : CashRegister::forUser($user)->pluck('id')->all())],
         ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES);
 
         $register = CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']);

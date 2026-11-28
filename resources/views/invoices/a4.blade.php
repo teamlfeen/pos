@@ -4,7 +4,9 @@
     $issued = $invoice->issued_at->timezone($tz);
     $simplified = $invoice->type !== 'standard';
     $cur = $est->currency;
-    $estAddress = collect($est->address ?? [])->filter()->implode('، ');
+    // عنوان الفرع المُصدِر (وإلا عنوان المنشأة)، ووصفه الاختياري تحته
+    $sellerAddr = $invoice->branch ? $invoice->branch->sellerAddress() : (array) ($est->address ?? []);
+    $estAddress = \App\Models\Branch::addressLine($sellerAddr);
     $buyerAddress = $invoice->party?->addresses?->firstWhere('is_default', true) ?? $invoice->party?->addresses?->first();
     $buyerAddressText = $buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : collect($invoice->party?->address ?? [])->filter()->implode('، ');
     $status = ['paid' => ['مدفوعة', 'Paid', 'ok'], 'partial' => ['مدفوعة جزئيًا', 'Partially paid', 'warn'], 'unpaid' => ['غير مدفوعة', 'Unpaid', 'warn']][$invoice->payment_status] ?? [$invoice->payment_status, '', ''];
@@ -155,7 +157,7 @@
                         <tr><td class="k">الاسم <span class="en">Name</span></td><td class="v">{{ $est->name }}</td></tr>
                         <tr><td class="k">الرقم الضريبي <span class="en">VAT No.</span></td><td class="v mono" style="text-align:right">{{ $est->vat_number ?: '—' }}</td></tr>
                         @if ($est->cr_number)<tr><td class="k">السجل التجاري <span class="en">CR No.</span></td><td class="v mono" style="text-align:right">{{ $est->cr_number }}</td></tr>@endif
-                        @if ($estAddress)<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $estAddress }}</td></tr>@endif
+                        @if ($estAddress)<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $estAddress }}@if (! empty($sellerAddr['note']))<div class="muted">{{ $sellerAddr['note'] }}</div>@endif</td></tr>@endif
                         <tr><td class="k">الفرع <span class="en">Branch</span></td><td class="v" style="font-weight:normal">{{ $invoice->branch->name }}@if ($invoice->cashRegister) · {{ $invoice->cashRegister->name }}@endif</td></tr>
                     </table>
                 </td></tr></table>

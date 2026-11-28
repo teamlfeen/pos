@@ -69,6 +69,38 @@ class ManageController extends Controller
         return back()->with('status', __('تم تحديث :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
 
+    /**
+     * الأنشطة ثابتة (تجزئة، مطاعم) وتُفعَّل أو تُوقف بدل الإضافة والحذف: التفعيل يعيد النشاط الموجود أو ينشئه
+     * (والمطعم يفعّل إضافته)، والإيقاف لا يكون لنشاط عليه فروع ولا لآخر نشاط فعّال.
+     */
+    public function activityMode(Request $request, string $mode): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        abort_unless(isset(Activity::MODES[$mode]), 404);
+        $est = $request->user()->establishment;
+        $on = $request->boolean('on');
+        $list = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->withCount('branches')->orderBy('id')->get();
+        $name = __(Activity::MODES[$mode]);
+        if ($on) {
+            $activity = $list->first() ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'name' => $mode === 'restaurant' ? 'المطعم' : 'التجزئة']);
+            $activity->fill(['is_active' => true])->save();
+            if ($mode === 'restaurant' && $est->addons !== null && ! in_array('restaurant', $est->addons, true)) {
+                $est->update(['addons' => [...$est->addons, 'restaurant']]);
+            }
+
+            return redirect()->to(route('structure').'#tab-act-'.$activity->id)->with('status', __('فُعّل نشاط «:name». أضف إليه فروعه أو انقلها إليه من «تعديل الفرع».', ['name' => $name]));
+        }
+        if ($list->sum('branches_count') > 0) {
+            return back()->with('error', __('لا يمكن إيقاف «:name» وعليه فروع. انقل فروعه إلى نشاط آخر من «تعديل الفرع» أولًا.', ['name' => $name]));
+        }
+        if (! Activity::query()->where(['establishment_id' => $est->id, 'is_active' => true])->where('mode', '!=', $mode)->exists()) {
+            return back()->with('error', __('يلزم نشاط واحد فعّال على الأقل.'));
+        }
+        Activity::query()->whereKey($list->modelKeys())->update(['is_active' => false]);
+
+        return redirect()->route('structure')->with('status', __('أُوقف نشاط «:name». بياناته محفوظة ويعود بالتفعيل.', ['name' => $name]));
+    }
+
     public function establishment(Request $request): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);
@@ -87,6 +119,7 @@ class ManageController extends Controller
             'address.postal_code' => ['nullable', 'digits:5'],
             'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
             'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
+            'address.note' => ['nullable', 'string', 'max:200'],
         ], [
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
             'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
@@ -202,6 +235,15 @@ class ManageController extends Controller
                 'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],
+                // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
+                'address.street' => ['nullable', 'string', 'max:150'],
+                'address.district' => ['nullable', 'string', 'max:100'],
+                'address.city' => ['nullable', 'string', 'max:100'],
+                'address.building_number' => ['nullable', 'digits:4'],
+                'address.additional_number' => ['nullable', 'digits:4'],
+                'address.postal_code' => ['nullable', 'digits:5'],
+                'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
+                'address.note' => ['nullable', 'string', 'max:200'],
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
@@ -239,7 +281,7 @@ class ManageController extends Controller
                 'serial_number' => ['nullable', 'string', 'max:50'],
                 'fee_percent' => ['nullable', 'numeric', 'min:0', 'max:10'],
                 'integration' => ['required', Rule::in(['manual', 'integrated'])],
-                'driver' => ['nullable', 'required_if:integration,integrated', Rule::in(array_keys(TerminalManager::DRIVERS))],
+                'driver' => ['nullable', 'required_if:integration,integrated', Rule::in(array_keys(TerminalManager::available()))],
                 'connection.host' => ['nullable', 'ip'],
                 'connection.port' => ['nullable', 'integer', 'between:1,65535'],
                 'connection.secure' => ['nullable', 'boolean'],
@@ -259,7 +301,15 @@ class ManageController extends Controller
         $data = $request->validate($rules, [
             'iban.regex' => __('يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.'),
             'driver.required_if' => __('اختر مزود الربط.'),
+            'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
         ]);
+        if ($type === 'branch') {
+            $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
+            if (! empty($address['short_address'])) {
+                $address['short_address'] = strtoupper($address['short_address']);
+            }
+            $data['address'] = $address ?: null;
+        }
 
         // النماذج ترسل 0 مخفية قبل كل checkbox
         foreach (['is_active', 'is_sellable'] as $flag) {

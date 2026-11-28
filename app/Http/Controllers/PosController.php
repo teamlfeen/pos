@@ -53,7 +53,7 @@ class PosController extends Controller
     {
         $user = $request->user();
         $registers = CashRegister::with('branch', 'location', 'openSession')
-            ->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
+            ->forUser($user)->where('is_active', true)->get();
         // الدخول إلى نقطة البيع يبدأ باختيار الصندوق (المفتوح يدخل مباشرة، والمغلق يُفتح بجرد الدرج)
         if (! $request->filled('register') && ! $request->filled('online')) {
             $registers->load('openSession.opener:id,name', 'locker:id,name');
@@ -152,7 +152,7 @@ class PosController extends Controller
     public function display(Request $request): View
     {
         $user = $request->user();
-        $register = CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->findOrFail((int) $request->query('register'));
+        $register = CashRegister::with('branch')->forUser($user)->where('is_active', true)->findOrFail((int) $request->query('register'));
         $promotions = Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
@@ -173,7 +173,7 @@ class PosController extends Controller
     {
         $user = $request->user();
         abort_unless($user->can('sell'), 403);
-        $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail((int) $request->query('register'));
+        $register = CashRegister::forUser($user)->findOrFail((int) $request->query('register'));
         $rows = \App\Models\DisplaySignup::with('party')->where('cash_register_id', $register->id)->whereNull('picked_at')
             ->where('created_at', '>=', now()->subMinutes(15))->orderBy('id')->get();
         if ($rows->isNotEmpty()) {
@@ -198,7 +198,7 @@ class PosController extends Controller
             $data['items'] = array_map(fn ($i) => in_array((int) $i['product_id'], $open, true) ? $i : array_diff_key($i, ['price' => 1]), $data['items']);
         }
         $data['enforce_discount_limit'] = true; // بدون صلاحية الخصم الحد صفر، وفوق الحد موافقة مدير
-        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $est = $request->user()->establishment_id;
         // نفس الفاتورة وصلت قبل (الرد ضاع مع انقطاع الشبكة، أو مزامنة مكررة) → نرجّعها بدل ما تتكرر
         if (! empty($data['client_uuid']) && ($existing = $this->byUuid($est, $data['client_uuid']))) {
@@ -258,7 +258,7 @@ class PosController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
         ], ['account_id.required_if' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.'),
             'employee_id.required_if' => __('اختر الموظف.'), 'custodian_id.required_if' => __('اختر الموظف المستلم للعهدة.')]);
-        $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::with('openSession', 'cashAccount')->forUser($user)->findOrFail($data['cash_register_id']);
         if (! $register->openSession) {
             throw ValidationException::withMessages(['amount' => __('افتح الوردية أولًا.')]);
         }
@@ -381,7 +381,7 @@ class PosController extends Controller
             'events.*.at' => ['nullable', 'date'],
         ]);
         $user = $request->user();
-        $register = CashRegister::with('openSession')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::with('openSession')->forUser($user)->findOrFail($data['cash_register_id']);
         $products = Product::where('establishment_id', $user->establishment_id)
             ->whereIn('id', collect($data['events'])->pluck('product_id')->filter())->pluck('id')->flip();
         $saved = 0;
@@ -420,7 +420,7 @@ class PosController extends Controller
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'reason' => ['nullable', 'string', 'max:200'],
         ], ['pin.digits_between' => __('الرمز من 4 إلى 6 أرقام.')]);
-        $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $key = 'pos-approve:'.$request->user()->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
             throw ValidationException::withMessages(['pin' => __('محاولات كثيرة — انتظر :seconds ثانية.', ['seconds' => RateLimiter::availableIn($key)])]);
@@ -518,7 +518,7 @@ class PosController extends Controller
     {
         $user = $request->user();
         // طلبات المتجر الإلكتروني المفتوحة لفرع الصندوق (الشاشة تنبّه على الجديد بدون إعادة تحميل)
-        $register = $request->integer('register') && $user->can('sell') ? CashRegister::whereIn('branch_id', $user->branchIds())->find($request->integer('register')) : null;
+        $register = $request->integer('register') && $user->can('sell') ? CashRegister::forUser($user)->find($request->integer('register')) : null;
 
         return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()] + ($register ? ['online' => self::onlineFor($register)] : []))
             ->header('Cache-Control', 'no-store');

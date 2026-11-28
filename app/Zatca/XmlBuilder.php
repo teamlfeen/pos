@@ -19,9 +19,10 @@ class XmlBuilder
 
     public static function build(Invoice $invoice, int $icv, string $pih, CarbonInterface $issuedKsa): string
     {
-        $invoice->loadMissing('establishment', 'items', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
+        $invoice->loadMissing('establishment', 'branch.establishment', 'items', 'party', 'payments', 'originalInvoice', 'depositUses.deposit.invoice');
         $est = $invoice->establishment;
-        $addr = (array) ($est->address ?? []);
+        // عنوان البائع = عنوان الفرع الذي أصدر الفاتورة (وإلا عنوان المنشأة)، وهو المطبوع في الفاتورة
+        $addr = $invoice->branch ? $invoice->branch->sellerAddress() : (array) ($est->address ?? []);
         $standard = $invoice->type === 'standard';
         $credit = $invoice->isCreditNote();
         $note = $credit || $invoice->kind === 'debit_note';

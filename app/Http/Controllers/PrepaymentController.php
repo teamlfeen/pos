@@ -173,7 +173,7 @@ class PrepaymentController extends Controller
 
     private function registers(Request $request)
     {
-        return CashRegister::with('branch', 'openSession')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->get();
+        return CashRegister::with('branch', 'openSession')->forUser($request->user())->where('is_active', true)->get();
     }
 
     private function payOptions(Request $request): array

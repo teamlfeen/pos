@@ -4,10 +4,11 @@
         <div>
             <div class="font-bold">{{ $branch->name }} @unless ($branch->is_active)<span class="text-xs text-rose-600">{{ __('موقوف') }}</span>@endunless</div>
             <div class="text-xs text-slate-500">{{ __('رمز الفرع :code', ['code' => $branch->code]) }} · {{ $branch->phone }}</div>
+            <div class="text-xs text-slate-500">{{ $branch->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $branch->address) : __('العنوان: عنوان المنشأة') }}</div>
         </div>
         <div class="flex items-center gap-2">
             <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ __(':count صناديق', ['count' => $branch->cashRegisters->count()]) }}</span>
-            @if ($isOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-branch", {{ json_encode($branch->only(["activity_id", "code", "name", "phone", "is_active"])) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>{{ __('تعديل') }}</button>@endif
+            @if ($isOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-branch", {{ json_encode($branch->only(["activity_id", "code", "name", "phone", "is_active"]) + collect(\App\Models\Branch::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ["address[$k]" => $branch->address[$k] ?? ""])->all()) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>{{ __('تعديل') }}</button>@endif
         </div>
     </div>
 

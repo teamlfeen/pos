@@ -63,7 +63,7 @@ class PartyVoucherController extends Controller
         $data = $request->validate([
             'direction' => ['required', Rule::in(['in', 'out'])],
             'party_id' => ['required', 'integer', Rule::exists('parties', 'id')->where('establishment_id', $u->establishment_id)->whereNull('deleted_at')],
-            'cash_register_id' => ['required', Rule::in($u->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $u->branchIds())->pluck('id')->all())],
+            'cash_register_id' => ['required', Rule::in($u->branchIds()->isEmpty() ? [] : CashRegister::forUser($u)->pluck('id')->all())],
         ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES + ['party_id.required' => __('اختر العميل أو المورد.')]);
 
         $voucher = $vouchers->create(Party::findOrFail($data['party_id']), CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']),
@@ -145,7 +145,7 @@ class PartyVoucherController extends Controller
         $u = $request->user();
 
         return [
-            'registers' => CashRegister::with('branch', 'openSession')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
+            'registers' => CashRegister::with('branch', 'openSession')->forUser($u)->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),

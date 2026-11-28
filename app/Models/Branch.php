@@ -19,6 +19,38 @@ class Branch extends Model
         return ['address' => 'array', 'is_active' => 'boolean'];
     }
 
+    /** حقول العنوان الوطني (المنشأة والفرع) */
+    public const ADDRESS_KEYS = ['building_number', 'street', 'district', 'city', 'postal_code', 'additional_number', 'short_address', 'note'];
+
+    /** للفرع عنوانه الخاص (أي حقل من العنوان الوطني مكتوب) */
+    public function hasOwnAddress(): bool
+    {
+        return collect(array_diff(self::ADDRESS_KEYS, ['note']))->contains(fn ($k) => filled(($this->address ?? [])[$k] ?? null));
+    }
+
+    /**
+     * عنوان البائع في الفاتورة والربط الضريبي: عنوان الفرع إن كُتب (كاملًا لا خليطًا)، وإلا عنوان المنشأة.
+     * النشاط بالإنجليزية للهيئة يبقى من المنشأة دائمًا.
+     */
+    public function sellerAddress(): array
+    {
+        $est = (array) ($this->establishment?->address ?? []);
+        if (! $this->hasOwnAddress()) {
+            return $est;
+        }
+
+        return array_intersect_key((array) $this->address, array_flip(self::ADDRESS_KEYS)) + array_diff_key($est, array_flip(self::ADDRESS_KEYS));
+    }
+
+    /** سطر العنوان للطباعة: المبنى والشارع، الحي، المدينة والرمز البريدي، والعنوان المختصر */
+    public static function addressLine(array $a): string
+    {
+        return collect([
+            trim(($a['building_number'] ?? '').' '.($a['street'] ?? '')), $a['district'] ?? null,
+            trim(($a['city'] ?? '').' '.($a['postal_code'] ?? '')), $a['short_address'] ?? null,
+        ])->filter(fn ($v) => filled($v))->implode('، ');
+    }
+
     public function establishment(): BelongsTo
     {
         return $this->belongsTo(Establishment::class);
