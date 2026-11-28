@@ -287,7 +287,7 @@ class PlatformTest extends TestCase
 
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
-            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
+            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Business name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
         $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
             ->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
         $this->assertAuthenticated();
@@ -296,7 +296,7 @@ class PlatformTest extends TestCase
     public function test_validation_messages_are_arabic(): void
     {
         $this->signup(['store_name' => '', 'email' => 'not-an-email'])
-            ->assertSessionHasErrors(['store_name' => 'حقل اسم المتجر مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
+            ->assertSessionHasErrors(['store_name' => 'حقل اسم المنشأة مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
     }
 
     public function test_admin_saves_english_plan_texts(): void
@@ -431,5 +431,21 @@ class PlatformTest extends TestCase
         auth()->logout();
         $this->get('/')->assertDontSee('data-price="biennial"', false);
         $this->signup(['email' => 'two@store.test', 'phone' => '0501112234', 'cycle' => 'biennial'])->assertSessionHasErrors('cycle');
+    }
+
+    public function test_signup_saves_brand_name_and_has_no_city_field(): void
+    {
+        $this->get('/signup')->assertOk()->assertSee('اسم المنشأة')->assertSee('name="brand_name"', false)
+            ->assertDontSee('name="city"', false)->assertSee('أدر متجرك بثقة من شاشة واحدة');
+
+        $this->signup(['brand_name' => '  روي  '])->assertRedirect();
+        $est = User::where('email', 'new@store.test')->first()->establishment;
+        $this->assertSame('متجر الاختبار', $est->name);
+        $this->assertSame('روي', $est->brand_name);
+    }
+
+    public function test_login_page_uses_new_shell(): void
+    {
+        $this->get('/login')->assertOk()->assertSee('مرحبًا بعودتك')->assertSee('سجّل متجرك')->assertSee('id="password"', false);
     }
 }

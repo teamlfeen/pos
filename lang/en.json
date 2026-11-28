@@ -5608,5 +5608,19 @@
     "طُبعت :n": "Printed :n",
     "طباعة كل الأوراق (A4)": "Print all notes (A4)",
     "يُصرف من :place": "Released from :place",
-    "مكان الصرف غير موجود أو موقوف.": "The release location does not exist or is inactive."
+    "مكان الصرف غير موجود أو موقوف.": "The release location does not exist or is inactive.",
+    "أدر متجرك بثقة من شاشة واحدة": "Run your store with confidence from one screen",
+    "نقطة بيع ومخزون ومحاسبة وفوترة إلكترونية في نظام واحد، لفرع واحد أو لعدة فروع.": "Point of sale, inventory, accounting and e-invoicing in one system, for one branch or many.",
+    "نقطة بيع سريعة تعمل دون اتصال": "Fast point of sale that works offline",
+    "مخزون الفروع والمستودعات لحظة بلحظة": "Live stock across branches and warehouses",
+    "فوترة إلكترونية متوافقة مع هيئة الزكاة والضريبة": "ZATCA-compliant e-invoicing",
+    "محاسبة وتقارير جاهزة دون إدخال إضافي": "Accounting and reports with no extra data entry",
+    "مرحبًا بعودتك": "Welcome back",
+    "سجّل الدخول إلى لوحة متجرك ونقطة البيع.": "Sign in to your store dashboard and point of sale.",
+    "إظهار كلمة المرور": "Show password",
+    "تذكرني على هذا الجهاز": "Remember me on this device",
+    "اسم العلامة التجارية (اختياري)": "Brand name (optional)",
+    "اسم العلامة التجارية": "Brand name",
+    "كما في السجل التجاري، ويظهر في الفواتير.": "As in your commercial registration; shown on invoices.",
+    "الاسم الذي يعرفك به عملاؤك، إن كان غير اسم المنشأة.": "The name your customers know you by, if different."
 }

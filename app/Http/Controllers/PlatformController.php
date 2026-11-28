@@ -74,7 +74,7 @@ class PlatformController extends Controller
             'owner_name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['required', 'regex:/^05\d{8}$/'],
-            'city' => ['nullable', 'string', 'max:60'],
+            'brand_name' => ['nullable', 'string', 'max:120'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
@@ -84,8 +84,8 @@ class PlatformController extends Controller
             'phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
             'terms.accepted' => __('وافق على شروط الاستخدام للمتابعة.'),
         ], [
-            'store_name' => __('اسم المتجر'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
-            'city' => __('المدينة'), 'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'),
+            'store_name' => __('اسم المنشأة'), 'brand_name' => __('اسم العلامة التجارية'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
+            'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'),
         ]);
 
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();

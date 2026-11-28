@@ -75,6 +75,7 @@ class ManageController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
+            'brand_name' => ['nullable', 'string', 'max:120'],
             'vat_number' => ['nullable', 'digits:15'],
             'cr_number' => ['nullable', 'string', 'max:20'],
             'address.city' => ['nullable', 'string', 'max:100'],

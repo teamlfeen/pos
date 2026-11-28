@@ -23,14 +23,14 @@ use Illuminate\Support\Facades\DB;
 class StoreProvisioner
 {
     /**
-     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, city?:?string}  $data
+     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, brand_name?:?string}  $data
      */
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
         return DB::transaction(function () use ($data, $plan, $cycle, $trialDays) {
             $est = Establishment::create([
                 'name' => $data['store_name'],
-                'address' => array_filter(['city' => $data['city'] ?? null]) ?: null,
+                'brand_name' => filled($data['brand_name'] ?? null) ? trim($data['brand_name']) : null,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
                 'addons' => \App\Support\Addons::STARTER,
             ]);

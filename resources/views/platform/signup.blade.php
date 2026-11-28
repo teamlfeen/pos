@@ -1,29 +1,10 @@
 @php $en = app()->getLocale() === 'en'; @endphp
-<!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
-<head>
-    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ __('تسجيل متجر جديد') }} — {{ config('app.name') }}</title>
-    <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
-<div class="mx-auto max-w-xl px-4 py-10">
-    <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="mb-6 flex items-center justify-center gap-2 font-bold">
-        <x-brand-mark class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
-        <span class="text-lg">{{ config('app.name') }}</span>
-    </a>
-    <h1 class="text-center text-2xl font-extrabold">{{ __('سجّل متجرك') }}</h1>
-    <p class="mt-1 text-center text-sm text-slate-500">{{ __('اشتراك واحد بكل المزايا، ومعه ضمان استرداد كامل لمدة سنتين.') }}</p>
+<x-auth-shell :title="__('تسجيل متجر جديد')" :heading="__('سجّل متجرك')" :subheading="__('اشتراك واحد بكل المزايا، ومعه ضمان استرداد كامل لمدة سنتين.')" wide>
+    <x-slot:langSwitch>
+        <a href="{{ route($en ? 'signup' : 'signup.en', request()->only('plan', 'cycle')) }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="rounded-full border border-slate-200 px-4 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
+    </x-slot:langSwitch>
 
-    <form method="POST" action="{{ route('signup') }}" class="card mt-6 grid gap-4 sm:grid-cols-2" novalidate>
+    <form method="POST" action="{{ route('signup') }}" class="grid gap-x-4 gap-y-5 sm:grid-cols-2" novalidate>
         @csrf
         @if ($en)<input type="hidden" name="lang" value="en">@endif
         @if ($errors->any())
@@ -70,11 +51,11 @@
         @endif
         @error('plan')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         @foreach ([
-            ['store_name', 'اسم المتجر', 'text', 'organization', false, true],
+            ['store_name', 'اسم المنشأة', 'text', 'organization', false, true],
+            ['brand_name', 'اسم العلامة التجارية (اختياري)', 'text', 'off', false, true],
             ['owner_name', 'اسمك', 'text', 'name', false, false],
             ['phone', 'رقم الجوال', 'tel', 'tel', true, false],
             ['email', 'البريد الإلكتروني', 'email', 'email', true, true],
-            ['city', 'المدينة (اختياري)', 'text', 'address-level2', false, false],
             ['password', 'كلمة المرور', 'password', 'new-password', true, false],
             ['password_confirmation', 'تأكيد كلمة المرور', 'password', 'new-password', true, false],
         ] as [$name, $label, $type, $auto, $ltr, $wide])
@@ -83,8 +64,10 @@
                 <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $auto }}" @if ($ltr) dir="ltr" @endif
                     @unless ($type === 'password') value="{{ old($name) }}" @endunless
                     @if ($name === 'phone') placeholder="05XXXXXXXX" inputmode="numeric" maxlength="10" @endif
-                    @if ($name !== 'city') required @endif
-                    @class(['input', 'border-red-500' => $errors->has($name)])>
+                    @if ($name !== 'brand_name') required @endif
+                    @class(['input py-2.5', 'border-red-500' => $errors->has($name)])>
+                @if ($name === 'store_name')<p class="mt-1 text-xs text-slate-500">{{ __('كما في السجل التجاري، ويظهر في الفواتير.') }}</p>@endif
+                @if ($name === 'brand_name')<p class="mt-1 text-xs text-slate-500">{{ __('الاسم الذي يعرفك به عملاؤك، إن كان غير اسم المنشأة.') }}</p>@endif
                 @error($name)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 @if ($name === 'password')<p class="mt-1 text-xs text-slate-500">{{ __('8 أحرف على الأقل، فيها حروف وأرقام.') }}</p>@endif
             </div>
@@ -96,11 +79,5 @@
         @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر') }}</button>
     </form>
-    <p class="mt-4 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل الدخول') }}</a></p>
-    <p class="mt-3 flex justify-center gap-4 text-sm text-slate-500">
-        <a href="{{ route($en ? 'signup' : 'signup.en', request()->only('plan', 'cycle')) }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="hover:underline">{{ $en ? 'العربية' : 'English' }}</a>
-        <button type="button" onclick="toggleTheme()" class="text-sm text-slate-500 hover:underline">{{ __('تبديل الوضع الفاتح/الداكن') }}</button>
-    </p>
-</div>
-</body>
-</html>
+    <p class="mt-6 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ $en ? route('login.en') : route('login') }}" class="font-semibold text-slate-900 underline underline-offset-4 dark:text-white">{{ __('سجّل الدخول') }}</a></p>
+</x-auth-shell>
