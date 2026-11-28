@@ -78,6 +78,7 @@ class PosController extends Controller
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
+                    'desc' => $p->description ? \Illuminate\Support\Str::limit($p->description, 160) : null,
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),

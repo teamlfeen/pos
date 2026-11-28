@@ -844,6 +844,7 @@
                     <td class="tabular-nums text-xs text-slate-400 max-sm:hidden">${i + 1}</td>
                     <td class="max-sm:col-span-5 max-sm:pb-1.5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
+                        ${(d => d ? `<div class="mt-0.5 line-clamp-2 max-w-md text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="tabular-nums text-slate-500 sm:hidden">${money(l.price)} / ${esc(l.unit)}</span>
                             ${relBtn(l, i)}

@@ -49,7 +49,7 @@
     <hr>
     <table>
         @foreach ($invoice->items as $item)
-            <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif @if ($item->serials)<div dir="ltr" style="font-weight:normal;font-size:11px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td></tr>
+            <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->description)<div style="font-weight:normal;font-size:11px">{{ \Illuminate\Support\Str::limit($item->description, 120) }}</div>@endif @if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif @if ($item->serials)<div dir="ltr" style="font-weight:normal;font-size:11px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td></tr>
             <tr>
                 <td>{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }} × {{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}@if ((float) $item->discount > 0) <span>(خصم {{ V::money($item->discount) }})</span>@endif</td>
                 <td class="n">{{ V::money($item->line_total) }}</td>

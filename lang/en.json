@@ -5652,5 +5652,6 @@
     "أقل سعر بيع لـ«:name» هو :min": "The minimum sale price of “:name” is :min",
     "تعديل السعر": "Change price",
     "السعر — ": "Price — ",
-    "مطلوب لإصدار فاتورة ضريبية للشركة": "Required to issue a tax invoice to a company"
+    "مطلوب لإصدار فاتورة ضريبية للشركة": "Required to issue a tax invoice to a company",
+    "يظهر تحت اسم الصنف في نقطة البيع والفاتورة": "Shown under the product name at the POS and on invoices"
 }

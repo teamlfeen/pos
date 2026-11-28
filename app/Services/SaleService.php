@@ -289,6 +289,8 @@ class SaleService
                 'product' => $product,
                 'product_id' => $product->id,
                 'name' => $product->name,
+                // وصف السطر (من عرض السعر) أو وصف الصنف: يظهر تحت الاسم في الفاتورة
+                'description' => mb_substr(trim((string) ($item['description'] ?? '')) ?: trim((string) $product->description), 0, 500) ?: null,
                 'quantity' => $qty,
                 'product_unit_id' => $unit?->id,
                 'unit_name' => $unit?->name ?? Product::unitLabel($product->unit),

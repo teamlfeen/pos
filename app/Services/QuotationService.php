@@ -251,7 +251,7 @@ class QuotationService
                 return [
                     'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $deliver[$i->id],
                     'price' => (float) $i->list_price, 'discount' => round((float) $i->discount * $ratio, 2),
-                    'price_list_id' => $i->price_list_id, 'base_price' => $i->base_price,
+                    'price_list_id' => $i->price_list_id, 'base_price' => $i->base_price, 'description' => $i->description,
                     'locked_promotion' => $i->promotion_id ? ['id' => $i->promotion_id, 'name' => $i->promotion_name, 'discount' => round((float) $i->promotion_discount * $ratio, 2)] : null,
                 ];
             })->values()->all();
