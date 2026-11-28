@@ -1,0 +1,162 @@
+        // ===== وضع المطعم: الطلب على الخادم (يراه كل جهاز في الفرع والمطبخ)، والإرسال للمطبخ بالفرق فقط =====
+        RST = (() => {
+            const CFG = {{ \Illuminate\Support\Js::from($restaurant) }};
+            const PK = 'pos.rest.print.' + register;
+            let st = {service: 'dine_in', table: null, guests: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
+            let data = {tables: [], orders: []};
+            const keyOf = l => `${l.id}|${l.unit_id ?? ''}|${(l.kn || '').trim()}`;
+            const sentOf = () => Object.fromEntries((st.order?.items || []).map(i => [i.key, +i.sent || 0]));
+            const lines = () => cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: +l.discount || undefined, note: (l.kn || '').trim() || undefined}));
+            // تغييرات لم تصل المطبخ: سطر جديد أو كمية زادت أو نقصت أو سطر حُذف
+            function dirty() {
+                const sent = sentOf(), now = {};
+                cart.forEach(l => { const k = keyOf(l); now[k] = (now[k] || 0) + (+l.qty || 0); });
+                return Object.keys({...sent, ...now}).some(k => Math.abs((now[k] || 0) - (sent[k] || 0)) > 0.0005);
+            }
+            const printOn = () => localStorage.getItem(PK) !== 'off';
+            $('rPrint').checked = printOn();
+            $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
+            const ago = m => m < 1 ? __('الآن') : m < 60 ? __(':m د').replace(':m', m) : __(':h س :m د').replace(':h', Math.floor(m / 60)).replace(':m', m % 60);
+
+            function paint() {
+                document.querySelectorAll('[data-svc]').forEach(b => b.setAttribute('aria-checked', b.dataset.svc === st.service));
+                $('rDine').classList.toggle('hidden', st.service !== 'dine_in');
+                $('rTableTxt').textContent = st.table ? st.table.name : __('اختر الطاولة');
+                $('rGuests').value = st.guests || '';
+                const o = st.order;
+                $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
+                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes)].filter(Boolean).join(' · '); }
+                document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0); });
+                if (typeof reqTotal === 'function') reqTotal();
+            }
+            document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => { st.service = b.dataset.svc; if (st.service !== 'dine_in') st.table = null; paint(); }));
+            $('rGuests').addEventListener('input', e => st.guests = +e.target.value || null);
+
+            async function refresh() {
+                try {
+                    const r = await fetch(CFG.orders, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                    if (r.ok) data = await r.json();
+                } catch {}
+                paint();
+                if ($('rTablesDlg').open) paintTables();
+            }
+            function paintTables() {
+                const byId = Object.fromEntries(data.orders.map(o => [o.id, o]));
+                const areas = {};
+                data.tables.forEach(t => (areas[t.area || ''] ||= []).push(t));
+                $('rTables').innerHTML = data.tables.length ? Object.entries(areas).map(([a, list]) => `
+                    ${a ? `<h4 class="mb-2 mt-4 text-sm font-semibold text-slate-500 first:mt-0">${esc(a)}</h4>` : ''}
+                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">${list.map(t => {
+                        const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
+                        return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
+                            <span class="w-full truncate font-bold">${esc(t.name)}</span>
+                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
+                        </button>`;
+                    }).join('')}</div>`).join('')
+                    : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
+                const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
+                $('rOthers').innerHTML = others.length ? others.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
+                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}</span><span class="block truncate text-xs text-slate-500">${esc(o.party || __('بدون عميل'))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                        <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
+                    : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
+            }
+            async function tables(reload = false, hint = '') {
+                $('rHint').textContent = hint; $('rHint').classList.toggle('hidden', !hint);
+                if (!$('rTablesDlg').open) $('rTablesDlg').showModal();
+                paintTables();
+                refresh();
+            }
+            $('rTablesDlg').addEventListener('click', e => {
+                const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');
+                if (t) {
+                    const table = data.tables.find(x => x.id === +t.dataset.rt), order = table?.order_id && data.orders.find(x => x.id === table.order_id);
+                    if (order) return open(order);
+                    st.service = 'dine_in'; st.table = table; paint(); $('rTablesDlg').close();
+                    if (st.order) flash(__('نُقل الطلب إلى «:t». اضغط «إرسال للمطبخ» ليُحفظ النقل.').replace(':t', table.name));
+                    focusScan();
+                }
+                if (o) open(data.orders.find(x => x.id === +o.dataset.ro));
+            });
+
+            // فتح طلب مفتوح في السلة: الفاتورة الحالية (إن كان فيها ما لم يُرسل) تُعلَّق على الجهاز أولًا
+            function open(o) {
+                if (!o) return;
+                if (st.order?.id === o.id) { $('rTablesDlg').close(); return; }
+                if (cart.length && (st.order ? dirty() : true)) {
+                    if (!confirm(__('في الفاتورة الحالية أصناف لم تُرسل إلى المطبخ. تُعلَّق على هذا الجهاز وتفتح الطلب رقم :n؟').replace(':n', o.number))) return;
+                    park(true);
+                }
+                clear();
+                const lost = [];
+                cart = o.items.map(i => {
+                    const p = products.find(x => x.id === i.product_id);
+                    if (!p) { lost.push(i.name); return null; }
+                    const u = i.unit_id ? p.units.find(x => x.id === i.unit_id) : null, base = u?.price ?? p.price, manual = i.price !== undefined && i.price !== null;
+                    return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined};
+                }).filter(Boolean);
+                st = {service: o.service, table: data.tables.find(t => t.id === o.table_id) || null, guests: o.guests, order: o};
+                $('party').value = o.party_id || ''; $('party').dispatchEvent(new Event('change'));
+                $('note').value = o.notes || '';
+                render(); paint(); $('rTablesDlg').close(); focusScan();
+                if (lost.length) flash(__('أصناف لم تعد متاحة للبيع: ') + lost.join(__('، ')));
+            }
+
+            // إرسال للمطبخ: يحفظ الطلب (جديدًا أو تعديلًا) ويرسل الفرق، ثم تفرغ الشاشة للطلب التالي
+            let sending = false;
+            async function send() {
+                if (sending) return;
+                if (!cart.length) return flash(__('أضف أصنافًا للطلب أولًا.'));
+                if (st.service === 'dine_in' && !st.table && data.tables.length) return tables(false, __('اختر طاولة الطلب، ثم اضغط «إرسال للمطبخ» مرة أخرى.'));
+                const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null);
+                if (same && !dirty()) return flash(__('لا جديد للإرسال: كل أصناف الطلب في المطبخ.'));
+                sending = true; $('rSend').disabled = true;
+                const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
+                try {
+                    let r;
+                    try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    if (d.ticket_url && printOn()) printFrame(d.ticket_url);
+                    const o = d.order;
+                    clear(); renderHits();
+                    flash(__('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
+                    refresh();
+                } catch (e) { flash(e.message); } finally { sending = false; paint(); }
+            }
+            async function cancel() {
+                const o = st.order; if (!o) return;
+                if (!confirm(__('إلغاء الطلب رقم :n؟ يُبلَّغ المطبخ بإلغاء ما وصله، وتفرغ الطاولة.').replace(':n', o.number))) return;
+                try {
+                    const r = await post(o.cancel_url, {revision: o.revision});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    if (d.ticket_url && printOn()) printFrame(d.ticket_url);
+                    clear(); renderHits(); flash(__('أُلغي الطلب رقم :n.').replace(':n', o.number)); refresh();
+                } catch (e) { flash(e.message); }
+            }
+
+            // السطر: ملاحظة للمطبخ، وما وصل منه إلى المطبخ
+            function noteCell(l, i) {
+                const s = sentOf()[keyOf(l)] || 0, q = +l.qty || 0;
+                const badge = s > 0 ? `<span class="badge shrink-0 whitespace-nowrap !text-[11px]" title="${__('وصل إلى المطبخ')}">${s >= q ? __('✓ في المطبخ') : __('في المطبخ :s من :q').replace(':s', s).replace(':q', q)}</span>` : '';
+                return l.kn !== undefined
+                    ? `<div class="mt-1 flex flex-wrap items-center gap-1.5">${badge}<input value="${esc(l.kn)}" data-kn="${i}" maxlength="120" class="input max-w-xs !px-2 !py-1 text-xs" placeholder="${__('ملاحظة للمطبخ: بدون بصل، حار…')}"></div>`
+                    : `<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">${badge}<button type="button" data-knb="${i}" class="whitespace-nowrap text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white">${__('+ ملاحظة للمطبخ')}</button></div>`;
+            }
+            $('cart').addEventListener('click', e => { const b = e.target.closest('[data-knb]'); if (!b) return; cart[+b.dataset.knb].kn = ''; render(); $('cart').querySelector(`[data-kn="${b.dataset.knb}"]`)?.focus(); });
+            $('cart').addEventListener('input', e => { const f = e.target.closest('[data-kn]'); if (f) cart[+f.dataset.kn].kn = f.value; });
+            $('cart').addEventListener('change', e => { if (e.target.closest('[data-kn]')) render(); });
+
+            setInterval(() => { if (!document.hidden) refresh(); }, 20000);
+            queueMicrotask(refresh);
+            return {
+                send, tables, cancel, noteCell,
+                reset: () => { st = {service: st.service, table: null, guests: null, order: null}; paint(); },
+                detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
+                payload: () => ({order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),
+                afterSale: d => { if (d.kitchen_url && printOn()) printFrame(d.kitchen_url); queueMicrotask(refresh); },
+                // التعليق وتابات الفواتير: الطلب المحمّل يبقى مربوطًا (والخادم يرفض النسخة القديمة إن عُدّل من جهاز آخر)
+                state: () => ({service: st.service, table: st.table, guests: st.guests, order: st.order}),
+                restore: x => { if (x) st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, order: x.order || null}; paint(); },
+            };
+        })();

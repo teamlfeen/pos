@@ -28,7 +28,7 @@ class PlatformTest extends TestCase
     {
         return $this->post('/signup', $over + [
             'store_name' => 'متجر الاختبار', 'owner_name' => 'خالد', 'email' => 'new@store.test', 'phone' => '0501112233',
-            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
         ]);
     }
 

@@ -27,6 +27,7 @@
          على الشاشات الأضيق من xl تنتقل الأزرار إلى قائمة «المزيد» في الصف نفسه --}}
     @php
         $reqBtns = [
+            ...($restaurant ? [['onclick' => 'POS.tables()', 'title' => 'Alt+T', 'label' => __('الطاولات والطلبات'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-rest-count>0</span>']] : []),
             ['onclick' => 'POS.parked()', 'title' => 'F7', 'label' => __('الفواتير المعلقة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-park-count>0</span>'],
             ['onclick' => 'POS.staffRequests()', 'title' => '', 'label' => __('طلبات الموظفين'), 'badge' => '<span class="badge !px-1.5 tabular-nums'.($requests->isNotEmpty() ? ' badge-warn' : '').'">'.$requests->count().'</span>'],
         ];
@@ -76,6 +77,7 @@
 
         <section id="posSide">
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
+                @if ($restaurant) @include('pos.restaurant-bar') @endif
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
@@ -122,6 +124,9 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">{{ __('مسح') }}</button>
                     <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
                     <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+                    @if ($restaurant)
+                    <button type="button" id="rSend" class="btn btn-ghost col-span-3 border-2 !border-current py-2.5 text-base font-bold" onclick="POS.rSend()" title="Alt+K">{{ __('إرسال للمطبخ') }} <kbd class="kbd">Alt+K</kbd></button>
+                    @endif
                     <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>
                 <div class="pos-keys-only mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -139,7 +144,11 @@
             <span class="block text-xs text-slate-500"><span id="mCount" class="tabular-nums">0</span> {{ __('صنف · الملخص ↓') }}</span>
             <span class="block whitespace-nowrap text-2xl font-bold"><span id="mTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span>
         </button>
+        @if ($restaurant)
+        <button type="button" class="btn btn-ghost" onclick="POS.rSend()">{{ __('للمطبخ') }}</button>
+        @else
         <button type="button" class="btn btn-ghost" onclick="POS.park()">{{ __('تعليق') }}</button>
+        @endif
         <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }}</button>
     </div>
 
@@ -337,6 +346,7 @@
         </form>
     </dialog>
 
+    @if ($restaurant) @include('pos.restaurant-dialog') @endif
     <dialog id="parkDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="pTitle" class="text-lg font-bold">{{ __('الفواتير المعلقة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p class="mb-3 text-xs text-slate-500">{{ __('محفوظة على هذا الجهاز لهذا الصندوق. الاسترجاع يعلّق الفاتورة الحالية تلقائيًا إذا كانت فيها أصناف.') }}</p>
@@ -381,7 +391,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -525,6 +535,7 @@
         document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); focusScan(); } });
         const HAS_IMG = products.some(p => p.img);
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
+        let RST = null; // وضع المطعم (pos/restaurant-js)، وnull في التجزئة
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -761,7 +772,7 @@
         function add(p, qty = 1, price = null, unit = null, serial = null) {
             if (p.track) return addSerial(p, serial);
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
-            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr);
+            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr && !l.kn); // السطر بملاحظة مطبخ يبقى وحده
             if (found) { found.qty += qty; curLine = found; } else cart.push(curLine = {id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
             render();
         }
@@ -853,6 +864,7 @@
                             ${l.warranty ? `<span class="badge !text-[11px]">${__('ضمان :x شهر').replace(':x', l.warranty.months)} · ${l.warranty.by === 'agent' ? __('الوكيل') : __('المحل')}</span>` : ''}
                         </div>
                         ${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 max-w-xs !px-2 !py-1 text-xs" placeholder="${__('الرقم التسلسلي (اختياري)')}" dir="ltr">` : ''}
+                        ${RST ? RST.noteCell(l, i) : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
                     <td class="text-end tabular-nums max-sm:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
@@ -1161,7 +1173,7 @@
             render();
         }
 
-        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); syncDeposit(); render(); }
+        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -1209,6 +1221,7 @@
             if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
             if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
             if (exCredit && pays.some(p => p.method === 'gift_card' && p.gift_card === exCredit.code)) exCredit = null;
+            RST?.afterSale(data);
             const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
             clear(); renderHits();
             screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكرًا» لين يبدأ صنف جديد
@@ -1269,6 +1282,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
+                restaurant: RST ? RST.payload() : undefined,
                 items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
@@ -1624,10 +1638,10 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state()};
         }
         function restoreSnap(x) {
-            clear();
+            clear(); RST?.restore(x.rest);
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
             approval = x.approval || null; invDisc = x.invDisc || null; $('note').value = x.note || '';
             // القطع المباعة بعد التعليق ما ترجع
@@ -2080,12 +2094,17 @@
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.altKey && (e.code === 'KeyN')) { e.preventDefault(); return newTab(); }
+            if (RST && e.altKey && e.code === 'KeyK') { e.preventDefault(); return RST.send(); }
+            if (RST && e.altKey && e.code === 'KeyT') { e.preventDefault(); return RST.tables(); }
             if (e.altKey && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
             if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => focusScan());
         ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
 
+@if ($restaurant)
+@include('pos.restaurant-js')
+@endif
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
         let onlineSeen = null;
@@ -2138,7 +2157,7 @@
         @endif
         setMode(TOUCH ? 'touch' : 'keys');
         addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
-        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

@@ -28,7 +28,9 @@ use App\Http\Controllers\PartyAddressController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PlatformController;
+use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
 use App\Http\Controllers\PriceListController;
@@ -248,6 +250,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
+    // وضع المطعم: طلبات الطاولات والسفري والتوصيل من نقطة البيع، وتذكرة المطبخ، وشاشة المطبخ
+    Route::controller(RestaurantController::class)->prefix('restaurant')->name('restaurant.')->group(function () {
+        Route::get('/orders', 'orders')->name('orders');
+        Route::post('/orders', 'store')->middleware('throttle:120,1')->name('orders.store');
+        Route::put('/orders/{order}', 'update')->middleware('throttle:120,1')->name('orders.update');
+        Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
+        Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
+    });
+    Route::controller(KitchenController::class)->prefix('kitchen')->name('kitchen.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/feed', 'feed')->name('feed');
+        Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
+    });
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
 
@@ -565,6 +580,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/home', SettingsController::class)->name('settings.home');
         Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
         Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
+        // وضع المطعم: الطاولات لكل فرع
+        Route::middleware('can:settings')->controller(RestaurantController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
+            Route::get('/', 'tables')->name('index');
+            Route::post('/', 'storeTable')->name('store');
+            Route::put('/{table}', 'updateTable')->name('update');
+            Route::delete('/{table}', 'destroyTable')->name('destroy');
+        });
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');

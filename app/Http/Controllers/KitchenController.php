@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\KitchenTicket;
+use App\Services\RestaurantOrders;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** شاشة المطبخ: تذاكر الفرع بأعمدة (جديد، قيد التحضير، جاهز)، تتحدث تلقائيًا، وكل تذكرة تتقدم بلمسة */
+class KitchenController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $branches = $this->branches($request);
+
+        return view('restaurant.kitchen', [
+            'branches' => $branches,
+            'branchId' => $this->branchId($request, $branches),
+        ]);
+    }
+
+    public function feed(Request $request): JsonResponse
+    {
+        $branchId = $this->branchId($request, $this->branches($request));
+        $tickets = KitchenTicket::with('order.diningTable:id,name', 'order.party:id,name', 'user:id,name')
+            ->where('branch_id', $branchId)
+            // المقدَّم يبقى ظاهرًا 10 دقائق للتراجع عن لمسة خاطئة
+            ->where(fn ($q) => $q->whereIn('status', ['new', 'preparing', 'ready'])->orWhere('served_at', '>=', now()->subMinutes(10)))
+            ->orderBy('created_at')->limit(200)->get();
+
+        return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
+            'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items,
+            'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
+            'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
+            'order_status' => $t->order->status,
+            'at' => $t->created_at->toIso8601String(), 'ready_at' => $t->ready_at?->toIso8601String(),
+            'update_url' => route('kitchen.tickets.update', $t), 'print_url' => route('restaurant.tickets.print', [$t, 'autoprint' => 1]),
+        ])]);
+    }
+
+    public function update(Request $request, KitchenTicket $ticket, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('kitchen') && $request->user()->canAccessBranch($ticket->branch_id), 404);
+        $data = $request->validate(['status' => ['nullable', Rule::in(array_keys(KitchenTicket::STATUSES))]]);
+        $ticket = $service->advance($ticket, $data['status'] ?? null);
+
+        return response()->json(['id' => $ticket->id, 'status' => $ticket->status]);
+    }
+
+    private function branches(Request $request)
+    {
+        abort_unless($request->user()->can('kitchen'), 403);
+
+        return Branch::with('activity:id,mode')->where('establishment_id', $request->user()->establishment_id)
+            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'name', 'activity_id']);
+    }
+
+    private function branchId(Request $request, $branches): int
+    {
+        $id = $request->integer('branch');
+
+        return (int) ($branches->firstWhere('id', $id)?->id
+            ?? $branches->first(fn ($b) => $b->activity?->mode === 'restaurant')?->id
+            ?? $branches->first()?->id ?? abort(404));
+    }
+}

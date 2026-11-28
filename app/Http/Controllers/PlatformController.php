@@ -62,6 +62,8 @@ class PlatformController extends Controller
             'plans' => $plans,
             'selected' => $plans->firstWhere('code', $request->query('plan'))?->code ?? $plans->firstWhere('is_featured', true)?->code ?? $plans->first()?->code,
             'cycle' => array_key_exists((string) $request->query('cycle'), Plan::CYCLE_MONTHS) ? $request->query('cycle') : 'yearly',
+            // نوع النشاط اختيار صريح من المالك (بلا اختيار مسبق)، و?type=restaurant|retail من صفحة التعريف يختاره
+            'businessMode' => in_array($request->query('type'), ['retail', 'restaurant'], true) ? $request->query('type') : null,
         ] + $this->guarantee());
     }
 
@@ -78,14 +80,16 @@ class PlatformController extends Controller
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
+            'business_mode' => ['required', Rule::in(['retail', 'restaurant'])],
             'terms' => ['accepted'],
         ], [
+            'business_mode.required' => __('اختر نوع النشاط: تجزئة أو مطعم.'),
             'email.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
             'phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
             'terms.accepted' => __('وافق على شروط الاستخدام للمتابعة.'),
         ], [
             'store_name' => __('اسم المنشأة'), 'brand_name' => __('اسم العلامة التجارية'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
-            'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'),
+            'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'), 'business_mode' => __('نوع النشاط'),
         ]);
 
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
@@ -93,7 +97,7 @@ class PlatformController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
         }
         $owner = $provisioner->create($data, $plan, $data['cycle']);
-        app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.\App\Models\Subscription::CYCLES[$data['cycle']].' ('.number_format($plan->price($data['cycle']), 2).' ريال)');
+        app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.\App\Models\Subscription::CYCLES[$data['cycle']].' ('.number_format($plan->price($data['cycle']), 2).' ريال) · '.($data['business_mode'] === 'restaurant' ? 'مطعم أو مقهى' : 'تجزئة'));
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية

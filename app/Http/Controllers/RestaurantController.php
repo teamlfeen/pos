@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\DiningTable;
+use App\Models\KitchenTicket;
+use App\Models\Party;
+use App\Models\RestaurantOrder;
+use App\Services\RestaurantOrders;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** وضع المطعم: الطاولات وطلباتها المفتوحة من نقطة البيع، وطباعة تذكرة المطبخ، وإدارة الطاولات */
+class RestaurantController extends Controller
+{
+    /** خريطة الطاولات والطلبات المفتوحة لفرع الصندوق (نافذة «الطاولات» في نقطة البيع) */
+    public function orders(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, $request->integer('register'));
+        $orders = RestaurantOrder::with('diningTable:id,name', 'user:id,name', 'party:id,name')
+            ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->orderBy('created_at')->get();
+
+        return response()->json([
+            'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')
+                ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => $orders->firstWhere('dining_table_id', $t->id)?->id]),
+            'orders' => $orders->map(fn ($o) => self::payload($o)),
+        ]);
+    }
+
+    public function store(Request $request, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $this->validated($request);
+        $register = $this->register($request, (int) $data['cash_register_id']);
+        [$order, $ticket] = $service->save($request->user(), $register, $data);
+
+        return $this->saved($order, $ticket, 201);
+    }
+
+    public function update(Request $request, RestaurantOrder $order, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $data = $this->validated($request);
+        $register = $this->register($request, (int) $data['cash_register_id']);
+        abort_unless($order->branch_id === $register->branch_id, 404);
+        [$order, $ticket] = $service->save($request->user(), $register, $data, $order);
+
+        return $this->saved($order, $ticket);
+    }
+
+    /** إلغاء الطلب: إذا وصل شيء منه إلى المطبخ يلزم صلاحية الموافقة (المدير) */
+    public function cancel(Request $request, RestaurantOrder $order, RestaurantOrders $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $request->user()->canAccessBranch($order->branch_id), 404);
+        if ($order->tickets()->exists() && ! $request->user()->can('approve')) {
+            return response()->json(['message' => __('وصل الطلب إلى المطبخ، وإلغاؤه يحتاج إلى المدير.')], 403);
+        }
+        $ticket = $service->cancel($order, $request->user(), $request->filled('revision') ? $request->integer('revision') : null);
+
+        return response()->json(['ok' => true, 'ticket_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null]);
+    }
+
+    /** تذكرة المطبخ للطابعة الحرارية: رقم الطلب كبيرًا، والمكان، والأصناف بملاحظاتها، والملغى مشطوبًا */
+    public function ticket(Request $request, KitchenTicket $ticket): View
+    {
+        abort_unless($request->user()->canAccessBranch($ticket->branch_id), 404);
+        $ticket->load('order.diningTable', 'order.party', 'user:id,name', 'order.branch');
+
+        return view('restaurant.ticket', ['ticket' => $ticket, 'order' => $ticket->order, 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
+    }
+
+    public function tables(Request $request): View
+    {
+        $user = $request->user();
+        $branches = Branch::with(['activity:id,mode', 'diningTables' => fn ($q) => $q->with('openOrder:id,dining_table_id,number,total,created_at')->orderBy('sort')->orderBy('id')])
+            ->where('establishment_id', $user->establishment_id)->whereIn('id', $user->branchIds())->orderBy('name')->get();
+
+        return view('restaurant.tables', ['branches' => $branches, 'branchId' => $request->integer('branch') ?: $branches->first(fn ($b) => $b->activity?->mode === 'restaurant')?->id ?? $branches->first()?->id]);
+    }
+
+    /** إضافة طاولة، أو مجموعة مرقّمة دفعة واحدة (من رقم إلى رقم) */
+    public function storeTable(Request $request): RedirectResponse
+    {
+        $data = $this->tableData($request, true);
+        $branch = $this->branch($request, (int) $data['branch_id']);
+        $count = max(1, min(100, (int) ($data['count'] ?? 1)));
+        $sort = (int) DiningTable::query()->where('branch_id', $branch->id)->max('sort');
+        if ($count === 1) {
+            DiningTable::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'sort' => $sort + 1] + collect($data)->only('name', 'area', 'seats')->all());
+        } else {
+            // الاسم بادئة والأرقام تكمل بعد آخر طاولة بالاسم نفسه: «طاولة 11»، «طاولة 12»…
+            $prefix = trim($data['name']);
+            $taken = DiningTable::query()->where('branch_id', $branch->id)->pluck('name')->all();
+            for ($n = 1, $made = 0; $made < $count; $n++) {
+                if (in_array("$prefix $n", $taken, true)) {
+                    continue;
+                }
+                DiningTable::create(['establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'name' => "$prefix $n", 'area' => $data['area'] ?? null, 'seats' => $data['seats'], 'sort' => $sort + ++$made]);
+            }
+        }
+
+        return redirect()->route('restaurant.tables.index', ['branch' => $branch->id])->with('status', $count === 1 ? __('أُضيفت الطاولة.') : __('أُضيفت :n طاولة.', ['n' => $count]));
+    }
+
+    public function updateTable(Request $request, DiningTable $table): RedirectResponse
+    {
+        $this->branch($request, $table->branch_id);
+        $data = $this->tableData($request, false);
+        $table->update(collect($data)->only('name', 'area', 'seats', 'sort')->all() + ['is_active' => $request->boolean('is_active', true)]);
+
+        return redirect()->route('restaurant.tables.index', ['branch' => $table->branch_id])->with('status', __('حُفظت الطاولة.'));
+    }
+
+    public function destroyTable(Request $request, DiningTable $table): RedirectResponse
+    {
+        $this->branch($request, $table->branch_id);
+        if ($table->openOrder()->exists()) {
+            return back()->with('error', __('على الطاولة طلب مفتوح. ادفعه أو انقله أولًا.'));
+        }
+        RestaurantOrder::query()->where('dining_table_id', $table->id)->exists() ? $table->update(['is_active' => false]) : $table->delete();
+
+        return back()->with('status', __('حُذفت الطاولة.'));
+    }
+
+    public static function payload(RestaurantOrder $o): array
+    {
+        return [
+            'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
+            'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
+            'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'revision' => (int) $o->revision,
+            'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
+            'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
+        ];
+    }
+
+    private function saved(RestaurantOrder $order, $ticket, int $status = 200): JsonResponse
+    {
+        $order->load('diningTable:id,name', 'user:id,name', 'party:id,name');
+
+        return response()->json(['order' => self::payload($order), 'ticket_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null], $status);
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'service' => ['required', Rule::in(array_keys(RestaurantOrder::SERVICES))],
+            'table_id' => ['nullable', 'integer'],
+            'guests' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'party_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'total' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'revision' => ['nullable', 'integer'],
+            'items' => ['required', 'array', 'min:1', 'max:300'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'items.*.price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'items.*.note' => ['nullable', 'string', 'max:120'],
+        ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص')]);
+        if (! empty($data['party_id']) && ! Party::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($data['party_id'])->exists()) {
+            $data['party_id'] = null;
+        }
+
+        return $data;
+    }
+
+    private function tableData(Request $request, bool $new): array
+    {
+        return $request->validate([
+            'branch_id' => [$new ? 'required' : 'nullable', 'integer'],
+            'name' => ['required', 'string', 'max:50'],
+            'area' => ['nullable', 'string', 'max:60'],
+            'seats' => ['required', 'integer', 'min:1', 'max:100'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'count' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ], [], ['name' => __('اسم الطاولة'), 'area' => __('المنطقة'), 'seats' => __('عدد المقاعد'), 'count' => __('العدد')]);
+    }
+
+    private function register(Request $request, int $id): CashRegister
+    {
+        return CashRegister::with('branch.establishment', 'branch.activity')->whereIn('branch_id', $request->user()->branchIds())->findOrFail($id);
+    }
+
+    private function branch(Request $request, int $id): Branch
+    {
+        abort_unless($request->user()->can('settings'), 403);
+
+        return Branch::query()->where('establishment_id', $request->user()->establishment_id)->whereIn('id', $request->user()->branchIds())->findOrFail($id);
+    }
+}

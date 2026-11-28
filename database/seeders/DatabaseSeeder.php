@@ -300,6 +300,40 @@ class DatabaseSeeder extends Seeder
             'password' => 'Trial@123', 'city' => 'جدة',
         ], $plan);
         \App\Models\PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
+        $this->seedRestaurant($plan);
+    }
+
+    /** مطعم للتجربة (restaurant@sabeel.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */
+    private function seedRestaurant(\App\Models\Plan $plan): void
+    {
+        $owner = app(\App\Platform\StoreProvisioner::class)->create([
+            'store_name' => 'مطعم الديرة', 'owner_name' => 'ماجد العتيبي', 'email' => 'restaurant@sabeel.test', 'phone' => '0559876543',
+            'password' => 'Food@1234', 'business_mode' => 'restaurant',
+        ], $plan, 'yearly', 365);
+        $est = $owner->establishment;
+        $est->update(['vat_number' => '311122233300003', 'cr_number' => '4030123456']);
+        $menu = [
+            'الأطباق الرئيسية' => [['برجر لحم', 32], ['برجر دجاج', 28], ['مندي لحم', 65], ['كبسة دجاج', 38], ['شاورما عربي', 22]],
+            'المقبلات والسلطات' => [['بطاطس مقلية', 9], ['حمص', 12], ['سلطة فتوش', 14], ['سمبوسة (6 حبات)', 15]],
+            'المشروبات الساخنة' => [['شاي', 5], ['قهوة عربية', 8], ['كابتشينو', 14], ['لاتيه', 15]],
+            'المشروبات الباردة' => [['عصير برتقال', 12], ['ليمون بالنعناع', 13], ['مياه', 2], ['مشروب غازي', 4]],
+            'الحلويات' => [['كنافة', 18], ['أم علي', 16], ['تشيز كيك', 19]],
+        ];
+        $sku = 5000;
+        $ids = [];
+        foreach ($menu as $cat => $items) {
+            $category = Category::where(['establishment_id' => $est->id, 'name' => $cat])->first();
+            foreach ($items as [$name, $price]) {
+                $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'service', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
+            }
+        }
+        $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
+        $table = \App\Models\DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
+        $orders = app(\App\Services\RestaurantOrders::class);
+        $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 151, 'items' => [
+            ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
+        ]]);
+        $orders->save($owner, $register, ['service' => 'takeaway', 'total' => 53, 'items' => [['product_id' => $ids['شاورما عربي'], 'quantity' => 2], ['product_id' => $ids['بطاطس مقلية'], 'quantity' => 1]]]);
     }
 
     /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */

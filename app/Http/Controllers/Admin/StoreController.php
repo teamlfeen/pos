@@ -74,6 +74,7 @@ class StoreController extends Controller
             'plan_id' => ['required', Rule::exists('plans', 'id')],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
+            'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
         ], ['phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.']);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
 

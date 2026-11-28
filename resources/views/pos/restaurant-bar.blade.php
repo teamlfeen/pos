@@ -1,0 +1,20 @@
+{{-- وضع المطعم: نوع الطلب، والطاولة وعدد الأشخاص، والطلب المفتوح المحمّل --}}
+<div id="rBar" class="mb-3 space-y-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+    <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700" role="radiogroup" aria-label="{{ __('نوع الطلب') }}">
+        @foreach ($restaurant['services'] as $key => $label)
+            <button type="button" role="radio" data-svc="{{ $key }}" aria-checked="false" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 aria-checked:bg-brand-600 aria-checked:text-on-brand dark:text-slate-300">{{ $label }}</button>
+        @endforeach
+    </div>
+    <div id="rDine" class="flex items-center gap-2">
+        <button type="button" id="rTableBtn" class="btn btn-ghost min-w-0 flex-1 justify-between !py-1.5" onclick="POS.tables()"><span class="truncate" id="rTableTxt">{{ __('اختر الطاولة') }}</span><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <label class="sr-only" for="rGuests">{{ __('عدد الأشخاص') }}</label>
+        <input id="rGuests" type="number" min="1" max="500" inputmode="numeric" class="input w-24 !py-1.5 text-center tabular-nums" placeholder="{{ __('الأشخاص') }}" title="{{ __('عدد الأشخاص') }}">
+    </div>
+    <div id="rOrder" class="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600">
+        <span class="min-w-0"><b id="rOrderNo" class="block"></b><span id="rOrderMeta" class="block truncate text-xs text-slate-500"></span></span>
+        <span class="flex shrink-0 items-center gap-3">
+            <button type="button" class="text-xs text-slate-500 underline-offset-4 hover:underline" onclick="POS.rDetach()" title="{{ __('يبقى الطلب مفتوحًا على طاولته') }}">{{ __('طلب جديد') }}</button>
+            <button type="button" class="text-xs text-rose-600 underline-offset-4 hover:underline" onclick="POS.rCancel()">{{ __('إلغاء الطلب') }}</button>
+        </span>
+    </div>
+</div>

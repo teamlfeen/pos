@@ -1,0 +1,204 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashRegister;
+use App\Models\DiningTable;
+use App\Models\Invoice;
+use App\Models\KitchenTicket;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\User;
+use App\Support\Addons;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * طلبات المطعم: كل حفظ من نقطة البيع يُرسل إلى المطبخ ما تغيّر فقط (المضاف بكميته، والمحذوف «ملغى»)،
+ * فالمطبخ لا يحضّر الصنف مرتين. والدفع يصدر فاتورة البيع العادية ثم يغلق الطلب ويُفرغ الطاولة.
+ */
+class RestaurantOrders
+{
+    /** نقطة البيع بوضع المطعم: الإضافة مفعّلة ونشاط فرع الصندوق «مطاعم» */
+    public static function on(CashRegister $register): bool
+    {
+        $branch = $register->branch;
+
+        return Addons::on($branch->establishment, 'restaurant') && $branch->activity?->mode === 'restaurant';
+    }
+
+    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ @return array{0: RestaurantOrder, 1: ?KitchenTicket} */
+    public function save(User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
+    {
+        return DB::transaction(function () use ($user, $register, $data, $order) {
+            if ($order) {
+                $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
+                $this->assertOpen($order, $data['revision'] ?? null);
+            }
+            $order ??= $this->newOrder($register, $user);
+            $this->fill($order, $register, $data);
+            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items']);
+            $order->items = $items;
+            $order->total = round((float) ($data['total'] ?? 0), 2);
+            $order->revision = $order->exists ? $order->revision + 1 : 1;
+            $order->save();
+
+            return [$order, $this->ticket($order, $ticketLines, $user)];
+        });
+    }
+
+    /** بعد إصدار فاتورة البيع: يُغلق الطلب ويُرسل إلى المطبخ ما لم يُرسل (السفري المدفوع مباشرة يصل المطبخ هنا) */
+    public function settle(Invoice $invoice, User $user, CashRegister $register, array $data): ?KitchenTicket
+    {
+        return DB::transaction(function () use ($invoice, $user, $register, $data) {
+            $order = ! empty($data['order_id']) ? RestaurantOrder::query()->lockForUpdate()->findOrFail($data['order_id']) : null;
+            if ($order) {
+                $this->assertOpen($order, $data['revision'] ?? null);
+            }
+            $order ??= $this->newOrder($register, $user);
+            $this->fill($order, $register, $data + ['party_id' => $invoice->party_id]);
+            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items'] ?? []);
+            $order->fill(['items' => $items, 'total' => $invoice->total, 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
+            $order->save();
+            $invoice->forceFill(['meta' => array_merge($invoice->meta ?? [], ['restaurant' => [
+                'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
+            ]])])->save();
+
+            return $this->ticket($order, $ticketLines, $user);
+        });
+    }
+
+    /** إلغاء الطلب المفتوح: ما وصل المطبخ يُلغى بتذكرة، والطاولة تفرغ */
+    public function cancel(RestaurantOrder $order, User $user, ?int $revision = null): ?KitchenTicket
+    {
+        return DB::transaction(function () use ($order, $user, $revision) {
+            $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
+            $this->assertOpen($order, $revision);
+            [, $ticketLines] = $this->diff($order->establishment_id, $order->items, []);
+            $order->update(['status' => 'cancelled', 'closed_at' => now(), 'revision' => $order->revision + 1]);
+
+            return $this->ticket($order, $ticketLines, $user);
+        });
+    }
+
+    /** الخطوة التالية في شاشة المطبخ: جديد ← قيد التحضير ← جاهز ← قُدّم (أو حالة محددة للتراجع خطوة) */
+    public function advance(KitchenTicket $ticket, ?string $to = null): KitchenTicket
+    {
+        $to ??= KitchenTicket::NEXT[$ticket->status] ?? null;
+        if (! $to || ! isset(KitchenTicket::STATUSES[$to])) {
+            throw ValidationException::withMessages(['status' => __('حالة غير صحيحة.')]);
+        }
+        $stamp = ['preparing' => 'started_at', 'ready' => 'ready_at', 'served' => 'served_at'][$to] ?? null;
+        $ticket->status = $to;
+        if ($stamp && ! $ticket->{$stamp}) {
+            $ticket->{$stamp} = now();
+        }
+        $ticket->save();
+
+        return $ticket;
+    }
+
+    /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم بتوقيت العرض) */
+    private function newOrder(CashRegister $register, User $user): RestaurantOrder
+    {
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->utc();
+        $last = (int) RestaurantOrder::query()->where('branch_id', $register->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
+
+        return new RestaurantOrder([
+            'establishment_id' => $register->branch->establishment_id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id,
+            'number' => $last + 1, 'user_id' => $user->id, 'status' => 'open', 'items' => [],
+        ]);
+    }
+
+    private function fill(RestaurantOrder $order, CashRegister $register, array $data): void
+    {
+        $service = $data['service'] ?? $order->service ?? 'dine_in';
+        $tableId = $service === 'dine_in' && ! empty($data['table_id']) ? (int) $data['table_id'] : null;
+        if ($tableId) {
+            $table = DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->find($tableId)
+                ?? throw ValidationException::withMessages(['table_id' => __('الطاولة غير موجودة في هذا الفرع.')]);
+            $busy = RestaurantOrder::query()->where(['dining_table_id' => $table->id, 'status' => 'open'])->whereKeyNot($order->id ?? 0)->value('number');
+            if ($busy) {
+                throw ValidationException::withMessages(['table_id' => __('«:table» مشغولة بالطلب رقم :n. افتحه من «الطاولات» أو اختر طاولة أخرى.', ['table' => $table->name, 'n' => $busy])]);
+            }
+        }
+        $order->fill([
+            'service' => $service, 'dining_table_id' => $tableId,
+            'guests' => $service === 'dine_in' && ! empty($data['guests']) ? (int) $data['guests'] : null,
+            'party_id' => $data['party_id'] ?? $order->party_id,
+            'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
+        ]);
+    }
+
+    private function assertOpen(RestaurantOrder $order, ?int $revision): void
+    {
+        if ($order->status !== 'open') {
+            throw ValidationException::withMessages(['order' => __('الطلب رقم :n أُغلق مسبقًا (:status).', ['n' => $order->number, 'status' => $order->status === 'paid' ? __('مدفوع') : __('ملغى')])]);
+        }
+        if ($revision !== null && $revision !== (int) $order->revision) {
+            throw ValidationException::withMessages(['order' => __('عُدّل الطلب رقم :n من جهاز آخر. افتحه من «الطاولات» مرة أخرى لتظهر آخر نسخة.', ['n' => $order->number])]);
+        }
+    }
+
+    /**
+     * سطور الطلب الجديدة مقابل ما أُرسل للمطبخ. السطر يُعرَّف بالصنف والوحدة والملاحظة، فتغيير الملاحظة = إلغاء القديم وإضافة الجديد.
+     *
+     * @return array{0: list<array>, 1: list<array>}
+     */
+    private function diff(int $establishmentId, array $old, array $lines): array
+    {
+        $ids = array_unique(array_map(fn ($l) => (int) $l['product_id'], $lines));
+        $products = $ids ? Product::with('units')->where('establishment_id', $establishmentId)->whereIn('id', $ids)->get()->keyBy('id') : collect();
+        $items = [];
+        foreach ($lines as $l) {
+            $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف غير موجود في الطلب.')]);
+            $unit = ! empty($l['unit_id']) ? $p->units->firstWhere('id', (int) $l['unit_id']) : null;
+            $note = trim((string) ($l['note'] ?? ''));
+            $key = $p->id.'|'.($unit?->id ?? '').'|'.$note;
+            $qty = round((float) $l['quantity'], 3);
+            if (isset($items[$key])) {
+                $items[$key]['quantity'] = round($items[$key]['quantity'] + $qty, 3);
+
+                continue;
+            }
+            $items[$key] = array_filter([
+                'key' => $key, 'product_id' => $p->id, 'unit_id' => $unit?->id, 'name' => $p->name, 'unit' => $unit?->name ?? Product::unitLabel($p->unit),
+                'quantity' => $qty, 'price' => isset($l['price']) ? round((float) $l['price'], 4) : null, 'discount' => round((float) ($l['discount'] ?? 0), 2) ?: null,
+                'note' => $note ?: null,
+            ], fn ($v) => $v !== null);
+        }
+        $sent = [];
+        foreach ($old as $o) {
+            $sent[$o['key']] = ['qty' => (float) ($o['sent'] ?? $o['quantity']), 'line' => $o];
+        }
+        $ticket = [];
+        foreach ($items as $key => $i) {
+            $d = round($i['quantity'] - ($sent[$key]['qty'] ?? 0), 3);
+            if ($d > 0) {
+                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null];
+            } elseif ($d < 0) {
+                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'void' => true];
+            }
+        }
+        foreach ($sent as $key => $s) {
+            if (! isset($items[$key]) && $s['qty'] > 0) {
+                $ticket[] = ['name' => $s['line']['name'], 'unit' => $s['line']['unit'] ?? null, 'qty' => $s['qty'], 'note' => $s['line']['note'] ?? null, 'void' => true];
+            }
+        }
+
+        return [array_values(array_map(fn ($i) => $i + ['sent' => $i['quantity']], $items)), $ticket];
+    }
+
+    private function ticket(RestaurantOrder $order, array $lines, User $user): ?KitchenTicket
+    {
+        if (! $lines) {
+            return null;
+        }
+
+        return KitchenTicket::create([
+            'establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'restaurant_order_id' => $order->id,
+            'seq' => (int) $order->tickets()->max('seq') + 1, 'items' => $lines, 'user_id' => $user->id,
+        ]);
+    }
+}

@@ -1,0 +1,60 @@
+@php $w = $width; $q = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.'); $tz = config('app.display_timezone'); @endphp
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ __('طلب رقم :n', ['n' => $order->number]) }}</title>
+<style>
+    @page { size: {{ $w }}mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e4e4e7; font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 12 : 14 }}px; }
+    .c { text-align: center; }
+    .no { font-size: 2.6em; font-weight: 800; line-height: 1.1; }
+    .place { font-size: 1.5em; font-weight: 700; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 3px 0; vertical-align: top; font-size: 1.15em; }
+    td.q { width: 3.2em; font-weight: 800; direction: ltr; text-align: right; white-space: nowrap; }
+    .note { font-size: .85em; font-weight: 400; }
+    .void td { text-decoration: line-through; }
+    .tag { display: inline-block; border: 1.5px solid #000; padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: .8em; text-decoration: none; }
+    .meta { display: flex; justify-content: space-between; gap: 6px; font-size: .9em; }
+    .toolbar { text-align: center; padding: 10px; }
+    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    @media print { body { background: #fff; } .toolbar { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
+    <a href="?width=58">{{ __('58 ملم') }}</a><a href="?width=80">{{ __('80 ملم') }}</a>
+</div>
+<div class="r">
+    <div class="c">{{ __('تذكرة المطبخ') }}@if ($ticket->seq > 1) · {{ __('إضافة :n', ['n' => $ticket->seq - 1]) }}@endif</div>
+    <div class="c no">#{{ $order->number }}</div>
+    <div class="c place">{{ $order->place() }}@if ($order->service === 'dine_in' && $order->guests) · {{ __(':n أشخاص', ['n' => $order->guests]) }}@endif</div>
+    @if ($order->service !== 'dine_in')<div class="c"><span class="tag">{{ $order->serviceLabel() }}</span></div>@endif
+    @if ($order->status === 'cancelled')<div class="c" style="margin-top:4px"><span class="tag">{{ __('الطلب ملغى') }}</span></div>@endif
+    <hr>
+    <div class="meta"><span>{{ $ticket->created_at->timezone($tz)->format('H:i') }}</span><span>{{ $ticket->user?->name }}</span></div>
+    @if ($order->party)<div class="meta"><span>{{ __('العميل') }}</span><span>{{ $order->party->name }}</span></div>@endif
+    <hr>
+    <table>
+        @foreach ($ticket->items as $i)
+            <tr @class(['void' => ! empty($i['void'])])>
+                <td class="q">{{ $q($i['qty']) }} ×</td>
+                <td><b>{{ $i['name'] }}</b>@if (! empty($i['unit']) && ! in_array($i['unit'], ['حبة', 'pcs'], true)) <span class="note">({{ $i['unit'] }})</span>@endif
+                    @if (! empty($i['void'])) <span class="tag">{{ __('ملغى') }}</span>@endif
+                    @if (! empty($i['note']))<div class="note">← {{ $i['note'] }}</div>@endif</td>
+            </tr>
+        @endforeach
+    </table>
+    @if ($order->notes)<hr><div><b>{{ __('ملاحظة:') }}</b> {{ $order->notes }}</div>@endif
+    <hr>
+    <div class="c note">{{ $order->branch->name }}</div>
+</div>
+@if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => window.print(), 200))</script>@endif
+</body>
+</html>

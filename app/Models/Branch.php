@@ -29,6 +29,11 @@ class Branch extends Model
         return $this->belongsTo(Activity::class);
     }
 
+    public function diningTables(): HasMany
+    {
+        return $this->hasMany(DiningTable::class);
+    }
+
     public function locations(): HasMany
     {
         return $this->hasMany(Location::class);

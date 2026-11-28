@@ -6,6 +6,8 @@ use App\Accounting\Chart;
 use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Plan;
@@ -23,20 +25,26 @@ use Illuminate\Support\Facades\DB;
 class StoreProvisioner
 {
     /**
-     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, brand_name?:?string}  $data
+     * المطعم أو المقهى (business_mode = restaurant) يبدأ جاهزًا لوضع المطعم: نشاط «مطاعم» للفرع، والصالة والمخزن،
+     * و10 طاولات، وتصنيفات القائمة، ودور «المطبخ»، وإضافة المطعم مفعّلة.
+     *
+     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, brand_name?:?string, business_mode?:?string}  $data
      */
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
-        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays) {
+        $food = ($data['business_mode'] ?? 'retail') === 'restaurant';
+
+        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food) {
             $est = Establishment::create([
                 'name' => $data['store_name'],
                 'brand_name' => filled($data['brand_name'] ?? null) ? trim($data['brand_name']) : null,
+                'business_mode' => $food ? 'restaurant' : 'retail',
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
-                'addons' => \App\Support\Addons::STARTER,
+                'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT : \App\Support\Addons::STARTER,
             ]);
 
             TaxRate::seedDefaults($est->id);
-            Role::seedDefaults($est->id);
+            Role::seedDefaults($est->id, $food);
 
             $owner = User::create([
                 'establishment_id' => $est->id,
@@ -47,16 +55,19 @@ class StoreProvisioner
                 'password' => $data['password'],
             ]);
 
-            $activity = Activity::create(['establishment_id' => $est->id, 'name' => 'التجزئة', 'mode' => 'retail']);
+            $activity = Activity::create(['establishment_id' => $est->id] + ($food ? ['name' => 'المطعم', 'mode' => 'restaurant'] : ['name' => 'التجزئة', 'mode' => 'retail']));
             $branch = Branch::create([
                 'establishment_id' => $est->id, 'activity_id' => $activity->id,
                 'code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'phone' => $data['phone'] ?? null,
             ]);
             $branch->users()->attach($owner->id, ['role' => 'owner']);
 
-            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => 'المعرض']);
-            $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => 'المستودع', 'is_sellable' => false]);
-            $department = $branch->departments()->create(['code' => 'D1', 'name' => 'عام', 'location_id' => $showroom->id]);
+            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => $food ? 'الصالة' : 'المعرض']);
+            $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : 'المستودع', 'is_sellable' => false]);
+            $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : 'عام', 'location_id' => $showroom->id]);
+            if ($food) {
+                self::restaurant($est, $branch);
+            }
 
             $cash = FinancialAccount::create([
                 'establishment_id' => $est->id, 'branch_id' => $branch->id, 'type' => 'cash', 'name' => 'نقدية الفرع الرئيسي',
@@ -64,6 +75,8 @@ class StoreProvisioner
             CashRegister::create([
                 'branch_id' => $branch->id, 'location_id' => $showroom->id, 'cash_account_id' => $cash->id,
                 'department_id' => $department->id, 'code' => 'POS1', 'name' => 'صندوق 1',
+                // المطعم يبيع باللمس من شبكة الأصناف بالتصنيفات
+                'pos_mode' => $food ? 'touch' : 'keys',
             ]);
 
             Chart::ensure($est->id);
@@ -77,4 +90,17 @@ class StoreProvisioner
             return $owner;
         });
     }
+
+    /** تجهيز المطعم: الطاولات وتصنيفات القائمة (يعدّلها المالك لاحقًا) */
+    private static function restaurant(Establishment $est, Branch $branch): void
+    {
+        foreach (range(1, 10) as $n) {
+            DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);
+        }
+        foreach (self::MENU_CATEGORIES as $name) {
+            Category::create(['establishment_id' => $est->id, 'name' => $name]);
+        }
+    }
+
+    public const MENU_CATEGORIES = ['الأطباق الرئيسية', 'المقبلات والسلطات', 'المشروبات الساخنة', 'المشروبات الباردة', 'الحلويات'];
 }

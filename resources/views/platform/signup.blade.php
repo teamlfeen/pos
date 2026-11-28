@@ -10,6 +10,23 @@
         @if ($errors->any())
             <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">{{ __('راجع الحقول المظللة ثم أعد المحاولة.') }}</div>
         @endif
+        {{-- نوع النشاط يحدد تجهيز المتجر: المطعم يبدأ بالطاولات والمطبخ وتصنيفات القائمة ونقطة بيع باللمس --}}
+        <fieldset class="sm:col-span-2" data-business-mode>
+            <legend class="label">{{ __('نوع النشاط') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+                @foreach ([
+                    'retail' => ['تجزئة', 'محل، سوبرماركت، صيدلية، إلكترونيات، ملابس…', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
+                    'restaurant' => ['مطعم أو مقهى', 'طاولات، وإرسال الطلب إلى المطبخ، وسفري وتوصيل.', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4'],
+                ] as $mode => [$name, $desc, $icon])
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                        <input type="radio" name="business_mode" value="{{ $mode }}" class="mt-1" @checked(old('business_mode', $businessMode) === $mode)>
+                        <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
+                        <span class="min-w-0"><span class="block font-bold">{{ __($name) }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ __($desc) }}</span></span>
+                    </label>
+                @endforeach
+            </div>
+            @error('business_mode')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+        </fieldset>
         @if ($plans->count() === 1)
             @php $plan = $plans->first(); @endphp
             <input type="hidden" name="plan" value="{{ $plan->code }}">

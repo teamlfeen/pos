@@ -17,6 +17,7 @@ use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PosVoid;
 use App\Models\Product;
+use App\Models\RestaurantOrder;
 use App\Models\Promotion;
 use App\Models\SerialNumber;
 use App\Models\User;
@@ -29,6 +30,7 @@ use App\Services\PosApprovalService;
 use App\Services\PriceLists;
 use App\Services\RegisterSessionService;
 use App\Services\Reservations;
+use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\Tax;
@@ -135,6 +137,14 @@ class PosController extends Controller
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
             'goalOn' => (bool) \App\Services\CustomerGoals::settings($user->establishment),
+            // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
+            'restaurant' => $register && RestaurantOrders::on($register) ? [
+                'orders' => route('restaurant.orders', ['register' => $register->id]),
+                'store' => route('restaurant.orders.store'),
+                'services' => array_map(fn ($s) => __($s), RestaurantOrder::SERVICES),
+                'canCancel' => $user->can('approve'),
+                'tables' => $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,
+            ] : null,
         ]);
     }
 
@@ -201,8 +211,21 @@ class PosController extends Controller
         if (isset($extra['offline_at'])) {
             $extra['issued_at'] = $extra['offline_at']; // تاريخ الفاتورة = وقت البيع الفعلي، والرقم يتسلسل عند المزامنة
         }
+        // وضع المطعم: الطلب المفتوح يُغلق بالفاتورة نفسها، وما لم يصل المطبخ يُرسل إليه (في المعاملة نفسها)
+        $food = ! empty($data['restaurant']) && RestaurantOrders::on($register) ? $data['restaurant'] : null;
+        if ($food && ! empty($food['order_id'])) {
+            abort_unless(RestaurantOrder::query()->where('branch_id', $register->branch_id)->whereKey($food['order_id'])->exists(), 404);
+        }
+        $ticket = null;
         try {
-            $invoice = $sales->create($register, $data, $request->user(), $extra);
+            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$ticket) {
+                $invoice = $sales->create($register, $data, $request->user(), $extra);
+                if ($food) {
+                    $ticket = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
+                }
+
+                return $invoice;
+            });
         } catch (UniqueConstraintViolationException $e) {
             // طلبان بنفس المعرّف في نفس اللحظة: الثاني يرجّع فاتورة الأول
             $invoice = $this->byUuid($est, $data['client_uuid'] ?? '') ?? throw $e;
@@ -210,7 +233,7 @@ class PosController extends Controller
             return response()->json(self::invoicePayload($invoice) + ['duplicate' => true]);
         }
 
-        return response()->json(self::invoicePayload($invoice), 201);
+        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null], 201);
     }
 
     /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */
@@ -584,6 +607,18 @@ class PosController extends Controller
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
+            // وضع المطعم: الطلب المفتوح (أو طلب جديد سفري/توصيل يُدفع مباشرة) وسطوره بملاحظات المطبخ
+            'restaurant' => ['nullable', 'array'],
+            'restaurant.order_id' => ['nullable', 'integer'],
+            'restaurant.revision' => ['nullable', 'integer'],
+            'restaurant.service' => ['required_with:restaurant', Rule::in(array_keys(RestaurantOrder::SERVICES))],
+            'restaurant.table_id' => ['nullable', 'integer'],
+            'restaurant.guests' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'restaurant.items' => ['nullable', 'array', 'max:300'],
+            'restaurant.items.*.product_id' => ['required', 'integer'],
+            'restaurant.items.*.unit_id' => ['nullable', 'integer'],
+            'restaurant.items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'restaurant.items.*.note' => ['nullable', 'string', 'max:120'],
         ];
     }
 }

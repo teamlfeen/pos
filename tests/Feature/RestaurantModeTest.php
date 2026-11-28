@@ -1,0 +1,280 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Activity;
+use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\DiningTable;
+use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\KitchenTicket;
+use App\Models\Plan;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\RegisterSessionService;
+use App\Support\Addons;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class RestaurantModeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    private Product $burger;
+
+    private Product $juice;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('subscription.show'));
+        auth()->logout();
+        $this->owner = User::where('email', 'chef@food.test')->first();
+        $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
+        app(RegisterSessionService::class)->open($this->register, 0, $this->owner);
+        foreach ([['B1', 'برجر لحم', 30], ['J1', 'عصير برتقال', 10]] as [$sku, $name, $price]) {
+            $this->actingAs($this->owner)->post(route('products.store'), ['name' => $name, 'sku' => $sku, 'type' => 'service', 'unit' => 'حبة', 'price' => $price, 'is_active' => 1])->assertSessionHasNoErrors();
+        }
+        [$this->burger, $this->juice] = [Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'B1'])->first(), Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'J1'])->first()];
+    }
+
+    private function signup(string $mode, string $email): \Illuminate\Testing\TestResponse
+    {
+        return $this->post('/signup', [
+            'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => $email, 'phone' => '0501112244',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
+            'business_mode' => $mode,
+        ]);
+    }
+
+    private function table(int $n = 1): DiningTable
+    {
+        return DiningTable::where(['branch_id' => $this->register->branch_id, 'name' => 'طاولة '.$n])->firstOrFail();
+    }
+
+    private function send(array $items, array $over = [], ?RestaurantOrder $order = null): \Illuminate\Testing\TestResponse
+    {
+        $body = $over + ['cash_register_id' => $this->register->id, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => $items, 'total' => 0];
+
+        return $order
+            ? $this->actingAs($this->owner)->putJson(route('restaurant.orders.update', $order), $body + ['revision' => $order->revision])
+            : $this->actingAs($this->owner)->postJson(route('restaurant.orders.store'), $body);
+    }
+
+    private function lastOrder(): RestaurantOrder
+    {
+        return RestaurantOrder::where('branch_id', $this->register->branch_id)->latest('id')->firstOrFail();
+    }
+
+    private function tickets()
+    {
+        return KitchenTicket::where('branch_id', $this->register->branch_id);
+    }
+
+    private function ticketItems(): array
+    {
+        return $this->tickets()->latest('id')->first()->items;
+    }
+
+    public function test_signup_asks_the_business_type_and_restaurant_starts_ready(): void
+    {
+        auth()->logout();
+        $this->get('/signup')->assertOk()->assertSee('name="business_mode" value="retail"', false)->assertSee('name="business_mode" value="restaurant"', false)
+            ->assertDontSee('value="retail" class="mt-1" checked', false);
+        $this->get('/signup?type=restaurant')->assertSee('value="restaurant" class="mt-1" checked', false);
+        $this->post('/signup', ['store_name' => 'x'])->assertSessionHasErrors('business_mode');
+
+        $est = $this->owner->establishment;
+        $this->assertSame('restaurant', $est->business_mode);
+        $this->assertSame(Addons::STARTER_RESTAURANT, $est->addons);
+        $this->assertSame('restaurant', $this->register->branch->activity->mode);
+        $this->assertSame('touch', $this->register->pos_mode);
+        $this->assertSame('الصالة', $this->register->location->name);
+        $this->assertSame(10, DiningTable::where('branch_id', $this->register->branch_id)->count());
+        $this->assertSame(5, Category::where('establishment_id', $est->id)->count());
+        $this->assertTrue(Role::where(['establishment_id' => $est->id, 'name' => 'المطبخ'])->exists());
+
+        // التجزئة كما كانت
+        $this->signup('retail', 'shop@retail.test')->assertRedirect();
+        $retail = User::where('email', 'shop@retail.test')->first()->establishment;
+        $this->assertSame('retail', $retail->business_mode);
+        $this->assertSame(Addons::STARTER, $retail->addons);
+        $this->assertSame(0, DiningTable::where('establishment_id', $retail->id)->count());
+        $this->assertSame('keys', CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $retail->id))->value('pos_mode'));
+    }
+
+    public function test_pos_and_menu_switch_to_restaurant_mode_only_for_restaurant_branches(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('rTablesDlg', false)->assertSee('إرسال للمطبخ')->assertSee('orders?register='.$this->register->id, false);
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertSee(route('kitchen.index'), false);
+
+        // متجر التجزئة في السيدر (كل الإضافات مفعّلة) لا يتغير
+        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
+        $this->actingAs($retail)->get(route('pos', ['register' => $reg->id]))->assertOk()->assertDontSee('rTablesDlg', false)->assertDontSee('إرسال للمطبخ');
+        $this->actingAs($retail)->get(route('dashboard'))->assertDontSee(route('kitchen.index'), false);
+
+        // إيقاف الإضافة يعيد نقطة البيع العادية ويغلق الشاشات
+        $this->owner->establishment->update(['addons' => ['promotions']]);
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertDontSee('rTablesDlg', false);
+        $this->actingAs($this->owner)->get(route('kitchen.index'))->assertRedirect();
+    }
+
+    public function test_sending_to_kitchen_sends_only_what_changed(): void
+    {
+        $r = $this->send([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 1]], ['guests' => 3])
+            ->assertCreated()->assertJsonPath('order.number', 1)->assertJsonPath('order.place', 'طاولة 1');
+        $this->assertNotNull($r->json('ticket_url'));
+        $order = $this->lastOrder();
+        $this->assertSame(3, $order->guests);
+        $this->assertEquals([['name' => 'برجر لحم', 'unit' => 'حبة', 'qty' => 2, 'note' => 'بدون بصل'], ['name' => 'عصير برتقال', 'unit' => 'حبة', 'qty' => 1, 'note' => null]], $this->ticketItems());
+
+        // الطاولة مشغولة لطلب آخر
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]])->assertStatus(422)->assertJsonValidationErrors('table_id');
+
+        // زيادة العصير: التذكرة الثانية فيها الفرق فقط
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 3]], [], $order)->assertOk()->assertJsonPath('order.revision', 2);
+        $this->assertEquals([['name' => 'عصير برتقال', 'unit' => 'حبة', 'qty' => 2, 'note' => null]], $this->ticketItems());
+        $this->assertSame(2, $this->tickets()->latest('id')->first()->seq);
+
+        // نسخة قديمة من جهاز آخر تُرفض
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]], [], $order)->assertStatus(422)->assertJsonValidationErrors('order');
+
+        // حذف العصير وتغيير ملاحظة البرجر: إلغاء القديم وإضافة الجديد
+        $order->refresh();
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'حار']], [], $order)->assertOk();
+        $items = collect($this->ticketItems());
+        $this->assertEquals(['qty' => 2, 'note' => 'حار'], collect($items->firstWhere('note', 'حار'))->only('qty', 'note')->all());
+        $this->assertTrue($items->firstWhere('note', 'بدون بصل')['void']);
+        $this->assertSame(3.0, (float) $items->firstWhere('name', 'عصير برتقال')['qty']);
+        $this->assertTrue($items->firstWhere('name', 'عصير برتقال')['void']);
+
+        // بلا تغيير: لا تذكرة
+        $count = KitchenTicket::count();
+        $order->refresh();
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'حار']], [], $order)->assertOk()->assertJsonPath('ticket_url', null);
+        $this->assertSame($count, KitchenTicket::count());
+
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertOk()
+            ->assertJsonPath('orders.0.number', 1)->assertJsonPath('tables.0.order_id', $order->id);
+        $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $this->tickets()->first()))->assertOk()->assertSee('#1')->assertSee('بدون بصل')->assertSee('طاولة 1');
+    }
+
+    public function test_paying_the_order_closes_it_frees_the_table_and_sends_the_rest(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();
+        $order = $this->lastOrder();
+        $r = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 1], ['product_id' => $this->juice->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id,
+                'items' => [['product_id' => $this->burger->id, 'quantity' => 1], ['product_id' => $this->juice->id, 'quantity' => 1]]],
+        ])->assertCreated();
+        $this->assertNotNull($r->json('kitchen_url'));
+        $this->assertEquals([['name' => 'عصير برتقال', 'unit' => 'حبة', 'qty' => 1, 'note' => null]], $this->ticketItems());
+        $order->refresh();
+        $invoice = Invoice::where('number', $r->json('number'))->firstOrFail();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame($invoice->id, $order->invoice_id);
+        $this->assertSame(1, $invoice->meta['restaurant']['number']);
+        $this->assertSame('طاولة 1', $invoice->meta['restaurant']['table']);
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonCount(0, 'orders')->assertJsonPath('tables.0.order_id', null);
+
+        // الطلب المدفوع لا يُدفع مرة ثانية، ولا يُنشأ منه فاتورة
+        $before = Invoice::count();
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->juice->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 20]],
+            'restaurant' => ['order_id' => $order->id, 'service' => 'dine_in', 'items' => [['product_id' => $this->juice->id, 'quantity' => 1]]],
+        ])->assertStatus(422);
+        $this->assertSame($before, Invoice::count());
+    }
+
+    public function test_takeaway_paid_directly_reaches_the_kitchen(): void
+    {
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]], 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['service' => 'takeaway', 'items' => [['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'صوص إضافي']]],
+        ])->assertCreated();
+        $order = $this->lastOrder();
+        $this->assertSame(['takeaway', 'paid', null], [$order->service, $order->status, $order->dining_table_id]);
+        $this->assertSame('صوص إضافي', $this->ticketItems()[0]['note']);
+    }
+
+    public function test_kitchen_screen_moves_tickets_through_their_steps(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();
+        $cook = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'الطاهي', 'email' => 'cook@food.test', 'password' => 'Secret123', 'role' => 'employee',
+            'role_id' => Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'المطبخ'])->value('id')]);
+        $cook->branches()->attach($this->register->branch_id);
+
+        $this->actingAs($cook)->get(route('kitchen.index'))->assertOk()->assertSee(str_replace('/', '\\/', route('kitchen.feed', ['branch' => $this->register->branch_id])), false);
+        $feed = $this->actingAs($cook)->getJson(route('kitchen.feed'))->assertOk()->assertJsonPath('tickets.0.status', 'new')->assertJsonPath('tickets.0.place', 'طاولة 1');
+        $url = $feed->json('tickets.0.update_url');
+        foreach (['preparing', 'ready', 'served'] as $step) {
+            $this->actingAs($cook)->postJson($url)->assertOk()->assertJsonPath('status', $step);
+        }
+        $t = $this->tickets()->firstOrFail();
+        $this->assertNotNull($t->started_at);
+        $this->assertNotNull($t->served_at);
+        $this->actingAs($cook)->postJson($url, ['status' => 'ready'])->assertOk()->assertJsonPath('status', 'ready'); // تراجع خطوة
+
+        // الطاهي لا يبيع ولا يفتح طلبات
+        $this->actingAs($cook)->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'takeaway', 'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertForbidden();
+        // منشأة أخرى لا ترى التذاكر
+        $other = User::where('email', 'admin@sabeel.test')->first();
+        $this->actingAs($other)->postJson($url)->assertNotFound();
+    }
+
+    public function test_cancelling_a_sent_order_needs_a_manager_and_voids_it_in_the_kitchen(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2]])->assertCreated();
+        $order = $this->lastOrder();
+        $cashier = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'الكاشير', 'email' => 'cash@food.test', 'password' => 'Secret123', 'role' => 'employee',
+            'role_id' => Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->value('id')]);
+        $cashier->branches()->attach($this->register->branch_id);
+        $this->actingAs($cashier)->postJson(route('restaurant.orders.cancel', $order))->assertForbidden();
+
+        $this->actingAs($this->owner)->postJson(route('restaurant.orders.cancel', $order), ['revision' => $order->revision])->assertOk();
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertEquals([['name' => 'برجر لحم', 'unit' => 'حبة', 'qty' => 2, 'note' => null, 'void' => true]], $this->ticketItems());
+        // الطاولة تفرغ لطلب جديد
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]])->assertCreated()->assertJsonPath('order.number', 2);
+    }
+
+    public function test_tables_are_managed_per_branch(): void
+    {
+        $branch = $this->register->branch_id;
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index'))->assertOk()->assertSee('طاولة 10')->assertSee('الصالة');
+        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $branch, 'name' => 'طاولة', 'area' => 'الجلسات الخارجية', 'seats' => 6, 'count' => 3])->assertSessionHasNoErrors();
+        $this->assertEquals(['طاولة 11', 'طاولة 12', 'طاولة 13'], DiningTable::where(['branch_id' => $branch, 'area' => 'الجلسات الخارجية'])->orderBy('sort')->pluck('name')->all());
+        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $branch, 'name' => 'ركن العائلة', 'seats' => 8])->assertSessionHasNoErrors();
+
+        $t = DiningTable::where('name', 'ركن العائلة')->firstOrFail();
+        $this->actingAs($this->owner)->put(route('restaurant.tables.update', $t), ['name' => 'ركن العائلات', 'seats' => 10, 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(['ركن العائلات', 10, false], [$t->fresh()->name, $t->fresh()->seats, $t->fresh()->is_active]);
+
+        // الطاولة المشغولة لا تُحذف
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]])->assertCreated();
+        $this->actingAs($this->owner)->delete(route('restaurant.tables.destroy', $this->table()))->assertSessionHas('error');
+        $this->assertNotNull($this->table()->fresh());
+        $this->actingAs($this->owner)->delete(route('restaurant.tables.destroy', $t))->assertSessionHas('status');
+        $this->assertNull($t->fresh());
+
+        // فرع منشأة أخرى ممنوع
+        $other = Establishment::where('name', '!=', $this->owner->establishment->name)->first();
+        $otherBranch = $other->branches()->first();
+        $this->actingAs($this->owner)->post(route('restaurant.tables.store'), ['branch_id' => $otherBranch->id, 'name' => 'x', 'seats' => 2])->assertNotFound();
+        $this->assertTrue(Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'restaurant'])->exists());
+    }
+}

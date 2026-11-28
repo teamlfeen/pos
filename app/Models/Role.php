@@ -20,6 +20,7 @@ class Role extends Model
             'quote' => 'عروض الأسعار وأوامر البيع',
             'deliver' => 'توصيل طلبات المتجر (مندوب: التسليم والتحصيل)',
             'collect' => 'تحصيل دفعات العملاء من التطبيق (النقد عهدة على المحصّل)',
+            'kitchen' => 'شاشة المطبخ: تحضير الطلبات وتحديث حالتها',
         ],
         'الصندوق' => [
             'open-registers' => 'فتح الصناديق وإغلاقها (الورديات)',
@@ -41,11 +42,16 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr'],
+        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'kitchen'],
         'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
         'مندوب توصيل' => ['deliver', 'collect', 'request-invoice'],
+    ];
+
+    /** أدوار إضافية للمطعم والمقهى (تنشأ مع المنشأة التي تسجل مطعمًا) */
+    public const RESTAURANT_DEFAULTS = [
+        'المطبخ' => ['kitchen'],
     ];
 
     /** حد الخصم الافتراضي للأدوار الجاهزة (%) — الباقي بدون حد */
@@ -68,10 +74,10 @@ class Role extends Model
         return $this->hasMany(User::class);
     }
 
-    public static function seedDefaults(int $establishmentId): array
+    public static function seedDefaults(int $establishmentId, bool $restaurant = false): array
     {
         $out = [];
-        foreach (self::DEFAULTS as $name => $permissions) {
+        foreach ($restaurant ? self::DEFAULTS + self::RESTAURANT_DEFAULTS : self::DEFAULTS as $name => $permissions) {
             $out[$name] = self::firstOrCreate(
                 ['establishment_id' => $establishmentId, 'name' => $name],
                 ['permissions' => $permissions, 'is_system' => true, 'max_discount_percent' => self::DEFAULT_DISCOUNT_LIMITS[$name] ?? null],
