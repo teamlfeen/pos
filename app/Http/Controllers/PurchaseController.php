@@ -96,7 +96,14 @@ class PurchaseController extends Controller
             'payments.*.amount' => ['nullable', 'numeric', 'min:0'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            'pay_mode' => ['nullable', Rule::in(['cash', 'transfer', 'later'])],
         ]);
+        // «ادفع لاحقًا»: الفاتورة كلها آجلة على المورد مهما وصل من مبالغ
+        if (($data['pay_mode'] ?? null) === 'later') {
+            $data['payments'] = [];
+            unset($data['cash_register_id']);
+        }
+        unset($data['pay_mode']);
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         $purchase = $service->create($data, $request->user());
 

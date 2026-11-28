@@ -30,7 +30,8 @@ class PurchaseService
         $estId = $user->establishment_id;
         $location = Location::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $estId))->findOrFail($data['location_id']);
         $supplier = Party::where('establishment_id', $estId)->findOrFail($data['party_id']);
-        $register = isset($data['cash_register_id']) ? CashRegister::with('openSession')->where('branch_id', $location->branch_id)->findOrFail($data['cash_register_id']) : null;
+        // النقد يُصرف من أي صندوق في المنشأة (ولو في فرع غير فرع الاستلام)، فتُسجَّل الحركة على فرع الصندوق
+        $register = isset($data['cash_register_id']) ? CashRegister::with('openSession')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->findOrFail($data['cash_register_id']) : null;
         $est = $location->branch->establishment;
 
         $products = Product::with('taxRate', 'units')->where('establishment_id', $estId)->whereIn('id', array_column($data['items'] ?? [], 'product_id'))->get()->keyBy('id');
@@ -147,7 +148,7 @@ class PurchaseService
                 };
                 CashMovement::create([
                     'establishment_id' => $estId,
-                    'branch_id' => $location->branch_id,
+                    'branch_id' => $p['method'] === 'cash' ? $register->branch_id : $location->branch_id,
                     'cash_register_id' => $p['method'] === 'cash' ? $register->id : null,
                     'register_session_id' => $p['method'] === 'cash' ? $register->openSession?->id : null,
                     'direction' => 'out',

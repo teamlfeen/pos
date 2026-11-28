@@ -40,28 +40,50 @@
             @csrf
             <div class="font-bold">{{ __('فاتورة مشتريات') }}</div>
             <div class="grid grid-cols-2 gap-2">
-                <select name="party_id" class="input" required data-picker="supplier"><option value="">{{ __('المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' ('.__('غير مسجل ضريبيًا').')' }}</option>@endforeach</select>
+                <select name="party_id" class="input" required data-picker="supplier"><option value="">{{ __('المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" data-iban="{{ $s->iban }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' ('.__('غير مسجل ضريبيًا').')' }}</option>@endforeach</select>
                 <input name="supplier_invoice_number" value="{{ old('supplier_invoice_number') }}" class="input" placeholder="{{ __('رقم فاتورة المورد') }}">
                 <select name="location_id" class="input col-span-2" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
-                <label class="text-xs text-slate-500">{{ __('تاريخ الفاتورة') }}<input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input mt-1"></label>
-                <label class="text-xs text-slate-500">{{ __('تاريخ الاستحقاق') }} <span class="text-slate-400">({{ __('اتركه فارغًا ليُحسب من مدة سداد المورد') }})</span><input type="date" name="due_date" value="{{ old('due_date') }}" class="input mt-1"></label>
+                <label class="col-span-2 text-xs text-slate-500">{{ __('تاريخ الفاتورة') }}<input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input mt-1"></label>
             </div>
             <div class="hidden grid-cols-8 gap-2 px-1 text-xs text-slate-500 sm:grid"><span class="col-span-3">{{ __('الصنف') }}</span><span class="col-span-2">{{ __('الوحدة') }}</span><span>{{ __('الكمية') }}</span><span class="col-span-2">{{ __('تكلفة الوحدة') }}</span></div>
             <div id="pItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addPItem()">+ {{ __('صنف') }}</button>
             <div class="flex justify-between text-sm font-semibold"><span>{{ __('الإجمالي شامل الضريبة') }}</span><span id="pTotal" class="tabular-nums">0.00</span></div>
-            <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <div class="mb-2 text-sm font-medium">{{ __('الدفع (يصبح الباقي آجلًا على المورد)') }}</div>
-                <div class="grid grid-cols-2 gap-2">
-                    <input type="hidden" name="payments[0][method]" value="cash">
-                    <input name="payments[0][amount]" type="number" step="0.01" min="0" class="input" placeholder="{{ __('نقدًا من الصندوق') }}">
-                    <select name="cash_register_id" class="input"><option value="">{{ __('الصندوق…') }}</option>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}</option>@endforeach</select>
-                    <input type="hidden" name="payments[1][method]" value="transfer">
-                    <input name="payments[1][amount]" type="number" step="0.01" min="0" class="input" placeholder="{{ __('تحويل بنكي') }}">
-                    <select name="payments[1][financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
-                    <input name="payments[1][reference]" class="input col-span-2" placeholder="{{ __('رقم التحويل') }}">
+            {{-- الدفع: نقدًا من أي صندوق، أو تحويل بنكي، أو آجل (اشترِ الآن وادفع لاحقًا). الحقول حسب الاختيار، وأي مبلغ أقل من الإجمالي يبقى آجلًا --}}
+            <fieldset id="pPay" class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <legend class="px-1 text-sm font-medium">{{ __('طريقة الدفع') }}</legend>
+                <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup">
+                    @foreach (['cash' => __('نقدًا'), 'transfer' => __('تحويل بنكي'), 'later' => __('ادفع لاحقًا')] as $k => $l)
+                        <label class="cursor-pointer"><input type="radio" name="pay_mode" value="{{ $k }}" class="peer sr-only" @checked(old('pay_mode', 'cash') === $k)><span class="block rounded-lg px-2 py-1.5 text-center text-slate-600 peer-checked:bg-white peer-checked:font-semibold peer-checked:text-slate-900 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 dark:text-slate-300 dark:peer-checked:bg-slate-950 dark:peer-checked:text-white">{{ $l }}</span></label>
+                    @endforeach
                 </div>
-            </div>
+                <div class="mt-3 grid grid-cols-2 gap-2">
+                    <div data-pay="cash" class="col-span-2">
+                        <label class="label" for="pReg">{{ __('الصندوق الذي يصرف النقد') }}</label>
+                        <select id="pReg" name="cash_register_id" class="input">
+                            @foreach ($registers->groupBy(fn ($r) => $r->branch->name) as $bName => $regs)<optgroup label="{{ $bName }}">@foreach ($regs as $r)<option value="{{ $r->id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->name }}</option>@endforeach</optgroup>@endforeach
+                        </select>
+                        <input type="hidden" name="payments[0][method]" value="cash">
+                    </div>
+                    <div data-pay="transfer">
+                        <label class="label" for="pAcc">{{ __('من حساب') }}</label>
+                        <select id="pAcc" name="payments[0][financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
+                        <input type="hidden" name="payments[0][method]" value="transfer">
+                    </div>
+                    <div data-pay="transfer"><label class="label" for="pRef">{{ __('رقم التحويل') }}</label><input id="pRef" name="payments[0][reference]" class="input" dir="ltr" maxlength="100"></div>
+                    <div data-pay="transfer" id="pIban" class="col-span-2 hidden rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"></div>
+                    <div data-pay="cash transfer" class="col-span-2">
+                        <label class="label" for="pAmt">{{ __('المبلغ المدفوع الآن') }}</label>
+                        <input id="pAmt" name="payments[0][amount]" type="number" step="0.01" min="0" class="input tabular-nums" value="{{ old('payments.0.amount') }}">
+                        <div id="pRest" class="mt-1 text-xs text-slate-500"></div>
+                    </div>
+                    <div data-pay="later" class="col-span-2 text-xs text-slate-500">{{ __('يُسجَّل الإجمالي دينًا للمورد، ويُسدَّد لاحقًا من صفحة الفاتورة أو بسند صرف.') }}</div>
+                    <div id="pDue" class="col-span-2">
+                        <label class="label" for="pDueIn">{{ __('تاريخ الاستحقاق') }} <span class="font-normal text-slate-400">({{ __('اتركه فارغًا ليُحسب من مدة سداد المورد') }})</span></label>
+                        <input id="pDueIn" type="date" name="due_date" value="{{ old('due_date') }}" class="input">
+                    </div>
+                </div>
+            </fieldset>
             <textarea name="notes" class="input" rows="2" placeholder="{{ __('ملاحظات') }}"></textarea>
             <button class="btn btn-primary w-full">{{ __('حفظ واستلام للمخزون') }}</button>
         </form>
@@ -133,6 +155,27 @@
                 t += net * (1 + (taxed ? +r.querySelector('[name$="[product_id]"]').selectedOptions[0].dataset.vat : 0) / 100);
             });
             document.getElementById('pTotal').textContent = t.toFixed(2);
+            pPay(t);
+        };
+        // الدفع: الحقول حسب الطريقة (المخفية معطّلة فلا تُرسل)، والمبلغ يتبع الإجمالي حتى يعدّله المستخدم، والمتبقي آجل
+        const pAmt = document.getElementById('pAmt');
+        let pAmtTouched = pAmt.value !== '';
+        pAmt.addEventListener('input', () => (pAmtTouched = true));
+        const pPay = (total) => {
+            const box = document.getElementById('pPay'), mode = box.querySelector('[name="pay_mode"]:checked')?.value || 'cash';
+            box.querySelectorAll('[data-pay]').forEach(el => {
+                const on = el.dataset.pay.split(' ').includes(mode);
+                el.hidden = !on;
+                el.querySelectorAll('input,select').forEach(i => (i.disabled = !on));
+            });
+            if (!pAmtTouched && mode !== 'later') pAmt.value = total ? total.toFixed(2) : '';
+            pAmt.max = total ? total.toFixed(2) : '';
+            const rest = mode === 'later' ? total : Math.max(0, total - (+pAmt.value || 0));
+            document.getElementById('pRest').textContent = rest > 0.005 && mode !== 'later' ? __('المتبقي :amount يصبح آجلًا على المورد').replace(':amount', rest.toFixed(2)) : '';
+            document.getElementById('pDue').hidden = !(rest > 0.005 || mode === 'later');
+            const iban = document.querySelector('#dlg-new [name="party_id"]').selectedOptions[0]?.dataset.iban, ib = document.getElementById('pIban');
+            ib.classList.toggle('hidden', !iban);
+            ib.textContent = iban ? __('آيبان المورد:') + ' ' + iban.replace(/(.{4})/g, '$1 ').trim() : '';
         };
         document.addEventListener('input', pTotal);
         document.addEventListener('change', pTotal);

@@ -599,5 +599,7 @@
     "يظهر تحت العنوان في الفاتورة.": "Shown under the address on the invoice.",
     "العنوان: عنوان المنشأة": "Address: business address",
     "مشاركة PDF": "Share PDF",
-    "نسخ رابط PDF": "Copy PDF link"
+    "نسخ رابط PDF": "Copy PDF link",
+    "المتبقي :amount يصبح آجلًا على المورد": "The remaining :amount stays owed to the supplier",
+    "آيبان المورد:": "Supplier IBAN:"
 }

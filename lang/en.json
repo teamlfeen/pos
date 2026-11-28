@@ -5833,5 +5833,9 @@
     "محفظة إلكترونية": "E-wallet",
     "نسخ الآيبان": "Copy IBAN",
     "يُكتب الشيك باسم": "Cheque payable to",
-    "هذا الآيبان مضاف لهذا الطرف من قبل.": "This IBAN is already added for this party."
+    "هذا الآيبان مضاف لهذا الطرف من قبل.": "This IBAN is already added for this party.",
+    "ادفع لاحقًا": "Pay later",
+    "الصندوق الذي يصرف النقد": "Register paying the cash",
+    "المبلغ المدفوع الآن": "Amount paid now",
+    "يُسجَّل الإجمالي دينًا للمورد، ويُسدَّد لاحقًا من صفحة الفاتورة أو بسند صرف.": "The total is recorded as owed to the supplier and paid later from the invoice page or with a payment voucher."
 }
