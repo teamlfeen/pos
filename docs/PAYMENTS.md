@@ -1,0 +1,67 @@
+# الدفع الإلكتروني والتجديد التلقائي (HyperPay)
+
+يدفع صاحب المتجر الاشتراك والإضافات المدفوعة بمدى أو فيزا وماستركارد أو Apple Pay عبر واجهة **COPYandPAY** من HyperPay، ويمكنه حفظ البطاقة ليتجدد الاشتراك تلقائيًا. ويبقى التحويل البنكي بديلًا في كل الأحوال (يسجّله المشرف من `/admin`).
+
+## المفاتيح (‎.env)
+
+| المفتاح | من أين | ملاحظات |
+|---|---|---|
+| `HYPERPAY_MODE` | — | `test` (‏eu-test.oppwa.com) أو `live` (‏eu-prod.oppwa.com). و`simulator` للتجربة المحلية بلا مفاتيح، ولا يعمل إلا في `APP_ENV=local`. |
+| `HYPERPAY_TOKEN` | لوحة HyperPay ← Administration ← Account data ← Access Token | يُرسل في `Authorization: Bearer`. |
+| `HYPERPAY_ENTITY_MADA` | Entity ID لمدى | الوسيلة بلا Entity لا تظهر للمالك. |
+| `HYPERPAY_ENTITY_CARD` | Entity ID لفيزا وماستركارد | |
+| `HYPERPAY_ENTITY_APPLEPAY` | Entity ID لـ Apple Pay | يحتاج توثيق النطاق لدى HyperPay/Apple (ملف domain association على `/.well-known/`). |
+| `HYPERPAY_ENTITY_MADA_RECURRING`، `HYPERPAY_ENTITY_CARD_RECURRING` | اختياري | إن أعطتكم HyperPay Entity خاصًا بالخصم المتكرر (MIT)، وإلا يُستخدم Entity الوسيلة نفسها. |
+| `HYPERPAY_WEBHOOK_SECRET` | لوحة HyperPay ← Webhooks (Secret for encryption، صيغة hex) | لفك تشفير الإشعارات. |
+| `HYPERPAY_DISPLAY_NAME` | — | الاسم في نافذة Apple Pay. |
+
+بعد تعديل ‎.env في الإنتاج: `php artisan config:cache`.
+
+الدفع الإلكتروني يظهر للمالك حين يوجد التوكن وEntity واحد على الأقل، وإلا يظهر التحويل البنكي وحده.
+
+## الـ Webhook
+
+- الرابط: `https://<النطاق>/payments/hyperpay/webhook` (POST، بلا جلسة ولا CSRF).
+- في لوحة HyperPay ← Webhooks: أضف الرابط، ونوع الإشعارات **Payments**، وانسخ الـ Secret إلى `HYPERPAY_WEBHOOK_SECRET`.
+- الإشعار مشفّر (AES-256-GCM، الترويسات `X-Initialization-Vector` و`X-Authentication-Tag`). الإشعار الذي لا يتطابق وسمه يُرفض (400).
+- فائدته: إن أغلق المالك الصفحة بعد الدفع وقبل العودة، أو بقيت النتيجة «قيد التأكيد»، يكتمل الدفع من الإشعار.
+
+## المسار
+
+1. صفحة «الاشتراك» (أو «الإضافات» للإضافة المدفوعة): يختار المالك المدة والوسيلة، و«احفظ البطاقة للتجديد التلقائي» (مفعّل افتراضيًا، ولا يتاح مع Apple Pay).
+2. `POST /v1/checkouts` من الخادم (المبلغ والعملة والمرجع `merchantTransactionId`، وبيانات العميل والعنوان المطلوبة لـ 3DS2، و`createRegistration` مع `standingInstruction` من نوع CIT/INITIAL عند حفظ البطاقة).
+3. صفحة الدفع `/settings/subscription/pay/{id}` تعرض نموذج HyperPay (`paymentWidgets.js` مع `integrity`). بيانات البطاقة لا تمر بخادمنا.
+4. صفحة النتيجة `/settings/subscription/pay/{id}/result`: يسأل الخادم HyperPay عن النتيجة (`GET /v1/checkouts/{id}/payment`)، ويطابق المبلغ والعملة والمرجع، ثم ينفّذ مرة واحدة فقط: يمدد الاشتراك (ويسجّل دفعة في `subscription_payments` بطريقة card/mada/applepay، فيبدأ ضمان الاسترداد) أو يفعّل الإضافة، ويحفظ البطاقة (`payment_cards.registration_id` مشفّر).
+5. سجل كل المحاولات في `online_payments`: للمالك في صفحة الاشتراك، وللمشرف في `/admin/payments` وصفحة كل متجر.
+
+تصنيف رموز النتيجة حسب HyperPay: ناجح `000.000.*` و`000.100.1*` و`000.3*` و`000.6*` و`000.400.0x` (عدا 03) و`000.400.100`. معلّق `000.200.*` و`800.400.5*` و`100.400.500`. والباقي مرفوض.
+
+## التجديد التلقائي
+
+- الأمر `php artisan billing:renew` كل ساعة (المجدول يعمل بـ `schedule:run` في cron أو `schedule:work`).
+- يخصم من البطاقة المحفوظة قبل نهاية الفترة بـ 24 ساعة (`HYPERPAY_RENEW_BEFORE_HOURS`): `POST /v1/registrations/{id}/payments` بـ `standingInstruction` من نوع MIT/REPEATED و`initialTransactionId`.
+- عند الفشل: إعادة المحاولة بعد 24 ساعة ثلاث مرات (`hyperpay.retry_hours`)، وتنبيه المالك بالبريد وفي الجرس بعد كل فشل، ثم يتوقف وينبَّه المشرفون. والاشتراك يأخذ مهلة السداد المعتادة (`PLATFORM_GRACE_DAYS`).
+- لا محاولة إن انتهت صلاحية البطاقة أو لم تعد المدة متاحة (يُنبَّه المالك فورًا).
+- المالك يوقف التجديد أو يحذف البطاقة من صفحة «الاشتراك» (الحذف يُرسل `DELETE /v1/registrations/{id}`)، وإلغاء الاشتراك يوقف التجديد.
+- الإضافات المدفوعة تتجدد بالطريقة نفسها، كلٌّ بمدتها.
+- الأمر نفسه يتابع الدفعات التي بدأها المالك ولم تعد نتيجتها (بعد 30 دقيقة)، ويعلّم ما لم يُدفع خلال يوم «منتهيًا».
+
+## الإضافات المدفوعة
+
+- المشرف يحدد السعر الشهري أو السنوي لكل إضافة من `/admin/addons` (صفر = ضمن الاشتراك، وهو الوضع الافتراضي).
+- الإضافة المدفوعة لا تعمل إلا باشتراك فعال فيها (`addon_subscriptions`)، ويشترك المالك من قسم «الإضافات» ويدفع إلكترونيًا.
+
+## التجربة
+
+- **بلا مفاتيح**: `HYPERPAY_MODE=simulator` (محلي فقط). بطاقات المحاكي: `4111111111111111` تنجح، و`4000000000000002` تُرفض، و`5105105105105100` تنجح ويُرفض تجديدها، و`4464040000000007` تنجح باسم مدى.
+- **بيئة اختبار HyperPay**: `HYPERPAY_MODE=test` مع مفاتيح الاختبار. يُرسل `testMode=EXTERNAL` لفيزا وماستركارد و`customParameters[3DS2_enrolled]=true`. وبطاقات الاختبار من صفحة Test cards في وثائق HyperPay أو من مدير الحساب لديهم.
+- لتجربة التجديد دون انتظار شهر: عدّل `ends_at` للاشتراك إلى الغد ثم شغّل `php artisan billing:renew`.
+- الاختبارات: `tests/Feature/OnlinePaymentTest.php` (‏Http::fake لردود HyperPay).
+
+## قبل الإنتاج
+
+1. مفاتيح الإنتاج و`HYPERPAY_MODE=live`.
+2. الـ Webhook على رابط الإنتاج.
+3. Apple Pay: توثيق النطاق.
+4. cron للمجدول: `* * * * * php /path/artisan schedule:run`.
+5. البريد (SMTP) لتصل تنبيهات التجديد.
