@@ -5420,5 +5420,7 @@
     "المكافأة: :r": "Reward: :r",
     "باقي :x ر.س على المكافأة التالية": "SAR :x left to the next reward",
     "حصل على :n مكافأة في هذه الفترة": "Got :n reward(s) this period",
-    "قسيمة (ر.س)": "Voucher (SAR)"
+    "قسيمة (ر.س)": "Voucher (SAR)",
+    "العملاء والعروض": "Customers & Offers",
+    "الصيانة والضمان": "Service & Warranty"
 }

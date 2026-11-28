@@ -14,7 +14,7 @@
                                     <div class="font-bold">{{ __($label) }}</div>
                                     <p class="mt-1 text-sm leading-6 text-slate-500">{{ __($desc) }}</p>
                                 </div>
-                                <svg class="size-5 shrink-0 text-slate-400 transition group-hover:-translate-x-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></svg>
+                                <svg class="size-5 shrink-0 text-slate-400 transition group-hover:text-slate-900 rtl:rotate-180 dark:group-hover:text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
                             </div>
                             <div class="mt-auto flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                                 @foreach ($stats as [$n, $what])
