@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddonController;
+use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\Admin;
@@ -258,6 +259,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/{order}/{action}', 'action')->whereNumber('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel'])->name('action');
         Route::get('/drivers', 'drivers')->name('drivers');
         Route::post('/drivers/{driver}/settle', 'settle')->whereNumber('driver')->middleware('can:manage-cash')->name('drivers.settle');
+    });
+    // أوامر الشغل للورش (إضافة workshop)
+    Route::controller(WorkOrderController::class)->prefix('work-orders')->name('work-orders.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{order}', 'show')->whereNumber('order')->name('show');
+        Route::put('/{order}', 'update')->whereNumber('order')->name('update');
+        Route::post('/{order}/status', 'status')->whereNumber('order')->name('status');
+        Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
+        Route::post('/{order}/photos', 'photo')->whereNumber('order')->name('photos.store');
+        Route::get('/{order}/photos/{photo}', 'photoFile')->whereNumber(['order', 'photo'])->name('photos.show');
+        Route::delete('/{order}/photos/{photo}', 'photoDelete')->whereNumber(['order', 'photo'])->name('photos.destroy');
+        Route::get('/{order}/print', 'print')->whereNumber('order')->name('print');
     });
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');

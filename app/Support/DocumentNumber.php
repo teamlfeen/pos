@@ -16,6 +16,7 @@ class DocumentNumber
         'purchase' => 'PO',
         'purchase_return' => 'PR',
         'invoice_request' => 'REQ',
+        'work_order' => 'WO',
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
         'transfer_request' => 'TRQ',

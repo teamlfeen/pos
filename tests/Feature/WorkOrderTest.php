@@ -1,0 +1,93 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Product;
+use App\Models\User;
+use App\Models\WorkOrder;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class WorkOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_receive_repair_invoice_and_deliver(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
+        $product = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
+
+        // الاستلام: عميل غير مسجل بجواله
+        $this->actingAs($owner)->post(route('work-orders.store'), [
+            'branch_id' => $register->branch_id, 'customer_name' => 'ماجد', 'customer_phone' => '+966551234567',
+            'item' => 'آيفون 13', 'identifier' => 'SN-778', 'problem' => 'الشاشة لا تعمل', 'estimate' => 250, 'technician_id' => $owner->id,
+        ])->assertRedirect();
+        $wo = WorkOrder::firstOrFail();
+        $this->assertSame(['new', '0551234567', $owner->id], [$wo->status, $wo->customer_phone, $wo->technician_id]);
+        $this->assertStringStartsWith('WO-', $wo->number);
+        $this->get(route('work-orders.index'))->assertOk()->assertSee($wo->number)->assertSee('آيفون 13');
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('الشاشة لا تعمل')->assertSee('wa.me/966551234567', false);
+        $this->get(route('work-orders.print', $wo))->assertOk()->assertSee($wo->number);
+
+        // الحالات: لا يصير جاهزًا بلا تقرير، ولا ينتقل انتقالًا غير مسموح
+        $this->post(route('work-orders.status', $wo), ['status' => 'delivered'])->assertSessionHasErrors('status');
+        $this->post(route('work-orders.status', $wo), ['status' => 'in_progress'])->assertSessionHasNoErrors();
+        $this->post(route('work-orders.status', $wo), ['status' => 'ready'])->assertSessionHasErrors('report');
+
+        // التقرير والصور والقطع
+        $this->put(route('work-orders.update', $wo), ['report' => 'استبدال الشاشة واختبار اللمس'])->assertSessionHasNoErrors();
+        $this->post(route('work-orders.photos.store', $wo), ['photos' => [UploadedFile::fake()->image('before.jpg', 1600, 1200)], 'caption' => 'قبل'])->assertSessionHasNoErrors();
+        $ph = $wo->photos()->first();
+        Storage::disk('local')->assertExists($ph->path);
+        $this->get(route('work-orders.photos.show', [$wo, $ph]))->assertOk()->assertHeader('Content-Type', 'image/webp');
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
+        $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
+        $this->post(route('work-orders.status', $wo), ['status' => 'ready'])->assertSessionHasNoErrors();
+        $this->assertNotNull($wo->fresh()->ready_at);
+
+        // لا تسليم قبل تحصيل الفاتورة، ثم طلب الفاتورة إلى الصندوق
+        $this->post(route('work-orders.status', $wo), ['status' => 'delivered'])->assertSessionHasErrors('status');
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasNoErrors();
+        $wo->refresh();
+        $req = $wo->invoiceRequest;
+        $this->assertSame('pending', $req->status);
+        $this->assertStringContainsString($wo->number, $req->notes);
+        // بعد الإرسال لا تتعدل القطع، ولا يتكرر الطلب
+        $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => []])->assertSessionHasErrors('items');
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
+
+        $total = (float) $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $req), ['payments' => [['method' => 'cash', 'amount' => 100000]]])->assertCreated()->json('total');
+        $this->assertNotNull($wo->fresh()->invoice());
+        $this->actingAs($owner)->post(route('work-orders.status', $wo), ['status' => 'delivered'])->assertSessionHasNoErrors();
+        $this->assertSame('delivered', $wo->fresh()->status);
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee($wo->fresh()->invoice()->number);
+        $this->artisan('accounting:check', ['establishment' => $owner->establishment_id])->assertExitCode(0);
+
+        // الإضافة موقوفة: الشاشة تحوّل إلى قسم الإضافات
+        $this->put(route('addons.update', 'workshop'), ['on' => 0]);
+        $this->get(route('work-orders.index'))->assertRedirect();
+    }
+
+    public function test_other_establishment_cannot_open_the_order(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $wo = WorkOrder::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $owner->branchIds()->first(), 'number' => 'WO-X-1',
+            'item' => 'جهاز', 'problem' => 'عطل', 'user_id' => $owner->id]);
+        $stranger = User::where('establishment_id', '!=', $owner->establishment_id)->first();
+        if ($stranger) {
+            $r = $this->actingAs($stranger)->get(route('work-orders.show', $wo));
+            $this->assertContains($r->status(), [302, 403, 404]);
+            $r->assertDontSee('WO-X-1');
+        }
+        $this->actingAs($owner)->get(route('work-orders.show', $wo))->assertOk();
+    }
+}
