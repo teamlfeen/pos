@@ -1,0 +1,254 @@
+<?php
+
+namespace App\Payments;
+
+use App\Models\OnlinePayment;
+use App\Models\PaymentCard;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * عميل HyperPay (Open Payment Platform، واجهة COPYandPAY):
+ * تهيئة صفحة الدفع، وقراءة النتيجة من الخادم، والخصم من البطاقة المحفوظة، وحذفها، وفك تشفير الـ webhook.
+ * الوثائق: https://wordpresshyperpay.docs.oppwa.com/integrations/widget
+ */
+class HyperPay
+{
+    /** وسيلة الدفع → العلامات التي يعرضها الـ widget */
+    public const BRANDS = ['mada' => 'MADA', 'card' => 'VISA MASTER', 'applepay' => 'APPLEPAY'];
+
+    public function mode(): string
+    {
+        $mode = (string) config('hyperpay.mode');
+
+        return $mode === 'simulator' && ! app()->environment('local', 'testing') ? 'test' : $mode;
+    }
+
+    public function baseUrl(): string
+    {
+        return rtrim((string) config('hyperpay.urls.'.$this->mode(), config('hyperpay.urls.test')), '/');
+    }
+
+    public function isLive(): bool
+    {
+        return $this->mode() === 'live';
+    }
+
+    /** الدفع الإلكتروني مفعّل: في المحاكي دائمًا، وإلا بالتوكن وEntity واحد على الأقل */
+    public function enabled(): bool
+    {
+        return $this->mode() === 'simulator' || (filled(config('hyperpay.token')) && $this->methods() !== []);
+    }
+
+    /** الوسائل المفعّلة (لها Entity ID)، وكلها في المحاكي @return list<string> */
+    public function methods(): array
+    {
+        if ($this->mode() === 'simulator') {
+            return array_keys(self::BRANDS);
+        }
+
+        return array_values(array_filter(array_keys(self::BRANDS), fn ($m) => filled(config('hyperpay.entities.'.$m))));
+    }
+
+    /** تحفظ البطاقة للخصم المتكرر (Apple Pay لا يعطي رمزًا صالحًا للتجديد هنا) */
+    public static function canSave(string $method): bool
+    {
+        return in_array($method, ['mada', 'card'], true);
+    }
+
+    public function entity(string $method, bool $recurring = false): string
+    {
+        $id = ($recurring ? config('hyperpay.recurring_entities.'.$method) : null) ?: config('hyperpay.entities.'.$method);
+        if (! $id && $this->mode() === 'simulator') {
+            $id = 'sim-'.$method;
+        }
+        if (! $id) {
+            throw new RuntimeException('HyperPay entity is not configured for '.$method);
+        }
+
+        return (string) $id;
+    }
+
+    /**
+     * تهيئة الدفع (POST /v1/checkouts) → {id, integrity?}. حفظ البطاقة = تسجيلها مع أول دفعة (CIT) لتُخصم منها التجديدات لاحقًا (MIT).
+     *
+     * @param  array{email:string, given:string, surname:string, street:string, city:string, state:string, postcode:string, ip?:string}  $customer
+     */
+    public function prepareCheckout(OnlinePayment $p, array $customer): array
+    {
+        $params = [
+            'entityId' => $this->entity($p->method),
+            'amount' => number_format((float) $p->amount, 2, '.', ''),
+            'currency' => $p->currency,
+            'paymentType' => 'DB',
+            'merchantTransactionId' => $p->merchant_reference,
+            'customer.email' => $customer['email'],
+            'customer.givenName' => $customer['given'],
+            'customer.surname' => $customer['surname'],
+            'billing.street1' => $customer['street'],
+            'billing.city' => $customer['city'],
+            'billing.state' => $customer['state'],
+            'billing.country' => 'SA',
+            'billing.postcode' => $customer['postcode'],
+        ];
+        if (! empty($customer['ip'])) {
+            $params['customer.ip'] = $customer['ip'];
+        }
+        if ($p->save_card && self::canSave($p->method)) {
+            $params += [
+                'createRegistration' => 'true',
+                'standingInstruction.mode' => 'INITIAL',
+                'standingInstruction.source' => 'CIT',
+                'standingInstruction.type' => config('hyperpay.standing_instruction_type'),
+            ];
+        }
+        $params += $this->testParams($p->method);
+
+        $res = $this->client()->asForm()->post($this->baseUrl().'/v1/checkouts', $params);
+        $data = $res->json() ?? [];
+        if (! $res->successful() || empty($data['id']) || self::classify($data['result']['code'] ?? '') === 'failed') {
+            throw new GatewayException($data['result']['description'] ?? ('HTTP '.$res->status()), $data['result']['code'] ?? null);
+        }
+
+        return ['id' => $data['id'], 'integrity' => $data['integrity'] ?? null];
+    }
+
+    /** نتيجة الدفع من الخادم (لا يُعتمد على ما يعود في رابط المتصفح) */
+    public function checkoutStatus(OnlinePayment $p): array
+    {
+        $res = $this->client()->get($this->baseUrl().'/v1/checkouts/'.rawurlencode((string) $p->checkout_id).'/payment', ['entityId' => $this->entity($p->method)]);
+
+        return $res->json() ?? ['result' => ['code' => 'HTTP'.$res->status(), 'description' => 'HTTP '.$res->status()]];
+    }
+
+    /** خصم متكرر من البطاقة المحفوظة (MIT) */
+    public function chargeCard(PaymentCard $card, OnlinePayment $p): array
+    {
+        $params = [
+            'entityId' => $this->entity($card->method, true),
+            'amount' => number_format((float) $p->amount, 2, '.', ''),
+            'currency' => $p->currency,
+            'paymentType' => 'DB',
+            'merchantTransactionId' => $p->merchant_reference,
+            'standingInstruction.mode' => 'REPEATED',
+            'standingInstruction.source' => 'MIT',
+            'standingInstruction.type' => config('hyperpay.standing_instruction_type'),
+        ];
+        if ($card->initial_transaction_id) {
+            $params['standingInstruction.initialTransactionId'] = $card->initial_transaction_id;
+        }
+        $params += $this->testParams($card->method, false);
+        $res = $this->client()->asForm()->post($this->baseUrl().'/v1/registrations/'.rawurlencode($card->registration_id).'/payments', $params);
+
+        return $res->json() ?? ['result' => ['code' => 'HTTP'.$res->status(), 'description' => 'HTTP '.$res->status()]];
+    }
+
+    /** حذف البطاقة لدى HyperPay (لا يوقف الحذف المحلي إن فشل) */
+    public function deleteCard(PaymentCard $card): bool
+    {
+        try {
+            return $this->client()->delete($this->baseUrl().'/v1/registrations/'.rawurlencode($card->registration_id).'?entityId='.rawurlencode($this->entity($card->method)))->successful();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
+    /** رابط سكربت الـ widget */
+    public function widgetUrl(string $checkoutId): string
+    {
+        return $this->mode() === 'simulator'
+            ? route('payments.simulator.widget', ['checkoutId' => $checkoutId])
+            : $this->baseUrl().'/v1/paymentWidgets.js?checkoutId='.rawurlencode($checkoutId);
+    }
+
+    /**
+     * تصنيف رمز النتيجة حسب جدول HyperPay: paid | pending | failed.
+     * الناجح: 000.000.*، 000.100.1*، 000.3*، 000.6*، والناجح الذي يُراجع يدويًا 000.400.0x (عدا 03) و000.400.100.
+     * المعلّق: 000.200.*، 800.400.5*، 100.400.500.
+     */
+    public static function classify(?string $code): string
+    {
+        $code = (string) $code;
+        if (preg_match('/^(000\.000\.|000\.100\.1|000\.[36])/', $code) || preg_match('/^(000\.400\.0[^3]|000\.400\.100)/', $code)) {
+            return 'paid';
+        }
+        if (preg_match('/^(000\.200)/', $code) || preg_match('/^(800\.400\.5|100\.400\.500)/', $code)) {
+            return 'pending';
+        }
+
+        return 'failed';
+    }
+
+    /** سبب الرفض بلغة المالك (الرمز الكامل يبقى في السجل) */
+    public static function message(?string $code): ?string
+    {
+        $code = (string) $code;
+
+        return match (true) {
+            $code === '' || self::classify($code) === 'paid' => null,
+            self::classify($code) === 'pending' => __('العملية قيد التأكيد من البنك.'),
+            str_starts_with($code, '100.396.101') || str_starts_with($code, '100.396.104') => __('أُلغيت العملية قبل إتمامها.'),
+            str_starts_with($code, '100.390') || str_starts_with($code, '800.400.1') => __('لم يكتمل التحقق من البطاقة (رمز التحقق من البنك).'),
+            in_array($code, ['800.100.155', '800.100.162', '800.100.165', '800.100.153'], true) => __('رفض البنك العملية: الرصيد أو الحد غير كافٍ.'),
+            str_starts_with($code, '800.100.') => __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع البنك.'),
+            str_starts_with($code, '100.100.') || str_starts_with($code, '100.700.') => __('بيانات البطاقة غير صحيحة.'),
+            str_starts_with($code, '200.300.404') => __('انتهت صفحة الدفع. ابدأ الدفع من جديد.'),
+            $code === 'NETWORK' => __('تعذّر الوصول إلى بوابة الدفع.'),
+            default => __('لم تكتمل عملية الدفع.'),
+        };
+    }
+
+    /**
+     * فك تشفير إشعار الـ webhook (AES-256-GCM): الجسم والـ IV والوسم بصيغة hex، والمفتاح Secret من لوحة HyperPay.
+     * يرجع null إن لم يتطابق الوسم (إشعار مزوّر أو مفتاح خاطئ).
+     */
+    public static function decryptWebhook(string $body, ?string $iv, ?string $tag, ?string $secret = null): ?array
+    {
+        $secret ??= (string) config('hyperpay.webhook_secret');
+        if ($secret === '' || ! $iv || ! $tag || ! ctype_xdigit($secret.$iv.$tag) || ! ctype_xdigit(trim($body))) {
+            return null;
+        }
+        $plain = openssl_decrypt(hex2bin(trim($body)), 'aes-256-gcm', hex2bin($secret), OPENSSL_RAW_DATA, hex2bin($iv), hex2bin($tag));
+        if ($plain === false) {
+            return null;
+        }
+        $data = json_decode($plain, true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /** للاختبارات والمحاكي: يشفّر كما تفعل HyperPay → [body, iv, tag] */
+    public static function encryptWebhook(array $payload, string $secret): array
+    {
+        $iv = random_bytes(12);
+        $cipher = openssl_encrypt(json_encode($payload), 'aes-256-gcm', hex2bin($secret), OPENSSL_RAW_DATA, $iv, $tag);
+
+        return [strtoupper(bin2hex($cipher)), strtoupper(bin2hex($iv)), strtoupper(bin2hex($tag))];
+    }
+
+    private function testParams(string $method, bool $checkout = true): array
+    {
+        if ($this->isLive()) {
+            return [];
+        }
+        $out = [];
+        if ($method === 'card' && filled(config('hyperpay.test_mode'))) {
+            $out['testMode'] = config('hyperpay.test_mode');
+        }
+        if ($checkout) {
+            $out['customParameters[3DS2_enrolled]'] = 'true';
+        }
+
+        return $out;
+    }
+
+    private function client(): PendingRequest
+    {
+        $client = Http::withToken((string) config('hyperpay.token', ''))->acceptJson()->timeout(30)->connectTimeout(10);
+
+        return $this->mode() === 'simulator' ? $client->stub([fn ($request) => app(Simulator::class)->handle($request)]) : $client;
+    }
+}

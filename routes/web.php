@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddonController;
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AccountingController;
@@ -108,6 +109,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
+        Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
+        Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
+        Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
     });
 });
 
@@ -149,6 +153,11 @@ Route::middleware('throttle:store')->group(function () {
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
 });
 
+// إشعارات HyperPay (مشفّرة، بلا جلسة ولا CSRF)، والمحاكي المحلي (HYPERPAY_MODE=simulator)
+Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.webhook');
+Route::get('/payments/simulator/widget/{checkoutId}', [BillingController::class, 'simulatorWidget'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.widget');
+Route::post('/payments/simulator/{checkoutId}', [BillingController::class, 'simulatorSubmit'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.submit');
+
 Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware('throttle:30,1')->name('locale');
 
 Route::middleware('auth')->group(function () {
@@ -159,6 +168,12 @@ Route::middleware('auth')->group(function () {
     Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
     Route::post('/settings/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');
     Route::delete('/settings/subscription/cancel', [SubscriptionController::class, 'withdrawCancel'])->name('subscription.withdraw-cancel');
+    // الدفع الإلكتروني (HyperPay) والتجديد التلقائي: أسماؤها تحت subscription.* لتبقى متاحة بعد انتهاء الاشتراك
+    Route::post('/settings/subscription/pay', [BillingController::class, 'pay'])->middleware('throttle:10,1')->name('subscription.pay');
+    Route::get('/settings/subscription/pay/{payment}', [BillingController::class, 'checkout'])->name('subscription.checkout');
+    Route::get('/settings/subscription/pay/{payment}/result', [BillingController::class, 'result'])->name('subscription.result');
+    Route::put('/settings/subscription/auto-renew', [BillingController::class, 'autoRenew'])->name('subscription.auto-renew');
+    Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');

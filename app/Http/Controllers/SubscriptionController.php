@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OnlinePayment;
+use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Payments\HyperPay;
 use App\Platform\PlanLimits;
 use App\Platform\Reminders;
 use Illuminate\Http\RedirectResponse;
@@ -14,7 +17,7 @@ use Illuminate\View\View;
 /** صفحة الاشتراك للمالك: الباقة والحالة والاستهلاك، وطلب التجديد، والإلغاء مع ضمان الاسترداد */
 class SubscriptionController extends Controller
 {
-    public function show(Request $request, PlanLimits $limits): View
+    public function show(Request $request, PlanLimits $limits, HyperPay $gateway): View
     {
         $est = $request->user()->establishment;
         $sub = Subscription::query()->with('plan', 'requestedPlan')->where('establishment_id', $est->id)->first();
@@ -26,6 +29,9 @@ class SubscriptionController extends Controller
             'payments' => $est->subscriptionPayments()->with('plan')->latest('id')->limit(12)->get(),
             'canManage' => $request->user()->isOwner(),
             'paid' => $sub?->paidTotal() ?? 0,
+            'methods' => $gateway->enabled() ? $gateway->methods() : [],
+            'card' => PaymentCard::query()->where('establishment_id', $est->id)->latest('id')->first(),
+            'online' => OnlinePayment::query()->where('establishment_id', $est->id)->with('plan')->latest('id')->limit(12)->get(),
         ]);
     }
 
@@ -68,14 +74,15 @@ class SubscriptionController extends Controller
         ], ['confirm.accepted' => __('أكّد أنك تريد إلغاء الاشتراك.')], ['reason' => __('سبب الإلغاء')]);
 
         if ($sub->paidTotal() <= 0) {
-            $sub->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_requested_at' => now(), 'cancel_reason' => $data['reason'],
+            $sub->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_requested_at' => now(), 'cancel_reason' => $data['reason'], 'auto_renew' => false,
                 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
 
             return back()->with('status', __('تم إلغاء الاشتراك. لم تُسجَّل لك أي دفعة، فلا يوجد مبلغ للاسترداد.'));
         }
 
         $refund = $sub->inGuarantee();
-        $sub->update(['cancel_requested_at' => now(), 'cancel_reason' => $data['reason'], 'cancel_refund' => $refund,
+        // الإلغاء يوقف التجديد التلقائي، والتراجع عنه لا يشغّله (يشغّله المالك بنفسه)
+        $sub->update(['cancel_requested_at' => now(), 'cancel_reason' => $data['reason'], 'cancel_refund' => $refund, 'auto_renew' => false,
             'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
         app(Reminders::class)->cancellationRequested($sub, $request->user());
 

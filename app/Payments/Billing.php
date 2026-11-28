@@ -1,0 +1,348 @@
+<?php
+
+namespace App\Payments;
+
+use App\Models\AddonSubscription;
+use App\Models\Establishment;
+use App\Models\OnlinePayment;
+use App\Models\PaymentCard;
+use App\Models\Plan;
+use App\Models\PlatformAdmin;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Notifications\PlatformEvent;
+use App\Notifications\RenewalResult;
+use App\Platform\SubscriptionBilling;
+use App\Support\Addons;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+
+/**
+ * الدفع الإلكتروني لاشتراك المنصة والإضافات المدفوعة:
+ * بدء الدفع (صفحة COPYandPAY)، والتحقق من النتيجة من الخادم أو الـ webhook، وتنفيذ ما دُفع له مرة واحدة،
+ * وحفظ البطاقة، والتجديد التلقائي منها مع إعادة المحاولة والتنبيه.
+ */
+class Billing
+{
+    public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions) {}
+
+    /**
+     * يبدأ دفعة من المالك ويهيّئ صفحة الدفع لدى HyperPay.
+     *
+     * @throws GatewayException
+     */
+    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null): OnlinePayment
+    {
+        $amount = $purpose === 'addon' ? Addons::price((string) $addonKey, $cycle) : (float) $plan?->price($cycle);
+        if ($amount <= 0) {
+            throw new GatewayException(__('هذه المدة غير متاحة.'));
+        }
+
+        $payment = OnlinePayment::create([
+            'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
+            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
+            'method' => $method, 'save_card' => $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
+            'user_id' => $user->id, 'source' => 'owner',
+        ]);
+
+        try {
+            $checkout = $this->gateway->prepareCheckout($payment, $this->customer($est, $user, $ip));
+        } catch (\Throwable $e) {
+            report($e);
+            $payment->update(['status' => 'failed', 'result_code' => $e instanceof GatewayException ? $e->resultCode : null, 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+            throw $e instanceof GatewayException ? $e : new GatewayException($e->getMessage());
+        }
+        $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity']]);
+
+        return $payment;
+    }
+
+    /** صفحة النتيجة: يسأل HyperPay عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
+    public function verify(OnlinePayment $payment): OnlinePayment
+    {
+        if ($payment->isFinal() || ! $payment->checkout_id) {
+            return $payment;
+        }
+        try {
+            $data = $this->gateway->checkoutStatus($payment);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $payment;
+        }
+
+        return $this->complete($payment, $data);
+    }
+
+    /**
+     * يطبّق نتيجة HyperPay على الدفعة مرة واحدة فقط (الصفحة والـ webhook قد يصلان معًا):
+     * الناجحة تمدد الاشتراك أو الإضافة وتحفظ البطاقة، بعد مطابقة المبلغ والعملة والمرجع.
+     */
+    public function complete(OnlinePayment $payment, array $data): OnlinePayment
+    {
+        $oldCards = [];
+        $payment = DB::transaction(function () use ($payment, $data, &$oldCards) {
+            $p = OnlinePayment::whereKey($payment->id)->lockForUpdate()->first();
+            if ($p->status === 'paid') {
+                return $p;
+            }
+            $code = (string) data_get($data, 'result.code', '');
+            $status = HyperPay::classify($code);
+            $message = (string) data_get($data, 'result.description', '');
+            if ($status === 'paid' && ! $this->matches($p, $data)) {
+                Log::warning('HyperPay: mismatched payment', ['payment' => $p->id, 'amount' => data_get($data, 'amount'), 'currency' => data_get($data, 'currency'), 'ref' => data_get($data, 'merchantTransactionId')]);
+                [$status, $message] = ['failed', 'Amount or reference mismatch'];
+            }
+            // نتيجة «معلّقة» لصفحة لم يُدفع فيها شيء بعد لا تغيّر دفعة لم تبدأ
+            if ($status === 'pending' && $p->status === 'initiated' && ! data_get($data, 'id')) {
+                return $p;
+            }
+            $p->fill([
+                'status' => $status, 'result_code' => Str::limit($code, 20, ''), 'result_message' => Str::limit($message, 250),
+                'gateway_id' => data_get($data, 'id', $p->gateway_id), 'brand' => data_get($data, 'paymentBrand', $p->brand),
+                'last4' => data_get($data, 'card.last4Digits', $p->last4),
+            ]);
+            if ($status !== 'paid') {
+                $p->save();
+
+                return $p;
+            }
+            $p->paid_at = now();
+            if ($p->save_card && ($reg = data_get($data, 'registrationId'))) {
+                $oldCards = PaymentCard::query()->where('establishment_id', $p->establishment_id)->get()->all();
+                PaymentCard::query()->whereKey(array_map(fn ($c) => $c->id, $oldCards))->delete();
+                $card = PaymentCard::create([
+                    'establishment_id' => $p->establishment_id, 'registration_id' => $reg, 'method' => $p->method,
+                    'brand' => data_get($data, 'paymentBrand'), 'last4' => data_get($data, 'card.last4Digits'),
+                    'expiry_month' => (int) data_get($data, 'card.expiryMonth') ?: null, 'expiry_year' => (int) data_get($data, 'card.expiryYear') ?: null,
+                    'holder' => Str::limit((string) data_get($data, 'card.holder'), 120, '') ?: null,
+                    'initial_transaction_id' => data_get($data, 'standingInstruction.initialTransactionId') ?: data_get($data, 'id'),
+                    'created_by' => $p->user_id,
+                ]);
+                $p->payment_card_id = $card->id;
+                Subscription::query()->where('establishment_id', $p->establishment_id)->update(['auto_renew' => true]);
+                AddonSubscription::query()->where('establishment_id', $p->establishment_id)->whereNull('cancelled_at')->update(['auto_renew' => true]);
+            }
+            $this->fulfil($p);
+            $p->save();
+
+            return $p;
+        });
+
+        foreach ($oldCards as $card) {
+            $this->gateway->deleteCard($card);
+        }
+
+        return $payment;
+    }
+
+    /** ما دُفع له: تمديد الاشتراك أو الإضافة */
+    private function fulfil(OnlinePayment $p): void
+    {
+        if ($p->purpose === 'addon') {
+            $sub = AddonSubscription::query()->where('establishment_id', $p->establishment_id)->where('addon_key', $p->addon_key)->lockForUpdate()->first()
+                ?? new AddonSubscription(['establishment_id' => $p->establishment_id, 'addon_key' => $p->addon_key]);
+            $from = $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
+            $sub->fill([
+                'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
+                'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null,
+                'auto_renew' => $sub->exists ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
+            ])->save();
+            // تظهر شاشاتها في القائمة فور الدفع
+            $est = Establishment::query()->find($p->establishment_id);
+            $list = Addons::enabled($est);
+            if (! in_array($p->addon_key, $list, true)) {
+                $est->update(['addons' => [...$list, $p->addon_key]]);
+            }
+            \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
+
+            return;
+        }
+
+        $sub = Subscription::query()->where('establishment_id', $p->establishment_id)->first();
+        if (! $sub) {
+            return;
+        }
+        $record = $this->subscriptions->record($sub, [
+            'plan_id' => $p->plan_id, 'cycle' => $p->cycle, 'periods' => 1, 'amount' => $p->amount,
+            'method' => $p->method === 'card' ? 'card' : $p->method, 'reference' => Str::limit((string) ($p->gateway_id ?: $p->merchant_reference), 100, ''),
+            'note' => $p->recurring ? 'تجديد تلقائي' : null,
+        ], null, $p->id);
+        $p->subscription_payment_id = $record->id;
+    }
+
+    private function matches(OnlinePayment $p, array $data): bool
+    {
+        $amount = data_get($data, 'amount');
+        $currency = data_get($data, 'currency');
+        $ref = data_get($data, 'merchantTransactionId');
+
+        return $amount !== null && abs((float) $amount - (float) $p->amount) < 0.005
+            && ($currency === null || strtoupper((string) $currency) === strtoupper($p->currency))
+            && ($ref === null || $ref === $p->merchant_reference);
+    }
+
+    /**
+     * التجديد التلقائي (أمر billing:renew كل ساعة): يخصم من البطاقة المحفوظة قبل نهاية الفترة،
+     * ويعيد المحاولة حسب hyperpay.retry_hours، وينبّه المالك عند كل فشل، والمشرفين عند استنفاد المحاولات.
+     *
+     * @return array{renewed:int, failed:int}
+     */
+    public function renewDue(): array
+    {
+        $now = now();
+        $horizon = $now->copy()->addHours((int) config('hyperpay.renew_before_hours'));
+        $maxAttempts = 1 + count((array) config('hyperpay.retry_hours'));
+        $grace = (int) config('platform.grace_days');
+        $out = ['renewed' => 0, 'failed' => 0];
+
+        $due = fn ($q) => $q->where('auto_renew', true)->whereNotNull('ends_at')->where('ends_at', '<=', $horizon)
+            ->where('ends_at', '>', $now->copy()->subDays($grace))->where('renew_attempts', '<', $maxAttempts)
+            ->where(fn ($w) => $w->whereNull('next_renew_at')->orWhere('next_renew_at', '<=', $now));
+
+        Subscription::query()->with('plan')->where('status', 'active')->whereNull('cancel_requested_at')->tap($due)->orderBy('id')
+            ->each(function (Subscription $sub) use (&$out) {
+                $plan = $sub->plan;
+                $amount = $plan?->is_active ? $plan->price($sub->cycle) : 0;
+                $ok = $this->renew($sub, 'subscription', $amount, fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle]);
+                $out[$ok ? 'renewed' : 'failed']++;
+            });
+
+        AddonSubscription::query()->whereNull('cancelled_at')->tap($due)->orderBy('id')
+            ->each(function (AddonSubscription $sub) use (&$out) {
+                $ok = $this->renew($sub, 'addon', Addons::price($sub->addon_key, $sub->cycle), fn () => ['addon_key' => $sub->addon_key, 'cycle' => $sub->cycle]);
+                $out[$ok ? 'renewed' : 'failed']++;
+            });
+
+        return $out;
+    }
+
+    /** @param  Subscription|AddonSubscription  $sub */
+    private function renew(Model $sub, string $purpose, float $amount, \Closure $fields): bool
+    {
+        $card = PaymentCard::query()->where('establishment_id', $sub->establishment_id)->latest('id')->first();
+        $error = match (true) {
+            $amount <= 0 => __('المدة الحالية لم تعد متاحة للتجديد.'),
+            ! $card => __('لا توجد بطاقة محفوظة.'),
+            $card->expiresBefore(now()) => __('انتهت صلاحية البطاقة المحفوظة (:date).', ['date' => $card->expiryText()]),
+            default => null,
+        };
+        $payment = null;
+        if (! $error) {
+            $payment = OnlinePayment::create($fields() + [
+                'establishment_id' => $sub->establishment_id, 'purpose' => $purpose, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
+                'method' => $card->method, 'recurring' => true, 'merchant_reference' => $this->reference(), 'payment_card_id' => $card->id,
+                'source' => 'renewal', 'brand' => $card->brand, 'last4' => $card->last4,
+            ]);
+            try {
+                $data = $this->gateway->chargeCard($card, $payment);
+            } catch (\Throwable $e) {
+                report($e);
+                $data = ['result' => ['code' => 'NETWORK', 'description' => 'Gateway unreachable']];
+            }
+            $payment = $this->complete($payment, $data);
+            if ($payment->status === 'paid') {
+                $sub->refresh()->forceFill(['renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null])->save();
+                $this->notifyOwners($sub->establishment_id, new RenewalResult($payment, 'renewed'));
+
+                return true;
+            }
+            if ($payment->status === 'pending') {
+                // تصل النتيجة بالـ webhook؛ لا خصم ثانٍ قبل مهلة المحاولة التالية
+                $sub->forceFill(['next_renew_at' => now()->addHours((int) (config('hyperpay.retry_hours')[0] ?? 24))])->save();
+
+                return false;
+            }
+            $error = $payment->result_message ?: __('رفض البنك العملية.');
+        }
+
+        $attempts = $sub->renew_attempts + 1;
+        $retry = (array) config('hyperpay.retry_hours');
+        $final = $attempts > count($retry) || ! $card || ($card && $card->expiresBefore(now())) || $amount <= 0;
+        $sub->forceFill([
+            'renew_attempts' => $final ? count($retry) + 1 : $attempts,
+            'next_renew_at' => $final ? null : now()->addHours((int) $retry[$attempts - 1]),
+            'renew_error' => Str::limit((string) $error, 250),
+        ])->save();
+        $this->notifyOwners($sub->establishment_id, new RenewalResult($payment, $final ? 'stopped' : 'failed', (string) $error, $purpose, $sub->next_renew_at, $sub));
+        if ($final) {
+            $est = Establishment::query()->find($sub->establishment_id);
+            $admins = PlatformAdmin::query()->where('is_active', true)->get();
+            if ($est && $admins->isNotEmpty()) {
+                Notification::send($admins, new PlatformEvent($est, 'تعذّر التجديد التلقائي', [
+                    ($purpose === 'addon' ? 'الإضافة: '.(Addons::ALL[$sub->addon_key][0] ?? $sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',
+                    'السبب: '.$error,
+                    'توقفت المحاولات، وأُبلغ المالك ليدفع من صفحة «الاشتراك».',
+                ]));
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * الدفعات التي بدأها المالك ولم تعد نتيجتها (أغلق الصفحة مثلًا): يُسأل عنها مرة بعد 30 دقيقة،
+     * وما لم يُدفع خلال يوم يُعلَّم منتهيًا (صفحة الدفع لدى HyperPay تنتهي بعد 30 دقيقة).
+     */
+    public function reconcile(): int
+    {
+        $n = 0;
+        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->whereNotNull('checkout_id')
+            ->where('updated_at', '<=', now()->subMinutes(30))->orderBy('id')->limit(100)
+            ->each(function (OnlinePayment $p) use (&$n) {
+                $p = $this->verify($p);
+                if (! $p->isFinal() && $p->created_at->lte(now()->subDay())) {
+                    $p->update(['status' => 'expired']);
+                } elseif (! $p->isFinal()) {
+                    $p->touch();
+                }
+                $n++;
+            });
+
+        return $n;
+    }
+
+    /** إيقاف البطاقة المحفوظة: تُحذف لدى HyperPay ويتوقف التجديد التلقائي */
+    public function removeCard(PaymentCard $card): void
+    {
+        $this->gateway->deleteCard($card);
+        $card->delete();
+        Subscription::query()->where('establishment_id', $card->establishment_id)->update(['auto_renew' => false]);
+        AddonSubscription::query()->where('establishment_id', $card->establishment_id)->update(['auto_renew' => false]);
+    }
+
+    private function notifyOwners(int $estId, RenewalResult $n): void
+    {
+        $owners = User::query()->where('establishment_id', $estId)->where('role', 'owner')->where('is_active', true)->get();
+        if ($owners->isNotEmpty()) {
+            Notification::send($owners, $n);
+        }
+    }
+
+    private function reference(): string
+    {
+        return 'SBL'.now()->format('ymd').strtoupper(Str::random(10));
+    }
+
+    /** بيانات العميل والعنوان التي تطلبها HyperPay للتحقق ثلاثي الأبعاد (3DS2) */
+    private function customer(Establishment $est, User $user, ?string $ip): array
+    {
+        $parts = preg_split('/\s+/u', trim($user->name)) ?: [];
+        $given = $parts[0] ?? 'Owner';
+        $surname = count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : $given;
+        $addr = (array) ($est->address ?? []);
+        $city = $addr['city'] ?? 'Riyadh';
+
+        return [
+            'email' => $user->email, 'given' => Str::limit($given, 48, ''), 'surname' => Str::limit($surname, 48, ''),
+            'street' => Str::limit($addr['address_line'] ?? $addr['short_address'] ?? $city, 95, '') ?: $city,
+            'city' => Str::limit($city, 48, ''), 'state' => Str::limit($city, 48, ''),
+            'postcode' => preg_match('/^\d{5}$/', (string) ($addr['postal_code'] ?? '')) ? $addr['postal_code'] : '00000',
+            'ip' => $ip,
+        ];
+    }
+}

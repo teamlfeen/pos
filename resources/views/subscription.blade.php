@@ -31,7 +31,7 @@
                 </div>
             </div>
             <div class="card">
-                <h3 class="font-bold">{{ __('الدفع بالتحويل البنكي') }}</h3>
+                <h3 class="font-bold">{{ $methods ? __('أو الدفع بالتحويل البنكي') : __('الدفع بالتحويل البنكي') }}</h3>
                 <dl class="mt-3 space-y-2 text-sm">
                     <div><dt class="text-slate-500">{{ __('البنك') }}</dt><dd>{{ config('platform.bank.name') }}</dd></div>
                     <div><dt class="text-slate-500">{{ __('اسم المستفيد') }}</dt><dd>{{ config('platform.bank.holder') }}</dd></div>
@@ -40,6 +40,44 @@
                 <p class="mt-3 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل. للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi></p>
             </div>
         </div>
+
+        @if ($canManage && ($card || $sub->auto_renew || $sub->renew_error))
+            <section class="card mt-4" data-auto-renew>
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
+                        </span>
+                        <div class="min-w-0">
+                            <h2 class="font-bold">{{ __('التجديد التلقائي') }} <span class="badge {{ $sub->auto_renew && $card ? 'badge-good' : '' }}">{{ $sub->auto_renew && $card ? __('يعمل') : __('متوقف') }}</span></h2>
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                @if ($card)
+                                    <bdi>{{ $card->label() }}</bdi>@if ($card->expiryText()) · {{ __('تنتهي') }} <bdi dir="ltr">{{ $card->expiryText() }}</bdi>@endif
+                                @else
+                                    {{ __('لا توجد بطاقة محفوظة.') }}
+                                @endif
+                            </p>
+                            @if ($sub->auto_renew && $card && $sub->ends_at && ! $sub->renew_error)
+                                <p class="mt-1 text-xs text-slate-500">{{ __('يُخصم :amount ريال في :date لتجديد :cycle.', ['amount' => number_format($sub->plan->price($sub->cycle), 2), 'date' => $fmt($sub->ends_at->copy()->subHours((int) config('hyperpay.renew_before_hours'))), 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle)]) }}</p>
+                            @endif
+                            @if ($sub->renew_error)
+                                <p class="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700" data-renew-error>
+                                    <span class="font-bold">{{ __('تعذّر التجديد:') }}</span> {{ $sub->renew_error }}
+                                    @if ($sub->next_renew_at) {{ __('المحاولة التالية :date.', ['date' => $sub->next_renew_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }}@else {{ __('توقفت المحاولات: ادفع من الأسفل.') }}@endif
+                                </p>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        @if ($card)
+                            <form method="POST" action="{{ route('subscription.auto-renew') }}">@csrf @method('PUT')<input type="hidden" name="on" value="{{ $sub->auto_renew ? 0 : 1 }}">
+                                <button @class(['btn', 'btn-ghost border border-slate-300 dark:border-slate-700' => $sub->auto_renew, 'btn-primary' => ! $sub->auto_renew])>{{ $sub->auto_renew ? __('إيقاف التجديد التلقائي') : __('تشغيل التجديد التلقائي') }}</button></form>
+                            <form method="POST" action="{{ route('subscription.card.destroy', $card) }}" onsubmit="return confirm(@js(__('حذف البطاقة يوقف التجديد التلقائي. متابعة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('حذف البطاقة') }}</button></form>
+                        @endif
+                    </div>
+                </div>
+            </section>
+        @endif
 
         @if ($canManage)
             @php $terms = app()->isLocale('en') ? route('terms.en') : route('terms'); @endphp
@@ -121,12 +159,13 @@
         @endif
 
         @if ($canManage)
-            <h2 class="mb-3 mt-8 text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
+            <h2 id="pay" class="mb-3 mt-8 text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
             <div @class(['grid gap-4', 'md:grid-cols-3' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1])>
                 @foreach ($plans as $plan)
                     <form method="POST" action="{{ route('subscription.request') }}" @class(['card flex flex-col', 'ring-1 ring-slate-900 dark:ring-white' => $plan->id === $sub->plan_id])>
                         @csrf
                         <input type="hidden" name="plan_id" value="{{ $plan->id }}">
+                        <input type="hidden" name="purpose" value="subscription">
                         <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
                         <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
                         <div class="mt-3 space-y-2 text-sm">
@@ -139,7 +178,14 @@
                         <p class="mt-3 flex-1 text-xs text-slate-500">
                             @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                         </p>
-                        <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
+                        @if ($methods)
+                            @include('billing.partials.methods')
+                            @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
+                            <button class="btn btn-primary mt-4 w-full" formaction="{{ route('subscription.pay') }}" data-pay-now>{{ __('ادفع الآن') }}</button>
+                            <button class="btn btn-ghost mt-2 w-full border border-slate-300 dark:border-slate-700">{{ __('سأحوّل بنكيًا') }}</button>
+                        @else
+                            <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
+                        @endif
                     </form>
                 @endforeach
             </div>
@@ -158,6 +204,27 @@
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                             <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
                             <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        @if ($canManage && $online->isNotEmpty())
+            <h2 class="mb-3 mt-8 text-lg font-bold">{{ __('سجل الدفع الإلكتروني') }}</h2>
+            <div class="card overflow-x-auto p-0" data-online-log>
+                <table class="table">
+                    <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('المرجع') }}</th></tr></thead>
+                    <tbody>
+                    @foreach ($online as $o)
+                        <tr class="whitespace-nowrap">
+                            <td><bdi>{{ $o->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></td>
+                            <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">{{ __('تلقائي') }}</span>@endif</td>
+                            <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
+                            <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
+                            <td><span class="badge {{ $o->statusBadge() }}" @if ($o->status === 'failed' && $o->result_message) title="{{ $o->result_message }}" @endif>{{ $o->statusLabel() }}</span></td>
+                            <td class="font-mono text-xs"><bdi dir="ltr">{{ $o->merchant_reference }}</bdi></td>
                         </tr>
                     @endforeach
                     </tbody>

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PaymentCard;
+use App\Payments\HyperPay;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +21,10 @@ class AddonController extends Controller
             'enabled' => Addons::enabled($est),
             'canEdit' => $request->user()->can('settings'),
             'q' => (string) $request->query('q', ''),
+            'est' => $est,
+            'isOwner' => $request->user()->isOwner(),
+            'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
+            'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
         ]);
     }
 
@@ -28,6 +34,9 @@ class AddonController extends Controller
         abort_unless(isset(Addons::ALL[$key]), 404);
         $on = $request->boolean('on');
         $est = $request->user()->establishment;
+        if ($on && Addons::isPaid($key) && ! Addons::subscribed($est, $key)) {
+            return back()->with('error', __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => __(Addons::ALL[$key][0])]));
+        }
         $list = Addons::enabled($est);
         $list = $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]));
         $est->update(['addons' => $list]);

@@ -40,6 +40,8 @@ class Subscription extends Model
             'refund_amount' => 'decimal:2',
             'refunded_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'auto_renew' => 'boolean',
+            'next_renew_at' => 'datetime',
         ];
     }
 

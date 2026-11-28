@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AddonSubscription;
+use App\Models\OnlinePayment;
+use App\Models\PaymentCard;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Payments\Billing;
+use App\Payments\GatewayException;
+use App\Payments\HyperPay;
+use App\Payments\Simulator;
+use App\Support\Addons;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** الدفع الإلكتروني للمالك (HyperPay): الاشتراك والإضافات المدفوعة، والتجديد التلقائي والبطاقة المحفوظة، والـ webhook */
+class BillingController extends Controller
+{
+    public function __construct(private HyperPay $gateway, private Billing $billing) {}
+
+    public function pay(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        abort_unless($this->gateway->enabled(), 404);
+        $data = $request->validate([
+            'purpose' => ['required', Rule::in(['subscription', 'addon'])],
+            'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
+            'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::ALL))],
+            'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
+            'method' => ['required', Rule::in($this->gateway->methods())],
+            'save_card' => ['nullable', 'boolean'],
+        ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
+        $est = $request->user()->establishment;
+        $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
+        $available = $plan ? $plan->cycles() : Addons::cycles((string) $data['addon']);
+        if (! in_array($data['cycle'], $available, true)) {
+            return back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
+        }
+        if ($plan && Subscription::query()->where('establishment_id', $est->id)->where('status', 'suspended')->exists()) {
+            return back()->with('error', __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
+        }
+
+        try {
+            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip());
+        } catch (GatewayException $e) {
+            return back()->with('error', __('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'));
+        }
+
+        return redirect()->route('subscription.checkout', $payment);
+    }
+
+    /** صفحة الدفع: نموذج HyperPay (COPYandPAY) داخل صفحتنا */
+    public function checkout(Request $request, OnlinePayment $payment): View|RedirectResponse
+    {
+        $this->authorizePayment($request, $payment);
+        if ($payment->isFinal() || $payment->status === 'pending' || ! $payment->checkout_id) {
+            return redirect()->route('subscription.result', $payment);
+        }
+
+        return view('billing.checkout', [
+            'payment' => $payment->load('plan'),
+            'widget' => $this->gateway->widgetUrl($payment->checkout_id),
+            'brands' => HyperPay::BRANDS[$payment->method],
+            'simulator' => $this->gateway->mode() === 'simulator',
+            'live' => $this->gateway->isLive(),
+        ]);
+    }
+
+    /** صفحة النتيجة (shopperResultUrl): النتيجة من الخادم لا من رابط المتصفح */
+    public function result(Request $request, OnlinePayment $payment): View
+    {
+        $this->authorizePayment($request, $payment);
+        $payment = $this->billing->verify($payment)->load('plan', 'card');
+
+        return view('billing.result', [
+            'payment' => $payment,
+            'reason' => HyperPay::message($payment->result_code),
+            'sub' => Subscription::query()->where('establishment_id', $payment->establishment_id)->first(),
+            'addonSub' => $payment->purpose === 'addon' ? AddonSubscription::query()->where('establishment_id', $payment->establishment_id)->where('addon_key', $payment->addon_key)->first() : null,
+        ]);
+    }
+
+    /** تشغيل التجديد التلقائي أو إيقافه (للاشتراك أو لإضافة) */
+    public function autoRenew(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::ALL))]]);
+        $estId = $request->user()->establishment_id;
+        $on = (bool) $data['on'];
+        if ($on && ! PaymentCard::query()->where('establishment_id', $estId)->exists()) {
+            return back()->with('error', __('احفظ بطاقة أولًا: ادفع مرة واحدة واختر «احفظ البطاقة للتجديد التلقائي».'));
+        }
+        $target = ! empty($data['addon'])
+            ? AddonSubscription::query()->where('establishment_id', $estId)->where('addon_key', $data['addon'])->firstOrFail()
+            : Subscription::query()->where('establishment_id', $estId)->firstOrFail();
+        // التشغيل من جديد يبدأ المحاولات من الصفر
+        $target->forceFill(['auto_renew' => $on] + ($on ? ['renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null] : []))->save();
+
+        return back()->with('status', $on ? __('شُغّل التجديد التلقائي.') : __('أُوقف التجديد التلقائي. يبقى ما دفعته فعالًا حتى نهاية مدته.'));
+    }
+
+    public function removeCard(Request $request, PaymentCard $card): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner() && $card->establishment_id === $request->user()->establishment_id, 404);
+        $this->billing->removeCard($card);
+
+        return back()->with('status', __('حُذفت البطاقة وأُوقف التجديد التلقائي.'));
+    }
+
+    /**
+     * إشعار HyperPay (مشفّر AES-256-GCM): يكمّل الدفعة حتى لو أغلق المالك الصفحة قبل العودة.
+     * يرد 200 لكل إشعار صحيح (حتى غير المعروف) كي لا تعيد HyperPay الإرسال، و400 لغير الصحيح.
+     */
+    public function webhook(Request $request): Response
+    {
+        $data = HyperPay::decryptWebhook($request->getContent(), $request->header('X-Initialization-Vector'), $request->header('X-Authentication-Tag'));
+        if ($data === null) {
+            Log::warning('HyperPay webhook rejected', ['ip' => $request->ip()]);
+
+            return response('invalid', 400);
+        }
+        $payload = (array) ($data['payload'] ?? []);
+        if (($data['type'] ?? null) === 'PAYMENT' && ($ref = $payload['merchantTransactionId'] ?? null)) {
+            $payment = OnlinePayment::query()->where('merchant_reference', $ref)->first();
+            if ($payment) {
+                $this->billing->complete($payment, $payload);
+            }
+        }
+
+        return response('ok', 200);
+    }
+
+    /** المحاكي المحلي: سكربت يحل محل paymentWidgets.js */
+    public function simulatorWidget(string $checkoutId): Response
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+
+        return response()->view('billing.simulator-widget', ['checkoutId' => $checkoutId])->header('Content-Type', 'application/javascript; charset=UTF-8');
+    }
+
+    public function simulatorSubmit(Request $request, Simulator $simulator, string $checkoutId): JsonResponse
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+        $data = $request->validate(['number' => ['required', 'string', 'max:25'], 'month' => ['required', 'digits:2'], 'year' => ['required', 'digits:4'], 'holder' => ['nullable', 'string', 'max:120']]);
+        abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? '')), 404);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function authorizePayment(Request $request, OnlinePayment $payment): void
+    {
+        abort_unless($payment->establishment_id === $request->user()->establishment_id && $request->user()->isOwner(), 404);
+    }
+}

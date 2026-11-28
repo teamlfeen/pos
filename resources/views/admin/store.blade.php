@@ -102,10 +102,44 @@
                     <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
                     <td>{{ \App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method }}</td>
                     <td dir="ltr" class="text-end">{{ $p->reference ?? '—' }}</td>
-                    <td>{{ $p->recorder?->name ?? '—' }}</td>
+                    <td>{{ $p->recorder?->name ?? ($p->online_payment_id ? 'الدفع الإلكتروني' : '—') }}</td>
                 </tr>
             @empty
                 <tr><td colspan="7" class="py-6 text-center text-slate-500">لا توجد مدفوعات.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card mt-4 overflow-x-auto p-0" data-store-online>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+            <h2 class="font-bold">الدفع الإلكتروني والتجديد التلقائي</h2>
+            <p class="text-sm text-slate-500">
+                @if ($card) البطاقة: <bdi>{{ $card->label() }}</bdi>@if ($card->expiryText()) · تنتهي <bdi dir="ltr">{{ $card->expiryText() }}</bdi>@endif @else لا توجد بطاقة محفوظة @endif
+                · التجديد التلقائي: <b>{{ $sub?->auto_renew && $card ? 'يعمل' : 'متوقف' }}</b>
+                @if ($sub?->renew_error) · آخر خطأ: {{ $sub->renew_error }} ({{ $sub->renew_attempts }} محاولة)@endif
+            </p>
+        </div>
+        @if ($addonSubs->isNotEmpty())
+            <p class="px-5 pt-2 text-sm">الإضافات المدفوعة:
+                @foreach ($addonSubs as $a){{ \App\Support\Addons::ALL[$a->addon_key][0] ?? $a->addon_key }} (حتى <bdi>{{ $fmt($a->ends_at) }}</bdi>{{ $a->auto_renew ? '، تلقائي' : '' }})@if (! $loop->last) · @endif @endforeach
+            </p>
+        @endif
+        <table class="table mt-2">
+            <thead><tr><th>التاريخ</th><th>البند</th><th>المبلغ</th><th>الوسيلة</th><th>الحالة</th><th>رمز النتيجة</th><th>المرجع</th></tr></thead>
+            <tbody>
+            @forelse ($online as $o)
+                <tr class="whitespace-nowrap">
+                    <td><bdi>{{ $o->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></td>
+                    <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">تلقائي</span>@endif</td>
+                    <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
+                    <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
+                    <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
+                    <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
+                    <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="7" class="py-6 text-center text-slate-500">لا توجد مدفوعات إلكترونية.</td></tr>
             @endforelse
             </tbody>
         </table>

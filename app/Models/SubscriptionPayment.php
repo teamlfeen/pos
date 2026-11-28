@@ -10,7 +10,7 @@ class SubscriptionPayment extends Model
 {
     protected $guarded = ['id'];
 
-    public const METHODS = ['transfer' => 'تحويل بنكي', 'card' => 'بطاقة', 'cash' => 'نقدًا', 'free' => 'مجانًا'];
+    public const METHODS = ['transfer' => 'تحويل بنكي', 'card' => 'بطاقة', 'mada' => 'مدى', 'applepay' => 'Apple Pay', 'cash' => 'نقدًا', 'free' => 'مجانًا'];
 
     protected function casts(): array
     {

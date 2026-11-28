@@ -20,6 +20,8 @@
         ['admin.dashboard', 'نظرة عامة'],
         ['admin.stores.index', 'المتاجر'],
         ['admin.plans.index', 'الباقات والأسعار'],
+        ['admin.addons.index', 'أسعار الإضافات'],
+        ['admin.payments.index', 'المدفوعات الإلكترونية'],
     ];
     $admin = auth('platform')->user();
 @endphp

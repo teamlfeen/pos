@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AddonSubscription;
 use App\Models\Establishment;
+use App\Models\OnlinePayment;
+use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Platform\PlanLimits;
 use App\Platform\StoreProvisioner;
+use App\Platform\SubscriptionBilling;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +51,9 @@ class StoreController extends Controller
             'usage' => $limits->usage($store->id),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
+            'online' => OnlinePayment::query()->where('establishment_id', $store->id)->with('plan')->latest('id')->limit(30)->get(),
+            'card' => PaymentCard::query()->where('establishment_id', $store->id)->latest('id')->first(),
+            'addonSubs' => AddonSubscription::query()->where('establishment_id', $store->id)->get(),
             'stats' => [
                 'invoices' => DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->count(),
                 'sales' => (float) DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->sum('total'),
@@ -106,21 +113,7 @@ class StoreController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($sub, $store, $data, $request) {
-            $sub = Subscription::whereKey($sub->id)->lockForUpdate()->first();
-            $from = $sub->status === 'active' && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
-            $to = $from->copy()->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$data['cycle']] * $data['periods']);
-            SubscriptionPayment::create($data + [
-                'establishment_id' => $store->id, 'period_from' => $from, 'period_to' => $to,
-                'recorded_by' => $request->user('platform')->id,
-            ]);
-            // أول دفعة فعلية تبدأ ضمان الاسترداد، والاشتراك الملغى يعود بدفعة جديدة (والضمان لا يتكرر بعد استرداد سابق)
-            $sub->update([
-                'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
-                'suspend_reason' => null, 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null,
-                'started_at' => $sub->started_at ?? ($data['method'] !== 'free' ? $from : null),
-            ] + ($sub->status === 'cancelled' ? ['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false, 'cancelled_at' => null] : []));
-        });
+        app(SubscriptionBilling::class)->record($sub, $data, $request->user('platform')->id);
 
         return back()->with('status', 'تم تسجيل الدفعة وتفعيل الاشتراك.');
     }

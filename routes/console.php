@@ -146,3 +146,11 @@ Artisan::command('platform:remind', function () {
     $this->info('تنبيهات الانتهاء: '.app(Reminders::class)->expiring());
 })->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك');
 Schedule::command('platform:remind')->dailyAt('09:00')->timezone(config('app.display_timezone'));
+
+// الدفع الإلكتروني: التجديد التلقائي من البطاقة المحفوظة مع إعادة المحاولة، ومتابعة الدفعات التي لم تعد نتيجتها
+Artisan::command('billing:renew', function () {
+    $billing = app(\App\Payments\Billing::class);
+    $r = $billing->renewDue();
+    $this->info('التجديد التلقائي: نجح '.$r['renewed'].'، ولم ينجح '.$r['failed'].'. الدفعات المتابعة: '.$billing->reconcile());
+})->purpose('تجديد الاشتراكات والإضافات من البطاقات المحفوظة');
+Schedule::command('billing:renew')->hourly()->withoutOverlapping();

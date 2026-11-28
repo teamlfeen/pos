@@ -6,8 +6,19 @@
     $sections = $en ? [
         ['subscription', 'Subscription and payment', [
             "{$app} is offered as one subscription that includes every feature of the system, paid monthly, yearly or every two years; the longer the period, the lower the monthly price. Prices are in Saudi riyals and exclude VAT.",
-            "There is no free trial. Your store is ready as soon as you register, and you complete the first payment by bank transfer within {$paymentDays} days; access stops after that if no payment is confirmed.",
-            'Each payment extends the subscription for the period you chose, starting from the end of the current period. A paid subscription does not renew automatically.',
+            "There is no free trial. Your store is ready as soon as you register, and you complete the first payment within {$paymentDays} days, online (mada, Visa, Mastercard or Apple Pay) or by bank transfer; access stops after that if no payment is confirmed.",
+            'Each payment extends the subscription for the period you chose, starting from the end of the current period.',
+        ]],
+        ['renewal', 'Online payment and automatic renewal', [
+            'Online payments are processed by HyperPay, a payment gateway licensed by the Saudi Central Bank. Card details are entered on HyperPay’s secure form; we never receive or store the card number, only a token and the last four digits.',
+            'Automatic renewal applies only if you choose to save your card when paying. The same amount for the same period is then charged to the saved card shortly before each period ends (up to 24 hours before), and you are notified by e-mail and in the system after every charge.',
+            'If a renewal charge fails, we retry once a day up to three times and notify you each time. If all attempts fail, automatic renewal stops and you can pay with another card or by bank transfer before the grace period ends.',
+            'You can stop automatic renewal or delete the saved card at any time from the Subscription page. Stopping it does not cancel the subscription: it stays active until the end of the paid period. Cancelling the subscription stops automatic renewal.',
+            'Apple Pay payments are one-off and are not used for automatic renewal. Bank transfer remains available for every payment.',
+        ]],
+        ['addons', 'Paid add-ons', [
+            'Some add-ons may carry a separate monthly or yearly fee shown in the Add-ons section before you subscribe. Each paid add-on has its own period and renews automatically from the saved card like the subscription, and you can stop its renewal at any time.',
+            'When a paid add-on expires its screens are hidden and its data is kept, and they return as soon as you renew it.',
         ]],
         ['refund', 'Full refund guarantee (two years)', [
             "If you cancel within two years ({$guaranteeDays} days) from your first payment, we refund every subscription fee you have paid, including VAT.",
@@ -37,8 +48,19 @@
     ] : [
         ['subscription', 'الاشتراك والدفع', [
             "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا أو كل سنتين، وكلما طالت المدة قلّ سعر الشهر. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
-            "لا توجد تجربة مجانية. يُجهَّز متجرك فور التسجيل، وتكمل الدفعة الأولى بالتحويل البنكي خلال {$paymentDays} أيام، ويتوقف الدخول بعدها إن لم يُؤكَّد الدفع.",
-            'كل دفعة تمدّد الاشتراك للمدة التي اخترتها، بدءًا من نهاية الفترة الحالية. ولا يتجدد الاشتراك المدفوع تلقائيًا.',
+            "لا توجد تجربة مجانية. يُجهَّز متجرك فور التسجيل، وتكمل الدفعة الأولى خلال {$paymentDays} أيام، إلكترونيًا (مدى أو فيزا أو ماستركارد أو Apple Pay) أو بالتحويل البنكي، ويتوقف الدخول بعدها إن لم يُؤكَّد الدفع.",
+            'كل دفعة تمدّد الاشتراك للمدة التي اخترتها، بدءًا من نهاية الفترة الحالية.',
+        ]],
+        ['renewal', 'الدفع الإلكتروني والتجديد التلقائي', [
+            'تُعالَج المدفوعات الإلكترونية عبر HyperPay، وهي بوابة دفع مرخّصة من البنك المركزي السعودي. تُدخل بيانات البطاقة في نموذج HyperPay الآمن، ولا نستلم رقم البطاقة ولا نحفظه، وإنما نحفظ رمزًا لها وآخر أربعة أرقام منها.',
+            'لا يعمل التجديد التلقائي إلا إذا اخترت حفظ البطاقة عند الدفع. وعندها يُخصم المبلغ نفسه للمدة نفسها من البطاقة المحفوظة قبيل نهاية كل فترة (حتى 24 ساعة قبلها)، ونبلغك بالبريد وداخل النظام بعد كل خصم.',
+            'إن تعذّر خصم التجديد نعيد المحاولة مرة كل يوم حتى ثلاث مرات ونبلغك في كل مرة. فإن فشلت كلها توقف التجديد التلقائي، ولك أن تدفع ببطاقة أخرى أو بالتحويل البنكي قبل انتهاء مهلة السداد.',
+            'لك أن توقف التجديد التلقائي أو تحذف البطاقة المحفوظة في أي وقت من صفحة «الاشتراك». وإيقافه لا يلغي الاشتراك، بل يبقى فعالًا حتى نهاية الفترة المدفوعة. وإلغاء الاشتراك يوقف التجديد التلقائي.',
+            'الدفع بـ Apple Pay دفعة واحدة لا تُستخدم للتجديد التلقائي. ويبقى التحويل البنكي متاحًا لكل دفعة.',
+        ]],
+        ['addons', 'الإضافات المدفوعة', [
+            'قد تكون لبعض الإضافات رسوم شهرية أو سنوية مستقلة تظهر في قسم «الإضافات» قبل الاشتراك فيها. ولكل إضافة مدفوعة مدتها الخاصة، وتتجدد تلقائيًا من البطاقة المحفوظة كالاشتراك، ولك أن توقف تجديدها في أي وقت.',
+            'إذا انتهت مدة إضافة مدفوعة أُخفيت شاشاتها وبقيت بياناتها محفوظة، وتعود فور تجديدها.',
         ]],
         ['refund', 'ضمان الاسترداد الكامل (سنتان)', [
             "إن ألغيت اشتراكك خلال سنتين ({$guaranteeDays} يومًا) من أول دفعة، نردّ لك كامل رسوم الاشتراك التي دفعتها، شاملة ضريبة القيمة المضافة.",

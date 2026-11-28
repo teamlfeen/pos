@@ -58,9 +58,53 @@ final class Addons
         return $on === null ? array_keys(self::ALL) : array_values(array_intersect(array_keys(self::ALL), $on));
     }
 
+    /** مفعّلة للمنشأة، والمدفوعة منها تحتاج اشتراكًا فعّالًا فيها */
     public static function on(?Establishment $est, string $key): bool
     {
-        return ! isset(self::ALL[$key]) || in_array($key, self::enabled($est), true);
+        if (! isset(self::ALL[$key])) {
+            return true;
+        }
+
+        return in_array($key, self::enabled($est), true) && (! self::isPaid($key) || self::subscribed($est, $key));
+    }
+
+    /** أسعار الإضافات المدفوعة: key => AddonPrice (ما ليس له سعر فهو ضمن الاشتراك) */
+    public static function prices(): array
+    {
+        return once(fn () => \App\Models\AddonPrice::query()->get()->keyBy('addon_key')->all());
+    }
+
+    public static function price(string $key, string $cycle): float
+    {
+        return (self::prices()[$key] ?? null)?->price($cycle) ?? 0.0;
+    }
+
+    /** المدد المتاحة للإضافة المدفوعة @return list<string> */
+    public static function cycles(string $key): array
+    {
+        return array_values(array_filter(['monthly', 'yearly'], fn ($c) => self::price($key, $c) > 0));
+    }
+
+    public static function isPaid(string $key): bool
+    {
+        return self::cycles($key) !== [];
+    }
+
+    /** اشتراك المنشأة في الإضافة المدفوعة (فعّال أو منتهٍ) */
+    public static function subscription(?Establishment $est, string $key): ?\App\Models\AddonSubscription
+    {
+        if (! $est) {
+            return null;
+        }
+        $id = $est->id;
+        $all = once(fn () => \App\Models\AddonSubscription::query()->where('establishment_id', $id)->get()->keyBy('addon_key')->all());
+
+        return $all[$key] ?? null;
+    }
+
+    public static function subscribed(?Establishment $est, string $key): bool
+    {
+        return (bool) self::subscription($est, $key)?->isActive();
     }
 
     /** الإضافة التي يتبع لها المسار (بالبادئة)، أو null لشاشات الأساس */
