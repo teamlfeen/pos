@@ -21,10 +21,10 @@
         @if ($q !== '')<a href="{{ route('accounting.chart', request()->only('branch')) }}" class="btn btn-ghost">{{ __('مسح') }}</a>@endif
     </form>
 
-    <div class="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         @foreach (LedgerAccount::TYPES as $type => $label)
             @php $root = $rows->first(fn ($r) => $r['account']->type === $type && ! $r['account']->parent_id); @endphp
-            <div class="card !p-4"><div class="text-xs text-slate-500">{{ __($label) }}</div><div class="mt-1 text-lg font-bold">{{ $root ? Money::show($root['account']->natural(max(0, $root['closing']), max(0, -$root['closing'])), false) : '—' }}</div></div>
+            <x-stat :label="__($label)" :value="$root ? Money::show($root['account']->natural(max(0, $root['closing']), max(0, -$root['closing'])), false) : '—'" :icon="['asset' => 'box', 'liability' => 'scale', 'equity' => 'bank', 'revenue' => 'trend', 'expense' => 'down'][$type]" />
         @endforeach
     </div>
 
