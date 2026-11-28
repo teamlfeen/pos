@@ -35,6 +35,9 @@ class OnlinePaymentTest extends TestCase
 
     private array $chargeResult = [];
 
+    /** رد البحث بالمرجع (GET /v1/query) */
+    private array $queryResult = ['result' => ['code' => '700.400.580', 'description' => 'cannot find transaction']];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -52,6 +55,7 @@ class OnlinePaymentTest extends TestCase
 
             return match (true) {
                 $r->method() === 'POST' && $path === '/v1/checkouts' => Http::response(['id' => 'CHK'.substr(md5($r['merchantTransactionId']), 0, 10), 'result' => ['code' => '000.200.100', 'description' => 'successfully created checkout'], 'integrity' => 'sha384-abc']),
+                $r->method() === 'GET' && $path === '/v1/query' => Http::response($this->queryResult),
                 $r->method() === 'GET' && str_starts_with($path, '/v1/checkouts/') => Http::response($this->paymentResult + ['merchantTransactionId' => OnlinePayment::query()->latest('id')->value('merchant_reference')]),
                 $r->method() === 'POST' && str_starts_with($path, '/v1/registrations/') => Http::response($this->chargeResult + ['amount' => $r['amount'], 'currency' => 'SAR', 'merchantTransactionId' => $r['merchantTransactionId']]),
                 $r->method() === 'DELETE' => Http::response(['result' => ['code' => '000.100.110']]),
@@ -117,7 +121,7 @@ class OnlinePaymentTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r->hasHeader('Authorization', 'Bearer test-token')
             && $r['entityId'] === 'ENT-CARD' && $r['amount'] === '150.00' && $r['currency'] === 'SAR' && $r['paymentType'] === 'DB'
             && $r['createRegistration'] === 'true' && $r['standingInstruction.mode'] === 'INITIAL' && $r['standingInstruction.source'] === 'CIT'
-            && $r['testMode'] === 'EXTERNAL' && $r['merchantTransactionId'] === $p->merchant_reference && $r['customer.email'] === 'trial@sabeel.test' && $r['billing.country'] === 'SA');
+            && $r['testMode'] === 'INTERNAL' && $r['customParameters[3DS2_enrolled]'] === 'true' && $r['merchantTransactionId'] === $p->merchant_reference && $r['customer.email'] === 'trial@sabeel.test' && $r['billing.country'] === 'SA');
 
         $this->get("/settings/subscription/pay/{$p->id}")->assertOk()
             ->assertSee('https://eu-test.oppwa.com/v1/paymentWidgets.js?checkoutId='.$p->checkout_id, false)
@@ -155,11 +159,11 @@ class OnlinePaymentTest extends TestCase
     public function test_mada_and_apple_pay_use_their_own_entities_and_apple_pay_is_not_saved(): void
     {
         $this->startPayment('mada');
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-MADA' && ! isset($r['testMode']));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-MADA' && $r['testMode'] === 'INTERNAL');
         $p = $this->startPayment('applepay', 'yearly');
         $this->assertFalse($p->save_card);
         $this->assertEquals(1500, (float) $p->amount);
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-APPLE' && ! isset($r['createRegistration']));
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-test.oppwa.com/v1/checkouts' && $r['entityId'] === 'ENT-APPLE' && ! isset($r['createRegistration']) && ! isset($r['customParameters[3DS2_enrolled]']));
         $this->get("/settings/subscription/pay/{$p->id}")->assertSee('data-brands="APPLEPAY"', false);
     }
 
@@ -202,6 +206,63 @@ class OnlinePaymentTest extends TestCase
         $this->assertSame('paid', $p->fresh()->status);
         $this->assertSame('active', $this->sub()->status);
         $this->assertSame(1, SubscriptionPayment::where('online_payment_id', $p->id)->count());
+    }
+
+    public function test_result_is_asked_with_the_entity_the_checkout_was_created_with(): void
+    {
+        $p = $this->startPayment('card');
+        $this->assertSame('ENT-CARD', $p->entity_id);
+        config(['hyperpay.entities.card' => 'ENT-CARD-NEW']); // تغيّر الإعداد بعد بدء الدفع
+        $this->get("/settings/subscription/pay/{$p->id}/result")->assertOk()->assertSee('تم الدفع بنجاح');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), "/v1/checkouts/{$p->checkout_id}/payment?entityId=ENT-CARD") && ! str_contains($r->url(), 'ENT-CARD-NEW'));
+    }
+
+    public function test_live_mode_sends_no_test_parameters(): void
+    {
+        config(['hyperpay.mode' => 'live']);
+        $this->startPayment('card');
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://eu-prod.oppwa.com/v1/checkouts' && ! isset($r['testMode']) && ! isset($r['customParameters[3DS2_enrolled]']));
+    }
+
+    public function test_abandoned_checkout_without_a_transaction_expires_after_the_page_ends(): void
+    {
+        $this->paymentResult = ['result' => ['code' => '200.300.404', 'description' => 'invalid or missing parameter']];
+        $p = $this->startPayment('card');
+        $this->travel(20)->minutes();
+        app(\App\Payments\Billing::class)->reconcile();
+        $this->assertSame('initiated', $p->fresh()->status); // صفحة الدفع لم تنتهِ بعد
+
+        $this->travel(20)->minutes();
+        app(\App\Payments\Billing::class)->reconcile();
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/v1/query?') && $r['merchantTransactionId'] === $p->merchant_reference && $r['entityId'] === 'ENT-CARD');
+        $this->assertSame('expired', $p->fresh()->status);
+        $this->assertSame('700.400.580', $p->fresh()->result_code);
+        $this->assertSame('pending', $this->sub()->status);
+    }
+
+    public function test_abandoned_checkout_paid_at_hyperpay_is_completed_from_the_query(): void
+    {
+        $p = $this->startPayment('card', 'monthly', false);
+        $this->paymentResult = ['result' => ['code' => '200.300.404', 'description' => 'invalid or missing parameter']];
+        $this->queryResult = ['result' => ['code' => '000.000.100', 'description' => 'successful request'], 'payments' => [
+            ['id' => 'PAY-OLD', 'paymentType' => 'DB', 'amount' => '150.00', 'currency' => 'SAR', 'merchantTransactionId' => $p->merchant_reference, 'timestamp' => '2026-11-28 10:00:00', 'result' => ['code' => '800.100.151', 'description' => 'declined']],
+            $this->success() + ['merchantTransactionId' => $p->merchant_reference, 'timestamp' => '2026-11-28 09:59:00'],
+        ]];
+        $this->travel(40)->minutes();
+        app(\App\Payments\Billing::class)->reconcile();
+        $this->assertSame('paid', $p->fresh()->status);
+        $this->assertSame('PAY-1', $p->fresh()->gateway_id);
+        $this->assertSame('active', $this->sub()->status);
+    }
+
+    public function test_abandoned_checkout_still_in_3ds_waits(): void
+    {
+        $this->paymentResult = ['result' => ['code' => '200.300.404', 'description' => 'invalid or missing parameter']];
+        $p = $this->startPayment('card');
+        $this->queryResult = ['result' => ['code' => '000.000.100'], 'payments' => [['id' => 'PAY-9', 'paymentType' => 'DB', 'result' => ['code' => '000.200.000', 'description' => 'transaction pending']]]];
+        $this->travel(40)->minutes();
+        app(\App\Payments\Billing::class)->reconcile();
+        $this->assertSame('initiated', $p->fresh()->status);
     }
 
     public function test_auto_renewal_charges_the_saved_card_before_the_period_ends(): void

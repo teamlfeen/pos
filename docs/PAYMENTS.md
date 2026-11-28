@@ -54,7 +54,7 @@
 ## التجربة
 
 - **بلا مفاتيح**: `HYPERPAY_MODE=simulator` (محلي فقط). بطاقات المحاكي: `4111111111111111` تنجح، و`4000000000000002` تُرفض، و`5105105105105100` تنجح ويُرفض تجديدها، و`4464040000000007` تنجح باسم مدى.
-- **بيئة اختبار HyperPay**: `HYPERPAY_MODE=test` مع مفاتيح الاختبار. يُرسل `testMode=EXTERNAL` لفيزا وماستركارد و`customParameters[3DS2_enrolled]=true`. وبطاقات الاختبار من صفحة Test cards في وثائق HyperPay أو من مدير الحساب لديهم.
+- **بيئة اختبار HyperPay**: `HYPERPAY_MODE=test` مع مفاتيح الاختبار. يُرسل `testMode=INTERNAL` لكل الوسائل (محاكي 3DS لدى HyperPay كما في إقامتك؛ EXTERNAL يوجّه إلى MIGS المتوقف) و`customParameters[3DS2_enrolled]=true` للبطاقات. وبطاقات الاختبار من صفحة Test cards في وثائق HyperPay أو من مدير الحساب لديهم.
 - لتجربة التجديد دون انتظار شهر: عدّل `ends_at` للاشتراك إلى الغد ثم شغّل `php artisan billing:renew`.
 - الاختبارات: `tests/Feature/OnlinePaymentTest.php` (‏Http::fake لردود HyperPay).
 

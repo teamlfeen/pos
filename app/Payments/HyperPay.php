@@ -71,14 +71,15 @@ class HyperPay
     }
 
     /**
-     * تهيئة الدفع (POST /v1/checkouts) → {id, integrity?}. حفظ البطاقة = تسجيلها مع أول دفعة (CIT) لتُخصم منها التجديدات لاحقًا (MIT).
+     * تهيئة الدفع (POST /v1/checkouts) → {id, integrity?, entity}. يُحفظ الـ entity مع الدفعة ويُسأل به عن نتيجتها. حفظ البطاقة = تسجيلها مع أول دفعة (CIT) لتُخصم منها التجديدات لاحقًا (MIT).
      *
      * @param  array{email:string, given:string, surname:string, street:string, city:string, state:string, postcode:string, ip?:string}  $customer
      */
     public function prepareCheckout(OnlinePayment $p, array $customer): array
     {
+        $entity = $this->entity($p->method);
         $params = [
-            'entityId' => $this->entity($p->method),
+            'entityId' => $entity,
             'amount' => number_format((float) $p->amount, 2, '.', ''),
             'currency' => $p->currency,
             'paymentType' => 'DB',
@@ -111,15 +112,42 @@ class HyperPay
             throw new GatewayException($data['result']['description'] ?? ('HTTP '.$res->status()), $data['result']['code'] ?? null);
         }
 
-        return ['id' => $data['id'], 'integrity' => $data['integrity'] ?? null];
+        return ['id' => $data['id'], 'integrity' => $data['integrity'] ?? null, 'entity' => $entity];
     }
 
-    /** نتيجة الدفع من الخادم (لا يُعتمد على ما يعود في رابط المتصفح) */
+    /** نتيجة الدفع من الخادم (لا يُعتمد على ما يعود في رابط المتصفح)، بالـ entity الذي أُنشئت به الصفحة */
     public function checkoutStatus(OnlinePayment $p): array
     {
-        $res = $this->client()->get($this->baseUrl().'/v1/checkouts/'.rawurlencode((string) $p->checkout_id).'/payment', ['entityId' => $this->entity($p->method)]);
+        $res = $this->client()->get($this->baseUrl().'/v1/checkouts/'.rawurlencode((string) $p->checkout_id).'/payment', ['entityId' => $p->entity_id ?: $this->entity($p->method)]);
 
         return $res->json() ?? ['result' => ['code' => 'HTTP'.$res->status(), 'description' => 'HTTP '.$res->status()]];
+    }
+
+    /**
+     * البحث عن العملية بمرجعنا (GET /v1/query?merchantTransactionId) بعد أن تنتهي صفحة الدفع:
+     * صفحة الدفع المنتهية ترد 200.300.404 حتى لو دُفعت، فهذا هو المصدر الموثوق للدفعات المتروكة.
+     * يرجع آخر عملية (الناجحة أولًا)، أو رمز 700.400.580 إن لم تُجرَ أي عملية، أو null إن لم ترد HyperPay.
+     */
+    public function findCharge(OnlinePayment $p): ?array
+    {
+        try {
+            $res = $this->client()->get($this->baseUrl().'/v1/query', ['entityId' => $p->entity_id ?: $this->entity($p->method), 'merchantTransactionId' => $p->merchant_reference]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+        $data = $res->json();
+        if (! is_array($data) || ! isset($data['result']['code'])) {
+            return null;
+        }
+        $payments = array_values(array_filter((array) ($data['payments'] ?? []), fn ($x) => is_array($x) && ($x['paymentType'] ?? 'DB') === 'DB'));
+        if ($payments === []) {
+            return str_starts_with($data['result']['code'], '700.400.580') ? ['result' => $data['result']] : null;
+        }
+        usort($payments, fn ($a, $b) => [self::classify($b['result']['code'] ?? '') === 'paid', $b['timestamp'] ?? ''] <=> [self::classify($a['result']['code'] ?? '') === 'paid', $a['timestamp'] ?? '']);
+
+        return $payments[0];
     }
 
     /** خصم متكرر من البطاقة المحفوظة (MIT) */
@@ -195,7 +223,7 @@ class HyperPay
             in_array($code, ['800.100.155', '800.100.162'], true) => __('رفض البنك العملية: الرصيد أو الحد غير كافٍ.'),
             str_starts_with($code, '800.100.') => __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع البنك.'),
             str_starts_with($code, '100.100.') || str_starts_with($code, '100.700.') => __('بيانات البطاقة غير صحيحة.'),
-            str_starts_with($code, '200.300.404') => __('انتهت صفحة الدفع. ابدأ الدفع من جديد.'),
+            str_starts_with($code, '200.300.404') || str_starts_with($code, '700.400.580') => __('انتهت صفحة الدفع دون إتمام العملية. ابدأ الدفع من جديد.'),
             $code === 'NETWORK' => __('تعذّر الوصول إلى بوابة الدفع.'),
             default => __('لم تكتمل عملية الدفع.'),
         };
@@ -229,16 +257,21 @@ class HyperPay
         return [strtoupper(bin2hex($cipher)), strtoupper(bin2hex($iv)), strtoupper(bin2hex($tag))];
     }
 
+    /**
+     * معاملات بيئة الاختبار فقط (كما في إقامتك): testMode=INTERNAL لكل الوسائل يوجّه 3DS إلى محاكي HyperPay
+     * (EXTERNAL صار يوجّهها إلى MIGS لدى Mastercard، وهو متوقف، فتظهر صفحة فارغة ويُرفض الدفع)،
+     * ومحاكاة 3DS2 للبطاقات فقط (Apple Pay يتحقق على الجهاز).
+     */
     private function testParams(string $method, bool $checkout = true): array
     {
         if ($this->isLive()) {
             return [];
         }
         $out = [];
-        if ($method === 'card' && filled(config('hyperpay.test_mode'))) {
+        if (filled(config('hyperpay.test_mode'))) {
             $out['testMode'] = config('hyperpay.test_mode');
         }
-        if ($checkout) {
+        if ($checkout && $method !== 'applepay') {
             $out['customParameters[3DS2_enrolled]'] = 'true';
         }
 

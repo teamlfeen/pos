@@ -26,11 +26,15 @@ class Simulator
         if ($request->method() === 'POST' && $path === '/v1/checkouts') {
             $id = 'SIM'.strtoupper(Str::random(29));
             Cache::put('hpsim:checkout:'.$id, ['params' => $request->data()], now()->addDay());
+            Cache::put('hpsim:ref:'.($request->data()['merchantTransactionId'] ?? ''), $id, now()->addDay());
 
             return ['id' => $id, 'result' => ['code' => '000.200.100', 'description' => 'successfully created checkout'], 'integrity' => null];
         }
         if ($request->method() === 'GET' && preg_match('#^/v1/checkouts/([^/]+)/payment$#', $path, $m)) {
             return $this->checkoutResult($m[1]);
+        }
+        if ($request->method() === 'GET' && $path === '/v1/query') {
+            return $this->query((string) ($request->data()['merchantTransactionId'] ?? ''));
         }
         if ($request->method() === 'POST' && preg_match('#^/v1/registrations/([^/]+)/payments$#', $path, $m)) {
             $reg = Cache::get('hpsim:reg:'.$m[1]);
@@ -66,6 +70,18 @@ class Simulator
         Cache::put('hpsim:checkout:'.$checkoutId, $state, now()->addDay());
 
         return true;
+    }
+
+    /** البحث بمرجعنا: العملية إن أُدخلت بطاقة في صفحة الدفع، وإلا 700.400.580 */
+    private function query(string $reference): array
+    {
+        $id = Cache::get('hpsim:ref:'.$reference);
+        $state = $id ? Cache::get('hpsim:checkout:'.$id) : null;
+        if (! $state || empty($state['card'])) {
+            return ['result' => ['code' => '700.400.580', 'description' => 'cannot find transaction']];
+        }
+
+        return ['result' => ['code' => '000.000.100', 'description' => 'successful request'], 'payments' => [$this->checkoutResult($id)]];
     }
 
     private function checkoutResult(string $id): array

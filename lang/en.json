@@ -5580,7 +5580,7 @@
     "رفض البنك العملية: الرصيد أو الحد غير كافٍ.": "Declined by the bank: insufficient balance or limit.",
     "رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع البنك.": "The bank declined the card. Try another card or contact your bank.",
     "بيانات البطاقة غير صحيحة.": "The card details are invalid.",
-    "انتهت صفحة الدفع. ابدأ الدفع من جديد.": "The payment page expired. Start the payment again.",
+    "انتهت صفحة الدفع دون إتمام العملية. ابدأ الدفع من جديد.": "The payment page expired before the payment was completed. Start the payment again.",
     "تعذّر الوصول إلى بوابة الدفع.": "The payment gateway could not be reached.",
     "المدة الحالية لم تعد متاحة للتجديد.": "The current period is no longer available for renewal.",
     "انتهت صلاحية البطاقة المحفوظة (:date).": "The saved card has expired (:date).",

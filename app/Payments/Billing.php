@@ -56,7 +56,7 @@ class Billing
 
             throw $e instanceof GatewayException ? $e : new GatewayException($e->getMessage());
         }
-        $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity']]);
+        $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity'], 'entity_id' => $checkout['entity']]);
 
         return $payment;
     }
@@ -73,6 +73,20 @@ class Billing
             report($e);
 
             return $payment;
+        }
+        // 200.300.404 = صفحة الدفع انتهت أو لم تُعرف، لا أن الدفع رُفض: يُبحث عن العملية بمرجعنا (درس إقامتك)
+        if (str_starts_with((string) data_get($data, 'result.code'), '200.300.404')) {
+            $charge = $this->gateway->findCharge($payment);
+            $code = (string) data_get($charge, 'result.code', '');
+            if ($charge === null || HyperPay::classify($code) === 'pending') {
+                return $payment; // لا جواب أو ما زالت في 3DS: تُتابَع لاحقًا
+            }
+            if (str_starts_with($code, '700.400.580')) {
+                $payment->update(['status' => 'expired', 'result_code' => '700.400.580', 'result_message' => 'No transaction for this checkout']);
+
+                return $payment;
+            }
+            $data = $charge;
         }
 
         return $this->complete($payment, $data);
@@ -285,22 +299,23 @@ class Billing
     }
 
     /**
-     * الدفعات التي بدأها المالك ولم تعد نتيجتها (أغلق الصفحة مثلًا): يُسأل عنها مرة بعد 30 دقيقة،
-     * وما لم يُدفع خلال يوم يُعلَّم منتهيًا (صفحة الدفع لدى HyperPay تنتهي بعد 30 دقيقة).
+     * الدفعات التي بدأها المالك ولم تعد نتيجتها (أغلق الصفحة مثلًا)، على طريقة إقامتك: تُسأل بعد انتهاء صفحة الدفع
+     * (hyperpay.abandoned_after_minutes)، وverify يبحث بمرجعنا حين تكون الصفحة قد انتهت: لا عملية = منتهية (700.400.580)،
+     * ومدفوعة = تُكمَّل، وما زالت في 3DS أو بلا رد = تُترك للمحاولة التالية. وما بقي بلا جواب يومًا كاملًا يُعلَّم منتهيًا.
      */
     public function reconcile(): int
     {
         $n = 0;
         OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->whereNotNull('checkout_id')
-            ->where('updated_at', '<=', now()->subMinutes(30))->orderBy('id')->limit(100)
+            ->where('updated_at', '<=', now()->subMinutes(config('hyperpay.abandoned_after_minutes', 35)))->orderBy('id')->limit(100)
             ->each(function (OnlinePayment $p) use (&$n) {
+                $n++;
                 $p = $this->verify($p);
                 if (! $p->isFinal() && $p->created_at->lte(now()->subDay())) {
                     $p->update(['status' => 'expired']);
                 } elseif (! $p->isFinal()) {
                     $p->touch();
                 }
-                $n++;
             });
 
         return $n;

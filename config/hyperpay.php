@@ -36,8 +36,12 @@ return [
     // نوع التعليمات الدائمة للخصم المتكرر: RECURRING (مبلغ ومدة ثابتان، وهو الاشتراك) أو UNSCHEDULED
     'standing_instruction_type' => env('HYPERPAY_SI_TYPE', 'RECURRING'),
 
-    // في بيئة الاختبار فقط: testMode لبطاقات فيزا وماستركارد (تطلبه HyperPay)، ومحاكاة 3DS2
-    'test_mode' => env('HYPERPAY_TEST_MODE', 'EXTERNAL'),
+    // في بيئة الاختبار فقط: testMode (INTERNAL = محاكي 3DS لدى HyperPay، وهو ما تعمل به إقامتك؛
+    // EXTERNAL يوجّه 3DS إلى MIGS لدى Mastercard وقد توقف، فلا يكتمل الدفع)، ومحاكاة 3DS2 للبطاقات
+    'test_mode' => env('HYPERPAY_TEST_MODE', 'INTERNAL'),
+
+    // صفحة الدفع لدى HyperPay تنتهي بعد 30 دقيقة: بعد هذه المدة تُتابَع الدفعة المتروكة بالبحث بمرجعها
+    'abandoned_after_minutes' => (int) env('HYPERPAY_ABANDONED_AFTER_MINUTES', 35),
 
     // اسم المتجر في نافذة Apple Pay
     'display_name' => env('HYPERPAY_DISPLAY_NAME', env('APP_NAME', 'Sabeel')),
