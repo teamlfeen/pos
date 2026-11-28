@@ -65,7 +65,9 @@ class QuotationService
         $location = ! empty($d['location_id']) ? Location::where('branch_id', $branch->id)->find($d['location_id']) : null;
         $location ??= Location::where('branch_id', $branch->id)->where('is_active', true)->orderByRaw("CASE WHEN type = 'warehouse' THEN 0 ELSE 1 END")->orderBy('id')->first();
         $list = PriceLists::resolve($branch->establishment_id, $party, $branch->id, ! empty($d['price_list_id']) ? (int) $d['price_list_id'] : null);
-        $lines = $this->sales->priceLines($branch->establishment, $this->inputItems($d['items'] ?? []), $branch->id, $list);
+        $input = $this->inputItems($d['items'] ?? []);
+        $lines = $this->sales->priceLines($branch->establishment, $input, $branch->id, $list);
+        SaleService::assertMinPrices($input, $lines);
 
         return DB::transaction(function () use ($q, $d, $user, $branch, $party, $address, $location, $lines, $list) {
             $fields = [

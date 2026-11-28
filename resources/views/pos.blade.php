@@ -488,6 +488,7 @@
         const REG_LOC = {{ (int) $register->location_id }}; // موقع الصندوق: غيره يُصرف بورقة فسح
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
+        const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) من إعدادات الصندوق
@@ -569,7 +570,7 @@
             if (b) { b.textContent = L ? L.name : ''; b.classList.toggle('hidden', !L); }
         }
         function promoFor(l) {
-            if (l.locked) return null; // سطر طلب أونلاين: العرض محسوب وقت الطلب ومثبّت كخصم
+            if (l.locked || l.manual) return null; // سطر طلب أونلاين: العرض محسوب وقت الطلب ومثبّت كخصم؛ والسعر المعدّل يدويًا بلا عرض (مثل الخادم)
             if (l.listed && !activeList()?.promos) return null; // قائمة الأسعار ما تجتمع مع العروض إلا لو مسموح
             const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
             let best = null;
@@ -766,8 +767,25 @@
         }
         function setUnit(i, uid) {
             const l = cart[i], p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === +uid) ?? null;
-            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price, base: u?.price ?? p.price});
+            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price, base: u?.price ?? p.price, manual: false});
             render();
+        }
+        // أقل سعر بيع للصنف (للوحدة الأساسية): السعر بعد الخصم اليدوي لا ينزل تحته — والخادم يتحقق أيضًا
+        const minErr = (l, price, disc) => {
+            const min = products.find(p => p.id === l.id)?.min, q = (+l.qty || 0) * (l.factor || 1);
+            if (!min || q <= 0 || (!l.manual && price === l.price && !disc)) return null;
+            const unit = ((+l.qty || 0) * price - (disc || 0)) / q;
+            return unit < min - 0.005 ? __('أقل سعر بيع لـ«:name» هو :min').replace(':name', l.name).replace(':min', money(min * (l.factor || 1))) : null;
+        };
+        const canEditPrice = l => CAN_PRICE || l.base <= 0;
+        const priceCell = (l, i) => canEditPrice(l)
+            ? `<input type="number" min="0" step="0.01" value="${money(l.price)}" data-i="${i}" data-f="price"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="${__('السعر')}" title="${__('تعديل السعر')}" class="input w-[5.25rem] !px-1.5 !py-1 text-end text-sm tabular-nums ${l.manual ? 'font-semibold' : ''}" dir="ltr">`
+            : `<div class="pt-1">${money(l.price)}</div>`;
+        function setPrice(l, v) {
+            const e = minErr(l, v, +l.discount || 0);
+            if (e) { flash(e); render(); return false; }
+            Object.assign(l, {price: v, manual: true, fixed: true, listed: false});
+            render(); return true;
         }
         const unitPicker = (l, i) => {
             const p = products.find(x => x.id === l.id);
@@ -836,7 +854,7 @@
                         ${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 max-w-xs !px-2 !py-1 text-xs" placeholder="${__('الرقم التسلسلي (اختياري)')}" dir="ltr">` : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
-                    <td class="text-end tabular-nums max-sm:hidden"><div class="pt-1">${money(l.price)}</div>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
+                    <td class="text-end tabular-nums max-sm:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
                     <td><div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
                         <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('إنقاص')}" ${l.track ? 'disabled' : ''}>−</button>
                         <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? `readonly title="${__('الكمية = عدد القطع')}"` : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="${__('الكمية')}" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
@@ -1250,7 +1268,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -1960,6 +1978,8 @@
         $('vList').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { add(products.find(p => p.id === +b.dataset.v)); $('variantDlg').close(); } });
         $('cart').addEventListener('change', e => {
             const i = e.target.dataset.i, f = e.target.dataset.f; if (i === undefined) return;
+            if (f === 'price') return setPrice(cart[i], Math.max(0, +e.target.value));
+            if (f === 'discount') { const er = minErr(cart[i], cart[i].price, Math.max(0, +e.target.value)); if (er) { flash(er); return render(); } }
             const prev = cart[i][f], l = cart[i], before = snap(l);
             l[f] = Math.max(0, +e.target.value); if (!l.qty) cart.splice(i, 1);
             if (f === 'qty') auditLine(l, before);
@@ -1981,11 +2001,12 @@
             const inp = e.target.closest('input[data-f]'); if (!TOUCH || !inp) return;
             const l = cart[+inp.dataset.i]; if (!l) return;
             if (inp.dataset.f === 'qty') return openPad({title: __('الكمية — ') + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : __('اكتب الكمية'), onOk: (t, v) => setQty(l, v)});
+            if (inp.dataset.f === 'price') return openPad({title: __('السعر — ') + l.name, value: money(l.price), unit: '⃁', validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : minErr(l, v, +l.discount || 0), onOk: (t, v) => setPrice(l, v)});
             openPad({title: __('خصم السطر — ') + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
                 hint: () => __('اكتب مبلغ الخصم على هذا السطر بالريال'),
                 info: (t, v) => { const b = l.qty * l.price, d = Math.min(Math.max(0, v), b);
                     return `<div class="flex items-center justify-between"><span class="text-slate-500">${__('قيمة السطر')}</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">${__('الخصم')} ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${__('بعد الخصم')}</span><b>${sarHtml(b - d)}</b></div>`; },
-                validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : v > l.qty * l.price + 0.004 ? __('الخصم أكبر من قيمة السطر') : null,
+                validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : v > l.qty * l.price + 0.004 ? __('الخصم أكبر من قيمة السطر') : minErr(l, l.price, v),
                 onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
                 onClear: l.discount ? () => { l.discount = 0; render(); } : null});
         });

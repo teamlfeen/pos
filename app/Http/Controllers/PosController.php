@@ -77,6 +77,7 @@ class PosController extends Controller
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
+                    'min' => $p->min_price !== null ? (float) $p->min_price : null,
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
@@ -179,10 +180,11 @@ class PosController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $data = $request->validate(self::saleRules());
-        // تعديل السعر للمدير والمالك فقط
+        // تعديل السعر للمدير والمالك فقط، إلا الصنف بلا سعر (صفر) فيكتب الكاشير سعره
         if (! $request->user()->can('price-override')) {
             unset($data['price_list_id']); // اختيار القائمة يدويًا مثل تعديل السعر؛ قائمة العميل تنطبق تلقائيًا
-            $data['items'] = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $data['items']);
+            $open = Product::where('establishment_id', $request->user()->establishment_id)->whereIn('id', array_column($data['items'], 'product_id'))->where('price', '<=', 0)->pluck('id')->all();
+            $data['items'] = array_map(fn ($i) => in_array((int) $i['product_id'], $open, true) ? $i : array_diff_key($i, ['price' => 1]), $data['items']);
         }
         $data['enforce_discount_limit'] = true; // بدون صلاحية الخصم الحد صفر، وفوق الحد موافقة مدير
         $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
@@ -459,7 +461,7 @@ class PosController extends Controller
 
         return response()->json(['product' => [
             'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => null, 'price' => $product->salePrice(null, (int) $register->branch_id),
-            'unit' => Product::unitLabel($product->unit), 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
+            'unit' => Product::unitLabel($product->unit), 'min' => null, 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
             'vat' => Tax::forSale($product, $est)['vat_rate'], 'category' => null, 'category_id' => null,
             'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
             'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,

@@ -65,6 +65,9 @@ class SaleService
         $approval = ! empty($data['enforce_discount_limit'])
             ? app(PosApprovalService::class)->check($register, $user, array_values($data['items']), $lines, $data['approval_token'] ?? null)
             : null;
+        if (! empty($data['enforce_discount_limit']) && ! $approval) {
+            self::assertMinPrices(array_values($data['items']), $lines);
+        }
         if (($est->settings['block_below_cost'] ?? false) && ! $approval && PosApprovalService::limit($user) !== null) {
             // صافي سعر الوحدة بعد الخصومات (بدون الضريبة) ما ينزل تحت تكلفتها — المدير (بدون حد خصم) أو موافقته تتجاوزه
             foreach ($lines as $l) {
@@ -199,6 +202,28 @@ class SaleService
     }
 
     /** تسعير الأسطر بنفس قواعد نقطة البيع (العروض والضريبة وسعر الفرع) — لعرض السعر */
+    /**
+     * أقل سعر بيع للصنف: السعر المعدّل يدويًا أو بعد الخصم اليدوي لا ينزل تحته (لكل وحدة أساسية).
+     * السعر الرسمي وقوائم الأسعار والعروض يضبطها المالك، فلا تُفحص.
+     */
+    public static function assertMinPrices(array $items, array $lines): void
+    {
+        foreach ($lines as $k => $l) {
+            $min = (float) ($l['product']->min_price ?? 0);
+            $item = $items[$k] ?? [];
+            $manual = isset($item['price']) && $item['price'] !== null;
+            $discount = (float) ($item['discount'] ?? 0);
+            if ($min <= 0 || (! $manual && $discount <= 0)) {
+                continue;
+            }
+            $baseQty = max(0.0001, $l['quantity'] * $l['unit_factor']);
+            $unit = ($l['quantity'] * $l['list_price'] - $discount) / $baseQty;
+            if ($unit < $min - 0.005) {
+                throw ValidationException::withMessages(['items' => __('«:name» بأقل من أقل سعر بيع: :price والحد :min — عدّل السعر أو الخصم.', ['name' => $l['name'], 'price' => number_format($unit, 2), 'min' => number_format($min, 2)])]);
+            }
+        }
+    }
+
     public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
     {
         return $this->lines($est, $items, $branchId, $list, $at);

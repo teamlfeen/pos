@@ -297,6 +297,7 @@ class ProductController extends Controller
             'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
             'unit' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'min_price' => ['nullable', 'numeric', 'min:0', 'lte:price'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'online_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -331,6 +332,8 @@ class ProductController extends Controller
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => __('اختر الوكيل المسؤول عن الضمان.'),
             'scale_code.unique' => __('رقم الميزان مستخدم لصنف آخر.'),
+            'min_price.lte' => __('أقل سعر بيع يجب ألا يتجاوز سعر البيع.'),
+            'min_price.numeric' => __('أقل سعر بيع يجب أن يكون رقمًا.'),
             'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
             'units.*.factor.gt' => __('يجب أن يكون معامل الوحدة أكبر من صفر.'),
         ]);

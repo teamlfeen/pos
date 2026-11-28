@@ -5643,5 +5643,13 @@
     "تُعبّأ من خانة «سعر الأونلاين» في نافذة الصنف ومن الاستيراد، ويبيع بها المتجر الإلكتروني.": "Filled from the “Online price” field in the product dialog and from imports; the online store sells at these prices.",
     "سعره في المتجر الإلكتروني — فارغ = نفس سعر المحل": "Its price in the online store — empty = same as the shop price",
     "الأسعار: يبيع المتجر بـ«سعر الأونلاين» المحدد في نافذة الصنف، والصنف الذي ليس له سعر أونلاين يُباع بسعر المحل.": "Prices: the store sells at the “Online price” set in the product dialog; products without an online price sell at the shop price.",
-    "قائمة سعر الأونلاين": "Online price list"
+    "قائمة سعر الأونلاين": "Online price list",
+    "أقل سعر بيع": "Minimum sale price",
+    "لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم في نقطة البيع": "Sales below it are refused when the price or discount is changed at the POS",
+    "أقل سعر بيع يجب ألا يتجاوز سعر البيع.": "The minimum sale price cannot exceed the sale price.",
+    "أقل سعر بيع يجب أن يكون رقمًا.": "The minimum sale price must be a number.",
+    "«:name» بأقل من أقل سعر بيع: :price والحد :min — عدّل السعر أو الخصم.": "“:name” is below its minimum sale price: :price, minimum :min — change the price or discount.",
+    "أقل سعر بيع لـ«:name» هو :min": "The minimum sale price of “:name” is :min",
+    "تعديل السعر": "Change price",
+    "السعر — ": "Price — "
 }
