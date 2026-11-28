@@ -55,9 +55,13 @@ class ProductController extends Controller
     public function index(Request $request): View|Response
     {
         $est = $request->user()->establishment;
-        $search = trim((string) $request->query('q'));
-        // المتغيرات تظهر تحت صنفها الأب (شاشة المتغيرات)، والبحث برمز/باركود متغير يجيب أبوه
-        $match = fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', $search)
+        $search = preg_replace('/\s+/u', ' ', trim(strtr((string) $request->query('q'), ['٠' => 0, '١' => 1, '٢' => 2, '٣' => 3, '٤' => 4, '٥' => 5, '٦' => 6, '٧' => 7, '٨' => 8, '٩' => 9])));
+        // المتغيرات تظهر تحت صنفها الأب (شاشة المتغيرات)، والبحث برمز/باركود متغير يجيب أبوه.
+        // الرمز الكامل يطابق الرقم أو الباركود، وإلا فكل كلمة يجب أن توجد (بأي ترتيب) في الاسم أو الاسم الإنجليزي أو الرقم أو الوصف أو الماركة
+        $words = array_filter(explode(' ', $search), 'strlen');
+        $match = fn ($q) => $q->where(fn ($q) => collect($words)->each(fn ($w) => $q->where(fn ($q) => $q->where('name', 'like', "%{$w}%")
+            ->orWhere('name_en', 'like', "%{$w}%")->orWhere('sku', 'like', "%{$w}%")->orWhere('description', 'like', "%{$w}%")
+            ->orWhereHas('brand', fn ($b) => $b->where('name', 'like', "%{$w}%")))))
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));

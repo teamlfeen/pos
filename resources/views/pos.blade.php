@@ -711,13 +711,21 @@
 
         // نتائج البحث: صف لكل صنف (المتغيرات تحت صنفها الأب)، hi = الصف المحدد بالأسهم
         let hitList = [], hi = 0;
+        // توحيد النص للبحث: الأرقام العربية والهمزات والتاء المربوطة والألف المقصورة والتشكيل والمسافات
+        const fold = v => String(v ?? '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 1776)
+            .toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+            .replace(/\s+/g, ' ').trim();
+        // نص البحث لكل صنف: الاسم والاسم الإنجليزي والرقم والباركودات والماركة والتصنيف والصنف الأب والوصف
+        const hay = p => p._h ??= fold([p.name, p.en, p.sku, ...p.barcodes.map(b => b.code), ...p.units.map(u => u.code), p.brand, p.category, p.group, p.variant, p.desc].filter(Boolean).join(' | '));
         function searchList(q) {
-            q = normCode(q);
+            q = fold(q);
             if (!q) return [];
-            const hits = products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)) || (p.group || '').toLowerCase().includes(q)));
+            // كل كلمة يجب أن توجد، بأي ترتيب
+            const words = q.split(' ');
+            const hits = products.filter(p => p.sku !== 'DELIVERY' && words.every(w => hay(p).includes(w)));
             const list = groupList(hits);
-            // رقم الصنف المطابق أولًا، ثم ما يبدأ رقمه أو اسمه بالنص، ثم الباقي بالترتيب
-            const rank = p => p.sku.toLowerCase() === q ? 3 : p.sku.toLowerCase().startsWith(q) ? 2 : p.name.toLowerCase().startsWith(q) ? 1 : 0;
+            // رقم الصنف المطابق أولًا، ثم ما يبدأ رقمه أو اسمه بالنص، ثم ما فيه النص متصلًا، ثم الباقي بالترتيب
+            const rank = p => { const sku = fold(p.sku), name = fold(p.name); return sku === q ? 4 : sku.startsWith(q) ? 3 : name.startsWith(q) ? 2 : hay(p).includes(q) ? 1 : 0; };
             return list.sort((x, y) => rank(y) - rank(x)).slice(0, 30);
         }
         // المتغيرات تتجمع تحت صنفها الأب (بطاقة وحدة بنطاق السعر ومجموع الرصيد)
@@ -733,8 +741,9 @@
             return list;
         }
         function renderHits() {
-            const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '');
-            hitList = codeHit(q) ? [] : searchList(q); // الباركود الكامل ما يحتاج قائمة
+            const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '').trim(), exact = codeHit(q);
+            // الرمز الكامل (رقم الصنف أو الباركود) يظهر صنفه وحده، وEnter يضيفه
+            hitList = exact ? [exact.p] : searchList(q);
             hi = Math.min(hi, Math.max(0, hitList.length - 1));
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
             box.classList.toggle('hidden', !open); $('scan').setAttribute('aria-expanded', open);
@@ -745,21 +754,21 @@
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
                     ${HAS_IMG ? (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-400 dark:bg-slate-800">${esc(p.name.trim().charAt(0))}</div>`) : ''}
                     <div class="min-w-0 flex-1">
-                        <div class="truncate font-medium">${esc(p.name)}${p.group ? ` <span class="badge">${p.count} ${__('متغير')}</span>` : ''}</div>
-                        <div class="truncate text-xs text-slate-500">${p.group ? '' : `<span dir="ltr">${esc(p.sku)}</span> · `}${stockTxt(p)}${!p.group && p.units.length ? ' · ' + p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ') : ''}</div>
+                        <div class="truncate font-medium">${esc(p.name)}${p.group === true ? ` <span class="badge">${p.count} ${__('متغير')}</span>` : ''}</div>
+                        <div class="truncate text-xs text-slate-500">${p.group === true ? '' : `<span dir="ltr">${esc(p.sku)}</span> · `}${stockTxt(p)}${!p.group && p.units.length ? ' · ' + p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ') : ''}</div>
                     </div>
-                    <div class="shrink-0 text-end font-bold tabular-nums">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</div>
+                    <div class="shrink-0 text-end font-bold tabular-nums">${p.group === true ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</div>
                 </div>`).join('');
             $('hit' + hi)?.scrollIntoView({block: 'nearest'});
         }
         function pickHit(i, times = 1) {
             const p = hitList[i]; if (!p) return;
-            if (p.group) pickVariant(p.id);
+            if (p.group === true) pickVariant(p.id);
             else if (p.track) { add(p); for (let k = 1; k < Math.round(times); k++) addSerial(p); }
             else if (p.weighed && times === 1) { $('scan').value = ''; hi = 0; renderHits(); return askWeight(p); }
             else add(p, times);
             $('scan').value = ''; hi = 0; renderHits();
-            if (!p.group) focusScan();
+            if (p.group !== true) focusScan();
         }
         const usedSerials = () => new Set(cart.flatMap(l => l.serials || []));
         function addSerial(p, serial = null) {
@@ -1852,8 +1861,8 @@
             q = q.trim(); if (!q) return [];
             if (codeHit(q)) return [codeHit(q)];
             const sc = scaleHit(q); if (sc?.p) return [sc];
-            const s = normCode(q);
-            return products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s))).slice(0, 8).map(p => ({p, qty: 1}));
+            const words = fold(q).split(' ');
+            return products.filter(p => p.sku !== 'DELIVERY' && words.every(w => hay(p).includes(w))).slice(0, 8).map(p => ({p, qty: 1}));
         }
         function pcShow(hit) {
             const p = hit.p, qtyTxt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3});
