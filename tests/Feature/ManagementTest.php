@@ -41,7 +41,11 @@ class ManagementTest extends TestCase
 
         $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'iban' => 'SA12', 'is_active' => 1])->assertSessionHasErrors('iban');
         $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية الدمام', 'branch_id' => $branch->id, 'is_active' => 1])->assertSessionHasNoErrors();
-        $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'iban' => 'SA0380000000608010167519', 'is_active' => 1])->assertSessionHasNoErrors();
+        // البنك يطلب اسمه والآيبان، والنقدية تُحفظ بلا بيانات بنكية
+        $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'is_active' => 1])->assertSessionHasErrors(['iban', 'bank_name']);
+        $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'bank_name' => 'بنك الرياض', 'iban' => 'SA03 8000 0000 6080 1016 7519', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية جدة', 'bank_name' => 'أي شيء', 'iban' => 'SA0380000000608010167519', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertNull(FinancialAccount::where('name', 'نقدية جدة')->value('iban'));
         $cash = FinancialAccount::where('name', 'نقدية الدمام')->first();
         $bank = FinancialAccount::where('name', 'بنك الرياض')->first();
 

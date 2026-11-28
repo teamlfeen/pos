@@ -38,9 +38,10 @@
         <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الفرع (اختياري)') }}</label><select name="branch_id" class="input"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('بنك الرياض - المبيعات') }}"></div>
-        <div><label class="label">{{ __('البنك') }}</label><input name="bank_name" class="input"></div>
-        <div><label class="label">{{ __('رقم الحساب') }}</label><input name="account_number" class="input" dir="ltr"></div>
-        <div class="sm:col-span-2"><label class="label">{{ __('الآيبان') }}</label><input name="iban" class="input" dir="ltr" placeholder="SA0000000000000000000000"></div>
+        {{-- الحقول حسب النوع: البنك (اسمه ورقم الحساب والآيبان)، والمحفظة (مزودها ورقمها)، والنقدية بلا شيء --}}
+        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input name="bank_name" class="input" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>
+        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label">{{ __('رقم الحساب') }}</label><input name="account_number" class="input" dir="ltr"></div>
+        <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block"><label class="label">{{ __('الآيبان') }} <span class="text-rose-500">*</span></label><input name="iban" class="input" dir="ltr" placeholder="SA0000000000000000000000" maxlength="34"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 </x-layouts.app>

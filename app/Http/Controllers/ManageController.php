@@ -309,18 +309,31 @@ class ManageController extends Controller
                 'branch_id' => ['nullable', $branch],
                 'type' => ['required', Rule::in(array_keys(FinancialAccount::TYPES))],
                 'name' => ['required', 'string', 'max:255'],
-                'bank_name' => ['nullable', 'string', 'max:100'],
-                'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
+                // البنك يطلب اسم البنك والآيبان، والمحفظة مزودها ورقمها، والنقدية بلا بيانات بنكية
+                'bank_name' => ['nullable', 'required_if:type,bank', 'string', 'max:100'],
+                'iban' => ['nullable', 'required_if:type,bank', 'regex:/^SA\d{22}$/'],
                 'account_number' => ['nullable', 'string', 'max:40'],
             ],
         };
+        if ($type === 'account' && $request->filled('iban')) {
+            $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
+        }
 
         $rules += $active;
         $data = $request->validate($rules, [
             'iban.regex' => __('يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.'),
+            'iban.required_if' => __('اكتب الآيبان للحساب البنكي.'),
+            'bank_name.required_if' => __('اكتب اسم البنك.'),
             'driver.required_if' => __('اختر مزود الربط.'),
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
         ]);
+        if ($type === 'account') {
+            if ($data['type'] === 'cash') {
+                $data['bank_name'] = $data['iban'] = $data['account_number'] = null;
+            } elseif ($data['type'] === 'wallet') {
+                $data['iban'] = null;
+            }
+        }
         if ($type === 'branch') {
             $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
             if (! empty($address['short_address'])) {
