@@ -152,7 +152,7 @@
                     <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th></tr></thead>
                     <tbody>
                     @foreach ($payments as $p)
-                        <tr>
+                        <tr class="whitespace-nowrap">
                             <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
                             <td>{{ $p->plan->name }}</td>
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>

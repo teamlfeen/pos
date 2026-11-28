@@ -120,7 +120,7 @@
             <div class="mt-6 flex justify-center">
                 <div class="inline-flex rounded-full border border-slate-200 p-1 text-sm dark:border-slate-700" role="tablist" data-cycle-switch data-default="{{ $defaultCycle }}">
                     @foreach ($cycles as $c)
-                        <button type="button" data-cycle="{{ $c }}" class="rounded-full px-3 py-1.5 font-medium sm:px-4" aria-pressed="false">{{ $cycleNames[$c] }}@if ($ref && $ref->savingPct($c) > 0) <span class="text-xs opacity-70"><bdi>−{{ $ref->savingPct($c) }}%</bdi></span>@endif</button>
+                        <button type="button" data-cycle="{{ $c }}" class="rounded-full px-3 py-1.5 font-medium sm:px-4" aria-pressed="false">{{ $cycleNames[$c] }}@if ($ref && $ref->savingPct($c) > 0) <span class="text-xs opacity-70"><bdi dir="ltr">−{{ $ref->savingPct($c) }}%</bdi></span>@endif</button>
                     @endforeach
                 </div>
             </div>
