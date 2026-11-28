@@ -6,7 +6,7 @@
     $grouped = collect($groups)->flatten()->flip();
     $ready = $counts['create'] + $counts['update'];
     $badge = ['create' => 'badge-good', 'update' => '', 'skip' => 'badge-warn', 'error' => 'badge-bad'];
-    $link = fn ($r) => ! empty($r['id']) ? ($import->type === 'products' ? route('products', ['q' => $r['key'] ?? $r['label']]) : route('parties.show', $r['id'])) : null;
+    $link = fn ($r) => ! empty($r['id']) ? match ($import->type) { 'products' => route('products', ['q' => $r['key'] ?? $r['label']]), 'employees' => route('hr.employees.show', $r['id']), default => route('parties.show', $r['id']) } : null;
     $tabs = ['' => [__('الكل'), $import->total_rows], 'create' => [__('جديد'), $counts['create']], 'update' => [__('تحديث'), $counts['update']], 'skip' => [__('تجاهل'), $counts['skip']], 'error' => [__('أخطاء'), $counts['error']], 'warnings' => [__('تنبيهات'), $warned]];
 @endphp
 <x-layouts.app :title="__('استيراد').' '.$import->typeLabel().' '.$import->number">
@@ -102,7 +102,7 @@
         </div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th class="w-14">{{ __('الصف') }}</th><th class="w-20">{{ __('النتيجة') }}</th><th>{{ $import->type === 'products' ? __('الصنف') : __('الاسم') }}</th><th>{{ $import->type === 'products' ? __('الرمز / الباركود') : __('الرمز / الجوال') }}</th><th>{{ __('ملاحظات') }}</th></tr></thead>
+                <thead><tr><th class="w-14">{{ __('الصف') }}</th><th class="w-20">{{ __('النتيجة') }}</th><th>{{ $import->type === 'products' ? __('الصنف') : __('الاسم') }}</th><th>{{ match ($import->type) { 'products' => __('الرمز / الباركود'), 'employees' => __('الرقم / الهوية / الجوال'), default => __('الرمز / الجوال') } }}</th><th>{{ __('ملاحظات') }}</th></tr></thead>
                 <tbody>
                 @forelse ($list as $r)
                     <tr>

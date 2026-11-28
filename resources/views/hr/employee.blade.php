@@ -46,7 +46,7 @@
                 <dt class="text-slate-500">{{ __('الحالة الاجتماعية') }}</dt><dd>{{ __(Employee::MARITAL[$e->marital_status] ?? '—') }}</dd>
                 <dt class="text-slate-500">{{ __('الجوال') }}</dt><dd dir="ltr" class="text-end">{{ $e->phone ?? '—' }}</dd>
                 <dt class="text-slate-500">{{ __('البريد') }}</dt><dd dir="ltr" class="truncate text-end">{{ $e->email ?? '—' }}</dd>
-                <dt class="text-slate-500">{{ __('حساب الدخول') }}</dt><dd>{{ $e->user?->email ?? __('بدون') }}</dd>
+                <dt class="text-slate-500">{{ __('حساب الدخول') }}</dt><dd class="truncate">@if ($e->user)@can('users')<a href="{{ route('users.index', ['q' => $e->user->email]) }}" class="underline decoration-dotted" dir="ltr">{{ $e->user->email }}</a>@else<span dir="ltr">{{ $e->user->email }}</span>@endcan · {{ __($e->user->roleName()) }}@unless ($e->user->is_active) · {{ __('موقوف') }}@endunless @else{{ __('بدون') }}@endif</dd>
                 <dt class="text-slate-500">{{ __('الدوام') }}</dt><dd dir="ltr" class="text-end">{{ substr($e->shift_start, 0, 5) }} – {{ substr($e->shift_end, 0, 5) }}</dd>
                 <dt class="text-slate-500">{{ __('الإجازة الأسبوعية') }}</dt><dd>{{ collect($e->weeklyOff())->map(fn ($d) => __(Employee::DAYS[$d] ?? $d))->join(app()->getLocale() === 'en' ? ', ' : '، ') }}</dd>
                 @if ($e->end_date)<dt class="text-slate-500">{{ __('انتهاء الخدمة') }}</dt><dd><span dir="ltr">{{ $e->end_date->format('Y-m-d') }}</span> — {{ $e->end_reason }}</dd>@endif

@@ -13,14 +13,18 @@ use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
 use App\Services\AdvanceService;
+use App\Services\EmployeeImport;
 use App\Services\EndOfServiceService;
+use App\Support\Spreadsheet;
 use App\Services\HrService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 /** الموارد البشرية: الموظفين، الحضور والانصراف، الإجازات، مسيرات الرواتب */
 class HrController extends Controller
@@ -52,7 +56,7 @@ class HrController extends Controller
 
     // ── الموظفين ──
 
-    public function index(Request $request): View
+    public function index(Request $request): View|Response
     {
         $u = $this->guard($request);
         $q = trim((string) $request->query('q'));
@@ -71,7 +75,13 @@ class HrController extends Controller
             ->when($request->query('nationality') === 'saudi', fn ($w) => $w->where('nationality', 'SA'))
             ->when($request->query('nationality') === 'foreign', fn ($w) => $w->where('nationality', '!=', 'SA'))
             ->when($request->query('docs') === 'expiring', fn ($w) => $w->whereIn('id', $alerts->map(fn ($x) => $x[0]->id)))
-            ->orderBy('code')->paginate(25)->withQueryString();
+            ->orderBy('code');
+        // التصدير بنفس الفلتر وبأعمدة الاستيراد، فيُعدَّل الملف ويُعاد استيراده
+        if ($format = Spreadsheet::format($request->query('export'))) {
+            return Spreadsheet::download('employees-'.now($this->tz())->format('Y-m-d'), array_column(EmployeeImport::FIELDS, 0),
+                $employees->get()->map(fn ($e) => EmployeeImport::row($e)), $format, __('الموظفين'));
+        }
+        $employees = $employees->paginate(25)->withQueryString();
 
         return view('hr.index', [
             'employees' => $employees,
@@ -94,6 +104,8 @@ class HrController extends Controller
             'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
             'departments' => Department::whereIn('branch_id', $u->branchIds())->orderBy('name')->get(['id', 'name', 'branch_id']),
             'users' => User::where('establishment_id', $u->establishment_id)->whereNotIn('id', Employee::whereNotNull('user_id')->pluck('user_id'))->orderBy('name')->get(['id', 'name', 'email']),
+            // إنشاء حساب دخول من ملف الموظف لمن يملك صلاحية المستخدمين
+            'roles' => $u->can('users') ? \App\Models\Role::where('establishment_id', $u->establishment_id)->orderBy('name')->get(['id', 'name']) : collect(),
         ];
     }
 
@@ -125,8 +137,14 @@ class HrController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $u = $this->guard($request);
+        $account = $this->newAccount($request, $u);
         $data = $this->validated($request, $u);
-        $employee = Employee::create($data + ['establishment_id' => $u->establishment_id, 'code' => $data['code'] ?? Employee::nextCode($u->establishment_id)]);
+        $employee = DB::transaction(function () use ($data, $u, $account) {
+            $employee = Employee::create($data + ['establishment_id' => $u->establishment_id, 'code' => $data['code'] ?? Employee::nextCode($u->establishment_id)]);
+            $this->createAccount($employee, $account);
+
+            return $employee;
+        });
 
         return redirect()->route('hr.employees.show', $employee)->with('status', __('تمت إضافة الموظف :name.', ['name' => $employee->name]));
     }
@@ -134,9 +152,47 @@ class HrController extends Controller
     public function update(Request $request, Employee $employee): RedirectResponse
     {
         $this->own($request, $employee);
-        $employee->update($this->validated($request, $request->user(), $employee));
+        $account = $this->newAccount($request, $request->user());
+        $data = $this->validated($request, $request->user(), $employee);
+        DB::transaction(function () use ($employee, $data, $account) {
+            $employee->update($data);
+            $this->createAccount($employee, $account);
+        });
 
-        return back()->with('status', __('تم تحديث بيانات الموظف.'));
+        return back()->with('status', $account ? __('تم تحديث بيانات الموظف وإنشاء حساب دخول له.') : __('تم تحديث بيانات الموظف.'));
+    }
+
+    /**
+     * «إنشاء حساب دخول جديد» في نافذة الموظف (user_id=new): بريد وكلمة مرور ودور، والاسم والجوال والفرع من ملف الموظف.
+     *
+     * @return array{email: string, password: string, role_id: int}|null
+     */
+    private function newAccount(Request $request, User $u): ?array
+    {
+        if ($request->input('user_id') !== 'new') {
+            return null;
+        }
+        abort_unless($u->can('users'), 403);
+        $request->merge(['user_id' => null]);
+        $data = $request->validate([
+            'account_email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'account_password' => ['required', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
+            'account_role_id' => ['required', Rule::exists('roles', 'id')->where('establishment_id', $u->establishment_id)],
+        ], [], ['account_email' => __('بريد الدخول'), 'account_password' => __('كلمة المرور'), 'account_role_id' => __('الدور')]);
+        app(\App\Platform\PlanLimits::class)->assertCanAdd($u->establishment_id, 'users', 'account_email');
+
+        return ['email' => mb_strtolower($data['account_email']), 'password' => $data['account_password'], 'role_id' => (int) $data['account_role_id']];
+    }
+
+    private function createAccount(Employee $employee, ?array $account): void
+    {
+        if (! $account) {
+            return;
+        }
+        $phone = preg_match('/^(\+?966|0)?5\d{8}$/', (string) $employee->phone) ? $employee->phone : null;
+        $user = User::create($account + ['name' => $employee->name, 'phone' => $phone, 'establishment_id' => $employee->establishment_id, 'role' => 'staff', 'is_active' => true]);
+        $user->branches()->sync([$employee->branch_id]);
+        $employee->update(['user_id' => $user->id]);
     }
 
     private function validated(Request $request, User $u, ?Employee $employee = null): array
@@ -157,7 +213,7 @@ class HrController extends Controller
             'email' => ['nullable', 'email', 'max:150'],
             'job_title' => ['nullable', 'string', 'max:100'],
             'branch_id' => ['required', 'integer', Rule::in($u->branchIds()->all())],
-            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('establishment_id', $est)],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->whereIn('branch_id', $u->branchIds()->all())],
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('establishment_id', $est), Rule::unique('employees', 'user_id')->ignore($employee?->id)],
             'employment_type' => ['required', Rule::in(array_keys(Employee::EMPLOYMENT_TYPES))],
             'status' => ['required', Rule::in(array_keys(Employee::STATUSES))],

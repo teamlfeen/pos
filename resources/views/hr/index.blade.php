@@ -1,6 +1,8 @@
 @php use App\Models\Employee; @endphp
 <x-layouts.app :title="__('الموظفين')" :subtitle="__('ملفات الموظفين ووثائقهم ورواتبهم في كل الفروع')">
     <x-slot:actions>
+        <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>
+        <a href="{{ route('imports.index', ['type' => 'employees']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-employee')">{{ __('+ موظف') }}</button>
     </x-slot:actions>
 

@@ -98,13 +98,14 @@ class DataImporter
             'opening_balance' => ['الرصيد الافتتاحي (له علينا)', ['الرصيد الافتتاحي', 'opening balance', 'الرصيد', 'balance', 'المستحق', 'credit amount'], false, '0'],
             'notes' => ['ملاحظات', ['notes', 'note', 'ملاحظة', 'remarks'], false, ''],
         ],
+        'employees' => EmployeeImport::FIELDS,
     ];
 
     public const ACTIONS = ['create' => 'جديد', 'update' => 'تحديث', 'skip' => 'تجاهل', 'error' => 'خطأ'];
 
     public function __construct(private StockService $stock, private PartyAddressService $addresses) {}
 
-    public const ENTITY = ['products' => 'product', 'customers' => 'customer', 'suppliers' => 'supplier'];
+    public const ENTITY = ['products' => 'product', 'customers' => 'customer', 'suppliers' => 'supplier', 'employees' => 'employee'];
 
     /** أعمدة المواقع في ملفات الأنظمة الأخرى: «4 Quantity» و«4 Retail Price»… (رقم الموقع ثم الحقل) */
     public const GROUP_FIELDS = [
@@ -238,7 +239,11 @@ class DataImporter
                     $raw['_groups'][$key][$f] = trim((string) ($cells[$col] ?? ''));
                 }
             }
-            $r = $import->type === 'products' ? $this->analyzeProduct($raw, $ctx, $import) : $this->analyzeParty($raw, $ctx, $import);
+            $r = match ($import->type) {
+                'products' => $this->analyzeProduct($raw, $ctx, $import),
+                'employees' => app(EmployeeImport::class)->analyze($raw, $ctx, $import),
+                default => $this->analyzeParty($raw, $ctx, $import),
+            };
             $r['row'] = $i + 2; // رقم الصف في الملف (بعد العناوين)
             if (in_array($r['action'], ['create', 'update'], true)) {
                 $this->customValues($r, $raw, $cf);
@@ -300,7 +305,11 @@ class DataImporter
         foreach ($rows as $r) {
             if (in_array($r['action'], ['create', 'update'], true)) {
                 try {
-                    $id = DB::transaction(fn () => $import->type === 'products' ? $this->saveProduct($r, $import, $user) : $this->saveParty($r, $import));
+                    $id = DB::transaction(fn () => match ($import->type) {
+                        'products' => $this->saveProduct($r, $import, $user),
+                        'employees' => app(EmployeeImport::class)->save($r, $import),
+                        default => $this->saveParty($r, $import),
+                    });
                     $r['id'] = $id;
                     $r['action'] === 'create' ? $created++ : $updated++;
                 } catch (\Throwable $e) {
@@ -361,6 +370,11 @@ class DataImporter
         return $v === '' || ! is_numeric($v) ? null : (float) $v;
     }
 
+    public static function digitsOf(string $v): string
+    {
+        return self::digits($v);
+    }
+
     private static function digits(string $v): string
     {
         return preg_replace('/\D/', '', strtr($v, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
@@ -414,6 +428,10 @@ class DataImporter
                 'moved' => $groupLocations ? DB::table('stock_movements')->whereIn('location_id', array_column($groupLocations, 'id'))
                     ->select('product_id', 'location_id')->distinct()->get()->map(fn ($m) => $m->product_id.':'.$m->location_id)->flip()->all() : [],
             ];
+        }
+
+        if ($import->type === 'employees') {
+            return EmployeeImport::context($import);
         }
 
         return ['parties' => Party::where('establishment_id', $estId)->get(['id', 'code', 'legacy_code', 'name', 'phone', 'vat_number', 'is_customer', 'is_supplier', 'kind', 'opening_balance'])];

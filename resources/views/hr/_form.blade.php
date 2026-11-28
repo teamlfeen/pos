@@ -23,7 +23,16 @@
     <div><label class="label">{{ __('الحالة') }}</label><select name="status" class="input">@foreach (Employee::STATUSES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('تاريخ انتهاء الخدمة') }}</label><input name="end_date" type="date" class="input"></div>
     <div><label class="label">{{ __('سبب انتهاء الخدمة') }}</label><input name="end_reason" class="input" placeholder="{{ __('استقالة، انتهاء عقد…') }}"></div>
-    <div class="sm:col-span-2"><label class="label">{{ __('حساب الدخول (للتطبيق وتسجيل الحضور)') }}</label><select name="user_id" class="input"><option value="">{{ __('بدون حساب') }}</option>@foreach ($users as $usr)<option value="{{ $usr->id }}">{{ $usr->name }} — {{ $usr->email }}</option>@endforeach @isset($e)@if ($e->user)<option value="{{ $e->user->id }}">{{ $e->user->name }} — {{ $e->user->email }}</option>@endif @endisset</select></div>
+    {{-- ربط الموظف بمستخدم: حساب موجود غير مربوط، أو إنشاء حساب جديد ببريد وكلمة مرور ودور (لمن يملك صلاحية المستخدمين) --}}
+    <div class="sm:col-span-2"><label class="label">{{ __('حساب الدخول (للتطبيق وتسجيل الحضور)') }}</label><select name="user_id" class="input"><option value="">{{ __('بدون حساب') }}</option>@if ($roles->isNotEmpty())<option value="new">+ {{ __('إنشاء حساب دخول جديد') }}</option>@endif @foreach ($users as $usr)<option value="{{ $usr->id }}">{{ $usr->name }} — {{ $usr->email }}</option>@endforeach @isset($e)@if ($e->user)<option value="{{ $e->user->id }}">{{ $e->user->name }} — {{ $e->user->email }}</option>@endif @endisset</select></div>
+    @if ($roles->isNotEmpty())
+        <div class="hidden gap-3 rounded-xl border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-3 dark:border-slate-700 [form:has(option[value=new]:checked)_&]:grid">
+            <div><label class="label">{{ __('بريد الدخول') }}</label><input name="account_email" type="email" class="input" dir="ltr" autocomplete="off"></div>
+            <div><label class="label">{{ __('كلمة المرور') }}</label><input name="account_password" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="{{ __('8 أحرف على الأقل، حروف وأرقام') }}"></div>
+            <div><label class="label">{{ __('الدور') }}</label><select name="account_role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ __($r->name) }}</option>@endforeach</select></div>
+            <p class="text-xs text-slate-500 sm:col-span-3">{{ __('يُنشأ المستخدم باسم الموظف وجواله، ويُربط بفرعه، ويظهر الربط في صفحة المستخدمين.') }}</p>
+        </div>
+    @endif
 
     <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('الهوية والإقامة') }}</h4>
     <div><label class="label">{{ __('نوع الهوية') }}</label><select name="id_type" class="input">@foreach (Employee::ID_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>

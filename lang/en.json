@@ -5783,5 +5783,13 @@
     "الشعار": "Logo",
     "حذف الشعار": "Remove logo",
     "PNG أو JPG حتى 1 ميجابايت. يظهر في وسط رأس فاتورة A4 وأعلى الإيصال الحراري، والأفضل خلفية بيضاء.": "PNG or JPG up to 1 MB. Shown in the centre of the A4 invoice header and at the top of the thermal receipt; a white background works best.",
-    "مشاركة PDF": "Share PDF"
+    "مشاركة PDF": "Share PDF",
+    "إنشاء حساب دخول جديد": "Create a new login account",
+    "بريد الدخول": "Login email",
+    "8 أحرف على الأقل، حروف وأرقام": "At least 8 characters, letters and numbers",
+    "يُنشأ المستخدم باسم الموظف وجواله، ويُربط بفرعه، ويظهر الربط في صفحة المستخدمين.": "The user is created with the employee's name and mobile, linked to their branch, and the link shows on the Users page.",
+    "الموظف:": "Employee:",
+    "تم تحديث بيانات الموظف وإنشاء حساب دخول له.": "Employee updated and a login account created.",
+    "الرقم / الهوية / الجوال": "No. / ID / Mobile",
+    "يُتعرَّف على الموظف الموجود برقمه الوظيفي أو رقم هويته أو جواله. الحقول الناقصة تأخذ قيمًا افتراضية (سعودي، ذكر، دوام كامل، على رأس العمل، الفرع الأول، والمباشرة اليوم) مع تنبيه، والقسم الجديد يُضاف للفرع. ملف «تصدير» من صفحة الموظفين يُعاد استيراده لتحديث البيانات.": "An existing employee is matched by employee number, ID number or mobile. Missing fields get sensible defaults (Saudi, male, full time, active, first branch, hire date today) with a warning, and a new department is added to the branch. A file exported from the Employees page can be re-imported to update data."
 }
