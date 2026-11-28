@@ -27,3 +27,6 @@ Homestead.yaml
 Thumbs.db
 /public/staff
 /public/downloads
+
+# تطبيق الموظف صار مستودعًا مستقلًا: sabeel-pos-app
+/mobile/
