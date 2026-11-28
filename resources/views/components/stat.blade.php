@@ -16,7 +16,9 @@
         ])><x-icon :name="$icon" /></span>
         <div class="order-3 min-w-0 basis-full @[16rem]:order-none @[16rem]:basis-0 @[16rem]:flex-1">
             <span @class([
-                'block whitespace-nowrap text-lg font-bold leading-tight tracking-tight tabular-nums @[11rem]:text-xl @[16rem]:text-2xl',
+                'block text-lg font-bold leading-tight tracking-tight tabular-nums @[11rem]:text-xl @[16rem]:text-2xl',
+                'whitespace-nowrap' => $money || is_numeric($value),
+                'break-words' => ! $money && ! is_numeric($value),
                 'text-emerald-600 dark:text-emerald-400' => $tone === 'good',
                 'text-rose-600 dark:text-rose-400' => $tone === 'bad',
                 'text-amber-600 dark:text-amber-400' => $tone === 'warn',
