@@ -5275,5 +5275,15 @@
     "−12.5 = خصم": "−12.5 = discount",
     "🎂 هدية عيد الميلاد (نقاط، 0 = بدون)": "🎂 Birthday gift (points, 0 = none)",
     "🔑 رمز موافقة": "🔑 Approval PIN",
-    "المزيد": "More"
+    "المزيد": "More",
+    "على من؟": "Charged to",
+    "المحل (مصروف)": "Shop (expense)",
+    "عهدة": "Custody",
+    "استرداد عهدة": "Custody return",
+    "صرف نثري": "Petty cash",
+    "اختر الموظف.": "Choose the employee.",
+    "اختر الموظف المستلم للعهدة.": "Choose the employee receiving the custody.",
+    "سلفة من درج :register": "Advance from the :register drawer",
+    "سلفة لـ :name (:n قسط)": "Advance to :name (:n installments)",
+    "عهدة لـ :name": "Custody to :name"
 }

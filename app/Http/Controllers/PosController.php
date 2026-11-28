@@ -7,6 +7,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\CustomerDeposit;
 use App\Models\CustomerGroup;
+use App\Models\Employee;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
@@ -18,6 +19,8 @@ use App\Models\PosVoid;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\SerialNumber;
+use App\Models\User;
+use App\Services\AdvanceService;
 use App\Services\AccountTransferService;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
@@ -116,6 +119,12 @@ class PosController extends Controller
             // حسابات الطرف الثاني لسحب/إيداع الدرج (خزنة، بنك، صندوق آخر) — بدون درج هذا الصندوق
             // الترتيب: خزنة (نقدية غير مربوطة بصندوق) ثم البنوك والمحافظ ثم أدراج الصناديق الثانية؛ عهد المحصّلين لها شاشتها
             'drawerAccounts' => $register && $user->can('manage-cash') ? self::drawerAccounts($user->establishment_id, $register) : collect(),
+            // الصرف النثري على موظف: سلفة (تُخصم من راتبه) لمن لديه صلاحية الموارد البشرية، أو عهدة تُسوّى لاحقًا
+            'advanceEmployees' => $register && $user->can('manage-cash') && $user->can('hr')
+                ? Employee::where('establishment_id', $user->establishment_id)->where('status', 'active')->whereIn('branch_id', $user->branchIds())->orderBy('name')->get(['id', 'name', 'code']) : collect(),
+            'custodians' => $register && $user->can('manage-cash') ? self::custodians($user) : collect(),
+            // عهد عليها رصيد: تُسترد نقدًا إلى الدرج من «إيداع في الدرج»
+            'custodyAccounts' => $register && $user->can('manage-cash') ? self::custodyAccounts($user->establishment_id) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
             'scale' => ScaleBarcode::settings($user->establishment),
             'vatRate' => (float) $user->establishment->vat_rate,
@@ -185,12 +194,17 @@ class PosController extends Controller
         abort_unless($user->can('manage-cash'), 403);
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
-            'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense'])],
+            // الصرف النثري ثلاثة: expense على المحل، وadvance سلفة على موظف، وcustody عهدة لموظف تُسوّى لاحقًا
+            'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense', 'advance', 'custody'])],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
-            'account_id' => ['nullable', 'required_unless:kind,expense', 'integer'],
+            'account_id' => ['nullable', 'required_if:kind,drop,pay_in', 'integer'],
             'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
+            'employee_id' => ['nullable', 'required_if:kind,advance', 'integer'],
+            'installments' => ['nullable', 'integer', 'min:1', 'max:'.AdvanceService::MAX_INSTALLMENTS],
+            'custodian_id' => ['nullable', 'required_if:kind,custody', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
-        ], ['account_id.required_unless' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.')]);
+        ], ['account_id.required_if' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.'),
+            'employee_id.required_if' => __('اختر الموظف.'), 'custodian_id.required_if' => __('اختر الموظف المستلم للعهدة.')]);
         $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
         if (! $register->openSession) {
             throw ValidationException::withMessages(['amount' => __('افتح الوردية أولًا.')]);
@@ -222,8 +236,34 @@ class PosController extends Controller
             ]);
             $label = __('مصروف :type من الدرج', ['type' => __(CashMovement::EXPENSE_TYPES[$data['expense_type']])]);
             $ref = null;
+        } elseif ($data['kind'] === 'advance') {
+            // سلفة: ذمة على الموظف تُخصم من راتبه بالأقساط، وتُصرف من درج هذه الوردية
+            abort_unless($user->can('hr'), 403);
+            $employee = Employee::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->find($data['employee_id'])
+                ?? throw ValidationException::withMessages(['employee_id' => __('اختر الموظف.')]);
+            $advance = app(AdvanceService::class)->issue($employee, [
+                'amount' => $amount, 'installments' => $data['installments'] ?? 1, 'financial_account_id' => $register->cash_account_id,
+                'reason' => $notes ?? __('سلفة من درج :register', ['register' => $register->name]),
+            ], $user);
+            $label = __('سلفة لـ :name (:n قسط)', ['name' => $employee->name, 'n' => $advance->installments]);
+            $ref = $advance->number;
+            $over = null;
+        } elseif ($data['kind'] === 'custody') {
+            // عهدة: النقد ينتقل من الدرج إلى حساب عهدة الموظف، ويُسوّى بإرجاع الباقي (إيداع في الدرج) وتسجيل المصروفات من حسابه
+            $custodian = self::custodians($user)->firstWhere('id', (int) $data['custodian_id'])
+                ?? throw ValidationException::withMessages(['custodian_id' => __('اختر الموظف المستلم للعهدة.')]);
+            $custody = OnlineOrderService::custodyAccount($custodian, (int) $register->branch_id);
+            $t = $transfers->create([
+                'cash_register_id' => $register->id, 'from_account_id' => $register->cash_account_id, 'to_account_id' => $custody->id, 'amount' => $amount,
+                'reference' => 'عهدة '.$custodian->name,
+                'notes' => trim('صرف عهدة من درج '.$register->name.' إلى '.$custodian->name.($notes ? ' — '.$notes : '')),
+            ], $user);
+            $label = __('عهدة لـ :name', ['name' => $custodian->name]);
+            $ref = $t->number;
+            $over = null;
         } else {
-            $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id']);
+            $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id'])
+                ?? ($data['kind'] === 'pay_in' ? self::custodyAccounts($user->establishment_id)->firstWhere('id', (int) $data['account_id']) : null);
             if (! $other) {
                 throw ValidationException::withMessages(['account_id' => __('اختر حسابًا آخر غير درج الصندوق.')]);
             }
@@ -246,6 +286,19 @@ class PosController extends Controller
             'expected_cash' => $summary['expected_cash'],
             'warning' => $over ? __('المصروف تجاوز موازنة الشهر بـ :amount ر.س.', ['amount' => number_format($over, 2)]) : null,
         ], 201);
+    }
+
+    /** من يستلم عهدة نقدية: مستخدمو المنشأة الفعّالون */
+    private static function custodians(User $user)
+    {
+        return User::where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'establishment_id']);
+    }
+
+    /** حسابات العهد التي عليها رصيد (تُسترد إلى الدرج) */
+    private static function custodyAccounts(int $estId)
+    {
+        return FinancialAccount::where('establishment_id', $estId)->whereNotNull('custodian_id')->where('is_active', true)->where('balance', '>', 0)
+            ->orderBy('name')->get(['id', 'name', 'type', 'balance']);
     }
 
     private static function drawerAccounts(int $estId, CashRegister $register)

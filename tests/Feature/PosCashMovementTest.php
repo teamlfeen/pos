@@ -90,4 +90,44 @@ class PosCashMovementTest extends TestCase
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
             ->assertSee('id="cashDlg"', false)->assertSee($this->bank->name)->assertSee('حركة نقدية');
     }
+    public function test_petty_cash_on_an_employee_advance_or_custody(): void
+    {
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $est = $owner->establishment_id;
+        $employee = \App\Models\Employee::create([
+            'establishment_id' => $est, 'branch_id' => $this->register->branch_id, 'code' => 'EMP-POS',
+            'name' => 'موظف الدرج', 'nationality' => 'SA', 'hire_date' => '2026-01-01', 'basic_salary' => 4000, 'housing_allowance' => 0,
+            'transport_allowance' => 0, 'other_allowance' => 0, 'shift_start' => '09:00', 'shift_end' => '17:00', 'weekly_off' => [5],
+        ]);
+        $start = $this->expected();
+
+        // الكاشير بلا صلاحية الموارد البشرية: لا يصرف سلفة
+        $this->move(['kind' => 'advance', 'amount' => 100, 'employee_id' => $employee->id])->assertForbidden();
+
+        // السلفة من الدرج: ذمة على الموظف بأقساط، وتنقص نقد الوردية
+        $r = $this->actingAs($owner)->postJson(route('pos.cash'), ['cash_register_id' => $this->register->id, 'kind' => 'advance', 'amount' => 90, 'employee_id' => $employee->id, 'installments' => 3])->assertCreated();
+        $adv = \App\Models\EmployeeAdvance::where('employee_id', $employee->id)->firstOrFail();
+        $this->assertSame([90.0, 3, 30.0], [(float) $adv->amount, (int) $adv->installments, (float) $adv->installment_amount]);
+        $this->assertSame($this->register->cash_account_id, $adv->financial_account_id);
+        $this->assertEqualsWithDelta($start - 90, $r->json('expected_cash'), 0.001);
+        $this->actingAs($owner)->postJson(route('pos.cash'), ['cash_register_id' => $this->register->id, 'kind' => 'advance', 'amount' => 50])->assertJsonValidationErrors('employee_id');
+
+        // العهدة: من الدرج إلى حساب عهدة الموظف، ثم يُرجع الباقي بإيداع في الدرج
+        $this->move(['kind' => 'custody', 'amount' => 100, 'custodian_id' => $this->cashier->id, 'notes' => 'مشتريات المحل'])->assertCreated();
+        $custody = FinancialAccount::where('custodian_id', $this->cashier->id)->firstOrFail();
+        $this->assertEqualsWithDelta(100, (float) $custody->balance, 0.001);
+        $this->assertEqualsWithDelta($start - 190, $this->expected(), 0.001);
+        $this->move(['kind' => 'pay_in', 'amount' => 40, 'account_id' => $custody->id])->assertCreated();
+        $this->assertEqualsWithDelta(60, (float) $custody->fresh()->balance, 0.001);
+        $this->assertEqualsWithDelta($start - 150, $this->expected(), 0.001);
+        // العهدة ليست وجهة للسحب العادي، ولا مستلم من منشأة أخرى
+        $this->move(['kind' => 'drop', 'amount' => 10, 'account_id' => $custody->id])->assertJsonValidationErrors('account_id');
+        $other = User::where('establishment_id', '!=', $est)->value('id');
+        if ($other) {
+            $this->move(['kind' => 'custody', 'amount' => 10, 'custodian_id' => $other])->assertJsonValidationErrors('custodian_id');
+        }
+
+        $this->artisan('accounting:check', ['establishment' => $est])->assertExitCode(0);
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee(__('على من؟'))->assertSee(__('استرداد عهدة'))->assertDontSee(__('سلفة موظف'));
+    }
 }

@@ -448,5 +448,9 @@
     "وصف أو رابط الموقع": "Description or location link",
     "ملاحظات": "Notes",
     "تظهر للموظفين فقط": "Visible to staff only",
-    "بجانب…، أو رابط خرائط Google": "Next to…, or a Google Maps link"
+    "بجانب…، أو رابط خرائط Google": "Next to…, or a Google Maps link",
+    "تُدخل نقدية إلى الدرج (فكة أو تعزيز أو باقي عهدة) — تزيد النقد المتوقع.": "Adds cash to the drawer (change, top-up or custody remainder) — increases expected cash.",
+    "مصروف على المحل يُدفع من الدرج ويُسجَّل على الوردية والقسم.": "A shop expense paid from the drawer, recorded on the shift and department.",
+    "سلفة على الموظف تُصرف من الدرج وتُخصم من راتبه بالأقساط (تظهر في الموارد البشرية ← السلف).": "An advance to the employee paid from the drawer and deducted from their salary in installments (see HR → Advances).",
+    "عهدة نقدية في ذمة الموظف: يصرف منها ثم يُرجع الباقي بـ«إيداع في الدرج ← استرداد عهدة»، وتُسجَّل فواتيرها مصروفات من حساب عهدته.": "Cash custody held by the employee: they spend from it, return the remainder via «Pay in → Custody return», and its receipts are recorded as expenses from their custody account."
 }
