@@ -11,7 +11,7 @@
     $buyerAddressText = $buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : collect($invoice->party?->address ?? [])->filter()->implode('، ');
     $status = ['paid' => ['مدفوعة', 'Paid', 'ok'], 'partial' => ['مدفوعة جزئيًا', 'Partially paid', 'warn'], 'unpaid' => ['غير مدفوعة', 'Unpaid', 'warn']][$invoice->payment_status] ?? [$invoice->payment_status, '', ''];
     $due = round((float) $invoice->total - $prepaidTotal, 2);
-    $initial = mb_substr(trim($est->name), 0, 1);
+    $taxFree ??= false;
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -33,7 +33,7 @@
     .mono { direction: ltr; unicode-bidi: embed; }
 
     /* الرأس */
-    .logo { width: 46px; height: 46px; background: #fff; color: #18181b; border: 2px solid #18181b; border-radius: 12px; text-align: center; vertical-align: middle; font-size: 24px; font-weight: bold; }
+    .logo { max-height: 90px; max-width: 200px; }
     .brand { font-size: 17px; font-weight: bold; color: #09090b; }
     .doc-title { font-size: 21px; font-weight: bold; color: #09090b; line-height: 1.2; }
     .doc-en { font-size: 11px; color: #71717a; letter-spacing: .3px; direction: ltr; }
@@ -107,26 +107,19 @@
     </div>
 @endunless
 <div class="page">
-    {{-- الرأس: المنشأة يمينًا، والعنوان وحالة الدفع، ورمز الهيئة يسارًا --}}
+    {{-- الرأس: عنوان الفاتورة وحالة الدفع يمينًا، والشعار في الوسط، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>
-            <td style="width:46%">
-                <table><tr>
-                    <td class="logo">{{ $initial }}</td><td style="width:10px"></td>
-                    <td>
-                        <div class="brand">{{ $est->name }}</div>
-                        @if ($est->name_en)<div class="en" style="font-size:10px;text-align:right">{{ $est->name_en }}</div>@endif
-                        <div class="muted" style="margin-top:2px">{{ $invoice->branch->name }}@if ($invoice->branch->phone) · <span class="mono">{{ $invoice->branch->phone }}</span>@endif</div>
-                    </td>
-                </tr></table>
-            </td>
-            <td style="width:34%">
+            <td style="width:40%;vertical-align:middle">
                 <div class="doc-title">{{ $title }}</div>
-                <div class="doc-en">{{ $titleEn }}</div>
+                <div class="doc-en" style="text-align:right">{{ $titleEn }}</div>
                 <div style="margin-top:5px"><span class="pill {{ $status[2] }}">{{ $status[0] }}@if ($status[1]) · {{ $status[1] }}@endif</span></div>
             </td>
-            <td style="width:20%;text-align:left">
-                <img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">
+            <td style="width:36%;text-align:center;vertical-align:middle">
+                @if ($terms['logo'])<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
+            </td>
+            <td style="width:24%;text-align:left">
+                @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
             </td>
         </tr>
     </table>
@@ -155,10 +148,11 @@
                     <div class="card-h">البائع <span class="en">Seller</span></div>
                     <table class="kv">
                         <tr><td class="k">الاسم <span class="en">Name</span></td><td class="v">{{ $est->name }}</td></tr>
-                        <tr><td class="k">الرقم الضريبي <span class="en">VAT No.</span></td><td class="v mono" style="text-align:right">{{ $est->vat_number ?: '—' }}</td></tr>
+                        @if ($est->name_en)<tr><td class="k"></td><td class="v en" style="text-align:right;font-size:10px">{{ $est->name_en }}</td></tr>@endif
+                        @unless ($taxFree)<tr><td class="k">الرقم الضريبي <span class="en">VAT No.</span></td><td class="v mono" style="text-align:right">{{ $est->vat_number ?: '—' }}</td></tr>@endunless
                         @if ($est->cr_number)<tr><td class="k">السجل التجاري <span class="en">CR No.</span></td><td class="v mono" style="text-align:right">{{ $est->cr_number }}</td></tr>@endif
                         @if ($estAddress)<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $estAddress }}@if (! empty($sellerAddr['note']))<div class="muted">{{ $sellerAddr['note'] }}</div>@endif</td></tr>@endif
-                        <tr><td class="k">الفرع <span class="en">Branch</span></td><td class="v" style="font-weight:normal">{{ $invoice->branch->name }}@if ($invoice->cashRegister) · {{ $invoice->cashRegister->name }}@endif</td></tr>
+                        <tr><td class="k">الفرع <span class="en">Branch</span></td><td class="v" style="font-weight:normal">{{ $invoice->branch->name }}@if ($invoice->cashRegister) · {{ $invoice->cashRegister->name }}@endif @if ($invoice->branch->phone) · <span class="mono">{{ $invoice->branch->phone }}</span>@endif</td></tr>
                     </table>
                 </td></tr></table>
             </td>
@@ -188,8 +182,10 @@
             <th class="num">الكمية<br><span class="en">Qty</span></th>
             <th class="num">سعر الوحدة<br><span class="en">Unit price</span></th>
             <th class="num">الخصم<br><span class="en">Discount</span></th>
+            @unless ($taxFree)
             <th class="num">الخاضع للضريبة<br><span class="en">Taxable</span></th>
             <th class="num">الضريبة<br><span class="en">VAT</span></th>
+            @endunless
             <th class="num">الإجمالي<br><span class="en">Total</span></th>
         </tr>
         </thead>
@@ -208,8 +204,10 @@
                 <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                 <td class="num">{{ V::money($item->unit_price) }}</td>
                 <td class="num">{{ V::money($item->discount) }}</td>
+                @unless ($taxFree)
                 <td class="num">{{ V::money((float) $item->line_total - (float) $item->vat) }}</td>
                 <td class="num">{{ V::money($item->vat) }}<div class="sub">{{ (float) $item->vat_rate }}%</div></td>
+                @endunless
                 <td class="num"><b>{{ V::money($item->line_total) }}</b></td>
             </tr>
         @endforeach
@@ -217,7 +215,7 @@
     </table>
 
     {{-- أسباب الإعفاء/النسبة الصفرية لازم تظهر في الفاتورة --}}
-    @php $exempt = $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy(fn ($i) => \App\Models\TaxRate::CATEGORIES[$i->tax_category].' — '.($i->tax_exemption_reason ?? '')); @endphp
+    @php $exempt = $taxFree ? collect() : $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy(fn ($i) => \App\Models\TaxRate::CATEGORIES[$i->tax_category].' — '.($i->tax_exemption_reason ?? '')); @endphp
     @if ($exempt->isNotEmpty())
         <div class="note">
             @foreach ($exempt as $reason => $items)
@@ -261,11 +259,13 @@
             <td style="width:50%;padding-right:6px">
                 <table class="cardt"><tr><td style="padding:0">
                     <table class="tot">
+                        @unless ($taxFree)
                         <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{{ V::money($invoice->subtotal) }} {!! V::sar(10) !!}</td></tr>
                         <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{{ V::money($invoice->vat) }} {!! V::sar(10) !!}</td></tr>
-                        <tr class="grand"><td>الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span></td><td class="num">{{ V::money($invoice->total) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>
+                        @endunless
+                        <tr class="grand"><td>@if ($taxFree)الإجمالي<br><span class="en">Total</span>@else الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span>@endif</td><td class="num">{{ V::money($invoice->total) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>
                         @foreach ($prepaid as $pp)
-                            <tr><td class="k" style="padding-top:7px">يُخصم: دفعة مقدمة <span class="mono">{{ $pp['number'] }}</span><span class="en">خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</span></td><td class="num" style="padding-top:7px">({{ V::money($pp['amount']) }})</td></tr>
+                            <tr><td class="k" style="padding-top:7px">يُخصم: دفعة مقدمة <span class="mono">{{ $pp['number'] }}</span>@unless ($taxFree)<span class="en">خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</span>@endunless</td><td class="num" style="padding-top:7px">({{ V::money($pp['amount']) }})</td></tr>
                         @endforeach
                         @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة<br><span class="en">Amount due</span></td><td class="num">{{ V::money($due) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>@endif
                     </table>
@@ -296,6 +296,7 @@
 
     {{-- الرسالة الختامية، وتحتها الشروط إن كانت في وجه الفاتورة --}}
     <div class="thanks">{{ $terms['closing'] }}@if ($terms['closing'] === \App\Support\InvoiceTerms::DEFAULT_CLOSING) <span class="en" style="font-size:10px">Thank you for your business</span>@endif</div>
+    @if ($terms['footer'])<div style="text-align:center;white-space:pre-line;color:#3f3f46;margin-top:2px">{{ $terms['footer'] }}</div>@endif
     @if ($terms['terms'] && $terms['position'] === 'front')
         @include('invoices.partials.terms-a4')
     @elseif ($terms['terms'])
@@ -306,8 +307,10 @@
     <table class="foot stack">
         <tr>
             <td style="width:62%">
+                @unless ($taxFree)
                 <div>{{ $simplified ? 'صدرت هذه الفاتورة الضريبية المبسطة وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' : 'صدرت هذه الفاتورة الضريبية وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' }}</div>
                 <div class="en" style="text-align:right">{{ $simplified ? 'This simplified tax invoice' : 'This tax invoice' }} is issued in accordance with Article 53 of the KSA VAT Implementing Regulations. The QR code follows ZATCA e-invoicing requirements.</div>
+                @endunless
                 <div style="margin-top:6px"><img src="{{ $barcode }}" style="height:30px;width:190px" alt="{{ $invoice->number }}"></div>
             </td>
             <td style="width:38%;text-align:left">

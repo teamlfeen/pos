@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Establishment;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * الرسالة الختامية وشروط الفاتورة (الاستبدال والاسترجاع والضمان…) من إعدادات المنشأة.
@@ -21,16 +22,33 @@ class InvoiceTerms
         ['title' => 'المنتجات المستثناة', 'text' => 'لا تُستبدل ولا تُسترجع الملابس الداخلية والعطور المفتوحة والمنتجات المخصصة حسب الطلب.'],
     ];
 
-    /** @return array{closing: string, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool} */
+    /**
+     * footer: رسالة اختيارية في آخر الفاتورة (تضامن، إعلان، عرض…)، وlogo: شعار المنشأة data URI (يعمل في المتصفح وmPDF).
+     *
+     * @return array{closing: string, footer: ?string, logo: ?string, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool}
+     */
     public static function for(?Establishment $est): array
     {
         $s = $est?->settings['invoice'] ?? [];
 
         return [
             'closing' => trim((string) ($s['closing'] ?? '')) ?: self::DEFAULT_CLOSING,
+            'footer' => trim((string) ($s['footer'] ?? '')) ?: null,
+            'logo' => self::logoUri($s['logo'] ?? null),
             'terms' => array_values(array_filter($s['terms'] ?? [], fn ($t) => trim((string) ($t['text'] ?? '')) !== '')),
             'position' => in_array($s['position'] ?? 'front', ['front', 'back'], true) ? ($s['position'] ?? 'front') : 'front',
             'thermal' => (bool) ($s['thermal'] ?? true),
         ];
+    }
+
+    /** الشعار المحفوظ (مسار في القرص المحلي) صورةً مضمّنة، حتى لا تعتمد الطباعة وPDF على رابط عام */
+    public static function logoUri(?string $path): ?string
+    {
+        if (! $path || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+        $mime = str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg';
+
+        return 'data:'.$mime.';base64,'.base64_encode(Storage::disk('local')->get($path));
     }
 }

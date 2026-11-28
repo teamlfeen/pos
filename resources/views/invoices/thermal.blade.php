@@ -1,4 +1,13 @@
-@php use App\Support\InvoiceView as V; $w = $width ?? 80; @endphp
+@php
+    use App\Support\InvoiceView as V;
+    $w = $width ?? 80;
+    // الطابعات الحرارية تطبع 72 ملم من ورق 80 (و48 من 58)، فالمحتوى بعرض المنطقة القابلة للطباعة، مع هامش أوسع جهة المبالغ (اليسار)
+    $printable = $w == 58 ? 48 : 72;
+    $sar = $est->currency === 'SAR';
+    // المبلغ ورمز الريال يساره
+    $amt = fn ($v, int $px = 11, bool $bold = false) => ($sar ? V::sar($px, $bold, '#000').' ' : '').V::money($v);
+    $taxFree ??= false;
+@endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -9,14 +18,18 @@
     @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
-    .r { width: {{ $w }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $w == 58 ? 2 : 4 }}mm; font-size: {{ $w == 58 ? 10 : 11.5 }}px; }
+    .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ $w == 58 ? 10.5 : 12 }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }
     hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
     table { width: 100%; border-collapse: collapse; }
     td { padding: 1px 0; vertical-align: top; }
-    .n { text-align: left; direction: ltr; white-space: nowrap; }
+    .n { text-align: left; direction: ltr; white-space: nowrap; padding-right: 2mm; }
+    .logo { max-width: {{ $w == 58 ? 36 : 48 }}mm; max-height: 18mm; }
+    .tot td { padding: 2px 0; }
+    .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
+    .grand.first td { border-top: 0; padding-top: 0; }
     .toolbar { text-align: center; padding: 10px; }
     .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
@@ -32,14 +45,17 @@
     </div>
 @endunless
 <div class="r">
+    @if ($terms['logo'])<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $invoice->branch->name }}</div>
     @php $sellerAddr = $invoice->branch->sellerAddress(); $addrLine = \App\Models\Branch::addressLine($sellerAddr); @endphp
     @if ($addrLine)<div class="c" style="font-size:90%">{{ $addrLine }}</div>@endif
     @if (! empty($sellerAddr['note']))<div class="c" style="font-size:85%">{{ $sellerAddr['note'] }}</div>@endif
-    @if ($est->vat_number)<div class="c">الرقم الضريبي: {{ $est->vat_number }}</div>@endif
+    @if ($est->vat_number)<div class="c">الرقم الضريبي: <span dir="ltr">{{ $est->vat_number }}</span></div>@endif
     <hr>
     <div class="c b">{{ $title }}</div>
+    <div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $invoice->number }}"></div>
+    <div class="c" dir="ltr" style="font-size:.9em">{{ $invoice->number }}</div>
     <table>
         <tr><td>رقم</td><td class="n">{{ $invoice->number }}</td></tr>
         <tr><td>التاريخ</td><td class="n">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
@@ -57,8 +73,8 @@
         @foreach ($invoice->items as $item)
             <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->description)<div style="font-weight:normal;font-size:11px">{{ \Illuminate\Support\Str::limit($item->description, 120) }}</div>@endif @if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif @if ($item->serials)<div dir="ltr" style="font-weight:normal;font-size:11px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td></tr>
             <tr>
-                <td>{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }} × {{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}@if ((float) $item->discount > 0) <span>(خصم {{ V::money($item->discount) }})</span>@endif</td>
-                <td class="n">{{ V::money($item->line_total) }}</td>
+                <td>{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }} × <bdi dir="ltr">{{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}</bdi>@if ((float) $item->discount > 0) <span>(خصم <bdi dir="ltr">{{ V::money($item->discount) }}</bdi>)</span>@endif</td>
+                <td class="n b">{!! $amt($item->line_total) !!}</td>
             </tr>
             @if ($invoice->kind === 'sale' && $item->hasWarranty())
                 <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
@@ -67,34 +83,37 @@
         @endforeach
     </table>
     <hr>
-    <table>
-        <tr><td>قبل الضريبة</td><td class="n">{{ V::money($invoice->subtotal) }}</td></tr>
-        <tr><td>ضريبة القيمة المضافة</td><td class="n">{{ V::money($invoice->vat) }}</td></tr>
-        <tr class="b lg"><td>الإجمالي</td><td class="n">{{ V::money($invoice->total) }} {!! $est->currency === 'SAR' ? V::sar(13, true) : e($est->currency) !!}</td></tr>
+    <table class="tot">
+        @unless ($taxFree)
+            <tr><td>قبل الضريبة</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>
+            <tr><td>ضريبة القيمة المضافة</td><td class="n">{!! $amt($invoice->vat) !!}</td></tr>
+        @endunless
+        <tr @class(['grand', 'first' => $taxFree])><td>الإجمالي</td><td class="n">{!! $amt($invoice->total, 15, true) !!}@unless ($sar) {{ $est->currency }}@endunless</td></tr>
         @foreach ($prepaid as $pp)
-            <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }} (ضريبة {{ V::money($pp['vat']) }})</td><td class="n">({{ V::money($pp['amount']) }})</td></tr>
+            <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }}@unless ($taxFree) (ضريبة {{ V::money($pp['vat']) }})@endunless</td><td class="n">({!! $amt($pp['amount']) !!})</td></tr>
         @endforeach
-        @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{{ V::money((float) $invoice->total - $prepaidTotal) }}</td></tr>@endif
+        @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{!! $amt((float) $invoice->total - $prepaidTotal, 12, true) !!}</td></tr>@endif
     </table>
     @if ($invoice->notes)<div style="margin-top:4px;font-size:11px;white-space:pre-line">ملاحظة: {{ $invoice->notes }}</div>@endif
-    @foreach ($invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
+    @foreach ($taxFree ? [] : $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
         <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>
     @endforeach
     <hr>
     <table>
         @foreach ($invoice->payments as $p)
-            <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif</td><td class="n">{{ V::money($p->amount) }}</td></tr>
+            <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif</td><td class="n">{!! $amt($p->amount) !!}</td></tr>
         @endforeach
-        @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{{ V::money($invoice->change_due) }}</td></tr>@endif
+        @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{!! $amt($invoice->change_due) !!}</td></tr>@endif
         @if ($loyalty)
             <tr><td colspan="2" style="padding-top:3px">نقاط الولاء: @if ($loyalty['used']){{ $loyalty['used'] < 0 ? 'مستخدمة' : 'مُرجعة' }} {{ number_format(abs($loyalty['used'])) }} · @endif @if ($loyalty['earned']){{ $loyalty['earned'] > 0 ? 'مكتسبة' : 'ملغاة' }} <bdi dir="ltr">{{ number_format(abs($loyalty['earned'])) }}</bdi> · @endif الرصيد <span dir="ltr">{{ number_format($loyalty['balance']) }}</span></td></tr>
         @endif
     </table>
     <hr>
-    <div class="c"><img src="{{ $zatcaQr }}" style="width:{{ $w == 58 ? 30 : 36 }}mm;height:{{ $w == 58 ? 30 : 36 }}mm" alt="QR"></div>
-    <div class="c"><img src="{{ $barcode }}" style="width:{{ $w - 14 }}mm;height:10mm" alt="{{ $invoice->number }}"></div>
-    <div class="c" dir="ltr">{{ $invoice->number }}</div>
+    {{-- رمز الهيئة للفاتورة الضريبية، ورابط النسخة الإلكترونية لغيرها --}}
+    <div class="c"><img src="{{ $taxFree ? $linkQr : $zatcaQr }}" style="width:{{ $w == 58 ? 28 : 32 }}mm;height:{{ $w == 58 ? 28 : 32 }}mm" alt="QR"></div>
+    @if ($taxFree)<div class="c" style="font-size:.85em">امسح الرمز لعرض الفاتورة</div>@endif
     <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
+    @if ($terms['footer'])<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
     @if ($terms['thermal'] && $terms['terms'])
         <hr>
         <div style="font-size:0.9em"><b>الشروط والأحكام</b>

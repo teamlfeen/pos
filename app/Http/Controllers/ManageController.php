@@ -167,6 +167,9 @@ class ManageController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $data = $request->validate([
             'closing' => ['nullable', 'string', 'max:300'],
+            'footer' => ['nullable', 'string', 'max:500'],
+            'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:1024'],
+            'remove_logo' => ['boolean'],
             'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
@@ -177,8 +180,19 @@ class ManageController extends Controller
             ->map(fn ($t) => ['title' => trim((string) ($t['title'] ?? '')) ?: null, 'text' => trim((string) ($t['text'] ?? ''))])
             ->filter(fn ($t) => $t['text'] !== '')->values()->all();
         $est = $request->user()->establishment;
+        $logo = $est->settings['invoice']['logo'] ?? null;
+        if ($logo && ($request->boolean('remove_logo') || $request->hasFile('logo'))) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($logo);
+            $logo = null;
+        }
+        if ($request->hasFile('logo')) {
+            $file = $request->file('logo');
+            $logo = $file->storeAs('logos', 'est-'.$est->id.'-'.time().'.'.($file->extension() === 'png' ? 'png' : 'jpg'), 'local');
+        }
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => [
             'closing' => trim((string) ($data['closing'] ?? '')) ?: null,
+            'footer' => trim((string) ($data['footer'] ?? '')) ?: null,
+            'logo' => $logo,
             'terms' => $terms, 'position' => $data['position'], 'thermal' => (bool) ($data['thermal'] ?? false),
         ]])]);
 

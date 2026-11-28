@@ -1,4 +1,4 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 @php $canReturn = $isSale && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
@@ -22,7 +22,7 @@
                     <div class="text-end">
                         <div class="text-sm text-slate-500">{{ __('الإجمالي') }}</div>
                         <div @class(['text-3xl font-bold tabular-nums', 'text-rose-600' => ! $positive])>{{ V::money($invoice->total) }}</div>
-                        <div class="text-sm text-slate-500">{{ __('ضريبة') }} {{ V::money($invoice->vat) }}</div>
+                        @unless ($taxFree)<div class="text-sm text-slate-500">{{ __('ضريبة') }} {{ V::money($invoice->vat) }}</div>@endunless
                     </div>
                 </div>
                 <div class="mt-4 text-sm">{{ __('العميل:') }} <b>{{ $invoice->buyer_name ?? __('عميل نقدي') }}</b> @if ($invoice->buyer_vat_number)<span class="text-slate-500">· {{ __('ض') }} {{ $invoice->buyer_vat_number }}</span>@endif</div>
@@ -39,7 +39,7 @@
 
                 <section data-panel="items" role="tabpanel" class="overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الكمية') }}</th><th>{{ __('السعر قبل الضريبة') }}</th><th>{{ __('الخصم') }}</th><th>{{ __('الضريبة') }}</th><th class="text-end">{{ __('الإجمالي') }}</th>@if ($isSale)<th>{{ __('مُرتجع') }}</th>@endif</tr></thead>
+                    <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الكمية') }}</th><th>{{ $taxFree ? __('السعر') : __('السعر قبل الضريبة') }}</th><th>{{ __('الخصم') }}</th>@unless ($taxFree)<th>{{ __('الضريبة') }}</th>@endunless<th class="text-end">{{ __('الإجمالي') }}</th>@if ($isSale)<th>{{ __('مُرتجع') }}</th>@endif</tr></thead>
                     <tbody>
                     @foreach ($invoice->items as $item)
                         <tr>
@@ -47,7 +47,7 @@
                             <td class="tabular-nums whitespace-nowrap">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>
-                            <td class="tabular-nums">{{ V::money($item->vat) }}</td>
+                            @unless ($taxFree)<td class="tabular-nums">{{ V::money($item->vat) }}</td>@endunless
                             <td class="text-end font-semibold tabular-nums">{{ V::money($item->line_total) }}</td>
                             @if ($isSale)<td class="tabular-nums text-slate-500">{{ V::qty($returned[$item->id] ?? 0) }}</td>@endif
                         </tr>
@@ -76,7 +76,7 @@
                     <div class="mb-2 font-bold">{{ __('الدفعات المقدمة المخصومة') }}</div>
                     @foreach ($view['prepaid'] as $pp)
                         <div class="flex justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                            <span>{{ __('فاتورة دفعة مقدمة') }} <span dir="ltr">{{ $pp['number'] }}</span> <span class="text-slate-500">· {{ __('خاضع') }} {{ V::money($pp['net']) }} · {{ __('ضريبة') }} {{ V::money($pp['vat']) }}</span></span>
+                            <span>{{ __('فاتورة دفعة مقدمة') }} <span dir="ltr">{{ $pp['number'] }}</span> @unless ($taxFree)<span class="text-slate-500">· {{ __('خاضع') }} {{ V::money($pp['net']) }} · {{ __('ضريبة') }} {{ V::money($pp['vat']) }}</span>@endunless</span>
                             <span class="font-semibold tabular-nums">({{ V::money($pp['amount']) }})</span>
                         </div>
                     @endforeach
@@ -155,10 +155,10 @@
                         <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
                         <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
                     </div>
-                    <a class="mt-2 inline-block text-sm text-emerald-600" target="_blank" href="https://wa.me/{{ preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)) }}?text={{ rawurlencode(__('فاتورتك رقم :number: :url', ['number' => $invoice->number, 'url' => route('invoices.public', $invoice->public_token)])) }}">{{ __('إرسال عبر واتساب') }}</a>
+                    <a class="mt-2 inline-block text-sm text-emerald-600" target="_blank" href="https://wa.me/{{ preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)) }}?text={{ rawurlencode(__('فاتورتك رقم :number: :url', ['number' => $invoice->number, 'url' => route('invoices.public.pdf', $invoice->public_token)])) }}">{{ __('إرسال عبر واتساب') }}</a>
                 </div>
-                <div class="grid grid-cols-2 gap-3 pt-3">
-                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR الزكاة والضريبة') }}</div></div>
+                <div @class(['grid gap-3 pt-3', 'grid-cols-2' => ! $taxFree])>
+                    @unless ($taxFree)<div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR الزكاة والضريبة') }}</div></div>@endunless
                     <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR رابط الفاتورة') }}</div></div>
                 </div>
                 <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">

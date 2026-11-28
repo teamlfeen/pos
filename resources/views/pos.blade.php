@@ -110,8 +110,8 @@
                         <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">{{ __('+ خصم على الفاتورة') }}</button>
                         <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="{{ __('إزالة خصم الفاتورة') }}" title="{{ __('إزالة الخصم') }}">✕</button></span>
                     </div>
-                    <div class="flex justify-between"><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div class="flex justify-between"><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                 </div>
 
@@ -248,7 +248,7 @@
             </div>
             <div><label class="label" for="nName">{{ __('اسم الصنف') }}</label><input id="nName" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
             <div class="grid grid-cols-2 gap-3">
-                <div><label class="label" for="nPrice">{{ __('سعر البيع') }} <span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? __('شامل الضريبة') : __('قبل الضريبة') }})</span></label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
+                <div><label class="label" for="nPrice">{{ __('سعر البيع') }} @unless ($taxFree ?? false)<span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? __('شامل الضريبة') : __('قبل الضريبة') }})</span>@endunless</label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
                 <div><label class="label" for="nCost">{{ __('التكلفة') }} <span class="text-xs font-normal text-slate-500">{{ __('(اختياري)') }}</span></label><input id="nCost" name="cost" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
                 <div><label class="label" for="nBarcode">{{ __('الباركود') }}</label><input id="nBarcode" name="barcode" class="input tabular-nums" dir="ltr" maxlength="64" placeholder="{{ __('امسحه أو اتركه فارغًا') }}"><p class="pk-err" data-err="barcodes"></p></div>
                 <div><label class="label" for="nUnit">{{ __('الوحدة') }}</label><input id="nUnit" name="unit" class="input" maxlength="20" placeholder="{{ __('حبة') }}" list="nUnits"><datalist id="nUnits">@foreach (['حبة', 'علبة', 'كرتون', 'كجم', 'لتر', 'متر', 'باكت'] as $u)<option value="{{ $u }}">@endforeach</datalist><p class="pk-err" data-err="unit"></p></div>
@@ -476,7 +476,7 @@
         <div class="mt-4 grid grid-cols-2 gap-2">
             <a id="dPrint" target="_blank" class="btn btn-primary">{{ __('طباعة حرارية') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
-            <button type="button" id="dLink" class="btn btn-ghost">{{ __('نسخ الرابط') }}</button>
+            <button type="button" id="dLink" class="btn btn-ghost">{{ __('مشاركة PDF') }}</button>
             <a id="dShow" class="btn btn-ghost">{{ __('عرض الفاتورة') }}</a>
         </div>
         <form id="waForm" class="mt-2 flex gap-2">
@@ -494,7 +494,7 @@
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
-        const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
+        const VAT = {{ $vatRate }}, TAX_FREE = {{ ($taxFree ?? false) ? 'true' : 'false' }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const REG_LOC = {{ (int) $register->location_id }}; // موقع الصندوق: غيره يُصرف بورقة فسح
         const LOY = @json($loyalty);
@@ -1298,8 +1298,7 @@
                 $('dNum').textContent = data.number;
                 $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
                 $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printFrame(data.print_url); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
-                $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = __('تم النسخ ✓'));
-                $('dLink').textContent = __('نسخ الرابط');
+                sharePdf(data);
                 $('waPhone').value = data.phone || ''; share = data.share_text;
                 $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
                 if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
@@ -1401,7 +1400,7 @@
                 <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
                 <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">${__('العميل:')} ${esc(e.party)}</div>` : ''}<hr>
                 <table>${e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('')}</table><hr>
-                <table><tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr><tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>
+                <table>${TAX_FREE ? '' : `<tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr>`}<tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>
                 ${e.pays.map(p => `<tr><td>${PAY_NAMES[p.m] || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('')}
                 ${e.change > 0 ? `<tr><td>${__('الباقي')}</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
                 <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>
@@ -1847,7 +1846,7 @@
             $('pcOut').innerHTML = `<div class="flex gap-3">${p.img ? `<img src="${esc(p.img)}" alt="" class="size-16 shrink-0 rounded-xl object-cover">` : ''}
                 <div class="min-w-0"><div class="font-bold">${esc(p.name)}${p.variant ? ` <span class="text-sm font-normal text-slate-500">${esc(p.variant)}</span>` : ''}</div>
                 <div class="text-xs text-slate-500" dir="ltr">${esc(p.sku)}${p.category ? ' · ' + esc(p.category) : ''}</div></div></div>
-                <div class="mt-3 flex items-end justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span class="text-sm">${__('السعر')} / ${esc(p.unit)} <span class="text-xs text-slate-500">${INCL ? __('شامل الضريبة') : __('قبل الضريبة')}</span></span>
+                <div class="mt-3 flex items-end justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span class="text-sm">${__('السعر')} / ${esc(p.unit)} <span class="text-xs text-slate-500">${TAX_FREE ? '' : INCL ? __('شامل الضريبة') : __('قبل الضريبة')}</span></span>
                 <span class="text-2xl font-bold tabular-nums">${money(hit.price ?? shownPrice(p))}</span></div>
                 ${hit.qty > 1 ? `<p class="mt-1 text-xs text-slate-500">${__('هذا الباركود =')} ${qtyTxt(hit.qty)} ${esc(p.unit)}${hit.price ? __(' بسعر ') + money(hit.price) : ''}</p>` : ''}
                 ${promo ? `<p class="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">${__('عرض ساري:')} <b>${esc(promo.name)}</b>${promo.summary ? ' — ' + esc(promo.summary) : ''}</p>` : ''}
@@ -2072,6 +2071,23 @@
         });
         $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderHits(); loadGoal(); });
         $('plSel')?.addEventListener('change', () => { render(); renderHits(); });
+        // مشاركة الفاتورة ملف PDF (واتساب وغيره من قائمة المشاركة في الجهاز)، وإلا نسخ رابط PDF المباشر
+        const canShareFiles = (() => { try { return !!navigator.canShare?.({files: [new File([''], 'x.pdf', {type: 'application/pdf'})]}); } catch { return false; } })();
+        function sharePdf(data) {
+            const btn = $('dLink'), link = data.share_text.split('\n').pop();
+            if (!canShareFiles) {
+                btn.textContent = __('نسخ رابط PDF');
+                btn.onclick = () => navigator.clipboard?.writeText(link).then(() => btn.textContent = __('تم النسخ ✓'));
+                return;
+            }
+            btn.textContent = __('مشاركة PDF');
+            // يُجهَّز الملف مسبقًا حتى تبقى المشاركة ضمن ضغطة المستخدم
+            const file = fetch(data.share_pdf_url, {credentials: 'same-origin'}).then(r => r.ok ? r.blob() : Promise.reject()).then(b => new File([b], data.number + '.pdf', {type: 'application/pdf'}));
+            btn.onclick = async () => {
+                try { await navigator.share({files: [await file], title: data.number, text: data.share_text.split('\n').slice(0, -1).join('\n')}); }
+                catch (e) { if (e?.name !== 'AbortError') window.open(link, '_blank', 'noopener'); }
+            };
+        }
         // واتساب: 05xxxxxxxx أو 5xxxxxxxx ← 966…، وبدون رقم يفتح اختيار المحادثة
         let share = '';
         $('waForm').addEventListener('submit', e => {

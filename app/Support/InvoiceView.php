@@ -20,16 +20,25 @@ class InvoiceView
             'net' => round((float) $u->amount - (float) $u->vat, 2), 'vat' => (float) $u->vat, 'amount' => (float) $u->amount,
         ])->values() : collect();
 
+        // منشأة بلا رقم ضريبي (وفاتورة بلا ضريبة): فاتورة عادية، ولا يُطبع شيء عن الضريبة ولا رمز الهيئة
+        $taxFree = self::taxFree($invoice);
+
         return [
             'invoice' => $invoice,
             'est' => $invoice->establishment,
-            'title' => match (true) {
+            'taxFree' => $taxFree,
+            'title' => $taxFree ? match (true) {
+                $invoice->kind === 'prepayment' => 'فاتورة — دفعة مقدمة',
+                $invoice->kind === 'prepayment_refund' => 'إشعار دائن — رد دفعة مقدمة',
+                $isCredit => 'إشعار دائن',
+                default => 'فاتورة',
+            } : match (true) {
                 $invoice->kind === 'prepayment' => $std ? 'فاتورة ضريبية — دفعة مقدمة' : 'فاتورة ضريبية مبسطة — دفعة مقدمة',
                 $invoice->kind === 'prepayment_refund' => $std ? 'إشعار دائن ضريبي — رد دفعة مقدمة' : 'إشعار دائن مبسط — رد دفعة مقدمة',
                 $isCredit => $std ? 'إشعار دائن ضريبي' : 'إشعار دائن مبسط',
                 default => $std ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسطة',
             },
-            'titleEn' => $invoice->kind === 'prepayment' ? 'Prepayment Invoice' : ($isCredit ? 'Credit Note' : ($std ? 'Tax Invoice' : 'Simplified Tax Invoice')),
+            'titleEn' => $invoice->kind === 'prepayment' ? 'Prepayment Invoice' : ($isCredit ? 'Credit Note' : ($taxFree ? 'Invoice' : ($std ? 'Tax Invoice' : 'Simplified Tax Invoice'))),
             'originalLabel' => $invoice->kind === 'prepayment_refund' ? 'عن فاتورة الدفعة المقدمة' : 'مرتجع للفاتورة',
             'prepaid' => $prepaid,
             'prepaidTotal' => round((float) $prepaid->sum('amount'), 2),
@@ -42,6 +51,12 @@ class InvoiceView
             'forPdf' => $forPdf,
             'terms' => InvoiceTerms::for($invoice->establishment),
         ];
+    }
+
+    /** لا رقم ضريبي للمنشأة ولا ضريبة في الفاتورة (فاتورة قديمة فيها ضريبة تبقى ضريبية) */
+    public static function taxFree(Invoice $invoice): bool
+    {
+        return ! $invoice->establishment?->vat_number && abs((float) $invoice->vat) < 0.005;
     }
 
     /** نقاط الفاتورة للطباعة: المكتسبة (أو الملغاة بالمرتجع)، المستخدمة، والرصيد بعدها */

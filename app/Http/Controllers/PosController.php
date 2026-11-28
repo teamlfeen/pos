@@ -132,7 +132,9 @@ class PosController extends Controller
             'custodyAccounts' => $register && $user->can('manage-cash') ? self::custodyAccounts($user->establishment_id) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
             'scale' => ScaleBarcode::settings($user->establishment),
-            'vatRate' => (float) $user->establishment->vat_rate,
+            // بلا رقم ضريبي لا ضريبة، ولا يظهر في نقطة البيع شيء عنها
+            'vatRate' => $user->establishment->vat_number ? (float) $user->establishment->vat_rate : 0.0,
+            'taxFree' => ! $user->establishment->vat_number,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
@@ -551,7 +553,9 @@ class PosController extends Controller
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
-            'share_text' => __('شكرًا لتسوقك من :store', ['store' => $invoice->establishment?->name])."\n".__('فاتورتك رقم :number بمبلغ :amount ر.س', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)])."\n".route('invoices.public', $invoice->public_token),
+            'share_text' => __('شكرًا لتسوقك من :store', ['store' => $invoice->establishment?->name])."\n".__('فاتورتك رقم :number بمبلغ :amount ر.س', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)])."\n".route('invoices.public.pdf', $invoice->public_token),
+            // ملف PDF يشاركه الجهاز مباشرة (navigator.share) بدل الرابط
+            'share_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4']),
             'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
