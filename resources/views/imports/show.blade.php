@@ -88,6 +88,25 @@
                             </tbody>
                         </table>
                     </div>
+                    {{-- قيم افتراضية: تملأ الخلايا الفارغة، أو العمود كله إن لم يكن في الملف --}}
+                    @php $defs = $import->options['defaults'] ?? []; @endphp
+                    <details class="mt-4 rounded-xl border border-slate-200 dark:border-slate-700" @if ($defs) open @endif>
+                        <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                            <span class="font-semibold">{{ __('قيم افتراضية') }}@if ($defs) <span class="badge ms-1">{{ count($defs) }}</span>@endif</span>
+                            <span class="text-xs text-slate-500">{{ __('تُستخدم للصفوف التي خانتها فارغة، أو لكل الصفوف إذا لم يكن الحقل في الملف.') }}</span>
+                        </summary>
+                        <div class="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-2 xl:grid-cols-4 dark:border-slate-700">
+                            @foreach ($defaultable as $k => $opts)
+                                <div><label class="label">{{ __($fields[$k][0]) }}{{ $fields[$k][2] ? ' *' : '' }} <span class="text-xs font-normal text-slate-400">{{ in_array($k, $map, true) ? __('(للفارغ)') : __('(ليس في الملف)') }}</span></label>
+                                    @if ($opts)
+                                        <select name="defaults[{{ $k }}]" class="input !py-1.5 text-sm"><option value="">—</option>@foreach ($opts as $v => $l)<option value="{{ $v }}" @selected(($defs[$k] ?? null) === (string) $v)>{{ __($l) }}</option>@endforeach</select>
+                                    @else
+                                        <input name="defaults[{{ $k }}]" class="input !py-1.5 text-sm" maxlength="150" value="{{ $defs[$k] ?? '' }}" placeholder="—" dir="auto">
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </details>
                     <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('تحديث المعاينة') }}</button></div>
                 </div>
             </details>

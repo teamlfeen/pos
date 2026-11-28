@@ -90,6 +90,7 @@ class DataImportController extends Controller
         return view('imports.show', [
             'import' => $import,
             'fields' => DataImporter::fields($import->type, $import->establishment_id),
+            'defaultable' => DataImporter::defaultable($import->type, $import->establishment_id),
             'missing' => $importer->missingRequired($import),
             'counts' => $counts, 'warned' => $warned,
             'list' => $list->take(300), 'listTotal' => $list->count(), 'show' => $request->query('show'),
@@ -113,7 +114,11 @@ class DataImportController extends Controller
             'location_id' => ['nullable', Rule::in($locationIds = Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],
             'group_locations' => ['nullable', 'array'],
             'group_locations.*' => ['nullable', Rule::in($locationIds)],
+            'defaults' => ['nullable', 'array'],
+            'defaults.*' => ['nullable', 'string', 'max:150'],
         ]);
+        $allowed = DataImporter::defaultable($import->type, $import->establishment_id);
+        $defaults = collect($data['defaults'] ?? [])->only(array_keys($allowed))->map(fn ($v) => trim((string) $v))->filter(fn ($v, $k) => $v !== '' && ($allowed[$k] === null || array_key_exists($v, $allowed[$k])))->all();
         $mapping = [];
         foreach ($data['mapping'] ?? [] as $col => $field) {
             if ($field && is_numeric($col) && (int) $col < count($import->headers)) {
@@ -125,7 +130,7 @@ class DataImportController extends Controller
         }
         $groups = array_keys(DataImporter::locationGroups($import->headers));
         $groupLocations = collect($groups)->mapWithKeys(fn ($k) => [$k => isset($data['group_locations'][$k]) ? (int) $data['group_locations'][$k] : null])->all();
-        $import->update(['mode' => $data['mode'], 'options' => ['mapping' => $mapping, 'location_id' => $data['location_id'] ?? null] + ($groups ? ['locations' => $groupLocations] : [])]);
+        $import->update(['mode' => $data['mode'], 'options' => ['mapping' => $mapping, 'location_id' => $data['location_id'] ?? null, 'defaults' => $defaults] + ($groups ? ['locations' => $groupLocations] : [])]);
 
         return redirect()->route('imports.show', $import)->with('status', __('تم تحديث المعاينة.'));
     }

@@ -101,6 +101,36 @@ class DataImporter
         'employees' => EmployeeImport::FIELDS,
     ];
 
+    /** حقول تميّز كل صف ولا معنى لقيمة افتراضية لها */
+    public const NO_DEFAULT = ['name', 'name_en', 'sku', 'barcode', 'code', 'legacy_code', 'phone', 'email', 'vat_number', 'cr_number', 'national_id', 'id_number', 'iban', 'passport_number', 'gosi_number', 'description', 'notes', 'birth_date', 'id_expiry', 'passport_expiry', 'work_permit_expiry', 'end_date'];
+
+    private const YES_NO = ['نعم' => 'نعم', 'لا' => 'لا'];
+
+    /**
+     * الحقول التي يمكن إعطاؤها قيمة افتراضية: [الحقل => null (نص حر) أو خيارات [القيمة => العنوان]].
+     * القيمة تملأ الخلايا الفارغة (أو العمود كله إن لم يُربط) قبل التحقق، فتمر بنفس قواعد الملف.
+     */
+    public static function defaultable(string $type, ?int $estId = null): array
+    {
+        $choices = [
+            'type' => ['مخزني' => 'مخزني', 'خدمة' => 'خدمة'],
+            'kind' => ['فرد' => 'فرد', 'شركة' => 'شركة'],
+            'gender' => \App\Models\Employee::GENDERS,
+            'nationality' => \App\Models\Employee::NATIONALITIES,
+            'id_type' => \App\Models\Employee::ID_TYPES,
+            'employment_type' => \App\Models\Employee::EMPLOYMENT_TYPES,
+            'status' => \App\Models\Employee::STATUSES,
+        ] + array_fill_keys(['is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials', 'stock_managed'], self::YES_NO);
+        $out = [];
+        foreach (self::fields($type, $estId) as $key => $f) {
+            if (! in_array($key, self::NO_DEFAULT, true)) {
+                $out[$key] = $choices[$key] ?? null;
+            }
+        }
+
+        return $out;
+    }
+
     public const ACTIONS = ['create' => 'جديد', 'update' => 'تحديث', 'skip' => 'تجاهل', 'error' => 'خطأ'];
 
     public function __construct(private StockService $stock, private PartyAddressService $addresses) {}
@@ -227,12 +257,18 @@ class DataImporter
         $map = array_filter($import->mapping(), fn ($f) => isset($fields[$f]));
         $cf = \App\Models\CustomField::for($import->establishment_id, self::ENTITY[$import->type])->keyBy('id');
         $ctx = $this->context($import);
+        $defaults = array_intersect_key(array_filter($import->options['defaults'] ?? [], fn ($v) => trim((string) $v) !== ''), $fields);
         $seen = [];
         $out = [];
         foreach ($import->rows as $i => $cells) {
             $raw = [];
             foreach ($map as $col => $field) {
                 $raw[$field] = trim((string) ($cells[$col] ?? ''));
+            }
+            foreach ($defaults as $field => $value) {
+                if (($raw[$field] ?? '') === '') {
+                    $raw[$field] = $value;
+                }
             }
             foreach ($ctx['groups'] ?? [] as $key => $cols) {
                 foreach ($cols as $f => $col) {
@@ -334,7 +370,7 @@ class DataImporter
         if ($import->mode === 'upsert') {
             return [];
         }
-        $mapped = array_flip($import->mapping());
+        $mapped = array_flip($import->mapping()) + array_filter($import->options['defaults'] ?? [], fn ($v) => trim((string) $v) !== '');
         // سعر البيع يُقرأ من أعمدة المواقع إن وُجدت
         if ($import->type === 'products' && collect(self::locationGroups($import->headers))->contains(fn ($g) => isset($g['retail']))) {
             $mapped['price'] = true;

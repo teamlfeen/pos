@@ -55,7 +55,7 @@
         <section class="min-w-0">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
-                <input id="scan" class="input text-lg" placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف / الرمز…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
+                <input id="scan" class="input text-lg" placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
@@ -507,10 +507,14 @@
         const AUTO_PRINT = @json((bool) $register->auto_print); // طباعة فورية بعد الإصدار (إعداد الصندوق)
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
+        // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
+        const normCode = v => String(v ?? '').trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).toLowerCase();
+        const codeHit = v => byCode[v] || byCode[normCode(v)];
         const indexProduct = p => {
             byCode[p.sku] = {p, qty: 1};
             p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
             p.units.forEach(u => { if (u.code) byCode[u.code] = {p, qty: 1, unit: u}; }); // باركود الكرتون يضيف كرتون
+            byCode[normCode(p.sku)] ??= byCode[p.sku];
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
             if (p.plu) byPlu[p.plu] = p;
         };
@@ -696,12 +700,13 @@
         // نتائج البحث: صف لكل صنف (المتغيرات تحت صنفها الأب)، hi = الصف المحدد بالأسهم
         let hitList = [], hi = 0;
         function searchList(q) {
-            q = q.trim().toLowerCase();
+            q = normCode(q);
             if (!q) return [];
-            const hits = products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(q) || p.sku.includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)) || (p.group || '').toLowerCase().includes(q)));
+            const hits = products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.barcodes.some(b => b.code.includes(q)) || p.units.some(u => u.code?.includes(q)) || (p.group || '').toLowerCase().includes(q)));
             const list = groupList(hits);
-            // اللي يبدأ بالنص أول، ثم الباقي بالترتيب الأبجدي
-            return list.sort((x, y) => (y.name.toLowerCase().startsWith(q) || y.sku === q) - (x.name.toLowerCase().startsWith(q) || x.sku === q)).slice(0, 30);
+            // رقم الصنف المطابق أولًا، ثم ما يبدأ رقمه أو اسمه بالنص، ثم الباقي بالترتيب
+            const rank = p => p.sku.toLowerCase() === q ? 3 : p.sku.toLowerCase().startsWith(q) ? 2 : p.name.toLowerCase().startsWith(q) ? 1 : 0;
+            return list.sort((x, y) => rank(y) - rank(x)).slice(0, 30);
         }
         // المتغيرات تتجمع تحت صنفها الأب (بطاقة وحدة بنطاق السعر ومجموع الرصيد)
         function groupList(hits) {
@@ -717,7 +722,7 @@
         }
         function renderHits() {
             const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '');
-            hitList = byCode[q] ? [] : searchList(q); // الباركود الكامل ما يحتاج قائمة
+            hitList = codeHit(q) ? [] : searchList(q); // الباركود الكامل ما يحتاج قائمة
             hi = Math.min(hi, Math.max(0, hitList.length - 1));
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
             box.classList.toggle('hidden', !open); $('scan').setAttribute('aria-expanded', open);
@@ -1832,10 +1837,10 @@
         }
         function pcFind(q) {
             q = q.trim(); if (!q) return [];
-            if (byCode[q]) return [byCode[q]];
+            if (codeHit(q)) return [codeHit(q)];
             const sc = scaleHit(q); if (sc?.p) return [sc];
-            const s = q.toLowerCase();
-            return products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(s) || p.sku.includes(q))).slice(0, 8).map(p => ({p, qty: 1}));
+            const s = normCode(q);
+            return products.filter(p => p.sku !== 'DELIVERY' && (p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s))).slice(0, 8).map(p => ({p, qty: 1}));
         }
         function pcShow(hit) {
             const p = hit.p, qtyTxt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3});
@@ -1907,7 +1912,7 @@
             if (e.key !== 'Enter') return;
             e.preventDefault(); e.target.placeholder = SCAN_PH;
             let v = e.target.value.trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace('٫', '.'), times = 1;
-            const isQty = x => /^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !byCode[x]; // رقم قصير مو رمز صنف = كمية
+            const isQty = x => /^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !codeHit(x); // رقم قصير مو رمز صنف = كمية
             // «رقم البند*» يختار البند، و«رقم البند*الكمية» يضبط كميته (لو الكمية مو رمز صنف)
             const ln = v.match(/^(\d{1,3})\s*[*×xX]\s*(.*)$/), li = ln ? +ln[1] - 1 : -1;
             if (ln && !ln[2] && cart.length) { if (!cart[li]) return flash(__('لا يوجد بند رقم :x — عدد البنود :y').replace(':x', ln[1]).replace(':y', cart.length)); curLine = cart[li]; e.target.value = ''; $('err').classList.add('hidden'); render(); e.target.placeholder = `${__('البند')} ${ln[1]}: ${curLine.name} — ${__('اكتب الكمية واضغط Enter')}`; return; }
@@ -1918,7 +1923,7 @@
             const q = v.match(/^(\d+(?:[.,]\d+)?)\s*[*×xX]\s*(.+)$/);
             if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
             if (!v && !q && cart.length) return quickPay(); // Enter على خانة فاضية = الدفع
-            let m = byCode[v];
+            let m = codeHit(v);
             if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(__('ملصق ميزان لصنف رقم :x — لا يوجد صنف موزون بهذا الرقم').replace(':x', sc.miss)); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة

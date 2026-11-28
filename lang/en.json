@@ -2170,7 +2170,7 @@
     "اليوم": "Today",
     "امتحان": "Exam",
     "امسح أو اكتب الرقم التسلسلي / IMEI": "Scan or type the serial number / IMEI",
-    "امسح الباركود أو اكتب اسم الصنف / الرمز…": "Scan a barcode or type an item name / code…",
+    "امسح الباركود أو اكتب اسم الصنف أو رقمه…": "Scan a barcode or type an item name or number…",
     "امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.": "Scan the barcode or type the name — the item will not be added to the invoice.",
     "امسح الباركود أو اكتب الرقم": "Scan the barcode or type the number",
     "امسح الباركود أو اكتب الرمز ثم Enter": "Scan the barcode or type the code, then Enter",
@@ -5791,5 +5791,9 @@
     "الموظف:": "Employee:",
     "تم تحديث بيانات الموظف وإنشاء حساب دخول له.": "Employee updated and a login account created.",
     "الرقم / الهوية / الجوال": "No. / ID / Mobile",
-    "يُتعرَّف على الموظف الموجود برقمه الوظيفي أو رقم هويته أو جواله. الحقول الناقصة تأخذ قيمًا افتراضية (سعودي، ذكر، دوام كامل، على رأس العمل، الفرع الأول، والمباشرة اليوم) مع تنبيه، والقسم الجديد يُضاف للفرع. ملف «تصدير» من صفحة الموظفين يُعاد استيراده لتحديث البيانات.": "An existing employee is matched by employee number, ID number or mobile. Missing fields get sensible defaults (Saudi, male, full time, active, first branch, hire date today) with a warning, and a new department is added to the branch. A file exported from the Employees page can be re-imported to update data."
+    "يُتعرَّف على الموظف الموجود برقمه الوظيفي أو رقم هويته أو جواله. الحقول الناقصة تأخذ قيمًا افتراضية (سعودي، ذكر، دوام كامل، على رأس العمل، الفرع الأول، والمباشرة اليوم) مع تنبيه، والقسم الجديد يُضاف للفرع. ملف «تصدير» من صفحة الموظفين يُعاد استيراده لتحديث البيانات.": "An existing employee is matched by employee number, ID number or mobile. Missing fields get sensible defaults (Saudi, male, full time, active, first branch, hire date today) with a warning, and a new department is added to the branch. A file exported from the Employees page can be re-imported to update data.",
+    "قيم افتراضية": "Default values",
+    "تُستخدم للصفوف التي خانتها فارغة، أو لكل الصفوف إذا لم يكن الحقل في الملف.": "Used for rows whose cell is empty, or for all rows when the field is not in the file.",
+    "(للفارغ)": "(empty cells)",
+    "(ليس في الملف)": "(not in file)"
 }
