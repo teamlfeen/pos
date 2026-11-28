@@ -168,13 +168,13 @@
         {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
         <div id="topBar" class="print:hidden sticky top-0 z-30">
         <header class="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
-            {{-- المنشأة والفرع --}}
-            <div class="flex min-w-0 items-center gap-3">
-                <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold dark:border-slate-700 dark:bg-slate-800">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
-                <div class="hidden min-w-0 leading-tight sm:block">
-                    <div class="truncate text-sm font-bold">{{ $u->establishment?->name }}</div>
-                    <div class="truncate text-xs text-slate-500">{{ $u->isOwner() ? 'كل الفروع' : $u->branches->pluck('name')->implode('، ') }}</div>
-                </div>
+            {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
+            <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->name }}">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
+            <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="الشاشات المفتوحة">
+                <div id="wsTabs" class="flex min-w-0 items-center gap-1 overflow-x-auto"></div>
+                <button type="button" id="wsNew" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تبويب جديد (Alt+T)" aria-label="تبويب جديد">
+                    <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
             </div>
             <div class="flex items-center gap-2">
                 {{-- زر واحد للتنقل: من لوحة التحكم إلى الإعدادات، ومن الإعدادات إلى لوحة التحكم --}}
@@ -243,14 +243,7 @@
             @endforeach
         </nav>
 
-        {{-- تابات العمل: الشاشات المفتوحة في هذه النافذة (sessionStorage — ws في app.js) --}}
-        <div id="wsBar" class="print:hidden hidden items-end gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 pt-1.5 sm:flex sm:px-6 dark:border-slate-800 dark:bg-slate-900" role="tablist" aria-label="الشاشات المفتوحة">
-            <div id="wsTabs" class="flex items-end gap-1"></div>
-            <button type="button" id="wsNew" class="mb-1 grid size-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تبويب جديد (Alt+T) — أو Shift+نقرة على أي رابط لفتحه في تبويب جديد" aria-label="تبويب جديد">
-                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-        </div>
-        {{-- شريط ثانٍ تحت تابات العمل (مثل تابات الفواتير في نقطة البيع) --}}
+        {{-- شريط ثانٍ تحت الرأس (مثل تابات الفواتير في نقطة البيع) --}}
         @isset($subbar)
             <div class="print:hidden border-b border-slate-200 bg-slate-50 px-3 py-1.5 sm:px-6 dark:border-slate-800 dark:bg-slate-950">{{ $subbar }}</div>
         @endisset
