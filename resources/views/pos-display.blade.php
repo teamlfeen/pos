@@ -34,6 +34,15 @@
             <div class="text-5xl font-bold">{{ __('أهلًا بك') }}</div>
             <div class="mt-3 text-xl text-slate-500">{{ __('في :name', ['name' => $establishment->name]) }}</div>
         </div>
+        {{-- رمز التسجيل: يمسحه العميل بجواله فيسجّل اسمه وجواله، ونقطة البيع تختاره في الفاتورة --}}
+        <div class="flex items-center gap-5 rounded-3xl border border-slate-200 bg-white p-5 text-start dark:border-slate-800 dark:bg-slate-900">
+            <div class="rounded-2xl bg-white p-2" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-40"></div>
+            <div class="max-w-xs">
+                <div class="text-2xl font-bold">{{ __('سجّل بجوالك') }}</div>
+                <div class="mt-1 text-slate-500">{{ $loyaltyOn ? __('امسح الرمز وسجّل اسمك وجوالك، واكسب نقاطًا على هذه الفاتورة.') : __('امسح الرمز وسجّل اسمك وجوالك لتُحفظ فاتورتك باسمك.') }}</div>
+                @if ($joinLocal)<div class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ __('افتح هذه الشاشة بعنوان الشبكة (لا localhost) ليعمل الرمز من جوال العميل.') }}</div>@endif
+            </div>
+        </div>
         @if ($promotions->isNotEmpty())
             <div class="flex w-full max-w-4xl flex-wrap justify-center gap-3">
                 @foreach ($promotions as $p)
@@ -72,6 +81,10 @@
                 <div class="mt-2 flex justify-between text-2xl font-bold"><span id="restL"></span><span id="rest" class="tabular-nums"></span></div>
             </div>
             <div id="pts" class="hidden rounded-2xl border border-slate-200 bg-white p-4 text-center dark:border-slate-800 dark:bg-slate-900"></div>
+            <div id="joinBox" class="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                <div class="shrink-0 rounded-xl bg-white p-1.5"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-24"></div>
+                <div><div class="text-lg font-bold">{{ __('سجّل بجوالك') }}</div><div class="text-sm text-slate-500">{{ $loyaltyOn ? __('واكسب نقاط هذه الفاتورة') : __('لتُحفظ فاتورتك باسمك') }}</div></div>
+            </div>
         </aside>
     </main>
 
@@ -115,6 +128,7 @@
         clearTimeout(doneTimer);
         show('sale');
         $('party').textContent = s.party || '';
+        $('joinBox').classList.toggle('hidden', !!s.party);
         $('lines').innerHTML = s.lines.map(l => `
             <div class="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800/70">
                 <div class="min-w-0">

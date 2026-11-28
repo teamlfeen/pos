@@ -145,7 +145,32 @@ class PosController extends Controller
             ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
             ->map(fn ($p) => ['name' => $p->name, 'summary' => $p->summary()])->take(6)->values();
 
-        return view('pos-display', ['register' => $register, 'establishment' => $user->establishment, 'promotions' => $promotions]);
+        $join = CustomerJoinController::url($register);
+
+        return view('pos-display', ['register' => $register, 'establishment' => $user->establishment, 'promotions' => $promotions,
+            'joinUrl' => $join, 'joinQr' => \App\Support\Barcode::qrDataUri($join, 220),
+            // الرابط على localhost لا يفتح من جوال العميل: افتح الشاشة بعنوان الشبكة أو النطاق
+            'joinLocal' => in_array($request->getHost(), ['localhost', '127.0.0.1', '::1'], true),
+            'loyaltyOn' => Loyalty::enabled($user->establishment)]);
+    }
+
+    /** تسجيلات العملاء من رمز شاشة العميل على هذا الصندوق (آخر 15 دقيقة، لم تُلتقط بعد): نقطة البيع تختار العميل في الفاتورة الحالية */
+    public function signups(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell'), 403);
+        $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail((int) $request->query('register'));
+        $rows = \App\Models\DisplaySignup::with('party')->where('cash_register_id', $register->id)->whereNull('picked_at')
+            ->where('created_at', '>=', now()->subMinutes(15))->orderBy('id')->get();
+        if ($rows->isNotEmpty()) {
+            \App\Models\DisplaySignup::whereKey($rows->pluck('id'))->update(['picked_at' => now()]);
+        }
+
+        return response()->json(['signups' => $rows->map(fn ($s) => [
+            'id' => $s->party->id, 'name' => $s->party->name, 'phone' => $s->party->phone, 'is_new' => $s->is_new,
+            'points' => (int) $s->party->loyalty_points, 'deposit' => (float) $s->party->deposit_balance, 'vat' => $s->party->vat_number,
+            'pl' => $s->party->price_list_id,
+        ])->values()]);
     }
 
     public function store(Request $request, SaleService $sales): JsonResponse

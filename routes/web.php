@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddonController;
+use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
@@ -118,6 +119,9 @@ Route::redirect('/app', '/staff/');
 // رابط الفاتورة العام (من غير دخول)
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
+    // تسجيل العميل نفسه من رمز QR على شاشة العميل (رابط موقّع لكل صندوق)
+    Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereNumber('register')->middleware('signed')->name('join');
+    Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereNumber('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
     Route::get('/q/{token}', [QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
@@ -219,6 +223,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
+    Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');

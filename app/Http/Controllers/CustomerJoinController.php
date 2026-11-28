@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\DisplaySignup;
+use App\Models\Party;
+use App\Services\Loyalty;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\View\View;
+
+/** صفحة عامة يفتحها العميل من رمز QR على شاشة العميل: يسجّل اسمه وجواله فيصير عميلًا ويُربط بفاتورته الحالية */
+class CustomerJoinController extends Controller
+{
+    /** الرابط الموقّع للصندوق (بلا انتهاء؛ التوقيع يمنع تخمين صناديق أخرى) */
+    public static function url(CashRegister $register): string
+    {
+        return URL::signedRoute('join', ['register' => $register->id]);
+    }
+
+    private function register(int $id): CashRegister
+    {
+        return CashRegister::with('branch.establishment')->where('is_active', true)->findOrFail($id);
+    }
+
+    public function show(Request $request, int $register): View
+    {
+        $reg = $this->register($register);
+        $est = $reg->branch->establishment;
+
+        return view('join', ['register' => $reg, 'est' => $est, 'loyalty' => Loyalty::enabled($est) ? Loyalty::settings($est) : null, 'action' => $request->fullUrl()]);
+    }
+
+    public function store(Request $request, int $register): RedirectResponse|View
+    {
+        $reg = $this->register($register);
+        $est = $reg->branch->establishment;
+        // الجوال كما يكتبه العميل: مسافات وشرطات وأرقام عربية
+        $request->merge(['phone' => strtr(preg_replace('/[\s\-()]/u', '', (string) $request->input('phone')), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9'])]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'phone' => ['required', 'regex:/^(\+?966|0)?5\d{8}$/'],
+            'birth_date' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
+            'website' => ['prohibited'], // فخ للبوتات
+        ], ['phone.regex' => __('اكتب رقم الجوال بصيغة 05xxxxxxxx.'), 'name.required' => __('اكتب اسمك.')]);
+        $phone = '0'.substr(preg_replace('/\D/', '', $data['phone']), -9);
+
+        [$party, $isNew] = DB::transaction(function () use ($est, $phone, $data, $reg) {
+            $party = Party::where('establishment_id', $est->id)->where('phone', $phone)->lockForUpdate()->first();
+            $isNew = ! $party;
+            if ($isNew) {
+                $party = Party::create([
+                    'establishment_id' => $est->id, 'kind' => 'individual', 'name' => trim($data['name']), 'phone' => $phone,
+                    'birth_date' => $data['birth_date'] ?? null, 'is_customer' => true, 'is_supplier' => false,
+                    'code' => Party::nextCode($est->id, 'C-'), 'notes' => 'سجّل بنفسه من شاشة العميل ('.$reg->name.')',
+                ]);
+            } else {
+                // العميل الموجود: لا نغيّر اسمه المسجل، ونكمل تاريخ الميلاد إن كان فارغًا
+                if (! $party->is_customer) {
+                    $party->is_customer = true;
+                }
+                if (! $party->birth_date && ! empty($data['birth_date'])) {
+                    $party->birth_date = $data['birth_date'];
+                }
+                $party->save();
+            }
+            DisplaySignup::create(['establishment_id' => $est->id, 'cash_register_id' => $reg->id, 'party_id' => $party->id, 'is_new' => $isNew]);
+
+            return [$party, $isNew];
+        });
+
+        return view('join', ['register' => $reg, 'est' => $est, 'done' => true, 'party' => $party, 'isNew' => $isNew,
+            'loyalty' => Loyalty::enabled($est) ? Loyalty::settings($est) : null, 'action' => null]);
+    }
+}

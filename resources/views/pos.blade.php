@@ -99,6 +99,7 @@
                 @endif
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
+                <div id="joinNote" class="mb-2 hidden rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status" aria-live="polite"></div>
                 <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     {{-- خصم على إجمالي الفاتورة (نسبة أو مبلغ): يتوزع على البنود بنسبة قيمتها عند الإصدار --}}
                     <div class="flex items-center justify-between gap-2">
@@ -846,6 +847,28 @@
                 lines: cart.map(l => { const pr = promoFor(l); return {name: l.name, unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
         }
         screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
+
+        // العميل سجّل نفسه من رمز شاشة العميل: يُضاف إلى القائمة ويُختار في الفاتورة الحالية إن لم يكن فيها عميل
+        let joinTimer = null;
+        const joinNote = (msg) => { const n = $('joinNote'); n.textContent = msg; n.classList.remove('hidden'); clearTimeout(joinTimer); joinTimer = setTimeout(() => n.classList.add('hidden'), 10000); };
+        async function pollSignups() {
+            if (document.hidden || !OPEN) return;
+            try {
+                const r = await fetch(`{{ route('pos.signups') }}?register=${register}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin'});
+                if (!r.ok) return;
+                const {signups} = await r.json();
+                signups.forEach(s => {
+                    const sel = $('party');
+                    let o = [...sel.options].find(x => x.value === String(s.id));
+                    if (!o) { o = new Option(s.phone ? `${s.name} · ${s.phone}` : s.name, s.id); Object.assign(o.dataset, {vat: s.vat || '', deposit: s.deposit, points: s.points, pl: s.pl || ''}); sel.add(o); }
+                    if (!sel.value) {
+                        sel.value = String(s.id); sel.dispatchEvent(new Event('change', {bubbles: true}));
+                        joinNote((s.is_new ? __('✓ سجّل :name من شاشة العميل وأُضيف إلى الفاتورة.') : __('✓ :name (عميل مسجل) اختار نفسه من شاشة العميل وأُضيف إلى الفاتورة.')).replace(':name', s.name));
+                    } else joinNote(__('سجّل :name من شاشة العميل — الفاتورة الحالية لها عميل، فاختره من قائمة العملاء إن أردت.').replace(':name', s.name));
+                });
+            } catch {}
+        }
+        setInterval(pollSignups, 6000);
         const display = () => window.open(`{{ route('pos.display') }}?register=${register}`, 'pos-display-' + register, 'popup,width=1280,height=800');
 
         // رصيد عربون العميل المختار
