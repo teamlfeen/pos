@@ -23,16 +23,31 @@
             @endif
         @endif
     </x-slot:actions>
-    {{-- تابات الفواتير تحت تابات العمل مباشرة: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
-    <x-slot:subbar>
-        <div id="invTabs" class="flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="{{ __('الفواتير المفتوحة') }}"></div>
-    </x-slot:subbar>
-
-    {{-- شريط الطلبات: الفواتير المعلقة وطلبات الموظفين وطلبات المتجر الإلكتروني، كل زر يفتح قائمته --}}
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('الفواتير المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
-        <button type="button" class="btn btn-ghost" onclick="POS.staffRequests()">{{ __('طلبات الموظفين') }} <span @class(['badge !px-1.5 tabular-nums', 'badge-warn' => $requests->isNotEmpty()])>{{ $requests->count() }}</span></button>
-        @can('sell')<button type="button" id="onlineBtn" class="btn btn-ghost" onclick="POS.onlineOrders()">{{ __('طلبات المتجر الإلكتروني') }} <span id="onlineCount" class="badge !px-1.5 tabular-nums">0</span></button>@endcan
+    {{-- صف واحد: تابات الفواتير (أكثر من فاتورة مفتوحة على نفس الصندوق؛ Alt+N جديدة، Alt+1..8 تنقل)، ثم أزرار الطلبات.
+         على الشاشات الأضيق من xl تنتقل الأزرار إلى قائمة «المزيد» في الصف نفسه --}}
+    @php
+        $reqBtns = [
+            ['onclick' => 'POS.parked()', 'title' => 'F7', 'label' => __('الفواتير المعلقة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-park-count>0</span>'],
+            ['onclick' => 'POS.staffRequests()', 'title' => '', 'label' => __('طلبات الموظفين'), 'badge' => '<span class="badge !px-1.5 tabular-nums'.($requests->isNotEmpty() ? ' badge-warn' : '').'">'.$requests->count().'</span>'],
+        ];
+        if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.onlineOrders()', 'title' => '', 'label' => __('طلبات المتجر الإلكتروني'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-online-count>0</span>'];
+    @endphp
+    <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+        <div id="invTabs" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="{{ __('الفواتير المفتوحة') }}"></div>
+        <div class="hidden shrink-0 items-center gap-2 xl:flex">
+            @foreach ($reqBtns as $b)
+                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="{{ $b['onclick'] }}" @if ($b['title']) title="{{ $b['title'] }}" @endif>{{ $b['label'] }} {!! $b['badge'] !!}</button>
+            @endforeach
+        </div>
+        <details class="relative shrink-0 xl:hidden" data-dropdown>
+            <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-label="{{ __('المزيد') }}">{{ __('المزيد') }} <span class="badge !px-1.5 tabular-nums" data-req-total>0</span>
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
+            <div class="absolute end-0 z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                @foreach ($reqBtns as $b)
+                    <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; {{ $b['onclick'] }}">{{ $b['label'] }} {!! $b['badge'] !!}</button>
+                @endforeach
+            </div>
+        </details>
     </div>
 
     <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
@@ -1460,7 +1475,10 @@
         // ===== تعليق الفواتير (على هذا الجهاز لكل صندوق) =====
         const PK = 'pos.parked.' + register;
         const parkedList = () => { try { return JSON.parse(localStorage.getItem(PK) || '[]'); } catch { return []; } };
-        const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); document.querySelectorAll('[data-park-count]').forEach(b => { b.textContent = list.length; b.classList.toggle('badge-warn', list.length > 0); }); };
+        const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); document.querySelectorAll('[data-park-count]').forEach(b => { b.textContent = list.length; b.classList.toggle('badge-warn', list.length > 0); }); reqTotal(); };
+        // مجموع شارة «المزيد»: المعلقة + طلبات الموظفين + طلبات المتجر (من أول نسخة لكل شارة)
+        function reqTotal() { const t = document.querySelector('[data-req-total]'); if (!t) return; const box = t.closest('details'); const n = [...box.querySelectorAll('button .badge')].reduce((a, b) => a + (+b.textContent || 0), 0); t.textContent = n; t.classList.toggle('badge-warn', [...box.querySelectorAll('button .badge-warn')].length > 0); }
+        queueMicrotask(reqTotal);
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
@@ -1914,7 +1932,7 @@
         function renderOnline(list) {
             const ids = list.map(o => o.id), fresh = onlineSeen ? list.filter(o => !onlineSeen.has(o.id)) : [];
             onlineSeen = new Set([...(onlineSeen || []), ...ids]); onlineNow = list;
-            if ($('onlineCount')) { $('onlineCount').textContent = list.length; $('onlineCount').classList.toggle('badge-warn', list.some(o => o.status === 'new')); }
+            document.querySelectorAll('[data-online-count]').forEach(b => { b.textContent = list.length; b.classList.toggle('badge-warn', list.some(o => o.status === 'new')); }); reqTotal();
             $('onlineList').innerHTML = list.length ? list.map((o, i) => `<button type="button" data-online="${i}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
                 <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} ${__('صنف')}</span></span>
                 <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span><span class="${o.tone}">${esc(o.status_label)}</span></span></button>`).join('')
