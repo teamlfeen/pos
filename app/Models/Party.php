@@ -16,6 +16,17 @@ class Party extends Model
 
     public const KINDS = ['individual' => 'فرد', 'company' => 'شركة'];
 
+    /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */
+    public static function nextCode(int $estId, string $prefix): string
+    {
+        $n = static::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
+        do {
+            $code = $prefix.str_pad((string) $n++, 4, '0', STR_PAD_LEFT);
+        } while (static::where('establishment_id', $estId)->where('code', $code)->exists());
+
+        return $code;
+    }
+
     protected $guarded = ['id'];
 
     protected $hidden = ['statement_token'];

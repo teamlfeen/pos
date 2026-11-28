@@ -436,5 +436,17 @@
     "يُصرف من درج هذا الصندوق.": "Paid out from this register's drawer.",
     "يُطفأ الآن (أشهر مستحقة)": "Amortized now (months due)",
     "＋ إضافة قطعة أخرى": "＋ Add another unit",
-    "تجاهل الكسور": "Ignore halalas"
+    "تجاهل الكسور": "Ignore halalas",
+    "إضافة بيانات متقدمة": "Add advanced details",
+    "اختيارية": "optional",
+    "البريد": "Email",
+    "الهوية / الإقامة": "ID / Iqama",
+    "السجل التجاري": "Commercial registration",
+    "المدينة": "City",
+    "الحي": "District",
+    "الشارع": "Street",
+    "وصف أو رابط الموقع": "Description or location link",
+    "ملاحظات": "Notes",
+    "تظهر للموظفين فقط": "Visible to staff only",
+    "بجانب…، أو رابط خرائط Google": "Next to…, or a Google Maps link"
 }

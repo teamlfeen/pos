@@ -639,10 +639,7 @@ class DataImporter
         } else {
             $prefix = $supplier ? 'S-' : 'C-';
             if (empty($d['code'])) {
-                $n = Party::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
-                do {
-                    $d['code'] = $prefix.str_pad((string) $n++, 4, '0', STR_PAD_LEFT);
-                } while (Party::where('establishment_id', $estId)->where('code', $d['code'])->exists());
+                $d['code'] = Party::nextCode($estId, $prefix);
             }
             $opening = (float) ($d['opening_balance'] ?? 0);
             $party = Party::create($d + [

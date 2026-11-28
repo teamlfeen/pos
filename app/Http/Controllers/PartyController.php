@@ -246,7 +246,7 @@ class PartyController extends Controller
     {
         $data = $this->validated($request);
         $prefix = $data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-';
-        $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $request->user()->establishment_id)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
+        $data['code'] ??= Party::nextCode($request->user()->establishment_id, $prefix);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
         $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id, 'balance' => $data['opening_balance'] ?? 0]);
@@ -280,9 +280,14 @@ class PartyController extends Controller
             }
         }
         $prefix = $type === 'supplier' ? 'S-' : 'C-';
-        $data['code'] ??= $prefix.str_pad((string) (Party::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1), 4, '0', STR_PAD_LEFT);
+        $data['code'] ??= Party::nextCode($estId, $prefix);
+        $primary = array_filter($data['primary'] ?? [], fn ($v) => filled($v));
         unset($data['primary']);
         $party = Party::create($data + ['establishment_id' => $estId, 'balance' => $data['opening_balance'] ?? 0]);
+        // العنوان من «البيانات المتقدمة» في الإضافة السريعة: يصير عنوانه الافتراضي
+        if ($primary) {
+            app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        }
 
         return response()->json(['party' => $this->pickerRow($party)], 201);
     }

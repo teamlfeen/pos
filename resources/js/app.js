@@ -204,7 +204,19 @@ const picker = (() => {
                     <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400" data-vat-hint>(${__('مطلوب للشركة')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                 </div>
                 <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
-                <p class="text-xs text-slate-500">${__('يمكنك إكمال باقي البيانات (العنوان، حد الائتمان، مدة السداد) لاحقًا من صفحته.')}</p>
+                <details class="pk-adv" data-pk-adv>
+                    <summary>${__('إضافة بيانات متقدمة')} <span class="text-xs font-normal text-slate-400">(${__('اختيارية')})</span></summary>
+                    <div class="grid gap-3 pt-3 sm:grid-cols-2">
+                        <div><label class="label" for="pk-email">${__('البريد')}</label><input id="pk-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"><p class="pk-err" data-err="email"></p></div>
+                        <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
+                        <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
+                        <div><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
+                        <div><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
+                        <div><label class="label" for="pk-street">${__('الشارع')}</label><input id="pk-street" name="street" class="input"><p class="pk-err" data-err="primary.street"></p></div>
+                        <div class="sm:col-span-2"><label class="label" for="pk-details">${__('وصف أو رابط الموقع')}</label><input id="pk-details" name="details" class="input" placeholder="${__('بجانب…، أو رابط خرائط Google')}"><p class="pk-err" data-err="primary.details"></p></div>
+                        <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
+                    </div>
+                </details>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" data-pk-back>${__('العودة إلى البحث')}</button>
                     <button class="btn btn-primary" data-pk-save>${__('حفظ واختيار')}</button>
@@ -266,11 +278,12 @@ const picker = (() => {
         const co = $('[name=kind]:checked').value === 'company';
         $('[data-pk-vatbox]').hidden = !co; $('#pk-vat').required = co; if (!co) $('#pk-vat').value = '';
         $('[data-pk-grid]').classList.toggle('sm:grid-cols-2', co);
+        $('[data-pk-ind]').hidden = co; $('[data-pk-co]').hidden = !co;
     };
     const addMode = () => {
         if (sel.dataset.pickerAdd === '0') return;
         const f = $('[data-pk-form]'), q = $('[data-pk-q]').value.trim();
-        f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
+        f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
         const digits = q.replace(/[^\d٠-٩+]/g, '');
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
         // المورد غالبًا شركة، والعميل غالبًا فرد
@@ -293,15 +306,18 @@ const picker = (() => {
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
         if (!f.name.value.trim()) { $('[data-err=name]').textContent = __('اكتب الاسم.'); f.name.focus(); return; }
         btn.disabled = true; btn.textContent = __('جارٍ الحفظ…');
+        const v = (k) => f.elements[k].value.trim() || null, co = f.kind.value === 'company';
         try {
             const r = await fetch(sel.dataset.pickerUrl || '/parties/quick', {
                 method: 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
-                body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: f.phone.value.trim() || null, vat_number: f.kind.value === 'company' ? f.vat_number.value.trim() || null : null }),
+                body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: v('phone'), vat_number: co ? v('vat_number') : null,
+                    email: v('email'), notes: v('notes'), national_id: co ? null : v('national_id'), cr_number: co ? v('cr_number') : null,
+                    primary: { city: v('city'), district: v('district'), street: v('street'), details: v('details') } }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) { addOption(d.party); return; }
-            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, v]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) p.textContent = v[0]; });
+            if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv]')) $('[data-pk-adv]').open = true; } });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
                 box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">${__('اختره بدلًا من تكراره')}</button>`;
@@ -330,9 +346,18 @@ const picker = (() => {
         b.className = 'input pk-field'; b.tabIndex = 0; b.setAttribute('role', 'combobox'); b.setAttribute('aria-haspopup', 'dialog');
         b.innerHTML = `<span class="min-w-0 flex-1 truncate" data-pk-label></span>
             <button type="button" class="pk-clear" aria-label="${__('مسح الاختيار')}" hidden>✕</button>
-            ${s.dataset.pickerAdd !== '0' ? `<button type="button" class="pk-plus" title="${__f('إضافة :what جديد', { what: T[s.dataset.picker][1] })}" aria-label="${__f('إضافة :what جديد', { what: T[s.dataset.picker][1] })}">+</button>` : ''}
             <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`;
         wrap.append(b);
+        // زر الإضافة ظاهر بجانب الحقل لا داخله
+        if (s.dataset.pickerAdd !== '0') {
+            wrap.classList.add('flex', 'gap-1.5');
+            b.classList.add('flex-1', 'min-w-0');
+            const plus = document.createElement('button');
+            plus.type = 'button'; plus.className = 'pk-plus'; plus.textContent = '+';
+            plus.title = plus.ariaLabel = __f('إضافة :what جديد', { what: T[s.dataset.picker][1] });
+            plus.addEventListener('click', () => { if (!s.disabled) { open(s); addMode(); } });
+            wrap.append(plus);
+        }
         if (s.id) { b.id = s.id + '-pk'; document.querySelector(`label[for="${s.id}"]`)?.setAttribute('for', b.id); }
         const sync = () => {
             const o = s.selectedOptions[0], empty = !o || o.value === '';
@@ -346,7 +371,7 @@ const picker = (() => {
         b.addEventListener('click', (e) => {
             if (s.disabled) return;
             if (e.target.closest('.pk-clear')) { s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); return; }
-            open(s); if (e.target.closest('.pk-plus')) addMode();
+            open(s);
         });
         b.addEventListener('keydown', (e) => { if (['Enter', ' ', 'ArrowDown', 'F3'].includes(e.key) || (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)) { e.preventDefault(); open(s); if (e.key.length === 1 && e.key !== ' ') { $('[data-pk-q]').value = e.key; list(); } } });
         s.addEventListener('change', sync);

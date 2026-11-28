@@ -124,7 +124,11 @@
     .pk-native { @apply pointer-events-none absolute inset-0 opacity-0; }
     .pk-field { @apply flex cursor-pointer items-center gap-2 text-start; }
     .pk-field.pk-invalid { @apply border-rose-500 ring-2 ring-rose-100 dark:ring-rose-900; }
-    .pk-plus { @apply grid size-6 shrink-0 place-items-center rounded-lg bg-slate-900 text-sm font-bold leading-none text-white hover:opacity-80 dark:bg-white dark:text-slate-900; }
+    .pk-plus { @apply grid aspect-square w-10 shrink-0 place-items-center self-stretch rounded-xl bg-slate-900 text-xl font-bold leading-none text-white hover:opacity-80 dark:bg-white dark:text-slate-900; }
+    .pk-adv { @apply rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700; }
+    .pk-adv > summary { @apply flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold; }
+    .pk-adv > summary::before { content: '+'; @apply grid size-5 place-items-center rounded-full border border-slate-300 text-xs leading-none dark:border-slate-600; }
+    .pk-adv[open] > summary::before { content: '−'; }
     .pk-clear { @apply grid size-6 shrink-0 place-items-center rounded-lg text-xs text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white; }
 }
 
