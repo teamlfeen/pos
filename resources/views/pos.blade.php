@@ -83,21 +83,23 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
-                    <select id="type" class="input w-full sm:w-44" title="{{ __('نوع الفاتورة') }}">
-                        <option value="simplified">{{ __('مبسطة') }}</option>
-                        <option value="standard">{{ __('ضريبية (B2B)') }}</option>
-                    </select>
+                    {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
+                    <input type="hidden" id="type" value="simplified">
                 </div>
  @if ($priceLists->isNotEmpty())
-                <div class="mb-2 flex items-center gap-2">
-                    <select id="plSel" class="input !py-1.5 text-sm" title="{{ __('قائمة الأسعار') }}" @disabled(! $canPriceList)>
+                {{-- الأسعار تتبع العميل (قائمته أو قائمة مجموعته) تلقائيًا؛ ومن له صلاحية قوائم الأسعار يغيّرها لهذه الفاتورة --}}
+                <div class="mb-2 flex flex-wrap items-center gap-2 text-sm empty:hidden">
+                    <span id="plBadge" class="badge hidden whitespace-nowrap"></span>
+                    @if ($canPriceList)
+                        <button type="button" id="plToggle" class="text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white" onclick="this.hidden = true; document.getElementById('plSel').hidden = false; document.getElementById('plSel').focus()">{{ __('تغيير قائمة الأسعار') }}</button>
+                    @endif
+                    <select id="plSel" class="input !py-1.5 text-sm" title="{{ __('قائمة الأسعار') }}" hidden @disabled(! $canPriceList)>
                         <option value="">{{ __('أسعار حسب العميل') }}</option>
                         @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">{{ __('قائمة: :name', ['name' => $pl['name']]) }}</option>@endforeach
                     </select>
-                    <span id="plBadge" class="badge hidden whitespace-nowrap"></span>
                 </div>
                 @endif
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
@@ -294,6 +296,16 @@
             <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
                 <div id="qDueL" class="text-xs text-slate-500">{{ __('المطلوب') }}</div>
                 <div class="whitespace-nowrap text-4xl font-bold"><span id="qDue" class="tabular-nums"></span> <x-sar class="text-[0.7em]" /></div>
+            </div>
+            {{-- نوع الفاتورة: يظهر للعميل الشركة فقط (ضريبية B2B افتراضيًا)، ويُخفى للفرد والعميل النقدي (مبسطة) وللمنشأة غير المسجلة ضريبيًا --}}
+            <div id="qType" class="hidden">
+                <div class="mb-1.5 text-xs font-medium text-slate-500">{{ __('نوع الفاتورة') }}</div>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الفاتورة') }}">
+                    @foreach (['standard' => __('ضريبية (B2B)'), 'simplified' => __('مبسطة')] as $k => $l)
+                        <label class="cursor-pointer"><input type="radio" name="qInvType" value="{{ $k }}" class="peer sr-only" onchange="document.getElementById('type').value = this.value"><span class="block rounded-lg px-2 py-1.5 text-center text-slate-600 peer-checked:bg-white peer-checked:font-semibold peer-checked:text-slate-900 peer-checked:shadow-sm peer-disabled:cursor-not-allowed peer-disabled:opacity-40 peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 dark:text-slate-300 dark:peer-checked:bg-slate-950 dark:peer-checked:text-white">{{ $l }}</span></label>
+                    @endforeach
+                </div>
+                <div id="qTypeHint" class="mt-1 hidden text-xs text-amber-600 dark:text-amber-400">{{ __('الفاتورة الضريبية تحتاج الرقم الضريبي للعميل — أضفه في ملفه.') }}</div>
             </div>
             <div id="qQuick" class="space-y-4">
             {{-- طرق الدفع كلها في شبكة واحدة. المبلغ الأقل من المطلوب يُسجَّل دفعة، ويكمل الباقي بطريقة أخرى تلقائيًا --}}
@@ -582,7 +594,7 @@
                 l.price = lp ?? l.base; l.listed = lp != null;
             });
             const b = $('plBadge');
-            if (b) { b.textContent = L ? L.name : ''; b.classList.toggle('hidden', !L); }
+            if (b) { b.textContent = L ? __('الأسعار: ') + L.name : ''; b.classList.toggle('hidden', !L); }
         }
         function promoFor(l) {
             if (l.locked || l.manual) return null; // سطر طلب أونلاين: العرض محسوب وقت الطلب ومثبّت كخصم؛ والسعر المعدّل يدويًا بلا عرض (مثل الخادم)
@@ -1179,7 +1191,7 @@
             render();
         }
 
-        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -1537,6 +1549,7 @@
             pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
             if (!pays.length) pays = [{method: 'cash', amount: money(totals().total)}];
             qRefresh();
+            syncType();
             $('payDlg').showModal();
             qMethod(qDue() <= 0 ? 'cash' : qm === 'credit' && !$('party').value ? 'cash' : qm); qChange();
         }
@@ -2074,7 +2087,16 @@
             if (f) { const p = pays[+f.dataset.pfill], t = totals().total, paid = pays.reduce((s, x) => s + (+x.amount || 0), 0); p.amount = money((+p.amount || 0) + Math.max(0, t - paid)); p.touched = true; return renderPays(); }
             const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); }
         });
-        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderHits(); loadGoal(); });
+        // نوع الفاتورة حسب العميل: شركة لها رقم ضريبي ⇒ ضريبية (B2B)، وغير ذلك مبسطة. يُعرض في نافذة الدفع للشركة فقط
+        const autoType = () => { const o = $('party').selectedOptions[0]; return !TAX_FREE && o?.dataset.kind === 'company' && o.dataset.vat ? 'standard' : 'simplified'; };
+        function syncType() {
+            const o = $('party').selectedOptions[0], company = !TAX_FREE && o?.value && o.dataset.kind === 'company', vat = !!o?.dataset.vat;
+            if (!company || !vat) $('type').value = 'simplified';
+            $('qType').classList.toggle('hidden', !company);
+            document.querySelectorAll('[name=qInvType]').forEach(r => { r.disabled = r.value === 'standard' && !vat; r.checked = r.value === $('type').value; });
+            $('qTypeHint').classList.toggle('hidden', !company || vat);
+        }
+        $('party').addEventListener('change', () => { $('type').value = autoType(); syncType(); syncDeposit(); render(); renderHits(); loadGoal(); });
         $('plSel')?.addEventListener('change', () => { render(); renderHits(); });
         // مشاركة الفاتورة ملف PDF (واتساب وغيره من قائمة المشاركة في الجهاز)، وإلا نسخ رابط PDF المباشر
         const canShareFiles = (() => { try { return !!navigator.canShare?.({files: [new File([''], 'x.pdf', {type: 'application/pdf'})]}); } catch { return false; } })();

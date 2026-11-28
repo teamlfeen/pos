@@ -36,6 +36,15 @@ class PosRegistersTest extends TestCase
         return $user;
     }
 
+    public function test_invoice_type_moves_to_the_payment_dialog_and_follows_the_customer(): void
+    {
+        $open = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $open->id]))->assertOk()
+            ->assertSee('<input type="hidden" id="type" value="simplified">', false) // لا اختيار للنوع في السلة
+            ->assertSee('id="qType"', false)->assertSee('name="qInvType"', false)
+            ->assertSee('data-kind="company"', false);
+    }
+
     public function test_pos_starts_with_the_register_picker(): void
     {
         $open = CashRegister::whereHas('openSession')->firstOrFail();

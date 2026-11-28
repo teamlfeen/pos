@@ -5837,5 +5837,7 @@
     "ادفع لاحقًا": "Pay later",
     "الصندوق الذي يصرف النقد": "Register paying the cash",
     "المبلغ المدفوع الآن": "Amount paid now",
-    "يُسجَّل الإجمالي دينًا للمورد، ويُسدَّد لاحقًا من صفحة الفاتورة أو بسند صرف.": "The total is recorded as owed to the supplier and paid later from the invoice page or with a payment voucher."
+    "يُسجَّل الإجمالي دينًا للمورد، ويُسدَّد لاحقًا من صفحة الفاتورة أو بسند صرف.": "The total is recorded as owed to the supplier and paid later from the invoice page or with a payment voucher.",
+    "تغيير قائمة الأسعار": "Change price list",
+    "الفاتورة الضريبية تحتاج الرقم الضريبي للعميل — أضفه في ملفه.": "A tax invoice needs the customer's VAT number — add it to their profile."
 }

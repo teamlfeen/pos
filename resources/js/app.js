@@ -303,7 +303,7 @@ const picker = (() => {
     const addOption = (p) => {
         let o = [...sel.options].find((x) => x.value === String(p.id));
         if (!o) {
-            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || '';
+            o = new Option(p.label, p.id); o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind;
             const after = [...sel.options].find((x) => x.value !== '' && x.textContent.localeCompare(p.label, 'ar') > 0);
             sel.add(o, after || null);
         }

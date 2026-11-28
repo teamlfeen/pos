@@ -601,5 +601,6 @@
     "مشاركة PDF": "Share PDF",
     "نسخ رابط PDF": "Copy PDF link",
     "المتبقي :amount يصبح آجلًا على المورد": "The remaining :amount stays owed to the supplier",
-    "آيبان المورد:": "Supplier IBAN:"
+    "آيبان المورد:": "Supplier IBAN:",
+    "الأسعار: ": "Prices: "
 }
