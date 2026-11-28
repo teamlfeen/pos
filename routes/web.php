@@ -6,6 +6,7 @@ use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\CustomerGroupController;
@@ -59,6 +60,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
     Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
     Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
 });

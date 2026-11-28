@@ -106,4 +106,9 @@ class User extends Authenticatable
     {
         return $branchId !== null && $this->branchIds()->contains($branchId);
     }
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new \App\Notifications\ResetPassword($token));
+    }
 }

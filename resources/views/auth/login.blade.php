@@ -18,6 +18,9 @@
             <h1 class="text-xl font-bold">{{ config('app.name') }}</h1>
             <p class="text-sm text-slate-500">نظام نقاط البيع والمخزون</p>
         </div>
+        @if (session('status'))
+            <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
+        @endif
         <form method="POST" action="/login" class="card space-y-4">
             @csrf
             <div>
@@ -29,7 +32,10 @@
                 <label class="label" for="password">كلمة المرور</label>
                 <input id="password" name="password" type="password" class="input" required dir="ltr">
             </div>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember"> تذكرني</label>
+            <div class="flex items-center justify-between gap-2 text-sm">
+                <label class="flex items-center gap-2"><input type="checkbox" name="remember"> تذكرني</label>
+                <a href="{{ route('password.request') }}" class="text-slate-500 hover:underline">نسيت كلمة المرور؟</a>
+            </div>
             <button class="btn btn-primary w-full">دخول</button>
         </form>
         @if (config('platform.signup_enabled'))
