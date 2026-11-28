@@ -95,4 +95,17 @@ class PartyAutoCodeTest extends TestCase
         $this->assertSame($s->code, $s->fresh()->code);
         $this->get(route('customers', ['q' => '7731307']))->assertOk()->assertSee('سلطان يحيي');
     }
+
+    public function test_existing_typed_codes_move_to_legacy_code(): void
+    {
+        $est = $this->owner->establishment_id;
+        $id = \Illuminate\Support\Facades\DB::table('parties')->insertGetId(['establishment_id' => $est, 'code' => '0078388', 'name' => 'من استيراد قديم', 'kind' => 'individual', 'is_customer' => true, 'is_supplier' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $kept = Party::where('establishment_id', $est)->where('code', 'like', 'C-%')->orderBy('id')->first();
+        (require database_path('migrations/2026_11_29_090000_move_typed_party_codes_to_legacy_code.php'))->up();
+        $p = Party::find($id);
+        $this->assertSame('0078388', $p->legacy_code);
+        $this->assertMatchesRegularExpression('/^C-\d{4,}$/', $p->code);
+        $this->assertSame($kept->code, $kept->fresh()->code);
+        $this->assertNull($kept->fresh()->legacy_code);
+    }
 }
