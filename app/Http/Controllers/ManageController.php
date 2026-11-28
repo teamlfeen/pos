@@ -150,15 +150,19 @@ class ManageController extends Controller
         ]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
-        $settings['allow_negative_stock'] = (bool) ($data['allow_negative_stock'] ?? false);
-        $settings['block_below_cost'] = (bool) ($data['block_below_cost'] ?? false);
+        // نافذة البيع ونافذة الميزان منفصلتان: يُحدَّث ما أُرسل فقط
+        foreach (['allow_negative_stock', 'block_below_cost'] as $k) {
+            if ($request->has($k)) {
+                $settings[$k] = (bool) $data[$k];
+            }
+        }
         if (isset($data['scale'])) {
             $settings['scale'] = ['enabled' => (bool) ($data['scale']['enabled'] ?? false), 'prefix' => $data['scale']['prefix'] ?? '2',
                 'plu_digits' => (int) ($data['scale']['plu_digits'] ?? 5), 'mode' => $data['scale']['mode'] ?? 'weight'];
         }
         $est->update(['settings' => $settings]);
 
-        return redirect(url()->previous().'#tab-sales')->with('status', __('تم حفظ إعدادات البيع والميزان.'));
+        return redirect(url()->previous().(isset($data['scale']) ? '#tab-scale' : '#tab-sales'))->with('status', isset($data['scale']) ? __('تم حفظ إعدادات الميزان.') : __('تم حفظ إعدادات البيع.'));
     }
 
     /** الرسالة الختامية وشروط الفاتورة (بنود متعددة) ومكان طباعتها */

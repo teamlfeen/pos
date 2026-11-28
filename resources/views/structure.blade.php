@@ -7,8 +7,9 @@
     $scale = \App\Support\ScaleBarcode::settings($est);
     // باركود الميزان يظهر فقط لمن فعّل إضافته
     $scaleOn = \App\Support\Addons::on($est, 'scale');
-    $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false]
-        + collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all();
+    $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false];
+    // حالة التفعيل المحفوظة (لا المشروطة بالإضافة) حتى لا يُطفئها حفظ النافذة
+    $scaleForm = collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all() + ['scale[enabled]' => (bool) ($est->settings['scale']['enabled'] ?? false)];
     $yes = fn ($on) => $on ? __('مفعّل') : __('غير مفعّل');
     $invoiceTerms = \App\Support\InvoiceTerms::for($est);
     $lastInvoice = \App\Models\Invoice::where('establishment_id', $est->id)->where('status', 'issued')->where('kind', 'sale')->latest('id')->first();
@@ -72,7 +73,8 @@
                 <button type="button" role="tab" class="tab" data-tab="act-{{ $activity->id }}">{{ $activity->name }} <span class="tab-count">{{ $activity->branches->count() }}</span></button>
             @endforeach
             @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">{{ __('فروع بدون نشاط') }} <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
-            <button type="button" role="tab" class="tab" data-tab="sales">{{ $scaleOn ? __('البيع والميزان') : __('البيع') }}</button>
+            <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
+            @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
             <button type="button" role="tab" class="tab" data-tab="invoice">{{ __('الفاتورة المطبوعة') }} <span class="tab-count">{{ count($invoiceTerms['terms']) }}</span></button>
         </div>
 
@@ -97,7 +99,7 @@
         @endif
 
         <section data-panel="sales" role="tabpanel" hidden>
-            <div @class(['grid gap-4', 'md:grid-cols-2' => $scaleOn])>
+            <div class="grid gap-4 md:grid-cols-2">
                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                     <div class="mb-3 font-bold">{{ __('البيع') }}</div>
                     <dl class="space-y-2 text-sm">
@@ -105,7 +107,12 @@
                         <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البيع بأقل من التكلفة') }}</dt><dd class="font-medium">{{ ($est->settings['block_below_cost'] ?? false) ? __('ممنوع إلا بموافقة مدير') : __('مسموح') }}</dd></div>
                     </dl>
                 </div>
-                @if ($scaleOn)
+            </div>
+            @if ($isOwner)<div class="mt-4 flex justify-end"><button type="button" class="btn btn-primary" onclick='openForm("dlg-sales", {{ json_encode($salesForm) }}, "{{ route('manage.sales-settings') }}")'>{{ __('تعديل إعدادات البيع') }}</button></div>@endif
+        </section>
+        @if ($scaleOn)
+        <section data-panel="scale" role="tabpanel" hidden>
+            <div class="grid gap-4 md:grid-cols-2">
                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                     <div class="mb-3 flex items-center justify-between gap-2"><span class="font-bold">{{ __('باركود الميزان') }}</span><span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $scale['enabled'], 'bg-slate-100 text-slate-500 dark:bg-slate-800' => ! $scale['enabled']])>{{ $yes($scale['enabled']) }}</span></div>
                     <dl class="space-y-2 text-sm">
@@ -114,10 +121,11 @@
                         <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الملصق يحمل') }}</dt><dd>{{ __(\App\Support\ScaleBarcode::MODES[$scale['mode']] ?? $scale['mode']) }}</dd></div>
                     </dl>
                 </div>
-                @endif
+                <p class="self-center text-sm text-slate-500">{{ __('اربط الصنف الموزون برقمه في الميزان من نافذة الصنف («منتج موزون»)، فيُقرأ وزنه أو سعره من ملصق الميزان في نقطة البيع.') }}</p>
             </div>
-            @if ($isOwner)<div class="mt-4 flex justify-end"><button type="button" class="btn btn-primary" onclick='openForm("dlg-sales", {{ json_encode($salesForm) }}, "{{ route('manage.sales-settings') }}")'>{{ $scaleOn ? __('تعديل إعدادات البيع والميزان') : __('تعديل إعدادات البيع') }}</button></div>@endif
+            @if ($isOwner)<div class="mt-4 flex justify-end"><button type="button" class="btn btn-primary" onclick='openForm("dlg-scale", {{ json_encode($scaleForm) }}, "{{ route('manage.sales-settings') }}")'>{{ __('تعديل إعدادات الميزان') }}</button></div>@endif
         </section>
+        @endif
 
         {{-- الرسالة الختامية وشروط الفاتورة: بنود متعددة، تُطبع في الوجه أو الظهر --}}
         <section data-panel="invoice" role="tabpanel" hidden>
@@ -193,18 +201,19 @@
         <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-sales" :label="$scaleOn ? __('إعدادات البيع والميزان') : __('إعدادات البيع')" :action="route('manage.sales-settings')" wide :tabs="true">
-        <div class="fd-sec">{{ __('البيع') }}</div>
+    <x-form-dialog id="dlg-sales" :label="__('إعدادات البيع')" :action="route('manage.sales-settings')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">{{ __('السماح بالبيع بدون رصيد') }}</span><span class="text-xs text-slate-500">{{ __('يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات') }}</span></span></label>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">{{ __('منع البيع بأقل من التكلفة') }}</span><span class="text-xs text-slate-500">{{ __('لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير') }}</span></span></label>
-        @if ($scaleOn)
-        <div class="fd-sec">{{ __('الميزان') }}</div>
+    </x-form-dialog>
+
+    @if ($scaleOn)
+    <x-form-dialog id="dlg-scale" :label="__('إعدادات الميزان')" :action="route('manage.sales-settings')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="scale[enabled]" value="0"><input type="checkbox" name="scale[enabled]" value="1"><span><span class="block font-medium">{{ __('قراءة باركود الميزان') }}</span><span class="text-xs text-slate-500">{{ __('ملصق الميزان (13 رقم): البادئة + رقم الصنف + الوزن أو السعر + رقم تحقق') }}</span></span></label>
         <div><label class="label">{{ __('بادئة الباركود') }}</label><input name="scale[prefix]" class="input" dir="ltr" inputmode="numeric" maxlength="2" placeholder="2"></div>
         <div><label class="label">{{ __('خانات رقم الصنف') }}</label><select name="scale[plu_digits]" class="input"><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div>
         <div><label class="label">{{ __('الملصق يحمل') }}</label><select name="scale[mode]" class="input">@foreach (\App\Support\ScaleBarcode::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        @endif
     </x-form-dialog>
+    @endif
 
     <x-form-dialog id="dlg-activity" :label="__('نشاط')" :action="route('manage.store', 'activity')">
         {{-- الاسم فقط: النوع ثابت، والتفعيل والإيقاف من بطاقة النشاط أعلى الصفحة --}}

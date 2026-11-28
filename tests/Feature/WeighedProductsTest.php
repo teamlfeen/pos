@@ -83,7 +83,14 @@ class WeighedProductsTest extends TestCase
         $this->put(route('manage.establishment'), ['name' => 'اسم جديد', 'address' => ['city' => 'الرياض']])->assertSessionHasNoErrors();
         $this->assertSame('22', ScaleBarcode::settings($est->fresh())['prefix']);
         $this->assertTrue($est->fresh()->settings['block_below_cost']);
-        $this->get(route('structure'))->assertOk()->assertSee('البيع والميزان')->assertSee('dlg-sales', false);
+        $this->get(route('structure'))->assertOk()->assertSee('الميزان')->assertSee('dlg-sales', false)->assertSee('dlg-scale', false);
+
+        // نافذة الميزان منفصلة: حفظها لا يغيّر إعدادات البيع، والعكس
+        $this->put(route('manage.sales-settings'), ['scale' => ['enabled' => 1, 'prefix' => '21', 'plu_digits' => 5, 'mode' => 'weight']])->assertRedirectContains('#tab-scale');
+        $this->assertTrue($est->fresh()->settings['block_below_cost']);
+        $this->put(route('manage.sales-settings'), ['allow_negative_stock' => 0, 'block_below_cost' => 0])->assertRedirectContains('#tab-sales');
+        $this->assertSame('21', ScaleBarcode::settings($est->fresh())['prefix']);
+        $this->assertFalse($est->fresh()->settings['block_below_cost']);
     }
 
     public function test_selling_below_cost_is_blocked_for_cashier_but_not_for_owner(): void

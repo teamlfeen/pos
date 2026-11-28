@@ -5799,5 +5799,10 @@
     "الميزان وباركود الوزن": "Scales & weight barcodes",
     "الأصناف الموزونة برقم الميزان، وقراءة ملصقات الميزان (الوزن أو السعر) في نقطة البيع.": "Weighed items with a scale PLU, and reading scale labels (weight or price) at the point of sale.",
     "إعدادات البيع": "Sales settings",
-    "تعديل إعدادات البيع": "Edit sales settings"
+    "تعديل إعدادات البيع": "Edit sales settings",
+    "إعدادات الميزان": "Scale settings",
+    "تعديل إعدادات الميزان": "Edit scale settings",
+    "تم حفظ إعدادات الميزان.": "Scale settings saved.",
+    "تم حفظ إعدادات البيع.": "Sales settings saved.",
+    "اربط الصنف الموزون برقمه في الميزان من نافذة الصنف («منتج موزون»)، فيُقرأ وزنه أو سعره من ملصق الميزان في نقطة البيع.": "Link a weighed item to its scale number from the item dialog («Weighed product»); its weight or price is then read from the scale label at the point of sale."
 }
