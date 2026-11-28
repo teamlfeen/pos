@@ -83,7 +83,7 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}

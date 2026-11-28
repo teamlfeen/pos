@@ -8,7 +8,7 @@
         <x-stat :label="__('غير مدفوع للموردين')" :value="$stats['due']" money :tone="$stats['due'] > 0 ? 'warn' : null" />
     </div>
     <x-filter-bar :range="$range" :search="__('رقم الفاتورة أو رقم فاتورة المورد')">
-        <div><label class="label !text-xs">{{ __('المورد') }}</label><select name="supplier" class="input !w-48" data-picker="supplier" data-picker-add="0"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs">{{ __('المورد') }}</label><select name="supplier" class="input !w-48" data-picker="supplier" data-picker-add="0"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>
         @if ($branches->count() > 1)<div><label class="label !text-xs">{{ __('الفرع') }}</label><select name="branch" class="input !w-44"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
         <div><label class="label !text-xs">{{ __('الدفع') }}</label><select name="payment" class="input !w-32"><option value="">{{ __('الكل') }}</option>@foreach (['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'] as $k => $l)<option value="{{ $k }}" @selected(request('payment') === $k)>{{ __($l) }}</option>@endforeach</select></div>
     </x-filter-bar>
@@ -40,7 +40,7 @@
             @csrf
             <div class="font-bold">{{ __('فاتورة مشتريات') }}</div>
             <div class="grid grid-cols-2 gap-2">
-                <select name="party_id" class="input" required data-picker="supplier"><option value="">{{ __('المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" data-iban="{{ $s->iban }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' ('.__('غير مسجل ضريبيًا').')' }}</option>@endforeach</select>
+                <select name="party_id" class="input" required data-picker="supplier"><option value="">{{ __('المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}" data-vat="{{ $s->vat_number ? 1 : 0 }}" data-iban="{{ $s->iban }}" @selected(old('party_id') == $s->id)>{{ $s->name }}{{ $s->vat_number ? '' : ' ('.__('غير مسجل ضريبيًا').')' }}</option>@endforeach</select>
                 <input name="supplier_invoice_number" value="{{ old('supplier_invoice_number') }}" class="input" placeholder="{{ __('رقم فاتورة المورد') }}">
                 <select name="location_id" class="input col-span-2" required>@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select>
                 <label class="col-span-2 text-xs text-slate-500">{{ __('تاريخ الفاتورة') }}<input type="date" name="purchase_date" value="{{ old('purchase_date', now()->toDateString()) }}" class="input mt-1"></label>

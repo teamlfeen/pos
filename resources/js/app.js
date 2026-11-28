@@ -172,7 +172,7 @@ const picker = (() => {
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
-    let dlg, sel, rows = [], hi = 0;
+    let dlg, sel, rows = [], hi = 0, editId = null; // editId = الطرف الجاري تعديله من النافذة
 
     const build = () => {
         dlg = document.createElement('dialog');
@@ -202,7 +202,7 @@ const picker = (() => {
                 <div class="grid gap-3" data-pk-grid>
                     <div><label class="label" for="pk-phone">${__('الجوال')}</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
                 </div>
-                <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
+                <div class="hidden rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200" data-pk-dup></div>
                 <details class="pk-adv" data-pk-adv>
                     <summary>${__('إضافة بيانات متقدمة')} <span class="text-xs font-normal text-slate-400">(${__('اختيارية')})</span></summary>
                     <div class="grid gap-3 pt-3 sm:grid-cols-2">
@@ -210,10 +210,10 @@ const picker = (() => {
                         <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
                         <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
-                        <div><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
-                        <div><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
-                        <div><label class="label" for="pk-street">${__('الشارع')}</label><input id="pk-street" name="street" class="input"><p class="pk-err" data-err="primary.street"></p></div>
-                        <div class="sm:col-span-2"><label class="label" for="pk-details">${__('وصف أو رابط الموقع')}</label><input id="pk-details" name="details" class="input" placeholder="${__('بجانب…، أو رابط خرائط Google')}"><p class="pk-err" data-err="primary.details"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-street">${__('الشارع')}</label><input id="pk-street" name="street" class="input"><p class="pk-err" data-err="primary.street"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف أو رابط الموقع')}</label><input id="pk-details" name="details" class="input" placeholder="${__('بجانب…، أو رابط خرائط Google')}"><p class="pk-err" data-err="primary.details"></p></div>
                         <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
                     </div>
                 </details>
@@ -234,27 +234,37 @@ const picker = (() => {
         dlg.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'n' || e.key === 'ى')) { e.preventDefault(); addMode(); } });
         $('[data-pk-add]').onclick = () => addMode();
         $('[data-pk-back]').onclick = () => findMode();
-        $('[data-pk-list]').addEventListener('click', (e) => { const li = e.target.closest('[data-v]'); if (li) choose(li.dataset.v); });
+        $('[data-pk-list]').addEventListener('click', (e) => {
+            const ed = e.target.closest('[data-pk-edit]'); if (ed) return editMode(ed.dataset.pkEdit);
+            const li = e.target.closest('[data-v]'); if (li) choose(li.dataset.v);
+        });
         dlg.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', vatHint));
         $('[data-pk-form]').addEventListener('submit', save);
     };
     const $ = (s) => dlg.querySelector(s);
+    // الجوال (data-phone) أول التفاصيل تحت الاسم، ثم الباقي (العربون، النقاط…)، ما لم يكن هو الاسم أو موجودًا في النص
     const opts = () => [...sel.options].map((o) => {
-        const [name, ...rest] = o.textContent.split(' · ');
-        return { value: o.value, name: name.trim(), meta: rest.join(' · ').trim(), hay: norm(o.textContent + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
+        const [name, ...rest] = o.textContent.split(' · '), phone = o.dataset.phone || '';
+        const meta = [phone && !o.textContent.includes(phone) ? phone : '', ...rest.map((x) => x.trim())].filter(Boolean).join(' · ');
+        return { value: o.value, name: name.trim(), meta, hay: norm(o.textContent + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
     });
+    // الجوال بأي صيغة: ‎+966 و966 و00966 تصير 0 (والأرقام العربية يوحّدها norm)
+    const phoneQ = (w) => (/^(\+|00)?9665\d*$/.test(w) ? w.replace(/^(\+|00)?966/, '0') : w);
+    const editable = () => ['customer', 'supplier', 'any'].includes(sel.dataset.picker) && sel.dataset.pickerAdd !== '0';
     const list = () => {
-        const q = norm($('[data-pk-q]').value), words = q.split(' ').filter(Boolean);
+        const q = norm($('[data-pk-q]').value), words = q.split(' ').filter(Boolean).map(phoneQ);
         const all = opts();
         rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, 80);
         const total = all.filter((r) => !r.empty).length, found = rows.filter((r) => !r.empty).length;
         $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : `${total} ${T[sel.dataset.picker][1]}`;
         const add = sel.dataset.pickerAdd !== '0';
         $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `
-            <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}">
-                <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold dark:bg-slate-800">${r.empty ? '—' : esc(r.name.slice(0, 1))}</span>
-                <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500" dir="auto">${esc(r.meta)}</span>` : ''}</span>
-                ${r.value === sel.value ? `<span class="text-xs font-semibold">✓ ${__('المختار')}</span>` : ''}
+            <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}" aria-current="${r.value === sel.value}">
+                ${r.value === sel.value
+                    ? `<span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" title="${__('المختار')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`
+                    : `<span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold dark:bg-slate-800">${r.empty ? '—' : esc(r.name.slice(0, 1))}</span>`}
+                <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}${r.value === sel.value ? ` <span class="text-xs font-normal text-slate-500">· ${__('المختار')}</span>` : ''}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500">${r.meta.split(' · ').map((m) => /^[\d+]+$/.test(m) ? `<bdi dir="ltr">${esc(m)}</bdi>` : esc(m)).join(' · ')}</span>` : ''}</span>
+                ${!r.empty && editable() ? `<button type="button" class="pk-edit" data-pk-edit="${esc(r.value)}" title="${__('تعديل البيانات')}" aria-label="${__('تعديل البيانات')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>` : ''}
             </li>`).join('')
             : `<li class="px-4 py-10 text-center text-sm text-slate-500">${__f('لا توجد نتائج لـ «:q».', { q: esc($('[data-pk-q]').value) })}${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ ${__f('إضافة «:q» ك:what جديد', { q: esc($('[data-pk-q]').value), what: T[sel.dataset.picker][1] })}</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pk-add2]')?.addEventListener('click', addMode);
@@ -292,13 +302,44 @@ const picker = (() => {
             return;
         }
         const f = $('[data-pk-form]'), q = $('[data-pk-q]').value.trim();
-        f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
+        resetForm(f);
         const digits = q.replace(/[^\d٠-٩+]/g, '');
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
         // المورد غالبًا شركة، والعميل غالبًا فرد
         f.kind.value = sel.dataset.picker === 'supplier' ? 'company' : 'individual';
         $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = __f('إضافة :what جديد', { what: T[sel.dataset.picker][1] });
         vatHint(); (f.name.value ? f.phone : f.name).focus();
+    };
+    const resetForm = (f) => {
+        editId = null; f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
+        f.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = false)); $('[data-pk-save]').textContent = __('حفظ واختيار'); f.notes.maxLength = 1000;
+    };
+    // تعديل بيانات طرف موجود من النافذة نفسها (الاسم والجوال والبريد والهوية/الضريبي والملاحظات؛ العناوين من صفحة الطرف)
+    const editMode = async (id) => {
+        const f = $('[data-pk-form]');
+        resetForm(f);
+        let p;
+        try { p = (await (await fetch(`/parties/${id}/quick`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json()).party; } catch { p = null; }
+        if (!p) { $('[data-pk-count]').textContent = __('لا يوجد اتصال بالخادم — التعديل يحتاج إلى اتصال بالإنترنت.'); return; }
+        editId = String(p.id);
+        f.kind.value = p.kind; vatHint();
+        ['name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'].forEach((k) => { if (f.elements[k]) f.elements[k].value = p[k] ?? ''; });
+        f.notes.maxLength = 5000; $('[data-pk-save]').textContent = __('حفظ');
+        f.querySelectorAll('[data-pk-addr]').forEach((d) => (d.hidden = true));
+        $('[data-pk-adv]').open = !!(p.email || p.national_id || p.vat_number || p.cr_number || p.notes);
+        $('[data-pk-find]').hidden = true; f.hidden = false;
+        $('[data-pk-title]').textContent = __f('تعديل بيانات :what', { what: T[sel.dataset.picker][0] });
+        f.name.focus(); f.name.select();
+    };
+    // بعد التعديل: يتحدث نص الخيار (الاسم أولًا والباقي كما هو) وبياناته
+    const refreshOption = (p) => {
+        const o = [...sel.options].find((x) => x.value === String(p.id)); if (!o) return addOption(p);
+        const rest = o.textContent.split(' · ').slice(1).filter((x) => x.trim() !== (o.dataset.phone || ''));
+        o.textContent = [p.name + (p.kind === 'company' && sel.id === 'party' ? ` (${__('شركة')})` : ''), ...rest].join(' · ');
+        o.dataset.phone = p.phone || ''; o.dataset.vat = p.vat_number || ''; if (p.kind) o.dataset.kind = p.kind;
+        // الطرف الذي نُقل منه الرقم: يُحذف رقمه من قائمته أيضًا
+        if (p.phone) [...sel.options].forEach((x) => { if (x !== o && x.dataset.phone === p.phone) x.dataset.phone = ''; });
+        choose(String(p.id));
     };
     const addOption = (p) => {
         let o = [...sel.options].find((x) => x.value === String(p.id));
@@ -309,31 +350,39 @@ const picker = (() => {
         }
         choose(String(p.id));
     };
-    async function save(e) {
-        e.preventDefault();
-        const f = e.target, btn = $('[data-pk-save]');
+    async function save(e, move = false) {
+        e.preventDefault?.();
+        const f = $('[data-pk-form]'), btn = $('[data-pk-save]');
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
         if (!f.name.value.trim()) { $('[data-err=name]').textContent = __('اكتب الاسم.'); f.name.focus(); return; }
         btn.disabled = true; btn.textContent = __('جارٍ الحفظ…');
         const v = (k) => f.elements[k].value.trim() || null, co = f.kind.value === 'company';
         try {
-            const r = await fetch(sel.dataset.pickerUrl || '/parties/quick', {
-                method: 'POST', credentials: 'same-origin',
+            const r = await fetch(editId ? `/parties/${editId}/quick` : sel.dataset.pickerUrl || '/parties/quick', {
+                method: editId ? 'PUT' : 'POST', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
                 body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: v('phone'), vat_number: co ? v('vat_number') : null,
                     email: v('email'), notes: v('notes'), national_id: co ? null : v('national_id'), cr_number: co ? v('cr_number') : null,
-                    primary: { city: v('city'), district: v('district'), street: v('street'), details: v('details') } }),
+                    move_phone: move, ...(editId ? {} : { primary: { city: v('city'), district: v('district'), street: v('street'), details: v('details') } }) }),
             });
             const d = await r.json().catch(() => ({}));
-            if (r.ok) { addOption(d.party); return; }
+            if (r.ok) {
+                if (editId) refreshOption(d.party); else addOption(d.party);
+                return;
+            }
             if (!d.existing) Object.entries(d.errors || {}).forEach(([k, m]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) { p.textContent = m[0]; if (p.closest('[data-pk-adv]')) $('[data-pk-adv]').open = true; } });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
-                box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">${__('اختره بدلًا من تكراره')}</button>`;
-                box.querySelector('button').onclick = () => addOption(d.existing);
+                // الرقم لطرف آخر: اختياره بدل التكرار (في الإضافة)، أو نقل الرقم إلى هذا الطرف مع تسجيل النقل في ملاحظات الآخر
+                box.innerHTML = `<p>${esc(d.message)}</p><div class="mt-2 flex flex-wrap gap-2">
+                    ${editId ? '' : `<button type="button" class="btn btn-ghost !py-1 text-xs" data-dup-pick>${__f('اختر «:name»', { name: esc(d.existing.name) })}</button>`}
+                    <button type="button" class="btn btn-primary !py-1 text-xs" data-dup-move>${editId ? __('انقل الرقم إلى هذا الطرف') : __('انقل الرقم إلى الطرف الجديد')}</button></div>
+                    <p class="mt-2 text-xs opacity-80">${__f('يُحذف الرقم من «:name»، ويُكتب في ملاحظاته تاريخ النقل واسم الطرف الجديد واسمك.', { name: esc(d.existing.name) })}</p>`;
+                box.querySelector('[data-dup-pick]')?.addEventListener('click', () => addOption(d.existing));
+                box.querySelector('[data-dup-move]').onclick = () => save({}, true);
             } else if (!d.errors) $('[data-err=name]').textContent = d.message || __('لم يُحفظ — حاول مرة أخرى.');
         } catch { $('[data-err=name]').textContent = __('لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'); }
-        finally { btn.disabled = false; btn.textContent = __('حفظ واختيار'); }
+        finally { btn.disabled = false; btn.textContent = editId ? __('حفظ') : __('حفظ واختيار'); }
     }
     const open = (s) => {
         if (!dlg) build();

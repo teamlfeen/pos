@@ -602,5 +602,14 @@
     "نسخ رابط PDF": "Copy PDF link",
     "المتبقي :amount يصبح آجلًا على المورد": "The remaining :amount stays owed to the supplier",
     "آيبان المورد:": "Supplier IBAN:",
-    "الأسعار: ": "Prices: "
+    "الأسعار: ": "Prices: ",
+    "تعديل البيانات": "Edit details",
+    "لا يوجد اتصال بالخادم — التعديل يحتاج إلى اتصال بالإنترنت.": "No connection to the server — editing needs an internet connection.",
+    "تعديل بيانات :what": "Edit :what details",
+    "اختر «:name»": "Choose “:name”",
+    "انقل الرقم إلى هذا الطرف": "Move the number to this party",
+    "انقل الرقم إلى الطرف الجديد": "Move the number to the new party",
+    "يُحذف الرقم من «:name»، ويُكتب في ملاحظاته تاريخ النقل واسم الطرف الجديد واسمك.": "The number is removed from “:name”, and the date, the new party and your name are written in its notes.",
+    "حفظ": "Save",
+    "شركة": "Company"
 }

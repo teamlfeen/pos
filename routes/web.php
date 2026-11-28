@@ -215,6 +215,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/suppliers', [PartyController::class, 'suppliers'])->name('suppliers');
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::post('/parties/quick', [PartyController::class, 'quick'])->middleware('throttle:30,1')->name('parties.quick');
+    Route::get('/parties/{party}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
+    Route::put('/parties/{party}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
     Route::post('/parties/{party}/birthday-greeted', [PartyController::class, 'birthdayGreeted'])->name('parties.birthday-greeted');
     Route::put('/customers/birthday-message', [PartyController::class, 'birthdayMessage'])->name('customers.birthday-message');

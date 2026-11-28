@@ -134,6 +134,9 @@
     .pk-row { @apply flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800; }
     .pk-row.pk-hi { @apply bg-slate-100 ring-1 ring-slate-300 dark:bg-slate-800 dark:ring-slate-600; }
     .pk-row.pk-cur { @apply font-semibold; }
+    .pk-edit { @apply grid size-8 shrink-0 place-items-center rounded-full text-slate-400 opacity-0 transition hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white; }
+    .pk-row:hover .pk-edit, .pk-row.pk-hi .pk-edit, .pk-row.pk-cur .pk-edit { @apply opacity-100; }
+    @media (hover: none) { .pk-edit { @apply opacity-100; } }
     .pk-seg { @apply cursor-pointer; }
     .pk-seg span { @apply block rounded-lg py-2 text-center text-slate-500; }
     .pk-seg input:checked + span { @apply bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white; }

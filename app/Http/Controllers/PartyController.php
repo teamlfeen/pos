@@ -17,6 +17,7 @@ use App\Reports\ReportContext;
 use App\Services\Aging;
 use App\Services\Birthdays;
 use App\Services\PartyAddressService;
+use App\Services\PartyPhones;
 use App\Services\PartyStatement;
 use App\Services\PartyVoucherService;
 use App\Support\Alerts;
@@ -30,6 +31,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PartyController extends Controller
@@ -245,9 +247,17 @@ class PartyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $owner = $this->phoneOwner($request, $data);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
-        $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id, 'balance' => $data['opening_balance'] ?? 0]);
+        $party = DB::transaction(function () use ($request, $data, $owner) {
+            $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id, 'balance' => $data['opening_balance'] ?? 0]);
+            if ($owner) {
+                PartyPhones::release($owner, $party, $request->user());
+            }
+
+            return $party;
+        });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
         if ((float) $party->opening_balance) {
             Ledger::queue($party);
@@ -266,26 +276,95 @@ class PartyController extends Controller
         $type = $request->input('type') === 'supplier' ? 'supplier' : 'customer';
         $request->merge(['is_customer' => $type === 'customer', 'is_supplier' => $type === 'supplier']);
         $data = $this->validated($request);
-        if (! empty($data['phone'])) {
-            $phone = preg_replace('/^(\+?966)/', '0', $data['phone']);
-            $data['phone'] = $phone;
-            if ($dup = Party::where('establishment_id', $estId)->where('phone', $phone)->first()) {
-                return response()->json([
-                    'message' => __('الجوال مسجل باسم «:name».', ['name' => $dup->name]),
-                    'errors' => ['phone' => [__('الجوال مسجل باسم «:name».', ['name' => $dup->name])]],
-                    'existing' => $this->pickerRow($dup),
-                ], 422);
-            }
+        $owner = PartyPhones::owner($estId, $data['phone'] ?? null);
+        if ($owner && ! $request->boolean('move_phone')) {
+            return $this->phoneTaken($owner);
         }
         $primary = array_filter($data['primary'] ?? [], fn ($v) => filled($v));
         unset($data['primary']);
-        $party = Party::create($data + ['establishment_id' => $estId, 'balance' => $data['opening_balance'] ?? 0]);
+        $party = DB::transaction(function () use ($request, $data, $estId, $owner) {
+            $party = Party::create($data + ['establishment_id' => $estId, 'balance' => $data['opening_balance'] ?? 0]);
+            if ($owner) {
+                PartyPhones::release($owner, $party, $request->user());
+            }
+
+            return $party;
+        });
         // العنوان من «البيانات المتقدمة» في الإضافة السريعة: يصير عنوانه الافتراضي
         if ($primary) {
             app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
         }
 
         return response()->json(['party' => $this->pickerRow($party)], 201);
+    }
+
+    /** بيانات الطرف لنافذة التعديل السريع (من نافذة الاختيار) */
+    public function quickShow(Request $request, Party $party): JsonResponse
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+
+        return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'])]);
+    }
+
+    /**
+     * تعديل سريع من نافذة الاختيار: البيانات الأساسية فقط (الباقي من صفحة الطرف).
+     * الجوال المسجل لطرف آخر يرجّع 422، ومع move_phone يُنقل إليه ويُسجَّل النقل في ملاحظات الطرف الآخر.
+     */
+    public function quickUpdate(Request $request, Party $party): JsonResponse
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
+        $request->merge(['phone' => PartyPhones::normalize($request->input('phone'))]);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(Party::KINDS))],
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['nullable', 'regex:/^05\d{8}$/'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'national_id' => ['nullable', 'regex:/^[12]\d{9}$/'],
+            'vat_number' => ['nullable', 'digits:15'],
+            'cr_number' => ['nullable', 'string', 'max:20'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
+            'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
+        ]);
+        if ($data['kind'] === 'individual') {
+            $data['vat_number'] = $data['cr_number'] = null;
+        } else {
+            $data['national_id'] = null;
+        }
+        $owner = PartyPhones::owner($party->establishment_id, $data['phone'], $party->id);
+        if ($owner && ! $request->boolean('move_phone')) {
+            return $this->phoneTaken($owner);
+        }
+        DB::transaction(function () use ($request, $party, $data, $owner) {
+            $party->update($data);
+            if ($owner) {
+                PartyPhones::release($owner, $party, $request->user());
+            }
+        });
+
+        return response()->json(['party' => $this->pickerRow($party->fresh())]);
+    }
+
+    private function phoneTaken(Party $owner): JsonResponse
+    {
+        return response()->json([
+            'message' => PartyPhones::taken($owner),
+            'errors' => ['phone' => [PartyPhones::taken($owner)]],
+            'existing' => $this->pickerRow($owner),
+        ], 422);
+    }
+
+    /** الجوال المسجل لطرف آخر في النوافذ: خطأ في حقل الجوال، إلا إذا اختار الموظف نقله إليه (move_phone) */
+    private function phoneOwner(Request $request, array $data, ?Party $party = null): ?Party
+    {
+        $owner = PartyPhones::owner($request->user()->establishment_id, $data['phone'] ?? null, $party?->id);
+        if ($owner && ! $request->boolean('move_phone')) {
+            session()->flash('phone_owner', $owner->name.' ('.$owner->code.')');
+            throw ValidationException::withMessages(['phone' => PartyPhones::taken($owner)]);
+        }
+
+        return $owner;
     }
 
     /** صف الطرف كما تعرضه نافذة الاختيار (النص + بيانات الخيار) */
@@ -302,9 +381,10 @@ class PartyController extends Controller
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->validated($request, $party);
+        $owner = $this->phoneOwner($request, $data, $party);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
-        DB::transaction(function () use ($party, $data) {
+        DB::transaction(function () use ($request, $party, $data, $owner) {
             $delta = array_key_exists('opening_balance', $data) ? round($data['opening_balance'] - (float) $party->opening_balance, 2) : 0;
             $changed = $delta || (array_key_exists('opening_balance_on', $data) && $data['opening_balance_on'] !== $party->opening_balance_on?->toDateString());
             $party->update($data);
@@ -313,6 +393,9 @@ class PartyController extends Controller
             }
             if ($changed) {
                 Ledger::queue($party);
+            }
+            if ($owner) {
+                PartyPhones::release($owner, $party, $request->user());
             }
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
@@ -355,6 +438,9 @@ class PartyController extends Controller
         } elseif ($request->has('gender')) {
             $request->merge(['gender' => null]);
         }
+        if ($request->has('phone')) {
+            $request->merge(['phone' => PartyPhones::normalize($request->input('phone'))]);
+        }
         if ($request->filled('iban')) {
             $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
         }
@@ -385,7 +471,7 @@ class PartyController extends Controller
             'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:5000'], // يزيد بسجل نقل الجوال
         ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
             'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),

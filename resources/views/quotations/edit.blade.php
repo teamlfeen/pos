@@ -20,7 +20,7 @@
                 <div class="sm:col-span-2"><label class="label" for="q-party">{{ __('عميل مسجل') }}</label>
                     <select id="q-party" name="party_id" class="input" data-picker="customer">
                         <option value="">— {{ __('عميل غير مسجل (اكتب الاسم)') }} —</option>
-                        @foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · '.__('ضريبي') : '' }}</option>@endforeach
+                        @foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · '.__('ضريبي') : '' }}</option>@endforeach
                     </select></div>
                 @if ($priceLists->isNotEmpty())
                     <div class="sm:col-span-2"><label class="label" for="q-pl">{{ __('قائمة الأسعار') }}</label>

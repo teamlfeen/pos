@@ -59,7 +59,7 @@
             <div class="font-bold">{{ __('طلب فاتورة جديد') }}</div>
             <p class="text-xs text-slate-500">{{ __('يصل الطلب إلى شاشة الصندوق، ويحصّل الكاشير المبلغ ويصدر الفاتورة.') }}</p>
             <select name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->name }} · {{ $r->name }}</option>@endforeach</select>
-            <select name="party_id" class="input" data-picker="customer"><option value="">{{ __('بدون عميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select>
+            <select name="party_id" class="input" data-picker="customer"><option value="">{{ __('بدون عميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}</option>@endforeach</select>
             <div id="reqItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addReqItem()">+ {{ __('صنف') }}</button>
             <textarea name="notes" class="input" rows="2" placeholder="{{ __('ملاحظات') }}"></textarea>

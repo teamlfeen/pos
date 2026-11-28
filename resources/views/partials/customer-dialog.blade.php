@@ -7,6 +7,9 @@
     @include('partials.party-kind', ['default' => 'individual'])
     <div class="sm:col-span-2"><label class="label" for="cd-name">{{ __('الاسم') }}</label><input id="cd-name" name="name" class="input" required autofocus></div>
     <div><label class="label" for="cd-phone">{{ __('الجوال') }}</label><input id="cd-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
+    @if (session('phone_owner'))
+        <label class="flex items-start gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm sm:col-span-2 dark:border-slate-700 dark:bg-slate-800/60"><input type="checkbox" name="move_phone" value="1" class="mt-0.5 size-4 shrink-0"><span>{{ __('انقل الرقم إلى هذا الطرف: يُحذف من «:name» ويُسجَّل النقل في ملاحظاته بالتاريخ واسمك.', ['name' => session('phone_owner')]) }}</span></label>
+    @endif
     <div><label class="label" for="cd-email">{{ __('البريد') }}</label><input id="cd-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"></div>
     <div><label class="label" for="cd-code">{{ __('الرمز') }}</label><input id="cd-code" name="code" class="input cursor-not-allowed bg-slate-50 text-slate-500 dark:bg-slate-800/60" dir="ltr" readonly tabindex="-1" placeholder="{{ __('يُولَّد تلقائيًا') }}"></div>
 

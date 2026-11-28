@@ -25,7 +25,7 @@
         </div>
         <form class="flex flex-wrap gap-2">
             <input type="hidden" name="tab" value="{{ $tab }}">
-            <select name="supplier" class="input !w-56 !py-1.5 text-sm" data-picker="supplier" data-picker-add="0" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
+            <select name="supplier" class="input !w-56 !py-1.5 text-sm" data-picker="supplier" data-picker-add="0" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
             <input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('رقم الأمر أو عرض المورد') }}">
         </form>
     </div>

@@ -53,7 +53,7 @@
             <input type="hidden" name="branch_id" value="{{ $branches->first()?->id }}">
         @endif
         <div class="sm:col-span-2"><label class="label" for="wo-party">{{ __('العميل') }}</label>
-            <select id="wo-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
+            <select id="wo-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
         <div data-wo-walkin><label class="label" for="wo-cname">{{ __('اسم العميل') }}</label><input id="wo-cname" name="customer_name" class="input" maxlength="120"></div>
         <div data-wo-walkin><label class="label" for="wo-cphone">{{ __('جوال العميل') }}</label><input id="wo-cphone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
         <div><label class="label" for="wo-item">{{ __('الجهاز / المركبة') }}</label><input id="wo-item" name="item" class="input" required maxlength="150" placeholder="{{ __('مثال: آيفون 13، تويوتا كامري 2020') }}"></div>
