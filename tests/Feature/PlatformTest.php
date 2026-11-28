@@ -404,28 +404,28 @@ class PlatformTest extends TestCase
     {
         $plan = Plan::current();
         $this->assertSame(['monthly', 'yearly', 'biennial'], $plan->cycles());
-        $this->assertSame([99.0, 79.0, 69.0], array_map($plan->perMonth(...), $plan->cycles()));
-        $this->assertSame([0, 20, 30], array_map($plan->savingPct(...), $plan->cycles()));
+        $this->assertSame([150.0, 125.0, 90.0], array_map($plan->perMonth(...), $plan->cycles()));
+        $this->assertSame([0, 17, 40], array_map($plan->savingPct(...), $plan->cycles()));
 
         $this->get('/')->assertOk()->assertSee('data-default="yearly"', false)->assertSee('data-price="biennial"', false)
-            ->assertSee('وفّر 30%')->assertSee('1,656 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 720 ريال.');
-        $this->get('/en')->assertSee('Save 30%')->assertSee('SAR 1,656 billed once every two years, saving you SAR 720.');
+            ->assertSee('وفّر 40%')->assertSee('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.');
+        $this->get('/en')->assertSee('Save 40%')->assertSee('SAR 2,160 billed once every two years, saving you SAR 1,440.');
         $this->get('/signup?cycle=biennial')->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
 
         // التسجيل لسنتين، ثم دفعة السنتين تمدد 24 شهرًا
         $this->signup(['cycle' => 'biennial'])->assertRedirect(route('subscription.show'));
         $est = User::where('email', 'new@store.test')->first()->establishment;
         $this->assertSame('biennial', $est->subscription->requested_cycle);
-        $this->get('/settings/subscription')->assertSee('سنتان')->assertSee('1,656.00');
-        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/payments", ['plan_id' => $plan->id, 'cycle' => 'biennial', 'periods' => 1, 'amount' => 1656, 'method' => 'transfer'])
+        $this->get('/settings/subscription')->assertSee('سنتان')->assertSee('2,160.00');
+        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/payments", ['plan_id' => $plan->id, 'cycle' => 'biennial', 'periods' => 1, 'amount' => 2160, 'method' => 'transfer'])
             ->assertSessionHasNoErrors();
         $sub = $est->subscription->fresh();
         $this->assertTrue($sub->ends_at->isSameDay(now()->addMonthsNoOverflow(24)));
-        $this->get('/admin')->assertOk()->assertSee('في مهلة السداد'); // الإيراد الشهري يحسب السنتين بـ 69 للشهر
-        $this->assertEqualsWithDelta(69 + 79, \App\Models\Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
+        $this->get('/admin')->assertOk()->assertSee('في مهلة السداد'); // الإيراد الشهري يحسب السنتين بـ 90 للشهر والسنة بـ 125
+        $this->assertEqualsWithDelta(90 + 125, \App\Models\Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
 
         // المشرف يوقف مدة السنتين فلا تُعرض ولا تُقبل
-        $this->put("/admin/plans/{$plan->id}", ['code' => Plan::SINGLE, 'name' => $plan->name, 'price_monthly' => 99, 'price_yearly' => 948, 'price_biennial' => '', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $this->put("/admin/plans/{$plan->id}", ['code' => Plan::SINGLE, 'name' => $plan->name, 'price_monthly' => 150, 'price_yearly' => 1500, 'price_biennial' => '', 'is_active' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(['monthly', 'yearly'], $plan->fresh()->cycles());
         $this->app['auth']->shouldUse('web');
         auth()->logout();

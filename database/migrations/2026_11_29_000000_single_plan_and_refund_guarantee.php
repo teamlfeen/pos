@@ -37,7 +37,8 @@ return new class extends Migration
 
         if (DB::table('plans')->where('code', Plan::SINGLE)->doesntExist()) {
             DB::table('plans')->where('code', '!=', Plan::SINGLE)->update(['is_active' => false, 'is_featured' => false]);
-            $row = array_map(fn ($v) => is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v, Plan::singleRow());
+            // عمود السنتين يُضاف في مايقريشن لاحق (2026_11_29_010000) ويأخذ قيمته هناك
+            $row = array_map(fn ($v) => is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v, \Illuminate\Support\Arr::except(Plan::singleRow(), 'price_biennial'));
             DB::table('plans')->insert($row + ['created_at' => now(), 'updated_at' => now()]);
         } else {
             // قاعدة جديدة: مايقريشن المنصة أنشأ الاشتراك الواحد قبل وجود الأعمدة الإنجليزية

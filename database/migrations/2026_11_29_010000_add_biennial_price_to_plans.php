@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * الدفع كل سنتين، وكلما طالت المدة قلّ سعر الشهر (طلب حسن 28/11): 99 شهريًا، و79 للشهر سنويًا، و69 للشهر لسنتين.
+ * الدفع كل سنتين، وكلما طالت المدة قلّ سعر الشهر (طلب حسن 28/11).
  * 0 = المدة غير معروضة لهذه الباقة.
  */
 return new class extends Migration
@@ -20,7 +20,7 @@ return new class extends Migration
         // الاشتراك الواحد بأسعاره الأولى (99/990) يأخذ الأسعار المتدرجة، وما عدّله المشرف يبقى كما هو
         $row = Plan::singleRow();
         // (990 = السعر الأول، و948 = قاعدة جديدة أنشأ فيها مايقريشن المنصة الاشتراك قبل وجود عمود السنتين)
-        DB::table('plans')->where('code', Plan::SINGLE)->where('price_biennial', 0)->whereIn('price_yearly', [990, $row['price_yearly']])
+        DB::table('plans')->where('code', Plan::SINGLE)->where('price_biennial', 0)->whereIn('price_yearly', [990, 948, $row['price_yearly']])
             ->update(['price_yearly' => $row['price_yearly'], 'price_biennial' => $row['price_biennial']]);
     }
 

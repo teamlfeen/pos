@@ -104,7 +104,7 @@ class Plan extends Model
             'code' => self::SINGLE, 'name' => 'الاشتراك الكامل', 'name_en' => 'All-in-one',
             'tagline' => 'كل مزايا النظام لمتجرك، بلا حد للفروع والمستخدمين والصناديق',
             'tagline_en' => 'Every feature for your store, with no limit on branches, users or registers',
-            'price_monthly' => 99, 'price_yearly' => 948, 'price_biennial' => 1656, // 99 ثم 79 ثم 69 للشهر 'max_branches' => null, 'max_users' => null, 'max_registers' => null,
+            'price_monthly' => 150, 'price_yearly' => 1500, 'price_biennial' => 2160, // للشهر: 150 ثم 125 ثم 90 (قرار حسن 28/11) 'max_branches' => null, 'max_users' => null, 'max_registers' => null,
             'features' => [
                 'نقطة بيع سريعة باللمس والباركود', 'فواتير ضريبية متوافقة مع هيئة الزكاة (المرحلة الثانية)', 'المخزون والمشتريات والموردون',
                 'العملاء والمرتجعات وبرنامج الولاء', 'المحاسبة والقيود التلقائية والقوائم المالية', 'الموارد البشرية والرواتب',
