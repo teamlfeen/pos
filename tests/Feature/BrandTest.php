@@ -11,11 +11,11 @@ class BrandTest extends TestCase
 
     public function test_public_pages_show_app_name_logo_and_favicon(): void
     {
-        config(['app.name' => 'roydigi.com']);
+        config(['app.name' => 'roydigi']);
 
         foreach (['/', '/login', '/signup'] as $url) {
             $html = $this->get($url)->assertOk()->getContent();
-            $this->assertStringContainsString('roydigi.com', $html, $url);
+            $this->assertStringContainsString('roydigi', $html, $url);
             $this->assertStringContainsString('brand/mark.png', $html, $url);
             $this->assertStringContainsString('brand/favicon.png', $html, $url);
         }
