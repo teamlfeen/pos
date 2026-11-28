@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ config('app.name') }} — نظام نقاط البيع والمخزون للمتاجر</title>
+    <meta name="description" content="نظام سحابي لنقاط البيع والمخزون والمحاسبة، متوافق مع الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك.">
+    <script>
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-screen bg-white font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+@php
+    $features = [
+        ['نقطة بيع سريعة', 'شاشة لمس وباركود وميزان، وتعليق الفواتير، والدفع المجزأ نقدًا وبالشبكة، وتعمل على الجوال والجهاز اللوحي.', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6'],
+        ['الفوترة الإلكترونية', 'فواتير ضريبية ومبسطة متوافقة مع المرحلة الثانية من هيئة الزكاة والضريبة والجمارك، مع الربط والإرسال التلقائي.', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6'],
+        ['المخزون والمستودعات', 'وحدات متعددة وأرقام تسلسلية ودفعات بتاريخ انتهاء، وتحويل بين الفروع، وجرد، واقتراح طلبات الشراء.', 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'],
+        ['المحاسبة', 'قيود تلقائية من كل عملية، وميزان مراجعة وقائمة دخل وميزانية، وإقرار ضريبة القيمة المضافة.', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
+        ['الموارد البشرية', 'الموظفون والحضور والرواتب والسلف ومكافأة نهاية الخدمة وفق نظام العمل السعودي.', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1'],
+        ['البيع الإلكتروني', 'متجر إلكتروني جاهز، وربط مع زد وسلة لاستيراد الطلبات ومزامنة المخزون.', 'M3 9l1.5-5h15L21 9M3 9h18M5 12v8h14v-8M10 20v-5h4v5'],
+        ['العملاء والولاء', 'حسابات العملاء وكشوفها، وبرنامج نقاط، وبطاقات هدايا، وعروض ترويجية بجدولة.', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z'],
+        ['الصلاحيات والفروع', 'أدوار مخصصة لكل موظف، وموافقة المشرف على الخصومات، وتقارير لكل فرع وقسم وصندوق.', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'],
+    ];
+    $faq = [
+        ['هل أحتاج إلى بطاقة لبدء التجربة؟', 'لا. سجّل متجرك وابدأ مباشرة، والتجربة مجانية لمدة '.$trialDays.' يومًا بكل مزايا الباقة التي تختارها.'],
+        ['هل النظام متوافق مع هيئة الزكاة والضريبة والجمارك؟', 'نعم. يصدر النظام فواتير المرحلة الثانية (الربط والتكامل) مع رمز QR، ويرسلها إلى الهيئة تلقائيًا بعد تسجيل الفرع.'],
+        ['هل يمكنني تغيير الباقة لاحقًا؟', 'نعم. اطلب الترقية من صفحة الاشتراك داخل النظام، وتبقى بياناتك كما هي.'],
+        ['كيف أدفع الاشتراك؟', 'بالتحويل البنكي حاليًا. بعد تأكيد التحويل يُفعَّل الاشتراك للفترة التي اخترتها.'],
+        ['هل تبقى بياناتي إذا انتهى الاشتراك؟', 'نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد التجديد.'],
+    ];
+    $limit = fn ($v, string $label) => $label.': '.($v ?? 'بلا حد');
+@endphp
+
+<header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+    <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+        <a href="{{ route('welcome') }}" class="flex items-center gap-2 font-bold">
+            <span class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand">س</span>
+            <span>{{ config('app.name') }}</span>
+        </a>
+        <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">
+            <a href="#features" class="hover:text-slate-900 dark:hover:text-white">المزايا</a>
+            <a href="#pricing" class="hover:text-slate-900 dark:hover:text-white">الأسعار</a>
+            <a href="#faq" class="hover:text-slate-900 dark:hover:text-white">الأسئلة الشائعة</a>
+        </nav>
+        <div class="ms-auto flex items-center gap-2">
+            <button type="button" onclick="toggleTheme()" class="grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="الوضع الفاتح/الداكن" aria-label="الوضع الفاتح/الداكن">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+            </button>
+            @auth
+                <a href="{{ route('dashboard') }}" class="btn btn-primary">لوحة التحكم</a>
+            @else
+                <a href="{{ route('login') }}" class="btn btn-ghost">دخول</a>
+                <a href="{{ route('signup') }}" class="btn btn-primary">ابدأ مجانًا</a>
+            @endauth
+        </div>
+    </div>
+</header>
+
+<main>
+    <section class="mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:pt-20">
+        <span class="badge">تجربة مجانية {{ $trialDays }} يومًا · بلا بطاقة</span>
+        <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">نظام واحد لإدارة متجرك: البيع والمخزون والمحاسبة</h1>
+        <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">نقطة بيع سريعة، وفواتير متوافقة مع هيئة الزكاة والضريبة والجمارك، ومخزون لكل فرع، وتقارير تعرف منها ربحك الحقيقي كل يوم.</p>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="{{ route('signup') }}" class="btn btn-primary px-6 py-3 text-base">سجّل متجرك الآن</a>
+            <a href="#pricing" class="btn btn-ghost px-6 py-3 text-base">اطّلع على الأسعار</a>
+        </div>
+        <dl class="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
+            @foreach ([['المرحلة الثانية', 'الفوترة الإلكترونية'], ['سحابي', 'من أي جهاز'], ['عربي', 'بالكامل'], ['دعم', 'فني محلي']] as [$big, $small])
+                <div class="rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+                    <dt class="text-lg font-bold">{{ $big }}</dt>
+                    <dd class="text-sm text-slate-500">{{ $small }}</dd>
+                </div>
+            @endforeach
+        </dl>
+    </section>
+
+    <section id="features" class="scroll-mt-20 border-t border-slate-200 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+        <div class="mx-auto max-w-6xl px-4">
+            <h2 class="text-center text-2xl font-extrabold sm:text-3xl">كل ما يحتاجه متجرك</h2>
+            <p class="mt-2 text-center text-slate-500">من أول فاتورة حتى الإقرار الضريبي، دون برامج متفرقة.</p>
+            <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($features as [$name, $text, $icon])
+                    <div class="card">
+                        <span class="grid size-10 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{ $icon }}"/></svg>
+                        </span>
+                        <h3 class="mt-4 font-bold">{{ $name }}</h3>
+                        <p class="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{{ $text }}</p>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="scroll-mt-20 py-16">
+        <div class="mx-auto max-w-6xl px-4">
+            <h2 class="text-center text-2xl font-extrabold sm:text-3xl">باقات واضحة تناسب حجم متجرك</h2>
+            <p class="mt-2 text-center text-slate-500">ابدأ بأي باقة مجانًا لمدة {{ $trialDays }} يومًا، وغيّرها متى شئت.</p>
+            <div class="mt-6 flex justify-center">
+                <div class="inline-flex rounded-full border border-slate-200 p-1 text-sm dark:border-slate-700" role="tablist" data-cycle-switch>
+                    <button type="button" data-cycle="monthly" class="rounded-full px-4 py-1.5 font-medium" aria-pressed="true">شهري</button>
+                    <button type="button" data-cycle="yearly" class="rounded-full px-4 py-1.5 font-medium" aria-pressed="false">سنوي <span class="text-xs opacity-70">(وفّر أكثر)</span></button>
+                </div>
+            </div>
+            <div class="mt-10 grid gap-5 lg:grid-cols-3">
+                @forelse ($plans as $plan)
+                    <div @class(['flex flex-col rounded-2xl border p-6', 'border-slate-900 shadow-xl ring-1 ring-slate-900 dark:border-white dark:ring-white' => $plan->is_featured, 'border-slate-200 dark:border-slate-800' => ! $plan->is_featured])>
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-lg font-bold">{{ $plan->name }}</h3>
+                            @if ($plan->is_featured)<span class="badge">الأكثر طلبًا</span>@endif
+                        </div>
+                        @if ($plan->tagline)<p class="mt-1 text-sm text-slate-500">{{ $plan->tagline }}</p>@endif
+                        <div class="mt-5" data-price-monthly>
+                            <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->price_monthly) }}</bdi></span>
+                            <span class="text-sm text-slate-500"><x-sar /> / شهريًا</span>
+                        </div>
+                        <div class="mt-5 hidden" data-price-yearly>
+                            <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->price_yearly) }}</bdi></span>
+                            <span class="text-sm text-slate-500"><x-sar /> / سنويًا</span>
+                            @if ($plan->yearlySaving() > 0)<p class="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">توفير {{ $plan->yearlySaving() }}% مقارنة بالدفع الشهري</p>@endif
+                        </div>
+                        <ul class="mt-5 space-y-1 border-y border-slate-200 py-4 text-sm dark:border-slate-800">
+                            <li>{{ $limit($plan->max_branches, 'الفروع') }}</li>
+                            <li>{{ $limit($plan->max_users, 'المستخدمون') }}</li>
+                            <li>{{ $limit($plan->max_registers, 'الصناديق') }}</li>
+                        </ul>
+                        <ul class="mt-4 flex-1 space-y-2 text-sm">
+                            @foreach ($plan->features ?? [] as $feature)
+                                <li class="flex gap-2"><svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg><span>{{ $feature }}</span></li>
+                            @endforeach
+                        </ul>
+                        <a href="{{ route('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>ابدأ التجربة المجانية</a>
+                    </div>
+                @empty
+                    <p class="text-center text-slate-500">لا توجد باقات متاحة حاليًا.</p>
+                @endforelse
+            </div>
+            <p class="mt-6 text-center text-xs text-slate-500">الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.</p>
+        </div>
+    </section>
+
+    <section id="faq" class="scroll-mt-20 border-t border-slate-200 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+        <div class="mx-auto max-w-3xl px-4">
+            <h2 class="text-center text-2xl font-extrabold sm:text-3xl">الأسئلة الشائعة</h2>
+            <div class="mt-8 space-y-3">
+                @foreach ($faq as [$q, $a])
+                    <details class="card group">
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 font-bold">{{ $q }}<span class="text-slate-400 transition group-open:rotate-45">+</span></summary>
+                        <p class="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{{ $a }}</p>
+                    </details>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section class="py-16">
+        <div class="mx-auto max-w-4xl rounded-3xl bg-slate-900 px-6 py-12 text-center text-white dark:bg-white dark:text-slate-900">
+            <h2 class="text-2xl font-extrabold sm:text-3xl">جاهز لتبدأ؟</h2>
+            <p class="mt-2 opacity-80">سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم.</p>
+            <a href="{{ route('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">ابدأ التجربة المجانية</a>
+        </div>
+    </section>
+</main>
+
+<footer class="border-t border-slate-200 py-8 text-sm text-slate-500 dark:border-slate-800">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4">
+        <span>© {{ now()->year }} {{ config('app.name') }}</span>
+        <span class="flex flex-wrap gap-4">
+            <a href="mailto:{{ config('platform.support_email') }}" class="hover:underline" dir="ltr">{{ config('platform.support_email') }}</a>
+            <a href="tel:{{ config('platform.support_phone') }}" class="hover:underline" dir="ltr">{{ config('platform.support_phone') }}</a>
+        </span>
+    </div>
+</footer>
+
+<script>
+    // تبديل الأسعار شهري/سنوي، وروابط التسجيل تحمل الدورة المختارة
+    (() => {
+        const sw = document.querySelector('[data-cycle-switch]');
+        if (!sw) return;
+        const set = (cycle) => {
+            sw.querySelectorAll('[data-cycle]').forEach(b => {
+                const on = b.dataset.cycle === cycle;
+                b.setAttribute('aria-pressed', on);
+                b.classList.toggle('bg-slate-900', on); b.classList.toggle('text-white', on);
+                b.classList.toggle('dark:bg-white', on); b.classList.toggle('dark:text-slate-900', on);
+            });
+            document.querySelectorAll('[data-price-monthly]').forEach(e => e.classList.toggle('hidden', cycle !== 'monthly'));
+            document.querySelectorAll('[data-price-yearly]').forEach(e => e.classList.toggle('hidden', cycle !== 'yearly'));
+            document.querySelectorAll('[data-signup-link]').forEach(a => {
+                const u = new URL(a.href); u.searchParams.set('cycle', cycle); a.href = u;
+            });
+        };
+        sw.addEventListener('click', e => { const b = e.target.closest('[data-cycle]'); if (b) set(b.dataset.cycle); });
+        set('monthly');
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<x-layouts.admin title="الباقات والأسعار" subtitle="تظهر الباقات المفعلة في الصفحة الرئيسية وصفحة التسجيل بترتيبها.">
+    <x-slot:actions>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-plan', {is_active: true})">إضافة باقة</button>
+    </x-slot:actions>
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        @foreach ($plans as $plan)
+            <div class="card flex flex-col">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <h2 class="font-bold">{{ $plan->name }} <span class="text-xs font-normal text-slate-500" dir="ltr">{{ $plan->code }}</span></h2>
+                        <p class="text-sm text-slate-500">{{ $plan->tagline }}</p>
+                    </div>
+                    <div class="flex shrink-0 gap-1">
+                        @if ($plan->is_featured)<span class="badge">مميزة</span>@endif
+                        <span class="badge {{ $plan->is_active ? 'badge-good' : 'badge-bad' }}">{{ $plan->is_active ? 'مفعلة' : 'مخفية' }}</span>
+                    </div>
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-2 text-sm">
+                    <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">شهري<div class="font-bold"><bdi>{{ number_format($plan->price_monthly, 2) }}</bdi> <x-sar /></div></div>
+                    <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">سنوي<div class="font-bold"><bdi>{{ number_format($plan->price_yearly, 2) }}</bdi> <x-sar /></div></div>
+                </div>
+                <p class="mt-3 text-sm">
+                    @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ $label }}: <b>{{ $plan->limit($key) ?? 'بلا حد' }}</b>@if (! $loop->last) · @endif @endforeach
+                </p>
+                <ul class="mt-3 flex-1 list-disc space-y-1 ps-5 text-sm text-slate-600 dark:text-slate-400">
+                    @foreach ($plan->features ?? [] as $f)<li>{{ $f }}</li>@endforeach
+                </ul>
+                <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+                    <span class="text-slate-500">المشتركون: {{ $plan->subscriptions_count }}</span>
+                    <button type="button" class="btn btn-ghost" onclick="openForm('dlg-plan', {{ Js::from([...$plan->only('code', 'name', 'tagline', 'price_monthly', 'price_yearly', 'max_branches', 'max_users', 'max_registers', 'sort', 'is_active', 'is_featured'), 'features' => implode("\n", $plan->features ?? [])]) }}, '{{ route('admin.plans.update', $plan) }}')">تعديل</button>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <x-form-dialog id="dlg-plan" label="باقة" :action="route('admin.plans.store')" wide>
+        <div><label class="label">الاسم</label><input name="name" class="input" required maxlength="60"></div>
+        <div><label class="label">الرمز</label><input name="code" class="input" dir="ltr" required maxlength="30" pattern="[A-Za-z0-9_-]+" placeholder="pro"></div>
+        <div class="sm:col-span-2"><label class="label">الوصف المختصر</label><input name="tagline" class="input" maxlength="160"></div>
+        <div><label class="label">السعر الشهري</label><input name="price_monthly" type="number" step="0.01" min="0" class="input" required></div>
+        <div><label class="label">السعر السنوي</label><input name="price_yearly" type="number" step="0.01" min="0" class="input" required></div>
+        <div><label class="label">حد الفروع</label><input name="max_branches" type="number" min="1" class="input" placeholder="بلا حد"></div>
+        <div><label class="label">حد المستخدمين النشطين</label><input name="max_users" type="number" min="1" class="input" placeholder="بلا حد"></div>
+        <div><label class="label">حد الصناديق</label><input name="max_registers" type="number" min="1" class="input" placeholder="بلا حد"></div>
+        <div><label class="label">الترتيب</label><input name="sort" type="number" min="0" class="input"></div>
+        <div class="sm:col-span-2"><label class="label">المزايا (ميزة في كل سطر)</label><textarea name="features" rows="6" class="input"></textarea></div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1"> مفعلة (تظهر في صفحة الأسعار)</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_featured" value="1"> مميزة («الأكثر طلبًا»)</label>
+    </x-form-dialog>
+</x-layouts.admin>

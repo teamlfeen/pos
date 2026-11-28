@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Platform\PlanLimits;
 use App\Services\PosApprovalService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,6 +57,9 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('users'), 403);
         $data = $this->validated($request);
+        if ($data['is_active'] ?? true) {
+            app(PlanLimits::class)->assertCanAdd($request->user()->establishment_id, 'users');
+        }
         DB::transaction(function () use ($request, $data) {
             $user = User::create([
                 ...collect($data)->except('branches')->all(),
@@ -76,6 +80,9 @@ class UserController extends Controller
         $data = $this->validated($request, $user);
         if ($user->isOwner()) {
             unset($data['role_id'], $data['is_active']); // المالك ما يتوقف ولا يتغير دوره
+        }
+        if (! $user->is_active && ($data['is_active'] ?? false)) {
+            app(PlanLimits::class)->assertCanAdd($me->establishment_id, 'users', 'is_active');
         }
         if (empty($data['password'])) {
             unset($data['password']);

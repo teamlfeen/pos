@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Platform;
+
+use App\Accounting\Chart;
+use App\Models\Activity;
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\Establishment;
+use App\Models\FinancialAccount;
+use App\Models\Plan;
+use App\Models\Role;
+use App\Models\Subscription;
+use App\Models\TaxRate;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * إنشاء متجر جديد جاهز للبيع: المنشأة، والمالك، وفرع رئيسي بمعرض ومستودع وقسم،
+ * وصندوق بحساب نقدية، والضرائب والأدوار ودليل الحسابات الافتراضية، واشتراك تجربة.
+ */
+class StoreProvisioner
+{
+    /**
+     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, city?:?string}  $data
+     */
+    public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
+    {
+        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays) {
+            $est = Establishment::create([
+                'name' => $data['store_name'],
+                'address' => array_filter(['city' => $data['city'] ?? null]) ?: null,
+            ]);
+
+            TaxRate::seedDefaults($est->id);
+            Role::seedDefaults($est->id);
+
+            $owner = User::create([
+                'establishment_id' => $est->id,
+                'name' => $data['owner_name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'] ?? null,
+                'role' => 'owner',
+                'password' => $data['password'],
+            ]);
+
+            $activity = Activity::create(['establishment_id' => $est->id, 'name' => 'التجزئة', 'mode' => 'retail']);
+            $branch = Branch::create([
+                'establishment_id' => $est->id, 'activity_id' => $activity->id,
+                'code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'phone' => $data['phone'] ?? null,
+            ]);
+            $branch->users()->attach($owner->id, ['role' => 'owner']);
+
+            $showroom = $branch->locations()->create(['type' => 'showroom', 'code' => 'SR1', 'name' => 'المعرض']);
+            $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => 'المستودع', 'is_sellable' => false]);
+            $department = $branch->departments()->create(['code' => 'D1', 'name' => 'عام', 'location_id' => $showroom->id]);
+
+            $cash = FinancialAccount::create([
+                'establishment_id' => $est->id, 'branch_id' => $branch->id, 'type' => 'cash', 'name' => 'نقدية الفرع الرئيسي',
+            ]);
+            CashRegister::create([
+                'branch_id' => $branch->id, 'location_id' => $showroom->id, 'cash_account_id' => $cash->id,
+                'department_id' => $department->id, 'code' => 'POS1', 'name' => 'صندوق 1',
+            ]);
+
+            Chart::ensure($est->id);
+
+            Subscription::create([
+                'establishment_id' => $est->id, 'plan_id' => $plan->id, 'status' => 'trial', 'cycle' => $cycle,
+                'trial_ends_at' => now()->addDays($trialDays ?? (int) config('platform.trial_days')),
+            ]);
+
+            return $owner;
+        });
+    }
+}

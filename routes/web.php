@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AccountingController;
+use App\Http\Controllers\Admin;
+use App\Http\Controllers\PlatformController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BudgetController;
@@ -56,6 +59,34 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
+    Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
+});
+
+// الواجهة العامة للمنصة: «/» للزائر صفحة رئيسية بالمزايا والأسعار، وللمستخدم لوحة المعلومات
+Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
+Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
+
+// لوحة مشرفي المنصة (حارس platform)
+Route::prefix('admin')->name('admin.')->group(function () {
+    Route::middleware('guest:platform')->group(function () {
+        Route::get('/login', [Admin\AuthController::class, 'show'])->name('login');
+        Route::post('/login', [Admin\AuthController::class, 'login'])->middleware('throttle:10,1');
+    });
+    Route::middleware('auth:platform')->group(function () {
+        Route::post('/logout', [Admin\AuthController::class, 'logout'])->name('logout');
+        Route::get('/', Admin\DashboardController::class)->name('dashboard');
+        Route::get('/stores', [Admin\StoreController::class, 'index'])->name('stores.index');
+        Route::post('/stores', [Admin\StoreController::class, 'store'])->name('stores.store');
+        Route::get('/stores/{store}', [Admin\StoreController::class, 'show'])->name('stores.show');
+        Route::put('/stores/{store}/subscription', [Admin\StoreController::class, 'subscription'])->name('stores.subscription');
+        Route::post('/stores/{store}/payments', [Admin\StoreController::class, 'payment'])->name('stores.payment');
+        Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
+        Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
+        Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
+        Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
+        Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
+    });
 });
 
 // نسخة الويب من تطبيق الموظف (Flutter، mobile/build-web.sh → public/staff) — الدخول داخل التطبيق بالتوكن
@@ -96,7 +127,9 @@ Route::middleware('throttle:store')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
-    Route::get('/', DashboardController::class)->name('dashboard');
+    Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
+    Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
+    Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');

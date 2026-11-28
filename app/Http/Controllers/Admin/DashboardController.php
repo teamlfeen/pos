@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Establishment;
+use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
+use Illuminate\View\View;
+
+/** نظرة عامة على المنصة: المتاجر حسب الحالة، والإيراد الشهري المتكرر، والطلبات والاشتراكات القريبة من الانتهاء */
+class DashboardController extends Controller
+{
+    public function __invoke(): View
+    {
+        $subs = Subscription::with('plan', 'establishment')->get();
+        $states = $subs->groupBy(fn ($s) => $s->state())->map->count();
+        $mrr = $subs->filter(fn ($s) => $s->state() === 'active' && $s->ends_at)
+            ->sum(fn ($s) => $s->cycle === 'yearly' ? $s->plan->price('yearly') / 12 : $s->plan->price('monthly'));
+
+        return view('admin.dashboard', [
+            'total' => Establishment::count(),
+            'states' => $states,
+            'mrr' => $mrr,
+            'revenueMonth' => (float) SubscriptionPayment::where('created_at', '>=', now()->startOfMonth())->sum('amount'),
+            'signupsMonth' => Establishment::where('created_at', '>=', now()->startOfMonth())->count(),
+            'requests' => $subs->whereNotNull('requested_plan_id')->sortBy('requested_at')->values()->load('requestedPlan'),
+            'ending' => $subs->filter(fn ($s) => in_array($s->state(), ['trial', 'active', 'grace'], true) && $s->endsOn() && $s->endsOn()->lte(now()->addDays(7)))
+                ->sortBy(fn ($s) => $s->endsOn())->values(),
+            'recent' => Establishment::with('subscription.plan')->latest('id')->limit(8)->get(),
+        ]);
+    }
+}

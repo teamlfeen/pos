@@ -32,6 +32,9 @@
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember"> تذكرني</label>
             <button class="btn btn-primary w-full">دخول</button>
         </form>
+        @if (config('platform.signup_enabled'))
+            <p class="mt-4 text-center text-sm text-slate-500">ليس لديك متجر؟ <a href="{{ route('signup') }}" class="font-medium text-slate-900 underline dark:text-white">سجّل متجرك مجانًا</a></p>
+        @endif
         <button type="button" onclick="toggleTheme()" class="mx-auto mt-4 block text-sm text-slate-500 hover:underline">تبديل الوضع الفاتح/الداكن</button>
     </div>
 </body>

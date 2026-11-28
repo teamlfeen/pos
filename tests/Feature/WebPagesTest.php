@@ -28,7 +28,8 @@ class WebPagesTest extends TestCase
 
     public function test_guest_is_redirected_to_login(): void
     {
-        $this->get('/')->assertRedirect('/login');
+        $this->get('/')->assertOk()->assertSee('الأسعار'); // الزائر يرى الصفحة الرئيسية للمنصة
+        $this->get('/products')->assertRedirect('/login');
         $this->get('/login')->assertOk()->assertSee('تسجيل الدخول');
     }
 

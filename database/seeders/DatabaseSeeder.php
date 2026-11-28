@@ -273,6 +273,27 @@ class DatabaseSeeder extends Seeder
         if (! app()->runningUnitTests()) {
             $this->seedBudget($est, $owner);
         }
+
+        $this->seedPlatform($est);
+    }
+
+    /** المنصة: المنشأة التجريبية على الباقة المتقدمة (فعالة سنة)، ومتجر في التجربة، ومشرف للمنصة */
+    private function seedPlatform(Establishment $est): void
+    {
+        \App\Models\Plan::seedDefaults();
+        $plans = \App\Models\Plan::query()->pluck('id', 'code');
+        \App\Models\Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
+            'plan_id' => $plans['enterprise'], 'status' => 'active', 'cycle' => 'yearly', 'ends_at' => now()->addYear(),
+        ]);
+        \App\Models\SubscriptionPayment::create([
+            'establishment_id' => $est->id, 'plan_id' => $plans['enterprise'], 'cycle' => 'yearly', 'periods' => 1, 'amount' => 3990,
+            'method' => 'transfer', 'reference' => 'TRX-1001', 'period_from' => now(), 'period_to' => now()->addYear(),
+        ]);
+        app(\App\Platform\StoreProvisioner::class)->create([
+            'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@sabeel.test', 'phone' => '0551234567',
+            'password' => 'Trial@123', 'city' => 'جدة',
+        ], \App\Models\Plan::query()->where('code', 'basic')->first());
+        \App\Models\PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
     }
 
     /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */

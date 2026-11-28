@@ -10,6 +10,7 @@ use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\PaymentTerminal;
 use App\Payments\Terminals\TerminalManager;
+use App\Platform\PlanLimits;
 use App\Support\ScaleBarcode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +42,9 @@ class ManageController extends Controller
     {
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
+        if (in_array($type, ['branch', 'register'], true)) {
+            app(PlanLimits::class)->assertCanAdd($request->user()->establishment_id, $type === 'branch' ? 'branches' : 'registers');
+        }
         $model = new (self::MODELS[$type]);
         $model->fill($data + $this->ownerColumns($request, $type))->save();
 

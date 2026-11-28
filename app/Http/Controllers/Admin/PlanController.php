@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Plan;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** الباقات وأسعارها وحدودها ومزاياها كما تظهر في صفحة الأسعار */
+class PlanController extends Controller
+{
+    public function index(): View
+    {
+        return view('admin.plans', ['plans' => Plan::withCount('subscriptions')->orderBy('sort')->orderBy('id')->get()]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $plan = Plan::create($this->validated($request));
+
+        return back()->with('status', 'تمت إضافة الباقة «'.$plan->name.'».');
+    }
+
+    public function update(Request $request, Plan $plan): RedirectResponse
+    {
+        $plan->update($this->validated($request, $plan));
+
+        return back()->with('status', 'تم تحديث الباقة «'.$plan->name.'».');
+    }
+
+    private function validated(Request $request, ?Plan $plan = null): array
+    {
+        $data = $request->validate([
+            'code' => ['required', 'alpha_dash:ascii', 'max:30', Rule::unique('plans', 'code')->ignore($plan)],
+            'name' => ['required', 'string', 'max:60'],
+            'tagline' => ['nullable', 'string', 'max:160'],
+            'price_monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'price_yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'max_branches' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'max_users' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'max_registers' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'features' => ['nullable', 'string', 'max:4000'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:1000'],
+        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي']);
+        $data['features'] = array_values(array_filter(array_map('trim', preg_split('/\R/', $data['features'] ?? ''))));
+        $data['sort'] ??= 0;
+        $data['is_active'] = $request->boolean('is_active');
+        $data['is_featured'] = $request->boolean('is_featured');
+
+        return $data;
+    }
+}

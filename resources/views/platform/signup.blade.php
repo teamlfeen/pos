@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>تسجيل متجر جديد — {{ config('app.name') }}</title>
+    <script>
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<div class="mx-auto max-w-xl px-4 py-10">
+    <a href="{{ route('welcome') }}" class="mb-6 flex items-center justify-center gap-2 font-bold">
+        <span class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand">س</span>
+        <span class="text-lg">{{ config('app.name') }}</span>
+    </a>
+    <h1 class="text-center text-2xl font-extrabold">سجّل متجرك</h1>
+    <p class="mt-1 text-center text-sm text-slate-500">التجربة مجانية لمدة {{ $trialDays }} يومًا، ولا تحتاج إلى بطاقة.</p>
+
+    <form method="POST" action="{{ route('signup') }}" class="card mt-6 grid gap-4 sm:grid-cols-2" novalidate>
+        @csrf
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">راجع الحقول المظللة ثم أعد المحاولة.</div>
+        @endif
+        <div class="sm:col-span-2">
+            <span class="label">الباقة</span>
+            <div @class(['grid gap-2', 'sm:grid-cols-3' => $plans->count() >= 3, 'sm:grid-cols-2' => $plans->count() < 3])>
+                @foreach ($plans as $plan)
+                    <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                        <span class="flex items-center gap-2 font-bold"><input type="radio" name="plan" value="{{ $plan->code }}" @checked(old('plan', $selected) === $plan->code)> {{ $plan->name }}</span>
+                        <span class="mt-1 text-xs text-slate-500"><bdi>{{ number_format($plan->price_monthly) }}</bdi> <x-sar /> شهريًا</span>
+                    </label>
+                @endforeach
+            </div>
+            @error('plan')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+        </div>
+        <div class="sm:col-span-2">
+            <span class="label">دورة الدفع بعد التجربة</span>
+            <div class="flex gap-4 text-sm">
+                <label class="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" @checked(old('cycle', $cycle) === 'monthly')> شهري</label>
+                <label class="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" @checked(old('cycle', $cycle) === 'yearly')> سنوي</label>
+            </div>
+        </div>
+        @foreach ([
+            ['store_name', 'اسم المتجر', 'text', 'organization', false, true],
+            ['owner_name', 'اسمك', 'text', 'name', false, false],
+            ['phone', 'رقم الجوال', 'tel', 'tel', true, false],
+            ['email', 'البريد الإلكتروني', 'email', 'email', true, true],
+            ['city', 'المدينة (اختياري)', 'text', 'address-level2', false, false],
+            ['password', 'كلمة المرور', 'password', 'new-password', true, false],
+            ['password_confirmation', 'تأكيد كلمة المرور', 'password', 'new-password', true, false],
+        ] as [$name, $label, $type, $auto, $ltr, $wide])
+            <div @class(['sm:col-span-2' => $wide])>
+                <label class="label" for="{{ $name }}">{{ $label }}</label>
+                <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $auto }}" @if ($ltr) dir="ltr" @endif
+                    @unless ($type === 'password') value="{{ old($name) }}" @endunless
+                    @if ($name === 'phone') placeholder="05XXXXXXXX" inputmode="numeric" maxlength="10" @endif
+                    @if ($name !== 'city') required @endif
+                    @class(['input', 'border-red-500' => $errors->has($name)])>
+                @error($name)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @if ($name === 'password')<p class="mt-1 text-xs text-slate-500">8 أحرف على الأقل، فيها حروف وأرقام.</p>@endif
+            </div>
+        @endforeach
+        <label class="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="terms" value="1" class="mt-1" @checked(old('terms'))>
+            <span>أوافق على شروط الاستخدام وسياسة الخصوصية.</span>
+        </label>
+        @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
+        <button class="btn btn-primary w-full py-3 sm:col-span-2">إنشاء المتجر وبدء التجربة</button>
+    </form>
+    <p class="mt-4 text-center text-sm text-slate-500">لديك حساب؟ <a href="{{ route('login') }}" class="font-medium text-slate-900 underline dark:text-white">سجّل الدخول</a></p>
+    <button type="button" onclick="toggleTheme()" class="mx-auto mt-3 block text-sm text-slate-500 hover:underline">تبديل الوضع الفاتح/الداكن</button>
+</div>
+</body>
+</html>

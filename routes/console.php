@@ -120,3 +120,10 @@ Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : ت
 
     return $bad ? 1 : 0;
 })->purpose('نقل بيانات ملف SQLite إلى القاعدة الحالية (مثل MySQL) مع مطابقة عدد الصفوف');
+
+// مشرف المنصة (/admin): ينشئه أو يغيّر كلمة مروره
+Artisan::command('platform:admin {email} {--name=مشرف المنصة} {--password=}', function () {
+    $password = $this->option('password') ?: \Illuminate\Support\Str::password(14, symbols: false);
+    $admin = \App\Models\PlatformAdmin::query()->updateOrCreate(['email' => $this->argument('email')], ['name' => $this->option('name'), 'password' => $password, 'is_active' => true]);
+    $this->info('المشرف: '.$admin->email.($this->option('password') ? '' : '  كلمة المرور: '.$password));
+})->purpose('إنشاء مشرف للمنصة أو تغيير كلمة مروره');

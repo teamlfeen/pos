@@ -30,6 +30,7 @@
             ['accounts', 'الحسابات المالية', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $u->can('settings')],
             ['custom-fields.index', 'الحقول الإضافية', 'M4 6h16M4 12h10M4 18h7m9-3v6m-3-3h6', $u->can('settings')],
             ['taxes.index', 'الضرائب', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings')],
+            ['subscription.show', 'الاشتراك والباقة', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->isOwner()],
             ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings')],
         ],
         'المبيعات' => [
@@ -245,6 +246,19 @@
                 </div>
                 @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset
             </div>
+            @php $platformSub = \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
+            @if ($platformSub && in_array($platformSub->state(), ['trial', 'grace'], true) && ! request()->routeIs('subscription.*'))
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
+                    <span>
+                        @if ($platformSub->state() === 'trial')
+                            فترة التجربة المجانية لباقة «{{ $platformSub->plan->name }}»: متبقٍ {{ $platformSub->daysLeft() }} يومًا.
+                        @else
+                            انتهت الفترة المدفوعة في {{ $platformSub->ends_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}. جدّد الاشتراك قبل إيقاف الدخول.
+                        @endif
+                    </span>
+                    @if ($u->isOwner())<a href="{{ route('subscription.show') }}" class="btn btn-primary">الاشتراك والدفع</a>@endif
+                </div>
+            @endif
             @if (session('status'))
                 <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
             @endif
@@ -264,26 +278,7 @@
 <script>
     // قائمة الجوال: نخلي الصفحة الحالية ظاهرة في الشريط
     document.querySelector('#mobileNav .active')?.scrollIntoView({inline: 'center', block: 'nearest'});
-    // تعبئة نافذة الإضافة/التعديل: التعديل = معه رابط، والقيم بدون رابط = إضافة بقيم مبدئية (method 'POST' = إضافة على رابط خاص)
-    function openForm(id, values = null, action = null, method = null) {
-        const dialog = document.getElementById(id), form = dialog.querySelector('form');
-        form.reset();
-        form.action = action || form.dataset.storeAction;
-        const editing = !!action && method !== 'POST';
-        form.elements._method.value = editing ? 'PUT' : 'POST';
-        for (const [name, value] of Object.entries(values || {})) {
-            let el = form.elements[name] ?? form.elements[name + '[]'];
-            // مجموعة اختيارات (مثل أيام الإجازة الأسبوعية): القيمة مصفوفة
-            if (Array.isArray(value) && el) { (el instanceof RadioNodeList ? [...el] : [el]).forEach(c => c.checked = value.map(String).includes(c.value)); continue; }
-            if (el instanceof RadioNodeList && [...el].every(e => e.type === 'radio')) { el.value = value ?? ''; continue; }
-            if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
-            if (!el) continue;
-            if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
-        }
-        dialog.querySelector('[data-title]').textContent = (editing ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
-        form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
-        dialog.showModal();
-    }
 </script>
+@include('partials.open-form')
 </body>
 </html>
