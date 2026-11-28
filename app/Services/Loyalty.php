@@ -49,7 +49,7 @@ class Loyalty
     {
         $s = self::settings($est);
 
-        return $s['enabled'] && $s['point_value'] > 0;
+        return $s['enabled'] && $s['point_value'] > 0 && \App\Support\Addons::on($est, 'loyalty');
     }
 
     /** أقصى مبلغ يُسدد بالنقاط لهذا العميل في فاتورة بهذا الإجمالي */

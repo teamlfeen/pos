@@ -24,6 +24,8 @@ class SettingsController extends Controller
 
         $sections = [
             'المنشأة' => [
+                ['addons.index', 'الإضافات', 'فعّل ما تحتاجه من المزايا (المتجر الإلكتروني، والموارد البشرية، والضمانات، والولاء…) لتظهر في القائمة، وأوقف ما لا تستخدمه.', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $u->can('settings'),
+                    [[count(\App\Support\Addons::enabled($u->establishment)), 'مفعّلة'], [count(\App\Support\Addons::ALL), 'متاحة']]],
                 ['structure', 'المنشأة والفروع', 'بيانات المنشأة والعنوان الوطني، الفروع ومعارضها ومستودعاتها، الأقسام والأنشطة.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),

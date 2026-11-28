@@ -19,6 +19,7 @@ class Establishment extends Model
         return [
             'address' => 'array',
             'settings' => 'array',
+            'addons' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
         ];

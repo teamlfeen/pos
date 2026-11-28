@@ -26,6 +26,7 @@
             ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
         ],
         'المنشأة' => [
+            ['addons.index', 'الإضافات', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $u->can('settings')],
             ['structure', 'المنشأة والفروع', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
             ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
             ['accounts', 'الحسابات المالية', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $u->can('settings')],
@@ -117,7 +118,8 @@
         'المنشأة' => 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
         'الوصول' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
     ];
-    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3])), $groups));
+    // الإضافات غير المفعّلة لا تظهر شاشاتها (قسم «الإضافات» في الإعدادات يفعّلها)
+    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3] && \App\Support\Addons::routeOn($u->establishment, $i[0]))), $groups));
     // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
     $current = (string) request()->route()?->getName();
     $activeRoute = collect($groups)->flatten(1)->pluck(0)->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])

@@ -30,6 +30,8 @@ class StoreProvisioner
             $est = Establishment::create([
                 'name' => $data['store_name'],
                 'address' => array_filter(['city' => $data['city'] ?? null]) ?: null,
+                // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
+                'addons' => \App\Support\Addons::STARTER,
             ]);
 
             TaxRate::seedDefaults($est->id);

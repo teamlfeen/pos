@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AddonController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\Admin;
@@ -520,6 +521,8 @@ Route::middleware('auth')->group(function () {
     // منطقة الإعدادات: سايد بار خاص، وممنوعة على اللي ما عنده صلاحية إعدادات أو مستخدمين
     Route::prefix('settings')->middleware('can:settings-area')->group(function () {
         Route::get('/home', SettingsController::class)->name('settings.home');
+        Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
+        Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');

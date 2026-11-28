@@ -210,6 +210,8 @@ class PlatformTest extends TestCase
             'plan_id' => $basic->id, 'cycle' => 'monthly', 'trial_days' => 30])->assertSessionHasNoErrors();
         $est = Establishment::where('name', 'متجر يدوي')->first();
         $this->assertSame(30, $est->subscription->daysLeft());
+        // المنشأة الجديدة تبدأ بإضافات البداية فقط، وتفعّل الباقي من قسم الإضافات
+        $this->assertSame(\App\Support\Addons::STARTER, $est->addons);
 
         $this->put("/admin/plans/{$basic->id}", ['code' => 'basic', 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
             'max_branches' => 2, 'max_users' => '', 'features' => "سطر أول\n\nسطر ثانٍ", 'is_active' => '1'])->assertSessionHasNoErrors();
