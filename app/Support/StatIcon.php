@@ -11,6 +11,10 @@ class StatIcon
     /** الكلمة (عربي|إنجليزي) ← اسم الأيقونة في x-icon؛ الترتيب مهم: الأدق أولًا */
     private const WORDS = [
         'تنبيه|حد الطلب|منتهي|انتهاء|تالف|alert|expir|low stock|reorder|damaged' => 'alert',
+        'راتب|رواتب|أجور|salar|payroll|wage' => 'money',
+        'حضور|attendance|present' => 'check',
+        'إجازة|إجازات|leave|vacation' => 'calendar',
+        'سعودة|رأس العمل|saudization|headcount|on duty' => 'users',
         'مرتجع|استرداد|return|refund' => 'return',
         'ضريب|vat|tax' => 'percent',
         'خصم|عرض|discount|promo|offer' => 'tag',
