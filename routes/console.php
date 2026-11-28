@@ -1,10 +1,23 @@
 <?php
 
+use App\Accounting\Ledger;
+use App\Accounting\LedgerAudit;
+use App\Integrations\Stores\StoreSync;
+use App\Models\Establishment;
+use App\Models\PlatformAdmin;
+use App\Models\StoreIntegration;
 use App\Models\ZatcaEgsUnit;
+use App\Platform\Reminders;
+use App\Services\GiftCardService;
+use App\Services\Loyalty;
+use App\Services\PrepaymentService;
+use App\Services\SmartReorder;
+use App\Support\DatabaseCopier;
 use App\Zatca\Reporter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Str;
 
 // إرسال الفواتير الموقّعة للهيئة (الإبلاغ خلال 24 ساعة) — يشتغل كل دقيقة
 Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $reporter) {
@@ -17,8 +30,8 @@ Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $r
 Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
 
 // إعادة بناء القيود التلقائية من المستندات (آمن للتكرار)
-Artisan::command('accounting:rebuild {establishment?}', function (\App\Accounting\Ledger $ledger) {
-    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : \App\Models\Establishment::pluck('id')->all();
+Artisan::command('accounting:rebuild {establishment?}', function (Ledger $ledger) {
+    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : Establishment::pluck('id')->all();
     foreach ($ids as $id) {
         $r = $ledger->rebuild($id);
         $this->info("المنشأة {$id}: رُحّل {$r['documents']} مستند — {$r['entries']} قيد");
@@ -26,29 +39,29 @@ Artisan::command('accounting:rebuild {establishment?}', function (\App\Accountin
 })->purpose('إعادة ترحيل القيود التلقائية لكل المستندات');
 
 // إطفاء المصروفات المدفوعة مقدماً: قسط كل شهر يُرحَّل أول يوم فيه (ويلحق أي شهر فات)
-Artisan::command('prepaid:amortize', function (\App\Services\PrepaymentService $service) {
+Artisan::command('prepaid:amortize', function (PrepaymentService $service) {
     $this->info('أشهر مُطفأة: '.$service->amortizeAll());
 })->purpose('إطفاء المستحق من المصروفات المدفوعة مقدماً حتى الشهر الحالي');
 Schedule::command('prepaid:amortize')->dailyAt('00:10')->timezone(config('app.display_timezone'));
 
-Artisan::command('loyalty:expire', function (\App\Services\Loyalty $loyalty) {
+Artisan::command('loyalty:expire', function (Loyalty $loyalty) {
     $this->info('نقاط منتهية: '.$loyalty->expire());
 })->purpose('إنهاء نقاط الولاء اللي فات تاريخها');
 Schedule::command('loyalty:expire')->dailyAt('00:20')->timezone(config('app.display_timezone'));
 
-Artisan::command('loyalty:birthday', function (\App\Services\Loyalty $loyalty) {
+Artisan::command('loyalty:birthday', function (Loyalty $loyalty) {
     $this->info('هدايا عيد ميلاد: '.$loyalty->birthdayGifts());
 })->purpose('إضافة نقاط هدية عيد الميلاد للعملاء اللي عيدهم اليوم');
 Schedule::command('loyalty:birthday')->dailyAt('00:25')->timezone(config('app.display_timezone'));
 
-Artisan::command('gift-cards:expire', function (\App\Services\GiftCardService $service) {
+Artisan::command('gift-cards:expire', function (GiftCardService $service) {
     $this->info('بطاقات انتهت: '.$service->expire());
 })->purpose('إنهاء بطاقات الهدايا اللي فات تاريخها وتحويل رصيدها لإيراد');
 Schedule::command('gift-cards:expire')->dailyAt('00:25')->timezone(config('app.display_timezone'));
 
 // الطلبيات الذكية: تنبيه يومي بالنواقص حسب المورد، أو مسودات أوامر شراء (حسب إعداد المنشأة)
-Artisan::command('stock:smart-reorder {establishment?}', function (\App\Services\SmartReorder $service) {
-    $ests = \App\Models\Establishment::when($this->argument('establishment'), fn ($q, $id) => $q->whereKey($id))->get();
+Artisan::command('stock:smart-reorder {establishment?}', function (SmartReorder $service) {
+    $ests = Establishment::when($this->argument('establishment'), fn ($q, $id) => $q->whereKey($id))->get();
     foreach ($ests as $est) {
         [$items, $suppliers, $drafts] = $service->runDaily($est);
         $this->info("{$est->name}: {$items} صنف، {$suppliers} مورد، مسودات {$drafts}");
@@ -57,18 +70,18 @@ Artisan::command('stock:smart-reorder {establishment?}', function (\App\Services
 Schedule::command('stock:smart-reorder')->dailyAt('07:00')->timezone(config('app.display_timezone'));
 
 Artisan::command('accounting:check {establishment?} {--save : حفظ النتيجة وإشعار المحاسبين عند وجود فرق}', function () {
-    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : \App\Models\Establishment::pluck('id')->all();
+    $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : Establishment::pluck('id')->all();
     $bad = 0;
     foreach ($ids as $id) {
         $this->info("المنشأة #{$id}");
         if ($this->option('save')) {
-            $failed = \App\Accounting\LedgerAudit::daily(\App\Models\Establishment::findOrFail($id));
+            $failed = LedgerAudit::daily(Establishment::findOrFail($id));
             $bad += count($failed);
             $this->line($failed ? '  ✗ '.implode('، ', $failed) : '  ✓ كل الفحوص سليمة');
 
             continue;
         }
-        foreach (\App\Accounting\LedgerAudit::run($id) as $c) {
+        foreach (LedgerAudit::run($id) as $c) {
             $bad += $c['ok'] ? 0 : 1;
             $this->line(($c['ok'] ? '  ✓ ' : '  ✗ ').$c['label'].($c['diff'] !== null ? " — الدفاتر {$c['ledger']} / الفعلي {$c['actual']} / الفرق {$c['diff']}" : '').' — '.$c['note']);
         }
@@ -80,9 +93,9 @@ Schedule::command('accounting:check --save')->dailyAt('03:00')->timezone(config(
 
 // ربط المتاجر الخارجية: الكميات المتوفرة تُرسل إلى زد/سلة حسب SKU
 Artisan::command('integrations:sync-stock', function () {
-    foreach (\App\Models\StoreIntegration::where('status', 'connected')->where('sync_stock', true)->get() as $integration) {
+    foreach (StoreIntegration::where('status', 'connected')->where('sync_stock', true)->get() as $integration) {
         try {
-            $n = app(\App\Integrations\Stores\StoreSync::class)->pushStock($integration);
+            $n = app(StoreSync::class)->pushStock($integration);
             $this->info("{$integration->provider} #{$integration->id}: {$n}");
         } catch (Throwable $e) {
             $this->error("{$integration->provider} #{$integration->id}: ".$e->getMessage());
@@ -94,7 +107,7 @@ Schedule::command('integrations:sync-stock')->everyFifteenMinutes()->withoutOver
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();
-    $from = \App\Support\DatabaseCopier::sqlite($this->argument('path'));
+    $from = DatabaseCopier::sqlite($this->argument('path'));
     if ($to->getDriverName() === 'sqlite' && realpath($to->getDatabaseName()) === realpath($from->getDatabaseName())) {
         $this->error('المصدر والهدف القاعدة نفسها.');
 
@@ -106,7 +119,7 @@ Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : ت
     if ($this->option('fresh')) {
         $this->call('migrate:fresh', ['--force' => true]);
     }
-    $copier = new \App\Support\DatabaseCopier($from, $to);
+    $copier = new DatabaseCopier($from, $to);
     [, $extra] = $copier->migrationGap();
     if ($extra) {
         $this->warn('ترحيلات أحدث في الهدف فقط (أعمدتها الجديدة تأخذ القيم الافتراضية): '.count($extra));
@@ -123,7 +136,13 @@ Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : ت
 
 // مشرف المنصة (/admin): ينشئه أو يغيّر كلمة مروره
 Artisan::command('platform:admin {email} {--name=مشرف المنصة} {--password=}', function () {
-    $password = $this->option('password') ?: \Illuminate\Support\Str::password(14, symbols: false);
-    $admin = \App\Models\PlatformAdmin::query()->updateOrCreate(['email' => $this->argument('email')], ['name' => $this->option('name'), 'password' => $password, 'is_active' => true]);
+    $password = $this->option('password') ?: Str::password(14, symbols: false);
+    $admin = PlatformAdmin::query()->updateOrCreate(['email' => $this->argument('email')], ['name' => $this->option('name'), 'password' => $password, 'is_active' => true]);
     $this->info('المشرف: '.$admin->email.($this->option('password') ? '' : '  كلمة المرور: '.$password));
 })->purpose('إنشاء مشرف للمنصة أو تغيير كلمة مروره');
+
+// المنصة: تنبيه المالك بالبريد وفي الجرس قبل انتهاء التجربة أو الاشتراك بـ 3 أيام (مرة لكل تاريخ انتهاء)
+Artisan::command('platform:remind', function () {
+    $this->info('تنبيهات الانتهاء: '.app(Reminders::class)->expiring());
+})->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك');
+Schedule::command('platform:remind')->dailyAt('09:00')->timezone(config('app.display_timezone'));

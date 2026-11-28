@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Platform\PlanLimits;
+use App\Platform\Reminders;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -36,6 +37,7 @@ class SubscriptionController extends Controller
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
         ]);
         $sub->update(['requested_plan_id' => $data['plan_id'], 'requested_cycle' => $data['cycle'], 'requested_at' => now()]);
+        app(Reminders::class)->upgradeRequested($sub, $request->user());
 
         return back()->with('status', 'تم إرسال الطلب. حوّل المبلغ إلى الحساب البنكي الظاهر، وسيُفعَّل الاشتراك بعد تأكيد التحويل.');
     }

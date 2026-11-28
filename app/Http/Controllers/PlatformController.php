@@ -3,19 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\Plan;
+use App\Platform\Reminders;
 use App\Platform\StoreProvisioner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
 /** الواجهة العامة للمنصة: الصفحة الرئيسية بالمزايا والأسعار، وتسجيل متجر جديد */
 class PlatformController extends Controller
 {
     /** «/»: لوحة المعلومات للمستخدم المسجل، والصفحة الرئيسية للزائر */
-    public function home(Request $request): Response|\Illuminate\View\View
+    public function home(Request $request): Response|View
     {
         if ($request->user()) {
             return app()->call(DashboardController::class);
@@ -24,7 +26,7 @@ class PlatformController extends Controller
         return $this->welcome();
     }
 
-    public function welcome(): \Illuminate\View\View
+    public function welcome(): View
     {
         return view('platform.home', [
             'plans' => Plan::forPricing(),
@@ -32,7 +34,7 @@ class PlatformController extends Controller
         ]);
     }
 
-    public function signupForm(Request $request): \Illuminate\View\View
+    public function signupForm(Request $request): View
     {
         abort_unless(config('platform.signup_enabled'), 404);
         $plans = Plan::forPricing();
@@ -68,6 +70,7 @@ class PlatformController extends Controller
         ]);
 
         $owner = $provisioner->create($data, Plan::query()->where('code', $data['plan'])->firstOrFail(), $data['cycle']);
+        app(Reminders::class)->newStore($owner->establishment, $owner, Plan::query()->where('code', $data['plan'])->value('name'));
         Auth::login($owner);
         $request->session()->regenerate();
         $owner->forceFill(['last_login_at' => now()])->save();

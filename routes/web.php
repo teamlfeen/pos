@@ -1,16 +1,16 @@
 <?php
 
 use App\Http\Controllers\AccountingController;
-use App\Http\Controllers\Admin;
-use App\Http\Controllers\PlatformController;
-use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\AccountTransferController;
+use App\Http\Controllers\Admin;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
+use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\CustomerGroupController;
-use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\CustomFieldController;
+use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\HrController;
@@ -23,6 +23,7 @@ use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\PartyAddressController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyVoucherController;
+use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
@@ -34,24 +35,29 @@ use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\QuotationController;
+use App\Http\Controllers\RecallController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\RegisterSessionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SalesTargetController;
+use App\Http\Controllers\SeasonalityController;
 use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SmartReorderController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StorefrontController;
-use App\Http\Controllers\StructureController;
-use App\Http\Controllers\TaxController;
 use App\Http\Controllers\StoreIntegrationController;
+use App\Http\Controllers\StructureController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TerminalBridgeController;
 use App\Http\Controllers\TerminalChargeController;
 use App\Http\Controllers\TransferRequestController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\WarrantyController;
 use App\Http\Controllers\ZatcaController;
 use Illuminate\Http\Request;
@@ -155,9 +161,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
 
     // الأعمدة المخفية في جداول القوائم (لكل مستخدم)
-    Route::post('/me/table-columns', [\App\Http\Controllers\UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');
+    Route::post('/me/table-columns', [UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');
 
-    Route::controller(\App\Http\Controllers\DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
+    Route::controller(DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/template/{type}.{format}', 'template')->name('template');
         Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
@@ -188,14 +194,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/vouchers/open-docs/{party}', [PartyVoucherController::class, 'openDocs'])->name('vouchers.open-docs');
     Route::get('/vouchers/{voucher}', [PartyVoucherController::class, 'show'])->name('vouchers.show');
     Route::post('/vouchers/{voucher}/cancel', [PartyVoucherController::class, 'cancel'])->name('vouchers.cancel');
-    Route::get('/cheques', [\App\Http\Controllers\ChequeController::class, 'index'])->name('cheques.index');
-    Route::post('/cheques/books', [\App\Http\Controllers\ChequeController::class, 'storeBook'])->name('cheques.books.store');
-    Route::post('/cheques/books/{book}/toggle', [\App\Http\Controllers\ChequeController::class, 'toggleBook'])->name('cheques.books.toggle');
-    Route::post('/cheques/receive', [\App\Http\Controllers\ChequeController::class, 'receive'])->name('cheques.receive');
-    Route::get('/cheques/{cheque}/print', [\App\Http\Controllers\ChequeController::class, 'print'])->name('cheques.print');
-    Route::post('/cheques/{cheque}/collect', [\App\Http\Controllers\ChequeController::class, 'collect'])->name('cheques.collect');
-    Route::post('/cheques/{cheque}/represent', [\App\Http\Controllers\ChequeController::class, 'represent'])->name('cheques.represent');
-    Route::post('/cheques/{cheque}/bounce', [\App\Http\Controllers\ChequeController::class, 'bounce'])->name('cheques.bounce');
+    Route::get('/cheques', [ChequeController::class, 'index'])->name('cheques.index');
+    Route::post('/cheques/books', [ChequeController::class, 'storeBook'])->name('cheques.books.store');
+    Route::post('/cheques/books/{book}/toggle', [ChequeController::class, 'toggleBook'])->name('cheques.books.toggle');
+    Route::post('/cheques/receive', [ChequeController::class, 'receive'])->name('cheques.receive');
+    Route::get('/cheques/{cheque}/print', [ChequeController::class, 'print'])->name('cheques.print');
+    Route::post('/cheques/{cheque}/collect', [ChequeController::class, 'collect'])->name('cheques.collect');
+    Route::post('/cheques/{cheque}/represent', [ChequeController::class, 'represent'])->name('cheques.represent');
+    Route::post('/cheques/{cheque}/bounce', [ChequeController::class, 'bounce'])->name('cheques.bounce');
     Route::post('/parties/{party}/loyalty', [LoyaltyController::class, 'adjust'])->name('parties.loyalty');
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
@@ -206,7 +212,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
-    Route::get('/pos/ping',[PosController::class, 'ping'])->name('pos.ping');
+    Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
 
@@ -228,6 +234,7 @@ Route::middleware('auth')->group(function () {
             'invoice_request' => route('invoice-requests.index'),
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
+            'subscription' => route('subscription.show'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -282,12 +289,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/{purchaseOrder}/print', 'print')->name('print');
         Route::get('/{purchaseOrder}/pdf', 'pdf')->name('pdf');
     });
-    Route::controller(\App\Http\Controllers\SeasonalityController::class)->prefix('seasonality')->name('seasonality.')->group(function () {
+    Route::controller(SeasonalityController::class)->prefix('seasonality')->name('seasonality.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/import', 'import')->name('import');
         Route::get('/{product}', 'show')->name('show');
     });
-    Route::middleware('can:purchase')->controller(\App\Http\Controllers\SmartReorderController::class)->prefix('smart-reorder')->name('smart-reorder.')->group(function () {
+    Route::middleware('can:purchase')->controller(SmartReorderController::class)->prefix('smart-reorder')->name('smart-reorder.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/all', 'storeAll')->name('store-all');
@@ -363,7 +370,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/warranty', [WarrantyController::class, 'index'])->name('warranty.index');
     Route::get('/warranty-agents', [WarrantyController::class, 'agents'])->name('warranty.agents');
-    Route::controller(\App\Http\Controllers\RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
+    Route::controller(RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::get('/tracking/{product}', 'tracking')->name('tracking');
@@ -510,7 +517,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');
         Route::get('/accounts', [RegisterController::class, 'accounts'])->name('accounts');
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\CustomFieldController::class)->prefix('custom-fields')->name('custom-fields.')->group(function () {
+        Route::middleware('can:settings')->controller(CustomFieldController::class)->prefix('custom-fields')->name('custom-fields.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::put('/{customField}', 'update')->name('update');

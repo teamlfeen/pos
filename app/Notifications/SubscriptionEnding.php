@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\Subscription;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+/** تنبيه المالك قبل انتهاء التجربة أو الفترة المدفوعة: بالبريد وفي جرس التطبيق */
+class SubscriptionEnding extends Notification
+{
+    public function __construct(public Subscription $sub) {}
+
+    public function via(object $notifiable): array
+    {
+        return ['mail', 'database'];
+    }
+
+    public function title(): string
+    {
+        $days = $this->sub->daysLeft();
+        $what = $this->sub->status === 'trial' ? 'فترة التجربة المجانية' : 'اشتراكك';
+        $when = match (true) {
+            $days <= 1 => 'غدًا',
+            $days === 2 => 'بعد يومين',
+            default => 'بعد '.$days.' أيام',
+        };
+
+        return 'تنتهي '.$what.' '.$when;
+    }
+
+    public function body(): string
+    {
+        $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('Y-m-d');
+        $grace = $this->sub->status === 'trial' ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
+
+        return 'تاريخ الانتهاء '.$end.'، '.$grace.'. جدّد من صفحة «الاشتراك والباقة».';
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject($this->title().' — '.config('app.name'))
+            ->greeting('مرحبًا '.$notifiable->name)
+            ->line($this->title().' لمتجر «'.$this->sub->establishment->name.'» على باقة «'.$this->sub->plan->name.'».')
+            ->line($this->body())
+            ->action('الاشتراك والدفع', route('subscription.show'))
+            ->line('بياناتك محفوظة كما هي، وتعود كاملة عند التجديد.')
+            ->salutation('فريق '.config('app.name'));
+    }
+
+    public function toArray(object $notifiable): array
+    {
+        return ['kind' => 'subscription_ending', 'title' => $this->title(), 'body' => $this->body(), 'ref_type' => 'subscription', 'ref_id' => $this->sub->id, 'tone' => 'bad'];
+    }
+}

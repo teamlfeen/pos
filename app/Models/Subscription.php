@@ -30,6 +30,7 @@ class Subscription extends Model
         return [
             'trial_ends_at' => 'datetime',
             'ends_at' => 'datetime',
+            'reminded_for' => 'datetime',
             'requested_at' => 'datetime',
         ];
     }
