@@ -6,7 +6,7 @@
     <x-slot:actions>
         {{-- الصندوق الحالي، والتبديل من شاشة اختيار الصناديق --}}
         <a href="{{ route('pos') }}" class="btn btn-ghost" data-ws="same" title="{{ __('تغيير الصندوق') }}">
-            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z"/></svg>{{ $register->name }} · {{ __('تغيير') }}
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z"/></svg>{{ $register->name }}
         </a>
         @if ($register->openSession)
             <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
