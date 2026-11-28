@@ -126,4 +126,23 @@ class ProductImportLocationsTest extends TestCase
         $this->assertContains('الباركود «رقم» غير صالح — لم يُستورد.', $warnings);
         $this->assertTrue(collect($warnings)->contains(fn ($w) => str_contains($w, 'يُحفظ «AZDOME-CAMRA»')));
     }
+
+    public function test_update_imports_quantities_only_where_the_product_never_moved(): void
+    {
+        $est = $this->owner->establishment_id;
+        $loc = Location::whereIn('branch_id', $this->owner->branchIds())->orderBy('branch_id')->orderBy('id')->first();
+        $this->actingAs($this->owner)->post(route('products.store'), $this->form(['sku' => 'OLD-1', 'name' => 'مستورد سابقًا']))->assertSessionHasNoErrors();
+        $moved = Product::where('establishment_id', $est)->where('type', 'stock')->whereIn('id', DB::table('stock_movements')->where('location_id', $loc->id)->select('product_id'))->firstOrFail();
+        $before = (float) DB::table('stock_levels')->where(['location_id' => $loc->id, 'product_id' => $moved->id])->value('quantity');
+        $rows = [['Product Name', 'Product SKU', '1 Quantity', '1 Retail Price'], ['مستورد سابقًا', 'OLD-1', '6', '100'], [$moved->name, $moved->sku, '999', (string) $moved->price]];
+        $this->post(route('imports.store'), ['type' => 'products', 'file' => $this->csv($rows)])->assertRedirect();
+        $import = DataImport::latest('id')->firstOrFail();
+        $this->put(route('imports.update', $import), ['mode' => 'upsert', 'mapping' => $import->mapping(), 'group_locations' => ['1' => $loc->id]])->assertRedirect();
+        $this->post(route('imports.run', $import->fresh()))->assertRedirect();
+        $this->assertSame(2, $import->fresh()->updated_count);
+        $old = Product::where('establishment_id', $est)->where('sku', 'OLD-1')->firstOrFail();
+        $this->assertSame(6.0, (float) DB::table('stock_levels')->where(['location_id' => $loc->id, 'product_id' => $old->id])->value('quantity'));
+        $this->assertSame($before, (float) DB::table('stock_levels')->where(['location_id' => $loc->id, 'product_id' => $moved->id])->value('quantity'));
+        $this->assertStringContainsString('يُعدَّل بالجرد', implode(' ', collect($import->fresh()->results)->firstWhere('key', $moved->sku)['warnings']));
+    }
 }

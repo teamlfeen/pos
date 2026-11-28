@@ -408,7 +408,10 @@ class DataImporter
                 'taxes' => TaxRate::where('establishment_id', $estId)->where('is_active', true)->orderByDesc('is_default')->get(),
                 'suppliers' => Party::where('establishment_id', $estId)->where('is_supplier', true)->get(['id', 'code', 'name']),
                 'groups' => self::locationGroups($import->headers),
-                'group_locations' => $this->groupLocations($import),
+                'group_locations' => $groupLocations = $this->groupLocations($import),
+                // مواقع تحركت فيها كمية الصنف: لا تُستورد لها كمية عند التحديث (رصيدها يُعدَّل بالجرد)
+                'moved' => $groupLocations ? DB::table('stock_movements')->whereIn('location_id', array_column($groupLocations, 'id'))
+                    ->select('product_id', 'location_id')->distinct()->get()->map(fn ($m) => $m->product_id.':'.$m->location_id)->flip()->all() : [],
             ];
         }
 
@@ -562,7 +565,7 @@ class DataImporter
             }
         }
         $data['barcodes'] = $free;
-        // كميات المواقع المربوطة (للأصناف الجديدة فقط، مثل الكمية الافتتاحية)
+        // كميات المواقع المربوطة رصيدًا افتتاحيًا: للصنف الجديد، أو الموجود الذي لم تتحرك كميته في ذلك الموقع بعد
         foreach ($ctx['group_locations'] as $key => $loc) {
             $q = self::number($groups[$key]['quantity'] ?? '');
             if (! $q) {
@@ -570,8 +573,8 @@ class DataImporter
             }
             if ($q < 0 || $q > 9999999) {
                 $warn[] = 'كمية الموقع «'.$key.'» ('.$groups[$key]['quantity'].') غير صالحة — لم تُستورد.';
-            } elseif ($isUpdate) {
-                $warn[] = 'الكمية تنطبق على الأصناف الجديدة فقط — رصيد الأصناف الموجودة يُعدَّل بالجرد.';
+            } elseif ($isUpdate && isset($ctx['moved'][$existing->id.':'.$loc['id']])) {
+                $warn[] = 'للصنف حركات في الموقع المربوط بـ«'.$key.'» — رصيده يُعدَّل بالجرد لا بالاستيراد.';
             } elseif (($data['type'] ?? 'stock') === 'stock') {
                 $data['stock'][$loc['id']] = ($data['stock'][$loc['id']] ?? 0) + $q;
             }
