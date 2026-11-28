@@ -5651,5 +5651,6 @@
     "«:name» بأقل من أقل سعر بيع: :price والحد :min — عدّل السعر أو الخصم.": "“:name” is below its minimum sale price: :price, minimum :min — change the price or discount.",
     "أقل سعر بيع لـ«:name» هو :min": "The minimum sale price of “:name” is :min",
     "تعديل السعر": "Change price",
-    "السعر — ": "Price — "
+    "السعر — ": "Price — ",
+    "مطلوب لإصدار فاتورة ضريبية للشركة": "Required to issue a tax invoice to a company"
 }

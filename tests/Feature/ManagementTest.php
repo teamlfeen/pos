@@ -122,7 +122,10 @@ class ManagementTest extends TestCase
         $this->assertSame($bank->id, $m->financial_account_id);
         $this->get(route('parties.show', $party))->assertOk()->assertSee('TRX-55');
 
-        $this->post(route('parties.store'), ['kind' => 'company', 'name' => 'شركة بدون رقم ضريبي', 'is_customer' => 1])->assertSessionHasErrors('vat_number');
+        // الرقم الضريبي اختياري للشركة (الفاتورة الضريبية تشترطه عند البيع)، وإن كُتب فـ15 رقمًا
+        $this->post(route('parties.store'), ['kind' => 'company', 'name' => 'شركة بدون رقم ضريبي', 'is_customer' => 1])->assertSessionHasNoErrors();
+        $this->post(route('parties.store'), ['kind' => 'company', 'name' => 'شركة برقم ناقص', 'is_customer' => 1, 'vat_number' => '3100'])->assertSessionHasErrors('vat_number');
+        $this->postJson(route('parties.quick'), ['type' => 'supplier', 'kind' => 'company', 'name' => 'مورد سريع بلا رقم'])->assertCreated()->assertJsonPath('party.vat_number', null);
     }
 
     public function test_custom_role_controls_what_user_can_do(): void

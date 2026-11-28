@@ -29,8 +29,8 @@ class PartyQuickAddTest extends TestCase
         $this->postJson(route('parties.quick'), ['type' => 'customer', 'kind' => 'individual', 'name' => 'تكرار', 'phone' => '0501112233'])
             ->assertStatus(422)->assertJsonPath('existing.id', $p->id)->assertJsonValidationErrors('phone');
 
-        // الشركة تحتاج رقم ضريبي، والمورد يأخذ S-
-        $this->postJson(route('parties.quick'), ['type' => 'supplier', 'kind' => 'company', 'name' => 'مورد سريع'])->assertJsonValidationErrors('vat_number');
+        // الرقم الضريبي اختياري للشركة لكنه 15 رقمًا إن كُتب، والمورد يأخذ S-
+        $this->postJson(route('parties.quick'), ['type' => 'supplier', 'kind' => 'company', 'name' => 'مورد سريع', 'vat_number' => '123'])->assertJsonValidationErrors('vat_number');
         $s = $this->postJson(route('parties.quick'), ['type' => 'supplier', 'kind' => 'company', 'name' => 'مورد سريع', 'vat_number' => '311111111111113'])->assertCreated();
         $this->assertTrue((bool) Party::find($s->json('party.id'))->is_supplier);
         $this->assertStringStartsWith('S-', Party::find($s->json('party.id'))->code);

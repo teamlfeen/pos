@@ -199,9 +199,8 @@ const picker = (() => {
                     <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>${__('شركة / مؤسسة')}</span></label>
                 </div>
                 <div><label class="label" for="pk-name">${__('الاسم')}</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
-                <div class="grid gap-3 sm:grid-cols-2" data-pk-grid>
+                <div class="grid gap-3" data-pk-grid>
                     <div><label class="label" for="pk-phone">${__('الجوال')}</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
-                    <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400" data-vat-hint>(${__('مطلوب للشركة')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                 </div>
                 <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
                 <details class="pk-adv" data-pk-adv>
@@ -209,6 +208,7 @@ const picker = (() => {
                     <div class="grid gap-3 pt-3 sm:grid-cols-2">
                         <div><label class="label" for="pk-email">${__('البريد')}</label><input id="pk-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"><p class="pk-err" data-err="email"></p></div>
                         <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
+                        <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
                         <div><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
                         <div><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
@@ -276,12 +276,21 @@ const picker = (() => {
     // الفرد ما له رقم ضريبي: الحقل يختفي ويتصفر، والشركة يلزمها
     const vatHint = () => {
         const co = $('[name=kind]:checked').value === 'company';
-        $('[data-pk-vatbox]').hidden = !co; $('#pk-vat').required = co; if (!co) $('#pk-vat').value = '';
-        $('[data-pk-grid]').classList.toggle('sm:grid-cols-2', co);
+        $('[data-pk-vatbox]').hidden = !co; if (!co) $('#pk-vat').value = ''; // الرقم الضريبي اختياري، في البيانات المتقدمة
         $('[data-pk-ind]').hidden = co; $('[data-pk-co]').hidden = !co;
     };
     const addMode = () => {
         if (sel.dataset.pickerAdd === '0') return;
+        if (sel.dataset.picker === 'product') {
+            // صنف غير موجود: نافذة «صنف جديد» نفسها، ثم يُختار في هذا الحقل (والصفحة تلتقطه بحدث picker:created)
+            const s = sel, q = $('[data-pk-q]').value.trim();
+            dlg.close();
+            window.productFinder.create({ add: 'stock', onPick: (p) => {
+                sel = s; s.dispatchEvent(new CustomEvent('picker:created', { detail: p, bubbles: true }));
+                addOption({ id: p.id, label: p.name + (p.sku ? ' · #' + p.sku : ''), vat_number: p.vat }); // data-vat = ضريبة الصنف في صفوف المشتريات
+            } }, q);
+            return;
+        }
         const f = $('[data-pk-form]'), q = $('[data-pk-q]').value.trim();
         f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden'); $('[data-pk-adv]').open = false;
         const digits = q.replace(/[^\d٠-٩+]/g, '');
@@ -455,7 +464,7 @@ const productFinder = (() => {
         });
         dlg.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'n' || e.key === 'ى')) { e.preventDefault(); addMode(); } });
         $('[data-pf-add]').onclick = () => addMode();
-        $('[data-pf-back]').onclick = () => findMode();
+        $('[data-pf-back]').onclick = () => (cfg.createOnly ? dlg.close() : findMode());
         $('[data-pf-list]').addEventListener('click', (e) => { const li = e.target.closest('[data-i]'); if (li) choose(rows[+li.dataset.i]); });
         $('[data-pf-form]').addEventListener('submit', save);
     };
@@ -531,6 +540,11 @@ const productFinder = (() => {
         $('[data-pf-add]').hidden = !c.add; $('[data-pf-q]').classList.toggle('!pe-32', !!c.add);
         $('[data-pf-q]').value = q; findMode(); list(); dlg.showModal(); $('[data-pf-q]').focus();
     };
+    // إضافة صنف جديد فقط (من قائمة اختيار لا يوجد فيها): تُغلق النافذة بعد الحفظ أو الرجوع
+    const create = (c, q = '') => {
+        open({ ...c, createOnly: true, items: () => [], onPick: (p) => { dlg.close(); c.onPick(p); } }, q);
+        addMode();
+    };
     // الحقل في الصفحة: Enter برمز/باركود مطابق يضيف مباشرة (القارئ)، وغيره يفتح النافذة بنفس البحث
     const attach = (input, c) => {
         const items = Array.isArray(c.items) ? () => c.items : c.items;
@@ -558,7 +572,7 @@ const productFinder = (() => {
             open(conf, input.value.trim()); input.value = '';
         });
     };
-    return { open, attach };
+    return { open, attach, create };
 })();
 window.productFinder = productFinder;
 

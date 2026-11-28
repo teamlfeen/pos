@@ -1,4 +1,4 @@
-<div><label class="label" for="{{ $p }}-vat">{{ __('الرقم الضريبي') }}</label><input id="{{ $p }}-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" pattern="\d{15}" placeholder="3xxxxxxxxxxxxx3" required></div>
+<div><label class="label" for="{{ $p }}-vat">{{ __('الرقم الضريبي') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="{{ $p }}-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" pattern="\d{15}" placeholder="3xxxxxxxxxxxxx3"><p class="mt-1 text-xs text-slate-500">{{ __('مطلوب لإصدار فاتورة ضريبية للشركة') }}</p></div>
 <div><label class="label" for="{{ $p }}-cr">{{ __('السجل التجاري') }}</label><input id="{{ $p }}-cr" name="cr_number" class="input" dir="ltr"></div>
 <p class="text-xs text-slate-500 sm:col-span-2">{{ __('العنوان الوطني يطبع في الفاتورة الضريبية (مطلوب في فواتير الشركات B2B).') }}</p>
 <div><label class="label" for="{{ $p }}-city">{{ __('المدينة') }}</label><input id="{{ $p }}-city" name="address[city]" class="input"></div>

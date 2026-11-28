@@ -44,8 +44,8 @@ class PartyAddressesTest extends TestCase
         $this->put(route('parties.update', $p), ['role' => 'customer', 'is_customer' => 1, 'kind' => 'individual', 'name' => 'نورة الفرد', 'primary' => ['label' => 'البيت', 'city' => 'جدة', 'district' => '']])->assertSessionHasNoErrors();
         $this->assertNull($p->addresses()->sole()->district); // تفريغ الحقل يمسحه
 
-        // الشركة لازم رقم ضريبي
-        $this->post(route('parties.store'), ['role' => 'customer', 'is_customer' => 1, 'kind' => 'company', 'name' => 'شركة'])->assertSessionHasErrors('vat_number');
+        // الرقم الضريبي اختياري للشركة
+        $this->post(route('parties.store'), ['role' => 'customer', 'is_customer' => 1, 'kind' => 'company', 'name' => 'شركة'])->assertSessionHasNoErrors();
     }
 
     public function test_customer_has_many_addresses_with_one_default(): void

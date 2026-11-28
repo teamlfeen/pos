@@ -367,7 +367,7 @@ class PartyController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
             'email' => ['nullable', 'email', 'max:255'],
-            'vat_number' => ['nullable', 'digits:15', 'required_if:kind,company'],
+            'vat_number' => ['nullable', 'digits:15'], // اختياري حتى للشركة؛ الفاتورة الضريبية (B2B) تشترطه عند البيع
             'cr_number' => ['nullable', 'string', 'max:20'],
             'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
             'address.city' => ['nullable', 'string', 'max:100'],
@@ -391,7 +391,6 @@ class PartyController extends Controller
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
             'iban.regex' => __('الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.'),
-            'vat_number.required_if' => __('الشركة تحتاج رقمًا ضريبيًا (15 رقمًا).'),
         ]);
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');

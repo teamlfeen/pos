@@ -123,7 +123,7 @@
                                         <td class="whitespace-nowrap text-end tabular-nums font-medium" data-line>{{ $money($l['total']) }}</td>
                                     @else
                                         <td><form method="POST" action="{{ route('smart-reorder.assign') }}" class="flex gap-1">@csrf<input type="hidden" name="product_id" value="{{ $l['product_id'] }}">
-                                            <select name="supplier_id" class="input !w-44 !py-1 text-sm" data-picker="supplier" data-picker-add="0" required><option value="">{{ __('اختر المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select>
+                                            <select name="supplier_id" class="input !w-44 !py-1 text-sm" data-picker="supplier" required><option value="">{{ __('اختر المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select>
                                             <button class="btn btn-ghost !py-1">{{ __('حفظ') }}</button></form></td>
                                     @endif
                                 </tr>

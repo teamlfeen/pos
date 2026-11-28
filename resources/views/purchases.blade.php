@@ -70,11 +70,13 @@
     </div>
     <script>
         const pProducts = @json($products);
+        // صنف جديد أُضيف من قائمة الاختيار: يدخل قائمة الصفحة قبل اختياره (الوحدات والتكلفة والضريبة)
+        document.addEventListener('picker:created', e => { if (!pProducts.some(p => p.id === e.detail.id)) pProducts.push(e.detail); });
         let pN = 0;
         function addPItem() {
             const i = pN++, row = document.createElement('div');
             row.className = 'grid grid-cols-6 gap-2 sm:grid-cols-8';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-6 sm:col-span-3" data-picker="product" data-picker-add="0">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}${p.sku ? ' · #' + p.sku : ''}</option>`).join('')}</select>
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input col-span-6 sm:col-span-3" data-picker="product" data-picker-add="{{ auth()->user()->can('stock') ? 1 : 0 }}">${pProducts.map(p => `<option value="${p.id}" data-vat="${p.vat}">${p.name.replace(/</g, '&lt;')}${p.sku ? ' · #' + p.sku : ''}</option>`).join('')}</select>
                 <select name="items[${i}][unit_id]" class="input col-span-2" title="${__('وحدة الشراء')}"></select>
                 <input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input col-span-2 sm:col-span-1" title="${__('الكمية')}" placeholder="${__('الكمية')}" dir="ltr">
                 <input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input col-span-2" title="${__('تكلفة الوحدة قبل الضريبة')}" placeholder="${__('التكلفة')}" dir="ltr">
