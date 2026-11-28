@@ -5,7 +5,7 @@
     $money = fn ($v) => number_format((float) $v, 2);
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -41,8 +41,8 @@
 <body>
 @unless ($forPdf)
     <div class="toolbar">
-        <button type="button" onclick="window.print()">طباعة</button>
-        @foreach (['card' => 'بطاقة (وجهين)', '80' => 'حراري 80', '58' => 'حراري 58'] as $k => $l)<a href="?format={{ $k }}" @class(['on' => $format === $k])>{{ $l }}</a>@endforeach
+        <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
+        @foreach (['card' => 'بطاقة (وجهين)', '80' => 'حراري 80', '58' => 'حراري 58'] as $k => $l)<a href="?format={{ $k }}" @class(['on' => $format === $k])>{{ __($l) }}</a>@endforeach
         <a href="?format={{ $format }}&pdf=1">PDF</a>
     </div>
 @endunless
@@ -53,23 +53,23 @@
         <div class="r">
             <div class="c b" style="font-size:1.3em">{{ $est->name }}</div>
             <hr>
-            <div class="c b" style="font-size:1.2em">{{ GiftCard::TYPES[$c->type] }}</div>
+            <div class="c b" style="font-size:1.2em">{{ __(GiftCard::TYPES[$c->type]) }}</div>
             <div class="c b" style="font-size:2.1em;margin:4px 0" dir="ltr">{{ $money($c->balance) }} SAR</div>
-            @if ($c->recipient_name)<div class="c">إلى: <b>{{ $c->recipient_name }}</b></div>@endif
+            @if ($c->recipient_name)<div class="c">{{ __('إلى:') }} <b>{{ $c->recipient_name }}</b></div>@endif
             @if ($c->message)<div class="c" style="font-style:italic">«{{ $c->message }}»</div>@endif
             <hr>
             <div class="c"><img src="{{ $row['barcode'] }}" style="width:92%;height:13mm" alt=""></div>
             <div class="c code b" style="font-size:1.15em">{{ $c->displayCode() }}</div>
-            @if ($c->pin)<div class="c">الرمز السري: <b dir="ltr">{{ $c->pin }}</b></div>@endif
+            @if ($c->pin)<div class="c">{{ __('الرمز السري:') }} <b dir="ltr">{{ $c->pin }}</b></div>@endif
             <table class="kv" style="margin-top:4px">
-                <tr><td>القيمة</td><td class="n">{{ $money($c->initial_amount) }}</td></tr>
-                <tr><td>الصلاحية</td><td class="n">{{ $c->expires_on?->format('Y-m-d') ?? 'بدون انتهاء' }}</td></tr>
-                <tr><td>تاريخ الإصدار</td><td class="n">{{ $c->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
+                <tr><td>{{ __('القيمة') }}</td><td class="n">{{ $money($c->initial_amount) }}</td></tr>
+                <tr><td>{{ __('الصلاحية') }}</td><td class="n">{{ $c->expires_on?->format('Y-m-d') ?? __('بدون انتهاء') }}</td></tr>
+                <tr><td>{{ __('تاريخ الإصدار') }}</td><td class="n">{{ $c->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
             </table>
             <hr>
             <div class="c"><img src="{{ $row['qr'] }}" style="width:24mm;height:24mm" alt=""></div>
-            <div class="c" style="font-size:.9em">امسح الرمز لمعرفة الرصيد</div>
-            <div class="c" style="font-size:.85em;margin-top:3px">تُستخدم في جميع فروعنا كطريقة دفع، ولا تُستبدل نقدًا. احتفظ بها — حاملها يستخدمها.</div>
+            <div class="c" style="font-size:.9em">{{ __('امسح الرمز لمعرفة الرصيد') }}</div>
+            <div class="c" style="font-size:.85em;margin-top:3px">{{ __('تُستخدم في جميع فروعنا كطريقة دفع، ولا تُستبدل نقدًا. احتفظ بها — حاملها يستخدمها.') }}</div>
         </div>
         @if (! $loop->last)<div class="cut"></div>@endif
     @endforeach
@@ -80,22 +80,22 @@
             <table class="pair"><tr>
                 <td class="face front">
                     <div class="est">{{ $est->name }}</div>
-                    <div class="kind">{{ GiftCard::TYPES[$c->type] }}</div>
-                    @if ($c->recipient_name)<div class="msg">إلى {{ $c->recipient_name }}@if ($c->message) — {{ $c->message }}@endif</div>@endif
+                    <div class="kind">{{ __(GiftCard::TYPES[$c->type]) }}</div>
+                    @if ($c->recipient_name)<div class="msg">{{ __('إلى :name', ['name' => $c->recipient_name]) }}@if ($c->message) — {{ $c->message }}@endif</div>@endif
                     <div class="amount">{{ $money($c->initial_amount) }} <span style="font-size:9pt;font-weight:normal">SAR</span></div>
                     <table style="width:100%;margin-top:2mm;color:#fff"><tr>
                         <td class="code" style="color:#fff">{{ $c->displayCode() }}</td>
-                        <td style="text-align:left" class="muted">@if ($c->expires_on)حتى <bdi dir="ltr">{{ $c->expires_on->format('Y-m') }}</bdi>@endif</td>
+                        <td style="text-align:left" class="muted">@if ($c->expires_on){{ __('حتى') }} <bdi dir="ltr">{{ $c->expires_on->format('Y-m') }}</bdi>@endif</td>
                     </tr></table>
                 </td>
                 <td class="face back">
                     <table style="width:100%"><tr>
                         <td>
-                            <div class="est">طريقة الاستخدام</div>
-                            <div class="terms">قدّم البطاقة عند الدفع في أي فرع، ويُخصم المبلغ من رصيدها والباقي يبقى للمرة القادمة. لا تُستبدل نقدًا، وحاملها يستخدمها — احفظها مثل النقود.@if ($c->expires_on) صالحة حتى <bdi dir="ltr">{{ $c->expires_on->format('Y-m-d') }}</bdi>.@endif</div>
-                            @if ($c->pin)<div style="margin-top:1.5mm;font-size:8pt">الرمز السري: <b dir="ltr">{{ $c->pin }}</b></div>@endif
+                            <div class="est">{{ __('طريقة الاستخدام') }}</div>
+                            <div class="terms">{{ __('قدّم البطاقة عند الدفع في أي فرع، ويُخصم المبلغ من رصيدها والباقي يبقى للمرة القادمة. لا تُستبدل نقدًا، وحاملها يستخدمها — احفظها مثل النقود.') }}@if ($c->expires_on) {{ __('صالحة حتى') }} <bdi dir="ltr">{{ $c->expires_on->format('Y-m-d') }}</bdi>.@endif</div>
+                            @if ($c->pin)<div style="margin-top:1.5mm;font-size:8pt">{{ __('الرمز السري:') }} <b dir="ltr">{{ $c->pin }}</b></div>@endif
                         </td>
-                        <td style="width:22mm;text-align:center"><img src="{{ $row['qr'] }}" style="width:20mm;height:20mm" alt=""><div style="font-size:6pt">الرصيد</div></td>
+                        <td style="width:22mm;text-align:center"><img src="{{ $row['qr'] }}" style="width:20mm;height:20mm" alt=""><div style="font-size:6pt">{{ __('الرصيد') }}</div></td>
                     </tr></table>
                     <div style="text-align:center;margin-top:2mm"><img src="{{ $row['barcode'] }}" style="width:70mm;height:11mm" alt=""><div class="code" style="font-size:8pt">{{ $c->code }}</div></div>
                 </td>

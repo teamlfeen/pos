@@ -5,7 +5,7 @@
     $pending = $req->status === 'pending';
     $received = $got->isNotEmpty();
     $dispatched = ! $pending && $req->items->contains(fn ($i) => $i->sent_quantity !== null);
-    $title = $pending ? 'طلب تحويل مخزون — قائمة تجهيز' : ($received ? 'سند تحويل مخزون — تسليم واستلام' : 'سند طلب تحويل مخزون');
+    $title = $pending ? __('طلب تحويل مخزون — قائمة تجهيز') : ($received ? __('سند تحويل مخزون — تسليم واستلام') : __('سند طلب تحويل مخزون'));
     $titleEn = $pending ? 'Stock Transfer Request — Picking List' : ($received ? 'Stock Transfer — Delivery & Receipt' : 'Stock Transfer Request');
 @endphp
 <!DOCTYPE html>
@@ -53,9 +53,9 @@
 <body>
 @unless ($forPdf)
     <div class="toolbar">
-        <button type="button" class="primary" onclick="window.print()">طباعة</button>
-        <a href="{{ $pdfUrl }}">تحميل PDF</a>
-        @isset($backUrl)<a href="{{ $backUrl }}">رجوع</a>@endisset
+        <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
+        <a href="{{ $pdfUrl }}">{{ __('تحميل PDF') }}</a>
+        @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
 <div class="page">
@@ -65,7 +65,7 @@
                 <div class="brand">{{ $est->name }}</div>
                 @if ($est->name_en)<div class="muted">{{ $est->name_en }}</div>@endif
                 <div class="muted" style="margin-top:4px">{{ collect($est->address ?? [])->filter()->implode('، ') }}</div>
-                @if ($est->cr_number)<div style="margin-top:4px">السجل التجاري: {{ $est->cr_number }}</div>@endif
+                @if ($est->cr_number)<div style="margin-top:4px">{{ __('السجل التجاري:') }} {{ $est->cr_number }}</div>@endif
             </td>
             <td style="text-align:left">
                 <img src="{{ $code }}" style="height:40px;max-width:230px" alt="{{ $req->number }}">
@@ -78,12 +78,12 @@
         <tr>
             <td>
                 <div class="title">{{ $title }}</div>
-                <div class="muted">{{ $titleEn }}</div>
+                @unless (app()->isLocale('en'))<div class="muted">{{ $titleEn }}</div>@endunless
             </td>
             <td style="text-align:left">
                 <div style="font-size:15px;font-weight:bold" dir="ltr">{{ $req->number }}</div>
-                <div class="muted">بتاريخ <span dir="ltr">{{ $req->created_at->format('Y-m-d H:i') }}</span></div>
-                <div style="margin-top:3px"><span class="tag">{{ App\Models\TransferRequest::STATUSES[$req->status] }}</span>@if ($req->priority === 'urgent') <span class="tag">عاجل</span>@endif</div>
+                <div class="muted">{{ __('بتاريخ') }} <span dir="ltr">{{ $req->created_at->format('Y-m-d H:i') }}</span></div>
+                <div style="margin-top:3px"><span class="tag">{{ __(App\Models\TransferRequest::STATUSES[$req->status]) }}</span>@if ($req->priority === 'urgent') <span class="tag">{{ __('عاجل') }}</span>@endif</div>
             </td>
         </tr>
     </table>
@@ -92,18 +92,18 @@
         <tr>
             <td style="width:50%;padding-left:6px">
                 <div class="box">
-                    <div class="muted">من (المصدر — يصرف)</div>
+                    <div class="muted">{{ __('من (المصدر — يصرف)') }}</div>
                     <div style="font-weight:bold;font-size:13px">{{ $from->name }}</div>
                     <div>{{ $from->branch->name }}@if ($from->branch->phone) · <span dir="ltr">{{ $from->branch->phone }}</span>@endif</div>
-                    @if ($req->reviewer)<div>{{ $req->status === 'rejected' ? 'رفضه' : 'صرفه' }}: {{ $req->reviewer->name }} · <span dir="ltr">{{ $req->reviewed_at?->format('Y-m-d H:i') }}</span></div>@endif
+                    @if ($req->reviewer)<div>{{ $req->status === 'rejected' ? __('رفضه') : __('صرفه') }}: {{ $req->reviewer->name }} · <span dir="ltr">{{ $req->reviewed_at?->format('Y-m-d H:i') }}</span></div>@endif
                 </div>
             </td>
             <td style="padding-right:6px">
                 <div class="box">
-                    <div class="muted">إلى (الوجهة — تستلم)</div>
+                    <div class="muted">{{ __('إلى (الوجهة — تستلم)') }}</div>
                     <div style="font-weight:bold;font-size:13px">{{ $to->name }}</div>
                     <div>{{ $to->branch->name }}@if ($to->branch->phone) · <span dir="ltr">{{ $to->branch->phone }}</span>@endif</div>
-                    <div>الطالب: {{ $req->requester?->name ?? '—' }}@if ($req->needed_by) · مطلوب قبل <span dir="ltr">{{ $req->needed_by->toDateString() }}</span>@endif</div>
+                    <div>{{ __('الطالب:') }} {{ $req->requester?->name ?? '—' }}@if ($req->needed_by) · {{ __('مطلوب قبل') }} <span dir="ltr">{{ $req->needed_by->toDateString() }}</span>@endif</div>
                 </div>
             </td>
         </tr>
@@ -111,9 +111,9 @@
 
     @if ($transfer)
         <div class="box" style="margin-top:8px">
-            التحويل <b dir="ltr">{{ $transfer->number }}</b> · {{ App\Models\StockTransfer::STATUSES[$transfer->status] }}
-            @if ($transfer->receipt_number) · سند الاستلام <b dir="ltr">{{ $transfer->receipt_number }}</b>@endif
-            @if ($transfer->received_at) · استلمه {{ $receivedBy ?? '—' }} <span dir="ltr">{{ $transfer->received_at->format('Y-m-d H:i') }}</span>@endif
+            {{ __('التحويل') }} <b dir="ltr">{{ $transfer->number }}</b> · {{ __(App\Models\StockTransfer::STATUSES[$transfer->status]) }}
+            @if ($transfer->receipt_number) · {{ __('سند الاستلام') }} <b dir="ltr">{{ $transfer->receipt_number }}</b>@endif
+            @if ($transfer->received_at) · {{ __('استلمه') }} {{ $receivedBy ?? '—' }} <span dir="ltr">{{ $transfer->received_at->format('Y-m-d H:i') }}</span>@endif
         </div>
     @endif
 
@@ -121,21 +121,21 @@
         <thead>
             <tr>
                 <th style="width:4%">#</th>
-                <th>الصنف</th>
-                <th style="width:9%">الوحدة</th>
-                <th class="num" style="width:9%">المطلوب</th>
+                <th>{{ __('الصنف') }}</th>
+                <th style="width:9%">{{ __('الوحدة') }}</th>
+                <th class="num" style="width:9%">{{ __('المطلوب') }}</th>
                 @if ($pending)
-                    <th class="num" style="width:11%">المتوفر بالمصدر</th>
-                    <th class="num" style="width:11%">المصروف فعلًا</th>
+                    <th class="num" style="width:11%">{{ __('المتوفر بالمصدر') }}</th>
+                    <th class="num" style="width:11%">{{ __('المصروف فعلًا') }}</th>
                     <th style="width:6%">✓</th>
                 @else
-                    <th class="num" style="width:9%">المصروف</th>
+                    <th class="num" style="width:9%">{{ __('المصروف') }}</th>
                     @if ($received)
-                        <th class="num" style="width:9%">المستلم</th>
-                        <th class="num" style="width:9%">المرفوض</th>
-                        <th class="num" style="width:8%">العجز</th>
+                        <th class="num" style="width:9%">{{ __('المستلم') }}</th>
+                        <th class="num" style="width:9%">{{ __('المرفوض') }}</th>
+                        <th class="num" style="width:8%">{{ __('العجز') }}</th>
                     @else
-                        <th class="num" style="width:12%">المستلم فعلًا</th>
+                        <th class="num" style="width:12%">{{ __('المستلم فعلًا') }}</th>
                     @endif
                 @endif
             </tr>
@@ -152,7 +152,7 @@
                     <td>
                         {{ $i->product->name }}@if ($i->product->sku) <span class="muted" dir="ltr">· {{ $i->product->sku }}</span>@endif
                         @if ($i->note)<div class="muted">{{ $i->note }}</div>@endif
-                        @if ($g && ($g['rejected_quantity'] ?? 0) > 0)<div class="muted">مرفوض: {{ $reasons[$g['reject_reason']] ?? $g['reject_reason'] }} — {{ ($g['reject_action'] ?? 'return') === 'waste' ? 'إتلاف' : 'أُعيد للمصدر' }}</div>@endif
+                        @if ($g && ($g['rejected_quantity'] ?? 0) > 0)<div class="muted">{{ __('مرفوض:') }} {{ __($reasons[$g['reject_reason']] ?? $g['reject_reason']) }} — {{ ($g['reject_action'] ?? 'return') === 'waste' ? __('إتلاف') : __('أُعيد للمصدر') }}</div>@endif
                         @if ($g && ! empty($g['note']))<div class="muted">{{ $g['note'] }}</div>@endif
                     </td>
                     <td>{{ App\Models\Product::unitLabel($i->product->unit) }}</td>
@@ -179,29 +179,29 @@
     <table style="margin-top:10px">
         <tr>
             <td style="vertical-align:top">
-                @if ($req->notes)<div class="box" style="margin-bottom:8px"><div class="muted">ملاحظات الطالب</div><div class="terms">{{ $req->notes }}</div></div>@endif
-                @if ($req->review_note)<div class="box" style="margin-bottom:8px"><div class="muted">{{ $req->status === 'rejected' ? 'سبب الرفض' : 'ملاحظة الصرف' }}</div><div class="terms">{{ $req->review_note }}</div></div>@endif
-                @if ($transfer?->receive_notes)<div class="box" style="margin-bottom:8px"><div class="muted">ملاحظات الاستلام</div><div class="terms">{{ $transfer->receive_notes }}</div></div>@endif
+                @if ($req->notes)<div class="box" style="margin-bottom:8px"><div class="muted">{{ __('ملاحظات الطالب') }}</div><div class="terms">{{ $req->notes }}</div></div>@endif
+                @if ($req->review_note)<div class="box" style="margin-bottom:8px"><div class="muted">{{ $req->status === 'rejected' ? __('سبب الرفض') : __('ملاحظة الصرف') }}</div><div class="terms">{{ $req->review_note }}</div></div>@endif
+                @if ($transfer?->receive_notes)<div class="box" style="margin-bottom:8px"><div class="muted">{{ __('ملاحظات الاستلام') }}</div><div class="terms">{{ $transfer->receive_notes }}</div></div>@endif
             </td>
             <td style="width:120px;text-align:left;vertical-align:top">
                 <img src="{{ $qr }}" style="width:96px;height:96px" alt="QR">
-                <div class="muted" style="font-size:10px">امسح لفتح الطلب</div>
+                <div class="muted" style="font-size:10px">{{ __('امسح لفتح الطلب') }}</div>
             </td>
         </tr>
     </table>
 
     <table class="sign" style="margin-top:14px">
         <tr>
-            <td style="width:33%"><div class="box"><div class="muted">الطالب</div><div>{{ $req->requester?->name }}&nbsp;</div><div class="muted" style="margin-top:18px">التوقيع: ..............</div></div></td>
-            <td style="width:34%"><div class="box"><div class="muted">أمين مخزون المصدر (صرف)</div><div>{{ $req->status === 'rejected' ? '' : $req->reviewer?->name }}&nbsp;</div><div class="muted" style="margin-top:18px">التوقيع: ..............</div></div></td>
-            <td><div class="box"><div class="muted">المستلم (الوجهة)</div><div>{{ $receivedBy }}&nbsp;</div><div class="muted" style="margin-top:18px">التوقيع: ..............</div></div></td>
+            <td style="width:33%"><div class="box"><div class="muted">{{ __('الطالب') }}</div><div>{{ $req->requester?->name }}&nbsp;</div><div class="muted" style="margin-top:18px">{{ __('التوقيع:') }} ..............</div></div></td>
+            <td style="width:34%"><div class="box"><div class="muted">{{ __('أمين مخزون المصدر (صرف)') }}</div><div>{{ $req->status === 'rejected' ? '' : $req->reviewer?->name }}&nbsp;</div><div class="muted" style="margin-top:18px">{{ __('التوقيع:') }} ..............</div></div></td>
+            <td><div class="box"><div class="muted">{{ __('المستلم (الوجهة)') }}</div><div>{{ $receivedBy }}&nbsp;</div><div class="muted" style="margin-top:18px">{{ __('التوقيع:') }} ..............</div></div></td>
         </tr>
     </table>
     <div class="muted" style="margin-top:12px">
         @if ($pending)
-            جهّز الكميات من {{ $from->name }} واكتب المصروف فعلًا، ثم اعتمد الصرف من النظام أو من التطبيق حتى تخرج الكميات بتحويل.
+            {{ __('جهّز الكميات من :from واكتب المصروف فعلًا، ثم اعتمد الصرف من النظام أو من التطبيق حتى تخرج الكميات بتحويل.', ['from' => $from->name]) }}
         @else
-            الكميات تخرج من المصدر عند الصرف وتدخل الوجهة عند الاستلام، ويعود المرفوض إلى المصدر أو يُتلف حسب سببه.
+            {{ __('الكميات تخرج من المصدر عند الصرف وتدخل الوجهة عند الاستلام، ويعود المرفوض إلى المصدر أو يُتلف حسب سببه.') }}
         @endif
     </div>
 </div>

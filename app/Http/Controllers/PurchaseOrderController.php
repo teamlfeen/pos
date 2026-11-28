@@ -45,10 +45,10 @@ class PurchaseOrderController extends Controller
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('supplier_reference', 'like', "%{$v}%")))
             ->latest('id');
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download('purchase-orders-'.$today, ['الرقم', 'التاريخ', 'المورد', 'رقم عرض المورد', 'يُستلم في', 'الحالة', 'التسليم المتوقع', 'عدد الأصناف', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'نسبة الاستلام %'],
+            return Spreadsheet::download('purchase-orders-'.$today, [__('الرقم'), __('التاريخ'), __('المورد'), __('رقم عرض المورد'), __('يُستلم في'), __('الحالة'), __('التسليم المتوقع'), __('عدد الأصناف'), __('قبل الضريبة'), __('الضريبة'), __('الإجمالي'), __('نسبة الاستلام %')],
                 $orders->get()->map(fn ($o) => [$o->number, $o->order_date?->toDateString(), $o->supplier?->name, $o->supplier_reference, $o->location?->branch?->code.' · '.$o->location?->name,
                     PurchaseOrder::STATUSES[$o->status] ?? $o->status, $o->expected_on?->toDateString(), $o->items->count(), (float) $o->subtotal, (float) $o->vat, (float) $o->total, round($o->receivedPct(), 1)]),
-                $format, 'أوامر الشراء');
+                $format, __('أوامر الشراء'));
         }
         $orders = $orders->paginate(20)->withQueryString();
         $open = (clone $base)->whereIn('status', PurchaseOrder::OPEN)->with('items')->get();
@@ -79,7 +79,7 @@ class PurchaseOrderController extends Controller
             $days = in_array($request->integer('days'), array_keys(StockPlanning::DAYS), true) ? $request->integer('days') : 30;
             $target = in_array($request->integer('target'), array_keys(StockPlanning::TARGETS), true) ? $request->integer('target') : 30;
             $rows = StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
-            $request->attributes->set('plan_note', 'الكميات مقترحة حسب بيع آخر '.$days.' يوم لتغطي '.$target.' يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.');
+            $request->attributes->set('plan_note', __('الكميات مقترحة حسب بيع آخر :days يوم لتغطي :target يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.', ['days' => $days, 'target' => $target]));
         }
         if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
             $po->fill($src->only(['party_id', 'supplier_branch_id', 'location_id', 'payment_terms', 'notes', 'terms']));
@@ -101,7 +101,7 @@ class PurchaseOrderController extends Controller
     {
         $this->own($request, $purchaseOrder);
         if (! $purchaseOrder->isEditable()) {
-            return redirect()->route('purchase-orders.show', $purchaseOrder)->withErrors(['order' => 'الأمر '.PurchaseOrder::STATUSES[$purchaseOrder->status].' — لا يمكن تعديله.']);
+            return redirect()->route('purchase-orders.show', $purchaseOrder)->withErrors(['order' => __('الأمر :status — لا يمكن تعديله.', ['status' => __(PurchaseOrder::STATUSES[$purchaseOrder->status])])]);
         }
 
         return $this->editor($request, $purchaseOrder, $purchaseOrder->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all());
@@ -160,7 +160,7 @@ class PurchaseOrderController extends Controller
             $this->service->send($po);
         }
 
-        return redirect()->route('purchase-orders.show', $po)->with('status', 'تم حفظ أمر الشراء '.$po->number.'.');
+        return redirect()->route('purchase-orders.show', $po)->with('status', __('تم حفظ أمر الشراء :number.', ['number' => $po->number]));
     }
 
     public function update(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
@@ -171,7 +171,7 @@ class PurchaseOrderController extends Controller
             $this->service->send($po);
         }
 
-        return redirect()->route('purchase-orders.show', $po)->with('status', 'تم تحديث أمر الشراء '.$po->number.'.');
+        return redirect()->route('purchase-orders.show', $po)->with('status', __('تم تحديث أمر الشراء :number.', ['number' => $po->number]));
     }
 
     public function show(Request $request, PurchaseOrder $purchaseOrder): View|\Symfony\Component\HttpFoundation\Response
@@ -179,9 +179,9 @@ class PurchaseOrderController extends Controller
         $this->own($request, $purchaseOrder);
         $po = $purchaseOrder->load('items.product:id,track_batches,track_serials,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download($po->number, ['#', 'الصنف', 'رمز الصنف', 'الوحدة', 'الكمية', 'المستلم', 'المتبقي', 'تكلفة الوحدة', 'نسبة الضريبة %', 'الضريبة', 'الإجمالي'],
+            return Spreadsheet::download($po->number, ['#', __('الصنف'), __('رمز الصنف'), __('الوحدة'), __('الكمية'), __('المستلم'), __('المتبقي'), __('تكلفة الوحدة'), __('نسبة الضريبة %'), __('الضريبة'), __('الإجمالي')],
                 $po->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->received_quantity, (float) $i->remaining(),
-                    (float) $i->unit_cost, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total]), $format, 'أمر الشراء');
+                    (float) $i->unit_cost, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total]), $format, __('أمر الشراء'));
         }
 
         return view('purchase-orders.show', [
@@ -198,7 +198,7 @@ class PurchaseOrderController extends Controller
         $this->own($request, $purchaseOrder);
         $this->service->send($purchaseOrder);
 
-        return back()->with('status', 'أمر الشراء جاهز للإرسال — شارك الرابط أو PDF مع المورد.');
+        return back()->with('status', __('أمر الشراء جاهز للإرسال — شارك الرابط أو PDF مع المورد.'));
     }
 
     public function receive(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
@@ -218,7 +218,7 @@ class PurchaseOrderController extends Controller
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:300'],
             'use_advance' => ['nullable', 'boolean'],
-        ], [], ['purchase_date' => 'تاريخ الاستلام']);
+        ], [], ['purchase_date' => __('تاريخ الاستلام')]);
         if (! $request->user()->can('settings')) {
             unset($d['costs']); // تغيير التكلفة عن الأمر للمدير
         }
@@ -230,7 +230,7 @@ class PurchaseOrderController extends Controller
         }
         $purchase = $this->service->receive($purchaseOrder, $d['lines'], $d, $request->user());
 
-        return redirect()->route('purchase-orders.show', $purchaseOrder)->with('status', 'تم الاستلام وصدرت فاتورة المشتريات '.$purchase->number.' — دخلت الكميات '.$purchaseOrder->location->name.'.');
+        return redirect()->route('purchase-orders.show', $purchaseOrder)->with('status', __('تم الاستلام وصدرت فاتورة المشتريات :number — دخلت الكميات :location.', ['number' => $purchase->number, 'location' => $purchaseOrder->location->name]));
     }
 
     /** دفعة مقدمة / استرداد / تحويل لرصيد المورد — صرف الفلوس يحتاج manage-cash */
@@ -247,7 +247,7 @@ class PurchaseOrderController extends Controller
             'payment_terminal_id' => ['nullable', 'integer'],
             'reference' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:255'],
-        ], ['financial_account_id.required_if' => 'اختر الحساب.'], ['amount' => 'المبلغ', 'cash_register_id' => 'الصندوق']);
+        ], ['financial_account_id.required_if' => __('اختر الحساب.')], ['amount' => __('المبلغ'), 'cash_register_id' => __('الصندوق')]);
         abort_unless($user->can('manage-cash'), 403);
         $a = match ($d['action']) {
             'pay' => $this->service->payAdvance($purchaseOrder, $d, $user),
@@ -255,7 +255,7 @@ class PurchaseOrderController extends Controller
             'credit' => $this->service->creditAdvance($purchaseOrder, isset($d['amount']) ? (float) $d['amount'] : null, $d['note'] ?? null, $user),
         };
 
-        return back()->with('status', PurchaseOrderAdvance::KINDS[$a->kind].' بمبلغ '.number_format($a->amount, 2).' — المتبقي على الأمر '.number_format($purchaseOrder->advanceBalance(), 2).'.');
+        return back()->with('status', __(':kind بمبلغ :amount — المتبقي على الأمر :balance.', ['kind' => __(PurchaseOrderAdvance::KINDS[$a->kind]), 'amount' => number_format($a->amount, 2), 'balance' => number_format($purchaseOrder->advanceBalance(), 2)]));
     }
 
     public function cancel(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
@@ -263,7 +263,7 @@ class PurchaseOrderController extends Controller
         $this->own($request, $purchaseOrder);
         $po = $this->service->cancel($purchaseOrder, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
 
-        return back()->with('status', $po->status === 'closed' ? 'تم إغلاق الأمر — لن يُنتظر استلام الباقي.' : 'تم إلغاء أمر الشراء.');
+        return back()->with('status', $po->status === 'closed' ? __('تم إغلاق الأمر — لن يُنتظر استلام الباقي.') : __('تم إلغاء أمر الشراء.'));
     }
 
     public function print(Request $request, PurchaseOrder $purchaseOrder): View
@@ -310,7 +310,7 @@ class PurchaseOrderController extends Controller
     {
         $data = $this->docData($po, true);
 
-        return response(InvoicePdf::fromHtml(view('purchase-orders.a4', $data)->render(), 'أمر شراء '.$po->number), 200, [
+        return response(InvoicePdf::fromHtml(view('purchase-orders.a4', $data)->render(), __('أمر شراء :number', ['number' => $po->number])), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$po->number.'.pdf"',
         ]);
@@ -334,7 +334,7 @@ class PurchaseOrderController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
             'items.*.description' => ['nullable', 'string', 'max:500'],
-        ], ['party_id.required' => 'اختر المورد.', 'items.required' => 'أضف صنفًا واحدًا على الأقل.']);
+        ], ['party_id.required' => __('اختر المورد.'), 'items.required' => __('أضف صنفًا واحدًا على الأقل.')]);
     }
 
     private function own(Request $request, PurchaseOrder $po): void

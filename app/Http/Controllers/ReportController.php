@@ -83,10 +83,10 @@ class ReportController extends Controller
                 'product' => $need('product') ? Product::where('establishment_id', $estId)->orderBy('name')->pluck('name', 'id') : null,
                 'supplier' => $need('supplier') ? Party::where('establishment_id', $estId)->where('is_supplier', true)->orderBy('name')->pluck('name', 'id') : null,
                 'reason' => $need('reason') ? Reports\Stock\StockMovements::REASONS : null,
-                'invoice_type' => $need('invoice_type') ? ['simplified' => 'مبسطة (أفراد)', 'standard' => 'ضريبية (شركات)'] : null,
+                'invoice_type' => $need('invoice_type') ? ['simplified' => __('مبسطة (أفراد)'), 'standard' => __('ضريبية (شركات)')] : null,
                 'group_by' => $need('group_by') ? SalesAnalytics::GROUPS : null,
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
-                'view' => $need('stock_view') ? ['product' => 'حسب الصنف', 'location' => 'حسب الموقع'] : null,
+                'view' => $need('stock_view') ? ['product' => __('حسب الصنف'), 'location' => __('حسب الموقع')] : null,
                 'card_type' => $need('card_type') ? GiftCard::TYPES : null,
                 'order_status' => $need('order_status') ? OnlineOrder::STATUSES : null,
                 'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
@@ -99,7 +99,7 @@ class ReportController extends Controller
                 'void_view' => $need('void_view') ? Reports\Sales\PosVoids::VIEWS : null,
                 'cheque_view' => $need('cheque_view') ? Reports\Finance\ChequesMaturity::VIEWS : null,
                 'recall_status' => $need('recall_status') ? Reports\Stock\Recalls::STATUSES : null,
-                'party_type' => $need('party_type') ? ['customers' => 'مستحق لنا (عملاء)', 'suppliers' => 'مستحق علينا (موردين)'] : null,
+                'party_type' => $need('party_type') ? ['customers' => __('مستحق لنا (عملاء)'), 'suppliers' => __('مستحق علينا (موردين)')] : null,
             ],
         ]);
     }
@@ -114,7 +114,7 @@ class ReportController extends Controller
         if ($format !== 'pdf') {
             $lines = collect($rows)->map(fn ($row) => array_map(fn ($k) => $row[$k] ?? '', array_keys($columns)));
             if ($totals) {
-                $lines->push(array_map(fn ($k) => $k === array_key_first($columns) ? 'الإجمالي' : ($totals[$k] ?? ''), array_keys($columns)));
+                $lines->push(array_map(fn ($k) => $k === array_key_first($columns) ? __('الإجمالي') : ($totals[$k] ?? ''), array_keys($columns)));
             }
 
             return Spreadsheet::download($name, array_column($columns, 0), $lines, $format, mb_substr($report->title(), 0, 31));

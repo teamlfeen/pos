@@ -20,20 +20,20 @@ class SupplierPerformance extends Report
 {
     public static function key(): string { return 'supplier-performance'; }
 
-    public static function title(): string { return 'أداء الموردين'; }
+    public static function title(): string { return __('أداء الموردين'); }
 
     public static function group(): string { return 'purchases'; }
 
-    public static function description(): string { return 'الالتزام بالموعد، نسبة التوريد، مدة التوريد، فرق السعر عن أمر الشراء، والمرتجعات لكل مورد.'; }
+    public static function description(): string { return __('الالتزام بالموعد، نسبة التوريد، مدة التوريد، فرق السعر عن أمر الشراء، والمرتجعات لكل مورد.'); }
 
     public function filters(): array { return ['range', 'branch', 'supplier']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['name' => ['المورد', 'text'], 'orders' => ['الأوامر', 'int'], 'ordered' => ['قيمة المطلوب', 'money'], 'received' => ['قيمة المستلم', 'money'],
-            'fill_rate' => ['نسبة التوريد', 'percent'], 'late' => ['متأخر', 'int'], 'on_time_rate' => ['الالتزام بالموعد', 'percent'],
-            'lead_days' => ['مدة التوريد (يوم)', 'text'], 'price_diff' => ['فرق السعر', 'money'], 'price_diff_pct' => ['فرق السعر %', 'percent'],
-            'return_rate' => ['المرتجعات %', 'percent'], 'rating' => ['التقييم', 'text']];
+        return ['name' => [__('المورد'), 'text'], 'orders' => [__('الأوامر'), 'int'], 'ordered' => [__('قيمة المطلوب'), 'money'], 'received' => [__('قيمة المستلم'), 'money'],
+            'fill_rate' => [__('نسبة التوريد'), 'percent'], 'late' => [__('متأخر'), 'int'], 'on_time_rate' => [__('الالتزام بالموعد'), 'percent'],
+            'lead_days' => [__('مدة التوريد (يوم)'), 'text'], 'price_diff' => [__('فرق السعر'), 'money'], 'price_diff_pct' => [__('فرق السعر %'), 'percent'],
+            'return_rate' => [__('المرتجعات %'), 'percent'], 'rating' => [__('التقييم'), 'text']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -121,7 +121,7 @@ class SupplierPerformance extends Report
         $s = self::score($onTime, $fill, $priceDiff, $returns);
 
         return match (true) {
-            $s >= 90 => 'ممتاز', $s >= 75 => 'جيد', $s >= 60 => 'مقبول', default => 'ضعيف',
+            $s >= 90 => __('ممتاز'), $s >= 75 => __('جيد'), $s >= 60 => __('مقبول'), default => __('ضعيف'),
         }.' ('.number_format($s, 0).')';
     }
 
@@ -142,8 +142,8 @@ class SupplierPerformance extends Report
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        return $t ? [['الالتزام بالموعد', $t['on_time_rate'], 'percent', ($t['on_time_rate'] ?? 100) < 80 ? 'warn' : null],
-            ['نسبة التوريد', $t['fill_rate'], 'percent', ($t['fill_rate'] ?? 100) < 90 ? 'warn' : null],
-            ['فرق السعر عن الأوامر', $t['price_diff'], 'money', $t['price_diff'] > 0.004 ? 'bad' : null], ['الموردين', $rows->count(), 'int', null]] : [];
+        return $t ? [[__('الالتزام بالموعد'), $t['on_time_rate'], 'percent', ($t['on_time_rate'] ?? 100) < 80 ? 'warn' : null],
+            [__('نسبة التوريد'), $t['fill_rate'], 'percent', ($t['fill_rate'] ?? 100) < 90 ? 'warn' : null],
+            [__('فرق السعر عن الأوامر'), $t['price_diff'], 'money', $t['price_diff'] > 0.004 ? 'bad' : null], [__('الموردين'), $rows->count(), 'int', null]] : [];
     }
 }

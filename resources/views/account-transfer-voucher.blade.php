@@ -1,14 +1,14 @@
 @php
     use App\Models\FinancialAccount;
     $tz = config('app.display_timezone');
-    $acc = fn ($a) => $a->name.' ('.(FinancialAccount::LABELS[$a->type] ?? $a->type).($a->branch ? ' · '.$a->branch->name : '').')';
+    $acc = fn ($a) => $a->name.' ('.__(FinancialAccount::LABELS[$a->type] ?? $a->type).($a->branch ? ' · '.$a->branch->name : '').')';
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سند تحويل {{ $t->number }}</title>
+<title>{{ __('سند تحويل :n', ['n' => $t->number]) }}</title>
 <style>
     @page { size: A4; margin: 12mm; }
     .amount { margin: 14px 0; border: 2px solid #09090b; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -53,17 +53,17 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('account-transfers.index') }}">العودة إلى التحويلات</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('account-transfers.index') }}">{{ __('العودة إلى التحويلات') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">@if ($est->vat_number)الرقم الضريبي {{ $est->vat_number }}@endif @if ($est->cr_number) · السجل التجاري {{ $est->cr_number }}@endif</div>
+                <div class="muted">@if ($est->vat_number){{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif @if ($est->cr_number) · {{ __('السجل التجاري') }} {{ $est->cr_number }}@endif</div>
             </td>
-            <td style="text-align:center;width:28%"><div class="title">سند تحويل بين الحسابات</div>@if ($t->isCancelled())<div style="margin-top:8px"><span class="stamp">ملغي</span></div>@endif</td>
+            <td style="text-align:center;width:28%"><div class="title">{{ __('سند تحويل بين الحسابات') }}</div>@if ($t->isCancelled())<div style="margin-top:8px"><span class="stamp">{{ __('ملغي') }}</span></div>@endif</td>
             <td style="text-align:left">
                 <img src="{{ \App\Support\Barcode::code128DataUri($t->number, 40) }}" alt="{{ $t->number }}" style="height:40px">
                 <div class="num" style="font-weight:bold">{{ $t->number }}</div>
@@ -73,26 +73,26 @@
     </table>
 
     <div class="amount">
-        <div><span class="muted">المبلغ</span><div>{{ \App\Support\Tafqeet::sar((float) $t->amount) }}</div></div>
+        <div><span class="muted">{{ __('المبلغ') }}</span><div>{{ \App\Support\Tafqeet::sar((float) $t->amount) }}</div></div>
         <div class="big">{{ number_format((float) $t->amount, 2) }} SAR</div>
     </div>
 
     <div class="grid">
-        <div class="box"><span class="muted">من حساب (المصدر)</span><b>{{ $acc($t->from) }}</b>@if ($t->from->iban)<div class="muted num" style="text-align:right">{{ $t->from->iban }}</div>@endif</div>
-        <div class="box"><span class="muted">إلى حساب (المستلم)</span><b>{{ $acc($t->to) }}</b>@if ($t->to->iban)<div class="muted num" style="text-align:right">{{ $t->to->iban }}</div>@endif</div>
-        <div class="box"><span class="muted">رقم العملية / المرجع</span><b>{{ $t->reference ?: '—' }}</b></div>
-        <div class="box"><span class="muted">رسوم التحويل</span><b>{{ (float) $t->fee ? number_format((float) $t->fee, 2).' (مصروف على المصدر)' : 'بدون' }}</b></div>
+        <div class="box"><span class="muted">{{ __('من حساب (المصدر)') }}</span><b>{{ $acc($t->from) }}</b>@if ($t->from->iban)<div class="muted num" style="text-align:right">{{ $t->from->iban }}</div>@endif</div>
+        <div class="box"><span class="muted">{{ __('إلى حساب (المستلم)') }}</span><b>{{ $acc($t->to) }}</b>@if ($t->to->iban)<div class="muted num" style="text-align:right">{{ $t->to->iban }}</div>@endif</div>
+        <div class="box"><span class="muted">{{ __('رقم العملية / المرجع') }}</span><b>{{ $t->reference ?: '—' }}</b></div>
+        <div class="box"><span class="muted">{{ __('رسوم التحويل') }}</span><b>{{ (float) $t->fee ? number_format((float) $t->fee, 2).' ('.__('مصروف على المصدر').')' : __('بدون') }}</b></div>
     </div>
 
-    @if ($t->notes)<div class="notes"><span class="muted">البيان:</span> {{ $t->notes }}</div>@endif
-    @if ($t->isCancelled())<div class="notes short">أُلغي {{ $t->cancelled_at->timezone($tz)->format('Y-m-d H:i') }} بواسطة {{ $t->canceller?->name }} — السبب: {{ $t->cancel_reason }}</div>@endif
+    @if ($t->notes)<div class="notes"><span class="muted">{{ __('البيان:') }}</span> {{ $t->notes }}</div>@endif
+    @if ($t->isCancelled())<div class="notes short">{{ __('أُلغي') }} {{ $t->cancelled_at->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ $t->canceller?->name }} — {{ __('السبب:') }} {{ $t->cancel_reason }}</div>@endif
 
     <div class="sign">
-        <div>المُحوِّل<small>{{ $t->user->name }}</small></div>
-        <div>المستلم<small>&nbsp;</small></div>
-        <div>المعتمد<small>&nbsp;</small></div>
+        <div>{{ __('المُحوِّل') }}<small>{{ $t->user->name }}</small></div>
+        <div>{{ __('المستلم') }}<small>&nbsp;</small></div>
+        <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
     </div>
-    <div class="foot">أُنشئ {{ $t->created_at->timezone($tz)->format('Y-m-d H:i') }} · طُبع {{ now()->timezone($tz)->format('Y-m-d H:i') }} بواسطة {{ auth()->user()->name }}</div>
+    <div class="foot">{{ __('أُنشئ') }} {{ $t->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ __('طُبع') }} {{ now()->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
 </div>
 </body>
 </html>

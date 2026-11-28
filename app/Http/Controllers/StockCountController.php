@@ -62,7 +62,7 @@ class StockCountController extends Controller
         }
         $count = $service->start($location, $data, $user);
 
-        return redirect()->route('stock-counts.show', $count)->with('status', 'بدأ الجرد '.$count->number.' — الكميات الدفترية محفوظة كما هي الآن.');
+        return redirect()->route('stock-counts.show', $count)->with('status', __('بدأ الجرد :number — الكميات الدفترية محفوظة كما هي الآن.', ['number' => $count->number]));
     }
 
     public function show(Request $request, StockCount $count, StockCountService $service): View
@@ -102,7 +102,7 @@ class StockCountController extends Controller
         ]);
         $changed = $service->record($count, $data['lines'], $request->user());
 
-        return back()->with('status', $changed ? "تم حفظ العد ({$changed} سطر)." : 'لا تغييرات للحفظ.');
+        return back()->with('status', $changed ? __('تم حفظ العد (:count سطر).', ['count' => $changed]) : __('لا تغييرات للحفظ.'));
     }
 
     public function approve(Request $request, StockCount $count, StockCountService $service): RedirectResponse
@@ -111,7 +111,7 @@ class StockCountController extends Controller
         $request->validate(['zero_uncounted' => ['nullable', 'boolean']]);
         $count = $service->approve($count, $request->user(), $request->boolean('zero_uncounted'));
 
-        return back()->with('status', 'تم اعتماد الجرد '.$count->number.' وترحيل الفروقات للمخزون (عجز '.number_format($count->shortage_value, 2).' · زيادة '.number_format($count->surplus_value, 2).').');
+        return back()->with('status', __('تم اعتماد الجرد :number وترحيل الفروقات للمخزون (عجز :shortage · زيادة :surplus).', ['number' => $count->number, 'shortage' => number_format($count->shortage_value, 2), 'surplus' => number_format($count->surplus_value, 2)]));
     }
 
     public function cancel(Request $request, StockCount $count, StockCountService $service): RedirectResponse
@@ -119,7 +119,7 @@ class StockCountController extends Controller
         $this->authorizeCount($request, $count);
         $service->cancel($count, $request->user());
 
-        return back()->with('status', 'تم إلغاء الجرد '.$count->number.' بدون أي تغيير على المخزون.');
+        return back()->with('status', __('تم إلغاء الجرد :number بدون أي تغيير على المخزون.', ['number' => $count->number]));
     }
 
     /** sheet = ورقة العد الفارغة للطباعة، report = تقرير الفروقات */

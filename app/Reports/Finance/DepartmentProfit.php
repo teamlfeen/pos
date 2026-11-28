@@ -12,18 +12,18 @@ class DepartmentProfit extends Report
 {
     public static function key(): string { return 'department-profit'; }
 
-    public static function title(): string { return 'دخل ومصروفات الأقسام (أرباح وخسائر)'; }
+    public static function title(): string { return __('دخل ومصروفات الأقسام (أرباح وخسائر)'); }
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'لكل قسم: صافي المبيعات، التكلفة، مجمل الربح، الدخل الآخر، المصروفات، وصافي الربح.'; }
+    public static function description(): string { return __('لكل قسم: صافي المبيعات، التكلفة، مجمل الربح، الدخل الآخر، المصروفات، وصافي الربح.'); }
 
     public function filters(): array { return ['range', 'branch']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['name' => ['القسم', 'text'], 'branch' => ['الفرع', 'text'], 'sales' => ['المبيعات قبل الضريبة', 'money'], 'cogs' => ['تكلفة المبيعات', 'money'],
-            'gross' => ['مجمل الربح', 'money'], 'income' => ['دخل آخر', 'money'], 'expenses' => ['المصروفات', 'money'], 'net' => ['صافي الربح', 'money'], 'margin' => ['هامش الصافي', 'percent']];
+        return ['name' => [__('القسم'), 'text'], 'branch' => [__('الفرع'), 'text'], 'sales' => [__('المبيعات قبل الضريبة'), 'money'], 'cogs' => [__('تكلفة المبيعات'), 'money'],
+            'gross' => [__('مجمل الربح'), 'money'], 'income' => [__('دخل آخر'), 'money'], 'expenses' => [__('المصروفات'), 'money'], 'net' => [__('صافي الربح'), 'money'], 'margin' => [__('هامش الصافي'), 'percent']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -40,7 +40,7 @@ class DepartmentProfit extends Report
         $depts = DB::table('departments')->join('branches', 'branches.id', '=', 'departments.branch_id')
             ->whereIn('departments.branch_id', $ctx->branchIds)->orderBy('branches.id')->orderBy('departments.name')
             ->get(['departments.id', 'departments.name', 'branches.name as branch'])
-            ->push((object) ['id' => null, 'name' => 'بدون قسم', 'branch' => '—']);
+            ->push((object) ['id' => null, 'name' => __('بدون قسم'), 'branch' => '—']);
 
         return $depts->map(function ($d) use ($sales, $cogs, $cash) {
             $k = $d->id ?? '';
@@ -52,7 +52,7 @@ class DepartmentProfit extends Report
 
             return ['name' => $d->name, 'branch' => $d->branch, 'sales' => $sale, 'cogs' => $cost, 'gross' => round($sale - $cost, 2),
                 'income' => $in, 'expenses' => $out, 'net' => $net, 'margin' => self::margin($net, $sale + $in)];
-        })->filter(fn ($r) => $r['name'] !== 'بدون قسم' || $r['sales'] || $r['income'] || $r['expenses'])->values();
+        })->filter(fn ($r) => $r['name'] !== __('بدون قسم') || $r['sales'] || $r['income'] || $r['expenses'])->values();
     }
 
     public function totals(ReportContext $ctx, Collection $rows): ?array
@@ -68,10 +68,10 @@ class DepartmentProfit extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         return $t ? [
-            ['المبيعات قبل الضريبة', $t['sales'], 'money', null],
-            ['مجمل الربح', $t['gross'], 'money', 'good'],
-            ['المصروفات', $t['expenses'], 'money', 'bad'],
-            ['صافي الربح', $t['net'], 'money', $t['net'] >= 0 ? 'good' : 'bad'],
+            [__('المبيعات قبل الضريبة'), $t['sales'], 'money', null],
+            [__('مجمل الربح'), $t['gross'], 'money', 'good'],
+            [__('المصروفات'), $t['expenses'], 'money', 'bad'],
+            [__('صافي الربح'), $t['net'], 'money', $t['net'] >= 0 ? 'good' : 'bad'],
         ] : [];
     }
 }

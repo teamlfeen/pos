@@ -18,18 +18,18 @@ class StockMovements extends Report
 
     public static function key(): string { return 'stock-movements'; }
 
-    public static function title(): string { return 'حركة المخزون (كرت الصنف)'; }
+    public static function title(): string { return __('حركة المخزون (كرت الصنف)'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'كل حركة دخول وخروج لصنف أو موقع: البيع، الشراء، التحويل، الجرد، الإنتاج، الإتلاف.'; }
+    public static function description(): string { return __('كل حركة دخول وخروج لصنف أو موقع: البيع، الشراء، التحويل، الجرد، الإنتاج، الإتلاف.'); }
 
     public function filters(): array { return ['range', 'branch', 'location', 'product', 'reason']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['date' => ['التاريخ', 'datetime'], 'product' => ['الصنف', 'text'], 'location' => ['الموقع', 'text'], 'reason' => ['الحركة', 'text'],
-            'in' => ['وارد', 'qty'], 'out' => ['صادر', 'qty'], 'unit_cost' => ['تكلفة الوحدة', 'money'], 'value' => ['القيمة', 'money'], 'user' => ['بواسطة', 'text']];
+        return ['date' => [__('التاريخ'), 'datetime'], 'product' => [__('الصنف'), 'text'], 'location' => [__('الموقع'), 'text'], 'reason' => [__('الحركة'), 'text'],
+            'in' => [__('وارد'), 'qty'], 'out' => [__('صادر'), 'qty'], 'unit_cost' => [__('تكلفة الوحدة'), 'money'], 'value' => [__('القيمة'), 'money'], 'user' => [__('بواسطة'), 'text']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -46,7 +46,7 @@ class StockMovements extends Report
             ->get(['stock_movements.created_at as date', 'products.name as product', 'branches.code', 'locations.name as loc', 'stock_movements.reason',
                 'stock_movements.quantity', 'stock_movements.unit_cost', 'users.name as user'])
             ->map(fn ($r) => [
-                'date' => $r->date, 'product' => $r->product, 'location' => $r->code.' · '.$r->loc, 'reason' => self::REASONS[$r->reason] ?? $r->reason,
+                'date' => $r->date, 'product' => $r->product, 'location' => $r->code.' · '.$r->loc, 'reason' => __(self::REASONS[$r->reason] ?? $r->reason),
                 'in' => $r->quantity > 0 ? (float) $r->quantity : 0, 'out' => $r->quantity < 0 ? -(float) $r->quantity : 0,
                 'unit_cost' => (float) $r->unit_cost, 'value' => round((float) $r->quantity * (float) $r->unit_cost, 2), 'user' => $r->user ?? '—',
             ]);
@@ -62,6 +62,6 @@ class StockMovements extends Report
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        return $t ? [['الحركات', $rows->count(), 'int', null], ['وارد', $t['in'], 'qty', 'good'], ['صادر', $t['out'], 'qty', 'bad'], ['صافي القيمة', $t['value'], 'money', null]] : [];
+        return $t ? [[__('الحركات'), $rows->count(), 'int', null], [__('وارد'), $t['in'], 'qty', 'good'], [__('صادر'), $t['out'], 'qty', 'bad'], [__('صافي القيمة'), $t['value'], 'money', null]] : [];
     }
 }

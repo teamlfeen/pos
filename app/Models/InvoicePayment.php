@@ -39,7 +39,7 @@ class InvoicePayment extends Model
         $after = GiftCardTransaction::where('gift_card_id', $card->id)->where('invoice_id', $this->invoice_id)->latest('id')->value('balance_after');
         $code = $card->invoice_id === $this->invoice_id ? $card->displayCode() : $card->maskedCode();
 
-        return $code.($after !== null ? ' · الرصيد '.number_format((float) $after, 2) : '');
+        return $code.($after !== null ? ' · '.__('الرصيد :amount', ['amount' => number_format((float) $after, 2)]) : '');
     }
 
     public function financialAccount(): BelongsTo

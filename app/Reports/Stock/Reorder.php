@@ -11,18 +11,18 @@ class Reorder extends Report
 {
     public static function key(): string { return 'reorder'; }
 
-    public static function title(): string { return 'أصناف وصلت حد الطلب'; }
+    public static function title(): string { return __('أصناف وصلت حد الطلب'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'قائمة الشراء: الأصناف تحت حد إعادة الطلب في كل موقع والكمية المقترحة.'; }
+    public static function description(): string { return __('قائمة الشراء: الأصناف تحت حد إعادة الطلب في كل موقع والكمية المقترحة.'); }
 
     public function filters(): array { return ['branch', 'location', 'category']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['product' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'location' => ['الموقع', 'text'], 'qty' => ['المتوفر', 'qty'],
-            'reorder' => ['حد الطلب', 'qty'], 'suggested' => ['المقترح طلبه', 'qty'], 'cost' => ['تكلفة المقترح', 'money']];
+        return ['product' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'location' => [__('الموقع'), 'text'], 'qty' => [__('المتوفر'), 'qty'],
+            'reorder' => [__('حد الطلب'), 'qty'], 'suggested' => [__('المقترح طلبه'), 'qty'], 'cost' => [__('تكلفة المقترح'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection

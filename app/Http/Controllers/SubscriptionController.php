@@ -39,7 +39,7 @@ class SubscriptionController extends Controller
         $sub->update(['requested_plan_id' => $data['plan_id'], 'requested_cycle' => $data['cycle'], 'requested_at' => now()]);
         app(Reminders::class)->upgradeRequested($sub, $request->user());
 
-        return back()->with('status', 'تم إرسال الطلب. حوّل المبلغ إلى الحساب البنكي الظاهر، وسيُفعَّل الاشتراك بعد تأكيد التحويل.');
+        return back()->with('status', __('تم إرسال الطلب. حوّل المبلغ إلى الحساب البنكي الظاهر، وسيُفعَّل الاشتراك بعد تأكيد التحويل.'));
     }
 
     public function cancelRequest(Request $request): RedirectResponse
@@ -48,6 +48,6 @@ class SubscriptionController extends Controller
         Subscription::query()->where('establishment_id', $request->user()->establishment_id)
             ->update(['requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
 
-        return back()->with('status', 'تم إلغاء الطلب.');
+        return back()->with('status', __('تم إلغاء الطلب.'));
     }
 }

@@ -56,9 +56,9 @@ class InvoiceItem extends Model
             return '';
         }
         $m = (int) $this->warranty_months;
-        $period = $m % 12 === 0 ? ($m / 12 === 1 ? 'سنة' : ($m / 12 === 2 ? 'سنتان' : ($m / 12).' سنوات')) : $m.' شهر';
+        $period = $m % 12 === 0 ? ($m / 12 === 1 ? __('سنة') : ($m / 12 === 2 ? __('سنتان') : __(':count سنوات', ['count' => $m / 12]))) : __(':count شهر', ['count' => $m]);
 
-        return 'ضمان '.$period.' حتى '."\u{200E}".$this->warranty_ends_on?->format('Y-m-d')."\u{200E}".' — على '.($this->warranty_by === 'agent' ? 'الوكيل' : 'المحل');
+        return __('ضمان :period حتى :date — على :by', ['period' => $period, 'date' => "\u{200E}".$this->warranty_ends_on?->format('Y-m-d')."\u{200E}", 'by' => $this->warranty_by === 'agent' ? __('الوكيل') : __('المحل')]);
     }
 
     public function product(): BelongsTo

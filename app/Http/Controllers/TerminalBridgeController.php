@@ -27,7 +27,7 @@ class TerminalBridgeController extends Controller
     public function start(Request $request, PaymentTerminal $terminal, TerminalManager $manager, TerminalPaymentService $payments): JsonResponse
     {
         $this->authorizeTerminal($request, $terminal);
-        abort_unless($manager->runsInBrowser($terminal), 422, 'هذا الجهاز لا يعمل عبر المتصفح.');
+        abort_unless($manager->runsInBrowser($terminal), 422, __('هذا الجهاز لا يعمل عبر المتصفح.'));
 
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->where('branch_id', $terminal->branch_id)],
@@ -36,7 +36,7 @@ class TerminalBridgeController extends Controller
         ]);
         $register = CashRegister::findOrFail($data['cash_register_id']);
         if ($terminal->cash_register_id && $terminal->cash_register_id !== $register->id) {
-            throw ValidationException::withMessages(['amount' => 'الجهاز مخصص لصندوق آخر.']);
+            throw ValidationException::withMessages(['amount' => __('الجهاز مخصص لصندوق آخر.')]);
         }
 
         $tx = $payments->start($terminal, $register, (float) $data['amount'], $request->user(),
@@ -68,7 +68,7 @@ class TerminalBridgeController extends Controller
             'message' => ['nullable', 'string', 'max:255'],
             'amount' => ['nullable', 'numeric'],
             'raw' => ['nullable', 'array'],
-        ], ['rrn.required_if' => 'لم يرجع الجهاز رقم العملية (RRN).']);
+        ], ['rrn.required_if' => __('لم يرجع الجهاز رقم العملية (RRN).')]);
 
         if ($tx->status !== 'pending') {
             return $this->payload($tx); // إعادة إرسال النتيجة نفسها بعد انقطاع لا تكرر الحركة

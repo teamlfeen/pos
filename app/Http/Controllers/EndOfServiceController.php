@@ -89,11 +89,11 @@ class EndOfServiceController extends Controller
     public function accrue(Request $request): RedirectResponse
     {
         $u = $this->guard($request);
-        $data = $request->validate(['month' => ['required', 'date_format:Y-m']], [], ['month' => 'الشهر']);
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m']], [], ['month' => __('الشهر')]);
         $runs = $this->eos->accrue($u->establishment_id, $data['month'], $u);
         $total = array_sum(array_map(fn ($r) => (float) $r->total, $runs));
 
-        return back()->with('status', 'رُحّل مخصص نهاية الخدمة لـ'.count($runs).' شهر بمصروف '.number_format($total, 2).'.');
+        return back()->with('status', __('رُحّل مخصص نهاية الخدمة لـ:count شهر بمصروف :amount.', ['count' => count($runs), 'amount' => number_format($total, 2)]));
     }
 
     public function destroyRun(Request $request, EosRun $run): RedirectResponse
@@ -102,7 +102,7 @@ class EndOfServiceController extends Controller
         abort_unless($run->establishment_id === $u->establishment_id, 404);
         $this->eos->deleteRun($run);
 
-        return back()->with('status', 'حُذف ترحيل مخصص '.$run->monthLabel().'.');
+        return back()->with('status', __('حُذف ترحيل مخصص :month.', ['month' => $run->monthLabel()]));
     }
 
     private function settlementRules(): array
@@ -135,11 +135,11 @@ class EndOfServiceController extends Controller
         $u = $this->guard($request);
         $e = $this->employees($u)->findOrFail($employee);
         $data = $request->validate($this->settlementRules(), [], [
-            'end_date' => 'تاريخ انتهاء الخدمة', 'reason' => 'السبب', 'leave_days' => 'أيام الإجازة', 'financial_account_id' => 'الحساب',
+            'end_date' => __('تاريخ انتهاء الخدمة'), 'reason' => __('السبب'), 'leave_days' => __('أيام الإجازة'), 'financial_account_id' => __('الحساب'),
         ]);
         $s = $this->eos->settle($e, $data, $u);
 
-        return redirect()->route('hr.eos.voucher', $s)->with('status', 'صُرفت المخالصة '.$s->number.' لـ'.$e->name.' بصافي '.number_format((float) $s->net, 2).'.');
+        return redirect()->route('hr.eos.voucher', $s)->with('status', __('صُرفت المخالصة :number لـ:name بصافي :amount.', ['number' => $s->number, 'name' => $e->name, 'amount' => number_format((float) $s->net, 2)]));
     }
 
     public function cancel(Request $request, EosSettlement $settlement): RedirectResponse
@@ -147,7 +147,7 @@ class EndOfServiceController extends Controller
         $u = $this->ownSettlement($request, $settlement);
         $this->eos->cancel($settlement, $u);
 
-        return redirect()->route('hr.eos')->with('status', 'أُلغيت المخالصة '.$settlement->number.' وعاد الموظف إلى حالته السابقة.');
+        return redirect()->route('hr.eos')->with('status', __('أُلغيت المخالصة :number وعاد الموظف إلى حالته السابقة.', ['number' => $settlement->number]));
     }
 
     public function voucher(Request $request, EosSettlement $settlement): View

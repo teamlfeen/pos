@@ -7,17 +7,17 @@
         <input type="hidden" name="_method" value="POST">
         <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
             <div class="min-w-0">
-                <h3 data-title class="text-lg font-bold">إضافة {{ $label }}</h3>
+                <h3 data-title class="text-lg font-bold">{{ __('إضافة :label', ['label' => $label]) }}</h3>
                 @if ($hint)<p class="mt-0.5 text-xs text-slate-500">{{ $hint }}</p>@endif
             </div>
-            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
+            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
         </div>
         <div class="grid flex-1 content-start gap-3 overflow-y-auto px-6 py-5 sm:grid-cols-2" data-fd-body>{{ $slot }}</div>
         <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
-            <span class="hidden text-xs text-slate-400 sm:inline"><span class="text-rose-500">*</span> حقول مطلوبة · <span class="kbd">Esc</span> إغلاق</span>
+            <span class="hidden text-xs text-slate-400 sm:inline"><span class="text-rose-500">*</span> {{ __('حقول مطلوبة ·') }} <span class="kbd">Esc</span> {{ __('إغلاق') }}</span>
             <div class="flex gap-2 ms-auto">
-                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button>
-                <button class="btn btn-primary min-w-24">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                <button class="btn btn-primary min-w-24">{{ __('حفظ') }}</button>
             </div>
         </div>
     </form>

@@ -80,7 +80,7 @@ class Reservations
             $r = $reserved[$id] ?? 0;
             $free = (float) ($onHand[$id] ?? 0) - $r;
             if ($r > 0 && $qty - $free > 0.0001) {
-                throw ValidationException::withMessages(['items' => "«{$names[$id]}»: المتاح للبيع ".self::fmt(max(0, $free)).' فقط — محجوز '.self::fmt($r).' لأوامر بيع وطلبات إلكترونية قائمة.']);
+                throw ValidationException::withMessages(['items' => __('«:name»: المتاح للبيع :free فقط — محجوز :reserved لأوامر بيع وطلبات إلكترونية قائمة.', ['name' => $names[$id], 'free' => self::fmt(max(0, $free)), 'reserved' => self::fmt($r)])]);
             }
         }
     }

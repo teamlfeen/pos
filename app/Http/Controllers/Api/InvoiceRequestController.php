@@ -45,7 +45,7 @@ class InvoiceRequestController extends Controller
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
-        ], ['cash_register_id.exists' => 'الصندوق غير متاح لك.']);
+        ], ['cash_register_id.exists' => __('الصندوق غير متاح لك.')]);
         if (! $user->can('discount')) {
             $data['items'] = array_map(fn ($i) => array_merge($i, ['discount' => 0]), $data['items']);
         }
@@ -113,7 +113,7 @@ class InvoiceRequestController extends Controller
 
     private function authorizeRequests(Request $request): void
     {
-        abort_unless($request->user()->can('request-invoice'), 403, 'ليست لديك صلاحية طلب الفواتير.');
+        abort_unless($request->user()->can('request-invoice'), 403, __('ليست لديك صلاحية طلب الفواتير.'));
     }
 
     private function own(Request $request, InvoiceRequest $r): void

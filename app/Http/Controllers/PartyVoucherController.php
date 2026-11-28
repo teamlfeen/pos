@@ -64,13 +64,13 @@ class PartyVoucherController extends Controller
             'direction' => ['required', Rule::in(['in', 'out'])],
             'party_id' => ['required', 'integer', Rule::exists('parties', 'id')->where('establishment_id', $u->establishment_id)->whereNull('deleted_at')],
             'cash_register_id' => ['required', Rule::in($u->branchIds()->isEmpty() ? [] : CashRegister::whereIn('branch_id', $u->branchIds())->pluck('id')->all())],
-        ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES + ['party_id.required' => 'اختر العميل أو المورد.']);
+        ] + PartyVoucherService::paymentRules(), PartyVoucherService::PAYMENT_MESSAGES + ['party_id.required' => __('اختر العميل أو المورد.')]);
 
         $voucher = $vouchers->create(Party::findOrFail($data['party_id']), CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']),
             $data['direction'], $data, $u, $data['description'] ?? null);
 
         return redirect()->route('vouchers.index', ['type' => $data['direction']])
-            ->with('status', 'تم تسجيل '.$voucher->voucherTitle().' '.$voucher->voucher_number.' بمبلغ '.number_format((float) $voucher->amount, 2).'.')
+            ->with('status', __('تم تسجيل :title :number بمبلغ :amount.', ['title' => $voucher->voucherTitle(), 'number' => $voucher->voucher_number, 'amount' => number_format((float) $voucher->amount, 2)]))
             ->with('print_voucher', $voucher->id);
     }
 
@@ -110,10 +110,10 @@ class PartyVoucherController extends Controller
         $u = $request->user();
         abort_unless($voucher->isVoucher() && $voucher->establishment_id === $u->establishment_id && $u->can('manage-cash')
             && $u->branchIds()->contains($voucher->branch_id), 404);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']], ['reason.required' => 'اكتب سبب الإلغاء.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']], ['reason.required' => __('اكتب سبب الإلغاء.')]);
         $vouchers->cancel($voucher, $u, $data['reason']);
 
-        return back()->with('status', 'تم إلغاء '.$voucher->voucherTitle().' '.$voucher->voucher_number.' وأُعيد رصيد '.$voucher->party?->name.'.');
+        return back()->with('status', __('تم إلغاء :title :number وأُعيد رصيد :party.', ['title' => $voucher->voucherTitle(), 'number' => $voucher->voucher_number, 'party' => $voucher->party?->name]));
     }
 
     private function render(Request $request, CashMovement $voucher, bool $public): View|Response

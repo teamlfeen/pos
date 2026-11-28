@@ -91,7 +91,7 @@ class AccountingController extends Controller
         $parent = LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->findOrFail($data['parent_id']);
         LedgerAccount::create($data + ['establishment_id' => $estId, 'type' => $parent->type, 'is_group' => $request->boolean('is_group')]);
 
-        return back()->with('status', 'تمت إضافة الحساب '.$data['code'].' — '.$data['name'].'.');
+        return back()->with('status', __('تمت إضافة الحساب :code — :name.', ['code' => $data['code'], 'name' => $data['name']]));
     }
 
     public function updateAccount(Request $request, LedgerAccount $account): RedirectResponse
@@ -104,13 +104,13 @@ class AccountingController extends Controller
             $data = array_intersect_key($data, array_flip(['name', 'name_en', 'description']));
         } else {
             $parent = LedgerAccount::where('establishment_id', $estId)->where('is_group', true)->findOrFail($data['parent_id']);
-            abort_if($parent->id === $account->id || str_starts_with($parent->code, $account->code.''), 422, 'لا يمكن نقل الحساب تحت نفسه.');
+            abort_if($parent->id === $account->id || str_starts_with($parent->code, $account->code.''), 422, __('لا يمكن نقل الحساب تحت نفسه.'));
             $data['type'] = $parent->type;
             $data['is_active'] = $request->boolean('is_active', true);
         }
         $account->update($data);
 
-        return back()->with('status', 'تم حفظ الحساب '.$account->code.'.');
+        return back()->with('status', __('تم حفظ الحساب :code.', ['code' => $account->code]));
     }
 
     public function journal(Request $request): View
@@ -150,10 +150,10 @@ class AccountingController extends Controller
             'lines.*.party_id' => ['nullable', 'integer'],
             'lines.*.department_id' => ['nullable', 'integer'],
             'lines.*.description' => ['nullable', 'string', 'max:255'],
-        ], ['description.required' => 'اكتب بيان القيد.']);
+        ], ['description.required' => __('اكتب بيان القيد.')]);
         $entry = $journal->create($data, $request->user());
 
-        return redirect()->route('accounting.entries.show', $entry)->with('status', 'تم ترحيل القيد '.$entry->number.' بمبلغ '.number_format((float) $entry->total, 2).'.');
+        return redirect()->route('accounting.entries.show', $entry)->with('status', __('تم ترحيل القيد :number بمبلغ :amount.', ['number' => $entry->number, 'amount' => number_format((float) $entry->total, 2)]));
     }
 
     public function showEntry(Request $request, JournalEntry $entry): View
@@ -178,10 +178,10 @@ class AccountingController extends Controller
     public function reverseEntry(Request $request, JournalEntry $entry, Journal $journal): RedirectResponse
     {
         abort_unless($entry->establishment_id === $this->est($request), 404);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:400'], 'entry_date' => ['nullable', 'date']], ['reason.required' => 'اكتب سبب العكس.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:400'], 'entry_date' => ['nullable', 'date']], ['reason.required' => __('اكتب سبب العكس.')]);
         $rev = $journal->reverse($entry, $request->user(), $data['reason'], $data['entry_date'] ?? null);
 
-        return redirect()->route('accounting.entries.show', $rev)->with('status', 'تم عكس القيد '.$entry->number.' بالقيد '.$rev->number.'.');
+        return redirect()->route('accounting.entries.show', $rev)->with('status', __('تم عكس القيد :number بالقيد :reversal.', ['number' => $entry->number, 'reversal' => $rev->number]));
     }
 
     public function trialBalance(Request $request): View|Response
@@ -191,7 +191,7 @@ class AccountingController extends Controller
         $level = (int) $request->query('level', 9);
         $rows = $tb['rows']->filter(fn ($r) => $r['depth'] < $level && ($request->boolean('zero') || $r['active']));
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return $this->csv($format, 'trial-balance', ['الرمز', 'الحساب', 'افتتاحي مدين', 'افتتاحي دائن', 'حركة مدين', 'حركة دائن', 'ختامي مدين', 'ختامي دائن'],
+            return $this->csv($format, 'trial-balance', [__('الرمز'), __('الحساب'), __('افتتاحي مدين'), __('افتتاحي دائن'), __('حركة مدين'), __('حركة دائن'), __('ختامي مدين'), __('ختامي دائن')],
                 $rows->map(fn ($r) => [$r['account']->code, $r['account']->name, max(0, $r['opening']), max(0, -$r['opening']), $r['debit'], $r['credit'], max(0, $r['closing']), max(0, -$r['closing'])]));
         }
 
@@ -234,8 +234,8 @@ class AccountingController extends Controller
         $partyId = (int) $request->query('party') ?: null;
         $data = (new Statements($estId, $this->branch($request)))->ledger($account, ...[...$range->dates(), $partyId]);
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return $this->csv($format, 'statement-'.$account->code, ['التاريخ', 'القيد', 'البيان', 'الطرف', 'مدين', 'دائن', 'الرصيد'],
-                collect([[$range->from->toDateString(), '', 'رصيد أول المدة', '', '', '', $data['opening']]])->concat($data['rows']->map(fn ($r) => [
+            return $this->csv($format, 'statement-'.$account->code, [__('التاريخ'), __('القيد'), __('البيان'), __('الطرف'), __('مدين'), __('دائن'), __('الرصيد')],
+                collect([[$range->from->toDateString(), '', __('رصيد أول المدة'), '', '', '', $data['opening']]])->concat($data['rows']->map(fn ($r) => [
                     $r['line']->entry->entry_date->toDateString(), $r['line']->entry->number, $r['line']->description ?: $r['line']->entry->description,
                     $r['line']->party?->name, (float) $r['line']->debit, (float) $r['line']->credit, $r['balance'],
                 ])));
@@ -252,7 +252,7 @@ class AccountingController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $r = $ledger->rebuild($this->est($request));
 
-        return back()->with('status', 'تمت إعادة الترحيل: '.$r['documents'].' مستند، '.$r['entries'].' قيد.');
+        return back()->with('status', __('تمت إعادة الترحيل: :documents مستند، :entries قيد.', ['documents' => $r['documents'], 'entries' => $r['entries']]));
     }
 
     public function lock(Request $request): RedirectResponse
@@ -261,7 +261,7 @@ class AccountingController extends Controller
         $data = $request->validate(['books_locked_until' => ['nullable', 'date', 'before_or_equal:today']]);
         $request->user()->establishment->update(['books_locked_until' => $data['books_locked_until'] ?? null]);
 
-        return back()->with('status', ($data['books_locked_until'] ?? null) ? 'أُقفلت الدفاتر حتى '.$data['books_locked_until'].'.' : 'أُلغي إقفال الدفاتر.');
+        return back()->with('status', ($data['books_locked_until'] ?? null) ? __('أُقفلت الدفاتر حتى :date.', ['date' => $data['books_locked_until']]) : __('أُلغي إقفال الدفاتر.'));
     }
 
     // ───────────────────────── مراكز التكلفة ─────────────────────────
@@ -280,9 +280,9 @@ class AccountingController extends Controller
         $report = (new Statements($estId, $branchId))->profitBy($by.'_id', $from, $to, $names);
 
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download('cost-centers-'.$from.'-'.$to, array_merge(['البند'], array_column($report['columns'], 'name'), ['الإجمالي']),
+            return Spreadsheet::download('cost-centers-'.$from.'-'.$to, array_merge([__('البند')], array_column($report['columns'], 'name'), [__('الإجمالي')]),
                 collect($report['rows'])->map(fn ($r) => array_merge([$r['label']], array_map(fn ($c) => number_format($r['values'][$c['key']] ?? 0, 2, '.', ''), $report['columns']), [number_format($r['total'], 2, '.', '')])),
-                $format, 'مراكز التكلفة');
+                $format, __('مراكز التكلفة'));
         }
 
         return view('accounting.cost-centers', ['report' => $report, 'by' => $by, 'range' => $range, 'branches' => $this->branches($request)]);
@@ -320,7 +320,7 @@ class AccountingController extends Controller
         ]);
         $r = $vat->file($request->user(), $data['frequency'], $data['period_start'], $data);
 
-        return redirect()->route('accounting.vat', ['frequency' => $r->frequency])->with('status', 'سُجّل إقرار '.$r->label().' — '.($r->booksNet() >= 0 ? 'مستحق للهيئة ' : 'مسترد من الهيئة ').number_format(abs($r->booksNet()), 2).'.');
+        return redirect()->route('accounting.vat', ['frequency' => $r->frequency])->with('status', __($r->booksNet() >= 0 ? 'سُجّل إقرار :period — مستحق للهيئة :amount.' : 'سُجّل إقرار :period — مسترد من الهيئة :amount.', ['period' => $r->label(), 'amount' => number_format(abs($r->booksNet()), 2)]));
     }
 
     public function payVat(Request $request, VatReturn $vatReturn, VatFiling $vat): RedirectResponse
@@ -332,7 +332,7 @@ class AccountingController extends Controller
         ]);
         $m = $vat->pay($vatReturn, (int) $data['financial_account_id'], (float) $data['amount'], $data['paid_on'], $request->user(), $data['reference'] ?? null);
 
-        return back()->with('status', ($m->direction === 'out' ? 'سُجّل سداد ' : 'سُجّل استلام مسترد ').number_format((float) $m->amount, 2).' — '.$vatReturn->label().'.');
+        return back()->with('status', __($m->direction === 'out' ? 'سُجّل سداد :amount — :period.' : 'سُجّل استلام مسترد :amount — :period.', ['amount' => number_format((float) $m->amount, 2), 'period' => $vatReturn->label()]));
     }
 
     public function undoVat(Request $request, VatReturn $vatReturn, VatFiling $vat): RedirectResponse
@@ -340,7 +340,7 @@ class AccountingController extends Controller
         abort_unless($request->user()->isOwner() && $vatReturn->establishment_id === $this->est($request), 403);
         $vat->undo($vatReturn);
 
-        return back()->with('status', 'أُلغي تسجيل إقرار '.$vatReturn->label().'.');
+        return back()->with('status', __('أُلغي تسجيل إقرار :period.', ['period' => $vatReturn->label()]));
     }
 
     // ───────────────────────── الأصول الثابتة ─────────────────────────
@@ -410,7 +410,7 @@ class AccountingController extends Controller
     {
         if (! empty($data['department_id'])) {
             $branch = $this->departments($estId)->firstWhere('id', (int) $data['department_id'])?->branch_id;
-            abort_unless($branch, 422, 'قسم غير معروف.');
+            abort_unless($branch, 422, __('قسم غير معروف.'));
             $data['branch_id'] = $branch; // القسم يحدد الفرع
         }
     }
@@ -418,11 +418,11 @@ class AccountingController extends Controller
     public function storeAsset(Request $request, FixedAssetService $svc): RedirectResponse
     {
         $estId = $this->est($request);
-        $data = $request->validate($this->assetRules($estId, true), [], ['cost' => 'التكلفة', 'useful_life_months' => 'العمر الإنتاجي', 'acquired_on' => 'تاريخ الشراء']);
+        $data = $request->validate($this->assetRules($estId, true), [], ['cost' => __('التكلفة'), 'useful_life_months' => __('العمر الإنتاجي'), 'acquired_on' => __('تاريخ الشراء')]);
         $this->checkDepartment($data, $estId);
         $asset = $svc->create($data, $request->user());
 
-        return redirect()->route('accounting.assets.show', $asset)->with('status', 'أُضيف الأصل '.$asset->code.' — إهلاك شهري '.number_format($asset->monthly(), 2).'.');
+        return redirect()->route('accounting.assets.show', $asset)->with('status', __('أُضيف الأصل :code — إهلاك شهري :amount.', ['code' => $asset->code, 'amount' => number_format($asset->monthly(), 2)]));
     }
 
     public function showAsset(Request $request, FixedAsset $asset): View
@@ -461,7 +461,7 @@ class AccountingController extends Controller
         $this->checkDepartment($data, $estId);
         $asset->update($data);
 
-        return back()->with('status', 'تم تحديث بيانات الأصل.');
+        return back()->with('status', __('تم تحديث بيانات الأصل.'));
     }
 
     public function disposeAsset(Request $request, FixedAsset $asset, FixedAssetService $svc): RedirectResponse
@@ -478,7 +478,7 @@ class AccountingController extends Controller
         $asset->refresh();
         $result = round((float) $asset->disposal_amount - $asset->bookValue(), 2);
 
-        return back()->with('status', 'استُبعد الأصل '.$asset->code.' — '.($result >= 0 ? 'ربح ' : 'خسارة ').number_format(abs($result), 2).'.');
+        return back()->with('status', __($result >= 0 ? 'استُبعد الأصل :code — ربح :amount.' : 'استُبعد الأصل :code — خسارة :amount.', ['code' => $asset->code, 'amount' => number_format(abs($result), 2)]));
     }
 
     public function depreciate(Request $request, FixedAssetService $svc): RedirectResponse
@@ -486,7 +486,7 @@ class AccountingController extends Controller
         $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
         $runs = $svc->depreciate($this->est($request), $data['month'], $request->user());
 
-        return back()->with('status', $runs ? 'رُحّل إهلاك '.count($runs).' شهر بإجمالي '.number_format(collect($runs)->sum(fn ($r) => (float) $r->total), 2).'.' : 'لا يوجد إهلاك جديد حتى '.$data['month'].'.');
+        return back()->with('status', $runs ? __('رُحّل إهلاك :count شهر بإجمالي :amount.', ['count' => count($runs), 'amount' => number_format(collect($runs)->sum(fn ($r) => (float) $r->total), 2)]) : __('لا يوجد إهلاك جديد حتى :month.', ['month' => $data['month']]));
     }
 
     public function deleteRun(Request $request, DepreciationRun $run, FixedAssetService $svc): RedirectResponse
@@ -494,7 +494,7 @@ class AccountingController extends Controller
         abort_unless($run->establishment_id === $this->est($request), 404);
         $svc->deleteRun($run);
 
-        return back()->with('status', 'حُذف ترحيل إهلاك '.$run->monthLabel().'.');
+        return back()->with('status', __('حُذف ترحيل إهلاك :month.', ['month' => $run->monthLabel()]));
     }
 
     // ───────────────────────── السنوات المالية ─────────────────────────
@@ -520,10 +520,10 @@ class AccountingController extends Controller
         $data = $request->validate([
             'end_date' => ['required', 'date'], 'name' => ['nullable', 'string', 'max:60'], 'notes' => ['nullable', 'string', 'max:500'],
             'confirm' => ['accepted'],
-        ], ['confirm.accepted' => 'أكّد أنك راجعت الأرقام قبل الإقفال.']);
+        ], ['confirm.accepted' => __('أكّد أنك راجعت الأرقام قبل الإقفال.')]);
         $year = $yearEnd->close($this->est($request), $data['end_date'], $request->user(), $data['name'] ?? null, $data['notes'] ?? null);
 
-        return redirect()->route('accounting.years')->with('status', 'أُقفلت السنة المالية '.$year->name.' — صافي '.($year->net_profit >= 0 ? 'الربح ' : 'الخسارة ').number_format(abs((float) $year->net_profit), 2).' رُحّل للأرباح المحتجزة، والدفاتر مقفلة حتى '.$year->end_date->toDateString().'.');
+        return redirect()->route('accounting.years')->with('status', __($year->net_profit >= 0 ? 'أُقفلت السنة المالية :name — صافي الربح :amount رُحّل للأرباح المحتجزة، والدفاتر مقفلة حتى :date.' : 'أُقفلت السنة المالية :name — صافي الخسارة :amount رُحّل للأرباح المحتجزة، والدفاتر مقفلة حتى :date.', ['name' => $year->name, 'amount' => number_format(abs((float) $year->net_profit), 2), 'date' => $year->end_date->toDateString()]));
     }
 
     public function reopenYear(Request $request, FiscalYear $year, YearEnd $yearEnd): RedirectResponse
@@ -531,7 +531,7 @@ class AccountingController extends Controller
         abort_unless($request->user()->isOwner() && $year->establishment_id === $this->est($request), 403);
         $yearEnd->reopen($year);
 
-        return redirect()->route('accounting.years')->with('status', 'فُتحت السنة المالية '.$year->name.' وحُذف قيد إقفالها.');
+        return redirect()->route('accounting.years')->with('status', __('فُتحت السنة المالية :name وحُذف قيد إقفالها.', ['name' => $year->name]));
     }
 
     // ───────────────────────── مساعدات ─────────────────────────
@@ -579,7 +579,7 @@ class AccountingController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:500'],
-        ], ['code.regex' => 'رمز الحساب أرقام فقط.', 'code.unique' => 'الرمز مستخدم لحساب آخر.']);
+        ], ['code.regex' => __('رمز الحساب أرقام فقط.'), 'code.unique' => __('الرمز مستخدم لحساب آخر.')]);
     }
 
     private function csv(string $format, string $name, array $head, $rows)

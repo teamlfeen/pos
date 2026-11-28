@@ -91,8 +91,10 @@ class OnlineOrder extends Model
     /** رسالة واتساب جاهزة من المندوب للعميل لما يوصل */
     public function arrivalWhatsappUrl(?string $driverName = null): string
     {
-        $msg = 'مرحبًا '.$this->customer_name.'، معك '.($driverName ?: 'المندوب').' من '.($this->store?->name ?? 'المتجر').'. وصلت إلى موقعك ومعي طلبك '.$this->number
-            .'. المبلغ المطلوب '.number_format((float) $this->total, 2).' ر.س (نقد أو شبكة).';
+        $msg = __('مرحبًا :customer، معك :driver من :store. وصلت إلى موقعك ومعي طلبك :number. المبلغ المطلوب :amount ر.س (نقد أو شبكة).', [
+            'customer' => $this->customer_name, 'driver' => $driverName ?: __('المندوب'), 'store' => $this->store?->name ?? __('المتجر'),
+            'number' => $this->number, 'amount' => number_format((float) $this->total, 2),
+        ]);
 
         return 'https://wa.me/966'.ltrim(substr((string) $this->customer_phone, 1), '0').'?text='.rawurlencode($msg);
     }
@@ -156,11 +158,11 @@ class OnlineOrder extends Model
     /** خطوات التتبع للعميل: [المفتاح، العنوان، الوقت] حسب طريقة الاستلام */
     public function timeline(): array
     {
-        $steps = [['new', 'استلمنا طلبك', $this->created_at], ['accepted', 'قيد التجهيز', $this->accepted_at], ['ready', $this->fulfilment === 'delivery' ? 'جاهز للتوصيل' : 'جاهز للاستلام', $this->ready_at]];
+        $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', __('قيد التجهيز'), $this->accepted_at], ['ready', $this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام'), $this->ready_at]];
         if ($this->fulfilment === 'delivery') {
-            $steps[] = ['out_for_delivery', 'مع المندوب', $this->out_at];
+            $steps[] = ['out_for_delivery', __('مع المندوب'), $this->out_at];
         }
-        $steps[] = ['completed', $this->fulfilment === 'delivery' ? 'تم التوصيل' : 'تم الاستلام', $this->completed_at];
+        $steps[] = ['completed', $this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام'), $this->completed_at];
 
         return $steps;
     }

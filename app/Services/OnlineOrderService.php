@@ -36,11 +36,11 @@ class OnlineOrderService
         $store->loadMissing('establishment', 'branch');
         $est = $store->establishment;
         if (! $store->is_active || ! $store->branch?->is_active) {
-            throw ValidationException::withMessages(['store' => 'المتجر لا يستقبل طلبات الآن.']);
+            throw ValidationException::withMessages(['store' => __('المتجر لا يستقبل طلبات الآن.')]);
         }
         $fulfilment = $data['fulfilment'];
         if (! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
-            throw ValidationException::withMessages(['fulfilment' => 'طريقة الاستلام غير متاحة في هذا المتجر.']);
+            throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
         $zone = $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
         $pin = null;
@@ -49,10 +49,10 @@ class OnlineOrderService
                 ? [round((float) $data['lat'], 7), round((float) $data['lng'], 7)]
                 : OnlineOrder::coordsFrom($data['address'] ?? null);
             if (blank($data['address'] ?? null) && ! $pin) {
-                throw ValidationException::withMessages(['address' => 'اكتب عنوان التوصيل أو حدّد موقعك.']);
+                throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل أو حدّد موقعك.')]);
             }
         }
-        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).']);
+        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
 
         $items = [];
         foreach ($data['items'] ?? [] as $i) {
@@ -63,16 +63,16 @@ class OnlineOrderService
             }
         }
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'السلة فارغة.']);
+            throw ValidationException::withMessages(['items' => __('السلة فارغة.')]);
         }
         if (count($items) > self::MAX_LINES) {
-            throw ValidationException::withMessages(['items' => 'الحد '.self::MAX_LINES.' صنف في الطلب.']);
+            throw ValidationException::withMessages(['items' => __('الحد :max صنف في الطلب.', ['max' => self::MAX_LINES])]);
         }
         $items = array_values($items);
         // يظهر في المتجر فقط: الأصناف المفعّلة اللي ما هي «أب» لمتغيرات ولا تحتاج دفعة/رقم تسلسلي يحدده العميل
         $sellable = self::catalogQuery($store)->whereIn('id', array_column($items, 'product_id'))->pluck('id')->all();
         if (count($sellable) !== count($items)) {
-            throw ValidationException::withMessages(['items' => 'بعض الأصناف لم تعد متاحة — حدّث الصفحة.']);
+            throw ValidationException::withMessages(['items' => __('بعض الأصناف لم تعد متاحة — حدّث الصفحة.')]);
         }
 
         $party = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
@@ -82,7 +82,7 @@ class OnlineOrderService
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $min = $store->minOrderFor($zone);
         if ($subtotal + 0.004 < $min) {
-            throw ValidationException::withMessages(['items' => 'أقل قيمة للطلب'.($zone ? ' في '.$zone->name : '').' '.number_format($min, 2).' ر.س.']);
+            throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min ر.س.', ['zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min ر.س.', ['min' => number_format($min, 2)]))]);
         }
         $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
@@ -147,7 +147,7 @@ class OnlineOrderService
     public function dispatch(OnlineOrder $order, User $user, ?int $driverId = null): OnlineOrder
     {
         if ($order->fulfilment !== 'delivery') {
-            throw ValidationException::withMessages(['order' => 'الطلب للاستلام من الفرع، ولا يشمل التوصيل.']);
+            throw ValidationException::withMessages(['order' => __('الطلب للاستلام من الفرع، ولا يشمل التوصيل.')]);
         }
         $driver = $driverId ? $this->driver($order, $driverId) : null;
 
@@ -170,7 +170,7 @@ class OnlineOrderService
     public function assign(OnlineOrder $order, User $user, int $driverId): OnlineOrder
     {
         if ($order->fulfilment !== 'delivery') {
-            throw ValidationException::withMessages(['order' => 'الطلب للاستلام من الفرع، ولا يشمل التوصيل.']);
+            throw ValidationException::withMessages(['order' => __('الطلب للاستلام من الفرع، ولا يشمل التوصيل.')]);
         }
         $driver = $this->driver($order, $driverId);
         $order = $this->move($order, ['new', 'accepted', 'ready', 'out_for_delivery'], null, $user, function (OnlineOrder $o) use ($driver) {
@@ -196,19 +196,19 @@ class OnlineOrderService
     public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
     {
         if (! in_array($method, ['cash', 'card'], true)) {
-            throw ValidationException::withMessages(['method' => 'طريقة التحصيل نقد أو شبكة.']);
+            throw ValidationException::withMessages(['method' => __('طريقة التحصيل نقد أو شبكة.')]);
         }
         if ($order->status !== 'out_for_delivery') {
-            throw ValidationException::withMessages(['order' => 'الطلب الآن «'.OnlineOrder::STATUSES[$order->status].'» — حدّث الصفحة.']);
+            throw ValidationException::withMessages(['order' => __('الطلب الآن «:status» — حدّث الصفحة.', ['status' => __(OnlineOrder::STATUSES[$order->status])])]);
         }
         $driver = $order->driver_id ? User::find($order->driver_id) : null;
         if (! $driver) {
-            throw ValidationException::withMessages(['order' => 'عيّن مندوبًا للطلب أولًا.']);
+            throw ValidationException::withMessages(['order' => __('عيّن مندوبًا للطلب أولًا.')]);
         }
         $register = $this->deliveryRegister($order);
         $payment = ['method' => $method, 'amount' => (float) $order->total];
         if ($method === 'card') {
-            $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => 'اختر جهاز الشبكة.']);
+            $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => __('اختر جهاز الشبكة.')]);
         }
 
         return DB::transaction(function () use ($order, $register, $payment, $method, $driver, $user) {
@@ -232,7 +232,7 @@ class OnlineOrderService
     {
         $register->loadMissing('openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 
         return DB::transaction(function () use ($driver, $register, $orderIds, $paymentIds, $user) {
@@ -242,7 +242,7 @@ class OnlineOrderService
             $payments = CashMovement::where('financial_account_id', $account->id)->whereIn('id', $paymentIds)
                 ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->lockForUpdate()->get();
             if ($orders->isEmpty() && $payments->isEmpty() || $orders->count() !== count(array_unique($orderIds)) || $payments->count() !== count(array_unique($paymentIds))) {
-                throw ValidationException::withMessages(['orders' => 'اختر طلبات أو تحصيلات نقدية لم تُسلَّم للصندوق بعد.']);
+                throw ValidationException::withMessages(['orders' => __('اختر طلبات أو تحصيلات نقدية لم تُسلَّم للصندوق بعد.')]);
             }
             $amount = round((float) $orders->sum('collected_amount') + (float) $payments->sum('amount'), 2);
             $docs = $orders->pluck('number')->merge($payments->map(fn ($m) => 'تحصيل '.($m->party?->name ?? '#'.$m->id)));
@@ -273,13 +273,13 @@ class OnlineOrderService
         $register = $registers->firstWhere('id', $store->cash_register_id);
         $register = $register?->openSession ? $register : $registers->first(fn ($r) => $r->openSession);
 
-        return $register ?? throw ValidationException::withMessages(['order' => 'لا توجد وردية مفتوحة في '.$order->branch->name.' لإصدار الفاتورة — اطلب من الكاشير فتح الوردية.']);
+        return $register ?? throw ValidationException::withMessages(['order' => __('لا توجد وردية مفتوحة في :branch لإصدار الفاتورة — اطلب من الكاشير فتح الوردية.', ['branch' => $order->branch->name])]);
     }
 
     private function driver(OnlineOrder $order, int $driverId): User
     {
         return self::drivers($order->establishment_id, (int) $order->branch_id)->firstWhere('id', $driverId)
-            ?? throw ValidationException::withMessages(['driver_id' => 'يجب أن يكون المندوب موظفًا في الفرع ولديه صلاحية التوصيل.']);
+            ?? throw ValidationException::withMessages(['driver_id' => __('يجب أن يكون المندوب موظفًا في الفرع ولديه صلاحية التوصيل.')]);
     }
 
     private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
@@ -304,13 +304,13 @@ class OnlineOrderService
     public function invoice(OnlineOrder $order, CashRegister $register, array $payments, User $cashier, array $overrides = []): Invoice
     {
         if ((int) $register->branch_id !== (int) $order->branch_id) {
-            throw ValidationException::withMessages(['cash_register_id' => 'الطلب يُفوتر من صندوق في فرعه.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('الطلب يُفوتر من صندوق في فرعه.')]);
         }
 
         return DB::transaction(function () use ($order, $register, $payments, $cashier, $overrides) {
             $locked = OnlineOrder::with('items', 'store', 'branch.establishment')->whereKey($order->id)->lockForUpdate()->first();
             if (! in_array($locked->status, ['new', ...OnlineOrder::HOLDING], true) || $locked->invoice_id) {
-                throw ValidationException::withMessages(['order' => 'الطلب '.OnlineOrder::STATUSES[$locked->status].' — لا يمكن إصدار فاتورته.']);
+                throw ValidationException::withMessages(['order' => __('الطلب :status — لا يمكن إصدار فاتورته.', ['status' => __(OnlineOrder::STATUSES[$locked->status])])]);
             }
             $items = array_map(fn ($i) => isset($overrides['serials'][$i['product_id']]) ? $i + ['serials' => $overrides['serials'][$i['product_id']]] : $i, $locked->saleItems());
             if ((float) $locked->delivery_fee > 0) {
@@ -433,7 +433,7 @@ class OnlineOrderService
         return DB::transaction(function () use ($order, $from, $to, $user, $apply) {
             $locked = OnlineOrder::with('items.product')->whereKey($order->id)->lockForUpdate()->first();
             if (! in_array($locked->status, $from, true) || $locked->invoice_id) {
-                throw ValidationException::withMessages(['order' => 'الطلب الآن «'.OnlineOrder::STATUSES[$locked->status].'» — حدّث الصفحة.']);
+                throw ValidationException::withMessages(['order' => __('الطلب الآن «:status» — حدّث الصفحة.', ['status' => __(OnlineOrder::STATUSES[$locked->status])])]);
             }
             $apply($locked);
             $locked->status = $to ?? $locked->status;
@@ -478,7 +478,7 @@ class OnlineOrderService
         foreach ($need as $id => $qty) {
             if ($qty - $avail[$id]['available'] > 0.0001) {
                 $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
-                throw ValidationException::withMessages(['items' => "«{$name}»: المتوفر ".Reservations::fmt(max(0, $avail[$id]['available'])).' فقط.']);
+                throw ValidationException::withMessages(['items' => __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]['available']))])]);
             }
         }
     }

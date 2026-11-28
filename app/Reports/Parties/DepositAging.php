@@ -20,7 +20,7 @@ class DepositAging extends Report
 
     public static function title(): string
     {
-        return 'أعمار العربون';
+        return __('أعمار العربون');
     }
 
     public static function group(): string
@@ -30,7 +30,7 @@ class DepositAging extends Report
 
     public static function description(): string
     {
-        return 'العربون القائم لكل عميل حسب عمره من تاريخ القبض، والمنتهي صلاحيته — لمتابعة الاستلام أو الرد.';
+        return __('العربون القائم لكل عميل حسب عمره من تاريخ القبض، والمنتهي صلاحيته — لمتابعة الاستلام أو الرد.');
     }
 
     public function filters(): array
@@ -40,9 +40,9 @@ class DepositAging extends Report
 
     public function columns(ReportContext $ctx): array
     {
-        return ['number' => ['العربون', 'code'], 'name' => ['العميل', 'text'], 'phone' => ['الجوال', 'code'], 'received' => ['تاريخ القبض', 'date'],
-            'age' => ['العمر (يوم)', 'int'], 'expires' => ['صالح حتى', 'date'], 'state' => ['الحالة', 'text'], 'invoice' => ['فاتورة الدفعة', 'code'],
-            ...collect(self::BUCKETS)->map(fn ($b) => [$b[2], 'money'])->all(), 'remaining' => ['المتبقي', 'money']];
+        return ['number' => [__('العربون'), 'code'], 'name' => [__('العميل'), 'text'], 'phone' => [__('الجوال'), 'code'], 'received' => [__('تاريخ القبض'), 'date'],
+            'age' => [__('العمر (يوم)'), 'int'], 'expires' => [__('صالح حتى'), 'date'], 'state' => [__('الحالة'), 'text'], 'invoice' => [__('فاتورة الدفعة'), 'code'],
+            ...collect(self::BUCKETS)->map(fn ($b) => [__($b[2]), 'money'])->all(), 'remaining' => [__('المتبقي'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -63,7 +63,7 @@ class DepositAging extends Report
                 $expired = $d->expires_on && Carbon::parse($d->expires_on, $tz)->lt($today);
 
                 return ['number' => $d->number, 'name' => $d->party_name, 'phone' => $d->party_phone ?? '—', 'received' => $d->received_on,
-                    'age' => $days, 'expires' => $d->expires_on, 'state' => $expired ? 'منتهي الصلاحية' : ($days > 90 ? 'متأخر' : 'قائم'),
+                    'age' => $days, 'expires' => $d->expires_on, 'state' => $expired ? __('منتهي الصلاحية') : ($days > 90 ? __('متأخر') : __('قائم')),
                     'invoice' => $d->invoice_number ?? '—',
                     ...collect(self::BUCKETS)->map(fn ($b) => $days >= $b[0] && $days <= $b[1] ? $left : 0)->all(),
                     'remaining' => $left, '_expired' => $expired, '_days' => $days];
@@ -84,10 +84,10 @@ class DepositAging extends Report
         $expired = $rows->where('_expired', true);
 
         return [
-            ['العربون القائم', $t['remaining'] ?? 0, 'money', 'warn'],
-            ['عدد العملاء', $rows->pluck('name')->unique()->count(), 'int', null],
-            ['منتهي الصلاحية', (float) $expired->sum('remaining'), 'money', $expired->isNotEmpty() ? 'bad' : null],
-            ['أقدم من 90 يوم', (float) $rows->where('_days', '>', 90)->sum('remaining'), 'money', null],
+            [__('العربون القائم'), $t['remaining'] ?? 0, 'money', 'warn'],
+            [__('عدد العملاء'), $rows->pluck('name')->unique()->count(), 'int', null],
+            [__('منتهي الصلاحية'), (float) $expired->sum('remaining'), 'money', $expired->isNotEmpty() ? 'bad' : null],
+            [__('أقدم من 90 يوم'), (float) $rows->where('_days', '>', 90)->sum('remaining'), 'money', null],
         ];
     }
 }

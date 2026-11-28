@@ -34,7 +34,7 @@ class TaxController extends Controller
         $rate = TaxRate::create($this->validated($request) + ['establishment_id' => $estId]);
         $this->afterSave($rate);
 
-        return back()->with('status', 'تمت إضافة «'.$rate->name.'».');
+        return back()->with('status', __('تمت إضافة «:name».', ['name' => $rate->name]));
     }
 
     public function update(Request $request, TaxRate $taxRate): RedirectResponse
@@ -42,12 +42,12 @@ class TaxController extends Controller
         abort_unless($taxRate->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->validated($request);
         if ($taxRate->is_default && ! $data['is_active']) {
-            return back()->withErrors(['is_active' => 'لا يمكن إيقاف النوع الافتراضي؛ اختر نوعًا افتراضيًا آخر أولًا.']);
+            return back()->withErrors(['is_active' => __('لا يمكن إيقاف النوع الافتراضي؛ اختر نوعًا افتراضيًا آخر أولًا.')]);
         }
         $taxRate->update($data);
         $this->afterSave($taxRate);
 
-        return back()->with('status', 'تم تحديث «'.$taxRate->name.'». الفواتير السابقة تبقى بضريبتها وقت إصدارها.');
+        return back()->with('status', __('تم تحديث «:name». الفواتير السابقة تبقى بضريبتها وقت إصدارها.', ['name' => $taxRate->name]));
     }
 
     public function makeDefault(Request $request, TaxRate $taxRate): RedirectResponse
@@ -59,7 +59,7 @@ class TaxController extends Controller
             $this->afterSave($taxRate);
         });
 
-        return back()->with('status', '«'.$taxRate->name.'» أصبح النوع الافتراضي للأصناف.');
+        return back()->with('status', __('«:name» أصبح النوع الافتراضي للأصناف.', ['name' => $taxRate->name]));
     }
 
     /** طريقة التسعير: الأسعار شاملة الضريبة أو تضاف عليها */
@@ -68,7 +68,7 @@ class TaxController extends Controller
         abort_unless($request->user()->can('settings'), 403);
         $request->user()->establishment->update(['prices_include_vat' => $request->boolean('prices_include_vat')]);
 
-        return back()->with('status', 'تم حفظ طريقة التسعير.');
+        return back()->with('status', __('تم حفظ طريقة التسعير.'));
     }
 
     private function afterSave(TaxRate $rate): void
@@ -90,18 +90,18 @@ class TaxController extends Controller
             'rate' => ['nullable', 'numeric', 'min:0', 'max:100', 'required_if:category,S'],
             'exemption_code' => ['nullable', 'string', 'max:20'],
             'is_active' => ['nullable', 'boolean'],
-        ], ['rate.required_if' => 'اكتب النسبة.']);
+        ], ['rate.required_if' => __('اكتب النسبة.')]);
         $cat = $data['category'];
         if ($cat === 'S') {
             if ((float) $data['rate'] <= 0) {
-                throw ValidationException::withMessages(['rate' => 'يجب أن تكون النسبة الأساسية أكبر من صفر.']);
+                throw ValidationException::withMessages(['rate' => __('يجب أن تكون النسبة الأساسية أكبر من صفر.')]);
             }
             $data['exemption_code'] = null;
         } else {
             $data['rate'] = 0;
             $codes = TaxRate::EXEMPTIONS[$cat];
             if (! isset($codes[$data['exemption_code'] ?? ''])) {
-                throw ValidationException::withMessages(['exemption_code' => 'اختر سبب '.($cat === 'O' ? 'عدم الخضوع' : 'الإعفاء').' المعتمد من الهيئة.']);
+                throw ValidationException::withMessages(['exemption_code' => __($cat === 'O' ? 'اختر سبب عدم الخضوع المعتمد من الهيئة.' : 'اختر سبب الإعفاء المعتمد من الهيئة.')]);
             }
         }
         $data['exemption_reason'] = $data['exemption_code'] ? TaxRate::EXEMPTIONS[$cat][$data['exemption_code']] : null;

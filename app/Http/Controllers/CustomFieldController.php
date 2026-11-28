@@ -36,12 +36,12 @@ class CustomFieldController extends Controller
         $estId = $request->user()->establishment_id;
         $data = $this->validated($request);
         if (CustomField::where('establishment_id', $estId)->where('entity', $data['entity'])->count() >= 20) {
-            throw ValidationException::withMessages(['label' => 'الحد الأقصى 20 حقلًا لكل قسم.']);
+            throw ValidationException::withMessages(['label' => __('الحد الأقصى 20 حقلًا لكل قسم.')]);
         }
         $data['sort'] = (int) CustomField::where('establishment_id', $estId)->where('entity', $data['entity'])->max('sort') + 1;
         CustomField::create($data + ['establishment_id' => $estId]);
 
-        return redirect()->route('custom-fields.index', ['entity' => $data['entity']])->with('status', 'تمت إضافة الحقل «'.$data['label'].'».');
+        return redirect()->route('custom-fields.index', ['entity' => $data['entity']])->with('status', __('تمت إضافة الحقل «:label».', ['label' => $data['label']]));
     }
 
     public function update(Request $request, CustomField $customField): RedirectResponse
@@ -51,7 +51,7 @@ class CustomFieldController extends Controller
         unset($data['entity']); // القسم ثابت بعد الإنشاء
         $customField->update($data);
 
-        return redirect()->route('custom-fields.index', ['entity' => $customField->entity])->with('status', 'تم تحديث الحقل «'.$customField->label.'».');
+        return redirect()->route('custom-fields.index', ['entity' => $customField->entity])->with('status', __('تم تحديث الحقل «:label».', ['label' => $customField->label]));
     }
 
     /** تحريك الحقل لفوق/تحت في ترتيب النافذة */
@@ -86,7 +86,7 @@ class CustomFieldController extends Controller
             $customField->delete();
         });
 
-        return back()->with('status', 'تم حذف الحقل «'.$customField->label.'».');
+        return back()->with('status', __('تم حذف الحقل «:label».', ['label' => $customField->label]));
     }
 
     private function validated(Request $request, ?CustomField $field = null): array
@@ -103,9 +103,9 @@ class CustomFieldController extends Controller
             'is_required' => ['boolean'],
             'show_in_list' => ['boolean'],
             'is_active' => ['boolean'],
-        ], ['label.unique' => 'يوجد حقل بنفس الاسم.', 'options.required_if' => 'اكتب خيارات القائمة (كل خيار في سطر).']);
+        ], ['label.unique' => __('يوجد حقل بنفس الاسم.'), 'options.required_if' => __('اكتب خيارات القائمة (كل خيار في سطر).')]);
         if ($field && $field->type !== $data['type'] && $this->hasValues($field)) {
-            throw ValidationException::withMessages(['type' => 'الحقل يحتوي على قيم محفوظة — لا يمكن تغيير نوعه. أنشئ حقلًا جديدًا.']);
+            throw ValidationException::withMessages(['type' => __('الحقل يحتوي على قيم محفوظة — لا يمكن تغيير نوعه. أنشئ حقلًا جديدًا.')]);
         }
         $data['options'] = $data['type'] === 'select' ? $data['options'] : null;
         foreach (['is_required', 'show_in_list', 'is_active'] as $b) {

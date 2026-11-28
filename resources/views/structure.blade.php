@@ -7,9 +7,9 @@
     $scale = \App\Support\ScaleBarcode::settings($est);
     $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false]
         + collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all();
-    $yes = fn ($on) => $on ? 'مفعّل' : 'غير مفعّل';
+    $yes = fn ($on) => $on ? __('مفعّل') : __('غير مفعّل');
 @endphp
-<x-layouts.app title="المنشأة والفروع">
+<x-layouts.app :title="__('المنشأة والفروع')">
     <div class="card mb-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -17,43 +17,43 @@
                 <div class="text-sm text-slate-500">{{ $est->name_en }}</div>
             </div>
             <dl class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
-                <dt class="text-slate-500">الرقم الضريبي</dt><dd class="tabular-nums">{{ $est->vat_number }}</dd>
-                <dt class="text-slate-500">السجل التجاري</dt><dd class="tabular-nums">{{ $est->cr_number }}</dd>
-                <dt class="text-slate-500">الضريبة</dt><dd><a href="{{ route('taxes.index') }}" class="hover:underline">{{ $est->vat_number ? (float) $est->vat_rate.'%' : 'غير مسجل' }} · {{ $est->prices_include_vat ? 'الأسعار شاملة' : 'الأسعار غير شاملة' }}</a></dd>
-                <dt class="text-slate-500">العنوان الوطني</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
-                <dt class="text-slate-500">العملة</dt><dd>{{ $est->currency }}</dd>
+                <dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd class="tabular-nums">{{ $est->vat_number }}</dd>
+                <dt class="text-slate-500">{{ __('السجل التجاري') }}</dt><dd class="tabular-nums">{{ $est->cr_number }}</dd>
+                <dt class="text-slate-500">{{ __('الضريبة') }}</dt><dd><a href="{{ route('taxes.index') }}" class="hover:underline">{{ $est->vat_number ? (float) $est->vat_rate.'%' : __('غير مسجل') }} · {{ $est->prices_include_vat ? __('الأسعار شاملة') : __('الأسعار غير شاملة') }}</a></dd>
+                <dt class="text-slate-500">{{ __('العنوان الوطني') }}</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
+                <dt class="text-slate-500">{{ __('العملة') }}</dt><dd>{{ $est->currency }}</dd>
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>تعديل المنشأة</button>
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-activity", {mode: "retail", is_active: 1})'>+ نشاط</button>
-                    <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ فرع</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-activity", {mode: "retail", is_active: 1})'>+ {{ __('نشاط') }}</button>
+                    <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ {{ __('فرع') }}</button>
                 </div>
             @endif
         </div>
     </div>
 
     <div class="card min-w-0 !pt-2" data-tabs="structure">
-        <div class="tabs mb-4" role="tablist" aria-label="أقسام المنشأة">
+        <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام المنشأة') }}">
             @foreach ($est->activities as $activity)
                 <button type="button" role="tab" class="tab" data-tab="act-{{ $activity->id }}">{{ $activity->name }} <span class="tab-count">{{ $activity->branches->count() }}</span></button>
             @endforeach
-            @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">فروع بدون نشاط <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
-            <button type="button" role="tab" class="tab" data-tab="sales">البيع والميزان</button>
+            @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">{{ __('فروع بدون نشاط') }} <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
+            <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع والميزان') }}</button>
         </div>
 
         @foreach ($est->activities as $activity)
             <section data-panel="act-{{ $activity->id }}" role="tabpanel">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ Activity::MODES[$activity->mode] }}</span>
-                    @unless ($activity->is_active)<span class="badge bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">غير مفعّل</span>@endunless
-                    @if ($isOwner)<button type="button" class="btn btn-ghost ms-auto !py-1.5 text-sm" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode", "is_active"])) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>تعديل النشاط</button>@endif
+                    <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __(Activity::MODES[$activity->mode]) }}</span>
+                    @unless ($activity->is_active)<span class="badge bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ __('غير مفعّل') }}</span>@endunless
+                    @if ($isOwner)<button type="button" class="btn btn-ghost ms-auto !py-1.5 text-sm" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode", "is_active"])) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل النشاط') }}</button>@endif
                 </div>
                 <div class="grid gap-4 xl:grid-cols-2">
                     @forelse ($activity->branches as $branch)
                         @include('partials.branch-card', ['branch' => $branch])
                     @empty
-                        <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد فروع لهذا النشاط.</div>
+                        <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد فروع لهذا النشاط.') }}</div>
                     @endforelse
                 </div>
             </section>
@@ -65,82 +65,82 @@
         <section data-panel="sales" role="tabpanel" hidden>
             <div class="grid gap-4 md:grid-cols-2">
                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                    <div class="mb-3 font-bold">البيع</div>
+                    <div class="mb-3 font-bold">{{ __('البيع') }}</div>
                     <dl class="space-y-2 text-sm">
-                        <div class="flex justify-between gap-3"><dt class="text-slate-500">البيع بدون رصيد</dt><dd class="font-medium">{{ ($est->settings['allow_negative_stock'] ?? false) ? 'مسموح' : 'ممنوع' }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-slate-500">البيع بأقل من التكلفة</dt><dd class="font-medium">{{ ($est->settings['block_below_cost'] ?? false) ? 'ممنوع إلا بموافقة مدير' : 'مسموح' }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البيع بدون رصيد') }}</dt><dd class="font-medium">{{ ($est->settings['allow_negative_stock'] ?? false) ? __('مسموح') : __('ممنوع') }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البيع بأقل من التكلفة') }}</dt><dd class="font-medium">{{ ($est->settings['block_below_cost'] ?? false) ? __('ممنوع إلا بموافقة مدير') : __('مسموح') }}</dd></div>
                     </dl>
                 </div>
                 <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                    <div class="mb-3 flex items-center justify-between gap-2"><span class="font-bold">باركود الميزان</span><span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $scale['enabled'], 'bg-slate-100 text-slate-500 dark:bg-slate-800' => ! $scale['enabled']])>{{ $yes($scale['enabled']) }}</span></div>
+                    <div class="mb-3 flex items-center justify-between gap-2"><span class="font-bold">{{ __('باركود الميزان') }}</span><span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $scale['enabled'], 'bg-slate-100 text-slate-500 dark:bg-slate-800' => ! $scale['enabled']])>{{ $yes($scale['enabled']) }}</span></div>
                     <dl class="space-y-2 text-sm">
-                        <div class="flex justify-between gap-3"><dt class="text-slate-500">البادئة</dt><dd class="font-mono" dir="ltr">{{ $scale['prefix'] }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-slate-500">خانات رقم الصنف</dt><dd class="tabular-nums">{{ $scale['plu_digits'] }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-slate-500">الملصق يحمل</dt><dd>{{ \App\Support\ScaleBarcode::MODES[$scale['mode']] ?? $scale['mode'] }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البادئة') }}</dt><dd class="font-mono" dir="ltr">{{ $scale['prefix'] }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('خانات رقم الصنف') }}</dt><dd class="tabular-nums">{{ $scale['plu_digits'] }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الملصق يحمل') }}</dt><dd>{{ __(\App\Support\ScaleBarcode::MODES[$scale['mode']] ?? $scale['mode']) }}</dd></div>
                     </dl>
                 </div>
             </div>
-            @if ($isOwner)<div class="mt-4 flex justify-end"><button type="button" class="btn btn-primary" onclick='openForm("dlg-sales", {{ json_encode($salesForm) }}, "{{ route('manage.sales-settings') }}")'>تعديل إعدادات البيع والميزان</button></div>@endif
+            @if ($isOwner)<div class="mt-4 flex justify-end"><button type="button" class="btn btn-primary" onclick='openForm("dlg-sales", {{ json_encode($salesForm) }}, "{{ route('manage.sales-settings') }}")'>{{ __('تعديل إعدادات البيع والميزان') }}</button></div>@endif
         </section>
     </div>
 
-    <x-form-dialog id="dlg-est" label="المنشأة" :action="route('manage.establishment')" wide :tabs="true">
-        <div class="fd-sec">البيانات</div>
-        <div><label class="label">الاسم</label><input name="name" class="input" required></div>
-        <div><label class="label">الاسم بالإنجليزي</label><input name="name_en" class="input" dir="ltr"></div>
-        <div><label class="label">الرقم الضريبي (15 رقمًا)</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
-        <div><label class="label">السجل التجاري</label><input name="cr_number" class="input" dir="ltr"></div>
-        <div><label class="label">النشاط بالإنجليزي (للهيئة)</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
-        <div class="fd-sec">العنوان الوطني</div>
-        <div><label class="label">المدينة</label><input name="address[city]" class="input"></div>
-        <div><label class="label">الحي</label><input name="address[district]" class="input"></div>
-        <div><label class="label">الشارع</label><input name="address[street]" class="input"></div>
-        <div><label class="label">رقم المبنى</label><input name="address[building_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="2322"></div>
-        <div><label class="label">الرقم الإضافي</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
-        <div><label class="label">الرمز البريدي</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
-        <div><label class="label">العنوان المختصر</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
+    <x-form-dialog id="dlg-est" :label="__('المنشأة')" :action="route('manage.establishment')" wide :tabs="true">
+        <div class="fd-sec">{{ __('البيانات') }}</div>
+        <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+        <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
+        <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
+        <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
+        <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
+        <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
+        <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
+        <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>
+        <div><label class="label">{{ __('الشارع') }}</label><input name="address[street]" class="input"></div>
+        <div><label class="label">{{ __('رقم المبنى') }}</label><input name="address[building_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="2322"></div>
+        <div><label class="label">{{ __('الرقم الإضافي') }}</label><input name="address[additional_number]" class="input" dir="ltr" inputmode="numeric" maxlength="4" placeholder="8228"></div>
+        <div><label class="label">{{ __('الرمز البريدي') }}</label><input name="address[postal_code]" class="input" dir="ltr" inputmode="numeric" maxlength="5" placeholder="12214"></div>
+        <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-sales" label="إعدادات البيع والميزان" :action="route('manage.sales-settings')" wide :tabs="true">
-        <div class="fd-sec">البيع</div>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">السماح بالبيع بدون رصيد</span><span class="text-xs text-slate-500">يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات</span></span></label>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">منع البيع بأقل من التكلفة</span><span class="text-xs text-slate-500">لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير</span></span></label>
-        <div class="fd-sec">الميزان</div>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="scale[enabled]" value="0"><input type="checkbox" name="scale[enabled]" value="1"><span><span class="block font-medium">قراءة باركود الميزان</span><span class="text-xs text-slate-500">ملصق الميزان (13 رقم): البادئة + رقم الصنف + الوزن أو السعر + رقم تحقق</span></span></label>
-        <div><label class="label">بادئة الباركود</label><input name="scale[prefix]" class="input" dir="ltr" inputmode="numeric" maxlength="2" placeholder="2"></div>
-        <div><label class="label">خانات رقم الصنف</label><select name="scale[plu_digits]" class="input"><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div>
-        <div><label class="label">الملصق يحمل</label><select name="scale[mode]" class="input">@foreach (\App\Support\ScaleBarcode::MODES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
+    <x-form-dialog id="dlg-sales" :label="__('إعدادات البيع والميزان')" :action="route('manage.sales-settings')" wide :tabs="true">
+        <div class="fd-sec">{{ __('البيع') }}</div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">{{ __('السماح بالبيع بدون رصيد') }}</span><span class="text-xs text-slate-500">{{ __('يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">{{ __('منع البيع بأقل من التكلفة') }}</span><span class="text-xs text-slate-500">{{ __('لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير') }}</span></span></label>
+        <div class="fd-sec">{{ __('الميزان') }}</div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="scale[enabled]" value="0"><input type="checkbox" name="scale[enabled]" value="1"><span><span class="block font-medium">{{ __('قراءة باركود الميزان') }}</span><span class="text-xs text-slate-500">{{ __('ملصق الميزان (13 رقم): البادئة + رقم الصنف + الوزن أو السعر + رقم تحقق') }}</span></span></label>
+        <div><label class="label">{{ __('بادئة الباركود') }}</label><input name="scale[prefix]" class="input" dir="ltr" inputmode="numeric" maxlength="2" placeholder="2"></div>
+        <div><label class="label">{{ __('خانات رقم الصنف') }}</label><select name="scale[plu_digits]" class="input"><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div>
+        <div><label class="label">{{ __('الملصق يحمل') }}</label><select name="scale[mode]" class="input">@foreach (\App\Support\ScaleBarcode::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-activity" label="نشاط" :action="route('manage.store', 'activity')">
-        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required placeholder="التجزئة / المطعم"></div>
-        <div><label class="label">النوع</label><select name="mode" class="input">@foreach (Activity::MODES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
+    <x-form-dialog id="dlg-activity" :label="__('نشاط')" :action="route('manage.store', 'activity')">
+        <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('التجزئة / المطعم') }}"></div>
+        <div><label class="label">{{ __('النوع') }}</label><select name="mode" class="input">@foreach (Activity::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-branch" label="فرع" :action="route('manage.store', 'branch')">
-        <div><label class="label">النشاط</label><select name="activity_id" class="input">@foreach ($est->activities as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
-        <div><label class="label">رمز الفرع</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
-        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required></div>
-        <div><label class="label">الهاتف</label><input name="phone" class="input" dir="ltr"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
+    <x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')">
+        <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+        <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-location" label="معرض / مستودع" :action="route('manage.store', 'location')">
+    <x-form-dialog id="dlg-location" :label="__('معرض / مستودع')" :action="route('manage.store', 'location')">
         <input type="hidden" name="branch_id">
-        <div><label class="label">النوع</label><select name="type" class="input">@foreach (Location::TYPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <div><label class="label">الرمز</label><input name="code" class="input" required dir="ltr" placeholder="WH3"></div>
-        <div class="sm:col-span-2"><label class="label">الاسم</label><input name="name" class="input" required></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked> يُباع منه</label>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
+        <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (Location::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="WH3"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked> {{ __('يُباع منه') }}</label>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-department" label="قسم" :action="route('manage.store', 'department')">
+    <x-form-dialog id="dlg-department" :label="__('قسم')" :action="route('manage.store', 'department')">
         <input type="hidden" name="branch_id">
-        <div><label class="label">الرمز</label><input name="code" class="input" required dir="ltr" placeholder="D3"></div>
-        <div><label class="label">الاسم</label><input name="name" class="input" required></div>
-        <div><label class="label">يبيع من</label><select name="location_id" class="input"><option value="">—</option>@foreach ($branchesAll as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $b->code }} · {{ $l->name }}</option>@endforeach @endforeach</select></div>
-        <div><label class="label">مدير القسم</label><select name="manager_id" class="input"><option value="">—</option>@foreach ($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select></div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
+        <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="D3"></div>
+        <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+        <div><label class="label">{{ __('يبيع من') }}</label><select name="location_id" class="input"><option value="">—</option>@foreach ($branchesAll as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $b->code }} · {{ $l->name }}</option>@endforeach @endforeach</select></div>
+        <div><label class="label">{{ __('مدير القسم') }}</label><select name="manager_id" class="input"><option value="">—</option>@foreach ($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select></div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 </x-layouts.app>

@@ -81,8 +81,8 @@ class CashMovementController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'budget_confirm' => ['nullable', 'boolean'],
         ], [
-            'payment_terminal_id.required_if' => 'اختر جهاز الشبكة.',
-            'reference.required_if' => 'اكتب رقم التحويل.',
+            'payment_terminal_id.required_if' => __('اختر جهاز الشبكة.'),
+            'reference.required_if' => __('اكتب رقم التحويل.'),
         ]);
 
         $register = CashRegister::with('openSession')->findOrFail($data['cash_register_id']);
@@ -91,14 +91,14 @@ class CashMovementController extends Controller
             $data['direction'] = $data['category'] === 'expense' ? 'out' : 'in';
             $types = $data['category'] === 'expense' ? CashMovement::EXPENSE_TYPES : CashMovement::INCOME_TYPES;
             if (! isset($types[$data['expense_type'] ?? ''])) {
-                return back()->withErrors(['expense_type' => 'اختر نوع '.($data['category'] === 'expense' ? 'المصروف' : 'الدخل').'.'])->withInput();
+                return back()->withErrors(['expense_type' => ($data['category'] === 'expense' ? __('اختر نوع المصروف.') : __('اختر نوع الدخل.'))])->withInput();
             }
         } else {
             $data['expense_type'] = null;
         }
         // القسم لازم يكون من فرع الصندوق (فاضي = قسم الصندوق)
         if (! empty($data['department_id']) && ! Department::where('branch_id', $register->branch_id)->whereKey($data['department_id'])->exists()) {
-            return back()->withErrors(['department_id' => 'القسم ليس من فرع هذا الصندوق.'])->withInput();
+            return back()->withErrors(['department_id' => __('القسم ليس من فرع هذا الصندوق.')])->withInput();
         }
         $terminal = isset($data['payment_terminal_id']) ? PaymentTerminal::find($data['payment_terminal_id']) : null;
 
@@ -109,7 +109,7 @@ class CashMovementController extends Controller
             'transfer' => $data['financial_account_id'] ?? null,
         };
         if (! $accountId) {
-            return back()->withErrors(['financial_account_id' => 'اختر الحساب المحوَّل إليه.'])->withInput();
+            return back()->withErrors(['financial_account_id' => __('اختر الحساب المحوَّل إليه.')])->withInput();
         }
 
         // رقابة الموازنة: التنبيه ما يمنع، والمنع يحتاج صلاحية المحاسبة وتأكيد صريح
@@ -119,8 +119,8 @@ class CashMovementController extends Controller
         $confirmed = $request->boolean('budget_confirm');
         if ($blocked && ! ($confirmed && $request->user()->hasPermission('accounting'))) {
             return back()->withErrors(['budget' => $request->user()->hasPermission('accounting')
-                ? 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س — أكّد التجاوز لتسجيله.'
-                : 'المصروف يتجاوز الموازنة المعتمدة بـ '.number_format($over, 2).' ر.س والموازنة تمنع التجاوز. اطلب من المحاسب تسجيله.'])->withInput();
+                ? __('المصروف يتجاوز الموازنة المعتمدة بـ :amount ر.س — أكّد التجاوز لتسجيله.', ['amount' => number_format($over, 2)])
+                : __('المصروف يتجاوز الموازنة المعتمدة بـ :amount ر.س والموازنة تمنع التجاوز. اطلب من المحاسب تسجيله.', ['amount' => number_format($over, 2)])])->withInput();
         }
         unset($data['budget_confirm']);
 
@@ -136,8 +136,8 @@ class CashMovementController extends Controller
             'user_id' => $request->user()->id,
         ]);
 
-        return redirect()->route('cash.index')->with('status', 'تم تسجيل الحركة.')
-            ->with('warning', $over ? 'تنبيه: المصروف تجاوز موازنة الشهر بـ '.number_format($over, 2).' ر.س ('.$overruns[0]['account'].' — '.$overruns[0]['center'].').' : null);
+        return redirect()->route('cash.index')->with('status', __('تم تسجيل الحركة.'))
+            ->with('warning', $over ? __('تنبيه: المصروف تجاوز موازنة الشهر بـ :amount ر.س (:account — :center).', ['amount' => number_format($over, 2), 'account' => $overruns[0]['account'], 'center' => $overruns[0]['center']]) : null);
     }
 
     /** فحص حي من نافذة التسجيل: هل المصروف يتجاوز الموازنة المعتمدة؟ */

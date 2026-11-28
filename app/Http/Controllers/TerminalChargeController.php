@@ -25,11 +25,11 @@ class TerminalChargeController extends Controller
         ]);
 
         if (! $terminal->isIntegrated()) {
-            return back()->withErrors(['amount' => 'الجهاز غير مربوط بالصندوق؛ سجّل العملية يدويًا من حركة الصندوق.']);
+            return back()->withErrors(['amount' => __('الجهاز غير مربوط بالصندوق؛ سجّل العملية يدويًا من حركة الصندوق.')]);
         }
 
         if (app(TerminalManager::class)->runsInBrowser($terminal)) {
-            return back()->withErrors(['amount' => 'هذا الجهاز على شبكة المحل ويتصل به المتصفح؛ أعد تحميل الصفحة وحاول مرة أخرى.']);
+            return back()->withErrors(['amount' => __('هذا الجهاز على شبكة المحل ويتصل به المتصفح؛ أعد تحميل الصفحة وحاول مرة أخرى.')]);
         }
 
         $register = $terminal->cash_register_id
@@ -39,10 +39,10 @@ class TerminalChargeController extends Controller
         $tx = $payments->charge($terminal, $register, (float) $data['amount'], $request->user(),
             category: 'deposit', description: $data['description'] ?? null);
 
-        $label = TerminalTransaction::STATUSES[$tx->status];
+        $label = __(TerminalTransaction::STATUSES[$tx->status]);
 
         return $tx->status === 'approved'
-            ? back()->with('status', "{$label}: {$tx->amount} ر.س — RRN {$tx->rrn} — رقم الموافقة {$tx->auth_code}")
+            ? back()->with('status', __(':label: :amount ر.س — RRN :rrn — رقم الموافقة :code', ['label' => $label, 'amount' => $tx->amount, 'rrn' => $tx->rrn, 'code' => $tx->auth_code]))
             : back()->withErrors(['amount' => "{$label}: {$tx->message}"]);
     }
 }

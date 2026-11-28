@@ -78,7 +78,7 @@ class OnlineStore extends Model
         }
         $zone = $zones->firstWhere('id', (int) $zoneId);
         if (! $zone) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['zone_id' => $zoneId ? 'التوصيل لهذه المنطقة متوقف — اختر منطقة أخرى.' : 'اختر منطقة التوصيل.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['zone_id' => $zoneId ? __('التوصيل لهذه المنطقة متوقف — اختر منطقة أخرى.') : __('اختر منطقة التوصيل.')]);
         }
 
         return $zone->setRelation('store', $this);

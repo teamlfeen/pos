@@ -77,7 +77,7 @@ class GiftCardService
     {
         $register->loadMissing('branch.establishment', 'openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
         $amount = $this->amount($d['amount'] ?? 0);
         $qty = max(1, min(100, (int) ($d['quantity'] ?? 1)));
@@ -153,10 +153,10 @@ class GiftCardService
         $code = GiftCard::normalize($code);
         $card = $code !== '' ? GiftCard::where('establishment_id', $establishmentId)->where('code', $code)->first() : null;
         if (! $card) {
-            throw ValidationException::withMessages(['gift_card' => preg_match('/^\d{16}$/', $code) && ! self::validCode($code) ? 'رقم البطاقة غير صحيح — تأكد من الأرقام.' : 'البطاقة غير موجودة.']);
+            throw ValidationException::withMessages(['gift_card' => preg_match('/^\d{16}$/', $code) && ! self::validCode($code) ? __('رقم البطاقة غير صحيح — تأكد من الأرقام.') : __('البطاقة غير موجودة.')]);
         }
         if ($checkPin && $card->pin && $card->pin !== trim((string) $pin)) {
-            throw ValidationException::withMessages(['gift_card' => 'الرمز السري للبطاقة غير صحيح.']);
+            throw ValidationException::withMessages(['gift_card' => __('الرمز السري للبطاقة غير صحيح.')]);
         }
 
         return $card;
@@ -166,9 +166,9 @@ class GiftCardService
     public static function problem(GiftCard $card): ?string
     {
         return match (true) {
-            $card->status === 'cancelled' => 'البطاقة ملغاة.',
-            $card->status === 'expired' || $card->isExpired() => 'انتهت صلاحية البطاقة'.($card->expires_on ? ' في '.$card->expires_on->format('Y-m-d') : '').'.',
-            (float) $card->balance <= 0 => 'رصيد البطاقة مستخدم بالكامل.',
+            $card->status === 'cancelled' => __('البطاقة ملغاة.'),
+            $card->status === 'expired' || $card->isExpired() => ($card->expires_on ? __('انتهت صلاحية البطاقة في :date.', ['date' => $card->expires_on->format('Y-m-d')]) : __('انتهت صلاحية البطاقة.')),
+            (float) $card->balance <= 0 => __('رصيد البطاقة مستخدم بالكامل.'),
             default => null,
         };
     }
@@ -182,7 +182,7 @@ class GiftCardService
         }
         $amount = round($amount, 2);
         if ($amount - (float) $card->balance > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'رصيد البطاقة '.$card->maskedCode().' هو '.number_format((float) $card->balance, 2).' فقط.']);
+            throw ValidationException::withMessages(['payments' => __('رصيد البطاقة :code هو :balance فقط.', ['code' => $card->maskedCode(), 'balance' => number_format((float) $card->balance, 2)])]);
         }
         $card->balance = round((float) $card->balance - $amount, 2);
         $card->status = $card->balance <= 0 ? 'redeemed' : 'active';
@@ -223,15 +223,15 @@ class GiftCardService
     public function topUp(GiftCard $card, CashRegister $register, array $d, User $user): GiftCard
     {
         if ($card->type !== 'gift' || ! in_array($card->status, ['active', 'redeemed'], true) || $card->isExpired()) {
-            throw ValidationException::withMessages(['amount' => 'الشحن متاح لبطاقات الهدايا السارية فقط.']);
+            throw ValidationException::withMessages(['amount' => __('الشحن متاح لبطاقات الهدايا السارية فقط.')]);
         }
         $register->loadMissing('branch', 'openSession');
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
         $amount = $this->amount($d['amount'] ?? 0);
         if ((float) $card->balance + $amount > self::MAX_AMOUNT) {
-            throw ValidationException::withMessages(['amount' => 'الحد الأعلى لرصيد البطاقة '.number_format(self::MAX_AMOUNT).'.']);
+            throw ValidationException::withMessages(['amount' => __('الحد الأعلى لرصيد البطاقة :max.', ['max' => number_format(self::MAX_AMOUNT)])]);
         }
 
         return DB::transaction(function () use ($card, $register, $d, $user, $amount) {
@@ -251,10 +251,10 @@ class GiftCardService
     public function cancel(GiftCard $card, User $user, string $note, ?CashRegister $register = null, array $pay = []): GiftCard
     {
         if (in_array($card->status, ['cancelled', 'expired'], true)) {
-            throw ValidationException::withMessages(['note' => 'البطاقة '.GiftCard::STATUSES[$card->status].' مسبقًا.']);
+            throw ValidationException::withMessages(['note' => __('البطاقة :status مسبقًا.', ['status' => __(GiftCard::STATUSES[$card->status])])]);
         }
         if ($register && $card->type === 'promo') {
-            throw ValidationException::withMessages(['method' => 'لا يُرد رصيد القسيمة الترويجية نقدًا.']);
+            throw ValidationException::withMessages(['method' => __('لا يُرد رصيد القسيمة الترويجية نقدًا.')]);
         }
 
         return DB::transaction(function () use ($card, $user, $note, $register, $pay) {
@@ -264,7 +264,7 @@ class GiftCardService
             if ($balance > 0 && $register) {
                 $register->loadMissing('branch', 'openSession');
                 if (! $register->openSession) {
-                    throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+                    throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
                 }
                 $extra['cash_movement_id'] = $this->payments->record($register, 'out', ['amount' => $balance] + $pay, 'gift_card_refund', $user, $card, $card->party_id,
                     'استرداد رصيد بطاقة '.$card->maskedCode().' — '.$note)->id;
@@ -281,10 +281,10 @@ class GiftCardService
     public function extend(GiftCard $card, string $date, User $user): GiftCard
     {
         if ($card->status === 'cancelled') {
-            throw ValidationException::withMessages(['expires_on' => 'البطاقة ملغاة.']);
+            throw ValidationException::withMessages(['expires_on' => __('البطاقة ملغاة.')]);
         }
         if ($card->status === 'expired') {
-            throw ValidationException::withMessages(['expires_on' => 'انتهت البطاقة وتحوّل رصيدها لإيراد — أصدر بطاقة جديدة بدلها.']);
+            throw ValidationException::withMessages(['expires_on' => __('انتهت البطاقة وتحوّل رصيدها لإيراد — أصدر بطاقة جديدة بدلها.')]);
         }
         $old = $card->expires_on?->format('Y-m-d') ?? 'بدون';
         $card->update(['expires_on' => $date]);
@@ -318,7 +318,7 @@ class GiftCardService
     {
         $amount = round((float) $v, 2);
         if ($amount <= 0 || $amount > self::MAX_AMOUNT) {
-            throw ValidationException::withMessages(['amount' => 'قيمة البطاقة بين 1 و'.number_format(self::MAX_AMOUNT).'.']);
+            throw ValidationException::withMessages(['amount' => __('قيمة البطاقة بين 1 و:max.', ['max' => number_format(self::MAX_AMOUNT)])]);
         }
 
         return $amount;

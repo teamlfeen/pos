@@ -28,11 +28,11 @@ class SerialService
     {
         $qty = abs((float) $m->quantity);
         if (abs($qty - round($qty)) > 0.0005) {
-            throw ValidationException::withMessages(['items' => "«{$product->name}» يتتبع الأرقام التسلسلية: يجب أن تكون الكمية عددًا صحيحًا من القطع."]);
+            throw ValidationException::withMessages(['items' => __('«:name» يتتبع الأرقام التسلسلية: يجب أن تكون الكمية عددًا صحيحًا من القطع.', ['name' => $product->name])]);
         }
         $serials = SerialNumber::parse($opt['serials'] ?? []);
         if (count($serials) > (int) round($qty)) {
-            throw ValidationException::withMessages(['items' => "«{$product->name}»: عدد الأرقام التسلسلية (".count($serials).") أكثر من الكمية ({$qty})."]);
+            throw ValidationException::withMessages(['items' => __('«:name»: عدد الأرقام التسلسلية (:count) أكثر من الكمية (:qty).', ['name' => $product->name, 'count' => count($serials), 'qty' => $qty])]);
         }
         (float) $m->quantity > 0
             ? $this->in($m, $product, (int) round($qty), $serials, $opt)
@@ -47,7 +47,7 @@ class SerialService
             if ($serials) {
                 $missing = array_diff($serials, $candidates->pluck('serial')->all());
                 if ($missing) {
-                    throw ValidationException::withMessages(['items' => 'الرقم '.implode('، ', $missing)." لم يخرج على هذا المستند من «{$product->name}»."]);
+                    throw ValidationException::withMessages(['items' => __('الرقم :serials لم يخرج على هذا المستند من «:name».', ['serials' => implode('، ', $missing), 'name' => $product->name])]);
                 }
                 $candidates = $candidates->whereIn('serial', $serials);
             }
@@ -62,17 +62,17 @@ class SerialService
             return; // زيادة جرد/تسوية بدون أرقام
         }
         if (count($serials) !== $qty) {
-            throw ValidationException::withMessages(['items' => "«{$product->name}»: اكتب {$qty} رقم تسلسلي (مكتوب ".count($serials).')']);
+            throw ValidationException::withMessages(['items' => __('«:name»: اكتب :qty رقم تسلسلي (مكتوب :count)', ['name' => $product->name, 'qty' => $qty, 'count' => count($serials)])]);
         }
         $existing = SerialNumber::with('product:id,name')->where('establishment_id', $product->establishment_id)->whereIn('serial', $serials)->lockForUpdate()->get()->keyBy('serial');
         $purchase = $m->source instanceof Purchase ? $m->source : null;
         foreach ($serials as $serial) {
             $s = $existing[$serial] ?? null;
             if ($s && $s->product_id !== $product->id) {
-                throw ValidationException::withMessages(['items' => "الرقم {$serial} مسجل على صنف آخر («{$s->product?->name}»)."]);
+                throw ValidationException::withMessages(['items' => __('الرقم :serial مسجل على صنف آخر («:name»).', ['serial' => $serial, 'name' => (string) $s->product?->name])]);
             }
             if ($s && in_array($s->status, ['in_stock', 'in_transit'], true)) {
-                throw ValidationException::withMessages(['items' => "الرقم {$serial} موجود في المخزون مسبقًا ({$s->statusLabel()})."]);
+                throw ValidationException::withMessages(['items' => __('الرقم :serial موجود في المخزون مسبقًا (:status).', ['serial' => $serial, 'status' => $s->statusLabel()])]);
             }
             $s ??= new SerialNumber(['establishment_id' => $product->establishment_id, 'product_id' => $product->id, 'serial' => $serial]);
             $s->fill([
@@ -98,7 +98,9 @@ class SerialService
             $missing = array_diff($serials, $available->pluck('serial')->all());
             if ($missing) {
                 $first = SerialNumber::where(['product_id' => $product->id])->where('serial', reset($missing))->first();
-                throw ValidationException::withMessages(['items' => 'الرقم '.reset($missing)." من «{$product->name}» ".($first ? "حالته «{$first->statusLabel()}»".($first->location_id && $first->location_id !== $m->location_id ? " في {$first->location?->name}" : '') : 'غير مسجل').' — لا يمكن إخراجه من هذا الموقع.']);
+                throw ValidationException::withMessages(['items' => __('الرقم :serial من «:name» :state — لا يمكن إخراجه من هذا الموقع.', ['serial' => reset($missing), 'name' => $product->name, 'state' => $first
+                    ? ($first->location_id && $first->location_id !== $m->location_id ? __('حالته «:status» في :location', ['status' => $first->statusLabel(), 'location' => (string) $first->location?->name]) : __('حالته «:status»', ['status' => $first->statusLabel()]))
+                    : __('غير مسجل')])]);
             }
         }
         $chosen = $available->whereIn('serial', $serials);

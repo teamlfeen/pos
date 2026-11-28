@@ -64,10 +64,10 @@ class ChequeController extends Controller
         $data = $request->validate([
             'bank_account_id' => ['required', 'integer'],
             'settled_on' => ['required', 'date', 'before_or_equal:today'],
-        ], ['bank_account_id.required' => 'اختر الحساب البنكي.', 'settled_on.before_or_equal' => 'لا يمكن أن يكون تاريخ التحصيل في المستقبل.']);
+        ], ['bank_account_id.required' => __('اختر الحساب البنكي.'), 'settled_on.before_or_equal' => __('لا يمكن أن يكون تاريخ التحصيل في المستقبل.')]);
         $cheques->collect($cheque, (int) $data['bank_account_id'], $data['settled_on'], $u);
 
-        return back()->with('status', ($cheque->direction === 'in' ? 'تم تحصيل الشيك ' : 'تم تسجيل صرف الشيك ').$cheque->number.' بمبلغ '.number_format((float) $cheque->amount, 2).'.');
+        return back()->with('status', __($cheque->direction === 'in' ? 'تم تحصيل الشيك :number بمبلغ :amount.' : 'تم تسجيل صرف الشيك :number بمبلغ :amount.', ['number' => $cheque->number, 'amount' => number_format((float) $cheque->amount, 2)]));
     }
 
     /** استلام أوراق الشيكات من المحصّل في المكتب (المحددة، أو كل اللي مع محصّل معيّن) */
@@ -82,20 +82,20 @@ class ChequeController extends Controller
             ->when(! empty($data['holder_id']), fn ($w) => $w->where('holder_id', $data['holder_id'])->withCollector()->where('status', 'pending'))
             ->get();
         if ($list->isEmpty()) {
-            return back()->withErrors(['cheque' => 'لا توجد شيكات لدى المحصّل للاستلام.']);
+            return back()->withErrors(['cheque' => __('لا توجد شيكات لدى المحصّل للاستلام.')]);
         }
         $n = $cheques->receive($list, $u);
 
-        return back()->with('status', 'تم استلام '.$n.' '.($n === 1 ? 'شيك' : 'شيكات').' في المكتب بمبلغ '.number_format((float) $list->sum('amount'), 2).' — جاهزة للإيداع.');
+        return back()->with('status', __($n === 1 ? 'تم استلام :count شيك في المكتب بمبلغ :amount — جاهزة للإيداع.' : 'تم استلام :count شيكات في المكتب بمبلغ :amount — جاهزة للإيداع.', ['count' => $n, 'amount' => number_format((float) $list->sum('amount'), 2)]));
     }
 
     public function represent(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
     {
         $u = $this->authorizeAction($request, $cheque);
-        $data = $request->validate(['due_date' => ['required', 'date', 'after:2000-01-01', 'before:+5 years']], ['due_date.required' => 'حدد تاريخ الاستحقاق الجديد.']);
+        $data = $request->validate(['due_date' => ['required', 'date', 'after:2000-01-01', 'before:+5 years']], ['due_date.required' => __('حدد تاريخ الاستحقاق الجديد.')]);
         $new = $cheques->represent($cheque, $data['due_date'], $u);
 
-        return redirect()->route('cheques.index', ['dir' => 'in'])->with('status', 'أُعيد تقديم الشيك '.$cheque->number.' بسند '.$new->voucher->voucher_number.' وعاد تحت التحصيل.');
+        return redirect()->route('cheques.index', ['dir' => 'in'])->with('status', __('أُعيد تقديم الشيك :number بسند :voucher وعاد تحت التحصيل.', ['number' => $cheque->number, 'voucher' => $new->voucher->voucher_number]));
     }
 
     /** دفتر شيكات جديد لحساب بنكي */
@@ -108,17 +108,17 @@ class ChequeController extends Controller
             'first_number' => ['required', 'regex:/^\d{1,12}$/', 'not_regex:/^0+$/'],
             'leaves' => ['required', 'integer', 'min:1', 'max:500'],
             'notes' => ['nullable', 'string', 'max:255'],
-        ], ['financial_account_id.required' => 'اختر الحساب البنكي.', 'first_number.required' => 'اكتب رقم أول ورقة.', 'first_number.regex' => 'رقم الورقة أرقام فقط.', 'first_number.not_regex' => 'رقم الورقة أرقام فقط.']);
+        ], ['financial_account_id.required' => __('اختر الحساب البنكي.'), 'first_number.required' => __('اكتب رقم أول ورقة.'), 'first_number.regex' => __('رقم الورقة أرقام فقط.'), 'first_number.not_regex' => __('رقم الورقة أرقام فقط.')]);
         $first = (int) $data['first_number'];
         $last = $first + (int) $data['leaves'] - 1;
         $overlap = ChequeBook::where('financial_account_id', $data['financial_account_id'])->where('first_number', '<=', $last)->where('last_number', '>=', $first)->exists();
         if ($overlap) {
-            return back()->withErrors(['first_number' => 'أرقام الدفتر تتداخل مع دفتر مسجل لنفس الحساب.'])->withInput();
+            return back()->withErrors(['first_number' => __('أرقام الدفتر تتداخل مع دفتر مسجل لنفس الحساب.')])->withInput();
         }
         ChequeBook::create(['establishment_id' => $u->establishment_id, 'financial_account_id' => $data['financial_account_id'], 'first_number' => $first, 'last_number' => $last,
             'next_number' => $first, 'digits' => max(6, strlen((string) $request->input('first_number'))), 'notes' => $data['notes'] ?? null, 'created_by' => $u->id]);
 
-        return back()->with('status', 'تم تسجيل دفتر شيكات بـ'.$data['leaves'].' ورقة.');
+        return back()->with('status', __('تم تسجيل دفتر شيكات بـ:count ورقة.', ['count' => $data['leaves']]));
     }
 
     public function toggleBook(Request $request, ChequeBook $book): RedirectResponse
@@ -128,7 +128,7 @@ class ChequeController extends Controller
         abort_if(! $book->is_active && $book->remaining() < 1, 422);
         $book->update(['is_active' => ! $book->is_active]);
 
-        return back()->with('status', $book->is_active ? 'تم تفعيل الدفتر.' : 'تم إيقاف الدفتر.');
+        return back()->with('status', $book->is_active ? __('تم تفعيل الدفتر.') : __('تم إيقاف الدفتر.'));
     }
 
     /** طباعة الشيك الصادر على ورقة البنك (التاريخ، المستفيد، المبلغ رقمًا وتفقيطًا) */
@@ -143,10 +143,10 @@ class ChequeController extends Controller
     public function bounce(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse
     {
         $u = $this->authorizeAction($request, $cheque);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'اكتب سبب الارتداد.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => __('اكتب سبب الارتداد.')]);
         $cheques->bounce($cheque, $data['reason'], $u);
 
-        return back()->with('status', 'تم تسجيل ارتداد الشيك '.$cheque->number.' وأُعيد المبلغ إلى حساب '.$cheque->party?->name.'.');
+        return back()->with('status', __('تم تسجيل ارتداد الشيك :number وأُعيد المبلغ إلى حساب :party.', ['number' => $cheque->number, 'party' => $cheque->party?->name]));
     }
 
     private function authorizeAction(Request $request, Cheque $cheque)

@@ -1,7 +1,7 @@
 @php
     $issue = $type === 'issue';
     $tz = config('app.display_timezone');
-    $title = $issue ? 'سند صرف مخزني' : 'سند استلام مخزني';
+    $title = $issue ? __('سند صرف مخزني') : __('سند استلام مخزني');
     $number = $issue ? $t->number : $t->receipt_number;
     $date = ($issue ? $t->created_at : $t->received_at)->timezone($tz);
     $tot = $t->totals();
@@ -55,15 +55,15 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('transfers.show', $t) }}">رجوع للتحويل</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('transfers.show', $t) }}">{{ __('رجوع للتحويل') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">{{ $issue ? $t->fromLocation->branch->name : $t->toLocation->branch->name }}@if ($est->vat_number) · الرقم الضريبي {{ $est->vat_number }}@endif</div>
+                <div class="muted">{{ $issue ? $t->fromLocation->branch->name : $t->toLocation->branch->name }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif</div>
             </td>
             <td style="text-align:center;width:28%"><div class="title">{{ $title }}</div></td>
             <td style="text-align:left">
@@ -75,17 +75,17 @@
     </table>
 
     <div class="grid">
-        <div class="box"><span class="muted">من (الجهة المرسلة)</span><b>{{ $loc($t->fromLocation) }}</b></div>
-        <div class="box"><span class="muted">إلى (الجهة المستلمة)</span><b>{{ $loc($t->toLocation) }}</b></div>
-        <div class="box"><span class="muted">{{ $issue ? 'رقم سند الاستلام' : 'مرجع سند الصرف' }}</span><b class="num" style="text-align:right">{{ $issue ? ($t->receipt_number ?? 'لم يُستلم بعد') : $t->number.' — '.$t->created_at->timezone($tz)->format('Y-m-d H:i') }}</b></div>
-        <div class="box"><span class="muted">الحالة</span><b>{{ $t->status === 'sent' ? 'بانتظار الاستلام' : \App\Models\StockTransfer::STATUSES[$t->status] }}</b></div>
+        <div class="box"><span class="muted">{{ __('من (الجهة المرسلة)') }}</span><b>{{ $loc($t->fromLocation) }}</b></div>
+        <div class="box"><span class="muted">{{ __('إلى (الجهة المستلمة)') }}</span><b>{{ $loc($t->toLocation) }}</b></div>
+        <div class="box"><span class="muted">{{ $issue ? __('رقم سند الاستلام') : __('مرجع سند الصرف') }}</span><b class="num" style="text-align:right">{{ $issue ? ($t->receipt_number ?? __('لم يُستلم بعد')) : $t->number.' — '.$t->created_at->timezone($tz)->format('Y-m-d H:i') }}</b></div>
+        <div class="box"><span class="muted">{{ __('الحالة') }}</span><b>{{ $t->status === 'sent' ? __('بانتظار الاستلام') : __(\App\Models\StockTransfer::STATUSES[$t->status]) }}</b></div>
     </div>
 
     <table class="items">
         <thead><tr>
-            <th>#</th><th>الرمز</th><th>الصنف</th><th>الوحدة</th><th class="num">الكمية المرسلة</th>
-            @unless ($issue)<th class="num">السليمة</th><th class="num">المرفوضة</th><th class="num">العجز</th>@endunless
-            <th class="num">التكلفة</th><th class="num">القيمة</th>
+            <th>#</th><th>{{ __('الرمز') }}</th><th>{{ __('الصنف') }}</th><th>{{ __('الوحدة') }}</th><th class="num">{{ __('الكمية المرسلة') }}</th>
+            @unless ($issue)<th class="num">{{ __('السليمة') }}</th><th class="num">{{ __('المرفوضة') }}</th><th class="num">{{ __('العجز') }}</th>@endunless
+            <th class="num">{{ __('التكلفة') }}</th><th class="num">{{ __('القيمة') }}</th>
         </tr></thead>
         <tbody>
         @foreach ($t->items as $n => $i)
@@ -95,7 +95,7 @@
                 <td class="num" style="text-align:right">{{ $i['sku'] ?? '' }}</td>
                 <td>{{ $i['name'] ?? ('#'.$i['product_id']) }}
                     @if (! empty($i['serials']))<div style="font-size:10px;direction:ltr;text-align:right;font-family:monospace">{{ implode(' · ', $i['serials']) }}</div>@endif
-                    @if (! $issue && ($rej > 0 || ! empty($i['note'])))<div class="muted" style="font-size:10px">@if ($rej > 0){{ \App\Models\StockTransfer::REJECT_REASONS[$i['reject_reason']] ?? '' }} — {{ \App\Models\StockTransfer::REJECT_ACTIONS[$i['reject_action']] ?? '' }}. @endif{{ $i['note'] ?? '' }}</div>@endif
+                    @if (! $issue && ($rej > 0 || ! empty($i['note'])))<div class="muted" style="font-size:10px">@if ($rej > 0){{ __(\App\Models\StockTransfer::REJECT_REASONS[$i['reject_reason']] ?? '') }} — {{ __(\App\Models\StockTransfer::REJECT_ACTIONS[$i['reject_action']] ?? '') }}. @endif{{ $i['note'] ?? '' }}</div>@endif
                 </td>
                 <td>{{ \App\Models\Product::unitLabel($i['unit'] ?? null) }}</td>
                 <td class="num">{{ $q($i['quantity']) }}</td>
@@ -106,7 +106,7 @@
         @endforeach
         </tbody>
         <tfoot class="totals"><tr>
-            <td colspan="4">الإجمالي — {{ count($t->items) }} صنف</td>
+            <td colspan="4">{{ __('الإجمالي') }} — {{ __(':n صنف', ['n' => count($t->items)]) }}</td>
             <td class="num">{{ $q($tot['sent']) }}</td>
             @unless ($issue)<td class="num">{{ $q($tot['received']) }}</td><td class="num {{ $tot['rejected'] > 0 ? 'short' : '' }}">{{ $tot['rejected'] > 0 ? $q($tot['rejected']) : '—' }}</td><td class="num {{ $tot['shortage'] > 0 ? 'short' : '' }}">{{ $tot['shortage'] > 0 ? $q($tot['shortage']) : '—' }}</td>@endunless
             <td></td>
@@ -114,21 +114,21 @@
         </tr></tfoot>
     </table>
 
-    @if ($t->notes)<div class="notes"><span class="muted">ملاحظات الإرسال:</span> {{ $t->notes }}</div>@endif
-    @if (! $issue && $t->receive_notes)<div class="notes"><span class="muted">ملاحظات الاستلام:</span> {{ $t->receive_notes }}</div>@endif
+    @if ($t->notes)<div class="notes"><span class="muted">{{ __('ملاحظات الإرسال:') }}</span> {{ $t->notes }}</div>@endif
+    @if (! $issue && $t->receive_notes)<div class="notes"><span class="muted">{{ __('ملاحظات الاستلام:') }}</span> {{ $t->receive_notes }}</div>@endif
 
     <div class="sign">
         @if ($issue)
-            <div>أمين المستودع المرسل<small>{{ $t->creator?->name }}</small></div>
-            <div>الناقل / المندوب<small>&nbsp;</small></div>
-            <div>المعتمد<small>&nbsp;</small></div>
+            <div>{{ __('أمين المستودع المرسل') }}<small>{{ $t->creator?->name }}</small></div>
+            <div>{{ __('الناقل / المندوب') }}<small>&nbsp;</small></div>
+            <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
         @else
-            <div>المسلِّم / الناقل<small>&nbsp;</small></div>
-            <div>أمين المستودع المستلم<small>{{ $t->receiver?->name }}</small></div>
-            <div>المعتمد<small>&nbsp;</small></div>
+            <div>{{ __('المسلِّم / الناقل') }}<small>&nbsp;</small></div>
+            <div>{{ __('أمين المستودع المستلم') }}<small>{{ $t->receiver?->name }}</small></div>
+            <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
         @endif
     </div>
-    <div class="foot">طُبع {{ now()->timezone($tz)->format('Y-m-d H:i') }} بواسطة {{ auth()->user()->name }}</div>
+    <div class="foot">{{ __('طُبع') }} {{ now()->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
 </div>
 </body>
 </html>

@@ -21,11 +21,11 @@ class CollectorCollections extends Report
 
     public static function key(): string { return 'collector-collections'; }
 
-    public static function title(): string { return 'تحصيلات المحصّلين'; }
+    public static function title(): string { return __('تحصيلات المحصّلين'); }
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق والذي ما زال في عهدته (العهدة القائمة الآن مهما كان تاريخها).'; }
+    public static function description(): string { return __('سندات القبض من العملاء لكل محصّل: نقد وشبكة وتحويل وشيكات، والنقد الميداني المسلّم للصندوق والذي ما زال في عهدته (العهدة القائمة الآن مهما كان تاريخها).'); }
 
     public function filters(): array { return ['range', 'branch', 'collector', 'collection_channel', 'collection_view']; }
 
@@ -37,12 +37,12 @@ class CollectorCollections extends Report
     public function columns(ReportContext $ctx): array
     {
         if ($this->view($ctx) === 'details') {
-            return ['at' => ['التاريخ', 'datetime'], 'collector' => ['المحصّل', 'text'], 'customer' => ['العميل', 'text'], 'channel' => ['القناة', 'text'],
-                'method' => ['الطريقة', 'text'], 'via' => ['الجهاز/الحساب', 'text'], 'reference' => ['المرجع', 'code'], 'status' => ['الحالة', 'text'], 'amount' => ['المبلغ', 'money']];
+            return ['at' => [__('التاريخ'), 'datetime'], 'collector' => [__('المحصّل'), 'text'], 'customer' => [__('العميل'), 'text'], 'channel' => [__('القناة'), 'text'],
+                'method' => [__('الطريقة'), 'text'], 'via' => [__('الجهاز/الحساب'), 'text'], 'reference' => [__('المرجع'), 'code'], 'status' => [__('الحالة'), 'text'], 'amount' => [__('المبلغ'), 'money']];
         }
 
-        return ['collector' => ['المحصّل', 'text'], 'count' => ['السندات', 'int'], 'customers' => ['العملاء', 'int'], 'cash' => ['نقدًا', 'money'], 'card' => ['شبكة', 'money'],
-            'transfer' => ['تحويل', 'money'], 'cheque' => ['شيكات', 'money'], 'total' => ['الإجمالي', 'money'], 'settled' => ['نقد ميداني مسلّم', 'money'], 'custody' => ['في عهدته الآن', 'money']];
+        return ['collector' => [__('المحصّل'), 'text'], 'count' => [__('السندات'), 'int'], 'customers' => [__('العملاء'), 'int'], 'cash' => [__('نقدًا'), 'money'], 'card' => [__('شبكة'), 'money'],
+            'transfer' => [__('تحويل'), 'money'], 'cheque' => [__('شيكات'), 'money'], 'total' => [__('الإجمالي'), 'money'], 'settled' => [__('نقد ميداني مسلّم'), 'money'], 'custody' => [__('في عهدته الآن'), 'money']];
     }
 
     private function base(ReportContext $ctx)
@@ -63,10 +63,10 @@ class CollectorCollections extends Report
         if ($this->view($ctx) === 'details') {
             return $period->map(fn (CashMovement $m) => [
                 'at' => $m->created_at, 'collector' => $m->user?->name, 'customer' => $m->party?->name ?? '—',
-                'channel' => $m->channel === 'app' ? 'ميداني' : 'الصندوق', 'method' => CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method,
-                'via' => $m->method === 'card' ? ($m->terminal?->name ?? '—') : ($m->method === 'transfer' ? ($m->financialAccount?->name ?? '—') : ($m->channel === 'app' ? 'عهدة نقدية' : 'درج الصندوق')),
+                'channel' => $m->channel === 'app' ? __('ميداني') : __('الصندوق'), 'method' => __(CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method),
+                'via' => $m->method === 'card' ? ($m->terminal?->name ?? '—') : ($m->method === 'transfer' ? ($m->financialAccount?->name ?? '—') : ($m->channel === 'app' ? __('عهدة نقدية') : __('درج الصندوق'))),
                 'reference' => $m->reference ?: '—',
-                'status' => $inCustody($m) ? 'في العهدة' : ($m->custodyTransfer ? 'مسلّم ('.$m->custodyTransfer->number.')' : 'مقبوض'),
+                'status' => $inCustody($m) ? __('في العهدة') : ($m->custodyTransfer ? __('مسلّم (:number)', ['number' => $m->custodyTransfer->number]) : __('مقبوض')),
                 'amount' => (float) $m->amount, '_custody' => $inCustody($m) ? (float) $m->amount : 0,
             ])->values();
         }
@@ -108,9 +108,9 @@ class CollectorCollections extends Report
         $custody = $details ? $rows->sum('_custody') : $rows->sum('custody');
 
         return [
-            ['المحصّل', round((float) $rows->sum($details ? 'amount' : 'total'), 2), 'money', 'good'],
-            ['السندات', $details ? $rows->count() : (int) $rows->sum('count'), 'int', null],
-            [$details ? 'منها في العهدة' : 'نقد في عهدة المحصّلين', round((float) $custody, 2), 'money', $custody > 0 ? 'warn' : null],
+            [__('المحصّل'), round((float) $rows->sum($details ? 'amount' : 'total'), 2), 'money', 'good'],
+            [__('السندات'), $details ? $rows->count() : (int) $rows->sum('count'), 'int', null],
+            [$details ? __('منها في العهدة') : __('نقد في عهدة المحصّلين'), round((float) $custody, 2), 'money', $custody > 0 ? 'warn' : null],
         ];
     }
 }

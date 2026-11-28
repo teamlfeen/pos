@@ -6,74 +6,74 @@
     $ready = $counts['create'] + $counts['update'];
     $badge = ['create' => 'badge-good', 'update' => '', 'skip' => 'badge-warn', 'error' => 'badge-bad'];
     $link = fn ($r) => ! empty($r['id']) ? ($import->type === 'products' ? route('products', ['q' => $r['key'] ?? $r['label']]) : route('parties.show', $r['id'])) : null;
-    $tabs = ['' => ['الكل', $import->total_rows], 'create' => ['جديد', $counts['create']], 'update' => ['تحديث', $counts['update']], 'skip' => ['تجاهل', $counts['skip']], 'error' => ['أخطاء', $counts['error']], 'warnings' => ['تنبيهات', $warned]];
+    $tabs = ['' => [__('الكل'), $import->total_rows], 'create' => [__('جديد'), $counts['create']], 'update' => [__('تحديث'), $counts['update']], 'skip' => [__('تجاهل'), $counts['skip']], 'error' => [__('أخطاء'), $counts['error']], 'warnings' => [__('تنبيهات'), $warned]];
 @endphp
-<x-layouts.app :title="'استيراد '.$import->typeLabel().' '.$import->number">
+<x-layouts.app :title="__('استيراد').' '.$import->typeLabel().' '.$import->number">
     <x-slot:actions>
-        <a href="{{ route('imports.index', ['type' => $import->type]) }}" class="btn btn-ghost">سجل الاستيراد</a>
-        @if ($counts['error'] + $counts['skip'])<a href="{{ route('imports.errors', $import) }}" class="btn btn-ghost">تحميل الصفوف المرفوضة</a>@endif
+        <a href="{{ route('imports.index', ['type' => $import->type]) }}" class="btn btn-ghost">{{ __('سجل الاستيراد') }}</a>
+        @if ($counts['error'] + $counts['skip'])<a href="{{ route('imports.errors', $import) }}" class="btn btn-ghost">{{ __('تحميل الصفوف المرفوضة') }}</a>@endif
     </x-slot:actions>
 
     <div class="card mb-4 flex flex-wrap items-center justify-between gap-3 !py-3">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2"><span class="font-semibold" dir="ltr">{{ $import->number }}</span><span class="truncate text-sm text-slate-500" dir="auto">{{ $import->file_name }}</span>
-                <span class="badge {{ $draft ? '' : 'badge-good' }}">{{ $draft ? 'معاينة — لم يُحفظ شيء' : 'منفّذ' }}</span></div>
-            <div class="mt-0.5 text-xs text-slate-500">{{ $import->total_rows }} صف · {{ count($import->headers) }} عمود · {{ $import->user?->name }} · <span dir="ltr">{{ ($import->completed_at ?? $import->created_at)->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span>@unless ($draft) · {{ DataImport::MODES[$import->mode] }}@endunless</div>
+                <span class="badge {{ $draft ? '' : 'badge-good' }}">{{ $draft ? __('معاينة — لم يُحفظ شيء') : __('منفّذ') }}</span></div>
+            <div class="mt-0.5 text-xs text-slate-500">{{ __(':n صف', ['n' => $import->total_rows]) }} · {{ __(':n عمود', ['n' => count($import->headers)]) }} · {{ $import->user?->name }} · <span dir="ltr">{{ ($import->completed_at ?? $import->created_at)->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span>@unless ($draft) · {{ __(DataImport::MODES[$import->mode]) }}@endunless</div>
         </div>
         @if ($draft)
             <div class="flex flex-wrap gap-2">
-                <form method="POST" action="{{ route('imports.destroy', $import) }}" onsubmit="return confirm('إلغاء هذا الملف؟')">@csrf @method('DELETE')<button class="btn btn-ghost">إلغاء</button></form>
+                <form method="POST" action="{{ route('imports.destroy', $import) }}" onsubmit="return confirm(@js(__('إلغاء هذا الملف؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('إلغاء') }}</button></form>
                 <form method="POST" action="{{ route('imports.run', $import) }}" onsubmit="this.querySelector('button').disabled = true">@csrf
-                    <button class="btn btn-primary" @disabled(! $ready || $missing)>استيراد {{ $ready }} صف</button>
+                    <button class="btn btn-primary" @disabled(! $ready || $missing)>{{ __('استيراد :n صف', ['n' => $ready]) }}</button>
                 </form>
             </div>
         @endif
     </div>
     @error('mapping')<div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $message }}</div>@enderror
-    @if ($draft && $missing)<div class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">اربط الأعمدة المطلوبة قبل الاستيراد: <b>{{ implode('، ', $missing) }}</b>.</div>@endif
+    @if ($draft && $missing)<div class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">{{ __('اربط الأعمدة المطلوبة قبل الاستيراد:') }} <b>{{ implode(__('، '), array_map('__', $missing)) }}</b>.</div>@endif
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat :label="$draft ? 'سيُضاف جديد' : 'أُضيف جديد'" :value="$counts['create']" tone="good" />
-        <x-stat :label="$draft ? 'سيُحدَّث' : 'حُدِّث'" :value="$counts['update']" :hint="$import->mode === 'upsert' ? 'الخلايا المعبّاة فقط' : 'التحديث معطّل'" />
-        <x-stat label="تجاهل (موجود)" :value="$counts['skip']" :tone="$counts['skip'] ? 'warn' : null" />
-        <x-stat label="أخطاء" :value="$counts['error']" :tone="$counts['error'] ? 'bad' : null" :hint="$counts['error'] ? 'صحّحها في الملف وارفعه مرة أخرى' : 'كل الصفوف سليمة'" />
+        <x-stat :label="$draft ? __('سيُضاف جديد') : __('أُضيف جديد')" :value="$counts['create']" tone="good" />
+        <x-stat :label="$draft ? __('سيُحدَّث') : __('حُدِّث')" :value="$counts['update']" :hint="$import->mode === 'upsert' ? __('الخلايا المعبّاة فقط') : __('التحديث معطّل')" />
+        <x-stat :label="__('تجاهل (موجود)')" :value="$counts['skip']" :tone="$counts['skip'] ? 'warn' : null" />
+        <x-stat :label="__('أخطاء')" :value="$counts['error']" :tone="$counts['error'] ? 'bad' : null" :hint="$counts['error'] ? __('صحّحها في الملف وارفعه مرة أخرى') : __('كل الصفوف سليمة')" />
     </div>
 
     @if ($draft)
         <form method="POST" action="{{ route('imports.update', $import) }}" class="card mb-4 !p-0">@csrf @method('PUT')
             <details @if ($missing || $errors->any()) open @endif>
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3">
-                    <span class="font-semibold">ربط الأعمدة والخيارات</span>
-                    <span class="text-xs text-slate-500">{{ count($map) }} من {{ count($import->headers) }} عمود مربوط · {{ DataImport::MODES[$import->mode] }}</span>
+                    <span class="font-semibold">{{ __('ربط الأعمدة والخيارات') }}</span>
+                    <span class="text-xs text-slate-500">{{ __(':n من :total عمود مربوط', ['n' => count($map), 'total' => count($import->headers)]) }} · {{ __(DataImport::MODES[$import->mode]) }}</span>
                 </summary>
                 <div class="border-t border-slate-200 p-4 dark:border-slate-700">
                     <div class="mb-4 grid gap-3 md:grid-cols-2">
                         <div>
-                            <div class="label">إذا كان الصف موجودًا مسبقًا</div>
+                            <div class="label">{{ __('إذا كان الصف موجودًا مسبقًا') }}</div>
                             @foreach (DataImport::MODES as $k => $l)
-                                <label class="flex items-center gap-2 py-0.5 text-sm"><input type="radio" name="mode" value="{{ $k }}" @checked($import->mode === $k)> {{ $l }}</label>
+                                <label class="flex items-center gap-2 py-0.5 text-sm"><input type="radio" name="mode" value="{{ $k }}" @checked($import->mode === $k)> {{ __($l) }}</label>
                             @endforeach
                         </div>
                         @if ($import->type === 'products')
-                            <div><label class="label">موقع المخزون (للكمية الافتتاحية وحد الطلب)</label>
+                            <div><label class="label">{{ __('موقع المخزون (للكمية الافتتاحية وحد الطلب)') }}</label>
                                 <select name="location_id" class="input"><option value="">—</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(($import->options['location_id'] ?? null) == $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach</select></div>
                         @endif
                     </div>
                     <div class="overflow-x-auto">
                         <table class="table">
-                            <thead><tr><th>العمود في الملف</th><th>أمثلة</th><th class="w-64">يستورد إلى</th></tr></thead>
+                            <thead><tr><th>{{ __('العمود في الملف') }}</th><th>{{ __('أمثلة') }}</th><th class="w-64">{{ __('يستورد إلى') }}</th></tr></thead>
                             <tbody>
                             @foreach ($import->headers as $i => $h)
                                 <tr>
-                                    <td class="font-medium" dir="auto">{{ $h ?: '(بدون عنوان)' }}</td>
+                                    <td class="font-medium" dir="auto">{{ $h ?: '('.__('بدون عنوان').')' }}</td>
                                     <td class="max-w-72 truncate text-slate-500" dir="auto">{{ $samples[$i] ?: '—' }}</td>
-                                    <td><select name="mapping[{{ $i }}]" class="input !py-1.5 text-sm"><option value="">— لا يستورد —</option>@foreach ($fields as $k => $f)<option value="{{ $k }}" @selected(($map[$i] ?? null) === $k)>{{ $f[0] }}{{ $f[2] ? ' *' : '' }}</option>@endforeach</select></td>
+                                    <td><select name="mapping[{{ $i }}]" class="input !py-1.5 text-sm"><option value="">— {{ __('لا يستورد') }} —</option>@foreach ($fields as $k => $f)<option value="{{ $k }}" @selected(($map[$i] ?? null) === $k)>{{ __($f[0]) }}{{ $f[2] ? ' *' : '' }}</option>@endforeach</select></td>
                                 </tr>
                             @endforeach
                             </tbody>
                         </table>
                     </div>
-                    <div class="mt-3 flex justify-end"><button class="btn btn-primary">تحديث المعاينة</button></div>
+                    <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('تحديث المعاينة') }}</button></div>
                 </div>
             </details>
         </form>
@@ -87,12 +87,12 @@
         </div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th class="w-14">الصف</th><th class="w-20">النتيجة</th><th>{{ $import->type === 'products' ? 'الصنف' : 'الاسم' }}</th><th>{{ $import->type === 'products' ? 'الرمز / الباركود' : 'الرمز / الجوال' }}</th><th>ملاحظات</th></tr></thead>
+                <thead><tr><th class="w-14">{{ __('الصف') }}</th><th class="w-20">{{ __('النتيجة') }}</th><th>{{ $import->type === 'products' ? __('الصنف') : __('الاسم') }}</th><th>{{ $import->type === 'products' ? __('الرمز / الباركود') : __('الرمز / الجوال') }}</th><th>{{ __('ملاحظات') }}</th></tr></thead>
                 <tbody>
                 @forelse ($list as $r)
                     <tr>
                         <td class="tabular-nums text-slate-500">{{ $r['row'] }}</td>
-                        <td><span class="badge {{ $badge[$r['action']] }}">{{ DataImporter::ACTIONS[$r['action']] }}</span></td>
+                        <td><span class="badge {{ $badge[$r['action']] }}">{{ __(DataImporter::ACTIONS[$r['action']]) }}</span></td>
                         <td class="font-medium" dir="auto">
                             @if (! $draft && ($u = $link($r)) && in_array($r['action'], ['create', 'update'], true))<a href="{{ $u }}" class="hover:underline">{{ $r['label'] ?: '—' }}</a>@else{{ $r['label'] ?: '—' }}@endif
                         </td>
@@ -103,11 +103,11 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">لا توجد صفوف هنا.</td></tr>
+                    <tr><td colspan="5" class="py-8 text-center text-slate-500">{{ __('لا توجد صفوف هنا.') }}</td></tr>
                 @endforelse
                 </tbody>
             </table>
         </div>
-        @if ($listTotal > $list->count())<div class="border-t border-slate-200 p-3 text-center text-xs text-slate-500 dark:border-slate-700">يعرض أول {{ $list->count() }} من {{ $listTotal }} — {{ $draft ? 'ستُنفَّذ كلها' : 'الباقي في ملف الصفوف المرفوضة' }}.</div>@endif
+        @if ($listTotal > $list->count())<div class="border-t border-slate-200 p-3 text-center text-xs text-slate-500 dark:border-slate-700">{{ __('يعرض أول :n من :total', ['n' => $list->count(), 'total' => $listTotal]) }} — {{ $draft ? __('ستُنفَّذ كلها') : __('الباقي في ملف الصفوف المرفوضة') }}.</div>@endif
     </div>
 </x-layouts.app>

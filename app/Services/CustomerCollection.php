@@ -32,8 +32,7 @@ class CustomerCollection
         if ($data['method'] === 'cash') {
             $limit = $user->custody_limit === null ? null : (float) $user->custody_limit;
             if ($limit !== null && $user->custodyBalance() + $payment['amount'] > $limit + 0.001) {
-                throw ValidationException::withMessages(['amount' => 'تجاوزت حد عهدتك النقدية ('.number_format($limit, 2).' ر.س، في عهدتك الآن '.number_format($user->custodyBalance(), 2)
-                    .'). سلّم النقد للصندوق أولًا، أو حصّل بالشبكة أو التحويل.']);
+                throw ValidationException::withMessages(['amount' => __('تجاوزت حد عهدتك النقدية (:limit ر.س، في عهدتك الآن :balance). سلّم النقد للصندوق أولًا، أو حصّل بالشبكة أو التحويل.', ['limit' => number_format($limit, 2), 'balance' => number_format($user->custodyBalance(), 2)])]);
             }
             $payment['custody_account_id'] = OnlineOrderService::custodyAccount($user, (int) $register->branch_id)->id;
         }
@@ -48,7 +47,7 @@ class CustomerCollection
         $registers = CashRegister::with('branch', 'openSession')->whereIn('branch_id', $branchId ? [$branchId] : $user->branchIds())->where('is_active', true)->orderBy('id');
         $register = $id ? (clone $registers)->find($id) : null;
 
-        return $register ?? $registers->first() ?? throw ValidationException::withMessages(['register_id' => 'لا يوجد صندوق في فرعك تُسجَّل عليه الحركة.']);
+        return $register ?? $registers->first() ?? throw ValidationException::withMessages(['register_id' => __('لا يوجد صندوق في فرعك تُسجَّل عليه الحركة.')]);
     }
 
     /** إيصال واتساب للعميل بالمبلغ والرصيد بعده ورابط كشفه (لو مُشارك) */

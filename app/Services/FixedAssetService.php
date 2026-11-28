@@ -39,18 +39,18 @@ class FixedAssetService
         $salvage = round((float) ($d['salvage_value'] ?? 0), 2);
         $opening = $d['funding'] === 'opening' ? round((float) ($d['opening_accumulated'] ?? 0), 2) : 0.0;
         if ($salvage >= $cost) {
-            throw ValidationException::withMessages(['salvage_value' => 'يجب أن تكون قيمة الخردة أقل من التكلفة.']);
+            throw ValidationException::withMessages(['salvage_value' => __('يجب أن تكون قيمة الخردة أقل من التكلفة.')]);
         }
         if ($opening > $cost - $salvage + 0.004) {
-            throw ValidationException::withMessages(['opening_accumulated' => 'الإهلاك السابق أكبر من القيمة القابلة للإهلاك ('.number_format($cost - $salvage, 2).').']);
+            throw ValidationException::withMessages(['opening_accumulated' => __('الإهلاك السابق أكبر من القيمة القابلة للإهلاك (:amount).', ['amount' => number_format($cost - $salvage, 2)])]);
         }
         $start = $d['depreciation_start'] ?? substr($acquired, 0, 7);
         if ($start < substr($acquired, 0, 7)) {
-            throw ValidationException::withMessages(['depreciation_start' => 'الإهلاك يبدأ من شهر الشراء أو بعده.']);
+            throw ValidationException::withMessages(['depreciation_start' => __('الإهلاك يبدأ من شهر الشراء أو بعده.')]);
         }
         if (DepreciationRun::where('establishment_id', $estId)->where('month', '>=', $start)->exists()) {
             $last = DepreciationRun::where('establishment_id', $estId)->max('month');
-            throw ValidationException::withMessages(['depreciation_start' => 'الإهلاك مرحّل حتى '.$last.'؛ اجعل بداية إهلاك الأصل بعده (أو أدخل الإهلاك السابق كرصيد افتتاحي).']);
+            throw ValidationException::withMessages(['depreciation_start' => __('الإهلاك مرحّل حتى :month؛ اجعل بداية إهلاك الأصل بعده (أو أدخل الإهلاك السابق كرصيد افتتاحي).', ['month' => $last])]);
         }
 
         return DB::transaction(function () use ($d, $by, $estId, $acquired, $cost, $salvage, $opening, $start) {
@@ -59,10 +59,10 @@ class FixedAssetService
             if ($d['funding'] === 'account') {
                 $account = FinancialAccount::where('establishment_id', $estId)->where('is_active', true)->lockForUpdate()->find($d['financial_account_id'] ?? 0);
                 if (! $account) {
-                    throw ValidationException::withMessages(['financial_account_id' => 'اختر الحساب الذي صُرف منه المبلغ.']);
+                    throw ValidationException::withMessages(['financial_account_id' => __('اختر الحساب الذي صُرف منه المبلغ.')]);
                 }
                 if ($account->type === 'cash' && $cost + $vat - (float) $account->balance > 0.004) {
-                    throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ('.number_format((float) $account->balance, 2).') غير كافٍ.']);
+                    throw ValidationException::withMessages(['financial_account_id' => __('رصيد «:name» (:balance) غير كافٍ.', ['name' => $account->name, 'balance' => number_format((float) $account->balance, 2)])]);
                 }
             }
             $asset = FixedAsset::create([
@@ -86,7 +86,7 @@ class FixedAssetService
     {
         $current = now($this->tz())->format('Y-m');
         if ($untilMonth > $current) {
-            throw ValidationException::withMessages(['month' => 'لا يمكن ترحيل إهلاك شهر لم يأتِ بعد.']);
+            throw ValidationException::withMessages(['month' => __('لا يمكن ترحيل إهلاك شهر لم يأتِ بعد.')]);
         }
         $assets = FixedAsset::where('establishment_id', $establishmentId)->get();
         $first = $assets->min('depreciation_start');
@@ -129,11 +129,11 @@ class FixedAssetService
     {
         $last = DepreciationRun::where('establishment_id', $run->establishment_id)->max('month');
         if ($run->month !== $last) {
-            throw ValidationException::withMessages(['run' => 'يمكن حذف آخر شهر فقط ('.$last.').']);
+            throw ValidationException::withMessages(['run' => __('يمكن حذف آخر شهر فقط (:month).', ['month' => $last])]);
         }
         app(Journal::class)->assertOpen($run->establishment_id, $this->monthEnd($run->month));
         if (FixedAsset::where('establishment_id', $run->establishment_id)->where('status', 'disposed')->where('disposed_on', '>=', $run->month.'-01')->exists()) {
-            throw ValidationException::withMessages(['run' => 'يوجد أصل استُبعد في هذا الشهر أو بعده.']);
+            throw ValidationException::withMessages(['run' => __('يوجد أصل استُبعد في هذا الشهر أو بعده.')]);
         }
         DB::transaction(function () use ($run) {
             app(Ledger::class)->remove($run, 'depreciation');
@@ -144,23 +144,23 @@ class FixedAssetService
     public function dispose(FixedAsset $asset, array $d, User $by): FixedAsset
     {
         if ($asset->status === 'disposed') {
-            throw ValidationException::withMessages(['disposed_on' => 'الأصل مستبعد من قبل.']);
+            throw ValidationException::withMessages(['disposed_on' => __('الأصل مستبعد من قبل.')]);
         }
         $date = Carbon::parse($d['disposed_on'])->toDateString();
         app(Journal::class)->assertOpen($asset->establishment_id, $date);
         if ($date < $asset->acquired_on->toDateString()) {
-            throw ValidationException::withMessages(['disposed_on' => 'تاريخ الاستبعاد قبل تاريخ الشراء.']);
+            throw ValidationException::withMessages(['disposed_on' => __('تاريخ الاستبعاد قبل تاريخ الشراء.')]);
         }
         $month = substr($date, 0, 7);
         $lastRun = DepreciationRun::where('establishment_id', $asset->establishment_id)->max('month');
         if ($lastRun && $lastRun > $month && $asset->depreciations()->whereHas('run', fn ($q) => $q->where('month', '>', $month))->exists()) {
-            throw ValidationException::withMessages(['disposed_on' => 'يوجد إهلاك مرحّل للأصل بعد هذا التاريخ؛ احذف ترحيل الأشهر اللاحقة أولًا.']);
+            throw ValidationException::withMessages(['disposed_on' => __('يوجد إهلاك مرحّل للأصل بعد هذا التاريخ؛ احذف ترحيل الأشهر اللاحقة أولًا.')]);
         }
         // لازم يكون إهلاك الأشهر قبل شهر الاستبعاد مرحّل
         $prev = Carbon::createFromFormat('Y-m-d', $month.'-01')->subMonth()->format('Y-m');
         // الترحيل تسلسلي لكل الأصول، فآخر شهر مرحّل ≥ الشهر السابق يعني إهلاكه منزّل
         if ($prev >= $asset->depreciation_start && (! $lastRun || $lastRun < $prev) && ! $asset->fullyDepreciated()) {
-            throw ValidationException::withMessages(['disposed_on' => 'رحّل إهلاك الأصول حتى '.$prev.' أولًا لتظهر القيمة الدفترية صحيحة.']);
+            throw ValidationException::withMessages(['disposed_on' => __('رحّل إهلاك الأصول حتى :month أولًا لتظهر القيمة الدفترية صحيحة.', ['month' => $prev])]);
         }
         $amount = $d['disposal_type'] === 'sale' ? round((float) ($d['disposal_amount'] ?? 0), 2) : 0.0;
 
@@ -169,7 +169,7 @@ class FixedAssetService
             if ($amount > 0) {
                 $account = FinancialAccount::where('establishment_id', $asset->establishment_id)->selectable()->where('is_active', true)->find($d['disposal_account_id'] ?? 0);
                 if (! $account) {
-                    throw ValidationException::withMessages(['disposal_account_id' => 'اختر الحساب الذي دخل فيه مبلغ البيع.']);
+                    throw ValidationException::withMessages(['disposal_account_id' => __('اختر الحساب الذي دخل فيه مبلغ البيع.')]);
                 }
             }
             $asset->update([

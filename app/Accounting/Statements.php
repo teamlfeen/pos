@@ -140,7 +140,7 @@ class Statements
             ->get();
 
         $columns = collect($names)->map(fn ($n, $id) => ['key' => (string) $id, 'name' => $n])->values()->all();
-        $columns[] = ['key' => 'none', 'name' => $dim === 'department_id' ? 'غير موزّع على قسم' : 'المنشأة (بدون فرع)'];
+        $columns[] = ['key' => 'none', 'name' => $dim === 'department_id' ? __('غير موزّع على قسم') : __('المنشأة (بدون فرع)')];
         // البند: مبيعات، مردودات، تكلفة، مصروفات تشغيلية، بنكية، إيرادات أخرى
         $bucket = function ($a) {
             $two = substr($a->code, 0, 2);
@@ -184,16 +184,16 @@ class Statements
 
         $row = fn (string $label, array $values, string $style = '') => ['label' => $label, 'values' => $values, 'total' => round(array_sum($values), 2), 'style' => $style];
         $rows = [
-            $row('المبيعات', $sales), $row('مردودات المبيعات', $returns), $row('صافي المبيعات', $netSales, 'subtotal'),
-            $row('تكلفة المبيعات والمخزون', $cost), $row('مجمل الربح', $gross, 'subtotal'),
+            $row(__('المبيعات'), $sales), $row(__('مردودات المبيعات'), $returns), $row(__('صافي المبيعات'), $netSales, 'subtotal'),
+            $row(__('تكلفة المبيعات والمخزون'), $cost), $row(__('مجمل الربح'), $gross, 'subtotal'),
         ];
         foreach (collect($accRows)->sortBy(fn ($r) => $r['account']->code) as $r) {
             $rows[] = $row($r['account']->name, $combine(fn ($k) => $r['values'][$k] ?? 0.0), 'detail');
         }
-        $rows[] = $row('إجمالي المصروفات التشغيلية', $opex, 'subtotal');
-        $rows[] = $row('المصروفات البنكية والعمولات', $bank);
-        $rows[] = $row('إيرادات أخرى', $other);
-        $rows[] = $row('صافي الربح', $net, 'total');
+        $rows[] = $row(__('إجمالي المصروفات التشغيلية'), $opex, 'subtotal');
+        $rows[] = $row(__('المصروفات البنكية والعمولات'), $bank);
+        $rows[] = $row(__('إيرادات أخرى'), $other);
+        $rows[] = $row(__('صافي الربح'), $net, 'total');
         // الأعمدة اللي ما لها أي حركة تنخفي (غير الأقسام المعرّفة)
         $active = array_filter($keys, fn ($k) => $k !== 'none' || collect($rows)->contains(fn ($r) => ($r['values'][$k] ?? 0) != 0));
         $columns = array_values(array_filter($columns, fn ($c) => in_array($c['key'], $active, true)));

@@ -1,48 +1,48 @@
-<x-layouts.app title="طلب شراء جديد">
-    <x-slot:actions><a href="{{ route('purchase-requests.index') }}" class="btn btn-ghost">رجوع</a></x-slot:actions>
+<x-layouts.app :title="__('طلب شراء جديد')">
+    <x-slot:actions><a href="{{ route('purchase-requests.index') }}" class="btn btn-ghost">{{ __('رجوع') }}</a></x-slot:actions>
 
     <form method="POST" action="{{ route('purchase-requests.store') }}" class="grid gap-4 lg:grid-cols-3">
         @csrf
         <div class="space-y-4 lg:col-span-2">
             <div class="card">
                 <div class="mb-3 grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="pr-loc">الموقع الذي يحتاج البضاعة</label>
+                    <div><label class="label" for="pr-loc">{{ __('الموقع الذي يحتاج البضاعة') }}</label>
                         <select id="pr-loc" name="location_id" class="input" required>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id', $location?->id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select></div>
-                    <div class="flex items-end"><button type="button" id="pr-low" class="btn btn-ghost w-full">املأ من الأصناف تحت حد الطلب</button></div>
+                    <div class="flex items-end"><button type="button" id="pr-low" class="btn btn-ghost w-full">{{ __('املأ من الأصناف تحت حد الطلب') }}</button></div>
                 </div>
-                <label class="label" for="pr-search">أضف صنفًا</label>
-                <input id="pr-search" class="input" list="pr-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
+                <label class="label" for="pr-search">{{ __('أضف صنفًا') }}</label>
+                <input id="pr-search" class="input" list="pr-products" placeholder="{{ __('اسم الصنف أو الرمز ثم Enter') }}" autocomplete="off">
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
-                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="w-28">الوحدة</th><th class="w-20">الكمية</th><th class="min-w-36">ملاحظة</th><th></th></tr></thead>
+                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20">{{ __('الكمية') }}</th><th class="min-w-36">{{ __('ملاحظة') }}</th><th></th></tr></thead>
                         <tbody id="pr-lines"></tbody>
                     </table>
                 </div>
-                <div id="pr-empty" class="py-6 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو املأ من الأصناف التي وصلت حد الطلب.</div>
+                <div id="pr-empty" class="py-6 text-center text-sm text-slate-500">{{ __('ابحث عن صنف وأضفه، أو املأ من الأصناف التي وصلت حد الطلب.') }}</div>
                 <template id="pr-row"><tr>
                     <td data-n class="text-slate-400 tabular-nums max-sm:hidden"></td>
                     <td><div data-name class="font-medium"></div><div data-hint class="text-xs text-slate-500"></div><input type="hidden" data-f="product_id"></td>
                     <td><select data-f="unit_id" class="input !px-2 !py-1 text-sm"></select></td>
                     <td><input data-f="quantity" type="number" step="any" min="0.001" class="input !px-2 !py-1 text-sm" dir="ltr" required></td>
-                    <td><input data-f="note" maxlength="300" class="input !px-2 !py-1 text-sm" placeholder="لون، مقاس، ماركة…"></td>
-                    <td><button type="button" data-del class="text-rose-600" aria-label="حذف">✕</button></td>
+                    <td><input data-f="note" maxlength="300" class="input !px-2 !py-1 text-sm" placeholder="{{ __('لون، مقاس، ماركة…') }}"></td>
+                    <td><button type="button" data-del class="text-rose-600" aria-label="{{ __('حذف') }}">✕</button></td>
                 </tr></template>
             </div>
         </div>
 
         <div class="space-y-4">
             <div class="card grid gap-3">
-                <div><span class="label">الأولوية</span>
+                <div><span class="label">{{ __('الأولوية') }}</span>
                     <div class="grid grid-cols-2 gap-2 text-sm">
                         @foreach (['normal' => 'عادي', 'urgent' => 'عاجل'] as $k => $l)
-                            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 has-[:checked]:border-slate-900 has-[:checked]:font-semibold dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="priority" value="{{ $k }}" @checked(old('priority', 'normal') === $k)> {{ $l }}</label>
+                            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 has-[:checked]:border-slate-900 has-[:checked]:font-semibold dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="priority" value="{{ $k }}" @checked(old('priority', 'normal') === $k)> {{ __($l) }}</label>
                         @endforeach
                     </div></div>
-                <div><label class="label" for="pr-need">مطلوب قبل (اختياري)</label><input id="pr-need" name="needed_by" type="date" class="input" dir="ltr" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('needed_by') }}"></div>
-                <div><label class="label" for="pr-notes">ملاحظات لمسؤول المشتريات</label><textarea id="pr-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
+                <div><label class="label" for="pr-need">{{ __('مطلوب قبل (اختياري)') }}</label><input id="pr-need" name="needed_by" type="date" class="input" dir="ltr" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('needed_by') }}"></div>
+                <div><label class="label" for="pr-notes">{{ __('ملاحظات لمسؤول المشتريات') }}</label><textarea id="pr-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
-                <button class="btn btn-primary">إرسال الطلب للاعتماد</button>
-                <p class="text-xs text-slate-500">يعتمد مسؤول المشتريات الطلب (ويمكنه تعديل الكميات) ثم يطلبه من المورد بأمر شراء، وتتابع حالته من هنا أو من التطبيق.</p>
+                <button class="btn btn-primary">{{ __('إرسال الطلب للاعتماد') }}</button>
+                <p class="text-xs text-slate-500">{{ __('يعتمد مسؤول المشتريات الطلب (ويمكنه تعديل الكميات) ثم يطلبه من المورد بأمر شراء، وتتابع حالته من هنا أو من التطبيق.') }}</p>
             </div>
         </div>
     </form>
@@ -55,7 +55,7 @@
             const tr = tpl.content.firstElementChild.cloneNode(true), f = n => tr.querySelector(`[data-f="${n}"]`);
             tr.dataset.id = p.id;
             tr.querySelector('[data-name]').textContent = p.name;
-            tr.querySelector('[data-hint]').textContent = `الرصيد ${p.stock} ${p.unit}` + (p.reorder ? ` · حد الطلب ${p.reorder}` : '') + (p.sku ? ` · ${p.sku}` : '');
+            tr.querySelector('[data-hint]').textContent = `${__('الرصيد')} ${p.stock} ${p.unit}` + (p.reorder ? ` · ${__('حد الطلب')} ${p.reorder}` : '') + (p.sku ? ` · ${p.sku}` : '');
             if (p.reorder && p.stock <= p.reorder) tr.querySelector('[data-hint]').classList.replace('text-slate-500', 'text-amber-600');
             f('product_id').value = p.id;
             f('unit_id').innerHTML = `<option value="">${esc(p.unit)}</option>` + p.units.map(u => `<option value="${u.id}">${esc(u.name)} · ${u.factor}</option>`).join('');
@@ -77,7 +77,7 @@
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
         };
         addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('pr-search'), {items: prProducts, onPick: pick, add: @js(auth()->user()->can('stock') ? 'stock' : false),
-            meta: p => [p.sku && '#' + p.sku, p.unit, 'المتوفر ' + (+p.stock || 0), p.reorder ? 'حد الطلب ' + p.reorder : null].filter(Boolean).join(' · ')}));
+            meta: p => [p.sku && '#' + p.sku, p.unit, __('المتوفر') + ' ' + (+p.stock || 0), p.reorder ? __('حد الطلب') + ' ' + p.reorder : null].filter(Boolean).join(' · ')}));
         document.getElementById('pr-low').onclick = () => { location.href = @js(route('purchase-requests.create')) + '?low=' + document.getElementById('pr-loc').value; };
         document.getElementById('pr-loc').addEventListener('change', e => { if (!body.children.length) location.href = @js(route('purchase-requests.create')) + '?location=' + e.target.value; });
         prInitial.forEach(v => { const p = prProducts.find(p => p.id === +v.product_id); if (p) addRow(p, v); });

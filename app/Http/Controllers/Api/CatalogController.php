@@ -114,7 +114,7 @@ class CatalogController extends Controller
             ?? DB::table('product_barcodes')->where('establishment_id', $estId)->where('barcode', $code)->value('product_id')
             ?? Product::where('establishment_id', $estId)->where('sku', $code)->value('id');
         $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path')->where('is_active', true)->find($productId) : null;
-        abort_unless($product, 404, 'الباركود غير معروف.');
+        abort_unless($product, 404, __('الباركود غير معروف.'));
         $stock = DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->value('quantity') ?? 0;
 
         return response()->json(['data' => $this->product($product, $register, $stock), 'unit_id' => $unitRow->id ?? null]);
@@ -190,7 +190,7 @@ class CatalogController extends Controller
     {
         $q = CashRegister::with('branch.establishment')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true);
         $register = $request->query('register_id') ? (clone $q)->find($request->query('register_id')) : $q->first();
-        abort_unless($register, 422, 'لا يوجد صندوق متاح لك.');
+        abort_unless($register, 422, __('لا يوجد صندوق متاح لك.'));
 
         return $register;
     }

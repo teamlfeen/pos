@@ -62,8 +62,8 @@ class LabelController extends Controller
             'items.*.batch_id' => ['nullable', 'integer'],
             'items.*.copies' => ['required', 'integer', 'min:1', 'max:500'],
             'items.*.weight' => ['nullable', 'numeric', 'gt:0', 'max:99.999'],
-        ], [], ['items' => 'الأصناف']);
-        abort_if(collect($data['items'])->sum('copies') > 2000, 422, 'الحد الأقصى 2000 ملصق في المرة الواحدة.');
+        ], [], ['items' => __('الأصناف')]);
+        abort_if(collect($data['items'])->sum('copies') > 2000, 422, __('الحد الأقصى 2000 ملصق في المرة الواحدة.'));
 
         $est = $user->establishment;
         $branchId = in_array((int) ($data['branch_id'] ?? 0), $user->branchIds()->all(), true) ? (int) $data['branch_id'] : null;

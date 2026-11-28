@@ -42,7 +42,7 @@ class PromotionController extends Controller
     {
         $p = Promotion::create($this->validated($request) + ['establishment_id' => $request->user()->establishment_id, 'created_by' => $request->user()->id]);
 
-        return back()->with('status', 'تمت إضافة العرض «'.$p->name.'».');
+        return back()->with('status', __('تمت إضافة العرض «:name».', ['name' => $p->name]));
     }
 
     public function update(Request $request, Promotion $promotion): RedirectResponse
@@ -50,7 +50,7 @@ class PromotionController extends Controller
         abort_unless($promotion->establishment_id === $request->user()->establishment_id, 403);
         $promotion->update($this->validated($request));
 
-        return back()->with('status', 'تم تحديث العرض «'.$promotion->name.'».');
+        return back()->with('status', __('تم تحديث العرض «:name».', ['name' => $promotion->name]));
     }
 
     public function toggle(Request $request, Promotion $promotion): RedirectResponse
@@ -58,7 +58,7 @@ class PromotionController extends Controller
         abort_unless($promotion->establishment_id === $request->user()->establishment_id, 403);
         $promotion->update(['is_active' => ! $promotion->is_active]);
 
-        return back()->with('status', ($promotion->is_active ? 'تم تفعيل' : 'تم إيقاف').' العرض «'.$promotion->name.'».');
+        return back()->with('status', __($promotion->is_active ? 'تم تفعيل العرض «:name».' : 'تم إيقاف العرض «:name».', ['name' => $promotion->name]));
     }
 
     private function validated(Request $request): array
@@ -87,12 +87,12 @@ class PromotionController extends Controller
             'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'is_active' => ['nullable', 'boolean'],
         ], [
-            'product_ids.required_if' => 'اختر صنفًا واحدًا على الأقل.',
-            'category_ids.required_if' => 'اختر تصنيفًا واحدًا على الأقل.',
-            'ends_at.after' => 'يجب أن تكون نهاية العرض بعد بدايته.',
+            'product_ids.required_if' => __('اختر صنفًا واحدًا على الأقل.'),
+            'category_ids.required_if' => __('اختر تصنيفًا واحدًا على الأقل.'),
+            'ends_at.after' => __('يجب أن تكون نهاية العرض بعد بدايته.'),
         ]);
         if ($d['type'] === 'percent' && (float) $d['value'] > 100) {
-            throw ValidationException::withMessages(['value' => 'النسبة لا تتجاوز 100%.']);
+            throw ValidationException::withMessages(['value' => __('النسبة لا تتجاوز 100%.')]);
         }
         // التواريخ تُدخل بتوقيت المنشأة وتُخزن بتوقيت التطبيق
         $tz = config('app.display_timezone');

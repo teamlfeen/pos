@@ -7,12 +7,12 @@
     $pdf = route('parties.public-statement.pdf', array_filter(['token' => $token, 'from' => $cur]));
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>كشف حساب {{ $party->name }} — {{ $est->name }}</title>
+<title>{{ __('كشف حساب :name', ['name' => $party->name]) }} — {{ $est->name }}</title>
 <style>
     @unless ($forPdf) @page { size: A4; margin: 12mm; } @endunless
     @unless ($forPdf) * { box-sizing: border-box; } @endunless
@@ -51,13 +51,13 @@
 <body>
 @unless ($forPdf)
     <form class="toolbar" method="GET">
-        <select name="from" onchange="this.form.submit()" aria-label="الفترة">
-            @foreach ($periods as $k => $l)<option value="{{ $k }}" @selected($cur === $k)>{{ $l }}</option>@endforeach
-            @unless (array_key_exists($cur, $periods))<option value="{{ $cur }}" selected>من {{ $cur }}</option>@endunless
+        <select name="from" onchange="this.form.submit()" aria-label="{{ __('الفترة') }}">
+            @foreach ($periods as $k => $l)<option value="{{ $k }}" @selected($cur === $k)>{{ __($l) }}</option>@endforeach
+            @unless (array_key_exists($cur, $periods))<option value="{{ $cur }}" selected>{{ __('من :date', ['date' => $cur]) }}</option>@endunless
         </select>
         <span>
-            <button type="button" class="primary" onclick="window.print()">طباعة</button>
-            <a href="{{ $pdf }}">تحميل PDF</a>
+            <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
+            <a href="{{ $pdf }}">{{ __('تحميل PDF') }}</a>
         </span>
     </form>
 @endunless
@@ -68,12 +68,12 @@
                 <div class="brand">{{ $est->name }}</div>
                 @if ($est->name_en)<div class="muted">{{ $est->name_en }}</div>@endif
                 <div class="muted">{{ collect($est->address ?? [])->filter()->implode('، ') }}</div>
-                @if ($est->vat_number)<div style="margin-top:4px">الرقم الضريبي: <b>{{ $est->vat_number }}</b>@if ($est->cr_number) · السجل التجاري: {{ $est->cr_number }}@endif</div>@endif
+                @if ($est->vat_number)<div style="margin-top:4px">{{ __('الرقم الضريبي:') }} <b>{{ $est->vat_number }}</b>@if ($est->cr_number) · {{ __('السجل التجاري:') }} {{ $est->cr_number }}@endif</div>@endif
             </td>
             <td style="text-align:left">
                 <div class="title">كشف حساب</div>
                 <div class="muted">Statement of Account</div>
-                <div class="muted" style="margin-top:4px">بتاريخ <span dir="ltr">{{ now($tz)->format('Y-m-d H:i') }}</span></div>
+                <div class="muted" style="margin-top:4px">{{ __('بتاريخ') }} <span dir="ltr">{{ now($tz)->format('Y-m-d H:i') }}</span></div>
             </td>
         </tr>
     </table>
@@ -82,9 +82,9 @@
         <table class="stack">
             <tr>
                 <td>
-                    <div class="muted">{{ $party->is_supplier && ! $party->is_customer ? 'المورد' : 'العميل' }}</div>
+                    <div class="muted">{{ $party->is_supplier && ! $party->is_customer ? __('المورد') : __('العميل') }}</div>
                     <div style="font-size:14px;font-weight:bold">{{ $party->name }}</div>
-                    <div class="muted">{{ $party->code }}@if ($party->vat_number) · الرقم الضريبي {{ $party->vat_number }}@endif</div>
+                    <div class="muted">{{ $party->code }}@if ($party->vat_number) · {{ __('الرقم الضريبي') }} {{ $party->vat_number }}@endif</div>
                 </td>
                 <td style="text-align:left">
                     @if ($party->phone)<div class="muted" dir="ltr">{{ $party->phone }}</div>@endif
@@ -96,17 +96,17 @@
 
     <table class="kpis" style="margin-top:10px">
         <tr>
-            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">{{ $bal >= 0 ? 'الرصيد المستحق عليكم' : 'الرصيد المستحق لكم' }}</div><div class="kpi num" style="text-align:right">{{ $f(abs($bal)) }}</div></div></td>
-            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">المتأخر عن الاستحقاق</div><div @class(['kpi num', 'late' => ($aging['overdue'] ?? 0) > 0]) style="text-align:right">{{ $f($aging['overdue'] ?? 0) }}</div></div></td>
-            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">مدة السداد</div><div class="kpi">{{ $party->payment_terms_days ? $party->payment_terms_days.' يوم' : 'فوري' }}</div></div></td>
-            <td style="width:25%"><div class="box"><div class="muted">حد الائتمان</div><div class="kpi num" style="text-align:right">{{ (float) $party->credit_limit > 0 ? $f($party->credit_limit) : '—' }}</div></div></td>
+            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">{{ $bal >= 0 ? __('الرصيد المستحق عليكم') : __('الرصيد المستحق لكم') }}</div><div class="kpi num" style="text-align:right">{{ $f(abs($bal)) }}</div></div></td>
+            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">{{ __('المتأخر عن الاستحقاق') }}</div><div @class(['kpi num', 'late' => ($aging['overdue'] ?? 0) > 0]) style="text-align:right">{{ $f($aging['overdue'] ?? 0) }}</div></div></td>
+            <td style="width:25%;padding-left:6px"><div class="box"><div class="muted">{{ __('مدة السداد') }}</div><div class="kpi">{{ $party->payment_terms_days ? __(':days يوم', ['days' => $party->payment_terms_days]) : __('فوري') }}</div></div></td>
+            <td style="width:25%"><div class="box"><div class="muted">{{ __('حد الائتمان') }}</div><div class="kpi num" style="text-align:right">{{ (float) $party->credit_limit > 0 ? $f($party->credit_limit) : '—' }}</div></div></td>
         </tr>
     </table>
 
     @if ($aging && $aging['docs'])
-        <div style="margin-top:14px;font-weight:bold">الفواتير المفتوحة</div>
+        <div style="margin-top:14px;font-weight:bold">{{ __('الفواتير المفتوحة') }}</div>
         <table class="items" style="margin-top:6px">
-            <thead><tr><th>المستند</th><th>التاريخ</th><th>الاستحقاق</th><th class="num">القائم</th><th>الحالة</th></tr></thead>
+            <thead><tr><th>{{ __('المستند') }}</th><th>{{ __('التاريخ') }}</th><th>{{ __('الاستحقاق') }}</th><th class="num">{{ __('القائم') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
             <tbody>
             @foreach ($aging['docs'] as $d)
                 <tr>
@@ -114,16 +114,16 @@
                     <td class="num" style="text-align:right">{{ $d['date'] }}</td>
                     <td class="num" style="text-align:right">{{ $d['due'] }}</td>
                     <td class="num">{{ $f($d['open']) }}</td>
-                    <td>@if ($d['days'] > 0)<span class="late">متأخر {{ $d['days'] }} يوم</span>@elseif ($d['days'] === 0)يستحق اليوم@else<span class="muted">يستحق بعد {{ -$d['days'] }} يوم</span>@endif</td>
+                    <td>@if ($d['days'] > 0)<span class="late">{{ __('متأخر :days يوم', ['days' => $d['days']]) }}</span>@elseif ($d['days'] === 0){{ __('يستحق اليوم') }}@else<span class="muted">{{ __('يستحق بعد :days يوم', ['days' => -$d['days']]) }}</span>@endif</td>
                 </tr>
             @endforeach
             </tbody>
         </table>
     @endif
 
-    <div style="margin-top:14px;font-weight:bold">الحركات @if ($from)<span class="muted" style="font-weight:normal">من <span dir="ltr">{{ $from->toDateString() }}</span></span>@endif</div>
+    <div style="margin-top:14px;font-weight:bold">{{ __('الحركات') }} @if ($from)<span class="muted" style="font-weight:normal">{{ __('من') }} <span dir="ltr">{{ $from->toDateString() }}</span></span>@endif</div>
     <table class="items" style="margin-top:6px">
-        <thead><tr><th>التاريخ</th><th>المستند</th><th>البيان</th><th class="num">مدين</th><th class="num">دائن</th><th class="num">الرصيد</th></tr></thead>
+        <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المستند') }}</th><th>{{ __('البيان') }}</th><th class="num">{{ __('مدين') }}</th><th class="num">{{ __('دائن') }}</th><th class="num">{{ __('الرصيد') }}</th></tr></thead>
         <tbody>
         @forelse ($rows as $r)
             <tr @class(['opening' => $r['opening'] ?? false])>
@@ -135,15 +135,15 @@
                 <td class="num"><b>{{ $f($r['balance']) }}</b></td>
             </tr>
         @empty
-            <tr><td colspan="6" class="muted" style="text-align:center;padding:16px">لا توجد حركات في هذه الفترة.</td></tr>
+            <tr><td colspan="6" class="muted" style="text-align:center;padding:16px">{{ __('لا توجد حركات في هذه الفترة.') }}</td></tr>
         @endforelse
         </tbody>
         @if ($rows->isNotEmpty())
-            <tfoot><tr><td colspan="5" style="padding:8px 6px;font-weight:bold">الرصيد الختامي</td><td class="num" style="padding:8px 6px;font-weight:bold;border-top:2px solid #09090b">{{ $f($rows->last()['balance']) }}</td></tr></tfoot>
+            <tfoot><tr><td colspan="5" style="padding:8px 6px;font-weight:bold">{{ __('الرصيد الختامي') }}</td><td class="num" style="padding:8px 6px;font-weight:bold;border-top:2px solid #09090b">{{ $f($rows->last()['balance']) }}</td></tr></tfoot>
         @endif
     </table>
 
-    <div class="muted" style="margin-top:14px">الرصيد الموجب مستحق لـ {{ $est->name }}. لأي استفسار عن الكشف تواصل معنا@if ($contact) على <span dir="ltr">{{ $contact }}</span>@endif.</div>
+    <div class="muted" style="margin-top:14px">{{ __('الرصيد الموجب مستحق لـ :name. لأي استفسار عن الكشف تواصل معنا', ['name' => $est->name]) }}@if ($contact) {{ __('على') }} <span dir="ltr">{{ $contact }}</span>@endif.</div>
 </div>
 </body>
 </html>

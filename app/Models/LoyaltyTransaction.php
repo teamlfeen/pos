@@ -42,6 +42,6 @@ class LoyaltyTransaction extends Model
 
     public function label(): string
     {
-        return self::TYPES[$this->type] ?? $this->type;
+        return __(self::TYPES[$this->type] ?? $this->type);
     }
 }

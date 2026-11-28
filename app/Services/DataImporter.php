@@ -93,7 +93,7 @@ class DataImporter
     /** حقول النوع + الحقول الإضافية للمنشأة (المفتاح cf<رقم الحقل>) */
     public static function fields(string $type, ?int $estId = null): array
     {
-        $base = self::FIELDS[$type] ?? throw new RuntimeException('نوع استيراد غير معروف.');
+        $base = self::FIELDS[$type] ?? throw new RuntimeException(__('نوع استيراد غير معروف.'));
         if (! $estId) {
             return $base;
         }
@@ -215,10 +215,10 @@ class DataImporter
     /** ينفّذ الصفوف السليمة (كل صف في معاملته) ويحفظ النتيجة في السجل */
     public function run(DataImport $import, User $user): DataImport
     {
-        abort_if($import->status !== 'draft', 422, 'هذا الاستيراد منفّذ.');
+        abort_if($import->status !== 'draft', 422, __('هذا الاستيراد منفّذ.'));
         $missing = $this->missingRequired($import);
         if ($missing) {
-            throw ValidationException::withMessages(['mapping' => 'اربط الأعمدة المطلوبة: '.implode('، ', $missing).'.']);
+            throw ValidationException::withMessages(['mapping' => __('اربط الأعمدة المطلوبة: :fields.', ['fields' => implode('، ', $missing)])]);
         }
         $rows = $this->analyze($import);
         $results = [];

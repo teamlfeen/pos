@@ -68,17 +68,17 @@ class Loyalty
     {
         $s = self::settings($est);
         if (! self::enabled($est)) {
-            throw ValidationException::withMessages(['payments' => 'برنامج الولاء غير مفعّل.']);
+            throw ValidationException::withMessages(['payments' => __('برنامج الولاء غير مفعّل.')]);
         }
         if (! $party) {
-            throw ValidationException::withMessages(['payments' => 'الدفع بالنقاط يحتاج اختيار العميل.']);
+            throw ValidationException::withMessages(['payments' => __('الدفع بالنقاط يحتاج اختيار العميل.')]);
         }
         if ($party->loyalty_points < max(1, $s['min_redeem'])) {
-            throw ValidationException::withMessages(['payments' => 'أقل رصيد للاستبدال '.$s['min_redeem'].' نقطة (رصيد العميل '.$party->loyalty_points.').']);
+            throw ValidationException::withMessages(['payments' => __('أقل رصيد للاستبدال :min نقطة (رصيد العميل :points).', ['min' => $s['min_redeem'], 'points' => $party->loyalty_points])]);
         }
         $max = $this->redeemable($party, $total, $est);
         if ($amount - $max > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'أقصى ما يُسدّد بالنقاط في هذه الفاتورة '.number_format($max, 2).'.']);
+            throw ValidationException::withMessages(['payments' => __('أقصى ما يُسدّد بالنقاط في هذه الفاتورة :max.', ['max' => number_format($max, 2)])]);
         }
 
         return min($party->loyalty_points, (int) ceil(round($amount / $s['point_value'], 4)));
@@ -164,10 +164,10 @@ class Loyalty
         $est = Establishment::find($party->establishment_id);
         $s = self::settings($est);
         if ($points === 0) {
-            throw ValidationException::withMessages(['points' => 'اكتب عدد النقاط.']);
+            throw ValidationException::withMessages(['points' => __('اكتب عدد النقاط.')]);
         }
         if ($points < 0 && $party->loyalty_points + $points < 0) {
-            throw ValidationException::withMessages(['points' => 'رصيد العميل '.$party->loyalty_points.' نقطة فقط.']);
+            throw ValidationException::withMessages(['points' => __('رصيد العميل :points نقطة فقط.', ['points' => $party->loyalty_points])]);
         }
 
         return DB::transaction(fn () => $this->record($party, 'adjust', $points, abs($points) * $s['point_value'], $user, null, $s['point_value'], $this->expiry($s), $note));

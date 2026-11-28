@@ -28,14 +28,14 @@ class StockCountService
                 ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->where(fn ($w) => $w->where('scope', 'full')->orWhere('category_id', $data['category_id'] ?? 0)))
                 ->value('number');
             if ($open) {
-                throw ValidationException::withMessages(['location_id' => "يوجد جرد مفتوح على هذا الموقع ({$open})؛ اعتمده أو ألغه أولًا."]);
+                throw ValidationException::withMessages(['location_id' => __('يوجد جرد مفتوح على هذا الموقع (:open)؛ اعتمده أو ألغه أولًا.', ['open' => $open])]);
             }
 
             $products = Product::where('establishment_id', $location->branch->establishment_id)->where('type', 'stock')->where('is_active', true)
                 ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->where('category_id', $data['category_id']))
                 ->orderBy('name')->get(['id', 'cost']);
             if ($products->isEmpty()) {
-                throw ValidationException::withMessages(['category_id' => 'لا توجد أصناف مخزنية في النطاق المختار.']);
+                throw ValidationException::withMessages(['category_id' => __('لا توجد أصناف مخزنية في النطاق المختار.')]);
             }
             $levels = DB::table('stock_levels')->where('location_id', $location->id)->whereIn('product_id', $products->pluck('id'))->pluck('quantity', 'product_id');
 
@@ -97,7 +97,7 @@ class StockCountService
             $this->assertOpen($count);
             $items = $count->items()->with('product')->get();
             if ($items->whereNotNull('counted_quantity')->isEmpty() && ! $zeroUncounted) {
-                throw ValidationException::withMessages(['count' => 'لم يتم عد أي صنف بعد.']);
+                throw ValidationException::withMessages(['count' => __('لم يتم عد أي صنف بعد.')]);
             }
 
             $short = $plus = 0.0;
@@ -145,7 +145,7 @@ class StockCountService
     private function assertOpen(StockCount $count): void
     {
         if ($count->status !== 'open') {
-            throw ValidationException::withMessages(['count' => 'الجرد '.$count->number.' '.StockCount::STATUSES[$count->status].' ولا يمكن تعديله.']);
+            throw ValidationException::withMessages(['count' => __('الجرد :number :status ولا يمكن تعديله.', ['number' => $count->number, 'status' => __(StockCount::STATUSES[$count->status])])]);
         }
     }
 }

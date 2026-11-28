@@ -48,19 +48,19 @@ class AccountTransferController extends Controller
             'transfer_date' => ['nullable', 'date', 'before_or_equal:today'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['to_account_id.different' => 'الحساب المحوَّل إليه يجب أن يختلف عن المصدر.']);
+        ], ['to_account_id.different' => __('الحساب المحوَّل إليه يجب أن يختلف عن المصدر.')]);
         $t = $service->create($data, $request->user());
 
-        return redirect()->route('account-transfers.index')->with('status', 'تم التحويل '.$t->number.' بمبلغ '.number_format((float) $t->amount, 2).'.')->with('print', $t->id);
+        return redirect()->route('account-transfers.index')->with('status', __('تم التحويل :number بمبلغ :amount.', ['number' => $t->number, 'amount' => number_format((float) $t->amount, 2)]))->with('print', $t->id);
     }
 
     public function cancel(Request $request, AccountTransfer $transfer, AccountTransferService $service): RedirectResponse
     {
         abort_unless($request->user()->can('manage-cash') && $transfer->establishment_id === $request->user()->establishment_id, 403);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']], ['reason.required' => 'اكتب سبب الإلغاء.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']], ['reason.required' => __('اكتب سبب الإلغاء.')]);
         $service->cancel($transfer, $request->user(), $data['reason']);
 
-        return back()->with('status', 'تم إلغاء السند '.$transfer->number.' وعكس الحركات.');
+        return back()->with('status', __('تم إلغاء السند :number وعكس الحركات.', ['number' => $transfer->number]));
     }
 
     public function voucher(Request $request, AccountTransfer $transfer): View

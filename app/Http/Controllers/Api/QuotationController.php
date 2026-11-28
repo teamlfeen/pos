@@ -46,7 +46,7 @@ class QuotationController extends Controller
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
-        ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.']);
+        ], ['buyer_name.required_without' => __('اختر العميل أو اكتب اسمه.')]);
         if (! $u->can('discount')) {
             $data['items'] = array_map(fn ($i) => array_merge($i, ['discount' => 0]), $data['items']);
         }
@@ -109,7 +109,7 @@ class QuotationController extends Controller
 
     private function authorizeQuotes(Request $request)
     {
-        abort_unless($request->user()->can('quote'), 403, 'ليست لديك صلاحية عروض الأسعار.');
+        abort_unless($request->user()->can('quote'), 403, __('ليست لديك صلاحية عروض الأسعار.'));
 
         return $request->user();
     }

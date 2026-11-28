@@ -30,23 +30,23 @@ class AdvanceService
     public function issue(Employee $employee, array $data, User $by): EmployeeAdvance
     {
         if (! $employee->isActive()) {
-            throw ValidationException::withMessages(['employee' => 'الموظف ليس على رأس العمل.']);
+            throw ValidationException::withMessages(['employee' => __('الموظف ليس على رأس العمل.')]);
         }
         $amount = round((float) $data['amount'], 2);
         $installments = max(1, min(self::MAX_INSTALLMENTS, (int) ($data['installments'] ?? 1)));
         $issuedOn = Carbon::parse($data['issued_on'] ?? now($this->tz()))->toDateString();
         $start = $data['start_month'] ?? substr($issuedOn, 0, 7);
         if ($start < substr($issuedOn, 0, 7)) {
-            throw ValidationException::withMessages(['start_month' => 'أول قسط يكون في شهر الصرف أو بعده.']);
+            throw ValidationException::withMessages(['start_month' => __('أول قسط يكون في شهر الصرف أو بعده.')]);
         }
         if ($amount <= 0) {
-            throw ValidationException::withMessages(['amount' => 'يجب أن يكون المبلغ أكبر من صفر.']);
+            throw ValidationException::withMessages(['amount' => __('يجب أن يكون المبلغ أكبر من صفر.')]);
         }
 
         return DB::transaction(function () use ($employee, $data, $by, $amount, $installments, $issuedOn, $start) {
             $account = $this->account($employee->establishment_id, (int) $data['financial_account_id']);
             if ($account->type === 'cash' && $amount - (float) $account->balance > 0.004) {
-                throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ('.number_format((float) $account->balance, 2).') غير كافٍ.']);
+                throw ValidationException::withMessages(['financial_account_id' => __('رصيد «:name» (:balance) غير كافٍ.', ['name' => $account->name, 'balance' => number_format((float) $account->balance, 2)])]);
             }
             $advance = EmployeeAdvance::create([
                 'establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'branch_id' => $employee->branch_id,
@@ -69,10 +69,10 @@ class AdvanceService
             $amount = round($amount, 2);
             $open = round((float) $advance->amount - (float) $advance->recoveries()->sum('amount'), 2);
             if ($advance->status !== 'active') {
-                throw ValidationException::withMessages(['amount' => 'السلفة '.EmployeeAdvance::STATUSES[$advance->status].'.']);
+                throw ValidationException::withMessages(['amount' => __('السلفة :status.', ['status' => __(EmployeeAdvance::STATUSES[$advance->status])])]);
             }
             if ($amount <= 0 || $amount - $open > 0.004) {
-                throw ValidationException::withMessages(['amount' => 'يجب أن يكون المبلغ بين 0.01 و'.number_format($open, 2).' (الباقي بعد الأقساط المجدولة).']);
+                throw ValidationException::withMessages(['amount' => __('يجب أن يكون المبلغ بين 0.01 و:max (الباقي بعد الأقساط المجدولة).', ['max' => number_format($open, 2)])]);
             }
             $account = $this->account($advance->establishment_id, $accountId);
             $m = $this->movement($advance, $account, 'in', $amount, 'سداد سلفة '.$advance->number.' — '.$advance->employee->name.($note ? ' — '.$note : ''), $by);
@@ -89,7 +89,7 @@ class AdvanceService
         DB::transaction(function () use ($advance, $by) {
             $advance = EmployeeAdvance::whereKey($advance->id)->lockForUpdate()->firstOrFail();
             if ($advance->status !== 'active' || $advance->recoveries()->exists()) {
-                throw ValidationException::withMessages(['advance' => 'لا يمكن إلغاء سلفة عليها أقساط أو سداد (احذف المسودة أو سجّل السداد).']);
+                throw ValidationException::withMessages(['advance' => __('لا يمكن إلغاء سلفة عليها أقساط أو سداد (احذف المسودة أو سجّل السداد).')]);
             }
             $account = FinancialAccount::withTrashed()->findOrFail($advance->financial_account_id);
             $this->movement($advance, $account, 'in', (float) $advance->amount, 'إلغاء سلفة '.$advance->number.' — إرجاع المبلغ', $by);
@@ -145,7 +145,7 @@ class AdvanceService
     {
         $account = FinancialAccount::where('establishment_id', $establishmentId)->lockForUpdate()->find($id);
         if (! $account || ! $account->is_active) {
-            throw ValidationException::withMessages(['financial_account_id' => 'اختر حسابًا ماليًا فعّالًا.']);
+            throw ValidationException::withMessages(['financial_account_id' => __('اختر حسابًا ماليًا فعّالًا.')]);
         }
 
         return $account;

@@ -17,9 +17,9 @@ class SalesByPriceList extends SalesBreakdown
 
     public static function key(): string { return 'sales-by-price-list'; }
 
-    public static function title(): string { return 'المبيعات حسب قائمة الأسعار'; }
+    public static function title(): string { return __('المبيعات حسب قائمة الأسعار'); }
 
-    public static function description(): string { return 'مبيعات الجملة والشركات وكل قائمة أسعار أو مجموعة عملاء: الصافي، الربح، الهامش، والتوفير الممنوح للعملاء.'; }
+    public static function description(): string { return __('مبيعات الجملة والشركات وكل قائمة أسعار أو مجموعة عملاء: الصافي، الربح، الهامش، والتوفير الممنوح للعملاء.'); }
 
     public function filters(): array { return ['range', 'branch', 'pricing_view', 'invoice_type']; }
 
@@ -30,19 +30,19 @@ class SalesByPriceList extends SalesBreakdown
 
     private ?bool $group = null;
 
-    protected function dimensionLabel(): string { return $this->group ? 'مجموعة العملاء' : 'قائمة الأسعار'; }
+    protected function dimensionLabel(): string { return $this->group ? __('مجموعة العملاء') : __('قائمة الأسعار'); }
 
     protected function dimension(Builder $q): array
     {
         if ($this->group) {
             $q->leftJoin('parties', 'parties.id', '=', 'invoices.party_id')->leftJoin('customer_groups', 'customer_groups.id', '=', 'parties.customer_group_id');
 
-            return ['COALESCE(customer_groups.id, 0)', "COALESCE(customer_groups.name, 'بدون مجموعة')"];
+            return ['COALESCE(customer_groups.id, 0)', 'COALESCE(customer_groups.name, '.DB::escape(__('بدون مجموعة')).')'];
         }
         $q->leftJoin('invoices as orig', 'orig.id', '=', 'invoices.original_invoice_id')
             ->leftJoin('price_lists', 'price_lists.id', '=', DB::raw('COALESCE(invoices.price_list_id, orig.price_list_id)'));
 
-        return ['COALESCE(price_lists.id, 0)', "COALESCE(price_lists.name, 'سعر التجزئة (بدون قائمة)')"];
+        return ['COALESCE(price_lists.id, 0)', 'COALESCE(price_lists.name, '.DB::escape(__('سعر التجزئة (بدون قائمة)')).')'];
     }
 
     public function columns(ReportContext $ctx): array
@@ -50,8 +50,8 @@ class SalesByPriceList extends SalesBreakdown
         $this->group = $this->byGroup($ctx);
         $c = parent::columns($ctx);
 
-        return array_slice($c, 0, 1, true) + ['customers' => ['العملاء', 'int']] + array_slice($c, 1, 5, true)
-            + ['saving' => ['التوفير للعملاء', 'money'], 'saving_pct' => ['التوفير %', 'percent']] + array_slice($c, 6, null, true);
+        return array_slice($c, 0, 1, true) + ['customers' => [__('العملاء'), 'int']] + array_slice($c, 1, 5, true)
+            + ['saving' => [__('التوفير للعملاء'), 'money'], 'saving_pct' => [__('التوفير %'), 'percent']] + array_slice($c, 6, null, true);
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -93,10 +93,10 @@ class SalesByPriceList extends SalesBreakdown
         $listed = $rows->filter(fn ($r) => (int) $r['_k'] !== 0);
 
         return [
-            ['صافي المبيعات', $t['net'], 'money', null],
-            [$this->group ? 'مبيعات المجموعات' : 'مبيعات القوائم', $listed->sum('net'), 'money', null],
-            ['التوفير الممنوح', $t['saving'], 'money', 'warn'],
-            ['مجمل الربح', $t['profit'], 'money', 'good'],
+            [__('صافي المبيعات'), $t['net'], 'money', null],
+            [$this->group ? __('مبيعات المجموعات') : __('مبيعات القوائم'), $listed->sum('net'), 'money', null],
+            [__('التوفير الممنوح'), $t['saving'], 'money', 'warn'],
+            [__('مجمل الربح'), $t['profit'], 'money', 'good'],
         ];
     }
 }

@@ -131,7 +131,7 @@ class CashMovement extends Model
 
     public function methodLabel(): string
     {
-        return self::VOUCHER_METHODS[$this->method] ?? $this->method;
+        return __(self::VOUCHER_METHODS[$this->method] ?? $this->method);
     }
 
     public function cancelledBy(): BelongsTo

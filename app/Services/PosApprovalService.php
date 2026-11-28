@@ -56,10 +56,10 @@ class PosApprovalService
             ->where('cashier_id', $user->id)->where('cash_register_id', $register->id)
             ->whereNull('used_at')->where('expires_at', '>', now())->first() : null;
         if (! $approval) {
-            throw ValidationException::withMessages(['approval_token' => 'الخصم '.self::fmt($max).'% أعلى من حدك ('.self::fmt($limit).'%) — يحتاج موافقة المدير.']);
+            throw ValidationException::withMessages(['approval_token' => __('الخصم :max% أعلى من حدك (:limit%) — يحتاج موافقة المدير.', ['max' => self::fmt($max), 'limit' => self::fmt($limit)])]);
         }
         if ($max > (float) $approval->percent + 0.005) {
-            throw ValidationException::withMessages(['approval_token' => 'الخصم تغيّر بعد الموافقة: وافق المدير على '.self::fmt((float) $approval->percent).'% والفاتورة فيها '.self::fmt($max).'%.']);
+            throw ValidationException::withMessages(['approval_token' => __('الخصم تغيّر بعد الموافقة: وافق المدير على :approved% والفاتورة فيها :max%.', ['approved' => self::fmt((float) $approval->percent), 'max' => self::fmt($max)])]);
         }
 
         return $approval;
@@ -70,7 +70,7 @@ class PosApprovalService
     {
         $done = PosApproval::whereKey($approval->id)->whereNull('used_at')->update(['used_at' => now(), 'invoice_id' => $invoiceId]);
         if (! $done) {
-            throw ValidationException::withMessages(['approval_token' => 'موافقة المدير استُخدمت لفاتورة أخرى.']);
+            throw ValidationException::withMessages(['approval_token' => __('موافقة المدير استُخدمت لفاتورة أخرى.')]);
         }
     }
 
@@ -79,14 +79,14 @@ class PosApprovalService
     {
         $approver = self::byPin($cashier->establishment_id, $pin, $cashier->id);
         if (! $approver) {
-            throw ValidationException::withMessages(['pin' => 'الرمز غير صحيح.']);
+            throw ValidationException::withMessages(['pin' => __('الرمز غير صحيح.')]);
         }
         if (! $approver->hasPermission('approve') || ! $approver->canAccessBranch($register->branch_id)) {
-            throw ValidationException::withMessages(['pin' => "«{$approver->name}» ليست لديه صلاحية الموافقة في هذا الفرع."]);
+            throw ValidationException::withMessages(['pin' => __('«:name» ليست لديه صلاحية الموافقة في هذا الفرع.', ['name' => $approver->name])]);
         }
         $limit = self::limit($approver);
         if ($limit !== null && $percent > $limit + 0.005) {
-            throw ValidationException::withMessages(['pin' => "حد «{$approver->name}» ".self::fmt($limit).'% أقل من الخصم المطلوب ('.self::fmt($percent).'%).']);
+            throw ValidationException::withMessages(['pin' => __('حد «:name» :limit% أقل من الخصم المطلوب (:percent%).', ['name' => $approver->name, 'limit' => self::fmt($limit), 'percent' => self::fmt($percent)])]);
         }
         $token = Str::random(40);
         $approval = PosApproval::create([

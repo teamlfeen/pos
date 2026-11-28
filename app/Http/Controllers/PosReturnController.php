@@ -27,10 +27,10 @@ class PosReturnController extends Controller
         $q = trim((string) $request->validate(['q' => ['required', 'string', 'max:300']])['q']);
         $invoice = $this->find($request->user()->establishment_id, $q);
         if (! $invoice) {
-            throw ValidationException::withMessages(['q' => 'لم يُعثر على فاتورة بهذا الرقم.']);
+            throw ValidationException::withMessages(['q' => __('لم يُعثر على فاتورة بهذا الرقم.')]);
         }
         if ($invoice->kind !== 'sale' || $invoice->status !== 'issued') {
-            throw ValidationException::withMessages(['q' => "المستند {$invoice->number} ليس فاتورة بيع قابلة للإرجاع."]);
+            throw ValidationException::withMessages(['q' => __('المستند :number ليس فاتورة بيع قابلة للإرجاع.', ['number' => $invoice->number])]);
         }
 
         return response()->json($this->payload($invoice));

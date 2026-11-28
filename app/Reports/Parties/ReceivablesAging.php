@@ -12,19 +12,19 @@ class ReceivablesAging extends Report
 {
     public static function key(): string { return 'receivables-aging'; }
 
-    public static function title(): string { return 'أعمار الذمم والمتأخرات'; }
+    public static function title(): string { return __('أعمار الذمم والمتأخرات'); }
 
     public static function group(): string { return 'parties'; }
 
-    public static function description(): string { return 'رصيد كل عميل أو مورد موزّع على فترات التأخير من تاريخ الاستحقاق (حسب مدة السداد) — للتحصيل والمتابعة.'; }
+    public static function description(): string { return __('رصيد كل عميل أو مورد موزّع على فترات التأخير من تاريخ الاستحقاق (حسب مدة السداد) — للتحصيل والمتابعة.'); }
 
     public function filters(): array { return ['party_type']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['code' => ['الرقم', 'code'], 'name' => ['الاسم', 'text'], 'phone' => ['الجوال', 'code'], 'terms' => ['مدة السداد', 'text'],
-            ...collect(Aging::BUCKETS)->map(fn ($l) => [$l, 'money'])->all(),
-            'unlinked' => ['غير مرتبط بفاتورة', 'money'], 'total' => ['الرصيد', 'money'], 'max_days' => ['أقدم تأخير (يوم)', 'int']];
+        return ['code' => [__('الرقم'), 'code'], 'name' => [__('الاسم'), 'text'], 'phone' => [__('الجوال'), 'code'], 'terms' => [__('مدة السداد'), 'text'],
+            ...collect(Aging::BUCKETS)->map(fn ($l) => [__($l), 'money'])->all(),
+            'unlinked' => [__('غير مرتبط بفاتورة'), 'money'], 'total' => [__('الرصيد'), 'money'], 'max_days' => [__('أقدم تأخير (يوم)'), 'int']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -33,7 +33,7 @@ class ReceivablesAging extends Report
 
         return Aging::parties($ctx->estId, $side)->map(fn ($r) => [
             'code' => $r['party']->code, 'name' => $r['party']->name, 'phone' => $r['party']->phone ?? '—',
-            'terms' => $r['party']->payment_terms_days ? $r['party']->payment_terms_days.' يوم' : 'فوري',
+            'terms' => $r['party']->payment_terms_days ? __(':days يوم', ['days' => $r['party']->payment_terms_days]) : __('فوري'),
             ...$r['buckets'], 'unlinked' => $r['unlinked'], 'total' => $r['total'], 'max_days' => max(0, $r['max_days']),
             '_over' => $r['buckets']['over'] > 0,
         ]);
@@ -52,7 +52,7 @@ class ReceivablesAging extends Report
     {
         $overdue = ($t['d30'] ?? 0) + ($t['d60'] ?? 0) + ($t['d90'] ?? 0) + ($t['over'] ?? 0);
 
-        return [['إجمالي الرصيد', $t['total'] ?? 0, 'money', null], ['غير مستحق بعد', $t['current'] ?? 0, 'money', null],
-            ['متأخر', $overdue, 'money', 'warn'], ['متأخر أكثر من 90 يوم', $t['over'] ?? 0, 'money', 'bad']];
+        return [[__('إجمالي الرصيد'), $t['total'] ?? 0, 'money', null], [__('غير مستحق بعد'), $t['current'] ?? 0, 'money', null],
+            [__('متأخر'), $overdue, 'money', 'warn'], [__('متأخر أكثر من 90 يوم'), $t['over'] ?? 0, 'money', 'bad']];
     }
 }

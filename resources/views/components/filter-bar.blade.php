@@ -16,18 +16,18 @@
     @if ($range)
         <div class="w-full flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-xs sm:w-auto dark:bg-slate-800">
             @foreach ($quick as $label => [$a, $b])
-                <button type="button" onclick="const f = this.form; f.from.value = '{{ $a }}'; f.to.value = '{{ $b }}'; f.requestSubmit()" @class(['rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $range->dates() === [$a, $b], 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $range->dates() !== [$a, $b]])>{{ $label }}</button>
+                <button type="button" onclick="const f = this.form; f.from.value = '{{ $a }}'; f.to.value = '{{ $b }}'; f.requestSubmit()" @class(['rounded-lg px-3 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $range->dates() === [$a, $b], 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $range->dates() !== [$a, $b]])>{{ __($label) }}</button>
             @endforeach
         </div>
-        <div><label class="label !text-xs">من</label><input type="date" name="from" value="{{ $range->from->toDateString() }}" class="input !w-40"></div>
-        <div><label class="label !text-xs">إلى</label><input type="date" name="to" value="{{ $range->to->toDateString() }}" class="input !w-40"></div>
+        <div><label class="label !text-xs">{{ __('من') }}</label><input type="date" name="from" value="{{ $range->from->toDateString() }}" class="input !w-40"></div>
+        <div><label class="label !text-xs">{{ __('إلى') }}</label><input type="date" name="to" value="{{ $range->to->toDateString() }}" class="input !w-40"></div>
     @endif
     {{ $slot }}
     @if ($search !== null)
-        <div class="min-w-48 flex-1"><label class="label !text-xs">بحث</label><input name="q" value="{{ request('q') }}" class="input" placeholder="{{ $search }}"></div>
+        <div class="min-w-48 flex-1"><label class="label !text-xs">{{ __('بحث') }}</label><input name="q" value="{{ request('q') }}" class="input" placeholder="{{ $search }}"></div>
     @endif
-    <button class="btn btn-primary">تطبيق</button>
+    <button class="btn btn-primary">{{ __('تطبيق') }}</button>
     @if (collect(request()->except('page'))->except(array_keys($keep))->filter()->isNotEmpty())
-        <a href="{{ url()->current().($keep ? '?'.http_build_query(array_filter($keep)) : '') }}" class="btn btn-ghost">مسح</a>
+        <a href="{{ url()->current().($keep ? '?'.http_build_query(array_filter($keep)) : '') }}" class="btn btn-ghost">{{ __('مسح') }}</a>
     @endif
 </form>

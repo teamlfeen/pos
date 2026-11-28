@@ -69,7 +69,7 @@ class UserController extends Controller
             $user->branches()->sync($data['branches']);
         });
 
-        return back()->with('status', 'تمت إضافة المستخدم «'.$data['name'].'».');
+        return back()->with('status', __('تمت إضافة المستخدم «:name».', ['name' => $data['name']]));
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -97,7 +97,7 @@ class UserController extends Controller
             }
         });
 
-        return back()->with('status', 'تم تحديث المستخدم «'.$user->name.'».');
+        return back()->with('status', __('تم تحديث المستخدم «:name».', ['name' => $user->name]));
     }
 
     public function storeRole(Request $request): RedirectResponse
@@ -106,7 +106,7 @@ class UserController extends Controller
         $data = $this->validatedRole($request);
         Role::create($data + ['establishment_id' => $request->user()->establishment_id]);
 
-        return back()->with('status', 'تمت إضافة الدور «'.$data['name'].'».');
+        return back()->with('status', __('تمت إضافة الدور «:name».', ['name' => $data['name']]));
     }
 
     public function updateRole(Request $request, Role $role): RedirectResponse
@@ -114,7 +114,7 @@ class UserController extends Controller
         abort_unless($request->user()->can('users') && $role->establishment_id === $request->user()->establishment_id, 403);
         $role->update($this->validatedRole($request, $role));
 
-        return back()->with('status', 'تم تحديث الدور «'.$role->name.'».');
+        return back()->with('status', __('تم تحديث الدور «:name».', ['name' => $role->name]));
     }
 
     private function validated(Request $request, ?User $user = null): array
@@ -133,15 +133,15 @@ class UserController extends Controller
             'pos_pin' => ['nullable', 'digits_between:4,6'],
             'clear_pin' => ['boolean'],
         ], [
-            'pos_pin.digits_between' => 'رمز الموافقة من 4 إلى 6 أرقام.',
-            'branches.required' => 'اختر فرعًا واحدًا على الأقل.',
-            'phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).',
+            'pos_pin.digits_between' => __('رمز الموافقة من 4 إلى 6 أرقام.'),
+            'branches.required' => __('اختر فرعًا واحدًا على الأقل.'),
+            'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
         ]);
         $data['is_active'] = $request->boolean('is_active');
         $data['branches'] ??= [];
         // رمز الموافقة: فاضي = بدون تغيير، ولازم يكون مختلف عن رموز باقي المستخدمين (يتعرف المدير من رمزه)
         if (! empty($data['pos_pin']) && PosApprovalService::byPin($estId, $data['pos_pin'], $user?->id)) {
-            throw ValidationException::withMessages(['pos_pin' => 'رمز الموافقة مستخدم لمستخدم آخر — اختر رمزًا مختلفًا.']);
+            throw ValidationException::withMessages(['pos_pin' => __('رمز الموافقة مستخدم لمستخدم آخر — اختر رمزًا مختلفًا.')]);
         }
         if ($request->boolean('clear_pin')) {
             $data['pos_pin'] = null;

@@ -48,7 +48,7 @@ class ProductVariantController extends Controller
         $this->variants->saveOptions($product, $data['options']);
         $added = Product::where('parent_id', $product->id)->count() - $before;
 
-        return redirect()->route('products.variants', $product)->with('status', $added > 0 ? 'تم توليد '.$added.' متغير جديد — راجع الرموز والباركود والأسعار.' : 'تم حفظ الخيارات.');
+        return redirect()->route('products.variants', $product)->with('status', $added > 0 ? __('تم توليد :count متغير جديد — راجع الرموز والباركود والأسعار.', ['count' => $added]) : __('تم حفظ الخيارات.'));
     }
 
     public function update(Request $request, Product $product): RedirectResponse
@@ -61,10 +61,10 @@ class ProductVariantController extends Controller
             'variants.*.price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'variants.*.cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'variants.*.is_active' => ['nullable', 'boolean'],
-        ], ['variants.*.sku.required' => 'لكل متغير رمز (SKU).', 'variants.*.sku.alpha_dash' => 'الرمز حروف وأرقام وشرطات فقط.']);
+        ], ['variants.*.sku.required' => __('لكل متغير رمز (SKU).'), 'variants.*.sku.alpha_dash' => __('الرمز حروف وأرقام وشرطات فقط.')]);
         $this->variants->saveRows($product, $data['variants']);
 
-        return back()->with('status', 'تم حفظ المتغيرات.');
+        return back()->with('status', __('تم حفظ المتغيرات.'));
     }
 
     private function authorizeProduct(Request $request, Product $product, bool $edit = false): void

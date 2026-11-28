@@ -14,7 +14,7 @@ class CustomerGroupController extends Controller
     {
         $g = CustomerGroup::create($this->validated($request) + ['establishment_id' => $request->user()->establishment_id]);
 
-        return redirect()->route('price-lists.index', ['tab' => 'groups'])->with('status', 'تمت إضافة المجموعة «'.$g->name.'».');
+        return redirect()->route('price-lists.index', ['tab' => 'groups'])->with('status', __('تمت إضافة المجموعة «:name».', ['name' => $g->name]));
     }
 
     public function update(Request $request, CustomerGroup $group): RedirectResponse
@@ -22,7 +22,7 @@ class CustomerGroupController extends Controller
         abort_unless($group->establishment_id === $request->user()->establishment_id, 404);
         $group->update($this->validated($request, $group));
 
-        return back()->with('status', 'تم تحديث المجموعة «'.$group->name.'».');
+        return back()->with('status', __('تم تحديث المجموعة «:name».', ['name' => $group->name]));
     }
 
     public function destroy(Request $request, CustomerGroup $group): RedirectResponse
@@ -31,7 +31,7 @@ class CustomerGroupController extends Controller
         $n = $group->parties()->count();
         $group->delete(); // العملاء يبقون بدون مجموعة (nullOnDelete)
 
-        return back()->with('status', 'تم حذف المجموعة «'.$group->name.'»'.($n ? " وفك ربط {$n} عميل" : '').'.');
+        return back()->with('status', ($n ? __('تم حذف المجموعة «:name» وفك ربط :count عميل.', ['name' => $group->name, 'count' => $n]) : __('تم حذف المجموعة «:name».', ['name' => $group->name])));
     }
 
     private function validated(Request $request, ?CustomerGroup $group = null): array
@@ -42,6 +42,6 @@ class CustomerGroupController extends Controller
             'name' => ['required', 'string', 'max:120', Rule::unique('customer_groups')->where('establishment_id', $estId)->ignore($group?->id)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['name.unique' => 'توجد مجموعة بنفس الاسم.']);
+        ], ['name.unique' => __('توجد مجموعة بنفس الاسم.')]);
     }
 }

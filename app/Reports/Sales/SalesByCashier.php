@@ -8,11 +8,11 @@ class SalesByCashier extends SalesBreakdown
 {
     public static function key(): string { return 'sales-by-cashier'; }
 
-    public static function title(): string { return 'المبيعات حسب الكاشير'; }
+    public static function title(): string { return __('المبيعات حسب الكاشير'); }
 
-    public static function description(): string { return 'أداء كل موظف: عدد الفواتير والمرتجعات ومتوسط الفاتورة.'; }
+    public static function description(): string { return __('أداء كل موظف: عدد الفواتير والمرتجعات ومتوسط الفاتورة.'); }
 
-    protected function dimensionLabel(): string { return 'الكاشير'; }
+    protected function dimensionLabel(): string { return __('الكاشير'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'register']; }
 

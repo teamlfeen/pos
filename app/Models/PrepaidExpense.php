@@ -78,6 +78,6 @@ class PrepaidExpense extends Model
 
     public function typeLabel(): string
     {
-        return CashMovement::EXPENSE_TYPES[$this->expense_type] ?? $this->expense_type;
+        return __(CashMovement::EXPENSE_TYPES[$this->expense_type] ?? $this->expense_type);
     }
 }

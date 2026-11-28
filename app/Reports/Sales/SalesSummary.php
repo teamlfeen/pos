@@ -11,20 +11,20 @@ class SalesSummary extends Report
 {
     public static function key(): string { return 'sales-summary'; }
 
-    public static function title(): string { return 'ملخص المبيعات حسب الفترة'; }
+    public static function title(): string { return __('ملخص المبيعات حسب الفترة'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'المبيعات والمرتجعات والضريبة ومجمل الربح يوميًا أو أسبوعيًا أو شهريًا.'; }
+    public static function description(): string { return __('المبيعات والمرتجعات والضريبة ومجمل الربح يوميًا أو أسبوعيًا أو شهريًا.'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'register', 'invoice_type', 'group_by']; }
 
     public function columns(ReportContext $ctx): array
     {
         return [
-            'label' => ['الفترة', 'text'], 'count' => ['الفواتير', 'int'], 'sales' => ['المبيعات', 'money'],
-            'returns' => ['المرتجعات', 'money'], 'net' => ['الصافي', 'money'], 'vat' => ['الضريبة', 'money'],
-            'net_ex' => ['الصافي قبل الضريبة', 'money'], 'cogs' => ['التكلفة', 'money'], 'profit' => ['مجمل الربح', 'money'], 'margin' => ['الهامش', 'percent'],
+            'label' => [__('الفترة'), 'text'], 'count' => [__('الفواتير'), 'int'], 'sales' => [__('المبيعات'), 'money'],
+            'returns' => [__('المرتجعات'), 'money'], 'net' => [__('الصافي'), 'money'], 'vat' => [__('الضريبة'), 'money'],
+            'net_ex' => [__('الصافي قبل الضريبة'), 'money'], 'cogs' => [__('التكلفة'), 'money'], 'profit' => [__('مجمل الربح'), 'money'], 'margin' => [__('الهامش'), 'percent'],
         ];
     }
 
@@ -54,11 +54,11 @@ class SalesSummary extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         return $t ? [
-            ['صافي المبيعات', $t['net'], 'money', null],
-            ['عدد الفواتير', $t['count'], 'int', null],
-            ['متوسط الفاتورة', $t['count'] ? $t['sales'] / $t['count'] : 0, 'money', null],
-            ['مجمل الربح', $t['profit'], 'money', 'good'],
-            ['المرتجعات', $t['returns'], 'money', 'bad'],
+            [__('صافي المبيعات'), $t['net'], 'money', null],
+            [__('عدد الفواتير'), $t['count'], 'int', null],
+            [__('متوسط الفاتورة'), $t['count'] ? $t['sales'] / $t['count'] : 0, 'money', null],
+            [__('مجمل الربح'), $t['profit'], 'money', 'good'],
+            [__('المرتجعات'), $t['returns'], 'money', 'bad'],
         ] : [];
     }
 }

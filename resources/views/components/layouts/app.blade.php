@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'لوحة التحكم' }} — {{ config('app.name') }}</title>
+    <title>{{ $title ?? __('لوحة التحكم') }} — {{ config('app.name') }}</title>
     <script>
         // قبل الرسم عشان ما يومض الوضع الفاتح
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
     </script>
-    <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }};</script>
+    <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -136,26 +136,26 @@
             </div>
         </div>
         @if ($inSettings)
-            <div class="rail-text mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">الإعدادات</div>
+            <div class="rail-text mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('الإعدادات') }}</div>
         @endif
         {{-- أقسام السايد بار أكورديون: الضغط على القسم يفتحه ويقفل الثاني، وقسم الصفحة الحالية مفتوح (app.js: data-nav-toggle) --}}
-        <nav class="-mx-1 flex-1 space-y-1 overflow-y-auto px-1" aria-label="القائمة">
+        <nav class="-mx-1 flex-1 space-y-1 overflow-y-auto px-1" aria-label="{{ __('القائمة') }}">
             @foreach ($groups as $group => $items)
                 @php $open = ! $group || collect($items)->contains(fn ($i) => $isActive($i[0])); @endphp
                 <div @class(['space-y-1', 'pb-2' => ! $group]) data-nav-group>
                     @if ($group)
-                        <button type="button" class="nav-group" data-nav-toggle aria-expanded="{{ $open ? 'true' : 'false' }}" title="{{ $group }}">
+                        <button type="button" class="nav-group" data-nav-toggle aria-expanded="{{ $open ? 'true' : 'false' }}" title="{{ __($group) }}">
                             <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $groupIcons[$group] ?? $items[0][2] }}"/></svg>
-                            <span class="rail-text flex-1 truncate text-start">{{ $group }}</span>
+                            <span class="rail-text flex-1 truncate text-start">{{ __($group) }}</span>
                             @if (collect($items)->contains(fn ($i) => $isActive($i[0])))<span class="rail-text size-1.5 rounded-full bg-current" aria-hidden="true"></span>@endif
                             <svg class="nav-chev rail-text size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                         </button>
                     @endif
                     <div @class(['space-y-0.5', 'nav-items' => (bool) $group]) data-nav-items @if (! $open) hidden @endif>
                         @foreach ($items as [$route, $label, $icon])
-                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ $label }}" @if ($isActive($route)) aria-current="page" @endif>
+                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ __($label) }}" @if ($isActive($route)) aria-current="page" @endif>
                                 <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                                <span class="rail-text truncate">{{ $label }}</span>
+                                <span class="rail-text truncate">{{ __($label) }}</span>
                             </a>
                         @endforeach
                     </div>
@@ -171,9 +171,9 @@
         <header class="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
             {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
             <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->name }}">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
-            <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="الشاشات المفتوحة">
+            <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="{{ __('الشاشات المفتوحة') }}">
                 <div id="wsTabs" class="flex min-w-0 items-center gap-1 overflow-x-auto"></div>
-                <button type="button" id="wsNew" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="تبويب جديد (Alt+T)" aria-label="تبويب جديد">
+                <button type="button" id="wsNew" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('تبويب جديد') }} (Alt+T)" aria-label="{{ __('تبويب جديد') }}">
                     <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
             </div>
@@ -181,25 +181,25 @@
                 {{-- زر واحد للتنقل: من لوحة التحكم إلى الإعدادات، ومن الإعدادات إلى لوحة التحكم --}}
                 @if ($canSettings)
                     @if ($inSettings)
-                        <a href="{{ route('dashboard') }}" class="flex h-10 items-center gap-2 rounded-full bg-brand-600 px-3 text-sm font-semibold text-on-brand hover:opacity-90 sm:px-4" title="لوحة التحكم">
-                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z"/></svg><span class="hidden sm:inline">لوحة التحكم</span>
+                        <a href="{{ route('dashboard') }}" class="flex h-10 items-center gap-2 rounded-full bg-brand-600 px-3 text-sm font-semibold text-on-brand hover:opacity-90 sm:px-4" title="{{ __('لوحة التحكم') }}">
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z"/></svg><span class="hidden sm:inline">{{ __('لوحة التحكم') }}</span>
                         </a>
                     @else
-                        <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full border border-slate-200 px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:border-slate-700 dark:hover:bg-slate-800" title="الإعدادات">
-                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg><span class="hidden sm:inline">الإعدادات</span>
+                        <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full border border-slate-200 px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}">
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg><span class="hidden sm:inline">{{ __('الإعدادات') }}</span>
                         </a>
                     @endif
                 @endif
                 {{-- الجرس: تنبيهات تحتاج إجراء حسب الصلاحية --}}
                 @php $alerts = \App\Support\Alerts::for($u); $urgent = collect($alerts)->whereIn('level', ['bad', 'warn'])->count(); $mine = $u->unreadNotifications()->limit(6)->get(); $bell = count($alerts) + $mine->count(); @endphp
                 <details class="relative">
-                    <summary class="relative grid size-10 cursor-pointer list-none place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="التنبيهات" aria-label="التنبيهات">
+                    <summary class="relative grid size-10 cursor-pointer list-none place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('التنبيهات') }}" aria-label="{{ __('التنبيهات') }}">
                         <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 004 0"/></svg>
                         @if ($bell)<span @class(['absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white tabular-nums', 'bg-rose-600' => $urgent || $mine->isNotEmpty(), 'bg-slate-500' => ! $urgent && $mine->isEmpty()])>{{ $bell }}</span>@endif
                     </summary>
                     <div class="fixed inset-x-3 top-16 z-20 max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-96 dark:border-slate-700 dark:bg-slate-900">
                         @if ($mine->isNotEmpty())
-                            <div class="flex items-center justify-between px-3 py-2"><span class="text-sm font-semibold">إشعاراتي</span><form method="POST" action="{{ route('my-notifications.read-all') }}">@csrf<button class="text-xs text-slate-500 hover:underline">تعليم الكل كمقروء</button></form></div>
+                            <div class="flex items-center justify-between px-3 py-2"><span class="text-sm font-semibold">{{ __('إشعاراتي') }}</span><form method="POST" action="{{ route('my-notifications.read-all') }}">@csrf<button class="text-xs text-slate-500 hover:underline">{{ __('تعليم الكل كمقروء') }}</button></form></div>
                             @foreach ($mine as $n)
                                 <a href="{{ route('my-notifications.open', $n->id) }}" class="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">
                                     <span @class(['mt-1.5 size-2 shrink-0 rounded-full', 'bg-emerald-500' => ($n->data['tone'] ?? '') === 'good', 'bg-rose-500' => ($n->data['tone'] ?? '') === 'bad', 'bg-slate-400' => ! in_array($n->data['tone'] ?? '', ['good', 'bad'], true)])></span>
@@ -209,7 +209,7 @@
                             @endforeach
                             <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
                         @endif
-                        <div class="px-3 py-2 text-sm font-semibold">يحتاج انتباهك</div>
+                        <div class="px-3 py-2 text-sm font-semibold">{{ __('يحتاج انتباهك') }}</div>
                         @include('partials.alerts-list')
                     </div>
                 </details>
@@ -218,7 +218,7 @@
                     <input type="hidden" name="locale" value="{{ app()->getLocale() === 'en' ? 'ar' : 'en' }}">
                     <button class="grid size-10 place-items-center rounded-full border border-slate-200 text-sm font-bold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ app()->getLocale() === 'en' ? 'العربية' : 'English' }}" aria-label="{{ app()->getLocale() === 'en' ? 'العربية' : 'English' }}" @if (app()->getLocale() === 'en') lang="ar" @else lang="en" @endif>{{ app()->getLocale() === 'en' ? 'ع' : 'EN' }}</button>
                 </form>
-                <button type="button" onclick="toggleTheme()" class="hidden size-10 place-items-center sm:grid rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="الوضع الفاتح/الداكن">
+                <button type="button" onclick="toggleTheme()" class="hidden size-10 place-items-center sm:grid rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الوضع الفاتح/الداكن') }}">
                     <svg class="size-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
                     <svg class="hidden size-5 dark:block" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
                 </button>
@@ -230,17 +230,17 @@
                         <svg class="size-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                     </summary>
                     <div class="absolute end-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                        <div class="px-3 py-2"><div class="font-semibold">{{ $u->name }}</div><div class="text-xs text-slate-500">{{ $u->roleName() }} · <span dir="ltr">{{ $u->email }}</span></div></div>
+                        <div class="px-3 py-2"><div class="font-semibold">{{ $u->name }}</div><div class="text-xs text-slate-500">{{ __($u->roleName()) }} · <span dir="ltr">{{ $u->email }}</span></div></div>
                         <form method="POST" action="{{ route('locale') }}" class="sm:hidden">@csrf<input type="hidden" name="locale" value="{{ app()->getLocale() === 'en' ? 'ar' : 'en' }}"><button class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">{{ app()->getLocale() === 'en' ? 'العربية' : 'English' }}</button></form>
-                        <button type="button" onclick="toggleTheme()" class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 sm:hidden dark:hover:bg-slate-800"><span class="dark:hidden">الوضع الداكن</span><span class="hidden dark:inline">الوضع الفاتح</span></button>
-                        <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800" onsubmit="window.caches?.delete('sabeel-pos-v1')">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">تسجيل الخروج</button></form>
+                        <button type="button" onclick="toggleTheme()" class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 sm:hidden dark:hover:bg-slate-800"><span class="dark:hidden">{{ __('الوضع الداكن') }}</span><span class="hidden dark:inline">{{ __('الوضع الفاتح') }}</span></button>
+                        <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800" onsubmit="window.caches?.delete('sabeel-pos-v1')">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('تسجيل الخروج') }}</button></form>
                     </div>
                 </details>
             </div>
         </header>
         <nav id="mobileNav" class="print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
-                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ $label }}</a>
+                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}</a>
             @endforeach
         </nav>
 
@@ -254,8 +254,8 @@
             {{-- عنوان الصفحة وأزرارها ثابتة تحت الرأس عند التمرير (الشاشات من sm؛ --stick = ارتفاع الرأس، من app.js) --}}
             <div id="pageHead" @class(['-mx-6 mb-3 flex flex-wrap items-end justify-between gap-3 bg-slate-50 px-6 py-3 transition-shadow print:hidden 2xl:-mx-10 2xl:px-10 dark:bg-slate-950', 'sm:sticky sm:top-[var(--stick,0px)] sm:z-[25]' => ! request()->routeIs('pos')])>
                 <div>
-                    <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $title ?? 'لوحة التحكم' }}</h1>
-                    <p class="mt-1 text-sm text-slate-500">{{ $subtitle ?? 'آخر تحديث: '.now()->timezone(config('app.display_timezone'))->translatedFormat('H:i') }}</p>
+                    <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $title ?? __('لوحة التحكم') }}</h1>
+                    <p class="mt-1 text-sm text-slate-500">{{ $subtitle ?? __('آخر تحديث: :time', ['time' => now()->timezone(config('app.display_timezone'))->translatedFormat('H:i')]) }}</p>
                 </div>
                 @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset
             </div>
@@ -264,12 +264,12 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>
                         @if ($platformSub->state() === 'trial')
-                            فترة التجربة المجانية لباقة «{{ $platformSub->plan->name }}»: المتبقي {{ \App\Models\Subscription::daysText($platformSub->daysLeft()) }}.
+                            {{ __('فترة التجربة المجانية لباقة «:plan»: المتبقي :days.', ['plan' => $platformSub->plan->name, 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
                         @else
-                            انتهت الفترة المدفوعة في {{ $platformSub->ends_at->timezone(config('app.display_timezone'))->format('d/m/Y') }}. جدّد الاشتراك قبل إيقاف الدخول.
+                            {{ __('انتهت الفترة المدفوعة في :date. جدّد الاشتراك قبل إيقاف الدخول.', ['date' => $platformSub->ends_at->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
                         @endif
                     </span>
-                    @if ($u->isOwner())<a href="{{ route('subscription.show') }}" class="btn btn-primary">الاشتراك والدفع</a>@endif
+                    @if ($u->isOwner())<a href="{{ route('subscription.show') }}" class="btn btn-primary">{{ __('الاشتراك والدفع') }}</a>@endif
                 </div>
             @endif
             @if (session('status'))

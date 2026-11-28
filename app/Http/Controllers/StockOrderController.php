@@ -56,6 +56,6 @@ class StockOrderController extends Controller
         $order = $service->create($data['type'], $data, $request->user());
 
         return redirect()->route('stock-orders.index', ['type' => $order->type])
-            ->with('status', StockOrder::TYPES[$order->type].' '.$order->number.' — تم.');
+            ->with('status', __(':type :number — تم.', ['type' => __(StockOrder::TYPES[$order->type]), 'number' => $order->number]));
     }
 }

@@ -147,7 +147,7 @@ class Quotation extends Model
 
     public function customerName(): string
     {
-        return $this->party?->name ?? $this->buyer_name ?? 'عميل';
+        return $this->party?->name ?? $this->buyer_name ?? __('عميل');
     }
 
     public function customerPhone(): ?string
@@ -165,8 +165,8 @@ class Quotation extends Model
         if (str_starts_with($phone, '05')) {
             $phone = '966'.substr($phone, 1);
         }
-        $title = $this->order_number ? 'أمر البيع' : 'عرض السعر';
-        $text = "مرحبًا {$this->customerName()}،\n{$title} {$this->displayNumber()} بمبلغ ".number_format((float) $this->total, 2)." ر.س\n".route('quotations.public', $this->public_token);
+        $title = $this->order_number ? __('أمر البيع') : __('عرض السعر');
+        $text = __("مرحبًا :customer،\n:title :number بمبلغ :amount ر.س\n:url", ['customer' => $this->customerName(), 'title' => $title, 'number' => $this->displayNumber(), 'amount' => number_format((float) $this->total, 2), 'url' => route('quotations.public', $this->public_token)]);
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

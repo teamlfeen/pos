@@ -9,11 +9,11 @@ class SalesByHour extends SalesBreakdown
 {
     public static function key(): string { return 'sales-by-hour'; }
 
-    public static function title(): string { return 'المبيعات حسب الساعة'; }
+    public static function title(): string { return __('المبيعات حسب الساعة'); }
 
-    public static function description(): string { return 'أوقات الذروة خلال اليوم لترتيب الورديات والموظفين.'; }
+    public static function description(): string { return __('أوقات الذروة خلال اليوم لترتيب الورديات والموظفين.'); }
 
-    protected function dimensionLabel(): string { return 'الساعة'; }
+    protected function dimensionLabel(): string { return __('الساعة'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier']; }
 

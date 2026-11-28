@@ -43,9 +43,9 @@
 <body>
 @unless ($forPdf)
     <div class="toolbar">
-        <button type="button" class="primary" onclick="window.print()">طباعة</button>
-        <a href="{{ $pdfUrl ?? '#' }}">تحميل PDF</a>
-        @isset($thermalUrl)<a href="{{ $thermalUrl }}">طباعة حرارية</a>@endisset
+        <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
+        <a href="{{ $pdfUrl ?? '#' }}">{{ __('تحميل PDF') }}</a>
+        @isset($thermalUrl)<a href="{{ $thermalUrl }}">{{ __('طباعة حرارية') }}</a>@endisset
     </div>
 @endunless
 <div class="page">

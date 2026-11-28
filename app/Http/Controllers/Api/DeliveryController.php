@@ -67,7 +67,7 @@ class DeliveryController extends Controller
         $this->own($request, $order);
         $data = $request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]);
         if ($data['method'] === 'card') {
-            abort_unless(PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->whereKey($data['payment_terminal_id'])->exists(), 422, 'جهاز الشبكة ليس من فرعك.');
+            abort_unless(PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->whereKey($data['payment_terminal_id'])->exists(), 422, __('جهاز الشبكة ليس من فرعك.'));
         }
         $this->orders->deliver($order, $request->user(), $data['method'], $data['payment_terminal_id'] ?? null);
 
@@ -78,7 +78,7 @@ class DeliveryController extends Controller
     public function arrived(Request $request, OnlineOrder $order): JsonResponse
     {
         $this->own($request, $order);
-        abort_unless($order->status === 'out_for_delivery', 422, 'الطلب ليس في الطريق.');
+        abort_unless($order->status === 'out_for_delivery', 422, __('الطلب ليس في الطريق.'));
         $order->arrived_at ??= now();
         $order->save();
 

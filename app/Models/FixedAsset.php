@@ -61,7 +61,7 @@ class FixedAsset extends Model
 
     public function categoryLabel(): string
     {
-        return self::CATEGORIES[$this->category][0] ?? $this->category;
+        return __(self::CATEGORIES[$this->category][0] ?? $this->category);
     }
 
     public function ledgerKey(): string
@@ -128,9 +128,9 @@ class FixedAsset extends Model
     public function statusLabel(): string
     {
         return match (true) {
-            $this->status === 'disposed' => ($this->disposal_type === 'sale' ? 'مباع' : 'مُتلف'),
-            $this->fullyDepreciated() => 'مُهلك بالكامل',
-            default => 'قيد الاستخدام',
+            $this->status === 'disposed' => ($this->disposal_type === 'sale' ? __('مباع') : __('مُتلف')),
+            $this->fullyDepreciated() => __('مُهلك بالكامل'),
+            default => __('قيد الاستخدام'),
         };
     }
 

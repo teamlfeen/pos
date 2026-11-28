@@ -83,7 +83,7 @@ class WarrantyController extends Controller
         abort_unless($request->user()->can('stock'), 403);
         WarrantyAgent::create($this->validated($request) + ['establishment_id' => $request->user()->establishment_id]);
 
-        return back()->with('status', 'تمت إضافة الوكيل.');
+        return back()->with('status', __('تمت إضافة الوكيل.'));
     }
 
     public function update(Request $request, WarrantyAgent $agent): RedirectResponse
@@ -91,7 +91,7 @@ class WarrantyController extends Controller
         abort_unless($request->user()->can('stock') && $agent->establishment_id === $request->user()->establishment_id, 403);
         $agent->update($this->validated($request));
 
-        return back()->with('status', 'تم تحديث بيانات الوكيل.');
+        return back()->with('status', __('تم تحديث بيانات الوكيل.'));
     }
 
     private function validated(Request $request): array

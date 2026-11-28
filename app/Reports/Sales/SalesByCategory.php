@@ -8,9 +8,9 @@ class SalesByCategory extends SalesByProduct
 
     public static function key(): string { return 'sales-by-category'; }
 
-    public static function title(): string { return 'المبيعات حسب التصنيف'; }
+    public static function title(): string { return __('المبيعات حسب التصنيف'); }
 
-    public static function description(): string { return 'أداء كل تصنيف: الكمية والمبيعات والربح ونسبته من الإجمالي.'; }
+    public static function description(): string { return __('أداء كل تصنيف: الكمية والمبيعات والربح ونسبته من الإجمالي.'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier']; }
 }

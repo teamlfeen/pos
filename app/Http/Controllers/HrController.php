@@ -128,7 +128,7 @@ class HrController extends Controller
         $data = $this->validated($request, $u);
         $employee = Employee::create($data + ['establishment_id' => $u->establishment_id, 'code' => $data['code'] ?? Employee::nextCode($u->establishment_id)]);
 
-        return redirect()->route('hr.employees.show', $employee)->with('status', 'تمت إضافة الموظف '.$employee->name.'.');
+        return redirect()->route('hr.employees.show', $employee)->with('status', __('تمت إضافة الموظف :name.', ['name' => $employee->name]));
     }
 
     public function update(Request $request, Employee $employee): RedirectResponse
@@ -136,7 +136,7 @@ class HrController extends Controller
         $this->own($request, $employee);
         $employee->update($this->validated($request, $request->user(), $employee));
 
-        return back()->with('status', 'تم تحديث بيانات الموظف.');
+        return back()->with('status', __('تم تحديث بيانات الموظف.'));
     }
 
     private function validated(Request $request, User $u, ?Employee $employee = null): array
@@ -190,15 +190,15 @@ class HrController extends Controller
             'weekly_off.*' => ['integer', 'between:1,7'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [
-            'iban' => 'الآيبان يبدأ بـ SA ويليه 22 رقمًا.',
-            'id_number.digits' => 'رقم الهوية/الإقامة 10 أرقام.',
-            'birth_date.before' => 'عمر الموظف أقل من 15 سنة.',
-            'end_date.required_if' => 'اكتب تاريخ انتهاء الخدمة.',
-            'annual_leave_days.min' => 'الإجازة السنوية 21 يومًا على الأقل (نظام العمل).',
+            'iban' => __('الآيبان يبدأ بـ SA ويليه 22 رقمًا.'),
+            'id_number.digits' => __('رقم الهوية/الإقامة 10 أرقام.'),
+            'birth_date.before' => __('عمر الموظف أقل من 15 سنة.'),
+            'end_date.required_if' => __('اكتب تاريخ انتهاء الخدمة.'),
+            'annual_leave_days.min' => __('الإجازة السنوية 21 يومًا على الأقل (نظام العمل).'),
         ]);
         if (! empty($data['department_id'])) {
             $deptBranch = Department::whereKey($data['department_id'])->value('branch_id');
-            abort_if($deptBranch && (int) $deptBranch !== (int) $data['branch_id'], 422, 'القسم من فرع آخر.');
+            abort_if($deptBranch && (int) $deptBranch !== (int) $data['branch_id'], 422, __('القسم من فرع آخر.'));
         }
         foreach (['housing_allowance', 'transport_allowance', 'other_allowance'] as $k) {
             $data[$k] = $data[$k] ?? 0;
@@ -245,7 +245,7 @@ class HrController extends Controller
         $action = $request->validate(['action' => ['required', Rule::in(['in', 'out'])]])['action'];
         $this->hr->punch($employee, $action, $request->user());
 
-        return back()->with('status', ($action === 'in' ? 'تم تسجيل حضور ' : 'تم تسجيل انصراف ').$employee->name.'.');
+        return back()->with('status', __($action === 'in' ? 'تم تسجيل حضور :name.' : 'تم تسجيل انصراف :name.', ['name' => $employee->name]));
     }
 
     public function saveDay(Request $request, Employee $employee): RedirectResponse
@@ -259,7 +259,7 @@ class HrController extends Controller
         ]);
         $this->hr->saveDay($employee, Carbon::parse($data['date'])->toDateString(), $data['in'] ?? null, $data['out'] ?? null, $data['note'] ?? null, $request->user());
 
-        return back()->with('status', 'تم حفظ دوام '.$employee->name.'.');
+        return back()->with('status', __('تم حفظ دوام :name.', ['name' => $employee->name]));
     }
 
     // ── الإجازات ──
@@ -293,7 +293,7 @@ class HrController extends Controller
         $employee = $this->scope($u)->findOrFail($data['employee_id']);
         $this->hr->requestLeave($employee, $data, $u);
 
-        return back()->with('status', 'تم تسجيل إجازة '.$employee->name.'.');
+        return back()->with('status', __('تم تسجيل إجازة :name.', ['name' => $employee->name]));
     }
 
     public function decideLeave(Request $request, EmployeeLeave $leave, string $decision): RedirectResponse
@@ -302,7 +302,7 @@ class HrController extends Controller
         $this->own($request, $leave->employee);
         $this->hr->decideLeave($leave, $decision, $request->user(), $request->input('note'));
 
-        return back()->with('status', 'الإجازة: '.EmployeeLeave::STATUSES[$decision].'.');
+        return back()->with('status', __('الإجازة: :status.', ['status' => __(EmployeeLeave::STATUSES[$decision])]));
     }
 
     // ── الرواتب ──
@@ -326,10 +326,10 @@ class HrController extends Controller
             'month' => ['required', 'date_format:Y-m'],
             'branch_id' => ['nullable', 'integer', Rule::in($u->branchIds()->all())],
         ]);
-        abort_if(empty($data['branch_id']) && ! $u->isOwner() && $u->branchIds()->count() !== Branch::where('establishment_id', $u->establishment_id)->count(), 403, 'اختر فرعك.');
+        abort_if(empty($data['branch_id']) && ! $u->isOwner() && $u->branchIds()->count() !== Branch::where('establishment_id', $u->establishment_id)->count(), 403, __('اختر فرعك.'));
         $run = $this->hr->generatePayroll($u->establishment_id, $data['month'], $data['branch_id'] ?? null, $u);
 
-        return redirect()->route('hr.payroll.show', $run)->with('status', 'تم إنشاء مسير '.$run->monthLabel().'.');
+        return redirect()->route('hr.payroll.show', $run)->with('status', __('تم إنشاء مسير :month.', ['month' => $run->monthLabel()]));
     }
 
     private function ownRun(Request $request, PayrollRun $run): User
@@ -362,17 +362,17 @@ class HrController extends Controller
         ]);
         $this->hr->adjust($item, $data);
 
-        return back()->with('status', 'تم تحديث راتب '.$item->employee->name.'.');
+        return back()->with('status', __('تم تحديث راتب :name.', ['name' => $item->employee->name]));
     }
 
     public function payrollAction(Request $request, PayrollRun $run, string $action): RedirectResponse
     {
         $u = $this->ownRun($request, $run);
         if ($action === 'delete') {
-            abort_unless($run->status === 'draft', 422, 'لا يمكن حذف مسير معتمد.');
+            abort_unless($run->status === 'draft', 422, __('لا يمكن حذف مسير معتمد.'));
             $run->delete();
 
-            return redirect()->route('hr.payroll')->with('status', 'تم حذف المسودة.');
+            return redirect()->route('hr.payroll')->with('status', __('تم حذف المسودة.'));
         }
         match ($action) {
             'recalculate' => $this->hr->recalculate($run),
@@ -381,7 +381,7 @@ class HrController extends Controller
             default => abort(404),
         };
 
-        return back()->with('status', ['recalculate' => 'تمت إعادة الحساب.', 'approve' => 'تم اعتماد المسير.', 'pay' => 'تم صرف الرواتب وتسجيلها في حركة الحساب.'][$action]);
+        return back()->with('status', ['recalculate' => __('تمت إعادة الحساب.'), 'approve' => __('تم اعتماد المسير.'), 'pay' => __('تم صرف الرواتب وتسجيلها في حركة الحساب.')][$action]);
     }
 
     // ── السلف ──
@@ -436,11 +436,11 @@ class HrController extends Controller
             'issued_on' => ['nullable', 'date', 'before_or_equal:'.now($this->tz())->toDateString()],
             'financial_account_id' => ['required', 'integer'],
             'reason' => ['nullable', 'string', 'max:255'],
-        ], [], ['amount' => 'المبلغ', 'installments' => 'عدد الأقساط', 'start_month' => 'شهر أول قسط', 'financial_account_id' => 'الحساب']);
+        ], [], ['amount' => __('المبلغ'), 'installments' => __('عدد الأقساط'), 'start_month' => __('شهر أول قسط'), 'financial_account_id' => __('الحساب')]);
         $employee = $this->scope($u)->findOrFail($data['employee_id']);
         $advance = $advances->issue($employee, $data, $u);
 
-        return back()->with('status', 'صُرفت السلفة '.$advance->number.' لـ'.$employee->name.' بمبلغ '.number_format((float) $advance->amount, 2).' على '.$advance->installments.' قسط.');
+        return back()->with('status', __('صُرفت السلفة :number لـ:name بمبلغ :amount على :installments قسط.', ['number' => $advance->number, 'name' => $employee->name, 'amount' => number_format((float) $advance->amount, 2), 'installments' => $advance->installments]));
     }
 
     public function repayAdvance(Request $request, EmployeeAdvance $advance, AdvanceService $advances): RedirectResponse
@@ -449,7 +449,7 @@ class HrController extends Controller
         $data = $request->validate(['amount' => ['required', 'numeric', 'min:0.01'], 'financial_account_id' => ['required', 'integer'], 'note' => ['nullable', 'string', 'max:120']]);
         $advances->repay($advance, (float) $data['amount'], (int) $data['financial_account_id'], $u, $data['note'] ?? null);
 
-        return back()->with('status', 'سُجّل سداد '.number_format((float) $data['amount'], 2).' من السلفة '.$advance->number.'.');
+        return back()->with('status', __('سُجّل سداد :amount من السلفة :number.', ['amount' => number_format((float) $data['amount'], 2), 'number' => $advance->number]));
     }
 
     public function cancelAdvance(Request $request, EmployeeAdvance $advance, AdvanceService $advances): RedirectResponse
@@ -457,7 +457,7 @@ class HrController extends Controller
         $u = $this->ownAdvance($request, $advance);
         $advances->cancel($advance, $u);
 
-        return back()->with('status', 'أُلغيت السلفة '.$advance->number.' وأُعيد المبلغ إلى الحساب.');
+        return back()->with('status', __('أُلغيت السلفة :number وأُعيد المبلغ إلى الحساب.', ['number' => $advance->number]));
     }
 
     public function advanceVoucher(Request $request, EmployeeAdvance $advance): View

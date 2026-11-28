@@ -39,7 +39,7 @@ class HrService
     public function punch(Employee $employee, string $action, ?User $by, string $source = 'web', ?int $branchId = null): Attendance
     {
         if (! $employee->isActive()) {
-            throw ValidationException::withMessages(['employee' => 'الموظف ليس على رأس العمل.']);
+            throw ValidationException::withMessages(['employee' => __('الموظف ليس على رأس العمل.')]);
         }
 
         return DB::transaction(function () use ($employee, $action, $by, $source, $branchId) {
@@ -47,16 +47,16 @@ class HrService
             $row = Attendance::where(['employee_id' => $employee->id, 'date' => $now->toDateString()])->lockForUpdate()->first();
             if ($action === 'in') {
                 if ($row?->check_in_at) {
-                    throw ValidationException::withMessages(['attendance' => 'تم تسجيل الحضور اليوم الساعة '.$row->check_in_at->timezone($this->tz())->format('H:i').'.']);
+                    throw ValidationException::withMessages(['attendance' => __('تم تسجيل الحضور اليوم الساعة :time.', ['time' => $row->check_in_at->timezone($this->tz())->format('H:i')])]);
                 }
                 $row ??= new Attendance(['establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'date' => $now->toDateString()]);
                 $row->fill(['branch_id' => $branchId ?? $employee->branch_id, 'check_in_at' => $now, 'source' => $source, 'recorded_by' => $by?->id]);
             } else {
                 if (! $row?->check_in_at) {
-                    throw ValidationException::withMessages(['attendance' => 'سجّل الحضور أولًا.']);
+                    throw ValidationException::withMessages(['attendance' => __('سجّل الحضور أولًا.')]);
                 }
                 if ($row->check_out_at) {
-                    throw ValidationException::withMessages(['attendance' => 'تم تسجيل الانصراف اليوم الساعة '.$row->check_out_at->timezone($this->tz())->format('H:i').'.']);
+                    throw ValidationException::withMessages(['attendance' => __('تم تسجيل الانصراف اليوم الساعة :time.', ['time' => $row->check_out_at->timezone($this->tz())->format('H:i')])]);
                 }
                 $row->check_out_at = $now;
             }
@@ -83,7 +83,7 @@ class HrService
             $checkOut->addDay(); // انصراف بعد منتصف الليل
         }
         if (! $checkIn && $checkOut) {
-            throw ValidationException::withMessages(['in' => 'اكتب وقت الحضور.']);
+            throw ValidationException::withMessages(['in' => __('اكتب وقت الحضور.')]);
         }
         $row->fill(['check_in_at' => $checkIn, 'check_out_at' => $checkOut, 'note' => $note, 'source' => 'manual', 'recorded_by' => $by->id]);
         $this->measure($row, $employee);
@@ -117,16 +117,16 @@ class HrService
         $from = Carbon::parse($data['starts_on']);
         $to = Carbon::parse($data['ends_on']);
         if ($to->lt($from)) {
-            throw ValidationException::withMessages(['ends_on' => 'تاريخ النهاية قبل البداية.']);
+            throw ValidationException::withMessages(['ends_on' => __('تاريخ النهاية قبل البداية.')]);
         }
         $overlap = $employee->leaves()->whereIn('status', ['pending', 'approved'])
             ->where('starts_on', '<=', $to->toDateString())->where('ends_on', '>=', $from->toDateString())->exists();
         if ($overlap) {
-            throw ValidationException::withMessages(['starts_on' => 'لدى الموظف إجازة في الفترة نفسها.']);
+            throw ValidationException::withMessages(['starts_on' => __('لدى الموظف إجازة في الفترة نفسها.')]);
         }
         $days = (int) $from->diffInDays($to) + 1;
         if ($data['type'] === 'annual' && $days > $employee->leaveBalance()['balance']) {
-            throw ValidationException::withMessages(['ends_on' => 'رصيد الإجازة السنوية '.$employee->leaveBalance()['balance'].' يوم فقط.']);
+            throw ValidationException::withMessages(['ends_on' => __('رصيد الإجازة السنوية :balance يوم فقط.', ['balance' => $employee->leaveBalance()['balance']])]);
         }
         $auto = (bool) ($data['approve'] ?? false);
 
@@ -141,7 +141,7 @@ class HrService
     public function decideLeave(EmployeeLeave $leave, string $decision, User $by, ?string $note = null): EmployeeLeave
     {
         if ($leave->status !== 'pending' && ! ($decision === 'cancelled' && $leave->status === 'approved')) {
-            throw ValidationException::withMessages(['leave' => 'تم البت في الطلب مسبقًا.']);
+            throw ValidationException::withMessages(['leave' => __('تم البت في الطلب مسبقًا.')]);
         }
         $leave->update(['status' => $decision, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
 
@@ -156,7 +156,7 @@ class HrService
         $exists = PayrollRun::where(['establishment_id' => $establishmentId, 'month' => $month])
             ->when($branchId, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branchId)))->exists();
         if ($exists) {
-            throw ValidationException::withMessages(['month' => 'يوجد مسير لهذا الشهر يغطي نفس الموظفين.']);
+            throw ValidationException::withMessages(['month' => __('يوجد مسير لهذا الشهر يغطي نفس الموظفين.')]);
         }
         [$start, $end] = $this->monthRange($month);
         $employees = Employee::where('establishment_id', $establishmentId)
@@ -165,7 +165,7 @@ class HrService
             ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $start->toDateString()))
             ->where('status', '!=', 'suspended')->orderBy('code')->get();
         if ($employees->isEmpty()) {
-            throw ValidationException::withMessages(['month' => 'لا يوجد موظفين لهذا الشهر.']);
+            throw ValidationException::withMessages(['month' => __('لا يوجد موظفين لهذا الشهر.')]);
         }
 
         return DB::transaction(function () use ($establishmentId, $month, $branchId, $by, $employees) {
@@ -303,14 +303,14 @@ class HrService
         DB::transaction(function () use ($run, $accountId, $by) {
             $run = PayrollRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
             if ($run->status !== 'approved') {
-                throw ValidationException::withMessages(['run' => 'اعتمد المسير قبل الصرف.']);
+                throw ValidationException::withMessages(['run' => __('اعتمد المسير قبل الصرف.')]);
             }
             $account = FinancialAccount::where('establishment_id', $run->establishment_id)->lockForUpdate()->findOrFail($accountId);
             if (! $account->is_active) {
-                throw ValidationException::withMessages(['financial_account_id' => 'الحساب موقوف.']);
+                throw ValidationException::withMessages(['financial_account_id' => __('الحساب موقوف.')]);
             }
             if ($account->type === 'cash' && (float) $run->total_net - (float) $account->balance > 0.004) {
-                throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» ('.number_format((float) $account->balance, 2).') لا يكفي لصافي الرواتب.']);
+                throw ValidationException::withMessages(['financial_account_id' => __('رصيد «:name» (:balance) لا يكفي لصافي الرواتب.', ['name' => $account->name, 'balance' => number_format((float) $account->balance, 2)])]);
             }
             foreach ($run->items()->with('employee')->where('net', '>', 0)->get() as $item) {
                 CashMovement::create([
@@ -339,7 +339,7 @@ class HrService
     private function assertDraft(PayrollRun $run): void
     {
         if ($run->status !== 'draft') {
-            throw ValidationException::withMessages(['run' => 'المسير '.PayrollRun::STATUSES[$run->status].' ولا يمكن تعديله.']);
+            throw ValidationException::withMessages(['run' => __('المسير :status ولا يمكن تعديله.', ['status' => __(PayrollRun::STATUSES[$run->status])])]);
         }
     }
 

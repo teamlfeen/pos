@@ -31,6 +31,6 @@ class SalesTargetController extends Controller
             SalesTarget::updateOrCreate($key, ['establishment_id' => $user->establishment_id, 'amount' => $amount]);
         }
 
-        return back()->with('status', 'تم حفظ هدف المبيعات لشهر '.$data['month'].'.');
+        return back()->with('status', __('تم حفظ هدف المبيعات لشهر :month.', ['month' => $data['month']]));
     }
 }

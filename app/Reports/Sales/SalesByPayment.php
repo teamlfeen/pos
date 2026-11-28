@@ -13,23 +13,23 @@ class SalesByPayment extends Report
 {
     public static function key(): string { return 'sales-by-payment'; }
 
-    public static function title(): string { return 'المبيعات حسب طريقة الدفع'; }
+    public static function title(): string { return __('المبيعات حسب طريقة الدفع'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'نقد، شبكة لكل جهاز، تحويل لكل حساب، وآجل — للمطابقة مع البنك.'; }
+    public static function description(): string { return __('نقد، شبكة لكل جهاز، تحويل لكل حساب، وآجل — للمطابقة مع البنك.'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'register']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['method' => ['الطريقة', 'text'], 'detail' => ['الجهاز / الحساب', 'text'], 'count' => ['العمليات', 'int'],
-            'in' => ['مقبوض', 'money'], 'out' => ['مردود', 'money'], 'net' => ['الصافي', 'money'], 'share' => ['النسبة', 'percent']];
+        return ['method' => [__('الطريقة'), 'text'], 'detail' => [__('الجهاز / الحساب'), 'text'], 'count' => [__('العمليات'), 'int'],
+            'in' => [__('مقبوض'), 'money'], 'out' => [__('مردود'), 'money'], 'net' => [__('الصافي'), 'money'], 'share' => [__('النسبة'), 'percent']];
     }
 
     public function rows(ReportContext $ctx): Collection
     {
-        $methods = CashMovement::METHODS + ['credit' => 'آجل'];
+        $methods = array_map('__', CashMovement::METHODS + ['credit' => 'آجل']);
         $rows = $ctx->invoices(DB::table('invoice_payments')->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id'))
             ->leftJoin('payment_terminals', 'payment_terminals.id', '=', 'invoice_payments.payment_terminal_id')
             ->leftJoin('financial_accounts', 'financial_accounts.id', '=', 'invoice_payments.financial_account_id')
@@ -51,6 +51,6 @@ class SalesByPayment extends Report
     {
         $by = $rows->groupBy('method')->map->sum('net');
 
-        return collect(CashMovement::METHODS + ['credit' => 'آجل'])->map(fn ($l) => [$l, (float) ($by[$l] ?? 0), 'money', null])->values()->all();
+        return collect(array_map('__', CashMovement::METHODS + ['credit' => 'آجل']))->map(fn ($l) => [$l, (float) ($by[$l] ?? 0), 'money', null])->values()->all();
     }
 }

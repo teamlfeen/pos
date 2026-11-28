@@ -15,20 +15,20 @@ class Recalls extends Report
 
     public static function key(): string { return 'recalls'; }
 
-    public static function title(): string { return 'استدعاءات المنتجات'; }
+    public static function title(): string { return __('استدعاءات المنتجات'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'لكل استدعاء: العملاء المتأثرون وحالة التواصل، ونسبة الوصول، والقطع المرتجعة وقيمة إشعارات الدائن، ومدة الاستدعاء.'; }
+    public static function description(): string { return __('لكل استدعاء: العملاء المتأثرون وحالة التواصل، ونسبة الوصول، والقطع المرتجعة وقيمة إشعارات الدائن، ومدة الاستدعاء.'); }
 
     public function filters(): array { return ['range', 'branch', 'product', 'recall_status']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['number' => ['الاستدعاء', 'code'], 'product' => ['الصنف', 'text'], 'reason' => ['السبب', 'text'], 'opened' => ['تاريخ الفتح', 'date'], 'status' => ['الحالة', 'text'],
-            'contacts' => ['عملاء متأثرون', 'int'], 'pending' => ['لم يُتواصل', 'int'], 'contacted' => ['تم التواصل', 'int'], 'returned' => ['أرجع القطعة', 'int'],
-            'resolved' => ['تمت المعالجة', 'int'], 'unreachable' => ['تعذّر الوصول', 'int'], 'reach' => ['نسبة الوصول', 'percent'],
-            'sold_qty' => ['قطع مباعة', 'qty'], 'returned_qty' => ['قطع مرتجعة', 'qty'], 'refunds' => ['قيمة المرتجعات', 'money'], 'days' => ['أيام الاستدعاء', 'int']];
+        return ['number' => [__('الاستدعاء'), 'code'], 'product' => [__('الصنف'), 'text'], 'reason' => [__('السبب'), 'text'], 'opened' => [__('تاريخ الفتح'), 'date'], 'status' => [__('الحالة'), 'text'],
+            'contacts' => [__('عملاء متأثرون'), 'int'], 'pending' => [__('لم يُتواصل'), 'int'], 'contacted' => [__('تم التواصل'), 'int'], 'returned' => [__('أرجع القطعة'), 'int'],
+            'resolved' => [__('تمت المعالجة'), 'int'], 'unreachable' => [__('تعذّر الوصول'), 'int'], 'reach' => [__('نسبة الوصول'), 'percent'],
+            'sold_qty' => [__('قطع مباعة'), 'qty'], 'returned_qty' => [__('قطع مرتجعة'), 'qty'], 'refunds' => [__('قيمة المرتجعات'), 'money'], 'days' => [__('أيام الاستدعاء'), 'int']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -55,8 +55,8 @@ class Recalls extends Report
                 $n = (int) $r->contacts;
                 $end = $r->closed_at ?? now();
 
-                return ['number' => $r->number, 'product' => $r->product?->name, 'reason' => ProductRecall::REASONS[$r->reason] ?? $r->reason,
-                    'opened' => $r->created_at->timezone($tz)->toDateString(), 'status' => self::STATUSES[$r->status] ?? $r->status,
+                return ['number' => $r->number, 'product' => $r->product?->name, 'reason' => __(ProductRecall::REASONS[$r->reason] ?? $r->reason),
+                    'opened' => $r->created_at->timezone($tz)->toDateString(), 'status' => __(self::STATUSES[$r->status] ?? $r->status),
                     'contacts' => $n, 'pending' => (int) $r->pending, 'contacted' => (int) $r->contacted, 'returned' => (int) $r->returned,
                     'resolved' => (int) $r->resolved, 'unreachable' => (int) $r->unreachable,
                     'reach' => $n ? round(($n - (int) $r->pending - (int) $r->unreachable) / $n * 100, 1) : null,
@@ -82,12 +82,12 @@ class Recalls extends Report
             return [];
         }
 
-        return [['استدعاءات مفتوحة', $rows->where('status', self::STATUSES['open'])->count(), 'int', 'bad'], ['عملاء لم يُتواصل معهم', $t['pending'], 'int', $t['pending'] ? 'bad' : 'good'],
-            ['نسبة الوصول للعملاء', $t['reach'] ?? 0, 'percent', null], ['قيمة المرتجعات', $t['refunds'], 'money', null]];
+        return [[__('استدعاءات مفتوحة'), $rows->where('status', __(self::STATUSES['open']))->count(), 'int', 'bad'], [__('عملاء لم يُتواصل معهم'), $t['pending'], 'int', $t['pending'] ? 'bad' : 'good'],
+            [__('نسبة الوصول للعملاء'), $t['reach'] ?? 0, 'percent', null], [__('قيمة المرتجعات'), $t['refunds'], 'money', null]];
     }
 
     public function actions(ReportContext $ctx): array
     {
-        return [['صفحة الاستدعاءات', route('recalls.index')]];
+        return [[__('صفحة الاستدعاءات'), route('recalls.index')]];
     }
 }

@@ -28,14 +28,14 @@ class ReturnService
     public function create(Invoice $original, CashRegister $register, array $data, User $user): Invoice
     {
         if ($original->kind !== 'sale' || $original->status !== 'issued') {
-            throw ValidationException::withMessages(['invoice' => 'لا يمكن عمل مرتجع على هذا المستند.']);
+            throw ValidationException::withMessages(['invoice' => __('لا يمكن عمل مرتجع على هذا المستند.')]);
         }
         $register->loadMissing('branch', 'openSession');
         if ($register->branch->establishment_id !== $original->establishment_id) {
             abort(404);
         }
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 
         $original->load('items.product', 'party', 'establishment');
@@ -51,7 +51,7 @@ class ReturnService
             }
             $available = (float) $item->quantity - (float) ($returned[$item->id] ?? 0);
             if ($qty - $available > 0.0001) {
-                throw ValidationException::withMessages(['items' => "المتاح للإرجاع من «{$item->name}» هو ".rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.').'.']);
+                throw ValidationException::withMessages(['items' => __('المتاح للإرجاع من «:name» هو :available.', ['name' => $item->name, 'available' => rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.')])]);
             }
             $ratio = $qty / (float) $item->quantity;
             $lines[] = [
@@ -64,7 +64,7 @@ class ReturnService
             ];
         }
         if (! $lines) {
-            throw ValidationException::withMessages(['items' => 'اختر الأصناف المرتجعة.']);
+            throw ValidationException::withMessages(['items' => __('اختر الأصناف المرتجعة.')]);
         }
 
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
@@ -72,7 +72,7 @@ class ReturnService
         $refund = ['method' => $data['refund']['method'] ?? 'cash', 'amount' => $total, ...($data['refund'] ?? [])];
         $refund['amount'] = $total;
         if ($refund['method'] === 'credit' && ! $original->party) {
-            throw ValidationException::withMessages(['refund' => 'الإرجاع على الحساب يحتاج اختيار عميل.']);
+            throw ValidationException::withMessages(['refund' => __('الإرجاع على الحساب يحتاج اختيار عميل.')]);
         }
 
         return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user) {

@@ -56,7 +56,7 @@ class InvoiceRequestController extends Controller
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         $req = $this->service->submit($register, $data, $request->user());
 
-        return redirect()->route('invoice-requests.index')->with('status', 'تم إرسال الطلب '.$req->number.' إلى '.$register->name.'.');
+        return redirect()->route('invoice-requests.index')->with('status', __('تم إرسال الطلب :number إلى :register.', ['number' => $req->number, 'register' => $register->name]));
     }
 
     public function accept(Request $request, InvoiceRequest $invoiceRequest): JsonResponse
@@ -83,14 +83,14 @@ class InvoiceRequestController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
         $this->service->reject($invoiceRequest, $data['reason'], $user);
 
-        return back()->with('status', 'تم رفض الطلب.');
+        return back()->with('status', __('تم رفض الطلب.'));
     }
 
     public function cancel(Request $request, InvoiceRequest $invoiceRequest): RedirectResponse
     {
         $this->service->cancel($invoiceRequest, $request->user());
 
-        return back()->with('status', 'تم إلغاء الطلب.');
+        return back()->with('status', __('تم إلغاء الطلب.'));
     }
 
     public static function rules(): array

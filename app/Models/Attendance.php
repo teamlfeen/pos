@@ -29,6 +29,6 @@ class Attendance extends Model
 
     public static function minutesLabel(int $m): string
     {
-        return $m < 60 ? $m.' د' : intdiv($m, 60).' س'.($m % 60 ? ' '.($m % 60).' د' : '');
+        return $m < 60 ? __(':minutes د', ['minutes' => $m]) : __(':hours س', ['hours' => intdiv($m, 60)]).($m % 60 ? ' '.__(':minutes د', ['minutes' => $m % 60]) : '');
     }
 }

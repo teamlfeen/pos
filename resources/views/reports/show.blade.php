@@ -1,24 +1,24 @@
 @php
     use App\Support\ReportFormat as F;
-    $labels = ['branch' => 'الفرع', 'department' => 'القسم', 'cashier' => 'الكاشير', 'register' => 'الصندوق', 'location' => 'الموقع', 'category' => 'التصنيف',
-        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض', 'plan_view' => 'العرض', 'plan_days' => 'حسب بيع', 'plan_target' => 'يغطي', 'recall_status' => 'الحالة'];
+    $labels = array_map('__', ['branch' => 'الفرع', 'department' => 'القسم', 'cashier' => 'الكاشير', 'register' => 'الصندوق', 'location' => 'الموقع', 'category' => 'التصنيف',
+        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض', 'plan_view' => 'العرض', 'plan_days' => 'حسب بيع', 'plan_target' => 'يغطي', 'recall_status' => 'الحالة']);
     $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view', 'plan_view', 'plan_days', 'plan_target'];
     $exportQuery = request()->query();
 @endphp
 <x-layouts.app :title="$report::title()">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">التقارير</a><span>/</span><span>{{ App\Http\Controllers\ReportController::GROUPS[$report::group()][0] }}</span></div>
+        <div class="flex items-center gap-2 text-sm text-slate-500"><a href="{{ route('reports.index') }}" class="hover:underline">{{ __('التقارير') }}</a><span>/</span><span>{{ __(App\Http\Controllers\ReportController::GROUPS[$report::group()][0]) }}</span></div>
         <div class="flex flex-wrap gap-2">
             @foreach ($report->actions($ctx) as $a)
                 @if (($a[2] ?? 'get') === 'post')
-                    <form method="POST" action="{{ $a[1] }}" @if (! empty($a[3])) onsubmit="return confirm({{ json_encode($a[3]) }})" @endif>@csrf<button class="btn btn-ghost">{{ $a[0] }}</button></form>
+                    <form method="POST" action="{{ $a[1] }}" @if (! empty($a[3])) onsubmit="return confirm({{ json_encode($a[3]) }})" @endif>@csrf<button class="btn btn-ghost">{{ __($a[0]) }}</button></form>
                 @else
-                    <a href="{{ $a[1] }}" class="btn btn-primary">{{ $a[0] }}</a>
+                    <a href="{{ $a[1] }}" class="btn btn-primary">{{ __($a[0]) }}</a>
                 @endif
             @endforeach
-            <a href="{{ route('reports.export', [$report::key(), 'xlsx'] + $exportQuery) }}" class="btn btn-ghost">تصدير Excel</a>
+            <a href="{{ route('reports.export', [$report::key(), 'xlsx'] + $exportQuery) }}" class="btn btn-ghost">{{ __('تصدير Excel') }}</a>
             <a href="{{ route('reports.export', [$report::key(), 'pdf'] + $exportQuery) }}" target="_blank" class="btn btn-ghost">PDF</a>
-            <button type="button" onclick="window.print()" class="btn btn-primary">طباعة</button>
+            <button type="button" onclick="window.print()" class="btn btn-primary">{{ __('طباعة') }}</button>
         </div>
     </div>
     <p class="mb-4 text-sm text-slate-500 print:hidden">{{ $report::description() }}</p>
@@ -32,8 +32,8 @@
             @continue($opts === null)
             <div><label class="label !text-xs">{{ $labels[$key] }}</label>
                 <select name="{{ $key }}" class="input !w-44">
-                    @unless (in_array($key, $noAll, true))<option value="">الكل</option>@endunless
-                    @foreach ($opts as $v => $l)<option value="{{ $v }}" @selected((string) request($key) === (string) $v)>{{ $l }}</option>@endforeach
+                    @unless (in_array($key, $noAll, true))<option value="">{{ __('الكل') }}</option>@endunless
+                    @foreach ($opts as $v => $l)<option value="{{ $v }}" @selected((string) request($key) === (string) $v)>{{ __($l) }}</option>@endforeach
                 </select>
             </div>
         @endforeach
@@ -42,7 +42,7 @@
     @if ($cards)
         <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-{{ min(5, count($cards)) }}">
             @foreach ($cards as [$label, $value, $type, $tone])
-                <x-stat :label="$label" :value="$type === 'money' ? $value : ($type === 'text' ? $value : F::cell($value, $type))" :money="$type === 'money'" :tone="$tone" />
+                <x-stat :label="__($label)" :value="$type === 'money' ? $value : ($type === 'text' ? $value : F::cell($value, $type))" :money="$type === 'money'" :tone="$tone" />
             @endforeach
         </div>
     @endif
@@ -52,7 +52,7 @@
             <thead class="sticky top-0 bg-white dark:bg-slate-900">
                 <tr>
                     @foreach ($columns as $k => [$label, $type])
-                        <th @class(['whitespace-nowrap cursor-pointer select-none hover:text-slate-900 dark:hover:text-white', 'text-end' => F::numeric($type)]) onclick="sortReport({{ $loop->index }}, {{ F::numeric($type) ? 'true' : 'false' }})">{{ $label }}</th>
+                        <th @class(['whitespace-nowrap cursor-pointer select-none hover:text-slate-900 dark:hover:text-white', 'text-end' => F::numeric($type)]) onclick="sortReport({{ $loop->index }}, {{ F::numeric($type) ? 'true' : 'false' }})">{{ __($label) }}</th>
                     @endforeach
                 </tr>
             </thead>
@@ -65,14 +65,14 @@
                         @endforeach
                     </tr>
                 @empty
-                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">لا توجد بيانات مطابقة لخيارات التصفية.</td></tr>
+                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">{{ __('لا توجد بيانات مطابقة لخيارات التصفية.') }}</td></tr>
                 @endforelse
             </tbody>
             @if ($totals)
                 <tfoot>
                     <tr class="font-bold">
                         @foreach ($columns as $k => [$label, $type])
-                            <td @class(['border-t-2 border-slate-300 dark:border-slate-600 whitespace-nowrap', 'tabular-nums text-end' => F::numeric($type)])>@if ($loop->first)الإجمالي ({{ $rows->count() }})@elseif (array_key_exists($k, $totals))<span dir="ltr">{{ F::cell($totals[$k], $type) }}</span>@endif</td>
+                            <td @class(['border-t-2 border-slate-300 dark:border-slate-600 whitespace-nowrap', 'tabular-nums text-end' => F::numeric($type)])>@if ($loop->first){{ __('الإجمالي') }} ({{ $rows->count() }})@elseif (array_key_exists($k, $totals))<span dir="ltr">{{ F::cell($totals[$k], $type) }}</span>@endif</td>
                         @endforeach
                     </tr>
                 </tfoot>
@@ -88,7 +88,7 @@
             const dir = sortState[i] = -(sortState[i] || -1);
             rows.sort((a, b) => {
                 const x = a.cells[i], y = b.cells[i];
-                return dir * (numeric ? (+x.dataset.v || 0) - (+y.dataset.v || 0) : x.textContent.localeCompare(y.textContent, 'ar'));
+                return dir * (numeric ? (+x.dataset.v || 0) - (+y.dataset.v || 0) : x.textContent.localeCompare(y.textContent, document.documentElement.lang || 'ar'));
             });
             body.append(...rows);
         }

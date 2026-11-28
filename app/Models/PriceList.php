@@ -64,14 +64,15 @@ class PriceList extends Model
     {
         $parts = [];
         if ($this->adjust_pct != 0) {
-            $parts[] = ($this->adjust_pct < 0 ? 'خصم ' : 'زيادة ').rtrim(rtrim(number_format(abs($this->adjust_pct), 3), '0'), '.').'% على التجزئة';
+            $pct = rtrim(rtrim(number_format(abs($this->adjust_pct), 3), '0'), '.');
+            $parts[] = $this->adjust_pct < 0 ? __('خصم :pct% على التجزئة', ['pct' => $pct]) : __('زيادة :pct% على التجزئة', ['pct' => $pct]);
         }
         $n = $this->items_count ?? $this->items()->count();
         if ($n) {
-            $parts[] = $n.' سطر خاص';
+            $parts[] = __(':count سطر خاص', ['count' => $n]);
         }
 
-        return $parts ? implode(' · ', $parts) : 'أسعار التجزئة';
+        return $parts ? implode(' · ', $parts) : __('أسعار التجزئة');
     }
 
     private function adjusted(float $base, float $pct): float

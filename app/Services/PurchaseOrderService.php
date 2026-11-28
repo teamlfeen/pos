@@ -30,12 +30,12 @@ class PurchaseOrderService
     public function payAdvance(PurchaseOrder $po, array $d, User $user): PurchaseOrderAdvance
     {
         if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['advance' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن تسجيل دفعة مقدمة.']);
+            throw ValidationException::withMessages(['advance' => __('أمر الشراء :status — لا يمكن تسجيل دفعة مقدمة.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
         $amount = round((float) $d['amount'], 2);
         $max = $this->advanceLimit($po);
         if ($amount - $max > 0.009) {
-            throw ValidationException::withMessages(['amount' => 'أقصى دفعة مقدمة على هذا الأمر '.number_format($max, 2).' (قيمة الباقي الذي لم يُستلم).']);
+            throw ValidationException::withMessages(['amount' => __('أقصى دفعة مقدمة على هذا الأمر :max (قيمة الباقي الذي لم يُستلم).', ['max' => number_format($max, 2)])]);
         }
 
         return $this->advanceMove($po, 'paid', 'out', 'supplier_advance', $amount, $d, $user);
@@ -74,14 +74,14 @@ class PurchaseOrderService
     {
         $balance = $po->advanceBalance();
         if ($amount <= 0 || $amount - $balance > 0.009) {
-            throw ValidationException::withMessages(['amount' => 'الدفعة المقدمة المتبقية على الأمر '.number_format($balance, 2).'.']);
+            throw ValidationException::withMessages(['amount' => __('الدفعة المقدمة المتبقية على الأمر :balance.', ['balance' => number_format($balance, 2)])]);
         }
     }
 
     private function advanceMove(PurchaseOrder $po, string $kind, string $direction, string $category, float $amount, array $d, User $user): PurchaseOrderAdvance
     {
         $register = CashRegister::with('branch', 'openSession')->where('branch_id', $po->branch_id)->where('is_active', true)->find($d['cash_register_id'] ?? 0)
-            ?? throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقًا من فرع '.$po->branch->name.'.']);
+            ?? throw ValidationException::withMessages(['cash_register_id' => __('اختر صندوقًا من فرع :branch.', ['branch' => $po->branch->name])]);
 
         return DB::transaction(function () use ($po, $kind, $direction, $category, $amount, $d, $user, $register) {
             $movement = $this->recorder->record($register, $direction, ['amount' => $amount] + $d, $category, $user, $po, $po->party_id,
@@ -97,12 +97,12 @@ class PurchaseOrderService
     public function save(?PurchaseOrder $po, array $d, User $user): PurchaseOrder
     {
         if ($po && ! $po->isEditable()) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن تعديله.']);
+            throw ValidationException::withMessages(['order' => __('أمر الشراء :status — لا يمكن تعديله.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
         $estId = $user->establishment_id;
         $location = Location::with('branch.establishment')->whereIn('branch_id', $user->branchIds())->findOrFail($d['location_id']);
         $supplier = Party::where('establishment_id', $estId)->where('is_supplier', true)->find($d['party_id'] ?? 0)
-            ?? throw ValidationException::withMessages(['party_id' => 'اختر المورد.']);
+            ?? throw ValidationException::withMessages(['party_id' => __('اختر المورد.')]);
         $lines = $this->lines($location->branch->establishment, $supplier, $d['items'] ?? []);
         // فرع المورد من فروعه هو فقط، والنص ينحفظ مع الأمر
         $sb = ! empty($d['supplier_branch_id']) ? \App\Models\PartyAddress::where('party_id', $supplier->id)->where('kind', 'branch')->find($d['supplier_branch_id']) : null;
@@ -140,20 +140,20 @@ class PurchaseOrderService
     {
         $items = array_values(array_filter($items, fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
         $products = Product::with('taxRate', 'units')->where('establishment_id', $est->id)->where('type', 'stock')
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         $lines = [];
         foreach ($items as $row) {
-            $p = $products[$row['product_id']] ?? throw ValidationException::withMessages(['items' => 'صنف غير موجود أو غير مخزني.']);
-            $unit = ! empty($row['unit_id']) ? ($p->units->firstWhere('id', (int) $row['unit_id']) ?? throw ValidationException::withMessages(['items' => "وحدة «{$p->name}» غير صحيحة."])) : null;
+            $p = $products[$row['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف غير موجود أو غير مخزني.')]);
+            $unit = ! empty($row['unit_id']) ? ($p->units->firstWhere('id', (int) $row['unit_id']) ?? throw ValidationException::withMessages(['items' => __('وحدة «:name» غير صحيحة.', ['name' => $p->name])])) : null;
             $qty = round((float) $row['quantity'], 3);
             // الافتراضي = متوسط التكلفة مقرّب لهللة (سعر يقدر المورد يلتزم به)
             $cost = isset($row['unit_cost']) && $row['unit_cost'] !== '' && $row['unit_cost'] !== null ? (float) $row['unit_cost']
                 : round($unit ? ($unit->cost !== null ? (float) $unit->cost : (float) $p->cost * (float) $unit->factor) : (float) $p->cost, 2);
             if ($cost < 0) {
-                throw ValidationException::withMessages(['items' => "تكلفة «{$p->name}» غير صحيحة."]);
+                throw ValidationException::withMessages(['items' => __('تكلفة «:name» غير صحيحة.', ['name' => $p->name])]);
             }
             $tax = Tax::forPurchase($p, $est, $supplier);
             $net = round($qty * $cost, 2);
@@ -172,7 +172,7 @@ class PurchaseOrderService
     public function send(PurchaseOrder $po): PurchaseOrder
     {
         if (! in_array($po->status, ['draft', 'sent'], true)) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].'.']);
+            throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
         $po->update(['status' => 'sent', 'sent_at' => $po->sent_at ?? now(), 'public_token' => $po->public_token ?? Str::random(40)]);
 
@@ -186,7 +186,7 @@ class PurchaseOrderService
     public function receive(PurchaseOrder $po, array $qty, array $extra, User $user): Purchase
     {
         if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].' — لا يمكن الاستلام.']);
+            throw ValidationException::withMessages(['order' => __('أمر الشراء :status — لا يمكن الاستلام.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
         $po->load('items');
         $items = [];
@@ -196,7 +196,7 @@ class PurchaseOrderService
                 continue;
             }
             if ($q > $i->remaining() + 0.0005) {
-                throw ValidationException::withMessages(['lines' => "«{$i->name}»: المستلم أكثر من الباقي ({$i->remaining()} {$i->unit_name})."]);
+                throw ValidationException::withMessages(['lines' => __('«:name»: المستلم أكثر من الباقي (:remaining :unit).', ['name' => $i->name, 'remaining' => $i->remaining(), 'unit' => $i->unit_name])]);
             }
             $items[] = [
                 'purchase_order_item_id' => $i->id, 'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $q,
@@ -207,7 +207,7 @@ class PurchaseOrderService
             ];
         }
         if (! $items) {
-            throw ValidationException::withMessages(['lines' => 'اكتب الكمية المستلمة لصنف واحد على الأقل.']);
+            throw ValidationException::withMessages(['lines' => __('اكتب الكمية المستلمة لصنف واحد على الأقل.')]);
         }
 
         return DB::transaction(function () use ($po, $items, $extra, $user) {
@@ -234,7 +234,7 @@ class PurchaseOrderService
     public function cancel(PurchaseOrder $po, ?string $reason): PurchaseOrder
     {
         if (! in_array($po->status, ['draft', 'sent', 'partial'], true)) {
-            throw ValidationException::withMessages(['order' => 'أمر الشراء '.PurchaseOrder::STATUSES[$po->status].'.']);
+            throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
         // بعد استلام جزئي: الباقي يتقفل والأمر «مغلق»
         $po->update(['status' => $po->status === 'partial' ? 'closed' : 'cancelled', 'close_reason' => $reason]);

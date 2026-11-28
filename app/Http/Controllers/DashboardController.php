@@ -28,7 +28,7 @@ class DashboardController extends Controller
             $branchIds = collect([(int) $request->query('branch_id')]);
         }
 
-        $presets = ['today' => 'اليوم', 'yesterday' => 'أمس', 'week' => 'هذا الأسبوع', '7d' => 'آخر 7 أيام', '30d' => 'آخر 30 يوم', 'month' => 'هذا الشهر'];
+        $presets = ['today' => __('اليوم'), 'yesterday' => __('أمس'), 'week' => __('هذا الأسبوع'), '7d' => __('آخر 7 أيام'), '30d' => __('آخر 30 يوم'), 'month' => __('هذا الشهر')];
         $preset = $request->query('range', $request->filled('from') ? 'custom' : 'today');
         $now = CarbonImmutable::now();
         [$from, $to] = match ($preset) {
@@ -120,7 +120,7 @@ class DashboardController extends Controller
             ->first();
 
         // الرسم له فلتر خاص: الفترة + التجميع + المؤشر
-        $chartPresets = ['week' => 'هذا الأسبوع', 'month' => 'هذا الشهر', 'last_month' => 'الشهر الماضي', 'quarter' => 'آخر 3 أشهر', 'year' => 'هذه السنة', 'custom' => 'مخصص'];
+        $chartPresets = ['week' => __('هذا الأسبوع'), 'month' => __('هذا الشهر'), 'last_month' => __('الشهر الماضي'), 'quarter' => __('آخر 3 أشهر'), 'year' => __('هذه السنة'), 'custom' => __('مخصص')];
         $cRange = array_key_exists($request->query('c_range'), $chartPresets) ? $request->query('c_range') : 'month';
         $customDate = fn ($k, $fallback) => rescue(fn () => CarbonImmutable::parse($request->query($k, $fallback)), CarbonImmutable::parse($fallback), false);
         [$cFrom, $cTo] = match ($cRange) {

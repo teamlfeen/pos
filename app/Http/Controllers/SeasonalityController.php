@@ -53,7 +53,7 @@ class SeasonalityController extends Controller
     public function import(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('stock'), 403);
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:4096']], ['file.required' => 'اختر ملف CSV.']);
+        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:4096']], ['file.required' => __('اختر ملف CSV.')]);
         $estId = $request->user()->establishment_id;
         $skus = Product::where('establishment_id', $estId)->whereNull('parent_id')->whereNotNull('sku')->pluck('id', 'sku')->mapWithKeys(fn ($id, $sku) => [mb_strtoupper(trim($sku)) => $id]);
         $current = now(config('app.display_timezone'))->format('Y-m');
@@ -77,7 +77,7 @@ class SeasonalityController extends Controller
         }
         fclose($fh);
 
-        return back()->with('status', "تم استيراد {$saved} سطرًا من سجل المبيعات.".($skipped ? ' أسطر لم تُستورد (رمز صنف غير معروف أو شهر/كمية غير صحيحة أو شهر غير مكتمل): '.implode('، ', array_slice($skipped, 0, 15)).(count($skipped) > 15 ? '…' : '') : ''));
+        return back()->with('status', __('تم استيراد :count سطرًا من سجل المبيعات.', ['count' => $saved]).($skipped ? ' '.__('أسطر لم تُستورد (رمز صنف غير معروف أو شهر/كمية غير صحيحة أو شهر غير مكتمل): :rows', ['rows' => implode('، ', array_slice($skipped, 0, 15)).(count($skipped) > 15 ? '…' : '')]) : ''));
     }
 
     private function authorizeUser(Request $request)

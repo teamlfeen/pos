@@ -12,11 +12,11 @@ class SalesByProduct extends Report
 {
     public static function key(): string { return 'sales-by-product'; }
 
-    public static function title(): string { return 'المبيعات حسب الصنف'; }
+    public static function title(): string { return __('المبيعات حسب الصنف'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'الكمية المباعة وصافي المبيعات والتكلفة والربح وهامش كل صنف.'; }
+    public static function description(): string { return __('الكمية المباعة وصافي المبيعات والتكلفة والربح وهامش كل صنف.'); }
 
     protected bool $byCategory = false;
 
@@ -29,10 +29,10 @@ class SalesByProduct extends Report
 
     public function columns(ReportContext $ctx): array
     {
-        return ($this->byBrand ? ['name' => ['الماركة', 'text'], 'products' => ['الأصناف المباعة', 'int']] : ($this->byCategory ? ['name' => ['التصنيف', 'text']] : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text']]))
-            + ($this->byGroup ? ['variants' => ['المتغيرات المباعة', 'int'], 'top_variant' => ['الأكثر مبيعًا', 'text']] : [])
-            + ['qty' => ['الكمية', 'qty'], 'net_ex' => ['المبيعات قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['شامل الضريبة', 'money'],
-                'cost' => ['التكلفة', 'money'], 'profit' => ['الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من المبيعات', 'percent']];
+        return ($this->byBrand ? ['name' => [__('الماركة'), 'text'], 'products' => [__('الأصناف المباعة'), 'int']] : ($this->byCategory ? ['name' => [__('التصنيف'), 'text']] : ['name' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'category' => [__('التصنيف'), 'text']]))
+            + ($this->byGroup ? ['variants' => [__('المتغيرات المباعة'), 'int'], 'top_variant' => [__('الأكثر مبيعًا'), 'text']] : [])
+            + ['qty' => [__('الكمية'), 'qty'], 'net_ex' => [__('المبيعات قبل الضريبة'), 'money'], 'vat' => [__('الضريبة'), 'money'], 'total' => [__('شامل الضريبة'), 'money'],
+                'cost' => [__('التكلفة'), 'money'], 'profit' => [__('الربح'), 'money'], 'margin' => [__('الهامش'), 'percent'], 'share' => [__('من المبيعات'), 'percent']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -48,8 +48,8 @@ class SalesByProduct extends Report
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
             ->groupBy($key)
             ->selectRaw(match (true) {
-                $this->byBrand => "COALESCE(MAX(brands.name), 'بدون ماركة') name, COUNT(DISTINCT invoice_items.product_id) products",
-                $this->byCategory => "COALESCE(MAX(categories.name), 'بدون تصنيف') name",
+                $this->byBrand => 'COALESCE(MAX(brands.name), '.DB::escape(__('بدون ماركة')).') name, COUNT(DISTINCT invoice_items.product_id) products',
+                $this->byCategory => 'COALESCE(MAX(categories.name), '.DB::escape(__('بدون تصنيف')).') name',
                 $this->byGroup => 'COALESCE(products.parent_id, invoice_items.product_id) group_id, MAX(products.parent_id) parent_id, COALESCE(MAX(parents.name), MAX(invoice_items.name)) name,'
                     .' COALESCE(MAX(parents.sku), MAX(products.sku)) sku, MAX(categories.name) category, COUNT(DISTINCT invoice_items.product_id) variants',
                 default => 'MAX(invoice_items.name) name, MAX(products.sku) sku, MAX(categories.name) category',
@@ -113,11 +113,11 @@ class SalesByProduct extends Report
         }
 
         return [
-            [$this->byCategory ? 'تصنيفات مباعة' : 'أصناف مباعة', $rows->count(), 'int', null],
-            ['الكمية', $t['qty'], 'qty', null],
-            ['المبيعات قبل الضريبة', $t['net_ex'], 'money', null],
-            ['الربح', $t['profit'], 'money', 'good'],
-            ['الأعلى مبيعًا', $rows->first()['name'] ?? '—', 'text', null],
+            [$this->byCategory ? __('تصنيفات مباعة') : __('أصناف مباعة'), $rows->count(), 'int', null],
+            [__('الكمية'), $t['qty'], 'qty', null],
+            [__('المبيعات قبل الضريبة'), $t['net_ex'], 'money', null],
+            [__('الربح'), $t['profit'], 'money', 'good'],
+            [__('الأعلى مبيعًا'), $rows->first()['name'] ?? '—', 'text', null],
         ];
     }
 }

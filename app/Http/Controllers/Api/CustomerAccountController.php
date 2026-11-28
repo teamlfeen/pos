@@ -65,7 +65,7 @@ class CustomerAccountController extends Controller
             // فواتير محددة يسددها التحصيل: [id => المبلغ] (الباقي على الأقدم)
             'allocations' => ['nullable', 'array', 'max:200'],
             'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-        ], ['payment_terminal_id.required_if' => 'اختر جهاز الشبكة.', 'financial_account_id.required_if' => 'اختر الحساب المحوَّل إليه.', 'reference.required_if' => 'اكتب رقم التحويل.']
+        ], ['payment_terminal_id.required_if' => __('اختر جهاز الشبكة.'), 'financial_account_id.required_if' => __('اختر الحساب المحوَّل إليه.'), 'reference.required_if' => __('اكتب رقم التحويل.')]
             + PartyVoucherService::PAYMENT_MESSAGES);
         $movement = $collections->collect($party, $request->user(), $data);
 
@@ -124,9 +124,9 @@ class CustomerAccountController extends Controller
                 'status' => $inCustody($m) ? 'custody' : ($held($m) ? 'cheque_held' : match ($m->method) {
                     'cash' => 'settled', 'cheque' => 'cheque_'.$m->cheque?->status, default => 'direct'
                 }),
-                'status_label' => $inCustody($m) ? 'في عهدتك' : ($held($m) ? 'الشيك معك — سلّمه للمكتب · استحقاق '.$m->cheque->due_date->format('Y-m-d') : match ($m->method) {
-                    'cash' => 'تسلّم للصندوق',
-                    'cheque' => 'شيك '.$m->cheque?->statusLabel().($m->cheque?->received_at ? ' · في المكتب' : '').' · استحقاق '.$m->cheque?->due_date?->format('Y-m-d'), default => 'على الحساب مباشرة'
+                'status_label' => $inCustody($m) ? __('في عهدتك') : ($held($m) ? __('الشيك معك — سلّمه للمكتب · استحقاق :date', ['date' => $m->cheque->due_date->format('Y-m-d')]) : match ($m->method) {
+                    'cash' => __('تسلّم للصندوق'),
+                    'cheque' => __($m->cheque?->received_at ? 'شيك :status · في المكتب · استحقاق :date' : 'شيك :status · استحقاق :date', ['status' => $m->cheque?->statusLabel(), 'date' => $m->cheque?->due_date?->format('Y-m-d')]), default => __('على الحساب مباشرة')
                 }),
                 'settlement' => $m->custodyTransfer ? ['number' => $m->custodyTransfer->number, 'date' => $m->custodyTransfer->transfer_date?->toDateString()] : null,
             ])->values(),
@@ -158,7 +158,7 @@ class CustomerAccountController extends Controller
         $this->authorizeParty($request, $party, true);
         $url = $party->statement_token && ! $request->boolean('renew') ? $party->statementUrl() : $party->issueStatementToken();
         $phone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
-        $text = 'السلام عليكم '.$party->name.'، كشف حسابكم لدى '.$party->establishment->name.' (الرصيد الحالي '.number_format(abs((float) $party->balance), 2).' ر.س): '.$url;
+        $text = __('السلام عليكم :name، كشف حسابكم لدى :business (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'business' => $party->establishment->name, 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $url]);
 
         return response()->json(['data' => ['statement_url' => $url, 'whatsapp_url' => $phone ? 'https://wa.me/'.$phone.'?text='.rawurlencode($text) : null]]);
     }

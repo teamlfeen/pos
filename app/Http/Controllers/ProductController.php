@@ -42,12 +42,12 @@ class ProductController extends Controller
             : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
 
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
-            ['رمز الصنف', 'اسم الصنف', 'الاسم بالإنجليزي', 'الباركود', 'التصنيف', 'الماركة', 'النوع', 'الوحدة', 'سعر البيع', 'التكلفة', 'الضريبة', 'المورد', 'الرصيد', 'مفعّل', ...$fields->pluck('label')],
+            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                $p->type === 'service' ? 'خدمة' : 'مخزني', Product::unitLabel($p->unit), (float) $p->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
-                $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? 'نعم' : 'لا',
+                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
-            $format, 'الأصناف');
+            $format, __('الأصناف'));
     }
 
     public function index(Request $request): View|Response
@@ -116,10 +116,10 @@ class ProductController extends Controller
             return $product;
         });
         if ($request->boolean('with_variants') && $product->type === 'stock') {
-            return redirect()->route('products.variants', $product)->with('status', 'تمت إضافة «'.$data['name'].'» — حدد الخيارات (اللون، المقاس…) لتوليد المتغيرات.');
+            return redirect()->route('products.variants', $product)->with('status', __('تمت إضافة «:name» — حدد الخيارات (اللون، المقاس…) لتوليد المتغيرات.', ['name' => $data['name']]));
         }
 
-        return back()->with('status', 'تمت إضافة الصنف «'.$data['name'].'».');
+        return back()->with('status', __('تمت إضافة الصنف «:name».', ['name' => $data['name']]));
     }
 
     /**
@@ -128,7 +128,7 @@ class ProductController extends Controller
      */
     public function quick(Request $request): JsonResponse
     {
-        abort_unless($request->user()->can('stock'), 403, 'إضافة الأصناف تحتاج صلاحية المخزون.');
+        abort_unless($request->user()->can('stock'), 403, __('إضافة الأصناف تحتاج صلاحية المخزون.'));
         $estId = $request->user()->establishment_id;
         $sku = trim((string) $request->input('sku'));
         if ($sku === '') {
@@ -177,7 +177,7 @@ class ProductController extends Controller
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
         });
 
-        return back()->with('status', 'تم تحديث الصنف «'.$product->name.'».');
+        return back()->with('status', __('تم تحديث الصنف «:name».', ['name' => $product->name]));
     }
 
     public function storeCategory(Request $request): RedirectResponse
@@ -186,14 +186,14 @@ class ProductController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
         Category::create($data + ['establishment_id' => $request->user()->establishment_id]);
 
-        return back()->with('status', 'تمت إضافة التصنيف.');
+        return back()->with('status', __('تمت إضافة التصنيف.'));
     }
 
     /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */
     public function adjust(Request $request, Product $product, StockService $stock): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        abort_if($product->has_variants, 422, 'الرصيد على المتغيرات.');
+        abort_if($product->has_variants, 422, __('الرصيد على المتغيرات.'));
         $data = $request->validate([
             'location_id' => ['required', Rule::in($request->user()->branchIds()->isEmpty() ? [] : Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],
             'counted' => ['required', 'numeric', 'min:0', 'max:10000000'],
@@ -210,7 +210,7 @@ class ProductController extends Controller
             }
         });
 
-        return back()->with('status', 'تم تحديث رصيد «'.$product->name.'».');
+        return back()->with('status', __('تم تحديث رصيد «:name».', ['name' => $product->name]));
     }
 
     /** وصفة الصنف المصنّع: المكونات والكمية لكل وحدة. قائمة فاضية = يرجع صنف عادي */
@@ -226,16 +226,16 @@ class ProductController extends Controller
         $rows = collect($data['components'] ?? [])->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
             ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
         if ($rows->has($product->id)) {
-            throw ValidationException::withMessages(['components' => 'الصنف لا يكون مكوّنًا لنفسه.']);
+            throw ValidationException::withMessages(['components' => __('الصنف لا يكون مكوّنًا لنفسه.')]);
         }
         $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->pluck('id');
         if ($valid->count() !== $rows->count()) {
-            throw ValidationException::withMessages(['components' => 'مكوّن غير صالح (يجب أن يكون صنفًا مخزنيًا).']);
+            throw ValidationException::withMessages(['components' => __('مكوّن غير صالح (يجب أن يكون صنفًا مخزنيًا).')]);
         }
         // منع الدوران: مكوّن يستخدم هذا الصنف في وصفته
         $loop = DB::table('product_components')->whereIn('product_id', $rows->keys())->where('component_id', $product->id)->exists();
         if ($loop) {
-            throw ValidationException::withMessages(['components' => 'أحد المكونات يستخدم هذا الصنف في وصفته.']);
+            throw ValidationException::withMessages(['components' => __('أحد المكونات يستخدم هذا الصنف في وصفته.')]);
         }
         $product->components()->sync($rows->all());
 
@@ -243,19 +243,19 @@ class ProductController extends Controller
             // تكلفة الطقم = مجموع تكلفة مكوناته (تظهر في الأصناف وهامش الربح)
             $product->update(['cost' => $product->load('components')->bundleCost()]);
 
-            return back()->with('status', 'تم حفظ مكونات الطقم «'.$product->name.'» ('.$rows->count().' مكوّن).');
+            return back()->with('status', __('تم حفظ مكونات الطقم «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
         }
 
-        return back()->with('status', $rows->isEmpty() ? 'تم حذف وصفة «'.$product->name.'».' : 'تم حفظ وصفة «'.$product->name.'» ('.$rows->count().' مكوّن).');
+        return back()->with('status', $rows->isEmpty() ? __('تم حذف وصفة «:name».', ['name' => $product->name]) : __('تم حفظ وصفة «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
     }
 
     public function uploadImage(Request $request, Product $product): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => 'الصورة أكبر من 8 ميغابايت.']);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         ProductImage::store($product, $request->file('image'));
 
-        return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', 'تم حفظ صورة «'.$product->name.'».');
+        return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', __('تم حفظ صورة «:name».', ['name' => $product->name]));
     }
 
     public function removeImage(Request $request, Product $product): RedirectResponse
@@ -263,7 +263,7 @@ class ProductController extends Controller
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
         ProductImage::delete($product);
 
-        return back()->with('status', 'تم حذف صورة «'.$product->name.'».');
+        return back()->with('status', __('تم حذف صورة «:name».', ['name' => $product->name]));
     }
 
     /** يعرض صورة الصنف من القرص (الرابط فيه رقم الصنف + رمز عشوائي) */
@@ -320,10 +320,10 @@ class ProductController extends Controller
             'warranty_terms' => ['nullable', 'string', 'max:500'],
             'custom' => ['nullable', 'array'],
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
-            'warranty_agent_id.required_if' => 'اختر الوكيل المسؤول عن الضمان.',
-            'scale_code.unique' => 'رقم الميزان مستخدم لصنف آخر.',
-            'units.*.factor.required_with' => 'حدد عدد الوحدات الأساسية في كل وحدة.',
-            'units.*.factor.gt' => 'يجب أن يكون معامل الوحدة أكبر من صفر.',
+            'warranty_agent_id.required_if' => __('اختر الوكيل المسؤول عن الضمان.'),
+            'scale_code.unique' => __('رقم الميزان مستخدم لصنف آخر.'),
+            'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
+            'units.*.factor.gt' => __('يجب أن يكون معامل الوحدة أكبر من صفر.'),
         ]);
     }
 
@@ -359,14 +359,14 @@ class ProductController extends Controller
         $base = Product::unitLabel($product->unit);
         $names = $rows->map(fn ($u) => trim($u['name']));
         if ($names->contains($base) || $names->unique()->count() !== $names->count()) {
-            throw ValidationException::withMessages(['units' => 'يجب أن تختلف أسماء الوحدات عن بعضها وعن الوحدة الأساسية «'.$base.'».']);
+            throw ValidationException::withMessages(['units' => __('يجب أن تختلف أسماء الوحدات عن بعضها وعن الوحدة الأساسية «:base».', ['base' => $base])]);
         }
         if ($rows->contains(fn ($u) => (float) $u['factor'] == 1.0)) {
-            throw ValidationException::withMessages(['units' => 'المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملًا مختلفًا.']);
+            throw ValidationException::withMessages(['units' => __('المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملًا مختلفًا.')]);
         }
         $codes = $rows->pluck('barcode')->filter()->map(fn ($c) => trim($c));
         if ($codes->unique()->count() !== $codes->count()) {
-            throw ValidationException::withMessages(['units' => 'باركود الوحدة مكرر.']);
+            throw ValidationException::withMessages(['units' => __('باركود الوحدة مكرر.')]);
         }
         $this->assertBarcodesFree($product, $codes);
 
@@ -423,7 +423,7 @@ class ProductController extends Controller
             ->merge(DB::table('product_units')->where('establishment_id', $product->establishment_id)->where('product_id', '!=', $product->id)->whereIn('barcode', $codes)->pluck('barcode'))
             ->merge(DB::table('products')->where('establishment_id', $product->establishment_id)->where('id', '!=', $product->id)->whereIn('sku', $codes)->pluck('sku'));
         if ($taken->isNotEmpty()) {
-            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لصنف آخر: '.$taken->unique()->join('، ')]);
+            throw ValidationException::withMessages(['barcodes' => __('الباركود مستخدم لصنف آخر: :codes', ['codes' => $taken->unique()->join('، ')])]);
         }
     }
 
@@ -439,7 +439,7 @@ class ProductController extends Controller
         $this->assertBarcodesFree($product, $rows->pluck('barcode'));
         $dup = $rows->pluck('barcode')->intersect($product->units()->whereNotNull('barcode')->pluck('barcode'));
         if ($dup->isNotEmpty()) {
-            throw ValidationException::withMessages(['barcodes' => 'الباركود مستخدم لوحدة من وحدات الصنف: '.$dup->join('، ')]);
+            throw ValidationException::withMessages(['barcodes' => __('الباركود مستخدم لوحدة من وحدات الصنف: :codes', ['codes' => $dup->join('، ')])]);
         }
 
         $product->barcodes()->delete();
@@ -457,6 +457,6 @@ class ProductController extends Controller
         $n = StockPlanning::applyReorderLevels($request->user()->establishment_id, $loc->id, $days);
         Alerts::forget($request->user());
 
-        return back()->with('status', $n ? "تم ضبط حد الطلب لـ {$n} صنف في «{$loc->name}» حسب بيع آخر {$days} يوم." : 'حدود الطلب مضبوطة مسبقًا — لا يوجد تغيير.');
+        return back()->with('status', $n ? __('تم ضبط حد الطلب لـ :count صنف في «:location» حسب بيع آخر :days يوم.', ['count' => $n, 'location' => $loc->name, 'days' => $days]) : __('حدود الطلب مضبوطة مسبقًا — لا يوجد تغيير.'));
     }
 }

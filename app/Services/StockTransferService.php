@@ -28,18 +28,18 @@ class StockTransferService
         $from = Location::with('branch')->whereHas('branch', $scope)->findOrFail($data['from_location_id']);
         $to = Location::with('branch')->whereHas('branch', $scope)->findOrFail($data['to_location_id']);
         if ($from->id === $to->id) {
-            throw ValidationException::withMessages(['to_location_id' => 'اختر موقعًا مختلفًا.']);
+            throw ValidationException::withMessages(['to_location_id' => __('اختر موقعًا مختلفًا.')]);
         }
         $rows = array_values(array_filter($data['items'] ?? [], fn ($i) => (float) ($i['quantity'] ?? 0) > 0));
         if (! $rows) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
         $products = Product::where('establishment_id', $estId)->whereIn('id', array_column($rows, 'product_id'))->get()->keyBy('id');
 
         // نجمع الصنف المكرر في سطر واحد، ونحفظ اسمه ووحدته وتكلفته وقت الإرسال للسند
         $items = [];
         foreach ($rows as $r) {
-            $p = $products[$r['product_id']] ?? throw ValidationException::withMessages(['items' => 'صنف غير موجود.']);
+            $p = $products[$r['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف غير موجود.')]);
             $items[$p->id] ??= ['product_id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'unit' => $p->unit, 'cost' => (float) $p->cost, 'quantity' => 0.0, 'received_quantity' => null];
             $items[$p->id]['quantity'] += (float) $r['quantity'];
             if ($p->track_serials && ! empty($r['serials'])) {
@@ -87,7 +87,7 @@ class StockTransferService
         return DB::transaction(function () use ($transfer, $lines, $notes, $user) {
             $transfer = StockTransfer::with('toLocation.branch')->lockForUpdate()->findOrFail($transfer->id);
             if ($transfer->status !== 'sent') {
-                throw ValidationException::withMessages(['transfer' => 'التحويل '.StockTransfer::STATUSES[$transfer->status].' بالفعل.']);
+                throw ValidationException::withMessages(['transfer' => __('التحويل :status بالفعل.', ['status' => __(StockTransfer::STATUSES[$transfer->status])])]);
             }
             $products = Product::whereIn('id', array_column($transfer->items, 'product_id'))->get()->keyBy('id');
             $items = [];
@@ -99,11 +99,11 @@ class StockTransferService
                 $qty = isset($in['received']) && $in['received'] !== '' ? round((float) $in['received'], 3) : max(0, $sent - $rejected);
                 $note = trim((string) ($in['note'] ?? '')) ?: null;
                 if ($qty < 0 || $rejected < 0 || $qty + $rejected > $sent + 0.0001) {
-                    throw ValidationException::withMessages(['received' => '«'.$i['name'].'»: يجب ألا يتجاوز السليم + المرفوض الكمية المرسلة ('.(float) $sent.').']);
+                    throw ValidationException::withMessages(['received' => __('«:name»: يجب ألا يتجاوز السليم + المرفوض الكمية المرسلة (:sent).', ['name' => $i['name'], 'sent' => (string) (float) $sent])]);
                 }
                 $reason = $rejected > 0 ? ($in['reason'] ?? null) : null;
                 if ($rejected > 0 && ! isset(StockTransfer::REJECT_REASONS[$reason])) {
-                    throw ValidationException::withMessages(['received' => '«'.$i['name'].'»: اختر سبب رفض الكمية من زر الملاحظة.']);
+                    throw ValidationException::withMessages(['received' => __('«:name»: اختر سبب رفض الكمية من زر الملاحظة.', ['name' => $i['name']])]);
                 }
                 $action = $rejected > 0 ? (($in['action'] ?? 'return') === 'waste' ? 'waste' : 'return') : null;
                 $items[] = [...$i, 'received_quantity' => $qty, 'rejected_quantity' => $rejected, 'reject_reason' => $reason, 'reject_action' => $action, 'note' => $note ? mb_substr($note, 0, 500) : null];
@@ -119,7 +119,7 @@ class StockTransferService
             }
             $short = collect($items)->filter(fn ($i) => $i['quantity'] - $i['received_quantity'] - $i['rejected_quantity'] > 0.0001);
             if ($short->isNotEmpty() && blank($notes) && $short->contains(fn ($i) => ! $i['note'])) {
-                throw ValidationException::withMessages(['receive_notes' => 'يوجد عجز في الكمية: اكتب السبب في ملاحظات الاستلام أو في ملاحظة الصنف.']);
+                throw ValidationException::withMessages(['receive_notes' => __('يوجد عجز في الكمية: اكتب السبب في ملاحظات الاستلام أو في ملاحظة الصنف.')]);
             }
             $branch = $transfer->toLocation->branch;
             $transfer->update([
@@ -138,7 +138,7 @@ class StockTransferService
         DB::transaction(function () use ($transfer, $user) {
             $transfer = StockTransfer::lockForUpdate()->findOrFail($transfer->id);
             if ($transfer->status !== 'sent') {
-                throw ValidationException::withMessages(['transfer' => 'يمكن إلغاء التحويل قبل الاستلام فقط.']);
+                throw ValidationException::withMessages(['transfer' => __('يمكن إلغاء التحويل قبل الاستلام فقط.')]);
             }
             $products = Product::whereIn('id', array_column($transfer->items, 'product_id'))->get()->keyBy('id');
             foreach ($transfer->items as $i) {

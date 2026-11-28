@@ -15,11 +15,11 @@ class StockPlanning extends Report
 
     public static function key(): string { return 'stock-planning'; }
 
-    public static function title(): string { return 'تخطيط المخزون'; }
+    public static function title(): string { return __('تخطيط المخزون'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'من حركة البيع الفعلية: سرعة البيع اليومية وأيام التغطية والمطلوب في أوامر شراء مفتوحة ← الكمية المقترح شراؤها. «الراكد» = رصيد بدون أي بيع في الفترة وقيمته المجمّدة. «ABC» = الأصناف حسب مساهمتها في المبيعات (A أعلى 80%).'; }
+    public static function description(): string { return __('من حركة البيع الفعلية: سرعة البيع اليومية وأيام التغطية والمطلوب في أوامر شراء مفتوحة ← الكمية المقترح شراؤها. «الراكد» = رصيد بدون أي بيع في الفترة وقيمته المجمّدة. «ABC» = الأصناف حسب مساهمتها في المبيعات (A أعلى 80%).'); }
 
     public function filters(): array { return ['branch', 'location', 'category', 'plan_view', 'plan_days', 'plan_target']; }
 
@@ -32,13 +32,13 @@ class StockPlanning extends Report
     public function columns(ReportContext $ctx): array
     {
         return match ($this->view($ctx)) {
-            'dead' => ['product' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'location' => ['الموقع', 'text'], 'qty' => ['الرصيد', 'qty'],
-                'value' => ['القيمة بالتكلفة', 'money'], 'last_sale' => ['آخر بيع', 'date'], 'idle' => ['أيام بدون بيع', 'text']],
-            'abc' => ['product' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'qty' => ['الكمية المباعة', 'qty'], 'revenue' => ['المبيعات', 'money'],
-                'share' => ['النسبة', 'percent'], 'cumulative' => ['التراكمي', 'percent'], 'class' => ['الفئة', 'text'], 'stock' => ['الرصيد الحالي', 'qty']],
-            default => ['product' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'location' => ['الموقع', 'text'], 'qty' => ['المتوفر', 'qty'],
-                'on_order' => ['في أوامر شراء', 'qty'], 'velocity' => ['البيع / يوم', 'qty'], 'cover' => ['يكفي (يوم)', 'text'],
-                'suggested' => ['المقترح شراؤه', 'qty'], 'cost' => ['التكلفة التقديرية', 'money']],
+            'dead' => ['product' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'location' => [__('الموقع'), 'text'], 'qty' => [__('الرصيد'), 'qty'],
+                'value' => [__('القيمة بالتكلفة'), 'money'], 'last_sale' => [__('آخر بيع'), 'date'], 'idle' => [__('أيام بدون بيع'), 'text']],
+            'abc' => ['product' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'qty' => [__('الكمية المباعة'), 'qty'], 'revenue' => [__('المبيعات'), 'money'],
+                'share' => [__('النسبة'), 'percent'], 'cumulative' => [__('التراكمي'), 'percent'], 'class' => [__('الفئة'), 'text'], 'stock' => [__('الرصيد الحالي'), 'qty']],
+            default => ['product' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'location' => [__('الموقع'), 'text'], 'qty' => [__('المتوفر'), 'qty'],
+                'on_order' => [__('في أوامر شراء'), 'qty'], 'velocity' => [__('البيع / يوم'), 'qty'], 'cover' => [__('يكفي (يوم)'), 'text'],
+                'suggested' => [__('المقترح شراؤه'), 'qty'], 'cost' => [__('التكلفة التقديرية'), 'money']],
         };
     }
 
@@ -61,13 +61,13 @@ class StockPlanning extends Report
             return $plan->filter(fn ($r) => $r->stock > 0 && $r->used <= 0)
                 ->map(fn ($r) => ['product' => $r->name, 'sku' => $r->sku, 'location' => $loc($r), 'qty' => $r->stock,
                     'value' => round($r->stock * (float) $r->cost, 2), 'last_sale' => $r->last_sale ?? '—',
-                    'idle' => $r->last_sale ? (string) (int) \Illuminate\Support\Carbon::parse($r->last_sale)->diffInDays(now()) : 'لم يُبع إطلاقًا'])
+                    'idle' => $r->last_sale ? (string) (int) \Illuminate\Support\Carbon::parse($r->last_sale)->diffInDays(now()) : __('لم يُبع إطلاقًا')])
                 ->sortByDesc('value')->values();
         }
 
         return $plan->filter(fn ($r) => $r->suggested > 0)->sortBy(fn ($r) => $r->cover ?? -1)
             ->map(fn ($r) => ['product' => $r->name, 'sku' => $r->sku, 'location' => $loc($r), 'qty' => $r->stock, 'on_order' => $r->on_order,
-                'velocity' => $r->velocity, 'cover' => $r->stock <= 0 ? 'نفد' : ($r->cover === null ? '—' : ($r->cover < 1 ? 'أقل من يوم' : (string) floor($r->cover))),
+                'velocity' => $r->velocity, 'cover' => $r->stock <= 0 ? __('نفد') : ($r->cover === null ? '—' : ($r->cover < 1 ? __('أقل من يوم') : (string) floor($r->cover))),
                 'suggested' => $r->suggested, 'cost' => round($r->suggested * (float) $r->cost, 2)])
             ->values();
     }
@@ -108,11 +108,11 @@ class StockPlanning extends Report
         }
         $out = [];
         if ($ctx->user->can('stock')) {
-            $out[] = ['اضبط حدود الطلب من سرعة البيع', route('stock-planning.reorder-levels', ['location' => $loc, 'days' => $this->days($ctx)]), 'post',
-                'يصبح حد الطلب لكل صنف بِيع في الفترة = مبيعات 10 أيام (7 توريد + 3 أمان). الأصناف التي لم تُبع لن تتغير. هل أنت متأكد؟'];
+            $out[] = [__('اضبط حدود الطلب من سرعة البيع'), route('stock-planning.reorder-levels', ['location' => $loc, 'days' => $this->days($ctx)]), 'post',
+                __('يصبح حد الطلب لكل صنف بِيع في الفترة = مبيعات 10 أيام (7 توريد + 3 أمان). الأصناف التي لم تُبع لن تتغير. هل أنت متأكد؟')];
         }
         if ($ctx->user->can('purchase')) {
-            $out[] = ['أمر شراء بالمقترح لهذا الموقع', route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])];
+            $out[] = [__('أمر شراء بالمقترح لهذا الموقع'), route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])];
         }
 
         return $out;
@@ -122,20 +122,20 @@ class StockPlanning extends Report
     {
         return match ($this->view($ctx)) {
             'dead' => [
-                ['أصناف راكدة', $rows->count(), 'int', null],
-                ['قيمة مجمّدة', $rows->sum('value'), 'money', 'bad'],
-                ['لم تُبع إطلاقًا', $rows->where('last_sale', '—')->count(), 'int', null],
+                [__('أصناف راكدة'), $rows->count(), 'int', null],
+                [__('قيمة مجمّدة'), $rows->sum('value'), 'money', 'bad'],
+                [__('لم تُبع إطلاقًا'), $rows->where('last_sale', '—')->count(), 'int', null],
             ],
             'abc' => [
-                ['فئة A', $rows->where('class', 'A')->count(), 'int', null],
-                ['فئة B', $rows->where('class', 'B')->count(), 'int', null],
-                ['فئة C', $rows->where('class', 'C')->count(), 'int', null],
-                ['المبيعات', $rows->sum('revenue'), 'money', null],
+                [__('فئة A'), $rows->where('class', 'A')->count(), 'int', null],
+                [__('فئة B'), $rows->where('class', 'B')->count(), 'int', null],
+                [__('فئة C'), $rows->where('class', 'C')->count(), 'int', null],
+                [__('المبيعات'), $rows->sum('revenue'), 'money', null],
             ],
             default => [
-                ['أصناف تحتاج شراء', $rows->count(), 'int', null],
-                ['تخلص خلال أسبوع', $rows->filter(fn ($r) => is_numeric($r['cover']) ? $r['cover'] < 7 : in_array($r['cover'], ['نفد', 'أقل من يوم'], true))->count(), 'int', 'bad'],
-                ['تكلفة المقترح', $rows->sum('cost'), 'money', null],
+                [__('أصناف تحتاج شراء'), $rows->count(), 'int', null],
+                [__('تخلص خلال أسبوع'), $rows->filter(fn ($r) => is_numeric($r['cover']) ? $r['cover'] < 7 : in_array($r['cover'], [__('نفد'), __('أقل من يوم')], true))->count(), 'int', 'bad'],
+                [__('تكلفة المقترح'), $rows->sum('cost'), 'money', null],
             ],
         };
     }

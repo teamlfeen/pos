@@ -102,7 +102,7 @@ class TransferRequestController extends Controller
     public function dispatch(Request $request, TransferRequest $transferRequest): JsonResponse
     {
         $this->own($request, $transferRequest);
-        abort_unless($this->canDispatch($request, $transferRequest), 403, 'الصرف لأمين مخزون فرع المصدر.');
+        abort_unless($this->canDispatch($request, $transferRequest), 403, __('الصرف لأمين مخزون فرع المصدر.'));
         $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'], 'review_note' => ['nullable', 'string', 'max:500'],
             'serials' => ['nullable', 'array'], 'serials.*' => ['array', 'max:1000'], 'serials.*.*' => ['string', 'max:60']]);
         $this->service->dispatch($transferRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null, $d['serials'] ?? []);
@@ -113,8 +113,8 @@ class TransferRequestController extends Controller
     public function reject(Request $request, TransferRequest $transferRequest): JsonResponse
     {
         $this->own($request, $transferRequest);
-        abort_unless($this->canDispatch($request, $transferRequest), 403, 'الرفض لأمين مخزون فرع المصدر.');
-        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => 'سبب الرفض']);
+        abort_unless($this->canDispatch($request, $transferRequest), 403, __('الرفض لأمين مخزون فرع المصدر.'));
+        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => __('سبب الرفض')]);
         $this->service->reject($transferRequest, $request->user(), $d['review_note']);
 
         return response()->json(['data' => $this->payload($transferRequest->fresh()->load($this->with()), $request)]);
@@ -127,10 +127,10 @@ class TransferRequestController extends Controller
     public function receive(Request $request, TransferRequest $transferRequest, StockTransferService $transfers): JsonResponse
     {
         $this->own($request, $transferRequest);
-        abort_unless($this->canReceive($request, $transferRequest), 403, 'الاستلام لأمين مخزون فرع الوجهة.');
+        abort_unless($this->canReceive($request, $transferRequest), 403, __('الاستلام لأمين مخزون فرع الوجهة.'));
         $d = $request->validate([
             'lines' => ['nullable', 'array'],
-            'lines.*' => [fn ($a, $v, $fail) => is_array($v) || $v === null || $v === '' || (is_numeric($v) && $v >= 0) ? null : $fail('الكمية المستلمة غير صحيحة.')],
+            'lines.*' => [fn ($a, $v, $fail) => is_array($v) || $v === null || $v === '' || (is_numeric($v) && $v >= 0) ? null : $fail(__('الكمية المستلمة غير صحيحة.'))],
             'lines.*.received' => ['nullable', 'numeric', 'min:0'], 'lines.*.rejected' => ['nullable', 'numeric', 'min:0'],
             'lines.*.reason' => ['nullable', Rule::in(array_keys(StockTransfer::REJECT_REASONS))], 'lines.*.action' => ['nullable', Rule::in(array_keys(StockTransfer::REJECT_ACTIONS))],
             'lines.*.note' => ['nullable', 'string', 'max:500'],
@@ -191,7 +191,7 @@ class TransferRequestController extends Controller
 
     private function authorizeRequests(Request $request): void
     {
-        abort_unless(Web::canRequest($request->user()), 403, 'ليست لديك صلاحية طلبات التحويل.');
+        abort_unless(Web::canRequest($request->user()), 403, __('ليست لديك صلاحية طلبات التحويل.'));
     }
 
     private function own(Request $request, TransferRequest $r): void

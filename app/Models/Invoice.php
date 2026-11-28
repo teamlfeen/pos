@@ -36,7 +36,7 @@ class Invoice extends Model
     {
         [$label, $tone] = self::ZATCA_STATUSES[$this->zatca_status ?? 'not_applicable'] ?? [$this->zatca_status, ''];
 
-        return [$label, self::TONE_CLASSES[$tone]];
+        return [__((string) $label), self::TONE_CLASSES[$tone]];
     }
 
     protected $guarded = ['id'];

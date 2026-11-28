@@ -139,7 +139,7 @@ class SmartReorder
     {
         abort_unless($user->branchIds()->contains(Location::findOrFail($locationId)->branch_id), 403);
         $group = $this->proposals($user->establishment_id, collect([$locationId]))['groups']->first(fn ($g) => $g['supplier']?->id === $supplierId)
-            ?? throw ValidationException::withMessages(['smart' => 'لا توجد أصناف مقترحة لهذا المورد في هذا الموقع — ربما طُلبت قبل قليل.']);
+            ?? throw ValidationException::withMessages(['smart' => __('لا توجد أصناف مقترحة لهذا المورد في هذا الموقع — ربما طُلبت قبل قليل.')]);
         $items = [];
         foreach ($group['lines'] as $l) {
             $q = $qty === null ? $l['quantity'] : round((float) ($qty[$l['product_id']] ?? 0), 3);
@@ -149,7 +149,7 @@ class SmartReorder
             }
         }
         if (! $items) {
-            throw ValidationException::withMessages(['smart' => 'اختر صنفًا واحدًا على الأقل بكمية أكبر من صفر.']);
+            throw ValidationException::withMessages(['smart' => __('اختر صنفًا واحدًا على الأقل بكمية أكبر من صفر.')]);
         }
         $supplier = $group['supplier'];
         $days = $supplier->payment_terms_days ?? null;
@@ -249,22 +249,22 @@ class SmartReorder
     {
         $f = (float) ($r->season ?? 1);
 
-        return abs($f - 1) < 0.05 ? null : ($f > 1 ? 'موسم قادم: الكمية ×'.rtrim(rtrim(number_format($f, 2), '0'), '.') : 'ركود قادم: الكمية ×'.rtrim(rtrim(number_format($f, 2), '0'), '.'));
+        return abs($f - 1) < 0.05 ? null : ($f > 1 ? __('موسم قادم: الكمية ×:factor', ['factor' => rtrim(rtrim(number_format($f, 2), '0'), '.')]) : __('ركود قادم: الكمية ×:factor', ['factor' => rtrim(rtrim(number_format($f, 2), '0'), '.')]));
     }
 
     private static function reason(object $r): string
     {
         $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
         if ($r->stock <= 0) {
-            return 'نفد من المخزون';
+            return __('نفد من المخزون');
         }
         if ($r->cover !== null && $r->cover < 14) {
-            return 'ينفد خلال '.max(1, (int) ceil($r->cover)).' يوم';
+            return __('ينفد خلال :days يوم', ['days' => max(1, (int) ceil($r->cover))]);
         }
         if ((float) $r->reorder_level > 0 && $r->stock <= (float) $r->reorder_level) {
-            return 'تحت حد الطلب ('.$qty($r->reorder_level).')';
+            return __('تحت حد الطلب (:level)', ['level' => $qty($r->reorder_level)]);
         }
 
-        return 'يغطي '.$qty($r->cover ?? 0).' يوم فقط';
+        return __('يغطي :days يوم فقط', ['days' => $qty($r->cover ?? 0)]);
     }
 }

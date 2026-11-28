@@ -64,7 +64,7 @@ class PartyController extends Controller
         if ($format = Spreadsheet::format($request->query('export'))) {
             $fields = CustomField::for($estId, 'customer');
 
-            return $this->export($format, 'customers', 'العملاء', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'المدينة', 'الفواتير', 'إجمالي المبيعات', 'آخر شراء', 'حد الائتمان', 'الرصيد (مستحق لنا +)', ...$fields->pluck('label')],
+            return $this->export($format, 'customers', __('العملاء'), [__('الرمز'), __('الاسم'), __('النوع'), __('الجوال'), __('البريد'), __('الرقم الضريبي'), __('المدينة'), __('الفواتير'), __('إجمالي المبيعات'), __('آخر شراء'), __('حد الائتمان'), __('الرصيد (مستحق لنا +)'), ...$fields->pluck('label')],
                 $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->addresses->firstWhere('is_default', true)?->city ?? ($p->address['city'] ?? null),
                     $p->sales_count, round((float) $p->sales_total, 2), $p->last_sale_at ? substr((string) $p->last_sale_at, 0, 10) : null, (float) $p->credit_limit, (float) $p->balance,
                     ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]));
@@ -106,7 +106,7 @@ class PartyController extends Controller
         $est = $request->user()->establishment;
         $est->update(['settings' => array_merge($est->settings ?? [], ['birthday_message' => trim((string) ($data['birthday_message'] ?? '')) ?: null])]);
 
-        return back()->with('status', 'تم حفظ رسالة التهنئة.');
+        return back()->with('status', __('تم حفظ رسالة التهنئة.'));
     }
 
     /** الموردين (تحت المشتريات): المستحقات والمشتريات */
@@ -125,7 +125,7 @@ class PartyController extends Controller
         if ($format = Spreadsheet::format($request->query('export'))) {
             $fields = CustomField::for($estId, 'supplier');
 
-            return $this->export($format, 'suppliers', 'الموردين', ['الرمز', 'الاسم', 'النوع', 'الجوال', 'البريد', 'الرقم الضريبي', 'السجل التجاري', 'الآيبان', 'مدة السداد', 'الفواتير', 'إجمالي المشتريات', 'آخر توريد', 'المستحق له', ...$fields->pluck('label')],
+            return $this->export($format, 'suppliers', __('الموردين'), [__('الرمز'), __('الاسم'), __('النوع'), __('الجوال'), __('البريد'), __('الرقم الضريبي'), __('السجل التجاري'), __('الآيبان'), __('مدة السداد'), __('الفواتير'), __('إجمالي المشتريات'), __('آخر توريد'), __('المستحق له'), ...$fields->pluck('label')],
                 $parties->get()->map(fn ($p) => [$p->code, $p->name, Party::KINDS[$p->kind], $p->phone, $p->email, $p->vat_number, $p->cr_number, $p->iban, $p->payment_terms_days,
                     $p->purchases_count, round((float) $p->purchases_sum_total, 2), $p->last_purchase_at ? substr((string) $p->last_purchase_at, 0, 10) : null, max(0, -(float) $p->balance),
                     ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]));
@@ -195,7 +195,7 @@ class PartyController extends Controller
         $renew = (bool) $party->statement_token;
         $party->issueStatementToken();
 
-        return back()->with('status', $renew ? 'تم إنشاء رابط جديد، والرابط السابق لم يعد يعمل.' : 'تم إنشاء رابط كشف الحساب.');
+        return back()->with('status', $renew ? __('تم إنشاء رابط جديد، والرابط السابق لم يعد يعمل.') : __('تم إنشاء رابط كشف الحساب.'));
     }
 
     public function revokeStatement(Request $request, Party $party): RedirectResponse
@@ -203,7 +203,7 @@ class PartyController extends Controller
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $party->forceFill(['statement_token' => null])->save();
 
-        return back()->with('status', 'تم إيقاف رابط كشف الحساب.');
+        return back()->with('status', __('تم إيقاف رابط كشف الحساب.'));
     }
 
     /** كشف الحساب العام للعميل (/st/{token}): الرصيد وأعمار الفواتير والحركات، مع فلتر من تاريخ */
@@ -217,7 +217,7 @@ class PartyController extends Controller
         $data = $this->publicData($request, $token);
         $html = view('parties.public-statement', ['forPdf' => true] + $data)->render();
 
-        return response(InvoicePdf::fromHtml($html, 'كشف حساب '.$data['party']->name), 200, [
+        return response(InvoicePdf::fromHtml($html, __('كشف حساب :name', ['name' => $data['party']->name])), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="statement-'.$data['party']->code.'.pdf"',
         ]);
@@ -255,7 +255,7 @@ class PartyController extends Controller
             Ledger::queue($party);
         }
 
-        return back()->with('status', 'تمت إضافة «'.$data['name'].'».');
+        return back()->with('status', __('تمت إضافة «:name».', ['name' => $data['name']]));
     }
 
     /**
@@ -273,8 +273,8 @@ class PartyController extends Controller
             $data['phone'] = $phone;
             if ($dup = Party::where('establishment_id', $estId)->where('phone', $phone)->first()) {
                 return response()->json([
-                    'message' => 'الجوال مسجل باسم «'.$dup->name.'».',
-                    'errors' => ['phone' => ['الجوال مسجل باسم «'.$dup->name.'».']],
+                    'message' => __('الجوال مسجل باسم «:name».', ['name' => $dup->name]),
+                    'errors' => ['phone' => [__('الجوال مسجل باسم «:name».', ['name' => $dup->name])]],
                     'existing' => $this->pickerRow($dup),
                 ], 422);
             }
@@ -316,7 +316,7 @@ class PartyController extends Controller
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
 
-        return back()->with('status', 'تم تحديث «'.$party->name.'».');
+        return back()->with('status', __('تم تحديث «:name».', ['name' => $party->name]));
     }
 
     /** سند قبض من عميل (يخفّض رصيده) أو سند صرف لمورد (يخفّض المستحق له) */
@@ -332,7 +332,7 @@ class PartyController extends Controller
         $register = CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']);
         $voucher = $vouchers->create($party, $register, $data['direction'], $data, $user, $data['description'] ?? null);
 
-        return back()->with('status', 'تم تسجيل '.$voucher->voucherTitle().' '.$voucher->voucher_number.' بمبلغ '.number_format((float) $data['amount'], 2).'.')
+        return back()->with('status', __('تم تسجيل :title :number بمبلغ :amount.', ['title' => $voucher->voucherTitle(), 'number' => $voucher->voucher_number, 'amount' => number_format((float) $data['amount'], 2)]))
             ->with('print_voucher', $voucher->id);
     }
 
@@ -383,11 +383,11 @@ class PartyController extends Controller
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:1000'],
         ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
-            'primary.phone.regex' => 'يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).',
-            'phone.regex' => 'يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).',
-            'national_id.regex' => 'رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.',
-            'iban.regex' => 'الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.',
-            'vat_number.required_if' => 'الشركة تحتاج رقمًا ضريبيًا (15 رقمًا).',
+            'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
+            'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
+            'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
+            'iban.regex' => __('الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.'),
+            'vat_number.required_if' => __('الشركة تحتاج رقمًا ضريبيًا (15 رقمًا).'),
         ]);
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');

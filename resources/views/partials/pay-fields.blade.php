@@ -1,35 +1,35 @@
 {{-- حقول الدفع داخل نافذة: الصندوق + الطريقة + جهاز الشبكة (لأجهزة فرع الصندوق) أو الحساب المحوَّل منه/إليه + المرجع
      cheque = true (السندات): طريقة «شيك» برقم الشيك والبنك وتاريخ الاستحقاق --}}
 @php $px = $prefix ?? 'pf'; $methods = ($cheque ?? false) ? \App\Models\CashMovement::VOUCHER_METHODS : \App\Models\CashMovement::METHODS; @endphp
-<div><label class="label" for="{{ $px }}-reg">الصندوق</label>
+<div><label class="label" for="{{ $px }}-reg">{{ __('الصندوق') }}</label>
     <select id="{{ $px }}-reg" name="cash_register_id" class="input" required data-pay-reg>
-        @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' (بدون وردية)' }}</option>@endforeach
+        @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach
     </select></div>
-<div><label class="label" for="{{ $px }}-method">الطريقة</label>
+<div><label class="label" for="{{ $px }}-method">{{ __('الطريقة') }}</label>
     <select id="{{ $px }}-method" name="method" class="input" data-pay-method data-on-open>
-        @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ $l }}</option>@endforeach
+        @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ __($l) }}</option>@endforeach
     </select></div>
-<div data-pay-for="card"><label class="label" for="{{ $px }}-tid">جهاز الشبكة</label>
+<div data-pay-for="card"><label class="label" for="{{ $px }}-tid">{{ __('جهاز الشبكة') }}</label>
     <select id="{{ $px }}-tid" name="payment_terminal_id" class="input">
         @foreach ($terminals as $t)<option value="{{ $t->id }}" data-branch="{{ $t->branch_id }}">{{ $t->name }} · TID {{ $t->terminal_id }}</option>@endforeach
     </select></div>
-<div data-pay-for="transfer"><label class="label" for="{{ $px }}-acc">الحساب</label>
+<div data-pay-for="transfer"><label class="label" for="{{ $px }}-acc">{{ __('الحساب') }}</label>
     <select id="{{ $px }}-acc" name="financial_account_id" class="input">
         @foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach
     </select></div>
-<div data-pay-for="cash card transfer"><label class="label" for="{{ $px }}-ref">رقم العملية / التحويل</label><input id="{{ $px }}-ref" name="reference" class="input" dir="auto" maxlength="100" value="{{ old('reference') }}"></div>
+<div data-pay-for="cash card transfer"><label class="label" for="{{ $px }}-ref">{{ __('رقم العملية / التحويل') }}</label><input id="{{ $px }}-ref" name="reference" class="input" dir="auto" maxlength="100" value="{{ old('reference') }}"></div>
 @if ($cheque ?? false)
 @if (! empty($chequeBooks) && count($chequeBooks))
-<div data-pay-for="cheque" class="sm:col-span-2"><label class="label" for="{{ $px }}-book">دفتر الشيكات</label>
+<div data-pay-for="cheque" class="sm:col-span-2"><label class="label" for="{{ $px }}-book">{{ __('دفتر الشيكات') }}</label>
     <select id="{{ $px }}-book" name="cheque_book_id" class="input" data-cheque-book>
-        @foreach ($chequeBooks as $b)<option value="{{ $b->id }}" @selected(old('cheque_book_id') == $b->id)>{{ $b->account?->name }} — الورقة {{ $b->format((int) $b->next_number) }} (متبقٍ {{ $b->remaining() }})</option>@endforeach
-        <option value="" @selected(old('method') === 'cheque' && ! old('cheque_book_id'))>إدخال رقم الشيك يدويًا</option>
+        @foreach ($chequeBooks as $b)<option value="{{ $b->id }}" @selected(old('cheque_book_id') == $b->id)>{{ $b->account?->name }} — {{ __('الورقة :no (متبقٍ :left)', ['no' => $b->format((int) $b->next_number), 'left' => $b->remaining()]) }}</option>@endforeach
+        <option value="" @selected(old('method') === 'cheque' && ! old('cheque_book_id'))>{{ __('إدخال رقم الشيك يدويًا') }}</option>
     </select></div>
 @endif
-<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chq">رقم الشيك</label><input id="{{ $px }}-chq" name="cheque_number" class="input" dir="ltr" maxlength="40" required value="{{ old('cheque_number') }}"></div>
-<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chb">البنك المسحوب عليه</label><input id="{{ $px }}-chb" name="cheque_bank" class="input" maxlength="100" required list="{{ $px }}-banks" value="{{ old('cheque_bank') }}">
+<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chq">{{ __('رقم الشيك') }}</label><input id="{{ $px }}-chq" name="cheque_number" class="input" dir="ltr" maxlength="40" required value="{{ old('cheque_number') }}"></div>
+<div data-pay-for="cheque" data-manual-cheque><label class="label" for="{{ $px }}-chb">{{ __('البنك المسحوب عليه') }}</label><input id="{{ $px }}-chb" name="cheque_bank" class="input" maxlength="100" required list="{{ $px }}-banks" value="{{ old('cheque_bank') }}">
     <datalist id="{{ $px }}-banks">@foreach (['البنك الأهلي السعودي', 'مصرف الراجحي', 'بنك الرياض', 'البنك السعودي الأول', 'البنك العربي الوطني', 'بنك البلاد', 'بنك الجزيرة', 'مصرف الإنماء', 'البنك السعودي للاستثمار', 'بنك الخليج الدولي'] as $b)<option value="{{ $b }}">@endforeach</datalist></div>
-<div data-pay-for="cheque"><label class="label" for="{{ $px }}-due">تاريخ الاستحقاق</label><input id="{{ $px }}-due" name="due_date" type="date" class="input" dir="ltr" required value="{{ old('due_date', now(config('app.display_timezone'))->toDateString()) }}"></div>
+<div data-pay-for="cheque"><label class="label" for="{{ $px }}-due">{{ __('تاريخ الاستحقاق') }}</label><input id="{{ $px }}-due" name="due_date" type="date" class="input" dir="ltr" required value="{{ old('due_date', now(config('app.display_timezone'))->toDateString()) }}"></div>
 @endif
 @once
 <script>

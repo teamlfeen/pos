@@ -41,16 +41,16 @@ class SaleService
         $est = $register->branch->establishment;
 
         if (! $register->is_active) {
-            throw ValidationException::withMessages(['cash_register_id' => 'الصندوق موقوف.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('الصندوق موقوف.')]);
         }
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['cash_register_id' => 'افتح وردية على الصندوق أولًا.']);
+            throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 
         $party = isset($data['party_id']) ? Party::where('establishment_id', $est->id)->findOrFail($data['party_id']) : null;
         $type = $data['type'] ?? 'simplified';
         if ($type === 'standard' && ! ($party?->vat_number || ! empty($data['buyer_vat_number']))) {
-            throw ValidationException::withMessages(['party_id' => 'الفاتورة الضريبية تحتاج عميل له رقم ضريبي.']);
+            throw ValidationException::withMessages(['party_id' => __('الفاتورة الضريبية تحتاج عميل له رقم ضريبي.')]);
         }
 
         $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
@@ -58,7 +58,7 @@ class SaleService
         $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
-            throw ValidationException::withMessages(['expected_total' => 'الإجمالي تغيّر عند المزامنة ('.number_format((float) $data['expected_total'], 2).' على الجهاز، '.number_format($total, 2).' الآن).']);
+            throw ValidationException::withMessages(['expected_total' => __('الإجمالي تغيّر عند المزامنة (:device على الجهاز، :now الآن).', ['device' => number_format((float) $data['expected_total'], 2), 'now' => number_format($total, 2)])]);
         }
         // نقطة البيع: خصم فوق حد الكاشير يحتاج موافقة مدير (قبل خصم الشبكة)
         $approval = ! empty($data['enforce_discount_limit'])
@@ -69,7 +69,7 @@ class SaleService
             foreach ($lines as $l) {
                 $unitNet = $l['net'] / max(0.0001, $l['quantity']);
                 if ($l['unit_cost'] > 0 && $unitNet < $l['unit_cost'] - 0.005) {
-                    throw ValidationException::withMessages(['items' => "«{$l['name']}» بأقل من التكلفة: السعر بعد الخصم ".number_format($unitNet, 2).' والتكلفة '.number_format($l['unit_cost'], 2).' (بدون ضريبة) — قلّل الخصم أو اطلب موافقة مدير.']);
+                    throw ValidationException::withMessages(['items' => __('«:name» بأقل من التكلفة: السعر بعد الخصم :net والتكلفة :cost (بدون ضريبة) — قلّل الخصم أو اطلب موافقة مدير.', ['name' => $l['name'], 'net' => number_format($unitNet, 2), 'cost' => number_format($l['unit_cost'], 2)])]);
                 }
             }
         }
@@ -95,14 +95,14 @@ class SaleService
             if ($terminal->isIntegrated()) {
                 if (! empty($extra['offline_at'])) {
                     // ما نخصم من بطاقة العميل بعد ما راح — بيع بدون اتصال على جهاز مربوط يُسجَّل يدويًا
-                    throw ValidationException::withMessages(['payments' => 'لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.']);
+                    throw ValidationException::withMessages(['payments' => __('لا يُستخدم جهاز الشبكة المربوط في البيع دون اتصال.')]);
                 }
                 $tx = app(TerminalManager::class)->runsInBrowser($terminal)
                     ? $this->bridged($terminal, $register, $p, $user, $charged)
                     : $this->terminals->charge($terminal, $register, $p['amount'], $user);
                 if ($tx->status !== 'approved') {
                     $this->voidCharged($charged);
-                    throw ValidationException::withMessages(['payments' => 'عملية الشبكة لم تكتمل: '.($tx->message ?: $tx->status)]);
+                    throw ValidationException::withMessages(['payments' => __('عملية الشبكة لم تكتمل: :message', ['message' => $tx->message ?: $tx->status])]);
                 }
                 $payments[$i]['reference'] = $tx->rrn;
                 $charged[$i] = $tx;
@@ -182,14 +182,14 @@ class SaleService
     private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
     {
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
         $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         // استدعاء مفتوح بإيقاف البيع (عيب مصنعي/سلامة)
         if ($blocked = RecallService::blocking($est->id, $products->values())) {
             $p = $products[array_key_first($blocked)];
-            throw ValidationException::withMessages(['items' => "«{$p->name}» عليه استدعاء مفتوح ({$blocked[$p->id]}) — البيع موقوف حتى يُغلق الاستدعاء."]);
+            throw ValidationException::withMessages(['items' => __('«:name» عليه استدعاء مفتوح (:recall) — البيع موقوف حتى يُغلق الاستدعاء.', ['name' => $p->name, 'recall' => $blocked[$p->id]])]);
         }
         $running = Promotions::running($est->id, $branchId, $at);
 
@@ -198,19 +198,19 @@ class SaleService
             $product = $products[$item['product_id']] ?? null;
             $qty = (float) ($item['quantity'] ?? 0);
             if (! $product) {
-                throw ValidationException::withMessages(['items' => 'صنف غير موجود أو موقوف.']);
+                throw ValidationException::withMessages(['items' => __('صنف غير موجود أو موقوف.')]);
             }
             if ($qty <= 0) {
-                throw ValidationException::withMessages(['items' => "كمية «{$product->name}» غير صحيحة."]);
+                throw ValidationException::withMessages(['items' => __('كمية «:name» غير صحيحة.', ['name' => $product->name])]);
             }
             if ($product->isBundle() && $product->components->isEmpty()) {
-                throw ValidationException::withMessages(['items' => "الطقم «{$product->name}» بدون مكونات — حددها من الأصناف ← المكونات."]);
+                throw ValidationException::withMessages(['items' => __('الطقم «:name» بدون مكونات — حددها من الأصناف ← المكونات.', ['name' => $product->name])]);
             }
             $unit = null;
             if (! empty($item['unit_id'])) {
                 $unit = $product->units->firstWhere('id', (int) $item['unit_id']);
                 if (! $unit) {
-                    throw ValidationException::withMessages(['items' => "وحدة «{$product->name}» غير صحيحة."]);
+                    throw ValidationException::withMessages(['items' => __('وحدة «:name» غير صحيحة.', ['name' => $product->name])]);
                 }
             }
             $factor = $unit ? (float) $unit->factor : 1.0;
@@ -222,7 +222,7 @@ class SaleService
             $listId = $listed ? $list->id : ($manual && ! empty($item['price_list_id']) ? (int) $item['price_list_id'] : null);
             $discount = (float) ($item['discount'] ?? 0);
             if ($discount < 0 || $discount > $qty * $price) {
-                throw ValidationException::withMessages(['items' => "خصم «{$product->name}» أكبر من قيمة السطر."]);
+                throw ValidationException::withMessages(['items' => __('خصم «:name» أكبر من قيمة السطر.', ['name' => $product->name])]);
             }
             // العرض الترويجي تلقائي على السعر الرسمي (السعر المعدّل يدويًا ما ياخذ عرض)، ومع الخصم اليدوي ما يتجاوز قيمة السطر
             $promo = $manual || ($listed && ! $list->with_promotions) ? ['promotion' => null, 'discount' => 0.0] : Promotions::best($running, $product, $qty, $price, $factor);
@@ -279,7 +279,7 @@ class SaleService
     private function giftCard(array $p, ?int $establishmentId, array $all): int
     {
         if (! $establishmentId) {
-            throw ValidationException::withMessages(['payments' => 'بطاقة الهدية غير معروفة.']);
+            throw ValidationException::withMessages(['payments' => __('بطاقة الهدية غير معروفة.')]);
         }
         $service = app(GiftCardService::class);
         $card = ! empty($p['gift_card_id']) && empty($p['gift_card'])
@@ -290,7 +290,7 @@ class SaleService
         }
         $same = array_sum(array_map(fn ($o) => ($o['method'] ?? null) === 'gift_card' && GiftCard::normalize($o['gift_card'] ?? '') === $card->code ? round((float) $o['amount'], 2) : 0, $all));
         if (max($same, (float) $p['amount']) - (float) $card->balance > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'رصيد البطاقة '.$card->maskedCode().' هو '.number_format((float) $card->balance, 2).' فقط.']);
+            throw ValidationException::withMessages(['payments' => __('رصيد البطاقة :code هو :balance فقط.', ['code' => $card->maskedCode(), 'balance' => number_format((float) $card->balance, 2)])]);
         }
 
         return $card->id;
@@ -300,7 +300,7 @@ class SaleService
     {
         $payments = array_values(array_filter($payments, fn ($p) => round((float) ($p['amount'] ?? 0), 2) > 0));
         if (! $payments && $total > 0) {
-            throw ValidationException::withMessages(['payments' => 'أضف طريقة الدفع.']);
+            throw ValidationException::withMessages(['payments' => __('أضف طريقة الدفع.')]);
         }
 
         $nonCash = 0;
@@ -309,32 +309,32 @@ class SaleService
             unset($p['custody_account_id']); // يُحدد من الخدمة فقط (عهدة المندوب)، مو من الطلب
             $p['amount'] = round((float) $p['amount'], 2);
             if (! in_array($p['method'] ?? null, self::METHODS, true)) {
-                throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']);
+                throw ValidationException::withMessages(['payments' => __('طريقة دفع غير معروفة.')]);
             }
             if ($p['method'] === 'gift_card') {
                 $p['gift_card_id'] = $this->giftCard($p, $establishmentId ?? $party?->establishment_id, $payments);
             }
             if ($p['method'] === 'transfer' && empty($p['reference'])) {
-                throw ValidationException::withMessages(['payments' => 'اكتب رقم التحويل.']);
+                throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
             }
             $p['method'] === 'cash' ? $cash += $p['amount'] : $nonCash += $p['amount'];
         }
         unset($p);
 
         if ($nonCash - $total > 0.009) {
-            throw ValidationException::withMessages(['payments' => 'مبالغ الشبكة والتحويل والآجل أكبر من الإجمالي.']);
+            throw ValidationException::withMessages(['payments' => __('مبالغ الشبكة والتحويل والآجل أكبر من الإجمالي.')]);
         }
         if ($cash + $nonCash - $total < -0.009) {
-            throw ValidationException::withMessages(['payments' => 'المدفوع أقل من الإجمالي ('.number_format($total, 2).').']);
+            throw ValidationException::withMessages(['payments' => __('المدفوع أقل من الإجمالي (:total).', ['total' => number_format($total, 2)])]);
         }
 
         $credit = array_sum(array_map(fn ($p) => $p['method'] === 'credit' ? $p['amount'] : 0, $payments));
         if ($credit > 0) {
             if (! $party) {
-                throw ValidationException::withMessages(['payments' => 'البيع الآجل يحتاج اختيار عميل.']);
+                throw ValidationException::withMessages(['payments' => __('البيع الآجل يحتاج اختيار عميل.')]);
             }
             if ((float) $party->credit_limit > 0 && (float) $party->balance + $credit > (float) $party->credit_limit) {
-                throw ValidationException::withMessages(['payments' => 'تجاوز حد الائتمان للعميل ('.number_format((float) $party->credit_limit, 2).').']);
+                throw ValidationException::withMessages(['payments' => __('تجاوز حد الائتمان للعميل (:limit).', ['limit' => number_format((float) $party->credit_limit, 2)])]);
             }
         }
 
@@ -342,7 +342,7 @@ class SaleService
         if ($deposit > 0) {
             $available = app(PrepaymentService::class)->available($party);
             if (! $party || $deposit - $available > 0.004) {
-                throw ValidationException::withMessages(['payments' => $party ? 'رصيد العربون للعميل '.number_format($available, 2).' فقط.' : 'الخصم من العربون يحتاج اختيار العميل.']);
+                throw ValidationException::withMessages(['payments' => $party ? __('رصيد العربون للعميل :amount فقط.', ['amount' => number_format($available, 2)]) : __('الخصم من العربون يحتاج اختيار العميل.')]);
             }
         }
 
@@ -387,7 +387,7 @@ class SaleService
                 }
             } elseif ($p['method'] === 'deposit') {
                 if ($direction !== 'in') {
-                    throw ValidationException::withMessages(['payments' => 'الرد إلى العربون غير متاح — أعد المبلغ نقدًا أو إلى حساب العميل.']);
+                    throw ValidationException::withMessages(['payments' => __('الرد إلى العربون غير متاح — أعد المبلغ نقدًا أو إلى حساب العميل.')]);
                 }
                 app(PrepaymentService::class)->consume($doc, $party, (float) $p['amount'], $user);
             } elseif ($p['method'] === 'gift_card') {
@@ -446,7 +446,7 @@ class SaleService
         $used = collect($charged)->pluck('id')->contains($tx?->id);
         if (! $tx || $used || $tx->payment_terminal_id !== $terminal->id || $tx->cash_register_id !== $register->id
             || $tx->user_id !== $user->id || $tx->source_id !== null || abs((float) $tx->amount - (float) $p['amount']) > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'أرسل مبلغ الشبكة إلى الجهاز وانتظر الموافقة قبل الإصدار.']);
+            throw ValidationException::withMessages(['payments' => __('أرسل مبلغ الشبكة إلى الجهاز وانتظر الموافقة قبل الإصدار.')]);
         }
 
         return $tx;

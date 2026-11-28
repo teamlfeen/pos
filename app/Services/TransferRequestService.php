@@ -25,11 +25,11 @@ class TransferRequestService
         $estId = $user->establishment_id;
         $scope = fn ($q) => $q->where('establishment_id', $estId);
         $to = Location::with('branch')->whereHas('branch', $scope)->whereIn('branch_id', $user->branchIds())->where('is_active', true)->find($d['to_location_id'] ?? 0)
-            ?? throw ValidationException::withMessages(['to_location_id' => 'اختر موقعًا من فروعك يستلم البضاعة.']);
+            ?? throw ValidationException::withMessages(['to_location_id' => __('اختر موقعًا من فروعك يستلم البضاعة.')]);
         $from = Location::with('branch')->whereHas('branch', $scope)->where('is_active', true)->find($d['from_location_id'] ?? 0)
-            ?? throw ValidationException::withMessages(['from_location_id' => 'اختر الموقع المطلوب منه.']);
+            ?? throw ValidationException::withMessages(['from_location_id' => __('اختر الموقع المطلوب منه.')]);
         if ($from->id === $to->id) {
-            throw ValidationException::withMessages(['from_location_id' => 'يجب أن يختلف الموقع المطلوب منه عن موقع الاستلام.']);
+            throw ValidationException::withMessages(['from_location_id' => __('يجب أن يختلف الموقع المطلوب منه عن موقع الاستلام.')]);
         }
         $lines = [];
         $rows = array_values(array_filter($d['items'] ?? [], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
@@ -37,7 +37,7 @@ class TransferRequestService
         foreach ($rows as $r) {
             $pid = (int) $r['product_id'];
             if (! isset($products[$pid])) {
-                throw ValidationException::withMessages(['items' => 'صنف غير مخزني أو غير موجود.']);
+                throw ValidationException::withMessages(['items' => __('صنف غير مخزني أو غير موجود.')]);
             }
             $lines[$pid] ??= ['product_id' => $pid, 'quantity' => 0.0, 'note' => null];
             $lines[$pid]['quantity'] = round($lines[$pid]['quantity'] + (float) $r['quantity'], 3);
@@ -46,7 +46,7 @@ class TransferRequestService
             }
         }
         if (! $lines) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
 
         return DB::transaction(function () use ($d, $user, $from, $to, $lines, $source, $estId) {
@@ -83,7 +83,7 @@ class TransferRequestService
                 }
             }
             if (! $items) {
-                throw ValidationException::withMessages(['quantities' => 'كل الكميات صفر — ارفض الطلب بدلًا من ذلك.']);
+                throw ValidationException::withMessages(['quantities' => __('كل الكميات صفر — ارفض الطلب بدلًا من ذلك.')]);
             }
             $transfer = $this->transfers->transfer([
                 'from_location_id' => $req->from_location_id, 'to_location_id' => $req->to_location_id, 'items' => $items,
@@ -132,7 +132,7 @@ class TransferRequestService
     private function expect(TransferRequest $req, array $statuses): void
     {
         if (! in_array($req->status, $statuses, true)) {
-            throw ValidationException::withMessages(['request' => 'الطلب '.TransferRequest::STATUSES[$req->status].'.']);
+            throw ValidationException::withMessages(['request' => __('الطلب :status.', ['status' => __(TransferRequest::STATUSES[$req->status])])]);
         }
     }
 }

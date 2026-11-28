@@ -33,19 +33,19 @@ class AccountTransferService
             $from = $accounts[$data['from_account_id']] ?? null;
             $to = $accounts[$data['to_account_id']] ?? null;
             if (! $from || ! $to || $from->id === $to->id) {
-                throw ValidationException::withMessages(['to_account_id' => 'اختر حسابين مختلفين.']);
+                throw ValidationException::withMessages(['to_account_id' => __('اختر حسابين مختلفين.')]);
             }
             if (! $system && ($from->isCheque() || $to->isCheque())) {
-                throw ValidationException::withMessages(['from_account_id' => 'حسابات الشيكات تتحرك من شاشة الشيكات (تحصيل أو ارتداد).']);
+                throw ValidationException::withMessages(['from_account_id' => __('حسابات الشيكات تتحرك من شاشة الشيكات (تحصيل أو ارتداد).')]);
             }
             if (! $from->is_active || ! $to->is_active) {
-                throw ValidationException::withMessages(['from_account_id' => 'أحد الحسابين موقوف.']);
+                throw ValidationException::withMessages(['from_account_id' => __('أحد الحسابين موقوف.')]);
             }
             $amount = round((float) $data['amount'], 2);
             $fee = round((float) ($data['fee'] ?? 0), 2);
             // النقد ما يطلع أكثر من الموجود؛ البنك والمحفظة ممكن يكون عليهم تسهيلات
             if ($from->type === 'cash' && $amount + $fee - (float) $from->balance > 0.004) {
-                throw ValidationException::withMessages(['amount' => 'رصيد «'.$from->name.'» ('.number_format((float) $from->balance, 2).') غير كافٍ.']);
+                throw ValidationException::withMessages(['amount' => __('رصيد «:name» (:balance) غير كافٍ.', ['name' => $from->name, 'balance' => number_format((float) $from->balance, 2)])]);
             }
 
             $transfer = AccountTransfer::create([
@@ -78,14 +78,14 @@ class AccountTransferService
         return DB::transaction(function () use ($transfer, $user, $reason, $system) {
             $transfer = AccountTransfer::whereKey($transfer->id)->lockForUpdate()->firstOrFail();
             if (! $system && \App\Models\Cheque::where('account_transfer_id', $transfer->id)->exists()) {
-                throw ValidationException::withMessages(['transfer' => 'هذا تحويل تحصيل شيك — سجّل ارتداد الشيك من شاشة الشيكات.']);
+                throw ValidationException::withMessages(['transfer' => __('هذا تحويل تحصيل شيك — سجّل ارتداد الشيك من شاشة الشيكات.')]);
             }
             if ($transfer->isCancelled()) {
-                throw ValidationException::withMessages(['transfer' => 'السند ملغي بالفعل.']);
+                throw ValidationException::withMessages(['transfer' => __('السند ملغي بالفعل.')]);
             }
             $to = FinancialAccount::lockForUpdate()->findOrFail($transfer->to_account_id);
             if ($to->type === 'cash' && (float) $transfer->amount - (float) $to->balance > 0.004) {
-                throw ValidationException::withMessages(['transfer' => 'رصيد «'.$to->name.'» غير كافٍ لعكس التحويل.']);
+                throw ValidationException::withMessages(['transfer' => __('رصيد «:name» غير كافٍ لعكس التحويل.', ['name' => $to->name])]);
             }
             $from = FinancialAccount::findOrFail($transfer->from_account_id);
             $label = 'إلغاء تحويل '.$transfer->number;

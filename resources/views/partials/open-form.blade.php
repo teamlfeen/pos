@@ -15,7 +15,7 @@
             if (!el) continue;
             if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
         }
-        dialog.querySelector('[data-title]').textContent = (editing ? 'تعديل ' : 'إضافة ') + dialog.dataset.label;
+        dialog.querySelector('[data-title]').textContent = (editing ? __('تعديل :label') : __('إضافة :label')).replace(':label', dialog.dataset.label);
         form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
         dialog.showModal();
     }

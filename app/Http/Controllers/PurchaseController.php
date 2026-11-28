@@ -36,16 +36,16 @@ class PurchaseController extends Controller
             ->when(in_array($request->query('payment'), ['paid', 'partial', 'unpaid'], true), fn ($q) => $q->where('payment_status', $request->query('payment')))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($q) => $q->where('number', 'like', "%{$v}%")->orWhere('supplier_invoice_number', 'like', "%{$v}%")));
         if ($format = Spreadsheet::format($request->query('export'))) {
-            $pay = ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'];
+            $pay = ['paid' => __('مدفوعة'), 'partial' => __('جزئي'), 'unpaid' => __('آجل')];
 
             return Spreadsheet::download('purchases-'.implode('_', $range->dates()),
-                ['الرقم', 'التاريخ', 'النوع', 'المورد', 'فاتورة المورد', 'الفرع / الموقع', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'المدفوع', 'المتبقي', 'حالة الدفع', 'المستخدم'],
+                [__('الرقم'), __('التاريخ'), __('النوع'), __('المورد'), __('فاتورة المورد'), __('الفرع / الموقع'), __('قبل الضريبة'), __('الضريبة'), __('الإجمالي'), __('المدفوع'), __('المتبقي'), __('حالة الدفع'), __('المستخدم')],
                 (clone $filtered)->with('supplier', 'location.branch', 'user')->latest('purchase_date')->latest('id')->get()->map(fn ($p) => [
-                    $p->number, $p->purchase_date?->toDateString(), $p->kind === 'purchase_return' ? 'مرتجع' : 'شراء', $p->supplier?->name, $p->supplier_invoice_number,
+                    $p->number, $p->purchase_date?->toDateString(), $p->kind === 'purchase_return' ? __('مرتجع') : __('شراء'), $p->supplier?->name, $p->supplier_invoice_number,
                     trim(($p->location?->branch?->name ?? '').' · '.($p->location?->name ?? ''), ' ·'),
                     round((float) $p->total - (float) $p->vat, 2), (float) $p->vat, (float) $p->total, (float) $p->paid, round((float) $p->total - (float) $p->paid, 2),
                     $pay[$p->payment_status] ?? $p->payment_status, $p->user?->name,
-                ]), $format, 'المشتريات');
+                ]), $format, __('المشتريات'));
         }
         $sums = (clone $filtered)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v, SUM(total - paid) due')->groupBy('kind')->get()->keyBy('kind');
 
@@ -100,7 +100,7 @@ class PurchaseController extends Controller
         $data['items'] = array_values(array_filter($data['items'], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         $purchase = $service->create($data, $request->user());
 
-        return redirect()->route('purchases.show', $purchase)->with('status', 'تم تسجيل فاتورة المشتريات '.$purchase->number.' وإدخالها للمخزون.');
+        return redirect()->route('purchases.show', $purchase)->with('status', __('تم تسجيل فاتورة المشتريات :number وإدخالها للمخزون.', ['number' => $purchase->number]));
     }
 
     public function show(Request $request, Purchase $purchase): View
@@ -142,7 +142,7 @@ class PurchaseController extends Controller
         ]);
         $return = $service->createReturn($purchase, $data, $request->user());
 
-        return redirect()->route('purchases.show', $return)->with('status', 'صدر إشعار مردود المشتريات '.$return->number.' وخرجت الكميات من '.$purchase->location->name.'.');
+        return redirect()->route('purchases.show', $return)->with('status', __('صدر إشعار مردود المشتريات :number وخرجت الكميات من :location.', ['number' => $return->number, 'location' => $purchase->location->name]));
     }
 
     /** فاتورة مشتريات أو إشعار مردود A4 للطباعة */

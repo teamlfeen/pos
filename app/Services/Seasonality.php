@@ -153,11 +153,11 @@ class Seasonality
         $c = (int) $cur->format('n');
         $p['hijri'] = $this->hijriLinks($months, $now);
         [$p['action'], $p['action_note']] = $this->hijriAction($p['hijri'], $now) ?? match (true) {
-            $levels[$c] === 'peak' => ['peak', 'الذروة مستمرة'.($levels[$next($c)] === 'peak' ? ' حتى '.self::MONTHS[$this->runEnd($levels, $c)] : ' هذا الشهر فقط')],
-            $levels[$next($c)] === 'peak' => ['prepare', 'تبدأ الذروة في '.self::MONTHS[$next($c)]],
-            $levels[$next($c, 2)] === 'peak' => ['prepare', 'تبدأ الذروة في '.self::MONTHS[$next($c, 2)]],
-            in_array($levels[$next($c)], ['low', 'dead'], true) && ! in_array($levels[$c], ['low', 'dead'], true) => ['reduce', 'ينخفض الطلب من '.self::MONTHS[$next($c)]],
-            in_array($levels[$c], ['low', 'dead'], true) => ['slow', 'الطلب أقل من المعتاد بنسبة '.round((1 - $index[$c]) * 100).'%'],
+            $levels[$c] === 'peak' => ['peak', $levels[$next($c)] === 'peak' ? __('الذروة مستمرة حتى :month', ['month' => __(self::MONTHS[$this->runEnd($levels, $c)])]) : __('الذروة مستمرة هذا الشهر فقط')],
+            $levels[$next($c)] === 'peak' => ['prepare', __('تبدأ الذروة في :month', ['month' => __(self::MONTHS[$next($c)])])],
+            $levels[$next($c, 2)] === 'peak' => ['prepare', __('تبدأ الذروة في :month', ['month' => __(self::MONTHS[$next($c, 2)])])],
+            in_array($levels[$next($c)], ['low', 'dead'], true) && ! in_array($levels[$c], ['low', 'dead'], true) => ['reduce', __('ينخفض الطلب من :month', ['month' => __(self::MONTHS[$next($c)])])],
+            in_array($levels[$c], ['low', 'dead'], true) => ['slow', __('الطلب أقل من المعتاد بنسبة :pct%', ['pct' => round((1 - $index[$c]) * 100)])],
             default => ['normal', null],
         };
 
@@ -201,12 +201,12 @@ class Seasonality
     {
         $today = $now->toDateString();
         foreach ($links as $event => $l) {
-            $name = HijriSeasons::EVENTS[$event];
+            $name = __(HijriSeasons::EVENTS[$event]);
             if ($today >= $l['start'] && $today <= $l['end']) {
-                return ['peak', "موسم {$name} جارٍ حتى ".self::day($l['end'])];
+                return ['peak', __('موسم :name جارٍ حتى :date', ['name' => $name, 'date' => self::day($l['end'])])];
             }
             if ($now->diffInDays(CarbonImmutable::parse($l['start'], $now->getTimezone()), false) <= 75) {
-                return ['prepare', "يبدأ موسم {$name} نحو ".self::day($l['start']).($today < $l['order_by'] ? ' — اطلب قبل '.self::day($l['order_by']) : ' — اطلب الآن')];
+                return ['prepare', $today < $l['order_by'] ? __('يبدأ موسم :name نحو :date — اطلب قبل :order_by', ['name' => $name, 'date' => self::day($l['start']), 'order_by' => self::day($l['order_by'])]) : __('يبدأ موسم :name نحو :date — اطلب الآن', ['name' => $name, 'date' => self::day($l['start'])])];
             }
         }
 
@@ -218,7 +218,7 @@ class Seasonality
     {
         $d = CarbonImmutable::parse($date);
 
-        return $d->day.' '.self::MONTHS[$d->month];
+        return $d->day.' '.__(self::MONTHS[$d->month]);
     }
 
     /** آخر شهر في موجة الذروة التي تحتوي $m */

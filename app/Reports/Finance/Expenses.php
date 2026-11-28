@@ -12,18 +12,18 @@ class Expenses extends Report
 {
     public static function key(): string { return 'expenses'; }
 
-    public static function title(): string { return 'المصروفات والدخل الآخر'; }
+    public static function title(): string { return __('المصروفات والدخل الآخر'); }
 
     public static function group(): string { return 'finance'; }
 
-    public static function description(): string { return 'المصروفات اليدوية حسب النوع والقسم (إيجار، رواتب، كهرباء…) والدخل الآخر.'; }
+    public static function description(): string { return __('المصروفات اليدوية حسب النوع والقسم (إيجار، رواتب، كهرباء…) والدخل الآخر.'); }
 
     public function filters(): array { return ['range', 'branch', 'department']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['kind' => ['البند', 'text'], 'type' => ['النوع', 'text'], 'department' => ['القسم', 'text'], 'count' => ['الحركات', 'int'],
-            'amount' => ['المبلغ', 'money'], 'share' => ['من البند', 'percent']];
+        return ['kind' => [__('البند'), 'text'], 'type' => [__('النوع'), 'text'], 'department' => [__('القسم'), 'text'], 'count' => [__('الحركات'), 'int'],
+            'amount' => [__('المبلغ'), 'money'], 'share' => [__('من البند'), 'percent']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -38,18 +38,18 @@ class Expenses extends Report
         $byKind = $rows->groupBy('category')->map->sum('a');
 
         return $rows->map(fn ($r) => [
-            'kind' => $r->category === 'expense' ? 'مصروف' : 'دخل آخر', 'type' => $types[$r->expense_type] ?? 'غير مصنّف',
-            'department' => $r->dept ?? 'بدون قسم', 'count' => (int) $r->c, 'amount' => (float) ($r->category === 'expense' ? -$r->a : $r->a),
+            'kind' => $r->category === 'expense' ? __('مصروف') : __('دخل آخر'), 'type' => __($types[$r->expense_type] ?? 'غير مصنّف'),
+            'department' => $r->dept ?? __('بدون قسم'), 'count' => (int) $r->c, 'amount' => (float) ($r->category === 'expense' ? -$r->a : $r->a),
             'share' => round((float) $r->a / max(0.01, (float) $byKind[$r->category]) * 100, 1),
         ])->sortBy([['kind', 'asc'], ['amount', 'asc']])->values();
     }
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        $exp = -$rows->where('kind', 'مصروف')->sum('amount');
-        $inc = $rows->where('kind', 'دخل آخر')->sum('amount');
-        $top = $rows->where('kind', 'مصروف')->groupBy('type')->map->sum('amount')->sort()->keys()->first();
+        $exp = -$rows->where('kind', __('مصروف'))->sum('amount');
+        $inc = $rows->where('kind', __('دخل آخر'))->sum('amount');
+        $top = $rows->where('kind', __('مصروف'))->groupBy('type')->map->sum('amount')->sort()->keys()->first();
 
-        return [['المصروفات', $exp, 'money', 'bad'], ['الدخل الآخر', $inc, 'money', 'good'], ['الصافي', $inc - $exp, 'money', null], ['أكبر بند مصروف', $top ?? '—', 'text', null]];
+        return [[__('المصروفات'), $exp, 'money', 'bad'], [__('الدخل الآخر'), $inc, 'money', 'good'], [__('الصافي'), $inc - $exp, 'money', null], [__('أكبر بند مصروف'), $top ?? '—', 'text', null]];
     }
 }

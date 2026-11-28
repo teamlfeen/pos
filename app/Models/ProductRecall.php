@@ -56,9 +56,9 @@ class ProductRecall extends Model
     public function scopeLine(): string
     {
         return collect([
-            $this->batches ? 'الدفعات: '.implode('، ', $this->batches) : null,
-            $this->serials ? count($this->serials).' رقم تسلسلي' : null,
-            $this->sold_from || $this->sold_to ? 'المبيع '.($this->sold_from ? 'من '.$this->sold_from->format('Y-m-d') : '').($this->sold_to ? ' إلى '.$this->sold_to->format('Y-m-d') : '') : null,
-        ])->filter()->join(' · ') ?: 'كل القطع المباعة';
+            $this->batches ? __('الدفعات: :list', ['list' => implode('، ', $this->batches)]) : null,
+            $this->serials ? __(':count رقم تسلسلي', ['count' => count($this->serials)]) : null,
+            $this->sold_from || $this->sold_to ? __('المبيع').' '.($this->sold_from ? __('من :date', ['date' => $this->sold_from->format('Y-m-d')]) : '').($this->sold_to ? ' '.__('إلى :date', ['date' => $this->sold_to->format('Y-m-d')]) : '') : null,
+        ])->filter()->join(' · ') ?: __('كل القطع المباعة');
     }
 }

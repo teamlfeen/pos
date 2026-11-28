@@ -42,7 +42,7 @@ class ZatcaController extends Controller
         $data = $request->validate(['environment' => ['required', Rule::in(array_keys(ZatcaEgsUnit::ENVIRONMENTS))]]);
         $onboarding->prepare($branch, $data['environment']);
 
-        return back()->with('status', 'تم تجهيز وحدة الفرع «'.$branch->name.'» على '.ZatcaEgsUnit::ENVIRONMENTS[$data['environment']].'. أدخل رمز OTP من بوابة فاتورة.');
+        return back()->with('status', __('تم تجهيز وحدة الفرع «:branch» على :environment. أدخل رمز OTP من بوابة فاتورة.', ['branch' => $branch->name, 'environment' => __(ZatcaEgsUnit::ENVIRONMENTS[$data['environment']])]));
     }
 
     public function otp(Request $request, ZatcaEgsUnit $egs, Onboarding $onboarding): RedirectResponse
@@ -51,7 +51,7 @@ class ZatcaController extends Controller
         $data = $request->validate(['otp' => ['required', 'string']]);
         $onboarding->otp($egs, trim($data['otp']));
 
-        return back()->with('status', 'تم استلام شهادة الامتثال. شغّل فحوصات الامتثال الآن.');
+        return back()->with('status', __('تم استلام شهادة الامتثال. شغّل فحوصات الامتثال الآن.'));
     }
 
     public function checks(Request $request, ZatcaEgsUnit $egs, Onboarding $onboarding): RedirectResponse
@@ -61,7 +61,7 @@ class ZatcaController extends Controller
         $ok = collect($results)->every('ok');
 
         return back()->with('zatca_checks', ['egs' => $egs->id, 'results' => $results])
-            ->with($ok ? 'status' : 'error', $ok ? 'نجحت كل فحوصات الامتثال (6/6). فعّل الفرع.' : 'بعض الفحوصات فشلت — راجع التفاصيل.');
+            ->with($ok ? 'status' : 'error', $ok ? __('نجحت كل فحوصات الامتثال (6/6). فعّل الفرع.') : __('بعض الفحوصات فشلت — راجع التفاصيل.'));
     }
 
     public function activate(Request $request, ZatcaEgsUnit $egs, Onboarding $onboarding): RedirectResponse
@@ -69,7 +69,7 @@ class ZatcaController extends Controller
         $this->own($request, $egs->establishment_id);
         $onboarding->activate($egs);
 
-        return back()->with('status', 'تم تفعيل الفوترة الإلكترونية للفرع. كل فاتورة جديدة تُوقَّع وتُرسل إلى الهيئة تلقائيًا.');
+        return back()->with('status', __('تم تفعيل الفوترة الإلكترونية للفرع. كل فاتورة جديدة تُوقَّع وتُرسل إلى الهيئة تلقائيًا.'));
     }
 
     /** تعطيل / إعادة تفعيل / إعادة التسجيل من البداية */
@@ -82,7 +82,7 @@ class ZatcaController extends Controller
             'reset' => $onboarding->reset($egs),
         };
 
-        return back()->with('status', ['deactivate' => 'تم تعطيل الفرع؛ الفواتير الجديدة تعود إلى المرحلة الأولى.', 'reactivate' => 'تمت إعادة التفعيل.', 'reset' => 'تمت إعادة ضبط التسجيل؛ ابدأ من جديد.'][$action]);
+        return back()->with('status', ['deactivate' => __('تم تعطيل الفرع؛ الفواتير الجديدة تعود إلى المرحلة الأولى.'), 'reactivate' => __('تمت إعادة التفعيل.'), 'reset' => __('تمت إعادة ضبط التسجيل؛ ابدأ من جديد.')][$action]);
     }
 
     /** إرسال كل الفواتير المعلّقة الآن (بدل انتظار الجدولة كل دقيقة) */
@@ -92,7 +92,7 @@ class ZatcaController extends Controller
         Invoice::where('establishment_id', $request->user()->establishment_id)->whereIn('zatca_status', Reporter::PENDING)->update(['zatca_next_attempt_at' => null]);
         $stats = $reporter->run(200);
 
-        return back()->with('status', "أُرسلت {$stats['sent']} فاتورة: {$stats['accepted']} مقبولة و{$stats['failed']} لم تُقبل.");
+        return back()->with('status', __('أُرسلت :sent فاتورة: :accepted مقبولة و:failed لم تُقبل.', ['sent' => $stats['sent'], 'accepted' => $stats['accepted'], 'failed' => $stats['failed']]));
     }
 
     /** XML الموقّع كما انرسل للهيئة */
@@ -120,7 +120,7 @@ class ZatcaController extends Controller
         [$label] = Invoice::ZATCA_STATUSES[$result ?? $invoice->fresh()->zatca_status] ?? [$result];
 
         return back()->with($result && ! in_array($result, ['rejected', ...Reporter::PENDING], true) ? 'status' : 'error',
-            $result ? 'نتيجة الإرسال: '.$label.'.' : 'لم تُرسل: وحدة الفرع غير مفعّلة.');
+            $result ? __('نتيجة الإرسال: :label.', ['label' => __($label)]) : __('لم تُرسل: وحدة الفرع غير مفعّلة.'));
     }
 
     private function own(Request $request, int $estId, string $permission = 'settings'): void

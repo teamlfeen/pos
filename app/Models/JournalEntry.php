@@ -60,7 +60,7 @@ class JournalEntry extends Model
 
     public function typeLabel(): string
     {
-        return $this->kind === 'auto' ? (self::SOURCE_KINDS[$this->source_kind] ?? 'تلقائي') : self::KINDS[$this->kind];
+        return __($this->kind === 'auto' ? (self::SOURCE_KINDS[$this->source_kind] ?? 'تلقائي') : self::KINDS[$this->kind]);
     }
 
     /** رابط المستند الأصلي (لو له شاشة) */

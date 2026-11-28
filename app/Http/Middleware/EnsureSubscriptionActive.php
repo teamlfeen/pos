@@ -28,8 +28,8 @@ class EnsureSubscriptionActive
         }
 
         $message = $sub->state() === 'suspended'
-            ? 'تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'
-            : 'انتهى اشتراك المتجر. جدّد الاشتراك لمتابعة العمل.';
+            ? __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.')
+            : __('انتهى اشتراك المتجر. جدّد الاشتراك لمتابعة العمل.');
         if ($request->expectsJson() || $request->is('api/*')) {
             return response()->json(['message' => $message, 'code' => 'SUBSCRIPTION_'.strtoupper($sub->state())], 402);
         }

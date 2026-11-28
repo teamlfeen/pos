@@ -23,11 +23,11 @@ class PartyStatement
             ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->whereIn('kind', Invoice::SALES_KINDS)->get()->map(fn ($i) => [
                 'date' => $i->issued_at, 'doc' => $i->number,
                 'url' => $public ? ($i->public_token ? route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
-                'desc' => $i->kind === 'sale' ? 'فاتورة بيع' : 'إشعار دائن',
+                'desc' => $i->kind === 'sale' ? __('فاتورة بيع') : __('إشعار دائن'),
                 'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
             ]))
             ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
-                'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => $p->isReturn() ? 'مردود مشتريات' : 'فاتورة مشتريات',
+                'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => $p->isReturn() ? __('مردود مشتريات') : __('فاتورة مشتريات'),
                 // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقدًا منه يلغي أثره
                 'debit' => (float) ($p->isReturn() ? $p->total : $p->paid), 'credit' => (float) ($p->isReturn() ? $p->paid : $p->total),
             ]))
@@ -35,18 +35,18 @@ class PartyStatement
                 'date' => $m->created_at, 'doc' => $m->voucher_number ?? $m->reference,
                 'url' => $m->voucher_token ? ($public ? $m->voucherPublicUrl() : route('vouchers.show', $m)) : null,
                 'desc' => ($m->reversal_of_id
-                        ? ($m->method === 'cheque' && str_contains((string) $m->description, 'شيك مرتد') ? 'ارتداد شيك — '.$m->reference : 'إلغاء '.CashMovement::CATEGORIES[$m->category].' '.$m->reference)
-                        : CashMovement::CATEGORIES[$m->category].' — '.($m->cheque ? $m->cheque->summary() : $m->methodLabel().($m->voucher_number && $m->reference ? ' · '.$m->reference : '')))
-                    .($m->cancelled_at ? ' (ملغي)' : ''),
+                        ? ($m->method === 'cheque' && str_contains((string) $m->description, 'شيك مرتد') ? __('ارتداد شيك — :reference', ['reference' => (string) $m->reference]) : __('إلغاء :category :reference', ['category' => __(CashMovement::CATEGORIES[$m->category]), 'reference' => (string) $m->reference]))
+                        : __(CashMovement::CATEGORIES[$m->category]).' — '.($m->cheque ? $m->cheque->summary() : $m->methodLabel().($m->voucher_number && $m->reference ? ' · '.$m->reference : '')))
+                    .($m->cancelled_at ? ' '.__('(ملغي)') : ''),
                 'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
             ]))
             ->merge(PurchaseOrderAdvance::with('purchaseOrder:id,number')->where('party_id', $party->id)->where('kind', 'credited')->get()->map(fn ($a) => [
                 'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => $public ? null : route('purchase-orders.show', $a->purchase_order_id),
-                'desc' => 'تحويل دفعة مقدمة لرصيد المورد', 'debit' => (float) $a->amount, 'credit' => 0,
+                'desc' => __('تحويل دفعة مقدمة لرصيد المورد'), 'debit' => (float) $a->amount, 'credit' => 0,
             ]))
             ->when((float) $party->opening_balance, fn ($c) => $c->prepend([
                 // الرصيد المنقول من النظام السابق: أول سطر في الكشف
-                'date' => ($party->opening_balance_on ?? $party->created_at)->copy()->startOfDay(), 'doc' => null, 'url' => null, 'desc' => 'رصيد افتتاحي',
+                'date' => ($party->opening_balance_on ?? $party->created_at)->copy()->startOfDay(), 'doc' => null, 'url' => null, 'desc' => __('رصيد افتتاحي'),
                 'debit' => max(0, (float) $party->opening_balance), 'credit' => max(0, -(float) $party->opening_balance),
             ]))
             ->sortBy('date')->values();
@@ -67,6 +67,6 @@ class PartyStatement
             return $after;
         }
 
-        return $after->prepend(['date' => $from, 'doc' => null, 'url' => null, 'desc' => 'رصيد سابق', 'debit' => 0, 'credit' => 0, 'balance' => $before->last()['balance'], 'opening' => true]);
+        return $after->prepend(['date' => $from, 'doc' => null, 'url' => null, 'desc' => __('رصيد سابق'), 'debit' => 0, 'credit' => 0, 'balance' => $before->last()['balance'], 'opening' => true]);
     }
 }

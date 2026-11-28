@@ -35,7 +35,7 @@ class EmployeeLeave extends Model
 
     public function typeLabel(): string
     {
-        return self::TYPES[$this->type][0] ?? $this->type;
+        return __(self::TYPES[$this->type][0] ?? $this->type);
     }
 
     public function isPaid(): bool

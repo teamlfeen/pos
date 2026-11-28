@@ -17,7 +17,7 @@ class AttendanceController extends Controller
     private function employee(Request $request): Employee
     {
         $employee = Employee::with('branch')->where('user_id', $request->user()->id)->first();
-        abort_unless($employee, 404, 'حسابك غير مربوط بملف موظف. راجع الموارد البشرية.');
+        abort_unless($employee, 404, __('حسابك غير مربوط بملف موظف. راجع الموارد البشرية.'));
 
         return $employee;
     }

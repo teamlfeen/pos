@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سند صرف سلفة {{ $a->number }}</title>
+<title>{{ __('سند صرف سلفة') }} {{ $a->number }}</title>
 <style>
     @page { size: A4; margin: 12mm; }
     .amount { margin: 14px 0; border: 2px solid #09090b; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -53,17 +53,17 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('hr.advances') }}">العودة إلى السلف</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('hr.advances') }}">{{ __('العودة إلى السلف') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">@if ($est->vat_number)الرقم الضريبي {{ $est->vat_number }}@endif @if ($est->cr_number) · السجل التجاري {{ $est->cr_number }}@endif</div>
+                <div class="muted">@if ($est->vat_number){{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif @if ($est->cr_number) · {{ __('السجل التجاري') }} {{ $est->cr_number }}@endif</div>
             </td>
-            <td style="text-align:center;width:28%"><div class="title">سند صرف سلفة موظف</div>@if ($a->status !== 'active')<div style="margin-top:8px"><span class="stamp">{{ $statusLabel }}</span></div>@endif</td>
+            <td style="text-align:center;width:28%"><div class="title">{{ __('سند صرف سلفة موظف') }}</div>@if ($a->status !== 'active')<div style="margin-top:8px"><span class="stamp">{{ __($statusLabel) }}</span></div>@endif</td>
             <td style="text-align:left">
                 <img src="{{ \App\Support\Barcode::code128DataUri($a->number, 40) }}" alt="{{ $a->number }}" style="height:40px">
                 <div class="num" style="font-weight:bold">{{ $a->number }}</div>
@@ -73,36 +73,36 @@
     </table>
 
     <div class="amount">
-        <div><span class="muted">المبلغ</span><div>{{ \App\Support\Tafqeet::sar((float) $a->amount) }}</div></div>
+        <div><span class="muted">{{ __('المبلغ') }}</span><div>{{ \App\Support\Tafqeet::sar((float) $a->amount) }}</div></div>
         <div class="big">{{ number_format((float) $a->amount, 2) }} SAR</div>
     </div>
 
     <div class="grid">
-        <div class="box"><span class="muted">الموظف</span><b>{{ $e->name }} ({{ $e->code }})</b><div class="muted">{{ collect([$e->job_title, $e->branch?->name, $e->department?->name])->filter()->implode(' · ') }}</div></div>
-        <div class="box"><span class="muted">رقم الهوية / الإقامة</span><b>{{ $e->id_number ?: '—' }}</b></div>
-        <div class="box"><span class="muted">صُرفت من حساب</span><b>{{ $a->account?->name ?? '—' }}</b></div>
-        <div class="box"><span class="muted">طريقة الاسترداد</span><b>{{ $a->installments }} قسط شهري × {{ number_format((float) $a->installment_amount, 2) }} من الراتب، أولها {{ $a->startMonthLabel() }}</b></div>
+        <div class="box"><span class="muted">{{ __('الموظف') }}</span><b>{{ $e->name }} ({{ $e->code }})</b><div class="muted">{{ collect([$e->job_title, $e->branch?->name, $e->department?->name])->filter()->implode(' · ') }}</div></div>
+        <div class="box"><span class="muted">{{ __('رقم الهوية / الإقامة') }}</span><b>{{ $e->id_number ?: '—' }}</b></div>
+        <div class="box"><span class="muted">{{ __('صُرفت من حساب') }}</span><b>{{ $a->account?->name ?? '—' }}</b></div>
+        <div class="box"><span class="muted">{{ __('طريقة الاسترداد') }}</span><b>{{ __(':count قسط شهري × :amount من الراتب، أولها :month', ['count' => $a->installments, 'amount' => number_format((float) $a->installment_amount, 2), 'month' => preg_replace_callback('/^\S+/u', fn ($m) => __($m[0]), $a->startMonthLabel())]) }}</b></div>
     </div>
-    @if ($a->reason)<div class="notes"><span class="muted">السبب:</span> {{ $a->reason }}</div>@endif
+    @if ($a->reason)<div class="notes"><span class="muted">{{ __('السبب:') }}</span> {{ $a->reason }}</div>@endif
 
     <table class="items" style="margin-top:12px">
-        <thead><tr><th>#</th><th>الشهر</th><th class="num">القسط</th><th class="num">المسترد من الراتب</th></tr></thead>
+        <thead><tr><th>#</th><th>{{ __('الشهر') }}</th><th class="num">{{ __('القسط') }}</th><th class="num">{{ __('المسترد من الراتب') }}</th></tr></thead>
         <tbody>
         @foreach ($schedule as $r)
             <tr><td>{{ $r['n'] }}</td><td>{{ $r['label'] }}</td><td class="num">{{ number_format($r['amount'], 2) }}</td><td class="num">{{ $r['paid'] > 0 ? number_format($r['paid'], 2) : '—' }}</td></tr>
         @endforeach
         </tbody>
-        <tfoot class="totals"><tr><td colspan="2">المسترد {{ number_format($a->recovered(), 2) }} (يشمل السداد النقدي) — الباقي</td><td class="num" colspan="2">{{ number_format($a->remaining(), 2) }}</td></tr></tfoot>
+        <tfoot class="totals"><tr><td colspan="2">{{ __('المسترد :amount (يشمل السداد النقدي) — الباقي', ['amount' => number_format($a->recovered(), 2)]) }}</td><td class="num" colspan="2">{{ number_format($a->remaining(), 2) }}</td></tr></tfoot>
     </table>
 
-    <div class="notes">أقر أنا الموظف الموضح بياناته أعلاه باستلام مبلغ السلفة، وأوافق على استقطاعه من راتبي حسب الأقساط الموضحة، وفي حال انتهاء خدمتي يُخصم الباقي من مستحقاتي.</div>
+    <div class="notes">{{ __('أقر أنا الموظف الموضح بياناته أعلاه باستلام مبلغ السلفة، وأوافق على استقطاعه من راتبي حسب الأقساط الموضحة، وفي حال انتهاء خدمتي يُخصم الباقي من مستحقاتي.') }}</div>
 
     <div class="sign">
-        <div>المستلم (الموظف)<small>{{ $e->name }}</small></div>
-        <div>أمين الصندوق / المحاسب<small>{{ $a->user?->name }}</small></div>
-        <div>المعتمد<small>&nbsp;</small></div>
+        <div>{{ __('المستلم (الموظف)') }}<small>{{ $e->name }}</small></div>
+        <div>{{ __('أمين الصندوق / المحاسب') }}<small>{{ $a->user?->name }}</small></div>
+        <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
     </div>
-    <div class="foot">أُنشئ {{ $a->created_at->timezone($tz)->format('Y-m-d H:i') }} · طُبع {{ now()->timezone($tz)->format('Y-m-d H:i') }} بواسطة {{ auth()->user()->name }}</div>
+    <div class="foot">{{ __('أُنشئ') }} {{ $a->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ __('طُبع') }} {{ now()->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
 </div>
 </body>
 </html>

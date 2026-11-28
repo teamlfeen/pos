@@ -67,7 +67,7 @@ class DataImportController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::in($this->types($request))],
             'file' => ['required', 'file', 'max:10240', 'extensions:xlsx,csv,txt'],
-        ], ['file.required' => 'اختر الملف.', 'file.extensions' => 'ارفع ملف Excel (xlsx) أو CSV.', 'file.max' => 'الملف أكبر من 10 ميغابايت.']);
+        ], ['file.required' => __('اختر الملف.'), 'file.extensions' => __('ارفع ملف Excel (xlsx) أو CSV.'), 'file.max' => __('الملف أكبر من 10 ميغابايت.')]);
         try {
             $import = $importer->upload($request->user(), $data['type'], $request->file('file'));
         } catch (\RuntimeException $e) {
@@ -114,14 +114,14 @@ class DataImportController extends Controller
         foreach ($data['mapping'] ?? [] as $col => $field) {
             if ($field && is_numeric($col) && (int) $col < count($import->headers)) {
                 if (in_array($field, $mapping, true)) {
-                    return back()->withErrors(['mapping' => 'الحقل «'.DataImporter::fields($import->type, $import->establishment_id)[$field][0].'» مربوط بأكثر من عمود.']);
+                    return back()->withErrors(['mapping' => __('الحقل «:field» مربوط بأكثر من عمود.', ['field' => DataImporter::fields($import->type, $import->establishment_id)[$field][0]])]);
                 }
                 $mapping[(int) $col] = $field;
             }
         }
         $import->update(['mode' => $data['mode'], 'options' => ['mapping' => $mapping, 'location_id' => $data['location_id'] ?? null]]);
 
-        return redirect()->route('imports.show', $import)->with('status', 'تم تحديث المعاينة.');
+        return redirect()->route('imports.show', $import)->with('status', __('تم تحديث المعاينة.'));
     }
 
     public function run(Request $request, DataImport $import, DataImporter $importer): RedirectResponse
@@ -129,16 +129,16 @@ class DataImportController extends Controller
         $this->authorizeImport($request, $import);
         $import = $importer->run($import, $request->user());
 
-        return redirect()->route('imports.show', $import)->with('status', 'تم الاستيراد: '.$import->created_count.' جديد، '.$import->updated_count.' تحديث، '.$import->skipped_count.' لم يُضف.');
+        return redirect()->route('imports.show', $import)->with('status', __('تم الاستيراد: :created جديد، :updated تحديث، :skipped لم يُضف.', ['created' => $import->created_count, 'updated' => $import->updated_count, 'skipped' => $import->skipped_count]));
     }
 
     public function destroy(Request $request, DataImport $import): RedirectResponse
     {
         $this->authorizeImport($request, $import);
-        abort_if($import->status !== 'draft', 422, 'الاستيراد المنفّذ يبقى في السجل.');
+        abort_if($import->status !== 'draft', 422, __('الاستيراد المنفّذ يبقى في السجل.'));
         $import->delete();
 
-        return redirect()->route('imports.index', ['type' => $import->type])->with('status', 'تم إلغاء الملف.');
+        return redirect()->route('imports.index', ['type' => $import->type])->with('status', __('تم إلغاء الملف.'));
     }
 
     /** الصفوف اللي ما انضافت مع السبب — تتعدل وترجع تنرفع */
@@ -150,7 +150,7 @@ class DataImportController extends Controller
         return response()->streamDownload(function () use ($import, $rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [...$import->headers, 'سبب عدم الاستيراد']);
+            fputcsv($out, [...$import->headers, __('سبب عدم الاستيراد')]);
             foreach ($import->rows as $i => $cells) {
                 if ($r = $rows->get($i + 2)) {
                     fputcsv($out, [...$cells, implode(' ', $r['messages'])]);

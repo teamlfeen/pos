@@ -57,7 +57,7 @@ class RegisterSessionController extends Controller
         $data = $request->validate(['opening_cash' => ['required', 'numeric', 'min:0', 'max:9999999']]);
         $this->sessions->open($register, (float) $data['opening_cash'], $request->user());
 
-        return redirect()->route('pos', ['register' => $register->id])->with('status', 'تم فتح الوردية.');
+        return redirect()->route('pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
     }
 
     public function show(Request $request, RegisterSession $session): View
@@ -83,15 +83,17 @@ class RegisterSessionController extends Controller
             'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'terminals' => ['nullable', 'array'], 'terminals.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], [], ['counted_cash' => 'النقد المعدود']);
+        ], [], ['counted_cash' => __('النقد المعدود')]);
         $denoms = array_filter($data['denominations'] ?? [], fn ($n) => (int) $n > 0);
         if (! $denoms && ($data['counted_cash'] ?? null) === null) {
-            throw ValidationException::withMessages(['counted_cash' => 'اكتب النقد المعدود أو عُدّ الفئات.']);
+            throw ValidationException::withMessages(['counted_cash' => __('اكتب النقد المعدود أو عُدّ الفئات.')]);
         }
         $s = $this->sessions->close($session, (float) ($data['counted_cash'] ?? 0), $request->user(), $data['notes'] ?? null, $denoms, $data['terminals'] ?? []);
         $d = $s->totals['difference'];
 
-        return redirect()->route('sessions.show', $session)->with('status', 'تم إغلاق الوردية'.(abs($d) >= 0.01 ? ' — '.($d < 0 ? 'عجز ' : 'زيادة ').number_format(abs($d), 2).' سُجّل في حساب عجز وزيادة الصناديق.' : ' بدون فروقات.'));
+        return redirect()->route('sessions.show', $session)->with('status', abs($d) >= 0.01
+            ? __($d < 0 ? 'تم إغلاق الوردية — عجز :amount سُجّل في حساب عجز وزيادة الصناديق.' : 'تم إغلاق الوردية — زيادة :amount سُجّل في حساب عجز وزيادة الصناديق.', ['amount' => number_format(abs($d), 2)])
+            : __('تم إغلاق الوردية بدون فروقات.'));
     }
 
     /** تقرير Z للوردية: حراري 80/58 ملم أو PDF */
@@ -110,7 +112,7 @@ class RegisterSessionController extends Controller
             return view('sessions.z-report', $data);
         }
 
-        return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), 'تقرير وردية '.$session->id, $data['width']), 200, [
+        return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), __('تقرير وردية :id', ['id' => $session->id]), $data['width']), 200, [
             'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Z-'.$session->id.'.pdf"',
         ]);
     }

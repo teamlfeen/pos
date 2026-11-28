@@ -48,7 +48,7 @@ class StoreIntegrationController extends Controller
             'settlement_account_id' => ['nullable', Rule::exists('financial_accounts', 'id')->where('establishment_id', $est)],
             'import_orders' => ['boolean'],
             'sync_stock' => ['boolean'],
-        ], [], ['online_store_id' => 'المتجر المحلي']);
+        ], [], ['online_store_id' => __('المتجر المحلي')]);
 
         $integration = StoreIntegration::firstOrNew(['establishment_id' => $est, 'provider' => $provider]);
         $integration->fill($data + ['import_orders' => $request->boolean('import_orders'), 'sync_stock' => $request->boolean('sync_stock')]);
@@ -56,10 +56,10 @@ class StoreIntegrationController extends Controller
         $integration->save();
 
         if (! $request->boolean('connect')) {
-            return back()->with('status', 'حُفظت إعدادات ربط '.StoreIntegration::PROVIDERS[$provider].'.');
+            return back()->with('status', __('حُفظت إعدادات ربط :provider.', ['provider' => __(StoreIntegration::PROVIDERS[$provider])]));
         }
         if (! $this->sync->provider($provider)->configured()) {
-            return back()->withErrors(['connect' => 'أضف بيانات تطبيق '.StoreIntegration::PROVIDERS[$provider].' (Client ID وClient Secret) في إعدادات الخادم أولًا.']);
+            return back()->withErrors(['connect' => __('أضف بيانات تطبيق :provider (Client ID وClient Secret) في إعدادات الخادم أولًا.', ['provider' => __(StoreIntegration::PROVIDERS[$provider])])]);
         }
 
         return redirect()->away($this->sync->begin($integration));
@@ -71,11 +71,11 @@ class StoreIntegrationController extends Controller
         abort_unless(isset(StoreSync::DRIVERS[$provider]), 404);
         $integration = StoreIntegration::where('establishment_id', $request->user()->establishment_id)->where('provider', $provider)->firstOrFail();
         // state يمنع تزوير العودة بكود من متجر آخر
-        abort_unless(filled($integration->oauth_state) && hash_equals($integration->oauth_state, (string) $request->query('state')), 403, 'رابط الربط غير صالح أو انتهى. ابدأ الربط من جديد.');
+        abort_unless(filled($integration->oauth_state) && hash_equals($integration->oauth_state, (string) $request->query('state')), 403, __('رابط الربط غير صالح أو انتهى. ابدأ الربط من جديد.'));
         if ($request->filled('error') || ! $request->filled('code')) {
             $integration->forceFill(['oauth_state' => null, 'last_error' => 'أُلغي الربط من صفحة '.StoreIntegration::PROVIDERS[$provider].'.'])->save();
 
-            return redirect()->route('integrations.index')->withErrors(['connect' => 'لم تكتمل الموافقة على الربط.']);
+            return redirect()->route('integrations.index')->withErrors(['connect' => __('لم تكتمل الموافقة على الربط.')]);
         }
 
         try {
@@ -84,25 +84,25 @@ class StoreIntegrationController extends Controller
             report($e);
             $integration->forceFill(['status' => 'error', 'oauth_state' => null, 'last_error' => Str::limit($e->getMessage(), 490)])->save();
 
-            return redirect()->route('integrations.index')->withErrors(['connect' => 'تعذّر إكمال الربط: '.Str::limit($e->getMessage(), 200)]);
+            return redirect()->route('integrations.index')->withErrors(['connect' => __('تعذّر إكمال الربط: :error', ['error' => Str::limit($e->getMessage(), 200)])]);
         }
 
-        return redirect()->route('integrations.index')->with('status', 'تم ربط متجر '.($integration->external_store_name ?: StoreIntegration::PROVIDERS[$provider]).'.');
+        return redirect()->route('integrations.index')->with('status', __('تم ربط متجر :store.', ['store' => $integration->external_store_name ?: __(StoreIntegration::PROVIDERS[$provider])]));
     }
 
     public function syncStock(Request $request, string $provider): RedirectResponse
     {
         $integration = StoreIntegration::where('establishment_id', $request->user()->establishment_id)->where('provider', $provider)->firstOrFail();
         if (! $integration->connected()) {
-            return back()->withErrors(['connect' => 'المتجر غير مربوط.']);
+            return back()->withErrors(['connect' => __('المتجر غير مربوط.')]);
         }
         try {
             $n = $this->sync->pushStock($integration);
         } catch (Throwable $e) {
-            return back()->withErrors(['connect' => 'تعذّر إرسال المخزون: '.Str::limit($e->getMessage(), 200)]);
+            return back()->withErrors(['connect' => __('تعذّر إرسال المخزون: :error', ['error' => Str::limit($e->getMessage(), 200)])]);
         }
 
-        return back()->with('status', "أُرسلت كميات {$n} صنفًا إلى ".StoreIntegration::PROVIDERS[$provider].'.');
+        return back()->with('status', __('أُرسلت كميات :count صنفًا إلى :provider.', ['count' => $n, 'provider' => __(StoreIntegration::PROVIDERS[$provider])]));
     }
 
     public function disconnect(Request $request, string $provider): RedirectResponse
@@ -110,7 +110,7 @@ class StoreIntegrationController extends Controller
         $integration = StoreIntegration::where('establishment_id', $request->user()->establishment_id)->where('provider', $provider)->firstOrFail();
         $integration->forceFill(['status' => 'disconnected', 'credentials' => null, 'token_expires_at' => null, 'webhook_token' => Str::random(48)])->save();
 
-        return back()->with('status', 'فُصل الربط مع '.StoreIntegration::PROVIDERS[$provider].'. الطلبات المستوردة باقية.');
+        return back()->with('status', __('فُصل الربط مع :provider. الطلبات المستوردة باقية.', ['provider' => __(StoreIntegration::PROVIDERS[$provider])]));
     }
 
     /** إشعارات المزود (عامة): الرمز السري في الرابط يحدد الربط */

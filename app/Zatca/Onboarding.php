@@ -28,7 +28,7 @@ class Onboarding
         $this->requireSellerData($branch);
         $egs = ZatcaEgsUnit::firstOrNew(['branch_id' => $branch->id], ['establishment_id' => $branch->establishment_id]);
         if ($egs->exists && in_array($egs->status, ['active', 'deactivated'], true) && $egs->environment !== $environment) {
-            throw ValidationException::withMessages(['environment' => 'الوحدة مفعّلة على بيئة أخرى؛ عطّلها وسجّلها من جديد.']);
+            throw ValidationException::withMessages(['environment' => __('الوحدة مفعّلة على بيئة أخرى؛ عطّلها وسجّلها من جديد.')]);
         }
         $egs->environment = $environment;
         $egs->save();
@@ -44,10 +44,10 @@ class Onboarding
     public function otp(ZatcaEgsUnit $egs, string $otp): ZatcaEgsUnit
     {
         if (! preg_match('/^\d{6}$/', $otp)) {
-            throw ValidationException::withMessages(['otp' => 'رمز OTP من 6 أرقام.']);
+            throw ValidationException::withMessages(['otp' => __('رمز OTP من 6 أرقام.')]);
         }
         if (in_array($egs->status, ['active', 'compliance_ready'], true)) {
-            throw ValidationException::withMessages(['otp' => 'الوحدة مسجّلة بالفعل.']);
+            throw ValidationException::withMessages(['otp' => __('الوحدة مسجّلة بالفعل.')]);
         }
         $est = $egs->establishment;
         $addr = (array) $est->address;
@@ -61,8 +61,8 @@ class Onboarding
         if ($status >= 300 || empty($json['binarySecurityToken'])) {
             $egs->forceFill(['last_error' => ['step' => 'otp', 'status' => $status, 'message' => self::message($json)]])->save();
             throw ValidationException::withMessages(['otp' => self::isOtpError($status, $json)
-                ? 'رمز OTP مرفوض أو منتهي؛ أصدر رمزًا جديدًا من بوابة فاتورة.'
-                : 'رفضت الهيئة الطلب: '.self::message($json)]);
+                ? __('رمز OTP مرفوض أو منتهي؛ أصدر رمزًا جديدًا من بوابة فاتورة.')
+                : __('رفضت الهيئة الطلب: :message', ['message' => self::message($json)])]);
         }
 
         $egs->forceFill([
@@ -79,7 +79,7 @@ class Onboarding
     public function complianceChecks(ZatcaEgsUnit $egs): array
     {
         if ($egs->status !== 'compliance_pending' || ! $egs->compliance_token) {
-            throw ValidationException::withMessages(['egs' => 'أدخل OTP أولًا.']);
+            throw ValidationException::withMessages(['egs' => __('أدخل OTP أولًا.')]);
         }
         $cert = new Certificate($egs->compliance_token);
         $creds = [$egs->compliance_token, $egs->compliance_secret];
@@ -110,12 +110,12 @@ class Onboarding
     public function activate(ZatcaEgsUnit $egs): ZatcaEgsUnit
     {
         if ($egs->status !== 'compliance_ready') {
-            throw ValidationException::withMessages(['egs' => 'أكمل فحوصات الامتثال أولًا.']);
+            throw ValidationException::withMessages(['egs' => __('أكمل فحوصات الامتثال أولًا.')]);
         }
         [$status, $json] = $this->api($egs)->productionCsid([$egs->compliance_token, $egs->compliance_secret], $egs->compliance_request_id);
         if ($status >= 300 || empty($json['binarySecurityToken'])) {
             $egs->forceFill(['last_error' => ['step' => 'activate', 'status' => $status, 'message' => self::message($json)]])->save();
-            throw ValidationException::withMessages(['egs' => 'تعذّر إصدار شهادة الإنتاج: '.self::message($json)]);
+            throw ValidationException::withMessages(['egs' => __('تعذّر إصدار شهادة الإنتاج: :message', ['message' => self::message($json)])]);
         }
 
         return DB::transaction(function () use ($egs, $json) {
@@ -141,7 +141,7 @@ class Onboarding
     public function reactivate(ZatcaEgsUnit $egs): void
     {
         if ($egs->status !== 'deactivated' || ! $egs->production_token || $egs->certificate_expires_at?->isPast()) {
-            throw ValidationException::withMessages(['egs' => 'الشهادة منتهية أو غير موجودة؛ سجّل الفرع من جديد.']);
+            throw ValidationException::withMessages(['egs' => __('الشهادة منتهية أو غير موجودة؛ سجّل الفرع من جديد.')]);
         }
         $egs->forceFill(['status' => 'active'])->save();
     }
@@ -163,18 +163,18 @@ class Onboarding
         $a = (array) $est->address;
         $out = [];
         if (! preg_match('/^3\d{13}3$/', (string) $est->vat_number)) {
-            $out[] = 'الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3)';
+            $out[] = __('الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3)');
         }
-        foreach (['street' => 'اسم الشارع', 'building_number' => 'رقم المبنى (4 أرقام)', 'district' => 'الحي', 'city' => 'المدينة', 'postal_code' => 'الرمز البريدي (5 أرقام)'] as $k => $l) {
+        foreach (['street' => __('اسم الشارع'), 'building_number' => __('رقم المبنى (4 أرقام)'), 'district' => __('الحي'), 'city' => __('المدينة'), 'postal_code' => __('الرمز البريدي (5 أرقام)')] as $k => $l) {
             if (blank($a[$k] ?? null)) {
                 $out[] = $l;
             }
         }
         if (! preg_match('/^[A-Z]{4}\d{4}$/', (string) ($a['short_address'] ?? ''))) {
-            $out[] = 'العنوان المختصر (مثل RRRD2929)';
+            $out[] = __('العنوان المختصر (مثل RRRD2929)');
         }
         if (blank($a['business_category_en'] ?? null) || preg_match('/[^\x20-\x7E]/', $a['business_category_en'])) {
-            $out[] = 'النشاط بالإنجليزية';
+            $out[] = __('النشاط بالإنجليزية');
         }
 
         return $out;
@@ -183,7 +183,7 @@ class Onboarding
     private function requireSellerData(Branch $branch): void
     {
         if ($missing = self::missing($branch)) {
-            throw ValidationException::withMessages(['egs' => 'أكمل بيانات البائع أولًا: '.implode('، ', $missing).'.']);
+            throw ValidationException::withMessages(['egs' => __('أكمل بيانات البائع أولًا: :fields.', ['fields' => implode('، ', $missing)])]);
         }
     }
 

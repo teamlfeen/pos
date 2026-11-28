@@ -21,7 +21,7 @@ class PartyAddressController extends Controller
         $a = $this->service->save($party, $data['kind'], $data);
 
         return redirect()->to(route('parties.show', $party).'#tab-'.($a->kind === 'branch' ? 'branches' : 'addresses'))
-            ->with('status', 'تمت إضافة '.($a->kind === 'branch' ? 'الفرع' : 'العنوان').' «'.$a->label.'».');
+            ->with('status', __($a->kind === 'branch' ? 'تمت إضافة الفرع «:label».' : 'تمت إضافة العنوان «:label».', ['label' => $a->label]));
     }
 
     public function update(Request $request, Party $party, PartyAddress $address): RedirectResponse
@@ -32,7 +32,7 @@ class PartyAddressController extends Controller
         $this->service->save($party, $address->kind, $data, $address);
 
         return redirect()->to(route('parties.show', $party).'#tab-'.($address->kind === 'branch' ? 'branches' : 'addresses'))
-            ->with('status', 'تم تحديث «'.$address->label.'».');
+            ->with('status', __('تم تحديث «:name».', ['name' => $address->label]));
     }
 
     public function destroy(Request $request, Party $party, PartyAddress $address): RedirectResponse
@@ -41,6 +41,6 @@ class PartyAddressController extends Controller
         $this->service->delete($address);
 
         return redirect()->to(route('parties.show', $party).'#tab-'.($address->kind === 'branch' ? 'branches' : 'addresses'))
-            ->with('status', 'تم حذف «'.$address->label.'».');
+            ->with('status', __('تم حذف «:name».', ['name' => $address->label]));
     }
 }

@@ -23,14 +23,14 @@ class ChequeService
         return DB::transaction(function () use ($cheque, $bankAccountId, $date, $user) {
             $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
             if ($c->status !== 'pending') {
-                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
+                throw ValidationException::withMessages(['cheque' => __('الشيك :number :status.', ['number' => $c->number, 'status' => $c->statusLabel()])]);
             }
             if ($c->isWithCollector()) {
-                throw ValidationException::withMessages(['cheque' => 'ورقة الشيك '.$c->number.' ما زالت لدى المحصّل '.$c->holder?->name.'. سجّل استلامها في المكتب أولًا.']);
+                throw ValidationException::withMessages(['cheque' => __('ورقة الشيك :number ما زالت لدى المحصّل :holder. سجّل استلامها في المكتب أولًا.', ['number' => $c->number, 'holder' => (string) $c->holder?->name])]);
             }
             $bank = FinancialAccount::where('establishment_id', $c->establishment_id)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->where('is_active', true)->find($bankAccountId);
             if (! $bank) {
-                throw ValidationException::withMessages(['bank_account_id' => 'اختر الحساب البنكي.']);
+                throw ValidationException::withMessages(['bank_account_id' => __('اختر الحساب البنكي.')]);
             }
             $holding = FinancialAccount::chequeAccount($c->establishment_id, $c->direction);
             [$from, $to] = $c->direction === 'in' ? [$holding, $bank] : [$bank, $holding];
@@ -57,10 +57,10 @@ class ChequeService
             foreach ($cheques as $cheque) {
                 $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
                 if (! $c->isWithCollector()) {
-                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' ليس لدى محصّل (أو سُلّم من قبل).']);
+                    throw ValidationException::withMessages(['cheque' => __('الشيك :number ليس لدى محصّل (أو سُلّم من قبل).', ['number' => $c->number])]);
                 }
                 if ($c->status !== 'pending') {
-                    throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
+                    throw ValidationException::withMessages(['cheque' => __('الشيك :number :status.', ['number' => $c->number, 'status' => $c->statusLabel()])]);
                 }
                 $c->update(['received_at' => now(), 'received_by' => $user->id]);
                 $n++;
@@ -79,10 +79,10 @@ class ChequeService
         return DB::transaction(function () use ($cheque, $dueDate, $user) {
             $c = Cheque::with('party', 'voucher')->whereKey($cheque->id)->lockForUpdate()->firstOrFail();
             if ($c->direction !== 'in' || $c->status !== 'bounced') {
-                throw ValidationException::withMessages(['cheque' => 'إعادة التقديم للشيكات المستلمة المرتدة فقط.']);
+                throw ValidationException::withMessages(['cheque' => __('إعادة التقديم للشيكات المستلمة المرتدة فقط.')]);
             }
             if (Cheque::where('represented_from_id', $c->id)->exists()) {
-                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' أُعيد تقديمه من قبل.']);
+                throw ValidationException::withMessages(['cheque' => __('الشيك :number أُعيد تقديمه من قبل.', ['number' => $c->number])]);
             }
             $register = \App\Models\CashRegister::with('branch', 'openSession')->findOrFail($c->voucher->cash_register_id);
             $voucher = $this->vouchers->create($c->party, $register, 'in', ['method' => 'cheque', 'amount' => $c->amount, 'cheque_number' => $c->number,
@@ -99,7 +99,7 @@ class ChequeService
         return DB::transaction(function () use ($cheque, $reason, $user) {
             $c = Cheque::whereKey($cheque->id)->lockForUpdate()->firstOrFail();
             if (! in_array($c->status, ['pending', 'collected'], true)) {
-                throw ValidationException::withMessages(['cheque' => 'الشيك '.$c->number.' '.$c->statusLabel().'.']);
+                throw ValidationException::withMessages(['cheque' => __('الشيك :number :status.', ['number' => $c->number, 'status' => $c->statusLabel()])]);
             }
             if ($c->status === 'collected') {
                 $this->transfers->cancel($c->transfer, $user, 'ارتداد شيك '.$c->number.' — '.$reason, true);

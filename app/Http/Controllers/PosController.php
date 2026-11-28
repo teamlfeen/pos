@@ -180,13 +180,13 @@ class PosController extends Controller
             'account_id' => ['nullable', 'required_unless:kind,expense', 'integer'],
             'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
             'notes' => ['nullable', 'string', 'max:255'],
-        ], ['account_id.required_unless' => 'اختر الحساب.', 'expense_type.required_if' => 'اختر نوع المصروف.']);
+        ], ['account_id.required_unless' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.')]);
         $register = CashRegister::with('openSession', 'cashAccount')->whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
         if (! $register->openSession) {
-            throw ValidationException::withMessages(['amount' => 'افتح الوردية أولًا.']);
+            throw ValidationException::withMessages(['amount' => __('افتح الوردية أولًا.')]);
         }
         if (! $register->cash_account_id) {
-            throw ValidationException::withMessages(['amount' => 'الصندوق غير مربوط بحساب نقدية — اضبطه من الإعدادات.']);
+            throw ValidationException::withMessages(['amount' => __('الصندوق غير مربوط بحساب نقدية — اضبطه من الإعدادات.')]);
         }
         $amount = round((float) $data['amount'], 2);
         $notes = trim((string) ($data['notes'] ?? '')) ?: null;
@@ -194,12 +194,12 @@ class PosController extends Controller
         if ($data['kind'] === 'expense') {
             $cash = FinancialAccount::find($register->cash_account_id);
             if ($amount - (float) $cash->balance > 0.004) {
-                throw ValidationException::withMessages(['amount' => 'رصيد «'.$cash->name.'» ('.number_format((float) $cash->balance, 2).') غير كافٍ.']);
+                throw ValidationException::withMessages(['amount' => __('رصيد «:account» (:balance) غير كافٍ.', ['account' => $cash->name, 'balance' => number_format((float) $cash->balance, 2)])]);
             }
             $overruns = rescue(fn () => app(Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
                 $register->branch_id, $register->department_id, $amount), [], true);
             if (collect($overruns)->contains('control', 'block')) {
-                throw ValidationException::withMessages(['amount' => 'المصروف يتجاوز الموازنة المعتمدة والموازنة تمنع التجاوز — اطلب من المحاسب تسجيله.']);
+                throw ValidationException::withMessages(['amount' => __('المصروف يتجاوز الموازنة المعتمدة والموازنة تمنع التجاوز — اطلب من المحاسب تسجيله.')]);
             }
             $over = $overruns ? max(array_column($overruns, 'over')) : null;
             $m = CashMovement::create([
@@ -210,12 +210,12 @@ class PosController extends Controller
                 'description' => $notes ?? 'مصروف نثري من نقطة البيع', 'user_id' => $user->id,
                 'budget_overrun' => $over, 'budget_override_by' => $over ? $user->id : null,
             ]);
-            $label = 'مصروف '.CashMovement::EXPENSE_TYPES[$data['expense_type']].' من الدرج';
+            $label = __('مصروف :type من الدرج', ['type' => __(CashMovement::EXPENSE_TYPES[$data['expense_type']])]);
             $ref = null;
         } else {
             $other = self::drawerAccounts($user->establishment_id, $register)->firstWhere('id', (int) $data['account_id']);
             if (! $other) {
-                throw ValidationException::withMessages(['account_id' => 'اختر حسابًا آخر غير درج الصندوق.']);
+                throw ValidationException::withMessages(['account_id' => __('اختر حسابًا آخر غير درج الصندوق.')]);
             }
             $drop = $data['kind'] === 'drop';
             $t = $transfers->create([
@@ -225,16 +225,16 @@ class PosController extends Controller
                 'amount' => $amount,
                 'notes' => trim(($drop ? 'سحب من درج ' : 'إيداع في درج ').$register->name.' (نقطة البيع)'.($notes ? ' — '.$notes : '')),
             ], $user);
-            $label = ($drop ? 'سحب إلى ' : 'إيداع من ').$other->name;
+            $label = __($drop ? 'سحب إلى :account' : 'إيداع من :account', ['account' => $other->name]);
             $ref = $t->number;
             $over = null;
         }
         $summary = app(RegisterSessionService::class)->summary($register->openSession);
 
         return response()->json([
-            'message' => $label.' · '.number_format($amount, 2).($ref ? ' — سند '.$ref : ''),
+            'message' => $label.' · '.number_format($amount, 2).($ref ? ' — '.__('سند :number', ['number' => $ref]) : ''),
             'expected_cash' => $summary['expected_cash'],
-            'warning' => $over ? 'المصروف تجاوز موازنة الشهر بـ '.number_format($over, 2).' ر.س.' : null,
+            'warning' => $over ? __('المصروف تجاوز موازنة الشهر بـ :amount ر.س.', ['amount' => number_format($over, 2)]) : null,
         ], 201);
     }
 
@@ -303,11 +303,11 @@ class PosController extends Controller
             'percent' => ['required', 'numeric', 'gt:0', 'max:100'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'reason' => ['nullable', 'string', 'max:200'],
-        ], ['pin.digits_between' => 'الرمز من 4 إلى 6 أرقام.']);
+        ], ['pin.digits_between' => __('الرمز من 4 إلى 6 أرقام.')]);
         $register = CashRegister::whereIn('branch_id', $request->user()->branchIds())->findOrFail($data['cash_register_id']);
         $key = 'pos-approve:'.$request->user()->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages(['pin' => 'محاولات كثيرة — انتظر '.RateLimiter::availableIn($key).' ثانية.']);
+            throw ValidationException::withMessages(['pin' => __('محاولات كثيرة — انتظر :seconds ثانية.', ['seconds' => RateLimiter::availableIn($key)])]);
         }
         try {
             [$approval, $token] = $approvals->authorize($register, $request->user(), $data['pin'], (float) $data['percent'], (float) ($data['amount'] ?? 0), $data['reason'] ?? null);
@@ -355,9 +355,9 @@ class PosController extends Controller
     public function quickProduct(Request $request, CashRegister $register, StockService $stock): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403, 'إضافة الأصناف تحتاج صلاحية المخزون.');
+        abort_unless($user->can('stock'), 403, __('إضافة الأصناف تحتاج صلاحية المخزون.'));
         abort_unless($user->branchIds()->contains($register->branch_id), 404);
-        $request->validate(['opening_qty' => ['nullable', 'numeric', 'min:0', 'max:1000000']], [], ['opening_qty' => 'الكمية المتوفرة']);
+        $request->validate(['opening_qty' => ['nullable', 'numeric', 'min:0', 'max:1000000']], [], ['opening_qty' => __('الكمية المتوفرة')]);
         $res = app(ProductController::class)->quick($request);
         $product = Product::findOrFail($res->getData(true)['product']['id']);
         $qty = round((float) $request->input('opening_qty'), 3);
@@ -434,7 +434,7 @@ class PosController extends Controller
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
-            'share_text' => 'شكرًا لتسوقك من '.$invoice->establishment?->name."\nفاتورتك رقم {$invoice->number} بمبلغ ".number_format((float) $invoice->total, 2)." ر.س\n".route('invoices.public', $invoice->public_token),
+            'share_text' => __('شكرًا لتسوقك من :store', ['store' => $invoice->establishment?->name])."\n".__('فاتورتك رقم :number بمبلغ :amount ر.س', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)])."\n".route('invoices.public', $invoice->public_token),
             'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,

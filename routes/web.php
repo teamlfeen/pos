@@ -73,6 +73,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
     Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
     Route::get('/en/signup', [PlatformController::class, 'signupForm'])->defaults('locale', 'en')->name('signup.en');
+    // الدخول ونسيت كلمة المرور بالإنجليزية: يضبطان لغة الجلسة ثم يفتحان الصفحة نفسها
+    Route::get('/en/login', fn (Request $request) => tap(redirect()->route('login'), fn () => $request->session()->put('locale', 'en')))->name('login.en');
+    Route::get('/en/forgot-password', fn (Request $request) => tap(redirect()->route('password.request'), fn () => $request->session()->put('locale', 'en')))->name('password.request.en');
 });
 
 // الواجهة العامة للمنصة: «/» للزائر صفحة رئيسية بالمزايا والأسعار، وللمستخدم لوحة المعلومات

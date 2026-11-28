@@ -4,12 +4,12 @@
     $usable = $card->usable();
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>رصيد {{ GiftCard::TYPES[$card->type] }} — {{ $est->name }}</title>
+    <title>{{ __('رصيد :type', ['type' => __(GiftCard::TYPES[$card->type])]) }} — {{ $est->name }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -22,26 +22,26 @@
         <div class="text-center text-sm font-semibold">{{ $est->name }}</div>
         <div class="relative aspect-[1.586] overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-xl dark:bg-white dark:text-slate-900">
             <div class="flex items-start justify-between">
-                <div class="text-lg font-bold">{{ GiftCard::TYPES[$card->type] }}</div>
-                <span class="rounded-full border border-current px-2 py-0.5 text-xs opacity-80">{{ GiftCard::STATUSES[$card->isExpired() && $card->status === 'active' ? 'expired' : $card->status] }}</span>
+                <div class="text-lg font-bold">{{ __(GiftCard::TYPES[$card->type]) }}</div>
+                <span class="rounded-full border border-current px-2 py-0.5 text-xs opacity-80">{{ __(GiftCard::STATUSES[$card->isExpired() && $card->status === 'active' ? 'expired' : $card->status]) }}</span>
             </div>
             <div class="absolute inset-x-5 bottom-5">
-                <div class="text-xs opacity-60">الرصيد المتاح</div>
+                <div class="text-xs opacity-60">{{ __('الرصيد المتاح') }}</div>
                 <div class="text-4xl font-bold tabular-nums" dir="ltr">{{ $f($usable ? $card->balance : 0) }} <span class="text-sm font-normal opacity-60">SAR</span></div>
-                <div class="mt-2 flex justify-between text-sm"><span class="font-mono tracking-widest" dir="ltr">{{ $card->maskedCode() }}</span><span class="text-xs opacity-60">@if ($card->expires_on)صالحة حتى <bdi dir="ltr">{{ $card->expires_on->format('Y-m-d') }}</bdi>@else بدون انتهاء @endif</span></div>
+                <div class="mt-2 flex justify-between text-sm"><span class="font-mono tracking-widest" dir="ltr">{{ $card->maskedCode() }}</span><span class="text-xs opacity-60">@if ($card->expires_on){{ __('صالحة حتى') }} <bdi dir="ltr">{{ $card->expires_on->format('Y-m-d') }}</bdi>@else {{ __('بدون انتهاء') }} @endif</span></div>
             </div>
         </div>
-        @if ($card->message)<div class="card text-center italic">«{{ $card->message }}»@if ($card->recipient_name)<div class="mt-1 text-xs not-italic text-slate-500">إلى {{ $card->recipient_name }}</div>@endif</div>@endif
+        @if ($card->message)<div class="card text-center italic">«{{ $card->message }}»@if ($card->recipient_name)<div class="mt-1 text-xs not-italic text-slate-500">{{ __('إلى :name', ['name' => $card->recipient_name]) }}</div>@endif</div>@endif
         <div class="card">
-            <div class="mb-2 text-sm font-bold">آخر الحركات</div>
+            <div class="mb-2 text-sm font-bold">{{ __('آخر الحركات') }}</div>
             @foreach ($uses as $t)
                 <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                    <span>{{ GiftCard::TX_TYPES[$t->type] ?? $t->type }}<span class="block text-xs text-slate-500 tabular-nums" dir="ltr" style="text-align:right">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></span>
+                    <span>{{ __(GiftCard::TX_TYPES[$t->type] ?? $t->type) }}<span class="block text-xs text-slate-500 tabular-nums" dir="ltr" style="text-align:right">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></span>
                     <span class="font-semibold tabular-nums" dir="ltr">{{ $t->amount > 0 ? '+' : '' }}{{ $f($t->amount) }}</span>
                 </div>
             @endforeach
         </div>
-        <p class="text-center text-xs text-slate-500">قدّم البطاقة عند الدفع في أي فرع من فروع {{ $est->name }}. لا تُستبدل نقدًا.</p>
+        <p class="text-center text-xs text-slate-500">{{ __('قدّم البطاقة عند الدفع في أي فرع من فروع :name. لا تُستبدل نقدًا.', ['name' => $est->name]) }}</p>
     </div>
 </body>
 </html>

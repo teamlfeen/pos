@@ -17,7 +17,7 @@ class ProductImage
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
         if (! $src) {
-            throw ValidationException::withMessages(['image' => 'الملف ليس صورة صالحة (JPG أو PNG أو WebP).']);
+            throw ValidationException::withMessages(['image' => __('الملف ليس صورة صالحة (JPG أو PNG أو WebP).')]);
         }
         [$w, $h] = [imagesx($src), imagesy($src)];
         $scale = min(1, self::MAX / max($w, $h));

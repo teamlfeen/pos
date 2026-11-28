@@ -12,11 +12,11 @@ class StockValuation extends Report
 {
     public static function key(): string { return 'stock-valuation'; }
 
-    public static function title(): string { return 'تقييم المخزون'; }
+    public static function title(): string { return __('تقييم المخزون'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'الكميات الحالية وقيمتها بالتكلفة وبسعر البيع والربح المتوقع، لكل صنف أو لكل موقع.'; }
+    public static function description(): string { return __('الكميات الحالية وقيمتها بالتكلفة وبسعر البيع والربح المتوقع، لكل صنف أو لكل موقع.'); }
 
     public function filters(): array { return ['branch', 'location', 'category', 'stock_view']; }
 
@@ -28,9 +28,9 @@ class StockValuation extends Report
     public function columns(ReportContext $ctx): array
     {
         return ($this->byLocation($ctx)
-            ? ['name' => ['الموقع', 'text'], 'branch' => ['الفرع', 'text'], 'items' => ['أصناف', 'int']]
-            : ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'category' => ['التصنيف', 'text'], 'unit_cost' => ['متوسط التكلفة', 'money']])
-            + ['qty' => ['الكمية', 'qty'], 'cost' => ['القيمة بالتكلفة', 'money'], 'retail' => ['القيمة بسعر البيع', 'money'], 'profit' => ['الربح المتوقع', 'money']];
+            ? ['name' => [__('الموقع'), 'text'], 'branch' => [__('الفرع'), 'text'], 'items' => [__('أصناف'), 'int']]
+            : ['name' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'category' => [__('التصنيف'), 'text'], 'unit_cost' => [__('متوسط التكلفة'), 'money']])
+            + ['qty' => [__('الكمية'), 'qty'], 'cost' => [__('القيمة بالتكلفة'), 'money'], 'retail' => [__('القيمة بسعر البيع'), 'money'], 'profit' => [__('الربح المتوقع'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -71,10 +71,10 @@ class StockValuation extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         return $t ? [
-            ['القيمة بالتكلفة', $t['cost'], 'money', null],
-            ['القيمة بسعر البيع', $t['retail'], 'money', 'good'],
-            ['الربح المتوقع', $t['profit'], 'money', null],
-            ['إجمالي الكميات', $t['qty'], 'qty', null],
+            [__('القيمة بالتكلفة'), $t['cost'], 'money', null],
+            [__('القيمة بسعر البيع'), $t['retail'], 'money', 'good'],
+            [__('الربح المتوقع'), $t['profit'], 'money', null],
+            [__('إجمالي الكميات'), $t['qty'], 'qty', null],
         ] : [];
     }
 }

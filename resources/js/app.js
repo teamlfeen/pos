@@ -1,5 +1,7 @@
 // ترجمة نصوص السكربتات: __('النص العربي') يرجع الإنجليزي من window.I18N (lang/js/en.json) عند اختيار الإنجليزية
 window.__ = (s) => (window.I18N && window.I18N[s]) || s;
+// مع متغيرات: __f('أضفت :n سطر', {n: 3})
+const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 
 import './terminals';
 
@@ -77,7 +79,7 @@ const ws = (() => {
     let dirty = false;
     document.addEventListener('input', (e) => { const f = e.target.closest('form'); if (f && (f.method || '').toLowerCase() === 'post' && !f.closest('dialog')) dirty = true; });
     document.addEventListener('submit', () => { dirty = false; });
-    const leave = () => !dirty || confirm('توجد تعديلات لم تُحفظ في هذه الشاشة. هل تريد المغادرة؟');
+    const leave = () => !dirty || confirm(__('توجد تعديلات لم تُحفظ في هذه الشاشة. هل تريد المغادرة؟'));
 
     const go = (url) => { location.href = url; };
     const open = (url) => {
@@ -102,7 +104,7 @@ const ws = (() => {
         if (i < 0) return;
         if (id === active && !leave()) return;
         tabs.splice(i, 1);
-        if (!tabs.length) tabs.push({ id: uid(), url: document.body.dataset.home || '/', title: 'اللوحة' });
+        if (!tabs.length) tabs.push({ id: uid(), url: document.body.dataset.home || '/', title: __('اللوحة') });
         if (id === active) { const n = tabs[Math.min(i, tabs.length - 1)]; save(tabs, n.id); dirty = false; go(n.url); return; }
         save(tabs, active); render();
     };
@@ -112,7 +114,7 @@ const ws = (() => {
             const a = document.createElement('a');
             a.href = t.url; a.className = 'group wtab' + (t.id === active ? ' wtab-on' : '');
             a.setAttribute('role', 'tab'); a.setAttribute('aria-selected', t.id === active); a.title = t.title;
-            a.innerHTML = '<span class="truncate"></span><button type="button" class="grid size-5 shrink-0 place-items-center rounded-md text-slate-400 opacity-60 hover:bg-slate-200 hover:text-slate-900 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white" aria-label="إغلاق التبويب">✕</button>';
+            a.innerHTML = '<span class="truncate"></span><button type="button" class="grid size-5 shrink-0 place-items-center rounded-md text-slate-400 opacity-60 hover:bg-slate-200 hover:text-slate-900 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white" aria-label="' + __('إغلاق التبويب') + '">✕</button>';
             a.firstChild.textContent = t.title;
             a.addEventListener('click', (e) => {
                 if (e.target.closest('button')) { e.preventDefault(); close(t.id); return; }
@@ -168,7 +170,7 @@ const picker = (() => {
     const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const T = { customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'] };
+    const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
     let dlg, sel, rows = [], hi = 0;
 
     const build = () => {
@@ -177,34 +179,34 @@ const picker = (() => {
         dlg.innerHTML = `
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
                 <h3 class="text-lg font-bold" data-pk-title></h3>
-                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pk-close aria-label="إغلاق">✕</button>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pk-close aria-label="${__('إغلاق')}">✕</button>
             </div>
             <div data-pk-find>
                 <div class="p-4 pb-2">
                     <div class="relative">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="بحث">
-                        <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pk-add>+ إضافة</button>
+                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
+                        <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pk-add>+ ${__('إضافة')}</button>
                     </div>
-                    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pk-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> للتنقل · <span class="kbd">Enter</span> اختيار<span data-pk-addhint> · <span class="kbd">Alt</span>+<span class="kbd">N</span> إضافة</span></span></div>
+                    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pk-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('اختيار')}<span data-pk-addhint> · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('إضافة')}</span></span></div>
                 </div>
                 <ul class="max-h-[50vh] min-h-40 overflow-y-auto px-2 pb-3" role="listbox" data-pk-list></ul>
             </div>
             <form data-pk-form hidden class="space-y-4 p-5" novalidate>
-                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="النوع">
-                    <label class="pk-seg"><input type="radio" name="kind" value="individual" class="sr-only" checked><span>فرد</span></label>
-                    <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>شركة / مؤسسة</span></label>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="${__('النوع')}">
+                    <label class="pk-seg"><input type="radio" name="kind" value="individual" class="sr-only" checked><span>${__('فرد')}</span></label>
+                    <label class="pk-seg"><input type="radio" name="kind" value="company" class="sr-only"><span>${__('شركة / مؤسسة')}</span></label>
                 </div>
-                <div><label class="label" for="pk-name">الاسم</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
+                <div><label class="label" for="pk-name">${__('الاسم')}</label><input id="pk-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
                 <div class="grid gap-3 sm:grid-cols-2" data-pk-grid>
-                    <div><label class="label" for="pk-phone">الجوال</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
-                    <div data-pk-vatbox><label class="label" for="pk-vat">الرقم الضريبي <span class="text-xs font-normal text-slate-400" data-vat-hint>(مطلوب للشركة)</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
+                    <div><label class="label" for="pk-phone">${__('الجوال')}</label><input id="pk-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"><p class="pk-err" data-err="phone"></p></div>
+                    <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400" data-vat-hint>(${__('مطلوب للشركة')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                 </div>
                 <div class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-pk-dup></div>
-                <p class="text-xs text-slate-500">يمكنك إكمال باقي البيانات (العنوان، حد الائتمان، مدة السداد) لاحقًا من صفحته.</p>
+                <p class="text-xs text-slate-500">${__('يمكنك إكمال باقي البيانات (العنوان، حد الائتمان، مدة السداد) لاحقًا من صفحته.')}</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <button type="button" class="btn btn-ghost" data-pk-back>العودة إلى البحث</button>
-                    <button class="btn btn-primary" data-pk-save>حفظ واختيار</button>
+                    <button type="button" class="btn btn-ghost" data-pk-back>${__('العودة إلى البحث')}</button>
+                    <button class="btn btn-primary" data-pk-save>${__('حفظ واختيار')}</button>
                 </div>
             </form>`;
         document.body.append(dlg);
@@ -233,15 +235,15 @@ const picker = (() => {
         const all = opts();
         rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, 80);
         const total = all.filter((r) => !r.empty).length, found = rows.filter((r) => !r.empty).length;
-        $('[data-pk-count]').textContent = words.length ? `${found} نتيجة من ${total}` : `${total} ${T[sel.dataset.picker][1]}`;
+        $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : `${total} ${T[sel.dataset.picker][1]}`;
         const add = sel.dataset.pickerAdd !== '0';
         $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `
             <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}">
                 <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold dark:bg-slate-800">${r.empty ? '—' : esc(r.name.slice(0, 1))}</span>
                 <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500" dir="auto">${esc(r.meta)}</span>` : ''}</span>
-                ${r.value === sel.value ? '<span class="text-xs font-semibold">✓ المختار</span>' : ''}
+                ${r.value === sel.value ? `<span class="text-xs font-semibold">✓ ${__('المختار')}</span>` : ''}
             </li>`).join('')
-            : `<li class="px-4 py-10 text-center text-sm text-slate-500">لا توجد نتائج لـ «${esc($('[data-pk-q]').value)}».${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ إضافة «${esc($('[data-pk-q]').value)}» ك${T[sel.dataset.picker][1]} جديد</button></div>` : ''}</li>`;
+            : `<li class="px-4 py-10 text-center text-sm text-slate-500">${__f('لا توجد نتائج لـ «:q».', { q: esc($('[data-pk-q]').value) })}${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ ${__f('إضافة «:q» ك:what جديد', { q: esc($('[data-pk-q]').value), what: T[sel.dataset.picker][1] })}</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pk-add2]')?.addEventListener('click', addMode);
         mark();
     };
@@ -257,7 +259,7 @@ const picker = (() => {
         sel.value = v; dlg.close();
         sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    const findMode = () => { $('[data-pk-form]').hidden = true; $('[data-pk-find]').hidden = false; $('[data-pk-title]').textContent = 'اختر ' + T[sel.dataset.picker][0]; $('[data-pk-q]').focus(); };
+    const findMode = () => { $('[data-pk-form]').hidden = true; $('[data-pk-find]').hidden = false; $('[data-pk-title]').textContent = __f('اختر :what', { what: T[sel.dataset.picker][0] }); $('[data-pk-q]').focus(); };
     // الفرد ما له رقم ضريبي: الحقل يختفي ويتصفر، والشركة يلزمها
     const vatHint = () => {
         const co = $('[name=kind]:checked').value === 'company';
@@ -272,7 +274,7 @@ const picker = (() => {
         if (q && digits.length >= 7 && digits.length >= q.replace(/\s/g, '').length - 1) f.phone.value = digits; else f.name.value = q;
         // المورد غالبًا شركة، والعميل غالبًا فرد
         f.kind.value = sel.dataset.picker === 'supplier' ? 'company' : 'individual';
-        $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = 'إضافة ' + T[sel.dataset.picker][1] + ' جديد';
+        $('[data-pk-find]').hidden = true; f.hidden = false; $('[data-pk-title]').textContent = __f('إضافة :what جديد', { what: T[sel.dataset.picker][1] });
         vatHint(); (f.name.value ? f.phone : f.name).focus();
     };
     const addOption = (p) => {
@@ -288,8 +290,8 @@ const picker = (() => {
         e.preventDefault();
         const f = e.target, btn = $('[data-pk-save]');
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = '')); $('[data-pk-dup]').classList.add('hidden');
-        if (!f.name.value.trim()) { $('[data-err=name]').textContent = 'اكتب الاسم.'; f.name.focus(); return; }
-        btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+        if (!f.name.value.trim()) { $('[data-err=name]').textContent = __('اكتب الاسم.'); f.name.focus(); return; }
+        btn.disabled = true; btn.textContent = __('جارٍ الحفظ…');
         try {
             const r = await fetch(sel.dataset.pickerUrl || '/parties/quick', {
                 method: 'POST', credentials: 'same-origin',
@@ -301,11 +303,11 @@ const picker = (() => {
             if (!d.existing) Object.entries(d.errors || {}).forEach(([k, v]) => { const p = f.querySelector(`[data-err="${k}"]`); if (p) p.textContent = v[0]; });
             if (d.existing) {
                 const box = $('[data-pk-dup]'); box.classList.remove('hidden');
-                box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">اختره بدلًا من تكراره</button>`;
+                box.innerHTML = `${esc(d.message)} <button type="button" class="font-semibold underline">${__('اختره بدلًا من تكراره')}</button>`;
                 box.querySelector('button').onclick = () => addOption(d.existing);
-            } else if (!d.errors) $('[data-err=name]').textContent = d.message || 'لم يُحفظ — حاول مرة أخرى.';
-        } catch { $('[data-err=name]').textContent = 'لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'; }
-        finally { btn.disabled = false; btn.textContent = 'حفظ واختيار'; }
+            } else if (!d.errors) $('[data-err=name]').textContent = d.message || __('لم يُحفظ — حاول مرة أخرى.');
+        } catch { $('[data-err=name]').textContent = __('لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'); }
+        finally { btn.disabled = false; btn.textContent = __('حفظ واختيار'); }
     }
     const open = (s) => {
         if (!dlg) build();
@@ -326,8 +328,8 @@ const picker = (() => {
         const b = document.createElement('div');
         b.className = 'input pk-field'; b.tabIndex = 0; b.setAttribute('role', 'combobox'); b.setAttribute('aria-haspopup', 'dialog');
         b.innerHTML = `<span class="min-w-0 flex-1 truncate" data-pk-label></span>
-            <button type="button" class="pk-clear" aria-label="مسح الاختيار" hidden>✕</button>
-            ${s.dataset.pickerAdd !== '0' ? `<button type="button" class="pk-plus" title="إضافة ${T[s.dataset.picker][1]} جديد" aria-label="إضافة ${T[s.dataset.picker][1]} جديد">+</button>` : ''}
+            <button type="button" class="pk-clear" aria-label="${__('مسح الاختيار')}" hidden>✕</button>
+            ${s.dataset.pickerAdd !== '0' ? `<button type="button" class="pk-plus" title="${__f('إضافة :what جديد', { what: T[s.dataset.picker][1] })}" aria-label="${__f('إضافة :what جديد', { what: T[s.dataset.picker][1] })}">+</button>` : ''}
             <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`;
         wrap.append(b);
         if (s.id) { b.id = s.id + '-pk'; document.querySelector(`label[for="${s.id}"]`)?.setAttribute('for', b.id); }
@@ -371,48 +373,48 @@ const productFinder = (() => {
     let dlg, cfg, rows = [], hi = 0, added = new Map();
     const $ = (s) => dlg.querySelector(s);
     const hay = (p) => p._hay ??= norm([p.name, p.sku, p.barcode, ...(p.codes || []), ...(p.units || []).map((u) => u.code || u.barcode)].filter(Boolean).join(' '));
-    const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ⃁' : null, p.stock != null ? `المتوفر ${+p.stock}` : null].filter(Boolean).join(' · ');
+    const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ⃁' : null, p.stock != null ? __f('المتوفر :qty', { qty: +p.stock }) : null].filter(Boolean).join(' · ');
 
     const build = () => {
         dlg = document.createElement('dialog');
         dlg.className = 'pk-dlg';
         dlg.innerHTML = `
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-                <h3 class="text-lg font-bold" data-pf-title>اختر صنفًا</h3>
-                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pf-close aria-label="إغلاق">✕</button>
+                <h3 class="text-lg font-bold" data-pf-title>${__('اختر صنفًا')}</h3>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pf-close aria-label="${__('إغلاق')}">✕</button>
             </div>
             <div data-pf-find>
                 <div class="p-4 pb-2">
                     <div class="relative">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q autocomplete="off" aria-label="بحث" placeholder="ابحث بالاسم أو الرمز أو الباركود…">
-                        <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pf-add>+ صنف جديد</button>
+                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q autocomplete="off" aria-label="${__('بحث')}" placeholder="${__('ابحث بالاسم أو الرمز أو الباركود…')}">
+                        <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pf-add>+ ${__('صنف جديد')}</button>
                     </div>
-                    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pf-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> للتنقل · <span class="kbd">Enter</span> إضافة · <span class="kbd">Alt</span>+<span class="kbd">N</span> صنف جديد</span></div>
+                    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pf-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('إضافة')} · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('صنف جديد')}</span></div>
                 </div>
                 <ul class="max-h-[50vh] min-h-40 overflow-y-auto px-2 pb-2" role="listbox" data-pf-list></ul>
                 <div class="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-                    <span class="text-sm text-slate-500" data-pf-done-note>اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.</span>
-                    <button type="button" class="btn btn-primary shrink-0" data-pf-done>تم</button>
+                    <span class="text-sm text-slate-500" data-pf-done-note>${__('اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.')}</span>
+                    <button type="button" class="btn btn-primary shrink-0" data-pf-done>${__('تم')}</button>
                 </div>
             </div>
             <form data-pf-form hidden class="space-y-4 p-5" novalidate>
-                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="النوع" data-pf-type>
-                    <label class="pk-seg"><input type="radio" name="type" value="stock" class="sr-only" checked><span>صنف مخزني</span></label>
-                    <label class="pk-seg"><input type="radio" name="type" value="service" class="sr-only"><span>خدمة</span></label>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="${__('النوع')}" data-pf-type>
+                    <label class="pk-seg"><input type="radio" name="type" value="stock" class="sr-only" checked><span>${__('صنف مخزني')}</span></label>
+                    <label class="pk-seg"><input type="radio" name="type" value="service" class="sr-only"><span>${__('خدمة')}</span></label>
                 </div>
-                <div><label class="label" for="pf-name">اسم الصنف</label><input id="pf-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
+                <div><label class="label" for="pf-name">${__('اسم الصنف')}</label><input id="pf-name" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
                 <div class="grid gap-3 grid-cols-2">
-                    <div><label class="label" for="pf-price">سعر البيع</label><input id="pf-price" name="price" class="input" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
-                    <div><label class="label" for="pf-cost">التكلفة</label><input id="pf-cost" name="cost" class="input" type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
-                    <div><label class="label" for="pf-unit">الوحدة</label><input id="pf-unit" name="unit" class="input" maxlength="20" placeholder="حبة"><p class="pk-err" data-err="unit"></p></div>
-                    <div><label class="label" for="pf-sku">الرمز (SKU) <span class="text-xs font-normal text-slate-400">(تلقائي)</span></label><input id="pf-sku" name="sku" class="input" dir="ltr" maxlength="50"><p class="pk-err" data-err="sku"></p></div>
+                    <div><label class="label" for="pf-price">${__('سعر البيع')}</label><input id="pf-price" name="price" class="input" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
+                    <div><label class="label" for="pf-cost">${__('التكلفة')}</label><input id="pf-cost" name="cost" class="input" type="number" min="0" step="0.0001" inputmode="decimal" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
+                    <div><label class="label" for="pf-unit">${__('الوحدة')}</label><input id="pf-unit" name="unit" class="input" maxlength="20" placeholder="${__('حبة')}"><p class="pk-err" data-err="unit"></p></div>
+                    <div><label class="label" for="pf-sku">${__('الرمز (SKU)')} <span class="text-xs font-normal text-slate-400">(${__('تلقائي')})</span></label><input id="pf-sku" name="sku" class="input" dir="ltr" maxlength="50"><p class="pk-err" data-err="sku"></p></div>
                 </div>
-                <div><label class="label" for="pf-bc">الباركود</label><input id="pf-bc" name="barcode" class="input" dir="ltr" maxlength="64" placeholder="امسح أو اكتب"><p class="pk-err" data-err="barcodes"></p></div>
-                <p class="text-xs text-slate-500">تُطبَّق الضريبة الافتراضية للمنشأة. ويمكنك إكمال الصورة والوحدات الإضافية والتصنيف لاحقًا من صفحة الأصناف.</p>
+                <div><label class="label" for="pf-bc">${__('الباركود')}</label><input id="pf-bc" name="barcode" class="input" dir="ltr" maxlength="64" placeholder="${__('امسح أو اكتب')}"><p class="pk-err" data-err="barcodes"></p></div>
+                <p class="text-xs text-slate-500">${__('تُطبَّق الضريبة الافتراضية للمنشأة. ويمكنك إكمال الصورة والوحدات الإضافية والتصنيف لاحقًا من صفحة الأصناف.')}</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                    <button type="button" class="btn btn-ghost" data-pf-back>العودة إلى البحث</button>
-                    <button class="btn btn-primary" data-pf-save>حفظ وإضافة</button>
+                    <button type="button" class="btn btn-ghost" data-pf-back>${__('العودة إلى البحث')}</button>
+                    <button class="btn btn-primary" data-pf-save>${__('حفظ وإضافة')}</button>
                 </div>
             </form>`;
         document.body.append(dlg);
@@ -434,17 +436,17 @@ const productFinder = (() => {
     const list = () => {
         const words = norm($('[data-pf-q]').value).split(' ').filter(Boolean), items = cfg.items();
         rows = (words.length ? items.filter((p) => words.every((w) => hay(p).includes(w))) : items).slice(0, 100);
-        $('[data-pf-count]').textContent = words.length ? `${rows.length >= 100 ? '+100' : rows.length} نتيجة من ${items.length}` : `${items.length} صنف`;
+        $('[data-pf-count]').textContent = words.length ? __f(':found نتيجة من :total', { found: rows.length >= 100 ? '+100' : rows.length, total: items.length }) : __f(':count صنف', { count: items.length });
         const q = esc($('[data-pf-q]').value);
         $('[data-pf-list]').innerHTML = rows.length ? rows.map((p, i) => {
             const n = added.get(p.id), meta = (cfg.meta || defMeta)(p);
             return `<li role="option" data-i="${i}" class="pk-row${n ? ' pk-cur' : ''}">
                 <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-bold dark:bg-slate-800">${esc(p.name.slice(0, 1))}</span>
                 <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(p.name)}</span>${meta ? `<span class="block truncate text-xs text-slate-500" dir="auto">${esc(meta)}</span>` : ''}</span>
-                ${n ? `<span class="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-white dark:text-slate-900">✓ ${n > 1 ? '×' + n : 'أُضيف'}</span>` : '<span class="shrink-0 text-lg text-slate-300 dark:text-slate-600">＋</span>'}
+                ${n ? `<span class="shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-white dark:text-slate-900">✓ ${n > 1 ? '×' + n : __('أُضيف')}</span>` : '<span class="shrink-0 text-lg text-slate-300 dark:text-slate-600">＋</span>'}
             </li>`;
         }).join('')
-            : `<li class="px-4 py-10 text-center text-sm text-slate-500">لا توجد نتائج لـ «${q}» في الأصناف.${cfg.add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pf-add2>+ إضافة «${q}» كصنف جديد</button></div>` : ''}</li>`;
+            : `<li class="px-4 py-10 text-center text-sm text-slate-500">${__f('لا توجد نتائج لـ «:q» في الأصناف.', { q })}${cfg.add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pf-add2>+ ${__f('إضافة «:q» كصنف جديد', { q })}</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pf-add2]')?.addEventListener('click', addMode);
         mark();
     };
@@ -457,29 +459,29 @@ const productFinder = (() => {
     });
     const doneNote = () => {
         const n = [...added.values()].reduce((a, b) => a + b, 0);
-        $('[data-pf-done-note]').textContent = n ? `أضفت ${n} ${n === 1 ? 'سطر' : 'أسطر'} — تابع أو اضغط «تم».` : 'اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.';
+        $('[data-pf-done-note]').textContent = n ? __f(n === 1 ? 'أضفت :n سطر — تابع أو اضغط «تم».' : 'أضفت :n أسطر — تابع أو اضغط «تم».', { n }) : __('اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.');
     };
     const choose = (p) => {
         cfg.onPick(p); added.set(p.id, (added.get(p.id) || 0) + 1); doneNote();
         const q = $('[data-pf-q]'); q.select(); list(); q.focus();
     };
-    const findMode = () => { $('[data-pf-form]').hidden = true; $('[data-pf-find]').hidden = false; $('[data-pf-title]').textContent = 'اختر صنفًا'; $('[data-pf-q]').focus(); };
+    const findMode = () => { $('[data-pf-form]').hidden = true; $('[data-pf-find]').hidden = false; $('[data-pf-title]').textContent = __('اختر صنفًا'); $('[data-pf-q]').focus(); };
     const addMode = () => {
         if (!cfg.add) return;
         const f = $('[data-pf-form]'), q = $('[data-pf-q]').value.trim();
         f.reset(); f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = ''));
         if (/^\d{6,}$/.test(q)) f.barcode.value = q; else f.name.value = q;
         $('[data-pf-type]').hidden = cfg.add !== 'any';
-        $('[data-pf-find]').hidden = true; f.hidden = false; $('[data-pf-title]').textContent = 'إضافة صنف جديد';
+        $('[data-pf-find]').hidden = true; f.hidden = false; $('[data-pf-title]').textContent = __('إضافة صنف جديد');
         (f.name.value ? f.price : f.name).focus();
     };
     async function save(e) {
         e.preventDefault();
         const f = e.target, btn = $('[data-pf-save]');
         f.querySelectorAll('.pk-err').forEach((p) => (p.textContent = ''));
-        if (!f.name.value.trim()) { $('[data-err=name]').textContent = 'اكتب اسم الصنف.'; f.name.focus(); return; }
-        if (f.price.value === '') { $('[data-err=price]').textContent = 'اكتب سعر البيع (0 إذا كان لا يُباع).'; f.price.focus(); return; }
-        btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+        if (!f.name.value.trim()) { $('[data-err=name]').textContent = __('اكتب اسم الصنف.'); f.name.focus(); return; }
+        if (f.price.value === '') { $('[data-err=price]').textContent = __('اكتب سعر البيع (0 إذا كان لا يُباع).'); f.price.focus(); return; }
+        btn.disabled = true; btn.textContent = __('جارٍ الحفظ…');
         try {
             const r = await fetch('/products/quick', {
                 method: 'POST', credentials: 'same-origin',
@@ -493,9 +495,9 @@ const productFinder = (() => {
                 return;
             }
             Object.entries(d.errors || {}).forEach(([k, v]) => { const p = f.querySelector(`[data-err="${k}"]`) || $('[data-err=name]'); p.textContent = v[0]; });
-            if (!d.errors) $('[data-err=name]').textContent = d.message || 'لم يُحفظ — حاول مرة أخرى.';
-        } catch { $('[data-err=name]').textContent = 'لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'; }
-        finally { btn.disabled = false; btn.textContent = 'حفظ وإضافة'; }
+            if (!d.errors) $('[data-err=name]').textContent = d.message || __('لم يُحفظ — حاول مرة أخرى.');
+        } catch { $('[data-err=name]').textContent = __('لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'); }
+        finally { btn.disabled = false; btn.textContent = __('حفظ وإضافة'); }
     }
     const open = (c, q = '') => {
         if (!dlg) build();
@@ -508,12 +510,12 @@ const productFinder = (() => {
         const items = Array.isArray(c.items) ? () => c.items : c.items;
         const conf = { ...c, items, input };
         input.removeAttribute('list');
-        input.placeholder = 'ابحث عن صنف أو امسح الباركود…';
+        input.placeholder = __('ابحث عن صنف أو امسح الباركود…');
         const wrap = document.createElement('div'); wrap.className = 'relative';
         input.before(wrap); wrap.append(input); input.classList.add(c.add ? '!pe-28' : '!pe-12');
         wrap.insertAdjacentHTML('beforeend', `<div class="absolute end-1.5 top-1/2 flex -translate-y-1/2 gap-1">
-            <button type="button" class="btn btn-ghost !h-8 !px-2.5 !py-0 text-xs" data-pf-browse title="استعراض الأصناف (F2)" aria-label="استعراض الأصناف"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-            ${c.add ? '<button type="button" class="btn btn-primary !h-8 !px-2.5 !py-0 text-xs" data-pf-new title="صنف جديد">+ صنف</button>' : ''}</div>`);
+            <button type="button" class="btn btn-ghost !h-8 !px-2.5 !py-0 text-xs" data-pf-browse title="${__('استعراض الأصناف')} (F2)" aria-label="${__('استعراض الأصناف')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+            ${c.add ? `<button type="button" class="btn btn-primary !h-8 !px-2.5 !py-0 text-xs" data-pf-new title="${__('صنف جديد')}">+ ${__('صنف')}</button>` : ''}</div>`);
         wrap.querySelector('[data-pf-browse]').onclick = () => open(conf, input.value.trim());
         wrap.querySelector('[data-pf-new]')?.addEventListener('click', () => { open(conf, input.value.trim()); addMode(); });
         input.addEventListener('keydown', (e) => {
@@ -599,9 +601,9 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
     document.head.append(style);
     const box = document.createElement('details');
     box.className = 'relative print:hidden';
-    box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>الأعمدة<span data-n class="tab-count hidden"></span></summary>'
+    box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>' + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
         + '<div class="absolute end-0 z-30 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"><div data-list></div>'
-        + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">إظهار كل الأعمدة</button></div>';
+        + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('إظهار كل الأعمدة') + '</button></div>';
     const list = box.querySelector('[data-list]'), n = box.querySelector('[data-n]');
     const checks = [];
     let timer;
@@ -615,7 +617,7 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
     };
     const apply = () => {
         style.textContent = labels.map((l, i) => (hidden.has(l) ? `table[data-cols="${key}"] tr > :nth-child(${i + 1}){display:none}` : '')).join('');
-        n.textContent = hidden.size ? `${hidden.size} مخفي` : '';
+        n.textContent = hidden.size ? __f(':count مخفي', { count: hidden.size }) : '';
         n.classList.toggle('hidden', !hidden.size);
         checks.forEach(([cb, l]) => (cb.checked = !hidden.has(l)));
         place(); // عرض الزر يتغير مع عدد المخفي

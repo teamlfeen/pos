@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>قيد يومية {{ $entry->number }}</title>
+<title>{{ __('قيد يومية') }} {{ $entry->number }}</title>
 <style>
     @page { size: A4; margin: 12mm; }
     .amount { margin: 14px 0; border: 2px solid #09090b; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -49,17 +49,17 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('accounting.entries.show', $entry) }}">العودة إلى القيد</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('accounting.entries.show', $entry) }}">{{ __('العودة إلى القيد') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">@if ($est->vat_number)الرقم الضريبي {{ $est->vat_number }}@endif @if ($est->cr_number) · السجل التجاري {{ $est->cr_number }}@endif</div>
+                <div class="muted">@if ($est->vat_number){{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif @if ($est->cr_number) · {{ __('السجل التجاري') }} {{ $est->cr_number }}@endif</div>
             </td>
-            <td style="text-align:center;width:28%"><div class="title">قيد يومية</div><div class="muted" style="margin-top:6px">{{ $entry->typeLabel() }}</div>@if ($entry->status === 'reversed')<div style="margin-top:8px"><span class="stamp">معكوس</span></div>@endif</td>
+            <td style="text-align:center;width:28%"><div class="title">{{ __('قيد يومية') }}</div><div class="muted" style="margin-top:6px">{{ __($entry->typeLabel()) }}</div>@if ($entry->status === 'reversed')<div style="margin-top:8px"><span class="stamp">{{ __('معكوس') }}</span></div>@endif</td>
             <td style="text-align:left">
                 <img src="{{ \App\Support\Barcode::code128DataUri($entry->number, 40) }}" alt="{{ $entry->number }}" style="height:40px">
                 <div class="num" style="font-weight:bold">{{ $entry->number }}</div>
@@ -69,12 +69,12 @@
     </table>
 
     <div class="grid">
-        <div class="box"><span class="muted">البيان</span><b>{{ $entry->description }}</b></div>
-        <div class="box"><span class="muted">المرجع / الفرع</span><b>{{ $entry->reference ?: '—' }} · {{ $entry->branch?->name ?? 'المنشأة' }}</b></div>
+        <div class="box"><span class="muted">{{ __('البيان') }}</span><b>{{ $entry->description }}</b></div>
+        <div class="box"><span class="muted">{{ __('المرجع / الفرع') }}</span><b>{{ $entry->reference ?: '—' }} · {{ $entry->branch?->name ?? __('المنشأة') }}</b></div>
     </div>
 
     <table class="items">
-        <thead><tr><th>الرمز</th><th>الحساب</th><th>البيان / الطرف</th><th class="num">مدين</th><th class="num">دائن</th></tr></thead>
+        <thead><tr><th>{{ __('الرمز') }}</th><th>{{ __('الحساب') }}</th><th>{{ __('البيان / الطرف') }}</th><th class="num">{{ __('مدين') }}</th><th class="num">{{ __('دائن') }}</th></tr></thead>
         <tbody>
         @foreach ($lines as $l)
             <tr>
@@ -86,19 +86,19 @@
             </tr>
         @endforeach
         </tbody>
-        <tfoot><tr class="totals"><td colspan="3">الإجمالي</td><td class="num">{{ number_format((float) $lines->sum('debit'), 2) }}</td><td class="num">{{ number_format((float) $lines->sum('credit'), 2) }}</td></tr></tfoot>
+        <tfoot><tr class="totals"><td colspan="3">{{ __('الإجمالي') }}</td><td class="num">{{ number_format((float) $lines->sum('debit'), 2) }}</td><td class="num">{{ number_format((float) $lines->sum('credit'), 2) }}</td></tr></tfoot>
     </table>
     <div class="amount">
-        <div><span class="muted">المبلغ كتابةً</span><div>{{ \App\Support\Tafqeet::sar((float) $entry->total) }}</div></div>
+        <div><span class="muted">{{ __('المبلغ كتابةً') }}</span><div>{{ \App\Support\Tafqeet::sar((float) $entry->total) }}</div></div>
         <div class="big">{{ number_format((float) $entry->total, 2) }} SAR</div>
     </div>
 
     <div class="sign">
-        <div>المُعِد<small>{{ $entry->user?->name ?? 'النظام (ترحيل تلقائي)' }}</small></div>
-        <div>المراجع<small>&nbsp;</small></div>
-        <div>المعتمد<small>&nbsp;</small></div>
+        <div>{{ __('المُعِد') }}<small>{{ $entry->user?->name ?? __('النظام (ترحيل تلقائي)') }}</small></div>
+        <div>{{ __('المراجع') }}<small>&nbsp;</small></div>
+        <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
     </div>
-    <div class="foot">أُنشئ {{ $entry->created_at->timezone($tz)->format('Y-m-d H:i') }} · طُبع {{ now()->timezone($tz)->format('Y-m-d H:i') }} بواسطة {{ auth()->user()->name }}</div>
+    <div class="foot">{{ __('أُنشئ') }} {{ $entry->created_at->timezone($tz)->format('Y-m-d H:i') }} · {{ __('طُبع') }} {{ now()->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
 </div>
 </body>
 </html>

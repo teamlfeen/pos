@@ -4,38 +4,38 @@
     $s = fn ($t, $k) => (float) ($stats[$t]->{$k} ?? 0);
     $tabUrl = fn ($t) => route('stock-orders.index', array_filter(['type' => $t] + request()->only('from', 'to', 'location', 'q')));
 @endphp
-<x-layouts.app title="التعبئة والإنتاج والإتلاف">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ أمر جديد</button></x-slot:actions>
+<x-layouts.app :title="__('التعبئة والإنتاج والإتلاف')">
+    <x-slot:actions><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-new').showModal()">+ {{ __('أمر جديد') }}</button></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <x-stat label="أوامر الفترة" :value="(int) $stats->sum('n')" :hint="$range->label()" />
-        <x-stat label="قيمة التعبئة" :value="$s('fill', 'cost')" money :hint="(int) $s('fill', 'n').' أمر تعبئة'" tone="good" />
-        <x-stat label="تكلفة الإنتاج" :value="$s('production', 'cost')" money :hint="(int) $s('production', 'n').' أمر إنتاج'" />
-        <x-stat label="قيمة الإتلاف" :value="$s('waste', 'cost')" money :hint="(int) $s('waste', 'n').' أمر إتلاف'" tone="bad" />
+        <x-stat :label="__('أوامر الفترة')" :value="(int) $stats->sum('n')" :hint="$range->label()" />
+        <x-stat :label="__('قيمة التعبئة')" :value="$s('fill', 'cost')" money :hint="__(':n أمر تعبئة', ['n' => (int) $s('fill', 'n')])" tone="good" />
+        <x-stat :label="__('تكلفة الإنتاج')" :value="$s('production', 'cost')" money :hint="__(':n أمر إنتاج', ['n' => (int) $s('production', 'n')])" />
+        <x-stat :label="__('قيمة الإتلاف')" :value="$s('waste', 'cost')" money :hint="__(':n أمر إتلاف', ['n' => (int) $s('waste', 'n')])" tone="bad" />
     </div>
 
     <div>
         <div class="space-y-4">
-            <x-filter-bar :range="$range" search="رقم الأمر أو اسم الصنف" :keep="['type' => $type]" class="!mb-0">
-                <div><label class="label !text-xs">الموقع</label><select name="location" class="input !w-52"><option value="">كل المواقع</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <x-filter-bar :range="$range" :search="__('رقم الأمر أو اسم الصنف')" :keep="['type' => $type]" class="!mb-0">
+                <div><label class="label !text-xs">{{ __('الموقع') }}</label><select name="location" class="input !w-52"><option value="">{{ __('كل المواقع') }}</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(request('location') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             </x-filter-bar>
 
             <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
-                <a href="{{ $tabUrl(null) }}" @class(['rounded-lg px-4 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => ! $type])>الكل</a>
+                <a href="{{ $tabUrl(null) }}" @class(['rounded-lg px-4 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => ! $type])>{{ __('الكل') }}</a>
                 @foreach (StockOrder::TYPES as $k => $label)
-                    <a href="{{ $tabUrl($k) }}" @class(['rounded-lg px-4 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => $type === $k])>{{ $label }} <span class="text-xs text-slate-500">{{ (int) $s($k, 'n') }}</span></a>
+                    <a href="{{ $tabUrl($k) }}" @class(['rounded-lg px-4 py-1.5', 'bg-white font-semibold shadow-sm dark:bg-slate-900' => $type === $k])>{{ __($label) }} <span class="text-xs text-slate-500">{{ (int) $s($k, 'n') }}</span></a>
                 @endforeach
             </div>
 
             <div class="card overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>الموقع</th><th>الأصناف</th><th class="text-end">التكلفة</th><th>بواسطة</th></tr></thead>
+                    <thead><tr><th>{{ __('الرقم') }}</th><th>{{ __('النوع') }}</th><th>{{ __('التاريخ') }}</th><th>{{ __('الموقع') }}</th><th>{{ __('الأصناف') }}</th><th class="text-end">{{ __('التكلفة') }}</th><th>{{ __('بواسطة') }}</th></tr></thead>
                     <tbody>
                     @forelse ($orders as $o)
                         <tr>
                             <td dir="ltr" class="whitespace-nowrap text-start font-medium">{{ $o->number }}</td>
                             <td class="whitespace-nowrap">
-                                <span @class(['badge', 'badge-good' => $o->type === 'fill', 'badge-bad' => $o->type === 'waste'])>{{ StockOrder::TYPES[$o->type] }}</span>
-                                @if ($o->reason)<div class="mt-1 text-xs text-slate-500">{{ StockOrder::WASTE_REASONS[$o->reason] ?? $o->reason }}</div>@endif
+                                <span @class(['badge', 'badge-good' => $o->type === 'fill', 'badge-bad' => $o->type === 'waste'])>{{ __(StockOrder::TYPES[$o->type]) }}</span>
+                                @if ($o->reason)<div class="mt-1 text-xs text-slate-500">{{ __(StockOrder::WASTE_REASONS[$o->reason] ?? $o->reason) }}</div>@endif
                             </td>
                             <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}</td>
                             <td class="min-w-40"><div>{{ $o->location->name }}</div><div class="text-xs text-slate-500">{{ $o->location->branch->name }}</div></td>
@@ -52,7 +52,7 @@
                             <td class="whitespace-nowrap">{{ $o->user?->name }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-8 text-center text-slate-500">لا توجد أوامر في هذه الفترة.</td></tr>
+                        <tr><td colspan="7" class="py-8 text-center text-slate-500">{{ __('لا توجد أوامر في هذه الفترة.') }}</td></tr>
                     @endforelse
                     </tbody>
                 </table>
@@ -62,38 +62,39 @@
 
         <dialog id="dlg-new" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="POST" action="{{ route('stock-orders.store') }}" class="space-y-3 p-6 max-h-[90vh] overflow-y-auto" id="orderForm">
-            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button>
+            <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             @csrf
-            <div class="font-bold">أمر جديد</div>
+            <div class="font-bold">{{ __('أمر جديد') }}</div>
             <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
                 @foreach (StockOrder::TYPES as $k => $label)
-                    <label class="cursor-pointer"><input type="radio" name="type" value="{{ $k }}" class="peer sr-only" @checked(old('type', $type ?? 'fill') === $k) onchange="setOrderType(this.value)"><span class="block rounded-lg px-2 py-1.5 text-center peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm dark:peer-checked:bg-slate-900">{{ $label }}</span></label>
+                    <label class="cursor-pointer"><input type="radio" name="type" value="{{ $k }}" class="peer sr-only" @checked(old('type', $type ?? 'fill') === $k) onchange="setOrderType(this.value)"><span class="block rounded-lg px-2 py-1.5 text-center peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm dark:peer-checked:bg-slate-900">{{ __($label) }}</span></label>
                 @endforeach
             </div>
             <p class="text-xs text-slate-500" id="typeHint"></p>
-            <div><label class="label">الموقع (معرض أو مستودع)</label><select name="location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
-            <div data-only="waste"><label class="label">سبب الإتلاف</label><select name="reason" class="input">@foreach (StockOrder::WASTE_REASONS as $k => $label)<option value="{{ $k }}" @selected(old('reason') === $k)>{{ $label }}</option>@endforeach</select></div>
-            <div class="flex gap-2 text-xs text-slate-500"><span class="flex-1">الصنف</span><span class="w-20">الكمية</span><span class="w-24" data-only="fill">تكلفة الوحدة</span><span class="w-6"></span></div>
+            <div><label class="label">{{ __('الموقع (معرض أو مستودع)') }}</label><select name="location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <div data-only="waste"><label class="label">{{ __('سبب الإتلاف') }}</label><select name="reason" class="input">@foreach (StockOrder::WASTE_REASONS as $k => $label)<option value="{{ $k }}" @selected(old('reason') === $k)>{{ __($label) }}</option>@endforeach</select></div>
+            <div class="flex gap-2 text-xs text-slate-500"><span class="flex-1">{{ __('الصنف') }}</span><span class="w-20">{{ __('الكمية') }}</span><span class="w-24" data-only="fill">{{ __('تكلفة الوحدة') }}</span><span class="w-6"></span></div>
             <div id="oItems" class="space-y-2"></div>
-            <button type="button" class="btn btn-ghost w-full" onclick="addOItem()">+ صنف</button>
-            <div><label class="label">ملاحظات</label><textarea name="notes" rows="2" class="input" maxlength="500">{{ old('notes') }}</textarea></div>
-            <button class="btn btn-primary w-full">تنفيذ الأمر</button>
+            <button type="button" class="btn btn-ghost w-full" onclick="addOItem()">+ {{ __('صنف') }}</button>
+            <div><label class="label">{{ __('ملاحظات') }}</label><textarea name="notes" rows="2" class="input" maxlength="500">{{ old('notes') }}</textarea></div>
+            <button class="btn btn-primary w-full">{{ __('تنفيذ الأمر') }}</button>
         </form>
         </dialog>
         @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-new').showModal())</script>@endif
     </div>
 
     <script>
+        const __ = s => (window.I18N && window.I18N[s]) || s; // يعمل قبل تحميل app.js لأن السكربت ينفَّذ فورًا
         const oProducts = {{ Illuminate\Support\Js::from($products) }};
         const oHints = {
-            fill: 'إدخال كمية للموقع بدون فاتورة شراء (رصيد افتتاحي، هدايا مورد…). التكلفة تدخل في متوسط تكلفة الصنف.',
-            production: 'يخصم المكونات من الموقع نفسه حسب الوصفة ويضيف المنتج المصنّع بتكلفة مكوناته. تظهر هنا الأصناف التي لها مكونات فقط.',
-            waste: 'إخراج كمية تالفة أو منتهية من المخزون، وتُسجَّل بتكلفتها خسارةً.',
+            fill: __('إدخال كمية للموقع بدون فاتورة شراء (رصيد افتتاحي، هدايا مورد…). التكلفة تدخل في متوسط تكلفة الصنف.'),
+            production: __('يخصم المكونات من الموقع نفسه حسب الوصفة ويضيف المنتج المصنّع بتكلفة مكوناته. تظهر هنا الأصناف التي لها مكونات فقط.'),
+            waste: __('إخراج كمية تالفة أو منتهية من المخزون، وتُسجَّل بتكلفتها خسارةً.'),
         };
         let oN = 0, oType = document.querySelector('#orderForm [name=type]:checked').value;
         function optionsFor(type) {
             const list = type === 'production' ? oProducts.filter(p => p.components_count > 0) : oProducts;
-            return list.length ? list.map(p => `<option value="${p.id}" data-cost="${(+p.cost).toFixed(2)}">${p.name.replace(/</g, '&lt;')} (${p.sku})</option>`).join('') : '<option value="">لا توجد أصناف</option>';
+            return list.length ? list.map(p => `<option value="${p.id}" data-cost="${(+p.cost).toFixed(2)}">${p.name.replace(/</g, '&lt;')} (${p.sku})</option>`).join('') : '<option value="">' + __('لا توجد أصناف') + '</option>';
         }
         function addOItem() {
             const i = oN++, row = document.createElement('div');
@@ -101,7 +102,7 @@
             row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" data-picker="product" data-picker-add="0" onchange="this.parentElement.querySelector('input[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
                 + `<input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-20" dir="ltr">`
                 + `<input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input w-24" dir="ltr" data-only="fill" data-cost>`
-                + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="حذف">✕</button>`;
+                + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('oItems').append(row);
             window.picker?.enhance(row.querySelector('select'));
             row.querySelector('select').dispatchEvent(new Event('change'));

@@ -1,63 +1,63 @@
-<x-layouts.app title="نقطة البيع">
+<x-layouts.app :title="__('نقطة البيع')">
     @if (! $register)
-        <div class="card text-center text-slate-500">لا يوجد صندوق متاح لك. اطلب من المدير ربطك بفرع.</div>
+        <div class="card text-center text-slate-500">{{ __('لا يوجد صندوق متاح لك. اطلب من المدير ربطك بفرع.') }}</div>
     @else
-    <x-slot:subtitle>{{ $register->branch->name }} · البيع من: {{ $register->location?->name }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ $register->branch->name }} · {{ __('البيع من: :location', ['location' => $register->location?->name]) }}</x-slot:subtitle>
     <x-slot:actions>
         <form method="GET" class="flex items-center gap-2">
-            <select name="register" class="input w-60" aria-label="الصندوق" onchange="this.form.submit()">
+            <select name="register" class="input w-60" aria-label="{{ __('الصندوق') }}" onchange="this.form.submit()">
                 @foreach ($registers as $r)
-                    <option value="{{ $r->id }}" @selected($r->id === $register->id)>{{ $r->branch->name }} · {{ $r->name }}{{ $r->openSession ? '' : ' (مغلق)' }}</option>
+                    <option value="{{ $r->id }}" @selected($r->id === $register->id)>{{ $r->branch->name }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('مغلق').')' }}</option>
                 @endforeach
             </select>
         </form>
         @if ($register->openSession)
-            <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">وردية مفتوحة منذ {{ $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i') }}</span>
+            <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
             <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
-            @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="امسح باركود الإيصال">مرتجع / استبدال <kbd class="kbd">F10</kbd></button>@endcan
-            @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="سحب أو إيداع نقدي أو مصروف من الدرج">حركة نقدية <kbd class="kbd">F12</kbd></button>@endcan
-            <button type="button" class="btn btn-ghost" onclick="POS.display()" title="تفتح نافذة لسحبها إلى شاشة العميل">شاشة العميل</button>
-            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">الوردية / الإغلاق</a>
+            @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="{{ __('امسح باركود الإيصال') }}">{{ __('مرتجع / استبدال') }} <kbd class="kbd">F10</kbd></button>@endcan
+            @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="{{ __('سحب أو إيداع نقدي أو مصروف من الدرج') }}">{{ __('حركة نقدية') }} <kbd class="kbd">F12</kbd></button>@endcan
+            <button type="button" class="btn btn-ghost" onclick="POS.display()" title="{{ __('تفتح نافذة لسحبها إلى شاشة العميل') }}">{{ __('شاشة العميل') }}</button>
+            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">{{ __('الوردية / الإغلاق') }}</a>
         @else
             <form method="POST" action="{{ route('sessions.open', $register) }}" class="flex items-center gap-2">
                 @csrf
-                <input name="opening_cash" type="number" step="0.01" min="0" value="0" class="input w-36" title="العهدة النقدية">
-                <button class="btn btn-primary">فتح وردية</button>
+                <input name="opening_cash" type="number" step="0.01" min="0" value="0" class="input w-36" title="{{ __('العهدة النقدية') }}">
+                <button class="btn btn-primary">{{ __('فتح وردية') }}</button>
             </form>
         @endif
     </x-slot:actions>
     {{-- تابات الفواتير تحت تابات العمل مباشرة: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
     <x-slot:subbar>
-        <div id="invTabs" class="flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="الفواتير المفتوحة"></div>
+        <div id="invTabs" class="flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="{{ __('الفواتير المفتوحة') }}"></div>
     </x-slot:subbar>
 
     {{-- شريط الطلبات: الفواتير المعلقة وطلبات الموظفين وطلبات المتجر الإلكتروني، كل زر يفتح قائمته --}}
     <div class="mb-3 flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">الفواتير المعلقة <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
-        <button type="button" class="btn btn-ghost" onclick="POS.staffRequests()">طلبات الموظفين <span @class(['badge !px-1.5 tabular-nums', 'badge-warn' => $requests->isNotEmpty()])>{{ $requests->count() }}</span></button>
-        @can('sell')<button type="button" id="onlineBtn" class="btn btn-ghost" onclick="POS.onlineOrders()">طلبات المتجر الإلكتروني <span id="onlineCount" class="badge !px-1.5 tabular-nums">0</span></button>@endcan
+        <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('الفواتير المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+        <button type="button" class="btn btn-ghost" onclick="POS.staffRequests()">{{ __('طلبات الموظفين') }} <span @class(['badge !px-1.5 tabular-nums', 'badge-warn' => $requests->isNotEmpty()])>{{ $requests->count() }}</span></button>
+        @can('sell')<button type="button" id="onlineBtn" class="btn btn-ghost" onclick="POS.onlineOrders()">{{ __('طلبات المتجر الإلكتروني') }} <span id="onlineCount" class="badge !px-1.5 tabular-nums">0</span></button>@endcan
     </div>
 
     <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
-                <input id="scan" class="input text-lg" placeholder="امسح الباركود أو اكتب اسم الصنف / الرمز…" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
-                <div id="hits" role="listbox" aria-label="نتائج البحث" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
+                <input id="scan" class="input text-lg" placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف / الرمز…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
+                <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
             <div id="tilesBox" class="card mb-3 hidden !p-3">
-                <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="التصنيفات"></div>
+                <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
                 <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
             <div class="card !p-0">
                 <div class="min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
                     {{-- الجوال: السطر صفين (الصنف كامل العرض، ثم الوحدة/الكمية/الخصم/الإجمالي)؛ الشاشة الكبيرة: أعمدة كاملة --}}
                     <table class="table max-sm:[&_thead]:hidden max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] max-sm:[&_tbody_tr]:items-center max-sm:[&_tbody_tr]:gap-x-2 max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-slate-100 max-sm:[&_tbody_tr]:py-2 dark:max-sm:[&_tbody_tr]:border-slate-800 max-sm:[&_tbody_td]:border-0 max-sm:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
-                        <thead><tr><th class="w-6">#</th><th class="min-w-44">الصنف</th><th class="w-28">الوحدة</th><th class="w-20 text-end">السعر</th><th class="w-28 text-center">الكمية</th><th class="w-20">الخصم</th><th class="w-24 text-end">الإجمالي</th><th class="w-6"></th></tr></thead>
+                        <thead><tr><th class="w-6">#</th><th class="min-w-44">{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20 text-end">{{ __('السعر') }}</th><th class="w-28 text-center">{{ __('الكمية') }}</th><th class="w-20">{{ __('الخصم') }}</th><th class="w-24 text-end">{{ __('الإجمالي') }}</th><th class="w-6"></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
-                    <div id="empty" class="py-16 text-center text-sm text-slate-500">الفاتورة فارغة — امسح الباركود أو ابحث عن صنف للبدء</div>
+                    <div id="empty" class="py-16 text-center text-sm text-slate-500">{{ __('الفاتورة فارغة — امسح الباركود أو ابحث عن صنف للبدء') }}</div>
                 </div>
             </div>
         </section>
@@ -66,21 +66,21 @@
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
-                        <option value="">عميل نقدي</option>
+                        <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' (شركة)' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · عربون '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' نقطة' : '' }}</option>
+                            <option value="{{ $p->id }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
-                    <select id="type" class="input w-full sm:w-44" title="نوع الفاتورة">
-                        <option value="simplified">مبسطة</option>
-                        <option value="standard">ضريبية (B2B)</option>
+                    <select id="type" class="input w-full sm:w-44" title="{{ __('نوع الفاتورة') }}">
+                        <option value="simplified">{{ __('مبسطة') }}</option>
+                        <option value="standard">{{ __('ضريبية (B2B)') }}</option>
                     </select>
                 </div>
  @if ($priceLists->isNotEmpty())
                 <div class="mb-2 flex items-center gap-2">
-                    <select id="plSel" class="input !py-1.5 text-sm" title="قائمة الأسعار" @disabled(! $canPriceList)>
-                        <option value="">أسعار حسب العميل</option>
-                        @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">قائمة: {{ $pl['name'] }}</option>@endforeach
+                    <select id="plSel" class="input !py-1.5 text-sm" title="{{ __('قائمة الأسعار') }}" @disabled(! $canPriceList)>
+                        <option value="">{{ __('أسعار حسب العميل') }}</option>
+                        @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">{{ __('قائمة: :name', ['name' => $pl['name']]) }}</option>@endforeach
                     </select>
                     <span id="plBadge" class="badge hidden whitespace-nowrap"></span>
                 </div>
@@ -90,30 +90,30 @@
                 <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     {{-- خصم على إجمالي الفاتورة (نسبة أو مبلغ): يتوزع على البنود بنسبة قيمتها عند الإصدار --}}
                     <div class="flex items-center justify-between gap-2">
-                        <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">+ خصم على الفاتورة</button>
-                        <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="إزالة خصم الفاتورة" title="إزالة الخصم">✕</button></span>
+                        <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">{{ __('+ خصم على الفاتورة') }}</button>
+                        <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="{{ __('إزالة خصم الفاتورة') }}" title="{{ __('إزالة الخصم') }}">✕</button></span>
                     </div>
-                    <div class="flex justify-between"><span>قبل الضريبة</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div class="flex justify-between"><span>الضريبة</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div class="flex justify-between text-2xl font-bold"><span>الإجمالي</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
+                    <div class="flex justify-between"><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div class="flex justify-between"><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                 </div>
 
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
-                <div class="mt-3"><label class="sr-only" for="note">ملاحظة الفاتورة</label><textarea id="note" rows="2" maxlength="500" class="input resize-none text-sm" placeholder="ملاحظة على الفاتورة (تظهر في الطباعة)"></textarea></div>
+                <div class="mt-3"><label class="sr-only" for="note">{{ __('ملاحظة الفاتورة') }}</label><textarea id="note" rows="2" maxlength="500" class="input resize-none text-sm" placeholder="{{ __('ملاحظة على الفاتورة (تظهر في الطباعة)') }}"></textarea></div>
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 <div class="mt-4 grid grid-cols-3 gap-2">
-                    <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">مسح</button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">تعليق <kbd class="kbd">F6</kbd></button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">المعلقة <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
-                    <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">{{ __('مسح') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+                    <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>
                 <div class="pos-keys-only mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span>إصدار مباشر نقدًا <kbd class="kbd">F9</kbd></span>
-                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.priceCheck()">فحص السعر <kbd class="kbd">F11</kbd></button>
-                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">اختصارات لوحة المفاتيح <kbd class="kbd">F1</kbd></button>
+                    <span>{{ __('إصدار مباشر نقدًا') }} <kbd class="kbd">F9</kbd></span>
+                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.priceCheck()">{{ __('فحص السعر') }} <kbd class="kbd">F11</kbd></button>
+                    <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">{{ __('اختصارات لوحة المفاتيح') }} <kbd class="kbd">F1</kbd></button>
                 </div>
             </div>
         </section>
@@ -121,78 +121,78 @@
 
     {{-- التابلت العمودي والجوال: الإجمالي والدفع ثابتين تحت، والملخص (العميل، الدفعات، الملاحظة) تحت السلة --}}
     <div class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95" style="padding-bottom: max(.75rem, env(safe-area-inset-bottom))">
-        <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="العميل والدفعات والملاحظة">
-            <span class="block text-xs text-slate-500"><span id="mCount" class="tabular-nums">0</span> صنف · الملخص ↓</span>
+        <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="{{ __('العميل والدفعات والملاحظة') }}">
+            <span class="block text-xs text-slate-500"><span id="mCount" class="tabular-nums">0</span> {{ __('صنف · الملخص ↓') }}</span>
             <span class="block whitespace-nowrap text-2xl font-bold"><span id="mTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span>
         </button>
-        <button type="button" class="btn btn-ghost" onclick="POS.park()">تعليق</button>
-        <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع</button>
+        <button type="button" class="btn btn-ghost" onclick="POS.park()">{{ __('تعليق') }}</button>
+        <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }}</button>
     </div>
 
     <dialog id="apDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="apTitle">
         <form id="apForm" class="space-y-3">
-            <div class="flex items-center justify-between"><h3 id="apTitle" class="text-lg font-bold">موافقة المدير</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="flex items-center justify-between"><h3 id="apTitle" class="text-lg font-bold">{{ __('موافقة المدير') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             <p id="apInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
-            <div><label class="label" for="apPin">رمز المدير</label><input id="apPin" type="password" class="input text-center text-2xl tracking-[0.5em]" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
-            <div><label class="label" for="apReason">السبب (اختياري)</label><input id="apReason" class="input" maxlength="200" placeholder="عميل دائم، تلف بسيط…"></div>
+            <div><label class="label" for="apPin">{{ __('رمز المدير') }}</label><input id="apPin" type="password" class="input text-center text-2xl tracking-[0.5em]" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="off" required></div>
+            <div><label class="label" for="apReason">{{ __('السبب (اختياري)') }}</label><input id="apReason" class="input" maxlength="200" placeholder="{{ __('عميل دائم، تلف بسيط…') }}"></div>
             <div id="apErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button id="apBtn" class="btn btn-primary">موافقة</button></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button id="apBtn" class="btn btn-primary">{{ __('موافقة') }}</button></div>
         </form>
     </dialog>
 
     @can('manage-cash')
     <dialog id="cashDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cashTitle">
         <form id="cashForm" class="space-y-3">
-            <div class="flex items-center justify-between"><h3 id="cashTitle" class="text-lg font-bold">حركة نقدية على الدرج</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="نوع الحركة">
-                @foreach (['drop' => 'سحب من الدرج', 'pay_in' => 'إيداع في الدرج', 'expense' => 'مصروف نثري'] as $k => $l)
+            <div class="flex items-center justify-between"><h3 id="cashTitle" class="text-lg font-bold">{{ __('حركة نقدية على الدرج') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الحركة') }}">
+                @foreach (['drop' => __('سحب من الدرج'), 'pay_in' => __('إيداع في الدرج'), 'expense' => __('مصروف نثري')] as $k => $l)
                     <label class="cursor-pointer"><input type="radio" name="kind" value="{{ $k }}" class="peer sr-only" @checked($k === 'drop')><span class="block whitespace-nowrap rounded-lg px-1 py-1.5 text-center max-sm:text-xs peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:peer-checked:bg-slate-950">{{ $l }}</span></label>
                 @endforeach
             </div>
             <p id="cashHint" class="text-xs text-slate-500"></p>
-            <div><label class="label" for="cashAmt">المبلغ</label><input id="cashAmt" type="number" min="0.01" step="0.01" class="input text-lg tabular-nums" inputmode="decimal" required></div>
-            <div id="cashAccBox"><label class="label" for="cashAcc" id="cashAccLbl">إلى</label>
-                <select id="cashAcc" class="input">@foreach ($drawerAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }} · {{ \App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type }}</option>@endforeach</select></div>
-            <div id="cashExpBox" class="hidden"><label class="label" for="cashExp">نوع المصروف</label>
-                <select id="cashExp" class="input">@foreach (\App\Models\CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected($k === 'hospitality')>{{ $l }}</option>@endforeach</select></div>
-            <div><label class="label" for="cashNote">ملاحظة</label><input id="cashNote" class="input" maxlength="255" placeholder="مثال: تسليم للخزنة، فكة من الإدارة، ماء للمحل"></div>
+            <div><label class="label" for="cashAmt">{{ __('المبلغ') }}</label><input id="cashAmt" type="number" min="0.01" step="0.01" class="input text-lg tabular-nums" inputmode="decimal" required></div>
+            <div id="cashAccBox"><label class="label" for="cashAcc" id="cashAccLbl">{{ __('إلى') }}</label>
+                <select id="cashAcc" class="input">@foreach ($drawerAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }} · {{ __(\App\Models\FinancialAccount::TYPES[$a->type] ?? $a->type) }}</option>@endforeach</select></div>
+            <div id="cashExpBox" class="hidden"><label class="label" for="cashExp">{{ __('نوع المصروف') }}</label>
+                <select id="cashExp" class="input">@foreach (\App\Models\CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected($k === 'hospitality')>{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label" for="cashNote">{{ __('ملاحظة') }}</label><input id="cashNote" class="input" maxlength="255" placeholder="{{ __('مثال: تسليم للخزنة، فكة من الإدارة، ماء للمحل') }}"></div>
             <div id="cashErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
             <div id="cashOk" class="hidden rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-600"></div>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إغلاق</button><button id="cashBtn" class="btn btn-primary">تسجيل</button></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إغلاق') }}</button><button id="cashBtn" class="btn btn-primary">{{ __('تسجيل') }}</button></div>
         </form>
     </dialog>
     @endcan
 
     <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
         <form id="clrForm" class="space-y-3">
-            <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">مسح الفاتورة الحالية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">{{ __('مسح الفاتورة الحالية') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             <p id="clrInfo" class="text-sm text-slate-600 dark:text-slate-300"></p>
-            <div class="flex flex-wrap gap-1.5" id="clrChips">@foreach (\App\Models\PosVoid::REASONS as $r)<button type="button" data-r="{{ $r }}" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:border-brand-500 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-on-brand dark:border-slate-600" aria-pressed="false">{{ $r }}</button>@endforeach</div>
-            <div><label class="label" for="clrReason">السبب</label><input id="clrReason" class="input" maxlength="200" placeholder="اختر من الأعلى أو اكتب"></div>
-            <p class="text-xs text-slate-500">يُسجَّل المسح في «الإلغاءات قبل الإصدار» باسمك مع الأصناف والقيمة.</p>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn bg-rose-600 text-white hover:bg-rose-700">مسح الفاتورة</button></div>
+            <div class="flex flex-wrap gap-1.5" id="clrChips">@foreach (\App\Models\PosVoid::REASONS as $r)<button type="button" data-r="{{ __($r) }}" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:border-brand-500 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-on-brand dark:border-slate-600" aria-pressed="false">{{ __($r) }}</button>@endforeach</div>
+            <div><label class="label" for="clrReason">{{ __('السبب') }}</label><input id="clrReason" class="input" maxlength="200" placeholder="{{ __('اختر من الأعلى أو اكتب') }}"></div>
+            <p class="text-xs text-slate-500">{{ __('يُسجَّل المسح في «الإلغاءات قبل الإصدار» باسمك مع الأصناف والقيمة.') }}</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn bg-rose-600 text-white hover:bg-rose-700">{{ __('مسح الفاتورة') }}</button></div>
         </form>
     </dialog>
 
     <dialog id="giftDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
         <form id="giftForm" class="space-y-3">
-            <div class="flex items-center justify-between"><h3 id="gTitle" class="text-lg font-bold">الدفع ببطاقة هدية</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div><label class="label" for="gCode">رقم البطاقة</label><input id="gCode" class="input text-lg tracking-wider" dir="ltr" autocomplete="off" placeholder="امسح الباركود أو اكتب الرقم" required></div>
-            <div id="gPinBox" class="hidden"><label class="label" for="gPin">الرمز السري</label><input id="gPin" class="input" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+            <div class="flex items-center justify-between"><h3 id="gTitle" class="text-lg font-bold">{{ __('الدفع ببطاقة هدية') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div><label class="label" for="gCode">{{ __('رقم البطاقة') }}</label><input id="gCode" class="input text-lg tracking-wider" dir="ltr" autocomplete="off" placeholder="{{ __('امسح الباركود أو اكتب الرقم') }}" required></div>
+            <div id="gPinBox" class="hidden"><label class="label" for="gPin">{{ __('الرمز السري') }}</label><input id="gPin" class="input" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off"></div>
             <div id="gInfo" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
             <div id="gErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button id="gBtn" class="btn btn-primary">تحقق وأضف</button></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button id="gBtn" class="btn btn-primary">{{ __('تحقق وأضف') }}</button></div>
         </form>
     </dialog>
 
     {{-- المنتج الموزون بدون ملصق ميزان: الكاشير يدخل الوزن --}}
     <dialog id="weighDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="wTitle">
         <form id="weighForm" class="space-y-3">
-            <div class="flex items-center justify-between gap-3"><h3 id="wTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div><label class="label" for="wKg">الوزن (كجم)</label><input id="wKg" type="number" step="0.001" min="0.001" class="input text-2xl tabular-nums" dir="ltr" required></div>
+            <div class="flex items-center justify-between gap-3"><h3 id="wTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div><label class="label" for="wKg">{{ __('الوزن (كجم)') }}</label><input id="wKg" type="number" step="0.001" min="0.001" class="input text-2xl tabular-nums" dir="ltr" required></div>
             <div class="flex gap-1.5">@foreach ([0.25, 0.5, 1, 2] as $kg)<button type="button" data-kg="{{ $kg }}" class="btn btn-ghost flex-1 !py-1 tabular-nums">{{ $kg }}</button>@endforeach</div>
             <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800"><span id="wRate" class="text-sm text-slate-500"></span><b id="wTotal" class="text-xl tabular-nums"></b></div>
-            <button class="btn btn-primary w-full">إضافة</button>
+            <button class="btn btn-primary w-full">{{ __('إضافة') }}</button>
         </form>
     </dialog>
 
@@ -200,23 +200,23 @@
     {{-- صنف جديد من البحث: البحث ما لقى الصنف → إضافة سريعة وينضاف للفاتورة مباشرة --}}
     <dialog id="newDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="nTitle">
         <form id="newForm" class="space-y-4 p-5" novalidate>
-            <div class="flex items-center justify-between gap-3"><h3 id="nTitle" class="text-lg font-bold">صنف جديد</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="النوع">
-                <label class="pk-seg"><input type="radio" name="type" value="stock" class="sr-only" checked><span>صنف مخزني</span></label>
-                <label class="pk-seg"><input type="radio" name="type" value="service" class="sr-only"><span>خدمة</span></label>
+            <div class="flex items-center justify-between gap-3"><h3 id="nTitle" class="text-lg font-bold">{{ __('صنف جديد') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('النوع') }}">
+                <label class="pk-seg"><input type="radio" name="type" value="stock" class="sr-only" checked><span>{{ __('صنف مخزني') }}</span></label>
+                <label class="pk-seg"><input type="radio" name="type" value="service" class="sr-only"><span>{{ __('خدمة') }}</span></label>
             </div>
-            <div><label class="label" for="nName">اسم الصنف</label><input id="nName" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
+            <div><label class="label" for="nName">{{ __('اسم الصنف') }}</label><input id="nName" name="name" class="input" maxlength="255" required><p class="pk-err" data-err="name"></p></div>
             <div class="grid grid-cols-2 gap-3">
-                <div><label class="label" for="nPrice">سعر البيع <span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? 'شامل الضريبة' : 'قبل الضريبة' }})</span></label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
-                <div><label class="label" for="nCost">التكلفة <span class="text-xs font-normal text-slate-500">(اختياري)</span></label><input id="nCost" name="cost" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
-                <div><label class="label" for="nBarcode">الباركود</label><input id="nBarcode" name="barcode" class="input tabular-nums" dir="ltr" maxlength="64" placeholder="امسحه أو اتركه فارغًا"><p class="pk-err" data-err="barcodes"></p></div>
-                <div><label class="label" for="nUnit">الوحدة</label><input id="nUnit" name="unit" class="input" maxlength="20" placeholder="حبة" list="nUnits"><datalist id="nUnits">@foreach (['حبة', 'علبة', 'كرتون', 'كجم', 'لتر', 'متر', 'باكت'] as $u)<option value="{{ $u }}">@endforeach</datalist><p class="pk-err" data-err="unit"></p></div>
-                <div class="col-span-2" data-n-stock><label class="label" for="nQty">الكمية المتوفرة في «{{ $register->location?->name }}»</label><input id="nQty" name="opening_qty" type="number" step="any" min="0" class="input tabular-nums" dir="ltr" placeholder="0"><p class="pk-err" data-err="opening_qty"></p>
-                    @unless ($allowNegative)<p class="mt-1 text-xs text-slate-500">تُضاف إلى رصيد الموقع (تعبئة يدوية). بدونها لا يمكن بيعه لأن البيع بالسالب غير مسموح.</p>@endunless
+                <div><label class="label" for="nPrice">{{ __('سعر البيع') }} <span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? __('شامل الضريبة') : __('قبل الضريبة') }})</span></label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
+                <div><label class="label" for="nCost">{{ __('التكلفة') }} <span class="text-xs font-normal text-slate-500">{{ __('(اختياري)') }}</span></label><input id="nCost" name="cost" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
+                <div><label class="label" for="nBarcode">{{ __('الباركود') }}</label><input id="nBarcode" name="barcode" class="input tabular-nums" dir="ltr" maxlength="64" placeholder="{{ __('امسحه أو اتركه فارغًا') }}"><p class="pk-err" data-err="barcodes"></p></div>
+                <div><label class="label" for="nUnit">{{ __('الوحدة') }}</label><input id="nUnit" name="unit" class="input" maxlength="20" placeholder="{{ __('حبة') }}" list="nUnits"><datalist id="nUnits">@foreach (['حبة', 'علبة', 'كرتون', 'كجم', 'لتر', 'متر', 'باكت'] as $u)<option value="{{ $u }}">@endforeach</datalist><p class="pk-err" data-err="unit"></p></div>
+                <div class="col-span-2" data-n-stock><label class="label" for="nQty">{{ __('الكمية المتوفرة في «:location»', ['location' => $register->location?->name]) }}</label><input id="nQty" name="opening_qty" type="number" step="any" min="0" class="input tabular-nums" dir="ltr" placeholder="0"><p class="pk-err" data-err="opening_qty"></p>
+                    @unless ($allowNegative)<p class="mt-1 text-xs text-slate-500">{{ __('تُضاف إلى رصيد الموقع (تعبئة يدوية). بدونها لا يمكن بيعه لأن البيع بالسالب غير مسموح.') }}</p>@endunless
                 </div>
             </div>
-            <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span class="text-slate-500">السعر للعميل</span><b id="nShown" class="text-lg tabular-nums">0.00</b></div>
-            <button id="nSave" class="btn btn-primary w-full">حفظ وإضافة للفاتورة</button>
+            <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span class="text-slate-500">{{ __('السعر للعميل') }}</span><b id="nShown" class="text-lg tabular-nums">0.00</b></div>
+            <button id="nSave" class="btn btn-primary w-full">{{ __('حفظ وإضافة للفاتورة') }}</button>
         </form>
     </dialog>
     @endcan
@@ -224,60 +224,60 @@
     {{-- لوحة أرقام: خصم الفاتورة (نسبة/مبلغ)، والكمية والخصم في وضع اللمس --}}
     <dialog id="padDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="padTitle">
         <form id="padForm" class="space-y-3 p-5" novalidate>
-            <div class="flex items-center justify-between gap-3"><h3 id="padTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div id="padSeg" class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="نوع الخصم">
-                <label class="pk-seg"><input type="radio" name="ptype" value="pct" class="sr-only" checked><span>نسبة %</span></label>
-                <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>مبلغ (⃁)</span></label>
+            <div class="flex items-center justify-between gap-3"><h3 id="padTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div id="padSeg" class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الخصم') }}">
+                <label class="pk-seg"><input type="radio" name="ptype" value="pct" class="sr-only" checked><span>{{ __('نسبة %') }}</span></label>
+                <label class="pk-seg"><input type="radio" name="ptype" value="amt" class="sr-only"><span>{{ __('مبلغ (⃁)') }}</span></label>
             </div>
-            <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="القيمة"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-2xl font-semibold text-slate-400"></span></div>
+            <div class="relative"><input id="padVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" aria-label="{{ __('القيمة') }}"><span id="padUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-2xl font-semibold text-slate-400"></span></div>
             <p id="padHint" class="-mt-1 text-xs text-slate-500" hidden></p>
             <div id="padChipsBox"><div id="padChipsHead" class="mb-1 text-xs font-medium text-slate-500" hidden></div><div id="padChips" class="flex flex-wrap gap-1.5"></div></div>
             <div id="padKeys" class="grid grid-cols-3 gap-2" dir="ltr">
-                @foreach (['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'] as $k)<button type="button" class="pad-key" data-k="{{ $k }}" @if ($k === '⌫') aria-label="مسح رقم" @endif>{{ $k }}</button>@endforeach
+                @foreach (['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'] as $k)<button type="button" class="pad-key" data-k="{{ $k }}" @if ($k === '⌫') aria-label="{{ __('مسح رقم') }}" @endif>{{ $k }}</button>@endforeach
             </div>
             <div id="padInfo" class="space-y-1 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"></div>
             <p id="padErr" class="pk-err"></p>
-            <div class="grid grid-cols-2 gap-2"><button type="button" id="padClear" class="btn btn-ghost">إزالة الخصم</button><button class="btn btn-primary">تطبيق</button></div>
+            <div class="grid grid-cols-2 gap-2"><button type="button" id="padClear" class="btn btn-ghost">{{ __('إزالة الخصم') }}</button><button class="btn btn-primary">{{ __('تطبيق') }}</button></div>
         </form>
     </dialog>
 
     <dialog id="variantDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vTitle">
-        <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div class="mb-3 flex items-center justify-between gap-3"><h3 id="vTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div id="vList" class="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3"></div>
     </dialog>
 
     {{-- الدفع السريع: طريقة واحدة للمتبقي بعد العربون/النقاط/البطاقات، والفئات النقدية تحسب الباقي للعميل --}}
     <dialog id="payDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="qTitle">
         <form id="payForm" class="space-y-4">
-            <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">الدفع</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">{{ __('الدفع') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
-                <div id="qDueL" class="text-xs text-slate-500">المطلوب</div>
+                <div id="qDueL" class="text-xs text-slate-500">{{ __('المطلوب') }}</div>
                 <div class="whitespace-nowrap text-4xl font-bold"><span id="qDue" class="tabular-nums"></span> <x-sar class="text-[0.7em]" /></div>
-                {{-- الدفعات المسجلة (بطاقة، نقاط، عربون، أو مبلغ جزئي بطريقة): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
-                <div id="qPre" class="mt-2 hidden flex-wrap justify-center gap-1.5 text-xs"></div>
             </div>
             <div id="qQuick" class="space-y-4">
             {{-- طرق الدفع كلها في شبكة واحدة. المبلغ الأقل من المطلوب يُسجَّل دفعة، ويكمل الباقي بطريقة أخرى تلقائيًا --}}
-            <div class="grid grid-cols-4 gap-1.5" role="tablist" aria-label="طريقة الدفع">
+            <div class="grid grid-cols-4 gap-1.5" role="tablist" aria-label="{{ __('طريقة الدفع') }}">
                 <div id="qMethods" class="contents"></div>
-                <button type="button" id="giftBtn" class="btn btn-ghost !px-2" onclick="POS.giftDialog()" title="F8">بطاقة هدية</button>
-                <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">نقاط الولاء</button>
-                <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">العربون</button>
+                <button type="button" id="giftBtn" class="btn btn-ghost !px-2" onclick="POS.giftDialog()" title="F8">{{ __('بطاقة هدية') }}</button>
+                <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">{{ __('نقاط الولاء') }}</button>
+                <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">{{ __('العربون') }}</button>
             </div>
+            {{-- جدول الدفعات المسجلة تحت طرق الدفع (بطاقة، نقاط، عربون، أو مبلغ جزئي): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
+            <div id="qPre" class="hidden overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"></div>
             <div data-panel="cash" class="space-y-3">
-                <div><label class="label" for="qTender">المبلغ المستلم</label><input id="qTender" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
+                <div><label class="label" for="qTender">{{ __('المبلغ المستلم') }}</label><input id="qTender" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
                 <div id="qNotes" class="flex flex-wrap gap-1.5"></div>
-                <div class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700"><span id="qChangeL" class="font-semibold">الباقي للعميل</span><span class="whitespace-nowrap text-2xl font-bold"><span id="qChange" class="tabular-nums">0.00</span> <x-sar class="text-[0.7em] opacity-70" /></span></div>
+                <div class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700"><span id="qChangeL" class="font-semibold">{{ __('الباقي للعميل') }}</span><span class="whitespace-nowrap text-2xl font-bold"><span id="qChange" class="tabular-nums">0.00</span> <x-sar class="text-[0.7em] opacity-70" /></span></div>
             </div>
             <div data-panel="card" class="hidden grid-cols-2 gap-2">
-                <div class="col-span-2"><label class="label" for="qCardAmt">المبلغ</label><input id="qCardAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
-                <div class="col-span-2"><label class="label" for="qTerm">جهاز الشبكة</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' (مربوط)' : '' }}</option>@endforeach</select></div>
-                <div class="col-span-2"><label class="label" for="qCardRef">رقم الموافقة (اختياري)</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
+                <div class="col-span-2"><label class="label" for="qCardAmt">{{ __('المبلغ') }}</label><input id="qCardAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
+                <div class="col-span-2"><label class="label" for="qTerm">{{ __('جهاز الشبكة') }}</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' ('.__('مربوط').')' : '' }}</option>@endforeach</select></div>
+                <div class="col-span-2"><label class="label" for="qCardRef">{{ __('رقم الموافقة (اختياري)') }}</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
-                <div class="col-span-2"><label class="label" for="qTrAmt">المبلغ</label><input id="qTrAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
-                <div class="col-span-2"><label class="label" for="qAcc">إلى حساب</label><select id="qAcc" class="input">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select></div>
-                <div class="col-span-2"><label class="label" for="qTrRef">رقم التحويل (اختياري)</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
+                <div class="col-span-2"><label class="label" for="qTrAmt">{{ __('المبلغ') }}</label><input id="qTrAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
+                <div class="col-span-2"><label class="label" for="qAcc">{{ __('إلى حساب') }}</label><select id="qAcc" class="input">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select></div>
+                <div class="col-span-2"><label class="label" for="qTrRef">{{ __('رقم التحويل (اختياري)') }}</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="credit" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
             </div>
@@ -285,151 +285,152 @@
             <div id="qSplit" class="hidden space-y-2">
                 <div class="space-y-2" id="pays"></div>
                 <div class="flex flex-wrap gap-1.5">
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('cash')">+ نقد</button>
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('card')">+ شبكة</button>
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('transfer')">+ تحويل</button>
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('credit')">+ آجل</button>
+                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('cash')">{{ __('+ نقد') }}</button>
+                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('card')">{{ __('+ شبكة') }}</button>
+                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('transfer')">{{ __('+ تحويل') }}</button>
+                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('credit')">{{ __('+ آجل') }}</button>
                 </div>
                 <div class="space-y-1 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
-                    <div class="flex justify-between"><span>المدفوع</span><span class="whitespace-nowrap"><span id="tPaid" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
-                    <div class="flex justify-between text-base font-semibold"><span id="lRest">المتبقي</span><span class="whitespace-nowrap"><span id="tRest" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
+                    <div class="flex justify-between"><span>{{ __('المدفوع') }}</span><span class="whitespace-nowrap"><span id="tPaid" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
+                    <div class="flex justify-between text-base font-semibold"><span id="lRest">{{ __('المتبقي') }}</span><span class="whitespace-nowrap"><span id="tRest" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
                 </div>
             </div>
             <div id="qTermSt" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
             <div id="qErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
             <div class="flex items-center gap-2">
-                <button id="qBtn" class="btn btn-primary flex-1 py-3 text-base">إصدار الفاتورة <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
+                <button id="qBtn" class="btn btn-primary flex-1 py-3 text-base">{{ __('إصدار الفاتورة') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
             </div>
-            <p id="qHint" class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> تغيير طريقة الدفع · المبلغ الأقل من المطلوب يُكمَل بطريقة أخرى</p>
+            <p id="qHint" class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> {{ __('تغيير طريقة الدفع · المبلغ الأقل من المطلوب يُكمَل بطريقة أخرى') }}</p>
         </form>
     </dialog>
 
     <dialog id="parkDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pTitle">
-        <div class="mb-3 flex items-center justify-between"><h3 id="pTitle" class="text-lg font-bold">الفواتير المعلقة</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-        <p class="mb-3 text-xs text-slate-500">محفوظة على هذا الجهاز لهذا الصندوق. الاسترجاع يعلّق الفاتورة الحالية تلقائيًا إذا كانت فيها أصناف.</p>
+        <div class="mb-3 flex items-center justify-between"><h3 id="pTitle" class="text-lg font-bold">{{ __('الفواتير المعلقة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p class="mb-3 text-xs text-slate-500">{{ __('محفوظة على هذا الجهاز لهذا الصندوق. الاسترجاع يعلّق الفاتورة الحالية تلقائيًا إذا كانت فيها أصناف.') }}</p>
         <div id="parkList" class="max-h-[60vh] space-y-2 overflow-y-auto"></div>
     </dialog>
 
     {{-- طلبات الموظفين: فاتورة يجهزها موظف ويحصّلها الكاشير --}}
     <dialog id="staffDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="staffTitle">
-        <div class="mb-3 flex items-center justify-between"><h3 id="staffTitle" class="text-lg font-bold">طلبات الموظفين</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-        <p class="mb-3 text-xs text-slate-500">طلبات جهّزها الموظفون لهذا الصندوق. اختر طلبًا لتحميل أصنافه في الفاتورة وتحصيله.</p>
+        <div class="mb-3 flex items-center justify-between"><h3 id="staffTitle" class="text-lg font-bold">{{ __('طلبات الموظفين') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p class="mb-3 text-xs text-slate-500">{{ __('طلبات جهّزها الموظفون لهذا الصندوق. اختر طلبًا لتحميل أصنافه في الفاتورة وتحصيله.') }}</p>
         <div class="max-h-[60vh] space-y-2 overflow-y-auto">
             @forelse ($requests as $req)
                 <button type="button" data-req="r{{ $req->id }}" data-request="{{ json_encode(['key' => 'r'.$req->id, 'accept' => route('invoice-requests.accept', $req), 'id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" onclick="this.closest('dialog').close(); POS.loadRequest(JSON.parse(this.dataset.request))">
                     <span class="min-w-0"><span class="block font-semibold" dir="ltr">{{ $req->number }}</span><span class="block text-xs text-slate-500">{{ $req->requester->name }}{{ $req->party ? ' · '.$req->party->name : '' }} · {{ $req->created_at->diffForHumans() }}</span></span>
-                    <span class="badge shrink-0">{{ count($req->items) }} صنف</span>
+                    <span class="badge shrink-0">{{ count($req->items) }} {{ __('صنف') }}</span>
                 </button>
             @empty
-                <p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد طلبات من الموظفين الآن.</p>
+                <p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد طلبات من الموظفين الآن.') }}</p>
             @endforelse
         </div>
-        @can('request-invoice')<a href="{{ route('invoice-requests.index') }}" class="mt-3 inline-block text-sm text-slate-500 hover:underline">كل طلبات الفواتير</a>@endcan
+        @can('request-invoice')<a href="{{ route('invoice-requests.index') }}" class="mt-3 inline-block text-sm text-slate-500 hover:underline">{{ __('كل طلبات الفواتير') }}</a>@endcan
     </dialog>
 
     {{-- طلبات المتجر الإلكتروني: القائمة، ثم بطاقة الطلب بحالته وإجراءاته. لا تصير فاتورة إلا عند التسليم والتحصيل --}}
     <dialog id="onlineDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="onlineTitle">
         <div class="mb-3 flex items-center justify-between gap-2">
-            <h3 id="onlineTitle" class="text-lg font-bold">طلبات المتجر الإلكتروني</h3>
-            <div class="flex items-center gap-3"><a href="{{ route('online-orders.index') }}" class="text-sm text-slate-500 hover:underline">لوحة الطلبات</a><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+            <h3 id="onlineTitle" class="text-lg font-bold">{{ __('طلبات المتجر الإلكتروني') }}</h3>
+            <div class="flex items-center gap-3"><a href="{{ route('online-orders.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('لوحة الطلبات') }}</a><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         </div>
         <div id="onlineList" class="max-h-[65vh] space-y-2 overflow-y-auto"></div>
         <div id="onlineCard" class="hidden"></div>
     </dialog>
 
     <dialog id="priceDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pcTitle">
-        <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">فحص السعر</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-        <p class="mb-2 text-xs text-slate-500">امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.</p>
-        <input id="pcScan" class="input w-full" placeholder="باركود / رقم الصنف / الاسم" autocomplete="off" aria-label="بحث فحص السعر">
+        <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">{{ __('فحص السعر') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p class="mb-2 text-xs text-slate-500">{{ __('امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.') }}</p>
+        <input id="pcScan" class="input w-full" placeholder="{{ __('باركود / رقم الصنف / الاسم') }}" autocomplete="off" aria-label="{{ __('بحث فحص السعر') }}">
         <div id="pcHits" class="mt-2 hidden max-h-40 space-y-1 overflow-y-auto"></div>
         <div id="pcOut" class="mt-3"></div>
     </dialog>
 
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
-        <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">اختصارات لوحة المفاتيح</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], ['5 ثم Enter', 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
-                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ $label }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة']] as [$k, $label])
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
-        <p class="mt-3 text-xs text-slate-500">في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.</p>
+        <p class="mt-3 text-xs text-slate-500">{{ __('في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.') }}</p>
     </dialog>
 
     @can('return')
     <dialog id="retDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
-        <div class="mb-3 flex items-center justify-between"><h3 id="rTitle" class="text-lg font-bold">مرتجع / استبدال</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div class="mb-3 flex items-center justify-between"><h3 id="rTitle" class="text-lg font-bold">{{ __('مرتجع / استبدال') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <form id="rFind" class="flex gap-2">
-            <input id="rQ" class="input text-lg" dir="ltr" placeholder="INV-MAIN-000035" autocomplete="off" aria-label="رقم الفاتورة أو باركود الإيصال">
-            <button class="btn btn-ghost whitespace-nowrap">بحث</button>
+            <input id="rQ" class="input text-lg" dir="ltr" placeholder="INV-MAIN-000035" autocomplete="off" aria-label="{{ __('رقم الفاتورة أو باركود الإيصال') }}">
+            <button class="btn btn-ghost whitespace-nowrap">{{ __('بحث') }}</button>
         </form>
-        <p id="rHint" class="mt-1 text-xs text-slate-500">امسح باركود الإيصال أو QR الرابط، أو اكتب رقم الفاتورة (تكفي الأرقام الأخيرة إذا لم تتكرر).</p>
+        <p id="rHint" class="mt-1 text-xs text-slate-500">{{ __('امسح باركود الإيصال أو QR الرابط، أو اكتب رقم الفاتورة (تكفي الأرقام الأخيرة إذا لم تتكرر).') }}</p>
         <div id="rErr" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
         <form id="rForm" class="mt-3 hidden space-y-3">
             <div id="rHead" class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
             <div class="max-h-[38vh] space-y-2 overflow-y-auto" id="rItems"></div>
             <div class="grid gap-2 sm:grid-cols-2">
-                <div><label class="label" for="rReason">السبب</label><select id="rReason" class="input">@foreach (\App\Http\Controllers\PosReturnController::REASONS as $r)<option>{{ $r }}</option>@endforeach<option value="">أخرى…</option></select></div>
-                <div id="rReasonOther" class="hidden"><label class="label" for="rReasonText">اكتب السبب</label><input id="rReasonText" class="input" maxlength="255"></div>
+                <div><label class="label" for="rReason">{{ __('السبب') }}</label><select id="rReason" class="input">@foreach (\App\Http\Controllers\PosReturnController::REASONS as $r)<option value="{{ $r }}">{{ __($r) }}</option>@endforeach<option value="">{{ __('أخرى…') }}</option></select></div>
+                <div id="rReasonOther" class="hidden"><label class="label" for="rReasonText">{{ __('اكتب السبب') }}</label><input id="rReasonText" class="input" maxlength="255"></div>
             </div>
             <div>
-                <div class="label">طريقة الرد</div>
+                <div class="label">{{ __('طريقة الرد') }}</div>
                 <div id="rMethods" class="grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist"></div>
             </div>
             <div id="rCard" class="hidden grid-cols-2 gap-2">
-                <select id="rTerm" class="input" aria-label="جهاز الشبكة">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}</option>@endforeach</select>
-                <input id="rCardRef" class="input" dir="ltr" placeholder="رقم العملية" autocomplete="off">
+                <select id="rTerm" class="input" aria-label="{{ __('جهاز الشبكة') }}">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}</option>@endforeach</select>
+                <input id="rCardRef" class="input" dir="ltr" placeholder="{{ __('رقم العملية') }}" autocomplete="off">
             </div>
             <div id="rTransfer" class="hidden grid-cols-2 gap-2">
-                <select id="rAcc" class="input" aria-label="من حساب">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select>
-                <input id="rTrRef" class="input" dir="ltr" placeholder="رقم التحويل" autocomplete="off">
+                <select id="rAcc" class="input" aria-label="{{ __('من حساب') }}">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select>
+                <input id="rTrRef" class="input" dir="ltr" placeholder="{{ __('رقم التحويل') }}" autocomplete="off">
             </div>
             <p id="rNote" class="text-xs text-slate-500"></p>
-            <div class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><span class="font-semibold">المبلغ المرتجع</span><b id="rTotal" class="text-2xl tabular-nums">0.00</b></div>
-            <button id="rBtn" class="btn btn-primary w-full py-3 text-base">تنفيذ المرتجع</button>
+            <div class="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800"><span class="font-semibold">{{ __('المبلغ المرتجع') }}</span><b id="rTotal" class="text-2xl tabular-nums">0.00</b></div>
+            <button id="rBtn" class="btn btn-primary w-full py-3 text-base">{{ __('تنفيذ المرتجع') }}</button>
         </form>
         <div id="rDone" class="mt-3 hidden text-center"></div>
     </dialog>
     @endcan
 
     <dialog id="syncDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="sTitle">
-        <div class="mb-1 flex items-center justify-between"><h3 id="sTitle" class="text-lg font-bold">فواتير على الجهاز</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <div class="mb-1 flex items-center justify-between"><h3 id="sTitle" class="text-lg font-bold">{{ __('فواتير على الجهاز') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p id="sState" class="mb-3 text-xs text-slate-500"></p>
         <div id="syncList" class="max-h-[55vh] space-y-2 overflow-y-auto"></div>
         <div class="mt-3 flex gap-2">
-            <button type="button" id="syncBtn" class="btn btn-primary flex-1" onclick="POS.syncNow()">مزامنة الآن</button>
-            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إغلاق</button>
+            <button type="button" id="syncBtn" class="btn btn-primary flex-1" onclick="POS.syncNow()">{{ __('مزامنة الآن') }}</button>
+            <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إغلاق') }}</button>
         </div>
     </dialog>
 
     <dialog id="offDone" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
-        <div class="mx-auto mb-2 w-fit rounded-full border border-slate-300 px-3 py-1 text-xs font-medium dark:border-slate-600">بدون اتصال</div>
-        <div class="text-lg font-bold">حُفظت الفاتورة على الجهاز <span id="oNum" dir="ltr"></span></div>
+        <div class="mx-auto mb-2 w-fit rounded-full border border-slate-300 px-3 py-1 text-xs font-medium dark:border-slate-600">{{ __('بدون اتصال') }}</div>
+        <div class="text-lg font-bold">{{ __('حُفظت الفاتورة على الجهاز') }} <span id="oNum" dir="ltr"></span></div>
         <div id="oChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
-        <p class="mt-2 text-sm text-slate-500">تأخذ رقمها الضريبي تلقائيًا فور عودة الاتصال. يحتوي الإيصال المؤقت على رقم المرجع لطلب الفاتورة لاحقًا.</p>
+        <p class="mt-2 text-sm text-slate-500">{{ __('تأخذ رقمها الضريبي تلقائيًا فور عودة الاتصال. يحتوي الإيصال المؤقت على رقم المرجع لطلب الفاتورة لاحقًا.') }}</p>
         <div class="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" id="oPrint" class="btn btn-primary">إيصال مؤقت <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></button>
-            <button type="button" class="btn btn-ghost" onclick="document.getElementById('offDone').close()">فاتورة جديدة <kbd class="kbd">Esc</kbd></button>
+            <button type="button" id="oPrint" class="btn btn-primary">{{ __('إيصال مؤقت') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></button>
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('offDone').close()">{{ __('فاتورة جديدة') }} <kbd class="kbd">Esc</kbd></button>
         </div>
     </dialog>
 
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
-        <div class="text-lg font-bold">تم إصدار الفاتورة <span id="dNum" dir="ltr"></span></div>
+        <div class="text-lg font-bold">{{ __('تم إصدار الفاتورة') }} <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
         <div id="dPts" class="mt-1 hidden text-sm text-slate-500"></div>
         <div class="mt-4 grid grid-cols-2 gap-2">
-            <a id="dPrint" target="_blank" class="btn btn-primary">طباعة حرارية <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
+            <a id="dPrint" target="_blank" class="btn btn-primary">{{ __('طباعة حرارية') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
-            <button type="button" id="dLink" class="btn btn-ghost">نسخ الرابط</button>
-            <a id="dShow" class="btn btn-ghost">عرض الفاتورة</a>
+            <button type="button" id="dLink" class="btn btn-ghost">{{ __('نسخ الرابط') }}</button>
+            <a id="dShow" class="btn btn-ghost">{{ __('عرض الفاتورة') }}</a>
         </div>
         <form id="waForm" class="mt-2 flex gap-2">
-            <input id="waPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" aria-label="جوال العميل" autocomplete="off">
-            <button class="btn btn-ghost whitespace-nowrap">إرسال واتساب</button>
+            <input id="waPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" aria-label="{{ __('جوال العميل') }}" autocomplete="off">
+            <button class="btn btn-ghost whitespace-nowrap">{{ __('إرسال واتساب') }}</button>
         </form>
-        <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close()">فاتورة جديدة <kbd class="kbd">Esc</kbd></button>
+        <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close()">{{ __('فاتورة جديدة') }} <kbd class="kbd">Esc</kbd></button>
     </dialog>
 
     <script>
+    window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
         const products = @json($products);
         const terminals = @json($terminals);
@@ -479,7 +480,7 @@
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
         // مبلغ برمز الريال (HTML) ونسبة مختصرة للعرض
-        const sarHtml = (n, sign = '') => `<span class="inline-block whitespace-nowrap" dir="rtl"><span class="tabular-nums" dir="ltr">${sign}${money(n)}</span> <span class="sar text-[0.85em] opacity-70" aria-label="ريال سعودي">\u20C1</span></span>`;
+        const sarHtml = (n, sign = '') => `<span class="inline-block whitespace-nowrap" dir="rtl"><span class="tabular-nums" dir="ltr">${sign}${money(n)}</span> <span class="sar text-[0.85em] opacity-70" aria-label="${__('ريال سعودي')}">\u20C1</span></span>`;
         const pctOf = (part, whole) => whole > 0 ? Math.round(part / whole * 1000) / 10 : 0;
         const pctBadge = p => p > 0 ? `<span class="rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">${p}%</span>` : '';
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -563,24 +564,24 @@
         function renderInvDisc() {
             const off = r2(totals(false).total - totals().total), on = !!invDisc && cart.length > 0;
             const pct = invDisc?.type === 'pct' ? r2(invDisc.value) : pctOf(off, totals(false).total);
-            $('discBtn').innerHTML = on ? `خصم الفاتورة ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : '+ خصم على الفاتورة';
+            $('discBtn').innerHTML = on ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم على الفاتورة');
             $('tDisc').innerHTML = sarHtml(off, '−');
             $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
         }
         function discountDlg() {
-            if (!cart.length) return flash('أضف أصنافًا أولًا');
+            if (!cart.length) return flash(__('أضف أصنافًا أولًا'));
             const before = () => totals(false).total;
             openPad({
-                title: 'خصم على إجمالي الفاتورة', seg: true, type: invDisc?.type || 'pct', value: invDisc ? String(invDisc.value) : '',
+                title: __('خصم على إجمالي الفاتورة'), seg: true, type: invDisc?.type || 'pct', value: invDisc ? String(invDisc.value) : '',
                 chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v}))
                     : [1, 5, 10, 50].map(u => r2(before() - Math.floor(before() / u) * u)).filter((v, i, a) => v > 0.004 && a.indexOf(v) === i).map(v => ({value: v,
-                        html: `<span class="font-semibold">${sarHtml(before() - v)}</span> <span class="text-xs text-emerald-700 dark:text-emerald-400">خصم ${money(v)}</span>`})),
-                chipsHead: t => t === 'pct' ? 'نسب جاهزة' : 'تقريب الإجمالي إلى',
-                hint: t => t === 'pct' ? 'اكتب نسبة الخصم من إجمالي الفاتورة — مثلًا 10 تعني 10%' : 'اكتب مبلغ الخصم بالريال — يُطرح من إجمالي الفاتورة',
+                        html: `<span class="font-semibold">${sarHtml(before() - v)}</span> <span class="text-xs text-emerald-700 dark:text-emerald-400">${__('خصم')} ${money(v)}</span>`})),
+                chipsHead: t => t === 'pct' ? __('نسب جاهزة') : __('تقريب الإجمالي إلى'),
+                hint: t => t === 'pct' ? __('اكتب نسبة الخصم من إجمالي الفاتورة — مثلًا 10 تعني 10%') : __('اكتب مبلغ الخصم بالريال — يُطرح من إجمالي الفاتورة'),
                 info: (t, v) => { const b = before(), d = t === 'pct' ? b * Math.min(100, v) / 100 : Math.min(v, b);
-                    return `<div class="flex items-center justify-between"><span class="text-slate-500">الإجمالي قبل الخصم</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`
-                        + (DISC_LIMIT !== null && (t === 'pct' ? v : b > 0 ? v / b * 100 : 0) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">أعلى من حدك ${pctTxt(DISC_LIMIT)}% — يحتاج موافقة المدير عند الدفع</div>` : ''); },
-                validate: (t, v) => !(v > 0) ? 'اكتب قيمة الخصم' : t === 'pct' && v > 100 ? 'النسبة لا تتجاوز 100%' : t === 'amt' && v > before() + 0.004 ? 'الخصم أكبر من إجمالي الفاتورة' : null,
+                    return `<div class="flex items-center justify-between"><span class="text-slate-500">${__('الإجمالي قبل الخصم')}</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">${__('الخصم')} ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${__('بعد الخصم')}</span><b>${sarHtml(b - d)}</b></div>`
+                        + (DISC_LIMIT !== null && (t === 'pct' ? v : b > 0 ? v / b * 100 : 0) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">${__('أعلى من حدك :x% — يحتاج موافقة المدير عند الدفع').replace(':x', pctTxt(DISC_LIMIT))}</div>` : ''); },
+                validate: (t, v) => !(v > 0) ? __('اكتب قيمة الخصم') : t === 'pct' && v > 100 ? __('النسبة لا تتجاوز 100%') : t === 'amt' && v > before() + 0.004 ? __('الخصم أكبر من إجمالي الفاتورة') : null,
                 onOk: (t, v) => { invDisc = {type: t, value: v}; render(); },
                 onClear: invDisc ? () => { invDisc = null; render(); } : null,
             });
@@ -658,13 +659,13 @@
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
             box.classList.toggle('hidden', !open); $('scan').setAttribute('aria-expanded', open);
             if (!open) return;
-            if (!hitList.length) { box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">لا يوجد صنف بـ«${esc(q)}»</span>${CAN_ADD ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">+ إضافة «${esc(q.length > 24 ? q.slice(0, 24) + '…' : q)}» كصنف جديد <kbd class="kbd">Enter</kbd></button>` : ''}</div>`; return; }
-            const stockTxt = p => !p.stocked ? '<span class="text-slate-400">خدمة</span>' : `<span class="${p.stock <= 0 ? 'font-semibold text-rose-600' : ''}">متوفر ${p.stock} ${esc(p.unit)}</span>${p.reserved ? ` · محجوز ${p.reserved}` : ''}`;
+            if (!hitList.length) { box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">${__('لا يوجد صنف بـ«:q»').replace(':q', esc(q))}</span>${CAN_ADD ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">${__('+ إضافة «:q» كصنف جديد').replace(':q', esc(q.length > 24 ? q.slice(0, 24) + '…' : q))} <kbd class="kbd">Enter</kbd></button>` : ''}</div>`; return; }
+            const stockTxt = p => !p.stocked ? `<span class="text-slate-400">${__('خدمة')}</span>` : `<span class="${p.stock <= 0 ? 'font-semibold text-rose-600' : ''}">${__('متوفر')} ${p.stock} ${esc(p.unit)}</span>${p.reserved ? ` · ${__('محجوز')} ${p.reserved}` : ''}`;
             box.innerHTML = hitList.map((p, i) => `
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
                     ${HAS_IMG ? (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-400 dark:bg-slate-800">${esc(p.name.trim().charAt(0))}</div>`) : ''}
                     <div class="min-w-0 flex-1">
-                        <div class="truncate font-medium">${esc(p.name)}${p.group ? ` <span class="badge">${p.count} متغير</span>` : ''}</div>
+                        <div class="truncate font-medium">${esc(p.name)}${p.group ? ` <span class="badge">${p.count} ${__('متغير')}</span>` : ''}</div>
                         <div class="truncate text-xs text-slate-500">${p.group ? '' : `<span dir="ltr">${esc(p.sku)}</span> · `}${stockTxt(p)}${!p.group && p.units.length ? ' · ' + p.units.map(u => esc(u.name) + ' ' + money(shownPrice(p, u))).join(' · ') : ''}</div>
                     </div>
                     <div class="shrink-0 text-end font-bold tabular-nums">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</div>
@@ -684,11 +685,11 @@
         function addSerial(p, serial = null) {
             let l = cart.find(x => x.id === p.id && x.track);
             const used = usedSerials();
-            if (serial && used.has(serial)) return flash(`الرقم ${serial} مضاف للفاتورة مسبقًا`);
+            if (serial && used.has(serial)) return flash(__('الرقم :x مضاف للفاتورة مسبقًا').replace(':x', serial));
             serial ??= p.sn.find(s => !used.has(s)) ?? null; // بدون مسح = الأقدم المتوفر (يقدر يبدّله)
             curLine = l;
             if (!l) cart.push(curLine = l = {id: p.id, name: p.name, unit_id: null, unit: p.unit, factor: 1, price: p.price, base: p.price, fixed: false, qty: 0, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', track: true, serials: [], loose: 0});
-            if (serial) l.serials.push(serial); else if (p.stock - l.qty > 0 || !p.stocked) l.loose++; else return flash(`لا توجد قطع متوفرة من «${p.name}»`);
+            if (serial) l.serials.push(serial); else if (p.stock - l.qty > 0 || !p.stocked) l.loose++; else return flash(__('لا توجد قطع متوفرة من «:x»').replace(':x', p.name));
             l.qty = l.serials.length + l.loose;
             render();
         }
@@ -700,10 +701,10 @@
         const serialCell = (l, i) => {
             const p = products.find(x => x.id === l.id), used = usedSerials(), free = p.sn.filter(s => !used.has(s));
             return `<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span class="text-slate-500">الرقم التسلسلي / IMEI${l.qty > 1 ? ` (${l.qty} قطع)` : ''}:</span>
-                ${l.serials.map(s => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 py-0.5 pe-1 ps-2 dark:border-slate-600 dark:bg-slate-800"><span dir="ltr" class="font-mono tabular-nums">${esc(s)}</span><button type="button" data-snrm="${i}" data-sn="${esc(s)}" class="leading-none text-slate-400 hover:text-rose-600" title="أزل هذه القطعة من الفاتورة" aria-label="إزالة القطعة ${esc(s)}">✕</button></span>`).join('')}
-                ${l.loose ? `<span class="badge">${l.loose} بدون رقم</span>` : ''}
-                ${free.length ? `<select data-snadd="${i}" class="input !w-auto !py-0.5 !ps-2 !pe-7 text-[11px]" aria-label="إضافة قطعة أخرى برقمها"><option value="">＋ إضافة قطعة أخرى</option>${free.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
+                <span class="text-slate-500">${__('الرقم التسلسلي / IMEI')}${l.qty > 1 ? ` (${l.qty} ${__('قطع')})` : ''}:</span>
+                ${l.serials.map(s => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 py-0.5 pe-1 ps-2 dark:border-slate-600 dark:bg-slate-800"><span dir="ltr" class="font-mono tabular-nums">${esc(s)}</span><button type="button" data-snrm="${i}" data-sn="${esc(s)}" class="leading-none text-slate-400 hover:text-rose-600" title="${__('أزل هذه القطعة من الفاتورة')}" aria-label="${__('إزالة القطعة')} ${esc(s)}">✕</button></span>`).join('')}
+                ${l.loose ? `<span class="badge">${l.loose} ${__('بدون رقم')}</span>` : ''}
+                ${free.length ? `<select data-snadd="${i}" class="input !w-auto !py-0.5 !ps-2 !pe-7 text-[11px]" aria-label="${__('إضافة قطعة أخرى برقمها')}"><option value="">${__('＋ إضافة قطعة أخرى')}</option>${free.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
         };
         function add(p, qty = 1, price = null, unit = null, serial = null) {
             if (p.track) return addSerial(p, serial);
@@ -720,7 +721,7 @@
         const unitPicker = (l, i) => {
             const p = products.find(x => x.id === l.id);
             if (!p?.units.length) return `<div class="truncate pt-1 text-sm">${esc(l.unit)}</div>`;
-            return `<select data-u="${i}" class="input !py-1 !ps-2 text-xs sm:text-sm" aria-label="الوحدة"><option value="">${esc(p.unit)}</option>${p.units.map(u => `<option value="${u.id}" ${u.id === l.unit_id ? 'selected' : ''}>${esc(u.name)} · ${u.factor}</option>`).join('')}</select>`;
+            return `<select data-u="${i}" class="input !py-1 !ps-2 text-xs sm:text-sm" aria-label="${__('الوحدة')}"><option value="">${esc(p.unit)}</option>${p.units.map(u => `<option value="${u.id}" ${u.id === l.unit_id ? 'selected' : ''}>${esc(u.name)} · ${u.factor}</option>`).join('')}</select>`;
         };
 
         // الكمية المطلوبة بالوحدة الأساسية لكل صنف مقابل المتوفر في موقع الصندوق (نفس فحص الخادم)
@@ -741,22 +742,22 @@
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="tabular-nums text-slate-500 sm:hidden">${money(l.price)} / ${esc(l.unit)}</span>
-                            ${short[l.id] ? `<span class="font-semibold text-rose-600">المتوفر ${Math.max(0, short[l.id].stock)} ${esc(short[l.id].unit)} فقط</span>` : ''}
+                            ${short[l.id] ? `<span class="font-semibold text-rose-600">${__('المتوفر :x فقط').replace(':x', Math.max(0, short[l.id].stock) + ' ' + esc(short[l.id].unit))}</span>` : ''}
                             ${(pr => pr ? `<span class="font-semibold text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></span>` : '')(promoFor(l))}
-                            ${l.warranty ? `<span class="badge !text-[11px]">ضمان ${l.warranty.months} شهر · ${l.warranty.by === 'agent' ? 'الوكيل' : 'المحل'}</span>` : ''}
+                            ${l.warranty ? `<span class="badge !text-[11px]">${__('ضمان :x شهر').replace(':x', l.warranty.months)} · ${l.warranty.by === 'agent' ? __('الوكيل') : __('المحل')}</span>` : ''}
                         </div>
-                        ${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 max-w-xs !px-2 !py-1 text-xs" placeholder="الرقم التسلسلي (اختياري)" dir="ltr">` : ''}
+                        ${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 max-w-xs !px-2 !py-1 text-xs" placeholder="${__('الرقم التسلسلي (اختياري)')}" dir="ltr">` : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
                     <td class="text-end tabular-nums max-sm:hidden"><div class="pt-1">${money(l.price)}</div>${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
                     <td><div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
-                        <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="إنقاص" ${l.track ? 'disabled' : ''}>−</button>
-                        <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? 'readonly title="الكمية = عدد القطع"' : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="الكمية" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
-                        <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="زيادة" ${l.track ? 'disabled' : ''}>+</button>
+                        <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('إنقاص')}" ${l.track ? 'disabled' : ''}>−</button>
+                        <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? `readonly title="${__('الكمية = عدد القطع')}"` : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="${__('الكمية')}" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
+                        <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('زيادة')}" ${l.track ? 'disabled' : ''}>+</button>
                     </div></td>
-                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="الخصم" title="الخصم" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? 'خصم' : '0'}"></td>
+                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="${__('الخصم')}" title="${__('الخصم')}" class="input !px-2 !py-1 tabular-nums max-sm:!px-1 max-sm:text-center" placeholder="${NARROW.matches ? __('خصم') : '0'}"></td>
                     <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l, false).total)}</div></td>
-                    <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="حذف" aria-label="حذف">✕</button></td>
+                    <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="${__('حذف')}" aria-label="${__('حذف')}">✕</button></td>
                 </tr>`).join('');
             $('empty').classList.toggle('hidden', cart.length > 0);
             applyInvDisc(); renderInvDisc();
@@ -772,17 +773,17 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل', deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة'};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة')};
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">المتاح ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">الحد ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · الرصيد ${money(p.balance)}</span>` : ''}
+                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
-                    ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? ' (مربوط)' : ''))}</select>` : ''}
+                    ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
-                    ${['card', 'transfer'].includes(p.method) ? `<input data-p="${i}" data-f="reference" value="${esc(p.reference || '')}" class="input w-32 !py-1" placeholder="${p.method === 'card' ? 'رقم الموافقة' : 'رقم التحويل'}">` : ''}
-                    ${owe > 0.004 && !["deposit", "points", "gift_card"].includes(p.method) ? `<button type="button" data-pfill="${i}" class="rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" title="إضافة المتبقي لهذه الدفعة">+ الباقي <span class="tabular-nums">${money(owe)}</span></button>` : ''}
-                    <button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="حذف الدفعة">✕</button>
+                    ${['card', 'transfer'].includes(p.method) ? `<input data-p="${i}" data-f="reference" value="${esc(p.reference || '')}" class="input w-32 !py-1" placeholder="${p.method === 'card' ? __('رقم الموافقة') : __('رقم التحويل')}">` : ''}
+                    ${owe > 0.004 && !["deposit", "points", "gift_card"].includes(p.method) ? `<button type="button" data-pfill="${i}" class="rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" title="${__('إضافة المتبقي لهذه الدفعة')}">${__('+ الباقي')} <span class="tabular-nums">${money(owe)}</span></button>` : ''}
+                    <button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>
                 </div>`).join('');
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
             $('tPaid').textContent = money(paid);
@@ -791,7 +792,7 @@
             $('paySum').classList.toggle('hidden', !showSum); $('paySum').classList.toggle('flex', showSum);
             $('paySum').innerHTML = showSum ? pays.filter(p => +p.amount > 0).map(p => `<span class="badge gap-1 border border-slate-200 dark:border-slate-700">${names[p.method]} <b class="tabular-nums">${money(p.amount)}</b></span>`).join('') : '';
             const rest = t - paid;
-            $('lRest').textContent = rest < 0 ? 'الباقي للعميل' : 'المتبقي';
+            $('lRest').textContent = rest < 0 ? __('الباقي للعميل') : __('المتبقي');
             $('tRest').textContent = money(Math.abs(rest));
             $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
             syncPoints();
@@ -825,7 +826,7 @@
             const box = $('loyInfo'), pts = pointsOf(), byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
             const earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate);
             box.classList.toggle('hidden', !$('party').value); box.classList.toggle('flex', !!$('party').value);
-            box.innerHTML = `<span class="whitespace-nowrap">رصيد النقاط <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">يكسب <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> نقطة</span>`;
+            box.innerHTML = `<span class="whitespace-nowrap">${__('رصيد النقاط')} <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">${__('يكسب')} <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> ${__('نقطة')}</span>`;
             $('ptsBtn').classList.toggle('hidden', pointsMax() <= 0);
             if (!$('party').value && pays.some(p => p.method === 'points')) { pays = pays.filter(p => p.method !== 'points'); renderPays(); }
         }
@@ -857,27 +858,27 @@
         function giftDialog() {
             if (!cart.length) return;
             giftCard = null; $('giftForm').reset(); ['gPinBox', 'gInfo', 'gErr'].forEach(id => $(id).classList.add('hidden'));
-            $('gBtn').textContent = 'تحقق وأضف'; $('giftDlg').showModal(); $('gCode').focus();
+            $('gBtn').textContent = __('تحقق وأضف'); $('giftDlg').showModal(); $('gCode').focus();
         }
         $('giftForm')?.addEventListener('submit', async e => {
             e.preventDefault();
             const code = $('gCode').value.replace(/[^0-9A-Za-z]/g, ''), pin = $('gPin').value.trim();
             $('gErr').classList.add('hidden');
-            if (pays.some(p => p.method === 'gift_card' && p.gift_card === code)) { $('gErr').textContent = 'البطاقة مضافة في الدفعات.'; return $('gErr').classList.remove('hidden'); }
+            if (pays.some(p => p.method === 'gift_card' && p.gift_card === code)) { $('gErr').textContent = __('البطاقة مضافة في الدفعات.'); return $('gErr').classList.remove('hidden'); }
             try {
                 const res = await fetch(`{{ route('gift-cards.lookup') }}?code=${encodeURIComponent(code)}&pin=${encodeURIComponent(pin)}`, {headers: {'Accept': 'application/json'}});
                 const data = await res.json();
                 if (!res.ok) {
-                    if (res.status === 422 && /الرمز السري/.test(JSON.stringify(data.errors || {})) && $('gPinBox').classList.contains('hidden')) { $('gPinBox').classList.remove('hidden'); $('gPin').focus(); return; }
-                    throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر فحص البطاقة'));
+                    if (res.status === 422 && /الرمز السري|\bPIN\b/i.test(JSON.stringify(data.errors || {})) && $('gPinBox').classList.contains('hidden')) { $('gPinBox').classList.remove('hidden'); $('gPin').focus(); return; }
+                    throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || __('تعذّر فحص البطاقة')));
                 }
-                $('gInfo').innerHTML = `<div class="flex justify-between"><span>${esc(data.type_label)} <span dir="ltr">${esc(data.masked)}</span></span><b class="tabular-nums">${money(data.balance)}</b></div><div class="text-xs text-slate-500">${esc(data.holder || '')} ${data.expires_on ? '· صالحة حتى ' + data.expires_on : ''}</div>`;
+                $('gInfo').innerHTML = `<div class="flex justify-between"><span>${esc(data.type_label)} <span dir="ltr">${esc(data.masked)}</span></span><b class="tabular-nums">${money(data.balance)}</b></div><div class="text-xs text-slate-500">${esc(data.holder || '')} ${data.expires_on ? __('· صالحة حتى ') + data.expires_on : ''}</div>`;
                 $('gInfo').classList.remove('hidden');
                 if (data.problem) throw new Error(data.problem);
                 // البطاقة قبل النقد: تأخذ الأقل من رصيدها والباقي بعد الدفعات غير النقدية، والنقد ينقص بقدرها
                 const t = totals().total, nonCash = pays.filter(p => p.method !== 'cash').reduce((s, p) => s + (+p.amount || 0), 0);
                 const amount = Math.floor(Math.min(data.balance, $('payDlg').open ? qDue() : Math.max(0, t - nonCash)) * 100) / 100;
-                if (amount <= 0) throw new Error('المبلغ مغطى بالكامل بطرق أخرى — لا حاجة إلى بطاقة.');
+                if (amount <= 0) throw new Error(__('المبلغ مغطى بالكامل بطرق أخرى — لا حاجة إلى بطاقة.'));
                 let over = pays.reduce((s, p) => s + (+p.amount || 0), 0) + amount - t;
                 pays.filter(p => p.method === 'cash' && !p.fixed).forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
                 pays = pays.filter(p => p.method !== 'cash' || +p.amount > 0);
@@ -891,7 +892,7 @@
 
         // ===== المرتجع والاستبدال السريع =====
         let rInv = null, rM = 'exchange', exCredit = null;
-        const RM = [{k: 'exchange', n: 'استبدال'}, {k: 'cash', n: 'نقد'}, {k: 'card', n: 'شبكة'}, {k: 'transfer', n: 'تحويل'}, {k: 'credit', n: 'على الحساب'}, {k: 'gift_card', n: 'قسيمة رصيد'}];
+        const RM = [{k: 'exchange', n: __('استبدال')}, {k: 'cash', n: __('نقد')}, {k: 'card', n: __('شبكة')}, {k: 'transfer', n: __('تحويل')}, {k: 'credit', n: __('على الحساب')}, {k: 'gift_card', n: __('قسيمة رصيد')}];
         const qty3 = n => String(Math.round(n * 1000) / 1000);
         function returns() {
             if (!$('retDlg')) return;
@@ -908,28 +909,28 @@
                 if (!res.ok) throw new Error(errText(data));
                 rInv = data; rM = 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
                 $('rItems').querySelector('input[data-rq]:not([disabled])')?.focus();
-            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? 'المرتجع يحتاج إلى اتصال بالخادم.' : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
+            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? __('المرتجع يحتاج إلى اتصال بالخادم.') : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
         });
         function renderReturn() {
             const v = rInv;
             $('rHead').innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><a href="${v.show_url}" target="_blank" class="font-bold" dir="ltr">${esc(v.number)}</a><b class="tabular-nums">${money(v.total)}</b></div>
-                <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${esc(v.issued_at)}</bdi> · ${v.age_days === 0 ? 'اليوم' : 'منذ ' + v.age_days + ' يوم'} · ${esc(v.branch || '')} · ${esc(v.party?.name || v.buyer || 'عميل نقدي')}</div>
-                ${v.returns.length ? `<div class="mt-1 text-xs">مرتجعات سابقة: ${v.returns.map(r => `<a href="${r.url}" target="_blank" dir="ltr" class="underline">${esc(r.number)}</a> (${money(r.total)})`).join('، ')}</div>` : ''}`;
+                <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${esc(v.issued_at)}</bdi> · ${v.age_days === 0 ? __('اليوم') : __('منذ :x يوم').replace(':x', v.age_days)} · ${esc(v.branch || '')} · ${esc(v.party?.name || v.buyer || __('عميل نقدي'))}</div>
+                ${v.returns.length ? `<div class="mt-1 text-xs">${__('مرتجعات سابقة:')} ${v.returns.map(r => `<a href="${r.url}" target="_blank" dir="ltr" class="underline">${esc(r.number)}</a> (${money(r.total)})`).join(__('، '))}</div>` : ''}`;
             $('rItems').innerHTML = v.items.map((it, i) => `<div class="rounded-xl border border-slate-200 p-2.5 text-sm dark:border-slate-700 ${it.available <= 0 ? 'opacity-50' : ''}">
                 <div class="flex items-center gap-3">
-                    <div class="min-w-0 flex-1"><div class="font-medium">${esc(it.name)}</div><div class="text-xs text-slate-500">المباع ${qty3(it.quantity)}${it.returned ? ' · أُرجع ' + qty3(it.returned) : ''} · <span class="tabular-nums">${money(it.unit_refund)}</span> للقطعة</div></div>
-                    ${it.track ? '' : `<div class="flex items-center gap-1"><input type="number" min="0" max="${it.available}" step="any" value="0" data-rq="${i}" ${it.available <= 0 ? 'disabled' : ''} aria-label="كمية المرتجع" class="input w-20 !px-2 !py-1 text-center tabular-nums"><button type="button" data-rall="${i}" class="btn btn-ghost !px-2 !py-1 text-xs" ${it.available <= 0 ? 'disabled' : ''}>الكل ${qty3(it.available)}</button></div>`}
+                    <div class="min-w-0 flex-1"><div class="font-medium">${esc(it.name)}</div><div class="text-xs text-slate-500">${__('المباع')} ${qty3(it.quantity)}${it.returned ? ' · ' + __('أُرجع') + ' ' + qty3(it.returned) : ''} · <span class="tabular-nums">${money(it.unit_refund)}</span> ${__('للقطعة')}</div></div>
+                    ${it.track ? '' : `<div class="flex items-center gap-1"><input type="number" min="0" max="${it.available}" step="any" value="0" data-rq="${i}" ${it.available <= 0 ? 'disabled' : ''} aria-label="${__('كمية المرتجع')}" class="input w-20 !px-2 !py-1 text-center tabular-nums"><button type="button" data-rall="${i}" class="btn btn-ghost !px-2 !py-1 text-xs" ${it.available <= 0 ? 'disabled' : ''}>${__('الكل')} ${qty3(it.available)}</button></div>`}
                 </div>
-                ${it.track ? `<div class="mt-2 flex flex-wrap gap-1.5" dir="ltr">${it.serials.length ? it.serials.map(sn => `<label class="badge cursor-pointer gap-1 font-mono has-[:checked]:bg-brand-600 has-[:checked]:text-on-brand"><input type="checkbox" data-rsn="${i}" value="${esc(sn)}" class="sr-only">${esc(sn)}</label>`).join('') : '<span class="text-xs text-slate-500">أُرجعت كل القطع</span>'}</div>` : ''}
+                ${it.track ? `<div class="mt-2 flex flex-wrap gap-1.5" dir="ltr">${it.serials.length ? it.serials.map(sn => `<label class="badge cursor-pointer gap-1 font-mono has-[:checked]:bg-brand-600 has-[:checked]:text-on-brand"><input type="checkbox" data-rsn="${i}" value="${esc(sn)}" class="sr-only">${esc(sn)}</label>`).join('') : `<span class="text-xs text-slate-500">${__('أُرجعت كل القطع')}</span>`}</div>` : ''}
             </div>`).join('');
             const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length};
             if (off[rM]) rM = 'exchange';
-            $('rMethods').innerHTML = RM.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (x.k === 'credit' ? 'الفاتورة بدون عميل' : 'غير متاح') + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
+            $('rMethods').innerHTML = RM.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (x.k === 'credit' ? __('الفاتورة بدون عميل') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
             $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
             $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
-            const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? 'النقاط' : 'بطاقة الهدية');
-            $('rNote').textContent = ({exchange: 'يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.', gift_card: 'يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.', credit: 'يُخصم المبلغ من رصيد العميل.', cash: 'يُصرف من درج هذا الصندوق.', card: 'يُسجَّل ردًا على البطاقة من جهاز الشبكة.', transfer: 'يُسجَّل تحويلًا من الحساب المختار.'}[rM])
-                + (pre.length ? ` ما سُدِّد بـ${pre.join(' و')} يُردّ إليها تلقائيًا بنسبته.` : '');
+            const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : __('بطاقة الهدية'));
+            $('rNote').textContent = ({exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
+                + (pre.length ? ' ' + __('ما سُدِّد بـ:x يُردّ إليها تلقائيًا بنسبته.').replace(':x', pre.join(__(' و'))) : '');
             rSum();
         }
         function rLines() {
@@ -939,7 +940,7 @@
                 return {invoice_item_id: it.id, quantity: q, serials: it.track ? sn : undefined, refund: q * it.unit_refund};
             }).filter(l => l.quantity > 0);
         }
-        function rSum() { const ls = rLines(); $('rTotal').textContent = money(ls.reduce((s, l) => s + l.refund, 0)); $('rBtn').disabled = !ls.length; $('rBtn').textContent = rM === 'exchange' ? 'تنفيذ الاستبدال' : 'تنفيذ المرتجع'; }
+        function rSum() { const ls = rLines(); $('rTotal').textContent = money(ls.reduce((s, l) => s + l.refund, 0)); $('rBtn').disabled = !ls.length; $('rBtn').textContent = rM === 'exchange' ? __('تنفيذ الاستبدال') : __('تنفيذ المرتجع'); }
         $('rItems')?.addEventListener('input', rSum);
         $('rItems')?.addEventListener('change', rSum);
         $('rItems')?.addEventListener('click', e => { const b = e.target.closest('[data-rall]'); if (b) { const i = +b.dataset.rall; document.querySelector(`#rItems input[data-rq="${i}"]`).value = rInv.items[i].available; rSum(); } });
@@ -948,7 +949,7 @@
         $('rForm')?.addEventListener('submit', async e => {
             e.preventDefault();
             const items = rLines(); if (!items.length) return;
-            if (!OPEN) { $('rErr').textContent = 'افتح وردية على الصندوق أولًا.'; return $('rErr').classList.remove('hidden'); }
+            if (!OPEN) { $('rErr').textContent = __('افتح وردية على الصندوق أولًا.'); return $('rErr').classList.remove('hidden'); }
             const refund = {method: rM};
             if (rM === 'card') Object.assign(refund, {payment_terminal_id: +$('rTerm').value, reference: $('rCardRef').value || null});
             if (rM === 'transfer') Object.assign(refund, {financial_account_id: +$('rAcc').value, reference: $('rTrRef').value || null});
@@ -966,21 +967,21 @@
                     if (p.track) p.sn = [...new Set([...p.sn, ...(l.serials || [])])];
                 });
                 renderHits();
-                const names = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'على الحساب', points: 'نقاط', gift_card: 'قسيمة'};
+                const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), points: __('نقاط'), gift_card: __('قسيمة')};
                 $('rForm').classList.add('hidden'); $('rFind').classList.add('hidden');
-                $('rDone').innerHTML = `<div class="text-lg font-bold">تم إصدار إشعار دائن <a href="${data.show_url}" target="_blank" dir="ltr" class="underline">${esc(data.number)}</a></div>
+                $('rDone').innerHTML = `<div class="text-lg font-bold">${__('تم إصدار إشعار دائن')} <a href="${data.show_url}" target="_blank" dir="ltr" class="underline">${esc(data.number)}</a></div>
                     <div class="mt-1 text-3xl font-bold tabular-nums">${money(data.total)}</div>
                     <div class="mt-1 text-sm text-slate-500">${data.refunds.filter(r => r.amount > 0).map(r => names[r.method] + ' ' + money(r.amount)).join(' · ')}</div>
-                    ${data.credit ? `<div class="mx-auto mt-3 max-w-sm rounded-xl border border-dashed border-slate-400 p-3 text-sm dark:border-slate-500">القسيمة <b dir="ltr">${esc(data.credit.masked)}</b> · الرصيد <b class="tabular-nums">${money(data.credit.balance)}</b>${data.credit.pin ? ` · الرمز <b dir="ltr">${esc(data.credit.pin)}</b>` : ''}${data.exchange ? '<div class="mt-1 text-xs text-slate-500">أُضيفت للسلة — أضف الأصناف البديلة ثم ادفع.</div>' : ''}</div>` : ''}
-                    <div class="mt-4 grid grid-cols-2 gap-2"><a href="${data.print_url}" target="_blank" class="btn btn-primary">طباعة الإشعار</a>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">طباعة القسيمة</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
-                    <button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('retDlg').close()">${data.exchange ? 'متابعة الاستبدال' : 'تم'} <kbd class="kbd">Esc</kbd></button>`;
+                    ${data.credit ? `<div class="mx-auto mt-3 max-w-sm rounded-xl border border-dashed border-slate-400 p-3 text-sm dark:border-slate-500">${__('القسيمة')} <b dir="ltr">${esc(data.credit.masked)}</b> · ${__('الرصيد')} <b class="tabular-nums">${money(data.credit.balance)}</b>${data.credit.pin ? ` · ${__('الرمز')} <b dir="ltr">${esc(data.credit.pin)}</b>` : ''}${data.exchange ? `<div class="mt-1 text-xs text-slate-500">${__('أُضيفت للسلة — أضف الأصناف البديلة ثم ادفع.')}</div>` : ''}</div>` : ''}
+                    <div class="mt-4 grid grid-cols-2 gap-2"><a href="${data.print_url}" target="_blank" class="btn btn-primary">${__('طباعة الإشعار')}</a>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">${__('طباعة القسيمة')}</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
+                    <button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('retDlg').close()">${data.exchange ? __('متابعة الاستبدال') : __('تم')} <kbd class="kbd">Esc</kbd></button>`;
                 $('rDone').classList.remove('hidden');
                 if (data.exchange && data.credit) {
                     exCredit = {...data.credit, from: rInv.number, added: false};
                     if (data.party_id && !$('party').value && !cart.length) { $('party').value = data.party_id; $('party').dispatchEvent(new Event('change')); }
                     render();
                 }
-            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? 'المرتجع يحتاج إلى اتصال بالخادم.' : err.message; $('rErr').classList.remove('hidden'); }
+            } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? __('المرتجع يحتاج إلى اتصال بالخادم.') : err.message; $('rErr').classList.remove('hidden'); }
             finally { $('rBtn').disabled = false; }
         });
         // رصيد الاستبدال: دفعة بطاقة على السلة بالأقل من رصيدها والإجمالي، والنقد غير المعدّل يأخذ الباقي
@@ -995,13 +996,13 @@
             if (p) p.amount = money(amt);
             const cash = pays.filter(x => x.method === 'cash');
             if (cash.length === 1 && !cash[0].touched) cash[0].amount = money(Math.max(0, t - amt - others));
-            const rest = t > exCredit.balance + 0.004 ? `يدفع العميل الفرق <b class="tabular-nums">${money(t - exCredit.balance)}</b>` : t > 0 ? `يبقى على القسيمة <b class="tabular-nums">${money(exCredit.balance - amt)}</b>` : 'أضف الأصناف البديلة';
-            b.innerHTML = `<div class="min-w-0 flex-1"><div class="font-semibold">استبدال من <bdi dir="ltr" class="whitespace-nowrap">${esc(exCredit.from)}</bdi></div><div class="text-xs text-slate-500">رصيد <b class="tabular-nums">${money(exCredit.balance)}</b> · ${rest}</div></div><button type="button" class="text-slate-400" onclick="POS.dropExchange()" aria-label="إلغاء الاستبدال" title="إلغاء الاستبدال (يبقى الرصيد على القسيمة)">✕</button>`;
+            const rest = t > exCredit.balance + 0.004 ? `${__('يدفع العميل الفرق')} <b class="tabular-nums">${money(t - exCredit.balance)}</b>` : t > 0 ? `${__('يبقى على القسيمة')} <b class="tabular-nums">${money(exCredit.balance - amt)}</b>` : __('أضف الأصناف البديلة');
+            b.innerHTML = `<div class="min-w-0 flex-1"><div class="font-semibold">${__('استبدال من')} <bdi dir="ltr" class="whitespace-nowrap">${esc(exCredit.from)}</bdi></div><div class="text-xs text-slate-500">${__('رصيد')} <b class="tabular-nums">${money(exCredit.balance)}</b> · ${rest}</div></div><button type="button" class="text-slate-400" onclick="POS.dropExchange()" aria-label="${__('إلغاء الاستبدال')}" title="${__('إلغاء الاستبدال (يبقى الرصيد على القسيمة)')}">✕</button>`;
             b.classList.remove('hidden'); b.classList.add('flex');
         }
         function dropExchange() {
             if (!exCredit) return;
-            flash(`الرصيد باقٍ على القسيمة ${exCredit.masked}`);
+            flash(__('الرصيد باقٍ على القسيمة :x').replace(':x', exCredit.masked));
             pays = pays.filter(x => !(x.method === 'gift_card' && x.gift_card === exCredit.code)); exCredit = null;
             if (!pays.length) pays = [{method: 'cash', amount: '0.00'}];
             render();
@@ -1044,7 +1045,7 @@
             if (dq <= 0) return;
             audit(q ? 'qty_reduced' : 'line_removed', {product_id: l.id, item: l.name + (l.unit ? ' · ' + l.unit : ''), quantity: dq, amount: Math.max(0, before.total - (q ? line(l).total : 0))});
         }
-        const errText = data => data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر إصدار الفاتورة');
+        const errText = data => data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || __('تعذّر إصدار الفاتورة'));
         class NetError extends Error {}
 
         function afterSale(data) {
@@ -1069,12 +1070,12 @@
         function renderApproval() {
             const b = $('apBadge'); if (!b) return;
             b.classList.toggle('hidden', !approval); b.classList.toggle('flex', !!approval);
-            if (approval) b.innerHTML = `<span>🔑</span><span class="flex-1">خصم بموافقة <b>${esc(approval.approver)}</b> حتى <bdi class="whitespace-nowrap tabular-nums">${pctTxt(approval.percent)}%</bdi></span><button type="button" class="text-slate-400" onclick="POS.dropApproval()" title="إلغاء الموافقة" aria-label="إلغاء الموافقة">✕</button>`;
+            if (approval) b.innerHTML = `<span>🔑</span><span class="flex-1">${__('خصم بموافقة')} <b>${esc(approval.approver)}</b> ${__('حتى')} <bdi class="whitespace-nowrap tabular-nums">${pctTxt(approval.percent)}%</bdi></span><button type="button" class="text-slate-400" onclick="POS.dropApproval()" title="${__('إلغاء الموافقة')}" aria-label="${__('إلغاء الموافقة')}">✕</button>`;
         }
         function askApproval(i = null, prev = 0) {
             apPending = i === null ? null : {i, prev};
             const l = i === null ? cart.reduce((a, x) => discPct(x) > discPct(a) ? x : a, cart[0]) : cart[i];
-            $('apInfo').innerHTML = `خصم «${esc(l.name)}» <bdi class="font-semibold tabular-nums">${pctTxt(discPct(l))}%</bdi> أعلى من حدك (<bdi class="tabular-nums">${pctTxt(DISC_LIMIT)}%</bdi>). اطلب من المدير إدخال رمزه للموافقة.`;
+            $('apInfo').innerHTML = `${__('خصم «:x»').replace(':x', esc(l.name))} <bdi class="font-semibold tabular-nums">${pctTxt(discPct(l))}%</bdi> ${__('أعلى من حدك (')}<bdi class="tabular-nums">${pctTxt(DISC_LIMIT)}%</bdi>). ${__('اطلب من المدير إدخال رمزه للموافقة.')}`;
             $('apPin').value = ''; $('apErr').classList.add('hidden');
             $('apDlg').showModal(); $('apPin').focus();
         }
@@ -1088,7 +1089,7 @@
             $('apBtn').disabled = true; $('apErr').classList.add('hidden');
             try {
                 let res;
-                try { res = await post(`{{ route('pos.approve') }}`, {cash_register_id: register, pin: $('apPin').value, percent: maxDisc(), amount: cart.reduce((s, l) => s + (+l.discount || 0), 0), reason: $('apReason').value || null}); } catch { throw new Error('موافقة المدير تحتاج إلى اتصال بالخادم.'); }
+                try { res = await post(`{{ route('pos.approve') }}`, {cash_register_id: register, pin: $('apPin').value, percent: maxDisc(), amount: cart.reduce((s, l) => s + (+l.discount || 0), 0), reason: $('apReason').value || null}); } catch { throw new Error(__('موافقة المدير تحتاج إلى اتصال بالخادم.')); }
                 const data = await res.json();
                 if (!res.ok) throw new Error(errText(data));
                 approval = data; apPending = null; $('apReason').value = '';
@@ -1127,12 +1128,12 @@
                 if (!res.ok) throw new Error(errText(data));
                 setNet(true);
                 $('dNum').textContent = data.number;
-                $('dChange').textContent = data.change_due > 0 ? 'الباقي للعميل: ' + money(data.change_due) : 'الإجمالي ' + money(data.total);
+                $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
                 $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
-                $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = 'تم النسخ ✓');
-                $('dLink').textContent = 'نسخ الرابط';
+                $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = __('تم النسخ ✓'));
+                $('dLink').textContent = __('نسخ الرابط');
                 $('waPhone').value = data.phone || ''; share = data.share_text;
-                $('dPts').textContent = data.points_earned > 0 ? `كسب العميل ${data.points_earned.toLocaleString('en')} نقطة · الرصيد ${(+data.points_balance).toLocaleString('en')}` : '';
+                $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
                 afterSale(data);
                 $('done').showModal();
@@ -1158,11 +1159,11 @@
                 for (const p of pays) {
                     const amt = +p.amount || 0, t = p.method === 'card' && amt > 0 ? localTerm(p.payment_terminal_id) : null;
                     if (!t || (p.tx && p.tx.amount === amt && p.tx.terminal === t.id)) continue;
-                    if (p.tx) throw new Error(`وافق الجهاز سابقًا على ${money(p.tx.amount)} لهذه الدفعة. أعد المبلغ نفسه، أو ألغِ العملية من الجهاز ثم ابدأ فاتورة جديدة.`);
-                    st.textContent = `جارٍ إرسال ${money(amt)} إلى «${t.name}»…`; st.classList.remove('hidden');
+                    if (p.tx) throw new Error(__('وافق الجهاز سابقًا على :x لهذه الدفعة. أعد المبلغ نفسه، أو ألغِ العملية من الجهاز ثم ابدأ فاتورة جديدة.').replace(':x', money(p.tx.amount)));
+                    st.textContent = __('جارٍ إرسال :x إلى «:y»…').replace(':x', money(amt)).replace(':y', t.name); st.classList.remove('hidden');
                     let r;
-                    try { r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, m => st.textContent = `${t.name}: ${m}`); } catch (e) { throw new Error(e.message || 'تعذّر الاتصال بالخادم.'); }
-                    if (!r.approved) throw new Error('عملية الشبكة لم تكتمل: ' + (r.message || r.status));
+                    try { r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, m => st.textContent = `${t.name}: ${m}`); } catch (e) { throw new Error(e.message || __('تعذّر الاتصال بالخادم.')); }
+                    if (!r.approved) throw new Error(__('عملية الشبكة لم تكتمل: ') + (r.message || r.status));
                     p.tx = {uuid: r.uuid, amount: amt, terminal: t.id}; p.reference = r.rrn;
                 }
             } finally { st.classList.add('hidden'); }
@@ -1170,14 +1171,14 @@
 
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
         function offlineBlock() {
-            const lead = 'لا يوجد اتصال بالخادم. ';
-            if (requestId) return lead + (requestId.startsWith('w') ? 'تسليم الطلب الإلكتروني' : 'طلب الفاتورة من الموظف') + ' يحتاج إلى اتصال — علّقه وأكمله لاحقًا.';
+            const lead = __('لا يوجد اتصال بالخادم. ');
+            if (requestId) return lead + (requestId.startsWith('w') ? __('تسليم الطلب الإلكتروني') : __('طلب الفاتورة من الموظف')) + __(' يحتاج إلى اتصال — علّقه وأكمله لاحقًا.');
             const bad = pays.filter(p => (+p.amount || 0) > 0 && !OFFLINE_OK.includes(p.method));
-            if (bad.length) return lead + 'العربون والنقاط وبطاقات الهدايا تحتاج إلى اتصال. ادفع نقدًا أو بالشبكة.';
-            if (pays.some(p => p.method === 'card' && (+p.amount || 0) > 0 && integrated(p.payment_terminal_id))) return lead + 'جهاز الشبكة المربوط يحتاج إلى اتصال — اختر جهازًا يدويًا واكتب رقم الموافقة.';
-            if (pays.some(p => p.method === 'credit' && (+p.amount || 0) > 0) && !$('party').value) return lead + 'البيع الآجل يتطلب اختيار عميل.';
+            if (bad.length) return lead + __('العربون والنقاط وبطاقات الهدايا تحتاج إلى اتصال. ادفع نقدًا أو بالشبكة.');
+            if (pays.some(p => p.method === 'card' && (+p.amount || 0) > 0 && integrated(p.payment_terminal_id))) return lead + __('جهاز الشبكة المربوط يحتاج إلى اتصال — اختر جهازًا يدويًا واكتب رقم الموافقة.');
+            if (pays.some(p => p.method === 'credit' && (+p.amount || 0) > 0) && !$('party').value) return lead + __('البيع الآجل يتطلب اختيار عميل.');
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-            if (paid - t < -0.009) return lead + 'المدفوع أقل من الإجمالي.';
+            if (paid - t < -0.009) return lead + __('المدفوع أقل من الإجمالي.');
             return null;
         }
 
@@ -1186,7 +1187,7 @@
         const queue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
         const saveQueue = q => { localStorage.setItem(QKEY, JSON.stringify(q)); renderNet(); };
         const synced = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch { return []; } };
-        const PAY_NAMES = {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'آجل'};
+        const PAY_NAMES = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل')};
         let lastOff = null;
 
         function saveOffline(body) {
@@ -1201,11 +1202,11 @@
                 status: 'pending', error: null,
             };
             const q = queue(); q.push(entry);
-            try { saveQueue(q); } catch { const box = $('payDlg').open ? $('qErr') : $('err'); box.textContent = 'ذاكرة الجهاز ممتلئة — لم تُحفظ الفاتورة.'; box.classList.remove('hidden'); return; }
+            try { saveQueue(q); } catch { const box = $('payDlg').open ? $('qErr') : $('err'); box.textContent = __('ذاكرة الجهاز ممتلئة — لم تُحفظ الفاتورة.'); box.classList.remove('hidden'); return; }
             lastOff = entry;
             afterSale({number: entry.ref, total: entry.total, change_due: entry.change});
             $('oNum').textContent = entry.ref;
-            $('oChange').textContent = entry.change > 0 ? 'الباقي للعميل: ' + money(entry.change) : 'الإجمالي ' + money(entry.total);
+            $('oChange').textContent = entry.change > 0 ? __('الباقي للعميل: ') + money(entry.change) : __('الإجمالي ') + money(entry.total);
             $('offDone').showModal();
         }
 
@@ -1213,7 +1214,7 @@
         function printReceipt(e) {
             if (!e) return;
             const w = window.open('', '_blank', 'width=420,height=640');
-            if (!w) return flash('اسمح بالنوافذ المنبثقة للطباعة');
+            if (!w) return flash(__('اسمح بالنوافذ المنبثقة للطباعة'));
             const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
             w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(e.ref)}</title><style>
                 @page{size:80mm auto;margin:3mm} body{font-family:system-ui,sans-serif;width:74mm;margin:0 auto;font-size:12px;color:#000}
@@ -1221,13 +1222,13 @@
                 td{padding:2px 0;vertical-align:top} .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} hr{border:0;border-top:1px dashed #000;margin:6px 0}
                 .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} .big{font-size:15px;font-weight:700}</style></head><body>
                 <h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
-                <div class="box">إيصال مؤقت — بيع بدون اتصال</div>
-                <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">العميل: ${esc(e.party)}</div>` : ''}<hr>
+                <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
+                <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">${__('العميل:')} ${esc(e.party)}</div>` : ''}<hr>
                 <table>${e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('')}</table><hr>
-                <table><tr><td>الضريبة (مشمولة)</td><td class="n">${money(e.vat)}</td></tr><tr class="big"><td>الإجمالي</td><td class="n">${money(e.total)}</td></tr>
+                <table><tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr><tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>
                 ${e.pays.map(p => `<tr><td>${PAY_NAMES[p.m] || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('')}
-                ${e.change > 0 ? `<tr><td>الباقي</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
-                <p class="c muted">هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.</p>
+                ${e.change > 0 ? `<tr><td>${__('الباقي')}</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
+                <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>
                 <script>onload=()=>{print();setTimeout(()=>close(),300)}<\/script></body></html>`);
             w.document.close();
         }
@@ -1240,27 +1241,27 @@
             if (!b) return;
             b.className = 'badge items-center gap-1.5 whitespace-nowrap ' + (online && !q.length ? 'hidden ' : 'inline-flex ') + (failed ? ' bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : online ? ' bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' : ' bg-slate-900 text-white dark:bg-white dark:text-slate-900');
             b.innerHTML = `<span class="size-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-current'} ${syncing ? 'animate-pulse' : ''}"></span>` +
-                (online ? '' : 'بدون اتصال') + (q.length ? `${online ? '' : ' · '}${syncing ? 'مزامنة' : 'على الجهاز'} ${q.length}` : '') + (failed ? ` · ${failed} تحتاج مراجعة` : '');
+                (online ? '' : __('بدون اتصال')) + (q.length ? `${online ? '' : ' · '}${syncing ? __('مزامنة') : __('على الجهاز')} ${q.length}` : '') + (failed ? ` · ${failed} ${__('تحتاج مراجعة')}` : '');
             if ($('syncDlg').open) renderSync();
         }
         function renderSync() {
             const q = queue(), ok = synced();
-            $('sState').textContent = (online ? 'متصل بالخادم.' : 'لا يوجد اتصال — البيع النقدي والشبكة اليدوية يُحفظ هنا ويتزامن تلقائيًا.') + ' الفواتير محفوظة في متصفح هذا الجهاز فقط.';
+            $('sState').textContent = (online ? __('متصل بالخادم.') : __('لا يوجد اتصال — البيع النقدي والشبكة اليدوية يُحفظ هنا ويتزامن تلقائيًا.')) + __(' الفواتير محفوظة في متصفح هذا الجهاز فقط.');
             $('syncList').innerHTML = (q.length ? q.map((e, i) => `<div class="rounded-xl border p-3 text-sm ${e.status === 'failed' ? 'border-rose-300 dark:border-rose-800' : 'border-slate-200 dark:border-slate-700'}">
                     <div class="flex items-center justify-between gap-2"><b dir="ltr">${esc(e.ref)}</b><span class="tabular-nums font-bold">${money(e.total)}</span></div>
-                    <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at))}</bdi> · ${e.lines.length} صنف${e.party ? ' · ' + esc(e.party) : ''} · ${e.pays.map(p => PAY_NAMES[p.m] || p.m).join(' + ')}</div>
+                    <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at))}</bdi> · ${e.lines.length} ${__('صنف')}${e.party ? ' · ' + esc(e.party) : ''} · ${e.pays.map(p => PAY_NAMES[p.m] || p.m).join(' + ')}</div>
                     ${e.status === 'failed' ? `<div class="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">${esc(e.error)}</div>` : ''}
-                    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">إيصال مؤقت</button>
-                    ${e.status === 'failed' ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qretry="${i}">إعادة المحاولة</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-qdel="${i}">حذف من الجهاز</button>` : '<span class="self-center text-xs text-slate-500">بانتظار المزامنة</span>'}</div>
-                </div>`).join('') : '<p class="py-4 text-center text-sm text-slate-500">لا توجد فواتير بانتظار المزامنة.</p>')
-                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">تمت مزامنتها مؤخرًا</div>` + ok.slice(0, 8).map(x => `<a href="${x.url}" class="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span>←</span><b dir="ltr">${esc(x.number)}</b></a>`).join('') : '');
+                    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">${__('إيصال مؤقت')}</button>
+                    ${e.status === 'failed' ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qretry="${i}">${__('إعادة المحاولة')}</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-qdel="${i}">${__('حذف من الجهاز')}</button>` : `<span class="self-center text-xs text-slate-500">${__('بانتظار المزامنة')}</span>`}</div>
+                </div>`).join('') : `<p class="py-4 text-center text-sm text-slate-500">${__('لا توجد فواتير بانتظار المزامنة.')}</p>`)
+                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">${__('تمت مزامنتها مؤخرًا')}</div>` + ok.slice(0, 8).map(x => `<a href="${x.url}" class="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span>←</span><b dir="ltr">${esc(x.number)}</b></a>`).join('') : '');
             $('syncBtn').disabled = syncing || !q.some(x => x.status === 'pending');
         }
         $('syncList').addEventListener('click', ev => {
             const q = queue(), t = ev.target.closest('button'); if (!t) return;
             if (t.dataset.qprint) printReceipt(q[+t.dataset.qprint]);
             if (t.dataset.qretry) { q[+t.dataset.qretry].status = 'pending'; q[+t.dataset.qretry].error = null; saveQueue(q); syncNow(); }
-            if (t.dataset.qdel && confirm('حذف الفاتورة من الجهاز؟ لن تُسجَّل في النظام — سجّلها يدويًا إذا بِيعت فعلًا.')) { q.splice(+t.dataset.qdel, 1); saveQueue(q); }
+            if (t.dataset.qdel && confirm(__('حذف الفاتورة من الجهاز؟ لن تُسجَّل في النظام — سجّلها يدويًا إذا بِيعت فعلًا.'))) { q.splice(+t.dataset.qdel, 1); saveQueue(q); }
         });
 
         // يرسل الطابور بالترتيب. 422 = تحتاج مراجعة (تبقى وتكمل اللي بعدها)، الشبكة/الخادم = نوقف ونعيد بعدين
@@ -1272,7 +1273,7 @@
                     let res;
                     try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; }
                     if (res.status === 419 && await refreshCsrf()) { try { res = await post(`{{ route('pos.store') }}`, e.body, 20000); } catch { setNet(false); break; } }
-                    if (res.status === 401 || res.status === 419) { flash('انتهت الجلسة — سجّل الدخول من جديد لإكمال المزامنة'); break; }
+                    if (res.status === 401 || res.status === 419) { flash(__('انتهت الجلسة — سجّل الدخول من جديد لإكمال المزامنة')); break; }
                     if (res.status >= 500 || res.status === 429) { break; }
                     setNet(true);
                     const data = await res.json().catch(() => ({}));
@@ -1304,7 +1305,7 @@
         // ===== الدفع السريع =====
         const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقًا تبقى كما هي
         const isPre = p => PRE.includes(p.method) || p.fixed; // fixed = مبلغ جزئي سجّله الكاشير بطريقة، والباقي بطريقة أخرى
-        const QM = [{k: 'cash', n: 'نقد'}, {k: 'card', n: 'شبكة'}, {k: 'transfer', n: 'تحويل'}, {k: 'credit', n: 'آجل'}];
+        const QM = [{k: 'cash', n: __('نقد')}, {k: 'card', n: __('شبكة')}, {k: 'transfer', n: __('تحويل')}, {k: 'credit', n: __('آجل')}];
         let qm = 'cash';
         const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
@@ -1321,25 +1322,25 @@
             qm = k;
             $('qMethods').innerHTML = QM.map(x => {
                 const off = (x.k === 'card' && !terminals.length) || (x.k === 'transfer' && !accounts.length) || (x.k === 'credit' && !$('party').value);
-                return `<button type="button" role="tab" aria-selected="${x.k === qm}" data-qm="${x.k}" ${off ? 'disabled title="' + (x.k === 'credit' ? 'اختر عميلًا للبيع الآجل' : 'غير متاح') + '"' : ''} class="btn ${x.k === qm ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`;
+                return `<button type="button" role="tab" aria-selected="${x.k === qm}" data-qm="${x.k}" ${off ? 'disabled title="' + (x.k === 'credit' ? __('اختر عميلًا للبيع الآجل') : __('غير متاح')) + '"' : ''} class="btn ${x.k === qm ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`;
             }).join('');
             document.querySelectorAll('#payDlg [data-panel]').forEach(el => { const on = el.dataset.panel === qm; el.classList.toggle('hidden', !on); if (el.dataset.panel !== 'cash' && el.dataset.panel !== 'credit') el.classList.toggle('grid', on); });
-            if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `يُسجَّل المبلغ <b class="tabular-nums">${money(qDue())}</b> على حساب <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
+            if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
             $('qErr').classList.add('hidden');
             const f = qm === 'cash' ? $('qTender') : qm === 'card' ? $('qCardAmt') : qm === 'transfer' ? $('qTrAmt') : $('qBtn');
             f.focus(); if (f.select) f.select();
         }
         function qChange() {
             const due = qDue(), got = num($('qTender').value || 0), d = Math.round((got - due) * 100) / 100;
-            $('qChangeL').textContent = d < 0 ? 'ناقص' : 'الباقي للعميل';
+            $('qChangeL').textContent = d < 0 ? __('ناقص') : __('الباقي للعميل');
             $('qChange').textContent = money(Math.abs(d));
             $('qChange').className = 'text-2xl font-bold tabular-nums ' + (d < -0.004 ? 'text-rose-600' : d > 0.004 ? 'text-emerald-600' : '');
         }
         function quickPay() {
-            if (!cart.length) return flash('السلة فارغة');
-            if ($('payBtn').disabled) return flash('افتح وردية أولًا');
+            if (!cart.length) return flash(__('السلة فارغة'));
+            if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());
-            if (short.length) return flash('الكمية غير كافية: ' + short.map(p => `${p.name} (المتوفر ${Math.max(0, p.stock)})`).join('، '));
+            if (short.length) return flash(__('الكمية غير كافية: ') + short.map(p => `${p.name} (${__('المتوفر')} ${Math.max(0, p.stock)})`).join(__('، ')));
             setSplit(false);
             pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
             if (!pays.length) pays = [{method: 'cash', amount: money(totals().total)}];
@@ -1351,12 +1352,19 @@
         function qRefresh() {
             const due = qDue(), pre = pays.filter(isPre);
             $('qDue').textContent = money(due);
-            $('qDueL').textContent = pre.length ? 'المتبقي' : 'المطلوب';
-            const names = {deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة', cash: 'نقد', card: 'شبكة', transfer: 'تحويل'};
-            $('qPre').innerHTML = pre.length ? `<span class="badge gap-1">الإجمالي ${sarHtml(totals().total)}</span>` + pre.map(p => `<span class="badge gap-1.5 border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">${names[p.method]}${p.masked ? ' <span dir="ltr">' + esc(p.masked) + '</span>' : ''} <b>${sarHtml(+p.amount)}</b><button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="حذف الدفعة">✕</button></span>`).join('') : '';
-            $('qPre').classList.toggle('hidden', !pre.length); $('qPre').classList.toggle('flex', !!pre.length);
+            $('qDueL').textContent = pre.length ? __('المتبقي') : __('المطلوب');
+            const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل')};
+            const paidPre = pre.reduce((t, p) => t + (+p.amount || 0), 0);
+            $('qPre').innerHTML = pre.length ? `<table class="w-full text-sm"><tbody>${pre.map(p => `<tr class="border-b border-slate-100 dark:border-slate-800">
+                    <td class="px-3 py-2 font-medium">${names[p.method]}${p.masked ? ' <span class="text-xs text-slate-500" dir="ltr">' + esc(p.masked) + '</span>' : ''}</td>
+                    <td class="px-3 py-2 text-end font-semibold">${sarHtml(+p.amount)}</td>
+                    <td class="w-10 px-2 text-center"><button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button></td></tr>`).join('')}</tbody>
+                <tfoot class="bg-slate-50 dark:bg-slate-800/60"><tr><td class="px-3 py-1.5 text-slate-500">${__('الإجمالي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(totals().total)}</td><td></td></tr>
+                <tr><td class="px-3 py-1.5 text-slate-500">${__('المدفوع')}</td><td class="px-3 py-1.5 text-end">${sarHtml(paidPre)}</td><td></td></tr>
+                <tr class="font-bold"><td class="px-3 py-1.5">${__('المتبقي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(due)}</td><td></td></tr></tfoot></table>` : '';
+            $('qPre').classList.toggle('hidden', !pre.length);
             $('qTender').value = money(due); $('qCardAmt').value = money(due); $('qTrAmt').value = money(due);
-            $('qNotes').innerHTML = notes(due).map(v => `<button type="button" data-note="${v}" class="btn btn-ghost !px-3 !py-1.5 tabular-nums">${v === due ? 'المبلغ نفسه' : money(v).replace('.00', '')}</button>`).join('');
+            $('qNotes').innerHTML = notes(due).map(v => `<button type="button" data-note="${v}" class="btn btn-ghost !px-3 !py-1.5 tabular-nums">${v === due ? __('المبلغ نفسه') : money(v).replace('.00', '')}</button>`).join('');
             $('qCardRef').value = ''; $('qTrRef').value = '';
             qChange();
         }
@@ -1390,7 +1398,7 @@
             e.preventDefault();
             if (split) {
                 const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-                if (paid + 0.004 < t) { $('qErr').textContent = `المدفوع أقل من الإجمالي بـ ${money(t - paid)} — أضف دفعة أو «آجل».`; $('qErr').classList.remove('hidden'); return; }
+                if (paid + 0.004 < t) { $('qErr').textContent = __('المدفوع أقل من الإجمالي بـ :x — أضف دفعة أو «آجل».').replace(':x', money(t - paid)); $('qErr').classList.remove('hidden'); return; }
                 return submit();
             }
             const due = qDue(), pre = pays.filter(isPre);
@@ -1404,12 +1412,12 @@
             if (due > 0) {
                 if (qm === 'cash') {
                     const got = num($('qTender').value || 0);
-                    if (!(got > 0)) return fail('أدخل المبلغ المستلم.', $('qTender'));
+                    if (!(got > 0)) return fail(__('أدخل المبلغ المستلم.'), $('qTender'));
                     pay = {method: 'cash', amount: money(got)};
                     if (got + 0.004 < due) return partial(pay);
                 } else if (qm === 'card' || qm === 'transfer') {
                     const el = qm === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
-                    if (!(amt > 0)) return fail('أدخل المبلغ.', el);
+                    if (!(amt > 0)) return fail(__('أدخل المبلغ.'), el);
                     pay = qm === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
                         : {method: 'transfer', amount: money(amt), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()};
                     if (amt + 0.004 < due) return partial(pay);
@@ -1438,7 +1446,7 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : 'عميل نقدي', type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent};
         }
         function restoreSnap(x) {
             clear();
@@ -1454,13 +1462,13 @@
             }).filter(l => l.qty > 0);
             if (x.requestId && x.acceptUrl && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
             syncDeposit(); render(); renderHits();
-            if (lost.length) flash('قطع بِيعت بعد التعليق وحُذفت: ' + lost.join('، '));
+            if (lost.length) flash(__('قطع بِيعت بعد التعليق وحُذفت: ') + lost.join(__('، ')));
         }
         function park(silent = false) {
-            if (!cart.length) return silent || flash('لا يوجد أصناف لتعليقها');
+            if (!cart.length) return silent || flash(__('لا يوجد أصناف لتعليقها'));
             saveParked([...parkedList(), snapshot()]);
             clear(); renderHits();
-            if (!silent) flash('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)');
+            if (!silent) flash(__('تم تعليق الفاتورة — استرجعها من «المعلقة» (F7)'));
             focusScan();
         }
         function parked() {
@@ -1470,20 +1478,20 @@
                 <div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <div class="min-w-0 flex-1">
                         <div class="truncate font-semibold">${esc(x.partyName)}${x.requestNo ? ` <span class="badge">${esc(x.requestNo)}</span>` : ''}</div>
-                        <div class="truncate text-xs text-slate-500">${x.cart.length} صنف · ${esc(x.cart.slice(0, 3).map(l => l.name).join('، '))}${x.cart.length > 3 ? '…' : ''}</div>
+                        <div class="truncate text-xs text-slate-500">${x.cart.length} ${__('صنف')} · ${esc(x.cart.slice(0, 3).map(l => l.name).join(__('، ')))}${x.cart.length > 3 ? '…' : ''}</div>
                         <div class="text-xs text-slate-500" dir="ltr">${fmt.format(new Date(x.at))}</div>
                     </div>
                     <b class="tabular-nums">${money(x.total)}</b>
-                    <button type="button" data-restore="${x.id}" class="btn btn-primary !px-3 !py-1.5">استرجاع</button>
-                    <button type="button" data-drop="${x.id}" class="text-rose-600" title="حذف" aria-label="حذف">✕</button>
-                </div>`).join('') : '<div class="py-8 text-center text-sm text-slate-500">لا توجد فواتير معلقة</div>';
+                    <button type="button" data-restore="${x.id}" class="btn btn-primary !px-3 !py-1.5">${__('استرجاع')}</button>
+                    <button type="button" data-drop="${x.id}" class="text-rose-600" title="${__('حذف')}" aria-label="${__('حذف')}">✕</button>
+                </div>`).join('') : `<div class="py-8 text-center text-sm text-slate-500">${__('لا توجد فواتير معلقة')}</div>`;
             if (!$('parkDlg').open) $('parkDlg').showModal();
         }
         $('parkList').addEventListener('click', e => {
             const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]');
             if (d) {
                 const x = parkedList().find(y => y.id === +d.dataset.drop);
-                if (x && confirm('حذف الفاتورة المعلقة؟ يُسجَّل الحذف في سجل الرقابة.')) {
+                if (x && confirm(__('حذف الفاتورة المعلقة؟ يُسجَّل الحذف في سجل الرقابة.'))) {
                     audit('parked_deleted', {item: 'معلقة · ' + (x.partyName || 'عميل نقدي'), lines: x.cart.length, quantity: x.cart.reduce((s, l) => s + (+l.qty || 0), 0), amount: +x.total || 0});
                     saveParked(parkedList().filter(y => y.id !== x.id)); parked();
                 }
@@ -1514,10 +1522,10 @@
                 const who = on ? partyName() : (t.snap?.party ? t.snap.partyName : '');
                 return `<div class="inv-tab${on ? ' inv-tab-on' : ''}">
                     <button type="button" role="tab" aria-selected="${on}" data-tab-go="${t.id}" title="Alt+${i + 1}">
-                        <span class="font-semibold">فاتورة ${t.n}</span>${who ? `<span class="max-w-28 truncate opacity-70">${esc(who)}</span>` : ''}${lines ? `<span class="inv-tab-amt tabular-nums">${money(total)}</span>` : ''}
-                    </button>${tabs.list.length > 1 ? `<button type="button" data-tab-close="${t.id}" class="inv-tab-x" aria-label="إغلاق فاتورة ${t.n}" title="${lines ? 'إغلاق (تنتقل للمعلقة)' : 'إغلاق'}">✕</button>` : ''}
+                        <span class="font-semibold">${__('فاتورة')} ${t.n}</span>${who ? `<span class="max-w-28 truncate opacity-70">${esc(who)}</span>` : ''}${lines ? `<span class="inv-tab-amt tabular-nums">${money(total)}</span>` : ''}
+                    </button>${tabs.list.length > 1 ? `<button type="button" data-tab-close="${t.id}" class="inv-tab-x" aria-label="${__('إغلاق فاتورة')} ${t.n}" title="${lines ? __('إغلاق (تنتقل للمعلقة)') : __('إغلاق')}">✕</button>` : ''}
                 </div>`;
-            }).join('') + (tabs.list.length < MAX_TABS ? `<button type="button" data-tab-new class="inv-tab-new" title="فاتورة جديدة (Alt+N)">+ فاتورة</button>` : '');
+            }).join('') + (tabs.list.length < MAX_TABS ? `<button type="button" data-tab-new class="inv-tab-new" title="${__('فاتورة جديدة (Alt+N)')}">${__('+ فاتورة')}</button>` : '');
         }
         function switchTab(id) {
             const next = tabs.list.find(t => t.id === id);
@@ -1530,7 +1538,7 @@
             saveTabs(); renderTabs(); focusScan();
         }
         function newTab() {
-            if (tabs.list.length >= MAX_TABS) return flash('الحد ' + MAX_TABS + ' فواتير مفتوحة — أصدر إحداها أو علّقها');
+            if (tabs.list.length >= MAX_TABS) return flash(__('الحد :x فواتير مفتوحة — أصدر إحداها أو علّقها').replace(':x', MAX_TABS));
             const id = Math.max(...tabs.list.map(t => t.id)) + 1;
             tabs.list.push({id, n: freeN(), snap: null});
             switchTab(id);
@@ -1551,7 +1559,7 @@
                 if (t.snap?.cart.length) saveParked([...parkedList(), t.snap]);
                 tabs.list.splice(idx, 1);
             }
-            if (moved) flash('الفاتورة المغلقة انتقلت للمعلقة (F7)');
+            if (moved) flash(__('الفاتورة المغلقة انتقلت للمعلقة (F7)'));
             saveTabs(); renderTabs(); focusScan();
         }
         $('invTabs').addEventListener('click', e => {
@@ -1569,8 +1577,8 @@
         function cashSync() {
             const k = cashKind();
             $('cashAccBox').classList.toggle('hidden', k === 'expense'); $('cashExpBox').classList.toggle('hidden', k !== 'expense');
-            $('cashAccLbl').textContent = k === 'drop' ? 'إلى' : 'من';
-            $('cashHint').textContent = {drop: 'تُخرج النقدية من الدرج إلى خزنة أو بنك (تسليم فائض الدرج) — تُنقص النقد المتوقع.', pay_in: 'تُدخل نقدية إلى الدرج (فكة أو تعزيز) — تزيد النقد المتوقع.', expense: 'مصروف بسيط يُدفع من الدرج ويُسجَّل على الوردية والقسم.'}[k];
+            $('cashAccLbl').textContent = k === 'drop' ? __('إلى') : __('من');
+            $('cashHint').textContent = {drop: __('تُخرج النقدية من الدرج إلى خزنة أو بنك (تسليم فائض الدرج) — تُنقص النقد المتوقع.'), pay_in: __('تُدخل نقدية إلى الدرج (فكة أو تعزيز) — تزيد النقد المتوقع.'), expense: __('مصروف بسيط يُدفع من الدرج ويُسجَّل على الوردية والقسم.')}[k];
         }
         function cashDlg() {
             if (!OPEN || !$('cashDlg')) return;
@@ -1585,8 +1593,8 @@
                 const r = await post(`{{ route('pos.cash') }}`, {cash_register_id: register, kind: k, amount: $('cashAmt').value,
                     account_id: k === 'expense' ? null : +$('cashAcc').value, expense_type: k === 'expense' ? $('cashExp').value : null, notes: $('cashNote').value});
                 const d = await r.json().catch(() => ({}));
-                if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || 'تعذر التسجيل.'));
-                $('cashOk').innerHTML = `<div class="font-semibold">✓ ${esc(d.message)}</div><div class="mt-1 text-slate-500">النقد المتوقع في الدرج الآن: <span class="font-semibold tabular-nums text-slate-900 dark:text-white">${money(d.expected_cash)}</span></div>${d.warning ? `<div class="mt-1 text-amber-700 dark:text-amber-400">${esc(d.warning)}</div>` : ''}`;
+                if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذر التسجيل.')));
+                $('cashOk').innerHTML = `<div class="font-semibold">✓ ${esc(d.message)}</div><div class="mt-1 text-slate-500">${__('النقد المتوقع في الدرج الآن:')} <span class="font-semibold tabular-nums text-slate-900 dark:text-white">${money(d.expected_cash)}</span></div>${d.warning ? `<div class="mt-1 text-amber-700 dark:text-amber-400">${esc(d.warning)}</div>` : ''}`;
                 $('cashOk').classList.remove('hidden'); $('cashAmt').value = ''; $('cashNote').value = '';
             } catch (err) { $('cashErr').textContent = err.message; $('cashErr').classList.remove('hidden'); }
             btn.disabled = false;
@@ -1594,7 +1602,7 @@
 
         function clearAsk() {
             if (!cart.length) { clear(); renderHits(); return focusScan(); }
-            $('clrInfo').textContent = `${cart.length} صنف بإجمالي ${money(totals().total)} — لن تُسجَّل الفاتورة.`;
+            $('clrInfo').textContent = __(':x صنف بإجمالي :y — لن تُسجَّل الفاتورة.').replace(':x', cart.length).replace(':y', money(totals().total));
             $('clrReason').value = ''; $('clrChips').querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', 'false'));
             $('clrDlg').showModal(); $('clrReason').focus();
         }
@@ -1627,18 +1635,18 @@
             $('pcHits').classList.add('hidden');
             const promo = promoFor({id: p.id, qty: 1, price: shownPrice(p), factor: 1});
             const unitRows = p.units.filter(u => u.factor !== 1 || u.name !== p.unit).map(u => `<div class="flex justify-between gap-3 py-1"><span>${esc(u.name)} <span class="text-xs text-slate-500">(${qtyTxt(u.factor)} ${esc(p.unit)})</span></span><span class="tabular-nums font-semibold">${money(shownPrice(p, u))}</span></div>`).join('');
-            const stockTxt = !p.stocked ? 'خدمة — بدون مخزون' : `${qtyTxt(p.stock)} ${esc(p.unit)}` + (p.reserved > 0 ? ` <span class="text-xs text-slate-500">(محجوز ${qtyTxt(p.reserved)})</span>` : '');
+            const stockTxt = !p.stocked ? __('خدمة — بدون مخزون') : `${qtyTxt(p.stock)} ${esc(p.unit)}` + (p.reserved > 0 ? ` <span class="text-xs text-slate-500">(${__('محجوز')} ${qtyTxt(p.reserved)})</span>` : '');
             $('pcOut').innerHTML = `<div class="flex gap-3">${p.img ? `<img src="${esc(p.img)}" alt="" class="size-16 shrink-0 rounded-xl object-cover">` : ''}
                 <div class="min-w-0"><div class="font-bold">${esc(p.name)}${p.variant ? ` <span class="text-sm font-normal text-slate-500">${esc(p.variant)}</span>` : ''}</div>
                 <div class="text-xs text-slate-500" dir="ltr">${esc(p.sku)}${p.category ? ' · ' + esc(p.category) : ''}</div></div></div>
-                <div class="mt-3 flex items-end justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span class="text-sm">السعر / ${esc(p.unit)} <span class="text-xs text-slate-500">${INCL ? 'شامل الضريبة' : 'قبل الضريبة'}</span></span>
+                <div class="mt-3 flex items-end justify-between rounded-xl border border-slate-200 p-3 dark:border-slate-700"><span class="text-sm">${__('السعر')} / ${esc(p.unit)} <span class="text-xs text-slate-500">${INCL ? __('شامل الضريبة') : __('قبل الضريبة')}</span></span>
                 <span class="text-2xl font-bold tabular-nums">${money(hit.price ?? shownPrice(p))}</span></div>
-                ${hit.qty > 1 ? `<p class="mt-1 text-xs text-slate-500">هذا الباركود = ${qtyTxt(hit.qty)} ${esc(p.unit)}${hit.price ? ' بسعر ' + money(hit.price) : ''}</p>` : ''}
-                ${promo ? `<p class="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">عرض ساري: <b>${esc(promo.name)}</b>${promo.summary ? ' — ' + esc(promo.summary) : ''}</p>` : ''}
+                ${hit.qty > 1 ? `<p class="mt-1 text-xs text-slate-500">${__('هذا الباركود =')} ${qtyTxt(hit.qty)} ${esc(p.unit)}${hit.price ? __(' بسعر ') + money(hit.price) : ''}</p>` : ''}
+                ${promo ? `<p class="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">${__('عرض ساري:')} <b>${esc(promo.name)}</b>${promo.summary ? ' — ' + esc(promo.summary) : ''}</p>` : ''}
                 ${unitRows ? `<div class="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">${unitRows}</div>` : ''}
-                ${p.bundle ? `<p class="mt-2 text-xs text-slate-500">الطقم: ${esc(p.bundle)}</p>` : ''}
-                <div class="mt-3 flex justify-between text-sm"><span>المتوفر في هذا الصندوق</span><span class="tabular-nums font-semibold">${stockTxt}</span></div>
-                ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">جارٍ تحميل بقية الفروع…</div>` : ''}`;
+                ${p.bundle ? `<p class="mt-2 text-xs text-slate-500">${__('الطقم:')} ${esc(p.bundle)}</p>` : ''}
+                <div class="mt-3 flex justify-between text-sm"><span>${__('المتوفر في هذا الصندوق')}</span><span class="tabular-nums font-semibold">${stockTxt}</span></div>
+                ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">${__('جارٍ تحميل بقية الفروع…')}</div>` : ''}`;
             if (!p.stocked || p.bundle) return;
             fetch(`{{ url('/pos/availability') }}/${p.id}`, {headers: {Accept: 'application/json'}})
                 .then(r => r.ok ? r.json() : Promise.reject())
@@ -1646,16 +1654,16 @@
                     const el = $('pcAvail'); if (!el) return;
                     el.className = 'mt-2 text-sm';
                     el.innerHTML = d.locations.length
-                        ? `<div class="mb-1 text-xs font-semibold text-slate-500">التوفر في الفروع</div><div class="divide-y divide-slate-100 dark:divide-slate-800">` + d.locations.map(l => `<div class="flex justify-between gap-3 py-1"><span class="min-w-0">${esc(l.branch)} · ${esc(l.location)}</span><span class="tabular-nums ${l.available > 0 ? 'font-semibold' : 'text-slate-400'}">${qtyTxt(l.available)}${l.reserved > 0 ? ` <span class="text-xs text-slate-500">(+${qtyTxt(l.reserved)} محجوز)</span>` : ''}</span></div>`).join('') + `</div><div class="mt-1 flex justify-between border-t border-slate-200 pt-1 font-semibold dark:border-slate-700"><span>الإجمالي المتاح</span><span class="tabular-nums">${qtyTxt(d.total)}</span></div>`
-                        : '<span class="text-slate-500">لا يوجد مخزون في أي فرع.</span>';
+                        ? `<div class="mb-1 text-xs font-semibold text-slate-500">${__('التوفر في الفروع')}</div><div class="divide-y divide-slate-100 dark:divide-slate-800">` + d.locations.map(l => `<div class="flex justify-between gap-3 py-1"><span class="min-w-0">${esc(l.branch)} · ${esc(l.location)}</span><span class="tabular-nums ${l.available > 0 ? 'font-semibold' : 'text-slate-400'}">${qtyTxt(l.available)}${l.reserved > 0 ? ` <span class="text-xs text-slate-500">(+${qtyTxt(l.reserved)} ${__('محجوز')})</span>` : ''}</span></div>`).join('') + `</div><div class="mt-1 flex justify-between border-t border-slate-200 pt-1 font-semibold dark:border-slate-700"><span>${__('الإجمالي المتاح')}</span><span class="tabular-nums">${qtyTxt(d.total)}</span></div>`
+                        : `<span class="text-slate-500">${__('لا يوجد مخزون في أي فرع.')}</span>`;
                 })
-                .catch(() => { const el = $('pcAvail'); if (el) el.textContent = online ? 'تعذّر تحميل توفر الفروع.' : 'عرض توفر الفروع يحتاج إلى اتصال.'; });
+                .catch(() => { const el = $('pcAvail'); if (el) el.textContent = online ? __('تعذّر تحميل توفر الفروع.') : __('عرض توفر الفروع يحتاج إلى اتصال.'); });
         }
         $('pcScan').addEventListener('keydown', e => {
             if (e.key !== 'Enter') return;
             e.preventDefault();
             const hits = pcFind(e.target.value);
-            if (!hits.length) { $('pcHits').classList.add('hidden'); $('pcOut').innerHTML = '<p class="text-sm text-slate-500">لم يُعثر على صنف بهذا الرمز أو الاسم.</p>'; return; }
+            if (!hits.length) { $('pcHits').classList.add('hidden'); $('pcOut').innerHTML = `<p class="text-sm text-slate-500">${__('لم يُعثر على صنف بهذا الرمز أو الاسم.')}</p>`; return; }
             if (hits.length === 1) { pcShow(hits[0]); e.target.select(); return; }
             $('pcOut').innerHTML = '';
             $('pcHits').innerHTML = hits.map((h, i) => `<button type="button" data-i="${i}" class="flex w-full justify-between gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span class="min-w-0 truncate">${esc(h.p.name)}${h.p.variant ? ' · ' + esc(h.p.variant) : ''}</span><span class="tabular-nums">${money(shownPrice(h.p))}</span></button>`).join('');
@@ -1668,7 +1676,7 @@
             $('party').value = r.party_id || '';
             // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
             r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
-            $('reqBadge').textContent = (r.key?.startsWith('w') ? 'تسليم طلب إلكتروني ' : 'تحصيل طلب ') + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
+            $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
             render();
         }
 
@@ -1695,7 +1703,7 @@
             const isQty = x => /^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !byCode[x]; // رقم قصير مو رمز صنف = كمية
             // «رقم البند*» يختار البند، و«رقم البند*الكمية» يضبط كميته (لو الكمية مو رمز صنف)
             const ln = v.match(/^(\d{1,3})\s*[*×xX]\s*(.*)$/), li = ln ? +ln[1] - 1 : -1;
-            if (ln && !ln[2] && cart.length) { if (!cart[li]) return flash(`لا يوجد بند رقم ${ln[1]} — عدد البنود ${cart.length}`); curLine = cart[li]; e.target.value = ''; $('err').classList.add('hidden'); render(); e.target.placeholder = `البند ${ln[1]}: ${curLine.name} — اكتب الكمية واضغط Enter`; return; }
+            if (ln && !ln[2] && cart.length) { if (!cart[li]) return flash(__('لا يوجد بند رقم :x — عدد البنود :y').replace(':x', ln[1]).replace(':y', cart.length)); curLine = cart[li]; e.target.value = ''; $('err').classList.add('hidden'); render(); e.target.placeholder = `${__('البند')} ${ln[1]}: ${curLine.name} — ${__('اكتب الكمية واضغط Enter')}`; return; }
             if (ln && cart[li] && isQty(ln[2])) return setQty(cart[li], ln[2]);
             // رقم + Enter = كمية البند الحالي
             if (cart.length && isQty(v) && !scaleHit(v)) return setQty(cur(), v);
@@ -1704,20 +1712,20 @@
             if (q) { times = +q[1].replace(',', '.'); v = q[2].trim(); }
             if (!v && !q && cart.length) return quickPay(); // Enter على خانة فاضية = الدفع
             let m = byCode[v];
-            if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(`ملصق ميزان لصنف رقم ${sc.miss} — لا يوجد صنف موزون بهذا الرقم`); if (sc) m = sc; }
+            if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(__('ملصق ميزان لصنف رقم :x — لا يوجد صنف موزون بهذا الرقم').replace(':x', sc.miss)); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
             if (!m && v && CAN_ADD) return newProduct(v); // البحث ما لقى شي: إضافة سريعة
-            if (!m) return v && flash(`لا يوجد صنف بالرمز «${v}»`);
-            if (!(times > 0)) return flash('الكمية غير صحيحة');
+            if (!m) return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v));
+            if (!(times > 0)) return flash(__('الكمية غير صحيحة'));
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
             else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial);
             e.target.value = ''; renderHits();
         });
         function setQty(l, raw) {
             const n = Math.round(+String(raw).replace(',', '.') * 1000) / 1000;
-            if (!(n > 0)) return flash('الكمية غير صحيحة');
-            if (l.track) { curLine = l; render(); return flash(`«${l.name}» برقم تسلسلي — الكمية = عدد القطع، امسح أرقامها`); }
+            if (!(n > 0)) return flash(__('الكمية غير صحيحة'));
+            if (l.track) { curLine = l; render(); return flash(__('«:x» برقم تسلسلي — الكمية = عدد القطع، امسح أرقامها').replace(':x', l.name)); }
             const before = snap(l);
             l.qty = n; curLine = l;
             auditLine(l, before);
@@ -1746,9 +1754,9 @@
             e.preventDefault();
             const f = e.target, btn = $('nSave'), err = (k, m) => { f.querySelector(`[data-err="${k}"]`).textContent = m; };
             f.querySelectorAll('.pk-err').forEach(p => p.textContent = '');
-            if (!f.name.value.trim()) { err('name', 'اكتب اسم الصنف.'); return f.name.focus(); }
-            if (f.price.value === '') { err('price', 'اكتب سعر البيع.'); return f.price.focus(); }
-            btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+            if (!f.name.value.trim()) { err('name', __('اكتب اسم الصنف.')); return f.name.focus(); }
+            if (f.price.value === '') { err('price', __('اكتب سعر البيع.')); return f.price.focus(); }
+            btn.disabled = true; btn.textContent = __('جارٍ الحفظ…');
             try {
                 const r = await fetch(@json(route('pos.products.quick', $register)), {method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
@@ -1760,9 +1768,9 @@
                     return;
                 }
                 Object.entries(d.errors || {}).forEach(([k, v]) => err(f.querySelector(`[data-err="${k}"]`) ? k : 'name', v[0]));
-                if (!d.errors) err('name', d.message || 'لم يُحفظ — حاول مرة أخرى.');
-            } catch { err('name', 'لا يوجد اتصال بالخادم — إضافة الأصناف تحتاج إلى اتصال بالإنترنت.'); }
-            finally { btn.disabled = false; btn.textContent = 'حفظ وإضافة للفاتورة'; }
+                if (!d.errors) err('name', d.message || __('لم يُحفظ — حاول مرة أخرى.'));
+            } catch { err('name', __('لا يوجد اتصال بالخادم — إضافة الأصناف تحتاج إلى اتصال بالإنترنت.')); }
+            finally { btn.disabled = false; btn.textContent = __('حفظ وإضافة للفاتورة'); }
         });
         document.addEventListener('click', e => { if (!e.target.closest('#hits, #scan')) $('hits').classList.add('hidden'); });
         function pickVariant(parentId) {
@@ -1797,12 +1805,12 @@
         $('cart').addEventListener('click', e => {
             const inp = e.target.closest('input[data-f]'); if (!TOUCH || !inp) return;
             const l = cart[+inp.dataset.i]; if (!l) return;
-            if (inp.dataset.f === 'qty') return openPad({title: 'الكمية — ' + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : 'اكتب الكمية', onOk: (t, v) => setQty(l, v)});
-            openPad({title: 'خصم السطر — ' + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
-                hint: () => 'اكتب مبلغ الخصم على هذا السطر بالريال',
+            if (inp.dataset.f === 'qty') return openPad({title: __('الكمية — ') + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : __('اكتب الكمية'), onOk: (t, v) => setQty(l, v)});
+            openPad({title: __('خصم السطر — ') + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
+                hint: () => __('اكتب مبلغ الخصم على هذا السطر بالريال'),
                 info: (t, v) => { const b = l.qty * l.price, d = Math.min(Math.max(0, v), b);
-                    return `<div class="flex items-center justify-between"><span class="text-slate-500">قيمة السطر</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">الخصم ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>بعد الخصم</span><b>${sarHtml(b - d)}</b></div>`; },
-                validate: (t, v) => v < 0 ? 'قيمة غير صحيحة' : v > l.qty * l.price + 0.004 ? 'الخصم أكبر من قيمة السطر' : null,
+                    return `<div class="flex items-center justify-between"><span class="text-slate-500">${__('قيمة السطر')}</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">${__('الخصم')} ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${__('بعد الخصم')}</span><b>${sarHtml(b - d)}</b></div>`; },
+                validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : v > l.qty * l.price + 0.004 ? __('الخصم أكبر من قيمة السطر') : null,
                 onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
                 onClear: l.discount ? () => { l.discount = 0; render(); } : null});
         });
@@ -1811,14 +1819,14 @@
             if (!TOUCH) return;
             const all = products.filter(p => p.sku !== 'DELIVERY'), cats = [...new Set(all.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
             if (tileCat && !cats.includes(tileCat)) tileCat = '';
-            $('tileCats').innerHTML = ['', ...cats].map(c => `<button type="button" role="tab" aria-selected="${c === tileCat}" data-cat="${esc(c)}" class="tile-cat${c === tileCat ? ' tile-cat-on' : ''}">${c ? esc(c) : 'الكل'}</button>`).join('');
+            $('tileCats').innerHTML = ['', ...cats].map(c => `<button type="button" role="tab" aria-selected="${c === tileCat}" data-cat="${esc(c)}" class="tile-cat${c === tileCat ? ' tile-cat-on' : ''}">${c ? esc(c) : __('الكل')}</button>`).join('');
             tileList = groupList(all.filter(p => !tileCat || p.category === tileCat || (p.group && !p.category && !tileCat)));
             $('tiles').innerHTML = tileList.map((p, i) => `
                 <button type="button" data-tile="${i}" class="tile${p.stocked && p.stock <= 0 ? ' opacity-60' : ''}">
                     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="h-14 w-full rounded-lg bg-white object-contain">` : ''}
                     <span class="tile-name">${esc(p.name)}${p.group ? ` <span class="badge !text-[10px]">${p.count}</span>` : ''}</span>
-                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${p.stocked && p.stock <= 0 ? 'text-rose-600' : ''}">${p.stocked ? (p.stock > 0 ? 'متوفر ' + p.stock : 'نفد') : ''}</span></span>
-                </button>`).join('') || '<p class="col-span-full py-6 text-center text-sm text-slate-500">لا توجد أصناف</p>';
+                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${p.stocked && p.stock <= 0 ? 'text-rose-600' : ''}">${p.stocked ? (p.stock > 0 ? __('متوفر ') + p.stock : __('نفد')) : ''}</span></span>
+                </button>`).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
         }
         $('tileCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
         $('tiles').addEventListener('click', e => {
@@ -1858,7 +1866,7 @@
             e.preventDefault();
             let n = $('waPhone').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
             if (/^05\d{8}$/.test(n)) n = '966' + n.slice(1); else if (/^5\d{8}$/.test(n)) n = '966' + n;
-            if (n && n.length < 9) { $('waPhone').setCustomValidity('رقم غير صحيح'); return $('waPhone').reportValidity(); }
+            if (n && n.length < 9) { $('waPhone').setCustomValidity(__('رقم غير صحيح')); return $('waPhone').reportValidity(); }
             window.open(`https://wa.me/${n}?text=${encodeURIComponent(share)}`, '_blank', 'noopener');
         });
         $('waPhone').addEventListener('input', e => e.target.setCustomValidity(''));
@@ -1890,26 +1898,26 @@
             onlineSeen = new Set([...(onlineSeen || []), ...ids]); onlineNow = list;
             if ($('onlineCount')) { $('onlineCount').textContent = list.length; $('onlineCount').classList.toggle('badge-warn', list.some(o => o.status === 'new')); }
             $('onlineList').innerHTML = list.length ? list.map((o, i) => `<button type="button" data-online="${i}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
-                <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} صنف</span></span>
+                <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} ${__('صنف')}</span></span>
                 <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span><span class="${o.tone}">${esc(o.status_label)}</span></span></button>`).join('')
-                : '<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد طلبات مفتوحة من المتجر الإلكتروني.</p>';
-            if (fresh.length) { beep(); flash(`طلب إلكتروني جديد: ${fresh.map(o => o.number + ' · ' + o.customer).join('، ')}`); }
+                : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طلبات مفتوحة من المتجر الإلكتروني.')}</p>`;
+            if (fresh.length) { beep(); flash(`${__('طلب إلكتروني جديد:')} ${fresh.map(o => o.number + ' · ' + o.customer).join(__('، '))}`); }
         }
-        function onlineOrders() { $('onlineCard').classList.add('hidden'); $('onlineList').classList.remove('hidden'); $('onlineTitle').textContent = 'طلبات المتجر الإلكتروني'; $('onlineDlg').open || $('onlineDlg').showModal(); }
+        function onlineOrders() { $('onlineCard').classList.add('hidden'); $('onlineList').classList.remove('hidden'); $('onlineTitle').textContent = __('طلبات المتجر الإلكتروني'); $('onlineDlg').open || $('onlineDlg').showModal(); }
         // بطاقة الطلب: الأصناف والحالة، وزر الخطوة التالية (قبول ← جاهز)، والتسليم يحمّله في الفاتورة للتحصيل
         function onlineCard(o) {
-            const step = {new: ['accept', 'قبول الطلب وحجز الكمية'], accepted: ['ready', 'الطلب جاهز']}[o.status];
-            $('onlineTitle').textContent = 'الطلب ' + o.number;
+            const step = {new: ['accept', __('قبول الطلب وحجز الكمية')], accepted: ['ready', __('الطلب جاهز')]}[o.status];
+            $('onlineTitle').textContent = __('الطلب ') + o.number;
             $('onlineCard').innerHTML = `
                 <div class="mb-3 flex flex-wrap items-center gap-2 text-sm"><span class="${o.tone}">${esc(o.status_label)}</span><span class="badge">${esc(o.fulfilment_label)}</span><span class="text-slate-500">${esc(o.customer)}${o.phone ? ' · <span dir="ltr">' + esc(o.phone) + '</span>' : ''}</span></div>
-                <div class="max-h-[40vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700"><table class="table text-sm"><tbody>${o.lines.map(i => `<tr><td>${esc(i.name)}</td><td class="tabular-nums">× ${+i.quantity}</td><td class="text-end tabular-nums">${money(i.total)}</td></tr>`).join('')}${o.delivery_fee ? `<tr><td>رسوم التوصيل</td><td></td><td class="text-end tabular-nums">${money(o.delivery_fee)}</td></tr>` : ''}</tbody></table></div>
-                <div class="mt-3 flex items-center justify-between font-bold"><span>الإجمالي</span><span class="tabular-nums">${money(o.total)}</span></div>
-                <p class="mt-2 text-xs text-slate-500">${o.paid ? 'مدفوع إلكترونيًا.' : 'لم يُدفع بعد: يُحصَّل عند التسليم.'} لا تصدر الفاتورة إلا عند التسليم.</p>
+                <div class="max-h-[40vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700"><table class="table text-sm"><tbody>${o.lines.map(i => `<tr><td>${esc(i.name)}</td><td class="tabular-nums">× ${+i.quantity}</td><td class="text-end tabular-nums">${money(i.total)}</td></tr>`).join('')}${o.delivery_fee ? `<tr><td>${__('رسوم التوصيل')}</td><td></td><td class="text-end tabular-nums">${money(o.delivery_fee)}</td></tr>` : ''}</tbody></table></div>
+                <div class="mt-3 flex items-center justify-between font-bold"><span>${__('الإجمالي')}</span><span class="tabular-nums">${money(o.total)}</span></div>
+                <p class="mt-2 text-xs text-slate-500">${o.paid ? __('مدفوع إلكترونيًا.') : __('لم يُدفع بعد: يُحصَّل عند التسليم.')} ${__('لا تصدر الفاتورة إلا عند التسليم.')}</p>
                 <div class="mt-4 flex flex-wrap gap-2">
                     ${step ? `<form method="POST" action="${o.action_url.replace('__A__', step[0])}"><input type="hidden" name="_token" value="${csrf}"><button class="btn btn-primary">${step[1]}</button></form>` : ''}
-                    <button type="button" class="btn ${step ? 'btn-ghost' : 'btn-primary'}" data-deliver>تسليم وإصدار الفاتورة</button>
-                    <a href="${o.show_url}" class="btn btn-ghost">صفحة الطلب</a>
-                    <button type="button" class="btn btn-ghost" data-back>رجوع للقائمة</button>
+                    <button type="button" class="btn ${step ? 'btn-ghost' : 'btn-primary'}" data-deliver>${__('تسليم وإصدار الفاتورة')}</button>
+                    <a href="${o.show_url}" class="btn btn-ghost">${__('صفحة الطلب')}</a>
+                    <button type="button" class="btn btn-ghost" data-back>${__('رجوع للقائمة')}</button>
                 </div>`;
             $('onlineCard').querySelector('[data-deliver]').addEventListener('click', () => { $('onlineDlg').close(); loadRequest(o); });
             $('onlineCard').querySelector('[data-back]').addEventListener('click', onlineOrders);

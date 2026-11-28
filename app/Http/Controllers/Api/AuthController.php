@@ -23,10 +23,10 @@ class AuthController extends Controller
         ]);
         $user = User::where('email', $data['email'])->first();
         if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages(['email' => 'البريد أو كلمة المرور غير صحيحة.']);
+            throw ValidationException::withMessages(['email' => __('البريد أو كلمة المرور غير صحيحة.')]);
         }
         if (! $user->is_active) {
-            throw ValidationException::withMessages(['email' => 'الحساب موقوف.']);
+            throw ValidationException::withMessages(['email' => __('الحساب موقوف.')]);
         }
         // توكن واحد لكل جهاز: الدخول من نفس الجهاز يلغي توكنه القديم
         $user->tokens()->where('name', $data['device_name'])->delete();
@@ -47,7 +47,7 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
-        return response()->json(['message' => 'تم تسجيل الخروج.']);
+        return response()->json(['message' => __('تم تسجيل الخروج.')]);
     }
 
     public static function profile(User $user): array

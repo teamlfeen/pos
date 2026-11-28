@@ -41,12 +41,12 @@ class SubscriptionEnding extends Notification
     {
         return (new MailMessage)
             ->subject($this->title().' — '.config('app.name'))
-            ->greeting('مرحبًا '.$notifiable->name)
-            ->line($this->title().' لمتجر «'.$this->sub->establishment->name.'» على باقة «'.$this->sub->plan->name.'».')
+            ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
+            ->line(__(':title لمتجر «:store» على باقة «:plan».', ['title' => $this->title(), 'store' => $this->sub->establishment->name, 'plan' => $this->sub->plan->name]))
             ->line($this->body())
-            ->action('الاشتراك والدفع', route('subscription.show'))
-            ->line('بياناتك محفوظة كما هي، وتعود كاملة عند التجديد.')
-            ->salutation('فريق '.config('app.name'));
+            ->action(__('الاشتراك والدفع'), route('subscription.show'))
+            ->line(__('بياناتك محفوظة كما هي، وتعود كاملة عند التجديد.'))
+            ->salutation(__('فريق :app', ['app' => config('app.name')]));
     }
 
     public function toArray(object $notifiable): array

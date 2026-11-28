@@ -47,9 +47,9 @@
 <body>
 @unless ($forPdf)
     <div class="toolbar">
-        <button type="button" class="primary" onclick="window.print()">طباعة</button>
-        <a href="{{ $pdfUrl }}">تحميل PDF</a>
-        @isset($backUrl)<a href="{{ $backUrl }}">رجوع</a>@endisset
+        <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
+        <a href="{{ $pdfUrl }}">{{ __('تحميل PDF') }}</a>
+        @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
 <div class="page">

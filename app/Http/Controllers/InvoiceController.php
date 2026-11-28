@@ -39,17 +39,17 @@ class InvoiceController extends Controller
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '<=', $v));
 
         if ($format = Spreadsheet::format($request->query('export'))) {
-            $kinds = ['sale' => 'بيع', 'credit_note' => 'مرتجع', 'prepayment' => 'دفعة مقدمة', 'prepayment_refund' => 'رد دفعة مقدمة'];
-            $pay = ['paid' => 'مدفوعة', 'partial' => 'جزئي', 'unpaid' => 'آجل'];
+            $kinds = ['sale' => __('بيع'), 'credit_note' => __('مرتجع'), 'prepayment' => __('دفعة مقدمة'), 'prepayment_refund' => __('رد دفعة مقدمة')];
+            $pay = ['paid' => __('مدفوعة'), 'partial' => __('جزئي'), 'unpaid' => __('آجل')];
 
             return Spreadsheet::download('invoices-'.now(config('app.display_timezone'))->format('Y-m-d'),
-                ['الرقم', 'التاريخ', 'النوع', 'العميل', 'الرقم الضريبي للعميل', 'الفرع', 'الصندوق', 'الكاشير', 'الخصم', 'قبل الضريبة', 'الضريبة', 'الإجمالي', 'المدفوع', 'حالة الدفع', 'الهيئة', 'ملاحظة'],
+                [__('الرقم'), __('التاريخ'), __('النوع'), __('العميل'), __('الرقم الضريبي للعميل'), __('الفرع'), __('الصندوق'), __('الكاشير'), __('الخصم'), __('قبل الضريبة'), __('الضريبة'), __('الإجمالي'), __('المدفوع'), __('حالة الدفع'), __('الهيئة'), __('ملاحظة')],
                 $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => [
                     $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind,
-                    $i->buyer_name ?? 'عميل نقدي', $i->buyer_vat_number, $i->branch->name, $i->cashRegister?->name, $i->user->name,
+                    $i->buyer_name ?? __('عميل نقدي'), $i->buyer_vat_number, $i->branch->name, $i->cashRegister?->name, $i->user->name,
                     (float) $i->discount, round((float) $i->total - (float) $i->vat, 2), (float) $i->vat, (float) $i->total, (float) $i->paid,
                     $pay[$i->payment_status] ?? $i->payment_status, $i->zatcaBadge()[0], $i->notes,
-                ]), $format, 'الفواتير');
+                ]), $format, __('الفواتير'));
         }
 
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
@@ -145,13 +145,14 @@ class InvoiceController extends Controller
         $note = $returns->create($invoice, $register, $data, $request->user());
         $recall = ! empty($data['recall_id']) ? ProductRecall::where('establishment_id', $invoice->establishment_id)->find($data['recall_id']) : null;
         if ($recall) {
-            return redirect()->route('recalls.show', $recall)->with('status', 'تم إصدار إشعار دائن '.$note->number.' وتحديث حالة العميل إلى «أرجع القطعة».');
+            return redirect()->route('recalls.show', $recall)->with('status', __('تم إصدار إشعار دائن :number وتحديث حالة العميل إلى «أرجع القطعة».', ['number' => $note->number]));
         }
 
         $credit = GiftCard::where('invoice_id', $note->id)->first();
 
-        return redirect()->route('invoices.show', $note)->with('status', 'تم إصدار إشعار دائن '.$note->number.'.'
-            .($credit ? ' رصيد الاسترجاع على القسيمة '.$credit->displayCode().' بمبلغ '.number_format((float) $credit->initial_amount, 2).' — اطبعها من صفحتها.' : ''));
+        return redirect()->route('invoices.show', $note)->with('status', $credit
+            ? __('تم إصدار إشعار دائن :number. رصيد الاسترجاع على القسيمة :code بمبلغ :amount — اطبعها من صفحتها.', ['number' => $note->number, 'code' => $credit->displayCode(), 'amount' => number_format((float) $credit->initial_amount, 2)])
+            : __('تم إصدار إشعار دائن :number.', ['number' => $note->number]));
     }
 
     private function pdfResponse(Invoice $invoice, string $format): Response

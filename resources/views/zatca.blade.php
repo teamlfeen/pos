@@ -5,17 +5,17 @@
     $steps = ['تجهيز الوحدة', 'رمز OTP', 'فحوصات الامتثال', 'التفعيل'];
     $stepOf = fn ($egs) => match ($egs?->status) { null => 0, 'not_onboarded' => 1, 'compliance_pending' => 2, 'compliance_ready' => 3, default => 4 };
 @endphp
-<x-layouts.app title="الفوترة الإلكترونية" subtitle="المرحلة الثانية من فاتورة: كل فرع وحدة توليد فواتير (EGS) مسجّلة في الهيئة، وكل فاتورة تُوقَّع وتُرسل تلقائيًا.">
+<x-layouts.app :title="__('الفوترة الإلكترونية')" :subtitle="__('المرحلة الثانية من فاتورة: كل فرع وحدة توليد فواتير (EGS) مسجّلة في الهيئة، وكل فاتورة تُوقَّع وتُرسل تلقائيًا.')">
     <x-slot:actions>
-        <form method="POST" action="{{ route('zatca.run') }}">@csrf<button class="btn btn-primary">إرسال المعلّق الآن</button></form>
+        <form method="POST" action="{{ route('zatca.run') }}">@csrf<button class="btn btn-primary">{{ __('إرسال المعلّق الآن') }}</button></form>
     </x-slot:actions>
 
     <div class="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @php $sum = fn (array $keys) => $counts->sum(fn ($c) => collect($keys)->sum(fn ($k) => $c[$k] ?? 0)); @endphp
-        <x-stat label="فروع مفعّلة" :value="$branches->filter(fn ($b) => $b->zatcaEgs?->status === 'active')->count().' / '.$branches->count()" />
-        <x-stat label="مُبلَّغة أو معتمدة" :value="$sum(['reported', 'reported_warnings', 'cleared', 'cleared_warnings'])" tone="good" />
-        <x-stat label="بانتظار الإرسال" :value="$sum(['pending_report', 'pending_clearance'])" :tone="$sum(['pending_report', 'pending_clearance']) ? 'warn' : null" hint="تُرسل تلقائيًا كل دقيقة" />
-        <x-stat label="مرفوضة" :value="$sum(['rejected'])" :tone="$sum(['rejected']) ? 'bad' : null" hint="تحتاج مراجعة وإشعار دائن" />
+        <x-stat :label="__('فروع مفعّلة')" :value="$branches->filter(fn ($b) => $b->zatcaEgs?->status === 'active')->count().' / '.$branches->count()" />
+        <x-stat :label="__('مُبلَّغة أو معتمدة')" :value="$sum(['reported', 'reported_warnings', 'cleared', 'cleared_warnings'])" tone="good" />
+        <x-stat :label="__('بانتظار الإرسال')" :value="$sum(['pending_report', 'pending_clearance'])" :tone="$sum(['pending_report', 'pending_clearance']) ? 'warn' : null" :hint="__('تُرسل تلقائيًا كل دقيقة')" />
+        <x-stat :label="__('مرفوضة')" :value="$sum(['rejected'])" :tone="$sum(['rejected']) ? 'bad' : null" :hint="__('تحتاج مراجعة وإشعار دائن')" />
     </div>
 
     <div class="grid gap-4 xl:grid-cols-2">
@@ -27,13 +27,13 @@
                         <div class="text-lg font-bold">{{ $branch->code }} · {{ $branch->name }}</div>
                         <div class="mt-1 text-sm text-slate-500">
                             @if ($egs)
-                                {{ ZatcaEgsUnit::ENVIRONMENTS[$egs->environment] ?? $egs->environment }} · <span dir="ltr">{{ $egs->common_name }}</span>
+                                {{ __(ZatcaEgsUnit::ENVIRONMENTS[$egs->environment] ?? $egs->environment) }} · <span dir="ltr">{{ $egs->common_name }}</span>
                             @else
-                                غير مسجّل — الفواتير بـ QR المرحلة الأولى
+                                {{ __('غير مسجّل — الفواتير بـ QR المرحلة الأولى') }}
                             @endif
                         </div>
                     </div>
-                    <span class="badge {{ Invoice::TONE_CLASSES[$egsTone[$egs?->status ?? 'not_onboarded']] }}">{{ ZatcaEgsUnit::STATUSES[$egs?->status ?? 'not_onboarded'] }}</span>
+                    <span class="badge {{ Invoice::TONE_CLASSES[$egsTone[$egs?->status ?? 'not_onboarded']] }}">{{ __(ZatcaEgsUnit::STATUSES[$egs?->status ?? 'not_onboarded']) }}</span>
                 </div>
 
                 {{-- خطوات التسجيل --}}
@@ -42,21 +42,21 @@
                         <li @class(['rounded-full border px-2 py-1.5',
                             'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $i === $step,
                             'border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200' => $i < $step,
-                            'border-dashed border-slate-200 text-slate-400 dark:border-slate-700' => $i > $step])>{{ $i < $step ? '✓ ' : ($i + 1).'. ' }}{{ $label }}</li>
+                            'border-dashed border-slate-200 text-slate-400 dark:border-slate-700' => $i > $step])>{{ $i < $step ? '✓ ' : ($i + 1).'. ' }}{{ __($label) }}</li>
                     @endforeach
                 </ol>
 
                 @if ($miss && $step < 4)
                     <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                        <div class="font-semibold">أكمل بيانات البائع التي تطلبها الهيئة:</div>
-                        <div class="mt-1">{{ implode('، ', $miss) }}</div>
-                        <a href="{{ route('structure') }}" class="mt-2 inline-block font-medium underline">تعديل بيانات المنشأة ←</a>
+                        <div class="font-semibold">{{ __('أكمل بيانات البائع التي تطلبها الهيئة:') }}</div>
+                        <div class="mt-1">{{ implode(app()->isLocale('en') ? ', ' : '، ', array_map(fn ($m) => __($m), $miss)) }}</div>
+                        <a href="{{ route('structure') }}" class="mt-2 inline-block font-medium underline">{{ __('تعديل بيانات المنشأة ←') }}</a>
                     </div>
                 @endif
 
                 @if ($egs?->last_error && $egs->last_error['step'] !== 'compliance')
                     <div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
-                        آخر خطأ ({{ $egs->last_error['step'] }}{{ isset($egs->last_error['status']) ? ' · HTTP '.$egs->last_error['status'] : '' }}): {{ $egs->last_error['message'] ?? '' }}
+                        {{ __('آخر خطأ') }} ({{ $egs->last_error['step'] }}{{ isset($egs->last_error['status']) ? ' · HTTP '.$egs->last_error['status'] : '' }}): {{ $egs->last_error['message'] ?? '' }}
                     </div>
                 @endif
 
@@ -64,43 +64,43 @@
                 @if ($step <= 1)
                     <form method="POST" action="{{ route('zatca.prepare', $branch) }}" class="flex flex-wrap items-end gap-2">
                         @csrf
-                        <div class="min-w-44 flex-1"><label class="label">البيئة</label>
-                            <select name="environment" class="input">@foreach (ZatcaEgsUnit::ENVIRONMENTS as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ $l }}</option>@endforeach</select>
+                        <div class="min-w-44 flex-1"><label class="label">{{ __('البيئة') }}</label>
+                            <select name="environment" class="input">@foreach (ZatcaEgsUnit::ENVIRONMENTS as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
                         </div>
-                        <button class="btn {{ $egs ? 'btn-ghost' : 'btn-primary' }}" @disabled($miss)>{{ $egs ? 'تغيير البيئة' : 'تجهيز الوحدة' }}</button>
+                        <button class="btn {{ $egs ? 'btn-ghost' : 'btn-primary' }}" @disabled($miss)>{{ $egs ? __('تغيير البيئة') : __('تجهيز الوحدة') }}</button>
                     </form>
                 @endif
                 @if ($step === 1)
                     <form method="POST" action="{{ route('zatca.otp', $egs) }}" class="flex flex-wrap items-end gap-2">
                         @csrf
-                        <div class="min-w-44 flex-1"><label class="label">رمز OTP من بوابة فاتورة</label><input name="otp" inputmode="numeric" maxlength="6" class="input tracking-[0.4em] tabular-nums" dir="ltr" placeholder="123456" required></div>
-                        <button class="btn btn-primary">إرسال الرمز</button>
+                        <div class="min-w-44 flex-1"><label class="label">{{ __('رمز OTP من بوابة فاتورة') }}</label><input name="otp" inputmode="numeric" maxlength="6" class="input tracking-[0.4em] tabular-nums" dir="ltr" placeholder="123456" required></div>
+                        <button class="btn btn-primary">{{ __('إرسال الرمز') }}</button>
                     </form>
-                    <p class="text-xs text-slate-500">من بوابة فاتورة (fatoora.zatca.gov.sa) ← «إضافة وحدة» ← أصدر رمز OTP (صالح لمدة ساعة). يُولَّد المفتاح وطلب الشهادة هنا، ولا يُحفظ شيء قبل موافقة الهيئة.</p>
+                    <p class="text-xs text-slate-500">{{ __('من بوابة فاتورة (fatoora.zatca.gov.sa) ← «إضافة وحدة» ← أصدر رمز OTP (صالح لمدة ساعة). يُولَّد المفتاح وطلب الشهادة هنا، ولا يُحفظ شيء قبل موافقة الهيئة.') }}</p>
                 @elseif ($step === 2)
                     <div class="flex flex-wrap items-center gap-2">
-                        <form method="POST" action="{{ route('zatca.checks', $egs) }}">@csrf<button class="btn btn-primary">تشغيل فحوصات الامتثال (6 عينات)</button></form>
-                        <span class="text-xs text-slate-500">ضريبية ومبسطة × فاتورة ومدين ودائن، بسلسلة منفصلة لا تؤثر في عدّاد الفواتير.</span>
+                        <form method="POST" action="{{ route('zatca.checks', $egs) }}">@csrf<button class="btn btn-primary">{{ __('تشغيل فحوصات الامتثال (6 عينات)') }}</button></form>
+                        <span class="text-xs text-slate-500">{{ __('ضريبية ومبسطة × فاتورة ومدين ودائن، بسلسلة منفصلة لا تؤثر في عدّاد الفواتير.') }}</span>
                     </div>
                 @elseif ($step === 3)
-                    <form method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">تفعيل الفرع (شهادة الإنتاج)</button><span class="text-xs text-slate-500">بعد التفعيل تُوقَّع كل فاتورة من صناديق الفرع وتُرسل.</span></form>
+                    <form method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">{{ __('تفعيل الفرع (شهادة الإنتاج)') }}</button><span class="text-xs text-slate-500">{{ __('بعد التفعيل تُوقَّع كل فاتورة من صناديق الفرع وتُرسل.') }}</span></form>
                 @elseif ($step === 4)
                     <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                        <div><dt class="text-xs text-slate-500">تاريخ التفعيل</dt><dd class="font-medium">{{ $egs->activated_at?->timezone(config('app.display_timezone'))->format('Y-m-d') ?? '—' }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">انتهاء الشهادة</dt><dd @class(['font-medium', 'text-rose-600' => $egs->certificate_expires_at?->lt(now()->addDays(30))])>{{ $egs->certificate_expires_at?->format('Y-m-d') ?? '—' }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">عدّاد الفواتير (ICV)</dt><dd class="font-medium tabular-nums">{{ number_format($egs->invoice_counter) }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">آخر بصمة</dt><dd class="truncate font-mono text-xs" dir="ltr" title="{{ $egs->previous_hash }}">{{ $egs->previous_hash ? substr($egs->previous_hash, 0, 16).'…' : '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('تاريخ التفعيل') }}</dt><dd class="font-medium">{{ $egs->activated_at?->timezone(config('app.display_timezone'))->format('Y-m-d') ?? '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('انتهاء الشهادة') }}</dt><dd @class(['font-medium', 'text-rose-600' => $egs->certificate_expires_at?->lt(now()->addDays(30))])>{{ $egs->certificate_expires_at?->format('Y-m-d') ?? '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('عدّاد الفواتير (ICV)') }}</dt><dd class="font-medium tabular-nums">{{ number_format($egs->invoice_counter) }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('آخر بصمة') }}</dt><dd class="truncate font-mono text-xs" dir="ltr" title="{{ $egs->previous_hash }}">{{ $egs->previous_hash ? substr($egs->previous_hash, 0, 16).'…' : '—' }}</dd></div>
                     </dl>
                 @endif
 
                 @if ($egs && (($checks['egs'] ?? null) === $egs->id || ($egs->last_error['step'] ?? null) === 'compliance'))
                     @php $results = ($checks['egs'] ?? null) === $egs->id ? $checks['results'] : $egs->last_error['results']; $names = ['sale' => 'فاتورة', 'debit_note' => 'إشعار مدين', 'credit_note' => 'إشعار دائن']; @endphp
                     <table class="table text-sm">
-                        <thead><tr><th>العينة</th><th>النتيجة</th><th>رسالة الهيئة</th></tr></thead>
+                        <thead><tr><th>{{ __('العينة') }}</th><th>{{ __('النتيجة') }}</th><th>{{ __('رسالة الهيئة') }}</th></tr></thead>
                         <tbody>
                         @foreach ($results as $r)
-                            <tr><td class="whitespace-nowrap">{{ $r['type'] === 'standard' ? 'ضريبية' : 'مبسطة' }} · {{ $names[$r['kind']] }}</td>
-                                <td><span class="badge {{ Invoice::TONE_CLASSES[$r['ok'] ? 'good' : 'bad'] }}">{{ $r['ok'] ? 'ناجحة' : 'فشلت' }}{{ $r['status'] ? ' · '.$r['status'] : '' }}</span></td>
+                            <tr><td class="whitespace-nowrap">{{ $r['type'] === 'standard' ? __('ضريبية') : __('مبسطة') }} · {{ __($names[$r['kind']]) }}</td>
+                                <td><span class="badge {{ Invoice::TONE_CLASSES[$r['ok'] ? 'good' : 'bad'] }}">{{ $r['ok'] ? __('ناجحة') : __('فشلت') }}{{ $r['status'] ? ' · '.$r['status'] : '' }}</span></td>
                                 <td class="text-xs text-slate-500" dir="auto">{{ $r['ok'] ? '' : $r['message'] }}</td></tr>
                         @endforeach
                         </tbody>
@@ -112,7 +112,7 @@
                     <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                         @foreach (Invoice::ZATCA_STATUSES as $k => [$label, $tone])
                             @if ($c[$k] ?? 0)
-                                <a href="{{ route('invoices.index', ['branch_id' => $branch->id, 'zatca_status' => $k]) }}" class="badge {{ Invoice::TONE_CLASSES[$tone] }} hover:opacity-80">{{ $label }} <b class="ms-1 tabular-nums">{{ number_format($c[$k]) }}</b></a>
+                                <a href="{{ route('invoices.index', ['branch_id' => $branch->id, 'zatca_status' => $k]) }}" class="badge {{ Invoice::TONE_CLASSES[$tone] }} hover:opacity-80">{{ __($label) }} <b class="ms-1 tabular-nums">{{ number_format($c[$k]) }}</b></a>
                             @endif
                         @endforeach
                     </div>
@@ -121,12 +121,12 @@
                 @if ($egs && $step > 0)
                     <div class="flex flex-wrap gap-2 text-sm">
                         @if ($egs->status === 'active')
-                            <form method="POST" action="{{ route('zatca.state', [$egs, 'deactivate']) }}" onsubmit="return confirm('تعطيل الفوترة الإلكترونية لهذا الفرع؟ ستعود الفواتير الجديدة إلى المرحلة الأولى.')">@csrf<button class="btn btn-ghost">تعطيل</button></form>
+                            <form method="POST" action="{{ route('zatca.state', [$egs, 'deactivate']) }}" onsubmit="return confirm('{{ __('تعطيل الفوترة الإلكترونية لهذا الفرع؟ ستعود الفواتير الجديدة إلى المرحلة الأولى.') }}')">@csrf<button class="btn btn-ghost">{{ __('تعطيل') }}</button></form>
                         @elseif ($egs->status === 'deactivated')
-                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reactivate']) }}">@csrf<button class="btn btn-primary">إعادة التفعيل</button></form>
+                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reactivate']) }}">@csrf<button class="btn btn-primary">{{ __('إعادة التفعيل') }}</button></form>
                         @endif
                         @if ($egs->status !== 'active')
-                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reset']) }}" onsubmit="return confirm('إعادة التسجيل من البداية؟ ستُحذف الشهادات وتبقى سلسلة الفواتير.')">@csrf<button class="btn btn-ghost">إعادة التسجيل من البداية</button></form>
+                            <form method="POST" action="{{ route('zatca.state', [$egs, 'reset']) }}" onsubmit="return confirm('{{ __('إعادة التسجيل من البداية؟ ستُحذف الشهادات وتبقى سلسلة الفواتير.') }}')">@csrf<button class="btn btn-ghost">{{ __('إعادة التسجيل من البداية') }}</button></form>
                         @endif
                     </div>
                 @endif
@@ -135,26 +135,26 @@
     </div>
 
     <section class="card mt-6 overflow-x-auto">
-        <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">فواتير تحتاج متابعة</h2><span class="text-xs text-slate-500">المرفوضة أولًا ثم المعلّقة</span></div>
+        <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">{{ __('فواتير تحتاج متابعة') }}</h2><span class="text-xs text-slate-500">{{ __('المرفوضة أولًا ثم المعلّقة') }}</span></div>
         <table class="table">
-            <thead><tr><th>الفاتورة</th><th>الفرع</th><th>النوع</th><th>الحالة</th><th class="text-center">المحاولات</th><th>رد الهيئة</th><th></th></tr></thead>
+            <thead><tr><th>{{ __('الفاتورة') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الحالة') }}</th><th class="text-center">{{ __('المحاولات') }}</th><th>{{ __('رد الهيئة') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($attention as $inv)
                 @php [$zl, $zc] = $inv->zatcaBadge(); $resp = $inv->zatca_response ?? []; @endphp
                 <tr>
                     <td><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline">{{ $inv->number }}</a><div class="text-xs text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</div></td>
                     <td>{{ $inv->branch?->code }}</td>
-                    <td class="text-sm">{{ $inv->type === 'standard' ? 'ضريبية (اعتماد)' : 'مبسطة (إبلاغ)' }}</td>
-                    <td><span class="badge {{ $zc }}">{{ $zl }}</span></td>
+                    <td class="text-sm">{{ $inv->type === 'standard' ? __('ضريبية (اعتماد)') : __('مبسطة (إبلاغ)') }}</td>
+                    <td><span class="badge {{ $zc }}">{{ __($zl) }}</span></td>
                     <td class="text-center tabular-nums">{{ $inv->zatca_attempts }}</td>
-                    <td class="max-w-md text-xs text-slate-500" dir="auto">{{ isset($resp['http']) ? 'HTTP '.$resp['http'].' · ' : '' }}{{ implode(' | ', array_slice($resp['errors'] ?? [], 0, 2)) ?: ($inv->zatca_next_attempt_at ? 'المحاولة التالية '.$inv->zatca_next_attempt_at->timezone(config('app.display_timezone'))->format('H:i') : '—') }}</td>
+                    <td class="max-w-md text-xs text-slate-500" dir="auto">{{ isset($resp['http']) ? 'HTTP '.$resp['http'].' · ' : '' }}{{ implode(' | ', array_slice($resp['errors'] ?? [], 0, 2)) ?: ($inv->zatca_next_attempt_at ? __('المحاولة التالية :time', ['time' => $inv->zatca_next_attempt_at->timezone(config('app.display_timezone'))->format('H:i')]) : '—') }}</td>
                     <td class="whitespace-nowrap text-sm">
-                        <form method="POST" action="{{ route('invoices.zatca-resubmit', $inv) }}" class="inline">@csrf<button class="me-3 text-slate-600 hover:underline dark:text-slate-300">إعادة الإرسال</button></form>
+                        <form method="POST" action="{{ route('invoices.zatca-resubmit', $inv) }}" class="inline">@csrf<button class="me-3 text-slate-600 hover:underline dark:text-slate-300">{{ __('إعادة الإرسال') }}</button></form>
                         <a href="{{ route('invoices.zatca-xml', $inv) }}" class="text-slate-600 hover:underline dark:text-slate-300">XML</a>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-6 text-center text-slate-500">لا توجد فواتير معلّقة أو مرفوضة.</td></tr>
+                <tr><td colspan="7" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير معلّقة أو مرفوضة.') }}</td></tr>
             @endforelse
             </tbody>
         </table>

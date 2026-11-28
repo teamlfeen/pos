@@ -12,19 +12,19 @@ class DiscountApprovals extends Report
 {
     public static function key(): string { return 'discount-approvals'; }
 
-    public static function title(): string { return 'موافقات الخصم فوق الحد'; }
+    public static function title(): string { return __('موافقات الخصم فوق الحد'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.'; }
+    public static function description(): string { return __('كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.'); }
 
     public function filters(): array { return ['range', 'branch', 'cashier']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['date' => ['الوقت', 'datetime'], 'branch' => ['الفرع', 'text'], 'register' => ['الصندوق', 'text'], 'cashier' => ['الكاشير', 'text'],
-            'approver' => ['وافق', 'text'], 'percent' => ['أعلى خصم', 'percent'], 'amount' => ['قيمة الخصم', 'money'], 'reason' => ['السبب', 'text'],
-            'invoice' => ['الفاتورة', 'text'], 'status' => ['الحالة', 'text']];
+        return ['date' => [__('الوقت'), 'datetime'], 'branch' => [__('الفرع'), 'text'], 'register' => [__('الصندوق'), 'text'], 'cashier' => [__('الكاشير'), 'text'],
+            'approver' => [__('وافق'), 'text'], 'percent' => [__('أعلى خصم'), 'percent'], 'amount' => [__('قيمة الخصم'), 'money'], 'reason' => [__('السبب'), 'text'],
+            'invoice' => [__('الفاتورة'), 'text'], 'status' => [__('الحالة'), 'text']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -47,19 +47,19 @@ class DiscountApprovals extends Report
                 'amount' => $r->used_at ? (float) $r->amount : 0.0, // الإجمالي للمستخدمة فقط
                 'reason' => $r->reason ?: '—',
                 'invoice' => $r->invoice ?? '—',
-                'status' => $r->used_at ? 'استُخدمت' : (now()->lt($r->expires_at) ? 'سارية' : 'انتهت بدون فاتورة'),
+                'status' => $r->used_at ? __('استُخدمت') : (now()->lt($r->expires_at) ? __('سارية') : __('انتهت بدون فاتورة')),
             ]);
     }
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        $used = $rows->where('status', 'استُخدمت');
+        $used = $rows->where('status', __('استُخدمت'));
 
         return [
-            ['عدد الموافقات', $rows->count(), 'int', null],
-            ['على فواتير', $used->count(), 'int', null],
-            ['قيمة الخصم المعتمد', $used->sum('amount'), 'money', 'bad'],
-            ['أعلى نسبة', (float) ($rows->max('percent') ?? 0), 'percent', null],
+            [__('عدد الموافقات'), $rows->count(), 'int', null],
+            [__('على فواتير'), $used->count(), 'int', null],
+            [__('قيمة الخصم المعتمد'), $used->sum('amount'), 'money', 'bad'],
+            [__('أعلى نسبة'), (float) ($rows->max('percent') ?? 0), 'percent', null],
         ];
     }
 }

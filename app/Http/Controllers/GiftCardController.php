@@ -87,10 +87,10 @@ class GiftCardController extends Controller
             'quantity' => ['nullable', 'integer', 'min:1', 'max:100'],
             ...$this->holderRules($u),
             ...$this->payRules($request),
-        ], ['reference.required_if' => 'اكتب رقم التحويل.'], ['amount' => 'قيمة البطاقة', 'expires_on' => 'تاريخ الصلاحية']);
+        ], ['reference.required_if' => __('اكتب رقم التحويل.')], ['amount' => __('قيمة البطاقة'), 'expires_on' => __('تاريخ الصلاحية')]);
         $cards = $this->service->sell($this->register($data), $data, $u);
 
-        return $this->issued($cards, 'تم بيع ');
+        return $this->issued($cards, 'sold');
     }
 
     public function storePromo(Request $request): RedirectResponse
@@ -103,17 +103,22 @@ class GiftCardController extends Controller
             'branch_id' => ['nullable', Rule::in($u->branchIds())],
             'note' => ['required', 'string', 'max:255'],
             ...$this->holderRules($u),
-        ], [], ['amount' => 'قيمة القسيمة', 'note' => 'سبب الإصدار', 'expires_on' => 'تاريخ الصلاحية']);
+        ], [], ['amount' => __('قيمة القسيمة'), 'note' => __('سبب الإصدار'), 'expires_on' => __('تاريخ الصلاحية')]);
         $cards = $this->service->issuePromo($u->establishment, $data['branch_id'] ?? null, $data, $u);
 
-        return $this->issued($cards, 'تم إصدار ');
+        return $this->issued($cards, 'issued');
     }
 
-    private function issued($cards, string $verb): RedirectResponse
+    private function issued($cards, string $action): RedirectResponse
     {
         $first = $cards->first();
-        $what = $cards->count() > 1 ? $cards->count().' '.($first->type === 'promo' ? 'قسائم' : 'بطاقات') : ($first->type === 'promo' ? 'قسيمة' : 'بطاقة').' '.$first->displayCode();
-        $msg = $verb.$what.' بقيمة '.number_format((float) $first->initial_amount, 2).'.';
+        $messages = [
+            'sold' => ['promo' => ['تم بيع قسيمة :code بقيمة :amount.', 'تم بيع :count قسائم بقيمة :amount.'], 'card' => ['تم بيع بطاقة :code بقيمة :amount.', 'تم بيع :count بطاقات بقيمة :amount.']],
+            'issued' => ['promo' => ['تم إصدار قسيمة :code بقيمة :amount.', 'تم إصدار :count قسائم بقيمة :amount.'], 'card' => ['تم إصدار بطاقة :code بقيمة :amount.', 'تم إصدار :count بطاقات بقيمة :amount.']],
+        ];
+        $msg = __($messages[$action][$first->type === 'promo' ? 'promo' : 'card'][$cards->count() > 1 ? 1 : 0], [
+            'count' => $cards->count(), 'code' => $first->displayCode(), 'amount' => number_format((float) $first->initial_amount, 2),
+        ]);
 
         return $cards->count() > 1
             ? redirect()->route('gift-cards.index', ['batch' => $first->batch, 'status' => 'all'])->with('status', $msg)->with('print_url', route('gift-cards.batch', $first->batch))
@@ -135,20 +140,20 @@ class GiftCardController extends Controller
     public function topUp(Request $request, GiftCard $giftCard): RedirectResponse
     {
         $this->authorizeCard($request, $giftCard);
-        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], ...$this->payRules($request)], ['reference.required_if' => 'اكتب رقم التحويل.']);
+        $data = $request->validate(['amount' => ['required', 'numeric', 'gt:0'], ...$this->payRules($request)], ['reference.required_if' => __('اكتب رقم التحويل.')]);
         $this->service->topUp($giftCard, $this->register($data), $data, $request->user());
 
-        return back()->with('status', 'تم شحن البطاقة بـ '.number_format((float) $data['amount'], 2).'.');
+        return back()->with('status', __('تم شحن البطاقة بـ :amount.', ['amount' => number_format((float) $data['amount'], 2)]));
     }
 
     public function extend(Request $request, GiftCard $giftCard): RedirectResponse
     {
         $this->authorizeCard($request, $giftCard);
         abort_unless($request->user()->can('price-override'), 403);
-        $data = $request->validate(['expires_on' => ['required', 'date', 'after_or_equal:today']], [], ['expires_on' => 'تاريخ الصلاحية']);
+        $data = $request->validate(['expires_on' => ['required', 'date', 'after_or_equal:today']], [], ['expires_on' => __('تاريخ الصلاحية')]);
         $this->service->extend($giftCard, $data['expires_on'], $request->user());
 
-        return back()->with('status', 'أصبحت البطاقة صالحة حتى '.$data['expires_on'].'.');
+        return back()->with('status', __('أصبحت البطاقة صالحة حتى :date.', ['date' => $data['expires_on']]));
     }
 
     public function cancel(Request $request, GiftCard $giftCard): RedirectResponse
@@ -160,11 +165,11 @@ class GiftCardController extends Controller
         $data = $request->validate([
             'note' => ['required', 'string', 'max:255'],
             ...($refund ? $this->payRules($request) : []),
-        ], ['reference.required_if' => 'اكتب رقم التحويل.'], ['note' => 'سبب الإلغاء']);
+        ], ['reference.required_if' => __('اكتب رقم التحويل.')], ['note' => __('سبب الإلغاء')]);
         $balance = (float) $giftCard->balance;
         $this->service->cancel($giftCard, $u, $data['note'], $refund ? $this->register($data) : null, $data);
 
-        return back()->with('status', 'أُلغيت البطاقة'.($balance > 0 ? ($refund ? ' ورُد رصيدها '.number_format($balance, 2).' للعميل.' : ' وتحوّل رصيدها '.number_format($balance, 2).' '.($giftCard->type === 'promo' ? 'لعكس مصروف القسائم.' : 'لإيراد أرصدة غير مستخدمة.')) : '.'));
+        return back()->with('status', $balance > 0 ? ($refund ? __('أُلغيت البطاقة ورُد رصيدها :amount للعميل.', ['amount' => number_format($balance, 2)]) : ($giftCard->type === 'promo' ? __('أُلغيت البطاقة وتحوّل رصيدها :amount لعكس مصروف القسائم.', ['amount' => number_format($balance, 2)]) : __('أُلغيت البطاقة وتحوّل رصيدها :amount لإيراد أرصدة غير مستخدمة.', ['amount' => number_format($balance, 2)]))) : __('أُلغيت البطاقة.'));
     }
 
     /** فحص رصيد للصندوق (نقطة البيع) */
@@ -192,7 +197,7 @@ class GiftCardController extends Controller
     {
         $this->authorizeCard($request, $giftCard);
 
-        return $this->render($request, collect([$giftCard]), 'بطاقة هدية '.$giftCard->maskedCode());
+        return $this->render($request, collect([$giftCard]), __('بطاقة هدية :code', ['code' => $giftCard->maskedCode()]));
     }
 
     public function batch(Request $request, string $batch): Response|View
@@ -201,7 +206,7 @@ class GiftCardController extends Controller
         abort_if($cards->isEmpty(), 404);
         abort_unless($request->user()->can('sell') || $request->user()->can('manage-cash'), 403);
 
-        return $this->render($request, $cards, 'إصدار '.$batch);
+        return $this->render($request, $cards, __('إصدار :batch', ['batch' => $batch]));
     }
 
     private function render(Request $request, $cards, string $title): Response|View
@@ -245,11 +250,11 @@ class GiftCardController extends Controller
     {
         $u = $request->user();
         abort_unless($u->can('settings'), 403);
-        $data = $request->validate(['validity_months' => ['required', 'integer', 'min:0', 'max:120'], 'require_pin' => ['nullable', 'boolean']], [], ['validity_months' => 'مدة الصلاحية']);
+        $data = $request->validate(['validity_months' => ['required', 'integer', 'min:0', 'max:120'], 'require_pin' => ['nullable', 'boolean']], [], ['validity_months' => __('مدة الصلاحية')]);
         $est = $u->establishment;
         $est->update(['settings' => [...($est->settings ?? []), 'gift_cards' => ['validity_months' => (int) $data['validity_months'], 'require_pin' => (bool) ($data['require_pin'] ?? false)]]]);
 
-        return back()->with('status', 'تم حفظ إعدادات بطاقات الهدايا.');
+        return back()->with('status', __('تم حفظ إعدادات بطاقات الهدايا.'));
     }
 
     // ───────────────────────── مشترك ─────────────────────────

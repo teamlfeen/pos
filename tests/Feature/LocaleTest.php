@@ -47,4 +47,13 @@ class LocaleTest extends TestCase
             ->assertSee('title="الإعدادات"', false)->assertDontSee('>التشغيل<', false);
         $this->get(route('settings.home'))->assertOk()->assertSee('title="لوحة التحكم"', false);
     }
+
+    public function test_english_login_and_forgot_password_links_set_the_language(): void
+    {
+        $this->get(route('login.en'))->assertRedirect(route('login'));
+        $this->assertSame('en', session('locale'));
+        $this->get(route('login'))->assertOk()->assertSee('<html lang="en" dir="ltr">', false);
+        $this->get(route('password.request.en'))->assertRedirect(route('password.request'));
+        $this->get(route('welcome.en'))->assertOk()->assertSee(route('login.en'), false);
+    }
 }

@@ -77,7 +77,7 @@ class User extends Authenticatable
 
     public function roleName(): string
     {
-        return $this->isOwner() ? 'مالك' : ($this->roleModel?->name ?? self::ROLES[$this->role] ?? $this->role);
+        return $this->isOwner() ? __('مالك') : ($this->roleModel?->name ?? __(self::ROLES[$this->role] ?? $this->role));
     }
 
     /** المالك له كل شي، والباقي حسب الدور */

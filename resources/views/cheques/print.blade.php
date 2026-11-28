@@ -9,7 +9,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>شيك {{ $c->number }}</title>
+<title>{{ __('شيك :n', ['n' => $c->number]) }}</title>
 <style>
     @page { size: 178mm 82mm; margin: 0; }
     * { box-sizing: border-box; }
@@ -47,31 +47,31 @@
 </head>
 <body>
 <div class="panel">
-    <h1>طباعة شيك {{ $c->number }} — {{ $c->bank_name }}</h1>
-    <div class="muted">لـ{{ $c->party?->name }} بمبلغ {{ $amount }} ⃁ · استحقاق {{ $c->due_date->format('Y-m-d') }} · سند {{ $c->voucher?->voucher_number }}</div>
-    <div class="muted">ضع ورقة الشيك في الطابعة (عرض 178مم)، واطبع دون هوامش وبمقاس 100%. إذا ظهرت الكتابة منحرفة فعدّل الإزاحة — تُحفظ لهذا البنك على هذا الجهاز.</div>
+    <h1>{{ __('طباعة شيك :n', ['n' => $c->number]) }} — {{ $c->bank_name }}</h1>
+    <div class="muted">{{ __('لـ:name بمبلغ :amount', ['name' => $c->party?->name, 'amount' => $amount]) }} ⃁ · {{ __('استحقاق') }} {{ $c->due_date->format('Y-m-d') }} · {{ __('سند') }} {{ $c->voucher?->voucher_number }}</div>
+    <div class="muted">{{ __('ضع ورقة الشيك في الطابعة (عرض 178مم)، واطبع دون هوامش وبمقاس 100%. إذا ظهرت الكتابة منحرفة فعدّل الإزاحة — تُحفظ لهذا البنك على هذا الجهاز.') }}</div>
     <div class="row">
-        <label>إزاحة أفقية (مم)<input type="number" id="dx" step="0.5" value="0"></label>
-        <label>إزاحة رأسية (مم)<input type="number" id="dy" step="0.5" value="0"></label>
-        <label>حجم الخط (pt)<input type="number" id="fs" step="0.5" min="8" max="16" value="11"></label>
-        <label class="chk"><input type="checkbox" id="crossed" checked> يصرف للمستفيد الأول</label>
-        <label class="chk"><input type="checkbox" id="frame" checked> إطار المعاينة</label>
-        <button type="button" class="btn ghost" onclick="reset()">افتراضي</button>
-        <button type="button" class="btn" onclick="window.print()">طباعة الشيك</button>
+        <label>{{ __('إزاحة أفقية (مم)') }}<input type="number" id="dx" step="0.5" value="0"></label>
+        <label>{{ __('إزاحة رأسية (مم)') }}<input type="number" id="dy" step="0.5" value="0"></label>
+        <label>{{ __('حجم الخط (pt)') }}<input type="number" id="fs" step="0.5" min="8" max="16" value="11"></label>
+        <label class="chk"><input type="checkbox" id="crossed" checked> {{ __('يصرف للمستفيد الأول') }}</label>
+        <label class="chk"><input type="checkbox" id="frame" checked> {{ __('إطار المعاينة') }}</label>
+        <button type="button" class="btn ghost" onclick="reset()">{{ __('افتراضي') }}</button>
+        <button type="button" class="btn" onclick="window.print()">{{ __('طباعة الشيك') }}</button>
     </div>
 </div>
 
 <div class="sheet frame crossed" id="sheet">
     <div id="layer" style="position:absolute;inset:0">
-        <span class="guide" style="top:5mm;left:14mm">التاريخ</span>
-        <span class="guide" style="top:20mm;right:32mm">ادفعوا لأمر</span>
-        <span class="guide" style="top:19mm;left:12mm">المبلغ</span>
-        <span class="guide" style="top:31mm;right:32mm">مبلغ وقدره</span>
+        <span class="guide" style="top:5mm;left:14mm">{{ __('التاريخ') }}</span>
+        <span class="guide" style="top:20mm;right:32mm">{{ __('ادفعوا لأمر') }}</span>
+        <span class="guide" style="top:19mm;left:12mm">{{ __('المبلغ') }}</span>
+        <span class="guide" style="top:31mm;right:32mm">{{ __('مبلغ وقدره') }}</span>
         <div class="f date">{{ $c->due_date->format('d/m/Y') }}</div>
         <div class="f payee">{{ $c->party?->name }}</div>
         <div class="f num">#{{ $amount }}#</div>
         <div class="f words">{{ $words }}</div>
-        <div class="cross">يصرف للمستفيد الأول</div>
+        <div class="cross">{{ __('يصرف للمستفيد الأول') }}</div>
     </div>
 </div>
 

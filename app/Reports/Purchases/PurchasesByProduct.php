@@ -11,18 +11,18 @@ class PurchasesByProduct extends Report
 {
     public static function key(): string { return 'purchases-by-product'; }
 
-    public static function title(): string { return 'المشتريات حسب الصنف'; }
+    public static function title(): string { return __('المشتريات حسب الصنف'); }
 
     public static function group(): string { return 'purchases'; }
 
-    public static function description(): string { return 'الكميات المشتراة ومتوسط سعر الشراء وآخر سعر لكل صنف.'; }
+    public static function description(): string { return __('الكميات المشتراة ومتوسط سعر الشراء وآخر سعر لكل صنف.'); }
 
     public function filters(): array { return ['range', 'branch', 'supplier', 'product']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['name' => ['الصنف', 'text'], 'sku' => ['الرمز', 'text'], 'qty' => ['الكمية', 'qty'], 'amount' => ['قبل الضريبة', 'money'],
-            'vat' => ['الضريبة', 'money'], 'avg_cost' => ['متوسط سعر الشراء', 'money'], 'min_cost' => ['أقل سعر', 'money'], 'max_cost' => ['أعلى سعر', 'money']];
+        return ['name' => [__('الصنف'), 'text'], 'sku' => [__('الرمز'), 'text'], 'qty' => [__('الكمية'), 'qty'], 'amount' => [__('قبل الضريبة'), 'money'],
+            'vat' => [__('الضريبة'), 'money'], 'avg_cost' => [__('متوسط سعر الشراء'), 'money'], 'min_cost' => [__('أقل سعر'), 'money'], 'max_cost' => [__('أعلى سعر'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection

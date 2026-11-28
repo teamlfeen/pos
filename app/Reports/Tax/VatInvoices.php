@@ -11,18 +11,18 @@ class VatInvoices extends Report
 {
     public static function key(): string { return 'vat-invoices'; }
 
-    public static function title(): string { return 'سجل الفواتير الضريبية'; }
+    public static function title(): string { return __('سجل الفواتير الضريبية'); }
 
     public static function group(): string { return 'tax'; }
 
-    public static function description(): string { return 'كل فاتورة وإشعار دائن: النوع (مبسطة/ضريبية)، الرقم الضريبي للمشتري، الخاضع والضريبة.'; }
+    public static function description(): string { return __('كل فاتورة وإشعار دائن: النوع (مبسطة/ضريبية)، الرقم الضريبي للمشتري، الخاضع والضريبة.'); }
 
     public function filters(): array { return ['range', 'branch', 'invoice_type']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['date' => ['التاريخ', 'datetime'], 'number' => ['الرقم', 'text'], 'doc' => ['المستند', 'text'], 'type' => ['النوع', 'text'],
-            'buyer' => ['المشتري', 'text'], 'buyer_vat' => ['رقمه الضريبي', 'text'], 'taxable' => ['الخاضع', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['الإجمالي', 'money']];
+        return ['date' => [__('التاريخ'), 'datetime'], 'number' => [__('الرقم'), 'text'], 'doc' => [__('المستند'), 'text'], 'type' => [__('النوع'), 'text'],
+            'buyer' => [__('المشتري'), 'text'], 'buyer_vat' => [__('رقمه الضريبي'), 'text'], 'taxable' => [__('الخاضع'), 'money'], 'vat' => [__('الضريبة'), 'money'], 'total' => [__('الإجمالي'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -34,8 +34,8 @@ class VatInvoices extends Report
             ->selectRaw("invoices.issued_at date, invoices.number, invoices.kind, invoices.type, parties.name buyer, parties.vat_number buyer_vat,
                 $s * invoices.subtotal taxable, $s * invoices.vat vat, $s * invoices.total total")
             ->get()->map(fn ($r) => [
-                'date' => $r->date, 'number' => $r->number, 'doc' => ['sale' => 'فاتورة', 'credit_note' => 'إشعار دائن', 'prepayment' => 'فاتورة دفعة مقدمة', 'prepayment_refund' => 'إشعار دائن (دفعة مقدمة)'][$r->kind] ?? $r->kind,
-                'type' => $r->type === 'standard' ? 'ضريبية' : 'مبسطة', 'buyer' => $r->buyer ?? '—', 'buyer_vat' => $r->buyer_vat ?? '—',
+                'date' => $r->date, 'number' => $r->number, 'doc' => ['sale' => __('فاتورة'), 'credit_note' => __('إشعار دائن'), 'prepayment' => __('فاتورة دفعة مقدمة'), 'prepayment_refund' => __('إشعار دائن (دفعة مقدمة)')][$r->kind] ?? $r->kind,
+                'type' => $r->type === 'standard' ? __('ضريبية') : __('مبسطة'), 'buyer' => $r->buyer ?? '—', 'buyer_vat' => $r->buyer_vat ?? '—',
                 'taxable' => (float) $r->taxable, 'vat' => (float) $r->vat, 'total' => (float) $r->total,
             ]);
     }
@@ -43,10 +43,10 @@ class VatInvoices extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         return [
-            ['مستندات', $rows->count(), 'int', null],
-            ['فواتير ضريبية (B2B)', $rows->where('type', 'ضريبية')->count(), 'int', null],
-            ['الخاضع', $t['taxable'] ?? 0, 'money', null],
-            ['الضريبة', $t['vat'] ?? 0, 'money', null],
+            [__('مستندات'), $rows->count(), 'int', null],
+            [__('فواتير ضريبية (B2B)'), $rows->where('type', __('ضريبية'))->count(), 'int', null],
+            [__('الخاضع'), $t['taxable'] ?? 0, 'money', null],
+            [__('الضريبة'), $t['vat'] ?? 0, 'money', null],
         ];
     }
 }

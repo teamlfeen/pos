@@ -16,17 +16,17 @@ class VatReturn extends Report
 {
     public static function key(): string { return 'vat-return'; }
 
-    public static function title(): string { return 'إقرار ضريبة القيمة المضافة'; }
+    public static function title(): string { return __('إقرار ضريبة القيمة المضافة'); }
 
     public static function group(): string { return 'tax'; }
 
-    public static function description(): string { return 'المبيعات والمشتريات الخاضعة للنسبة الأساسية والصفرية، والتعديلات (المرتجعات)، وصافي الضريبة المستحقة.'; }
+    public static function description(): string { return __('المبيعات والمشتريات الخاضعة للنسبة الأساسية والصفرية، والتعديلات (المرتجعات)، وصافي الضريبة المستحقة.'); }
 
     public function filters(): array { return ['range', 'branch']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['no' => ['البند', 'text'], 'name' => ['الوصف', 'text'], 'amount' => ['المبلغ (ر.س)', 'money'], 'adjustment' => ['التعديلات (ر.س)', 'money'], 'vat' => ['مبلغ ضريبة القيمة المضافة (ر.س)', 'money']];
+        return ['no' => [__('البند'), 'text'], 'name' => [__('الوصف'), 'text'], 'amount' => [__('المبلغ (ر.س)'), 'money'], 'adjustment' => [__('التعديلات (ر.س)'), 'money'], 'vat' => [__('مبلغ ضريبة القيمة المضافة (ر.س)'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -75,14 +75,14 @@ class VatReturn extends Report
         $p = fn ($no, $name, $b) => $line($no, $name, $purchases, 'purchase', 'purchase_return', $b);
         $sum = fn ($no, $name, ...$ls) => ['no' => $no, 'name' => $name, 'amount' => array_sum(array_column($ls, 'amount')), 'adjustment' => array_sum(array_column($ls, 'adjustment')), 'vat' => array_sum(array_column($ls, 'vat')), '_bold' => true];
 
-        $sales1 = [$s('1', 'المبيعات الخاضعة للنسبة الأساسية', 'std'), $s('2', 'المبيعات للمواطنين (الخدمات الصحية والتعليمية الخاصة)', 'citizens'),
-            $s('3', 'المبيعات المحلية الخاضعة للنسبة الصفرية', 'zero'), $s('4', 'الصادرات', 'export'), $s('5', 'المبيعات المعفاة', 'exempt')];
-        $s6 = $sum('6', 'إجمالي المبيعات', ...$sales1);
-        $purch = [$p('7', 'المشتريات الخاضعة للنسبة الأساسية', 'std'), $p('10', 'المشتريات الخاضعة للنسبة الصفرية', 'zero'), $p('11', 'المشتريات المعفاة', 'exempt')];
-        $p12 = $sum('12', 'إجمالي المشتريات', ...$purch);
+        $sales1 = [$s('1', __('المبيعات الخاضعة للنسبة الأساسية'), 'std'), $s('2', __('المبيعات للمواطنين (الخدمات الصحية والتعليمية الخاصة)'), 'citizens'),
+            $s('3', __('المبيعات المحلية الخاضعة للنسبة الصفرية'), 'zero'), $s('4', __('الصادرات'), 'export'), $s('5', __('المبيعات المعفاة'), 'exempt')];
+        $s6 = $sum('6', __('إجمالي المبيعات'), ...$sales1);
+        $purch = [$p('7', __('المشتريات الخاضعة للنسبة الأساسية'), 'std'), $p('10', __('المشتريات الخاضعة للنسبة الصفرية'), 'zero'), $p('11', __('المشتريات المعفاة'), 'exempt')];
+        $p12 = $sum('12', __('إجمالي المشتريات'), ...$purch);
 
         return collect([...$sales1, $s6, ...$purch, $p12,
-            ['no' => '13', 'name' => 'إجمالي ضريبة القيمة المضافة المستحقة عن الفترة الحالية', 'amount' => null, 'adjustment' => null, 'vat' => round($s6['vat'] - $p12['vat'], 2), '_bold' => true],
+            ['no' => '13', 'name' => __('إجمالي ضريبة القيمة المضافة المستحقة عن الفترة الحالية'), 'amount' => null, 'adjustment' => null, 'vat' => round($s6['vat'] - $p12['vat'], 2), '_bold' => true],
         ]);
     }
 
@@ -107,9 +107,9 @@ class VatReturn extends Report
         $r = $rows->keyBy('no');
 
         return [
-            ['ضريبة المخرجات (المبيعات)', $r['6']['vat'], 'money', null],
-            ['ضريبة المدخلات (المشتريات)', $r['12']['vat'], 'money', null],
-            [$r['13']['vat'] >= 0 ? 'صافي المستحق للهيئة' : 'صافي المسترد من الهيئة', abs($r['13']['vat']), 'money', $r['13']['vat'] >= 0 ? 'warn' : 'good'],
+            [__('ضريبة المخرجات (المبيعات)'), $r['6']['vat'], 'money', null],
+            [__('ضريبة المدخلات (المشتريات)'), $r['12']['vat'], 'money', null],
+            [$r['13']['vat'] >= 0 ? __('صافي المستحق للهيئة') : __('صافي المسترد من الهيئة'), abs($r['13']['vat']), 'money', $r['13']['vat'] >= 0 ? 'warn' : 'good'],
         ];
     }
 }

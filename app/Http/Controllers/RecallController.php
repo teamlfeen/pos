@@ -54,14 +54,14 @@ class RecallController extends Controller
             'sold_to' => ['nullable', 'date', 'after_or_equal:sold_from'],
             'warranty_agent_id' => ['nullable', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
             'message' => ['nullable', 'string', 'max:1000'],
-        ], ['product_id.required' => 'اختر الصنف المستدعى.', 'sold_to.after_or_equal' => 'تاريخ النهاية قبل البداية.']);
+        ], ['product_id.required' => __('اختر الصنف المستدعى.'), 'sold_to.after_or_equal' => __('تاريخ النهاية قبل البداية.')]);
         $list = fn (?string $v) => collect(preg_split('/[\s,،;]+/u', (string) $v))->map(fn ($x) => trim($x))->filter()->unique()->values()->all() ?: null;
         $data['batches'] = $list($data['batches'] ?? null);
         $data['serials'] = $list($data['serials'] ?? null);
         $data['block_sales'] = $request->boolean('block_sales');
         $recall = $this->recalls->create($data, $estId, $request->user()->id);
 
-        return redirect()->route('recalls.show', $recall)->with('status', "تم إنشاء الاستدعاء {$recall->number} — {$recall->contacts()->count()} عميل متأثر.");
+        return redirect()->route('recalls.show', $recall)->with('status', __('تم إنشاء الاستدعاء :number — :count عميل متأثر.', ['number' => $recall->number, 'count' => $recall->contacts()->count()]));
     }
 
     /** دفعات الصنف وقطعه المرقمة المباعة — لاختيار نطاق الاستدعاء من التتبع المسجل */
@@ -96,7 +96,7 @@ class RecallController extends Controller
         $data = $request->validate(['status' => ['required', Rule::in(array_keys(ProductRecall::CONTACT_STATUSES))], 'note' => ['nullable', 'string', 'max:255']]);
         $contact->update($data + ['updated_by' => $request->user()->id, 'contacted_at' => $data['status'] === 'pending' ? null : ($contact->contacted_at ?? now())]);
 
-        return back()->with('status', 'تم تحديث حالة العميل.');
+        return back()->with('status', __('تم تحديث حالة العميل.'));
     }
 
     public function refresh(Request $request, ProductRecall $recall): RedirectResponse
@@ -104,7 +104,7 @@ class RecallController extends Controller
         $this->own($request, $recall, true);
         $n = $this->recalls->sync($recall);
 
-        return back()->with('status', $n ? "أُضيف {$n} عميل متأثر جديد." : 'لا يوجد عملاء جدد متأثرين.');
+        return back()->with('status', $n ? __('أُضيف :count عميل متأثر جديد.', ['count' => $n]) : __('لا يوجد عملاء جدد متأثرين.'));
     }
 
     public function toggle(Request $request, ProductRecall $recall): RedirectResponse
@@ -113,7 +113,7 @@ class RecallController extends Controller
         $open = ! $recall->isOpen();
         $recall->update(['status' => $open ? 'open' : 'closed', 'closed_at' => $open ? null : now()]);
 
-        return back()->with('status', $open ? 'تمت إعادة فتح الاستدعاء.' : 'تم إغلاق الاستدعاء'.($recall->block_sales ? ' — عاد البيع متاحًا.' : '.'));
+        return back()->with('status', $open ? __('تمت إعادة فتح الاستدعاء.') : ($recall->block_sales ? __('تم إغلاق الاستدعاء — عاد البيع متاحًا.') : __('تم إغلاق الاستدعاء.')));
     }
 
     private function own(Request $request, ProductRecall $recall, bool $manage = false): void

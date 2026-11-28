@@ -9,9 +9,9 @@ class SalesByProductGroup extends SalesByProduct
 
     public static function key(): string { return 'sales-by-product-group'; }
 
-    public static function title(): string { return 'المبيعات حسب الصنف الأب'; }
+    public static function title(): string { return __('المبيعات حسب الصنف الأب'); }
 
-    public static function description(): string { return 'المتغيرات (لون، مقاس…) مجمّعة تحت صنفها: الكمية والمبيعات والربح والمتغير الأعلى مبيعًا.'; }
+    public static function description(): string { return __('المتغيرات (لون، مقاس…) مجمّعة تحت صنفها: الكمية والمبيعات والربح والمتغير الأعلى مبيعًا.'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category']; }
 }

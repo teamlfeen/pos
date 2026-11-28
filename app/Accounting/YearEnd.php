@@ -69,16 +69,16 @@ class YearEnd
         $today = now(config('app.display_timezone'))->toDateString();
         $last = $this->lastClosed($establishmentId);
         if ($end > $today) {
-            throw ValidationException::withMessages(['end_date' => 'لا يمكن إقفال سنة قبل انتهائها: يجب أن يكون تاريخ النهاية اليوم أو قبله.']);
+            throw ValidationException::withMessages(['end_date' => __('لا يمكن إقفال سنة قبل انتهائها: يجب أن يكون تاريخ النهاية اليوم أو قبله.')]);
         }
         if ($last && $end <= $last->end_date->toDateString()) {
-            throw ValidationException::withMessages(['end_date' => 'السنة المالية '.$last->name.' مقفلة حتى '.$last->end_date->toDateString().'؛ اختر نهاية بعدها.']);
+            throw ValidationException::withMessages(['end_date' => __('السنة المالية :name مقفلة حتى :date؛ اختر نهاية بعدها.', ['name' => $last->name, 'date' => $last->end_date->toDateString()])]);
         }
         $suggest = $this->suggest($establishmentId);
         $start = $last ? $suggest['start']->toDateString() : min($suggest['start']->toDateString(), $end);
         $name = trim((string) $name) ?: (substr($start, 0, 4) === substr($end, 0, 4) ? substr($end, 0, 4) : substr($start, 0, 4).'/'.substr($end, 0, 4));
         if (FiscalYear::where('establishment_id', $establishmentId)->where('name', $name)->exists()) {
-            throw ValidationException::withMessages(['name' => 'يوجد سنة مالية بنفس الاسم.']);
+            throw ValidationException::withMessages(['name' => __('يوجد سنة مالية بنفس الاسم.')]);
         }
 
         return DB::transaction(function () use ($establishmentId, $start, $end, $user, $name, $notes) {
@@ -133,7 +133,7 @@ class YearEnd
     {
         $last = $this->lastClosed($year->establishment_id);
         if (! $last || $last->id !== $year->id) {
-            throw ValidationException::withMessages(['year' => 'يمكن فتح آخر سنة مقفلة فقط ('.($last?->name).').']);
+            throw ValidationException::withMessages(['year' => __('يمكن فتح آخر سنة مقفلة فقط (:name).', ['name' => $last?->name])]);
         }
         DB::transaction(function () use ($year) {
             $est = Establishment::whereKey($year->establishment_id)->lockForUpdate()->firstOrFail();

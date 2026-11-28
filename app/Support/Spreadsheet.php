@@ -21,22 +21,22 @@ class Spreadsheet
         $rows = match ($ext) {
             'xlsx' => self::readXlsx($path),
             'csv', 'txt' => self::readCsv($path),
-            default => throw new RuntimeException('صيغة الملف غير مدعومة — ارفع ملف Excel (xlsx) أو CSV.'),
+            default => throw new RuntimeException(__('صيغة الملف غير مدعومة — ارفع ملف Excel (xlsx) أو CSV.')),
         };
         // حذف الصفوف الفاضية والأعمدة الفاضية في آخر العناوين
         $rows = array_values(array_filter($rows, fn ($r) => implode('', array_map('trim', $r)) !== ''));
         if (! $rows) {
-            throw new RuntimeException('الملف فارغ.');
+            throw new RuntimeException(__('الملف فارغ.'));
         }
         $headers = array_map(fn ($h) => trim((string) $h), array_shift($rows));
         while ($headers && end($headers) === '') {
             array_pop($headers);
         }
         if (! $headers) {
-            throw new RuntimeException('يجب أن يحتوي الصف الأول على عناوين الأعمدة.');
+            throw new RuntimeException(__('يجب أن يحتوي الصف الأول على عناوين الأعمدة.'));
         }
         if (count($rows) > self::MAX_ROWS) {
-            throw new RuntimeException('الحد '.self::MAX_ROWS.' صف في الملف الواحد — قسّم الملف.');
+            throw new RuntimeException(__('الحد :max صف في الملف الواحد — قسّم الملف.', ['max' => self::MAX_ROWS]));
         }
         $width = count($headers);
         $rows = array_map(fn ($r) => array_map(fn ($v) => trim((string) $v), array_slice(array_pad($r, $width, ''), 0, $width)), $rows);
@@ -74,7 +74,7 @@ class Spreadsheet
     {
         $zip = new ZipArchive;
         if ($zip->open($path) !== true) {
-            throw new RuntimeException('ملف Excel تالف أو بصيغة قديمة (xls) — احفظه بصيغة xlsx أو CSV.');
+            throw new RuntimeException(__('ملف Excel تالف أو بصيغة قديمة (xls) — احفظه بصيغة xlsx أو CSV.'));
         }
         $xml = fn (string $file) => ($c = $zip->getFromName($file)) === false ? null : simplexml_load_string($c, 'SimpleXMLElement', LIBXML_NONET);
 
@@ -100,7 +100,7 @@ class Spreadsheet
         $ws = $xml($sheet);
         $zip->close();
         if (! $ws) {
-            throw new RuntimeException('لم يُعثر على ورقة بيانات في ملف Excel.');
+            throw new RuntimeException(__('لم يُعثر على ورقة بيانات في ملف Excel.'));
         }
         $rows = [];
         foreach ($ws->sheetData->row as $row) {

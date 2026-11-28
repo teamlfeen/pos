@@ -1,7 +1,7 @@
 {{-- الحقول الإضافية لكيان (product|customer|supplier) داخل نافذة form-dialog: قسم/تاب «حقول إضافية» لو فيه حقول مفعّلة --}}
 @php $cfFields = \App\Models\CustomField::for(auth()->user()->establishment_id, $entity); @endphp
 @if ($cfFields->isNotEmpty())
-    <div class="fd-sec">حقول إضافية</div>
+    <div class="fd-sec">{{ __('حقول إضافية') }}</div>
     <input type="hidden" name="custom[_]" value="">
     @foreach ($cfFields as $f)
         @php $cfId = 'cf-'.$entity.'-'.$f->id; $cfName = 'custom['.$f->id.']'; @endphp

@@ -62,7 +62,7 @@ class BatchService
             ->when(! empty($batch['batch_no']), fn ($q) => $q->where('batch_no', $batch['batch_no']))
             ->orderByRaw('expires_on IS NULL')->orderBy('expires_on')->orderBy('id')->get();
         if (! empty($batch['batch_no']) && (float) $batches->sum('quantity') + 0.0005 < $qty) {
-            throw ValidationException::withMessages(['items' => "الدفعة {$batch['batch_no']} من «{$product->name}» لا تتوفر فيها الكمية المطلوبة."]);
+            throw ValidationException::withMessages(['items' => __('الدفعة :batch من «:product» لا تتوفر فيها الكمية المطلوبة.', ['batch' => $batch['batch_no'], 'product' => $product->name])]);
         }
         $today = now(config('app.display_timezone'))->toDateString();
         $fresh = in_array($m->reason, self::FRESH_ONLY, true);
@@ -82,7 +82,7 @@ class BatchService
             // الباقي من الكمية بدون دفعة؛ لو ما تكفي والمتبقي منتهي = نمنع البيع
             $unbatched = $before - (float) $batches->sum('quantity');
             if ($left - $unbatched > 0.0005 && $expired->isNotEmpty()) {
-                throw ValidationException::withMessages(['items' => "«{$product->name}»: الكمية المتبقية منتهية الصلاحية (الدفعة {$expired->first()->batch_no} انتهت {$expired->first()->expires_on->format('Y-m-d')}) — أتلفها من شاشة الدفعات."]);
+                throw ValidationException::withMessages(['items' => __('«:product»: الكمية المتبقية منتهية الصلاحية (الدفعة :batch انتهت :date) — أتلفها من شاشة الدفعات.', ['product' => $product->name, 'batch' => $expired->first()->batch_no, 'date' => $expired->first()->expires_on->format('Y-m-d')])]);
             }
         }
     }

@@ -50,15 +50,15 @@ class QuotationService
     public function save(?Quotation $q, array $d, User $user): Quotation
     {
         if ($q && ! $q->isEditable()) {
-            throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].' — لا يمكن تعديله. انسخه إلى عرض جديد.']);
+            throw ValidationException::withMessages(['quotation' => __('العرض :status — لا يمكن تعديله. انسخه إلى عرض جديد.', ['status' => __(Quotation::STATUSES[$q->status])])]);
         }
         $branch = Branch::with('establishment')->where('establishment_id', $user->establishment_id)->findOrFail($q?->branch_id ?? $d['branch_id']);
         if (! $user->canAccessBranch($branch->id)) {
-            throw ValidationException::withMessages(['branch_id' => 'ليست لديك صلاحية على هذا الفرع.']);
+            throw ValidationException::withMessages(['branch_id' => __('ليست لديك صلاحية على هذا الفرع.')]);
         }
         $party = ! empty($d['party_id']) ? Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->find($d['party_id']) : null;
         if (! $party && empty($d['buyer_name'])) {
-            throw ValidationException::withMessages(['party_id' => 'اختر العميل أو اكتب اسمه.']);
+            throw ValidationException::withMessages(['party_id' => __('اختر العميل أو اكتب اسمه.')]);
         }
         // عنوان التسليم من عناوين العميل نفسه فقط، وينحفظ نصه وقت الحفظ (لو تعدل العنوان لاحقًا يبقى المستند كما هو)
         $address = $party && ! empty($d['delivery_address_id']) ? PartyAddress::where('party_id', $party->id)->where('kind', 'address')->find($d['delivery_address_id']) : null;
@@ -113,7 +113,7 @@ class QuotationService
     public function markSent(Quotation $q): Quotation
     {
         if (! in_array($q->status, ['draft', 'sent'], true)) {
-            throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
+            throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
         }
         $q->update(['status' => 'sent', 'sent_at' => $q->sent_at ?? now()]);
 
@@ -123,10 +123,10 @@ class QuotationService
     public function accept(Quotation $q, string $via = 'staff'): Quotation
     {
         if (! in_array($q->status, ['draft', 'sent'], true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => 'لا يمكن قبول العرض الآن.']);
+            throw ValidationException::withMessages(['quotation' => __('لا يمكن قبول العرض الآن.')]);
         }
         if ($q->isExpired()) {
-            throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ أو انسخه لعرض جديد.']);
+            throw ValidationException::withMessages(['quotation' => __('انتهت صلاحية العرض — مدّد التاريخ أو انسخه لعرض جديد.')]);
         }
         $q->update(['status' => 'accepted', 'accepted_at' => now(), 'accepted_via' => $via]);
 
@@ -136,7 +136,7 @@ class QuotationService
     public function reject(Quotation $q, ?string $reason, string $via = 'staff'): Quotation
     {
         if (! in_array($q->status, Quotation::OPEN, true) || ($via === 'link' && ! $q->canRespond())) {
-            throw ValidationException::withMessages(['quotation' => 'لا يمكن رفض العرض الآن.']);
+            throw ValidationException::withMessages(['quotation' => __('لا يمكن رفض العرض الآن.')]);
         }
         $q->update(['status' => 'rejected', 'close_reason' => $reason ? mb_substr($reason, 0, 255) : null, 'closed_at' => now()]);
 
@@ -152,7 +152,7 @@ class QuotationService
         return DB::transaction(function () use ($q, $user) {
             $q = Quotation::with('branch')->lockForUpdate()->findOrFail($q->id);
             if (! in_array($q->status, Quotation::OPEN, true)) {
-                throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
+                throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
             }
             $q->update([
                 'status' => 'order_draft', 'drafted_at' => now(), 'ordered_by' => $user->id,
@@ -170,13 +170,13 @@ class QuotationService
         return DB::transaction(function () use ($q, $user, $deliveryOn) {
             $q = Quotation::with('items.product', 'branch.establishment')->lockForUpdate()->findOrFail($q->id);
             if (! in_array($q->status, [...Quotation::OPEN, 'order_draft'], true)) {
-                throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
+                throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
             }
             if ($q->isExpired()) {
-                throw ValidationException::withMessages(['quotation' => 'انتهت صلاحية العرض — مدّد التاريخ أو حوّله لأمر بيع مسودة.']);
+                throw ValidationException::withMessages(['quotation' => __('انتهت صلاحية العرض — مدّد التاريخ أو حوّله لأمر بيع مسودة.')]);
             }
             if (! $q->location_id) {
-                throw ValidationException::withMessages(['location_id' => 'حدد المستودع الذي يُحجز منه.']);
+                throw ValidationException::withMessages(['location_id' => __('حدد المستودع الذي يُحجز منه.')]);
             }
             $this->assertStock($q);
             $q->update([
@@ -204,8 +204,8 @@ class QuotationService
             $need = $rows->sum(fn ($i) => $i->baseQuantity());
             if ($need - $avail[$pid]['available'] > 0.0001) {
                 $a = $avail[$pid];
-                throw ValidationException::withMessages(['items' => "«{$rows->first()->name}»: المطلوب ".Reservations::fmt($need).' والمتاح '.Reservations::fmt(max(0, $a['available']))
-                    .' (الرصيد '.Reservations::fmt($a['on_hand']).($a['reserved'] > 0 ? '، محجوز '.Reservations::fmt($a['reserved']).' لأوامر أخرى' : '').').']);
+                throw ValidationException::withMessages(['items' => __('«:name»: المطلوب :need والمتاح :available (الرصيد :on_hand:reserved).', ['name' => $rows->first()->name, 'need' => Reservations::fmt($need), 'available' => Reservations::fmt(max(0, $a['available'])),
+                    'on_hand' => Reservations::fmt($a['on_hand']), 'reserved' => $a['reserved'] > 0 ? __('، محجوز :qty لأوامر أخرى', ['qty' => Reservations::fmt($a['reserved'])]) : ''])]);
             }
         }
     }
@@ -219,27 +219,27 @@ class QuotationService
         return DB::transaction(function () use ($q, $register, $pay, $user, $type, $quantities) {
             $q = Quotation::with('items', 'branch.establishment')->lockForUpdate()->findOrFail($q->id);
             if (! in_array($q->status, ['accepted', 'ordered'], true)) {
-                throw ValidationException::withMessages(['quotation' => 'أكّد العرض (قبول أو أمر بيع) قبل الفوترة.']);
+                throw ValidationException::withMessages(['quotation' => __('أكّد العرض (قبول أو أمر بيع) قبل الفوترة.')]);
             }
             if ($register->branch_id !== $q->branch_id) {
-                throw ValidationException::withMessages(['cash_register_id' => 'اختر صندوقًا من فرع العرض.']);
+                throw ValidationException::withMessages(['cash_register_id' => __('اختر صندوقًا من فرع العرض.')]);
             }
             if ($quantities !== null && $q->status !== 'ordered') {
-                throw ValidationException::withMessages(['quantities' => 'التسليم الجزئي لأوامر البيع المؤكدة فقط.']);
+                throw ValidationException::withMessages(['quantities' => __('التسليم الجزئي لأوامر البيع المؤكدة فقط.')]);
             }
 
             $deliver = [];
             foreach ($q->items as $i) {
                 $qty = $quantities === null ? $i->remaining() : round((float) ($quantities[$i->id] ?? 0), 3);
                 if ($qty < 0 || $qty - $i->remaining() > 0.0005) {
-                    throw ValidationException::withMessages(['quantities' => "كمية «{$i->name}» أكبر من الباقي (".Reservations::fmt($i->remaining()).').']);
+                    throw ValidationException::withMessages(['quantities' => __('كمية «:name» أكبر من الباقي (:remaining).', ['name' => $i->name, 'remaining' => Reservations::fmt($i->remaining())])]);
                 }
                 if ($qty > 0) {
                     $deliver[$i->id] = $qty;
                 }
             }
             if (! $deliver) {
-                throw ValidationException::withMessages(['quantities' => 'حدد كمية صنف واحد على الأقل.']);
+                throw ValidationException::withMessages(['quantities' => __('حدد كمية صنف واحد على الأقل.')]);
             }
 
             // الخصم اليدوي وخصم العرض الترويجي يتوزعون بنسبة الكمية المسلّمة
@@ -304,7 +304,7 @@ class QuotationService
     public function cancel(Quotation $q, ?string $reason): Quotation
     {
         if (in_array($q->status, ['invoiced', 'cancelled'], true)) {
-            throw ValidationException::withMessages(['quotation' => 'العرض '.Quotation::STATUSES[$q->status].'.']);
+            throw ValidationException::withMessages(['quotation' => __('العرض :status.', ['status' => __(Quotation::STATUSES[$q->status])])]);
         }
         $q->loadMissing('items');
         // أمر سُلّم جزء منه: يُقفل الباقي ويبقى مفوترًا بما سُلّم

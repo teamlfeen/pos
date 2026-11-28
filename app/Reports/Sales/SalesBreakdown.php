@@ -22,9 +22,9 @@ abstract class SalesBreakdown extends Report
     public function columns(ReportContext $ctx): array
     {
         return [
-            'name' => [$this->dimensionLabel(), 'text'], 'count' => ['الفواتير', 'int'], 'sales' => ['المبيعات', 'money'],
-            'returns' => ['المرتجعات', 'money'], 'net' => ['الصافي', 'money'], 'avg' => ['متوسط الفاتورة', 'money'],
-            'profit' => ['مجمل الربح', 'money'], 'margin' => ['الهامش', 'percent'], 'share' => ['من الصافي', 'percent'],
+            'name' => [$this->dimensionLabel(), 'text'], 'count' => [__('الفواتير'), 'int'], 'sales' => [__('المبيعات'), 'money'],
+            'returns' => [__('المرتجعات'), 'money'], 'net' => [__('الصافي'), 'money'], 'avg' => [__('متوسط الفاتورة'), 'money'],
+            'profit' => [__('مجمل الربح'), 'money'], 'margin' => [__('الهامش'), 'percent'], 'share' => [__('من الصافي'), 'percent'],
         ];
     }
 
@@ -89,10 +89,10 @@ abstract class SalesBreakdown extends Report
         $top = $rows->sortByDesc('net')->first();
 
         return [
-            ['صافي المبيعات', $t['net'], 'money', null],
-            ['الفواتير', $t['count'], 'int', null],
-            ['مجمل الربح', $t['profit'], 'money', 'good'],
-            ['الأعلى', ($top['name'] ?? '—'), 'text', null],
+            [__('صافي المبيعات'), $t['net'], 'money', null],
+            [__('الفواتير'), $t['count'], 'int', null],
+            [__('مجمل الربح'), $t['profit'], 'money', 'good'],
+            [__('الأعلى'), ($top['name'] ?? '—'), 'text', null],
         ];
     }
 }

@@ -53,9 +53,9 @@ class CustomField extends Model
     {
         $out = [];
         foreach ($fields as $f) {
-            $out['custom.'.$f->id.'.required'] = 'الحقل «'.$f->label.'» مطلوب.';
+            $out['custom.'.$f->id.'.required'] = __('الحقل «:label» مطلوب.', ['label' => $f->label]);
             foreach (['numeric', 'between', 'date', 'in', 'max', 'boolean', 'string'] as $rule) {
-                $out['custom.'.$f->id.'.'.$rule] = 'قيمة «'.$f->label.'» غير صحيحة.';
+                $out['custom.'.$f->id.'.'.$rule] = __('قيمة «:label» غير صحيحة.', ['label' => $f->label]);
             }
         }
 
@@ -99,7 +99,7 @@ class CustomField extends Model
         }
 
         return match ($this->type) {
-            'checkbox' => $value ? 'نعم' : null,
+            'checkbox' => $value ? __('نعم') : null,
             'number' => rtrim(rtrim(number_format((float) $value, 3), '0'), '.'),
             'date' => rescue(fn () => Carbon::parse($value)->format('Y-m-d'), (string) $value, false),
             default => (string) $value,

@@ -34,7 +34,7 @@ class StockService
 
         if ($quantity < 0 && ! $allowNegative && $current + $quantity < -0.0001) {
             throw ValidationException::withMessages([
-                'items' => "الكمية غير كافية من «{$product->name}» (المتوفر ".rtrim(rtrim(number_format($current, 3, '.', ''), '0'), '.').').',
+                'items' => __('الكمية غير كافية من «:name» (المتوفر :available).', ['name' => $product->name, 'available' => rtrim(rtrim(number_format($current, 3, '.', ''), '0'), '.')]),
             ]);
         }
 

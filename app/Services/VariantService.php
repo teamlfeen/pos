@@ -27,16 +27,16 @@ class VariantService
         ])->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
 
         if ($options->isEmpty()) {
-            throw ValidationException::withMessages(['options' => 'أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).']);
+            throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).')]);
         }
         if ($options->count() > self::MAX_OPTIONS || $options->pluck('name')->unique()->count() !== $options->count()) {
-            throw ValidationException::withMessages(['options' => 'حتى '.self::MAX_OPTIONS.' خيارات بأسماء مختلفة.']);
+            throw ValidationException::withMessages(['options' => __('حتى :max خيارات بأسماء مختلفة.', ['max' => self::MAX_OPTIONS])]);
         }
         if ($options->reduce(fn ($n, $o) => $n * count($o['values']), 1) > self::MAX_VARIANTS) {
-            throw ValidationException::withMessages(['options' => 'عدد التركيبات أكثر من '.self::MAX_VARIANTS.' — قسّم الصنف.']);
+            throw ValidationException::withMessages(['options' => __('عدد التركيبات أكثر من :max — قسّم الصنف.', ['max' => self::MAX_VARIANTS])]);
         }
         if (! $parent->has_variants && $this->hasHistory($parent)) {
-            throw ValidationException::withMessages(['options' => 'الصنف عليه حركات مخزون أو فواتير — أنشئ صنفًا جديدًا بمتغيرات بدل تحويله.']);
+            throw ValidationException::withMessages(['options' => __('الصنف عليه حركات مخزون أو فواتير — أنشئ صنفًا جديدًا بمتغيرات بدل تحويله.')]);
         }
 
         DB::transaction(function () use ($parent, $options) {
@@ -106,10 +106,10 @@ class VariantService
         $codes = $rows->map(fn ($r) => preg_replace('/\s+/', '', (string) ($r['barcode'] ?? '')))->filter();
 
         $errors = [];
-        foreach ([[$skus, 'الرمز'], [$codes, 'الباركود']] as [$list, $label]) {
+        foreach ([[$skus, __('الرمز')], [$codes, __('الباركود')]] as [$list, $label]) {
             $dups = $list->filter()->duplicates();
             if ($dups->isNotEmpty()) {
-                $errors[] = $label.' مكرر بين المتغيرات: '.$dups->unique()->join('، ');
+                $errors[] = __(':label مكرر بين المتغيرات: :values', ['label' => $label, 'values' => $dups->unique()->join('، ')]);
             }
         }
         $ids = $children->keys()->push($parent->id)->all();
@@ -118,10 +118,10 @@ class VariantService
             ->merge(DB::table('product_barcodes')->where('establishment_id', $est)->whereNotIn('product_id', $ids)->whereIn('barcode', $skus->merge($codes)->filter()->all())->pluck('barcode'))
             ->merge(DB::table('product_units')->where('establishment_id', $est)->whereNotIn('product_id', $ids)->whereIn('barcode', $codes->all())->pluck('barcode'));
         if ($taken->isNotEmpty()) {
-            $errors[] = 'مستخدم لصنف آخر: '.$taken->unique()->join('، ');
+            $errors[] = __('مستخدم لصنف آخر: :values', ['values' => $taken->unique()->join('، ')]);
         }
         if ($skus->contains('')) {
-            $errors[] = 'لكل متغير رمز (SKU).';
+            $errors[] = __('لكل متغير رمز (SKU).');
         }
         if ($errors) {
             throw ValidationException::withMessages(['variants' => implode(' — ', $errors)]);

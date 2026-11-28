@@ -12,18 +12,18 @@ class WasteProduction extends Report
 {
     public static function key(): string { return 'stock-orders'; }
 
-    public static function title(): string { return 'الإتلاف والإنتاج والتعبئة'; }
+    public static function title(): string { return __('الإتلاف والإنتاج والتعبئة'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'كميات وقيمة الإتلاف (خسارة)، والإنتاج واستهلاك المكونات، والتعبئة اليدوية لكل صنف.'; }
+    public static function description(): string { return __('كميات وقيمة الإتلاف (خسارة)، والإنتاج واستهلاك المكونات، والتعبئة اليدوية لكل صنف.'); }
 
     public function filters(): array { return ['range', 'branch', 'location', 'product']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['product' => ['الصنف', 'text'], 'fill_qty' => ['تعبئة', 'qty'], 'produced_qty' => ['إنتاج', 'qty'], 'used_qty' => ['استهلاك مكونات', 'qty'],
-            'waste_qty' => ['إتلاف', 'qty'], 'waste_value' => ['قيمة الإتلاف', 'money'], 'produced_value' => ['تكلفة الإنتاج', 'money']];
+        return ['product' => [__('الصنف'), 'text'], 'fill_qty' => [__('تعبئة'), 'qty'], 'produced_qty' => [__('إنتاج'), 'qty'], 'used_qty' => [__('استهلاك مكونات'), 'qty'],
+            'waste_qty' => [__('إتلاف'), 'qty'], 'waste_value' => [__('قيمة الإتلاف'), 'money'], 'produced_value' => [__('تكلفة الإنتاج'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -47,6 +47,6 @@ class WasteProduction extends Report
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        return $t ? [['قيمة الإتلاف', $t['waste_value'], 'money', 'bad'], ['تكلفة الإنتاج', $t['produced_value'], 'money', null], ['كميات منتجة', $t['produced_qty'], 'qty', 'good']] : [];
+        return $t ? [[__('قيمة الإتلاف'), $t['waste_value'], 'money', 'bad'], [__('تكلفة الإنتاج'), $t['produced_value'], 'money', null], [__('كميات منتجة'), $t['produced_qty'], 'qty', 'good']] : [];
     }
 }

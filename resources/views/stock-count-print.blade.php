@@ -1,15 +1,15 @@
 @php
     $sheet = $type === 'sheet';
     $tz = config('app.display_timezone');
-    $title = $sheet ? 'ورقة جرد مخزون' : 'تقرير فروقات الجرد';
+    $title = $sheet ? __('ورقة جرد مخزون') : __('تقرير فروقات الجرد');
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
     $f = fn ($v) => number_format((float) $v, 2);
-    $groups = $c->items->sortBy(fn ($i) => ($i->product->category?->name ?? 'ي').' '.$i->product->name)->groupBy(fn ($i) => $i->product->category?->name ?? 'بدون تصنيف');
+    $groups = $c->items->sortBy(fn ($i) => ($i->product->category?->name ?? 'ي').' '.$i->product->name)->groupBy(fn ($i) => $i->product->category?->name ?? __('بدون تصنيف'));
     $rows = $sheet ? null : $c->items->filter(fn ($i) => $i->counted_quantity !== null);
     $cols = $sheet ? ($showSystem ? 6 : 5) : 7;
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -58,15 +58,15 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('stock-counts.show', $c) }}">رجوع للجرد</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('stock-counts.show', $c) }}">{{ __('رجوع للجرد') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">{{ $c->location->branch->name }}@if ($est->vat_number) · الرقم الضريبي {{ $est->vat_number }}@endif</div>
+                <div class="muted">{{ $c->location->branch->name }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif</div>
             </td>
             <td style="text-align:center;width:28%"><div class="title">{{ $title }}</div></td>
             <td style="text-align:left">
@@ -78,18 +78,18 @@
     </table>
 
     <div class="grid">
-        <div class="box"><span class="muted">الموقع</span><b>{{ $c->location->branch->name }} — {{ $c->location->name }}</b></div>
-        <div class="box"><span class="muted">النطاق</span><b>{{ $c->scope === 'category' ? 'تصنيف: '.$c->category?->name : 'جرد كامل للموقع' }}{{ $c->blind ? ' · جرد أعمى' : '' }}</b></div>
-        <div class="box"><span class="muted">الحالة</span><b>{{ \App\Models\StockCount::STATUSES[$c->status] }}@if ($c->approved_at) — {{ $c->approved_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $c->approver?->name }}@endif</b></div>
-        <div class="box"><span class="muted">{{ $sheet ? 'عدد الأصناف' : 'المعدود / الأصناف' }}</span><b>{{ $sheet ? $summary['lines'] : $summary['counted'].' / '.$summary['lines'] }}</b></div>
+        <div class="box"><span class="muted">{{ __('الموقع') }}</span><b>{{ $c->location->branch->name }} — {{ $c->location->name }}</b></div>
+        <div class="box"><span class="muted">{{ __('النطاق') }}</span><b>{{ $c->scope === 'category' ? __('تصنيف: :name', ['name' => $c->category?->name]) : __('جرد كامل للموقع') }}{{ $c->blind ? ' · '.__('جرد أعمى') : '' }}</b></div>
+        <div class="box"><span class="muted">{{ __('الحالة') }}</span><b>{{ __(\App\Models\StockCount::STATUSES[$c->status]) }}@if ($c->approved_at) — {{ $c->approved_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $c->approver?->name }}@endif</b></div>
+        <div class="box"><span class="muted">{{ $sheet ? __('عدد الأصناف') : __('المعدود / الأصناف') }}</span><b>{{ $sheet ? $summary['lines'] : $summary['counted'].' / '.$summary['lines'] }}</b></div>
     </div>
 
     <table class="items">
         <thead>
         @if ($sheet)
-            <tr><th style="width:28px">#</th><th>الصنف</th><th>الرمز</th><th>الوحدة</th>@if ($showSystem)<th class="num">الدفتري</th>@endif<th style="width:110px">الكمية المعدودة</th></tr>
+            <tr><th style="width:28px">#</th><th>{{ __('الصنف') }}</th><th>{{ __('الرمز') }}</th><th>{{ __('الوحدة') }}</th>@if ($showSystem)<th class="num">{{ __('الدفتري') }}</th>@endif<th style="width:110px">{{ __('الكمية المعدودة') }}</th></tr>
         @else
-            <tr><th style="width:28px">#</th><th>الصنف</th><th class="num">الدفتري</th><th class="num">المعدود</th><th class="num">الفرق</th><th class="num">تكلفة الوحدة</th><th class="num">قيمة الفرق</th></tr>
+            <tr><th style="width:28px">#</th><th>{{ __('الصنف') }}</th><th class="num">{{ __('الدفتري') }}</th><th class="num">{{ __('المعدود') }}</th><th class="num">{{ __('الفرق') }}</th><th class="num">{{ __('تكلفة الوحدة') }}</th><th class="num">{{ __('قيمة الفرق') }}</th></tr>
         @endif
         </thead>
         <tbody>
@@ -119,25 +119,25 @@
             @endforeach
         @endforeach
         @if (! $sheet && $n === 0)
-            <tr><td colspan="7" style="text-align:center;padding:16px" class="muted">كل الأصناف المعدودة مطابقة للدفتري.</td></tr>
+            <tr><td colspan="7" style="text-align:center;padding:16px" class="muted">{{ __('كل الأصناف المعدودة مطابقة للدفتري.') }}</td></tr>
         @endif
         </tbody>
         @unless ($sheet)
             <tfoot class="totals">
-                <tr><td colspan="6">إجمالي العجز ({{ $summary['short_lines'] }} صنف)</td><td class="num short">{{ $f(-$summary['short_value']) }}</td></tr>
-                <tr><td colspan="6" style="border-top:0">إجمالي الزيادة ({{ $summary['plus_lines'] }} صنف)</td><td class="num plus" style="border-top:0">{{ $f($summary['plus_value']) }}</td></tr>
-                <tr><td colspan="6" style="border-top:0">صافي الفرق بالتكلفة · مطابق {{ $summary['matched'] }} صنف</td><td class="num" style="border-top:0">{{ $f($summary['plus_value'] - $summary['short_value']) }}</td></tr>
+                <tr><td colspan="6">{{ __('إجمالي العجز (:n صنف)', ['n' => $summary['short_lines']]) }}</td><td class="num short">{{ $f(-$summary['short_value']) }}</td></tr>
+                <tr><td colspan="6" style="border-top:0">{{ __('إجمالي الزيادة (:n صنف)', ['n' => $summary['plus_lines']]) }}</td><td class="num plus" style="border-top:0">{{ $f($summary['plus_value']) }}</td></tr>
+                <tr><td colspan="6" style="border-top:0">{{ __('صافي الفرق بالتكلفة') }} · {{ __('مطابق :n صنف', ['n' => $summary['matched']]) }}</td><td class="num" style="border-top:0">{{ $f($summary['plus_value'] - $summary['short_value']) }}</td></tr>
             </tfoot>
         @endunless
     </table>
-    @if ($c->notes)<div class="notes"><span class="muted">ملاحظات:</span> {{ $c->notes }}</div>@endif
+    @if ($c->notes)<div class="notes"><span class="muted">{{ __('ملاحظات:') }}</span> {{ $c->notes }}</div>@endif
 
     <div class="sign">
-        <div>{{ $sheet ? 'القائم بالعد' : 'أمين المستودع' }}<small>الاسم والتوقيع</small></div>
-        <div>{{ $sheet ? 'المراجع' : 'المحاسب' }}<small>الاسم والتوقيع</small></div>
-        <div>المدير المعتمد<small>{{ $c->approver?->name ?? 'الاسم والتوقيع' }}</small></div>
+        <div>{{ $sheet ? __('القائم بالعد') : __('أمين المستودع') }}<small>{{ __('الاسم والتوقيع') }}</small></div>
+        <div>{{ $sheet ? __('المراجع') : __('المحاسب') }}<small>{{ __('الاسم والتوقيع') }}</small></div>
+        <div>{{ __('المدير المعتمد') }}<small>{{ $c->approver?->name ?? __('الاسم والتوقيع') }}</small></div>
     </div>
-    <div class="foot">طُبع {{ now($tz)->format('Y-m-d H:i') }} · {{ $c->number }}</div>
+    <div class="foot">{{ __('طُبع') }} {{ now($tz)->format('Y-m-d H:i') }} · {{ $c->number }}</div>
 </div>
 </body>
 </html>

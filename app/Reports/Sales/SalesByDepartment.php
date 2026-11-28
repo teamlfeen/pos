@@ -4,16 +4,17 @@ namespace App\Reports\Sales;
 
 use App\Reports\ReportContext;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 class SalesByDepartment extends SalesBreakdown
 {
     public static function key(): string { return 'sales-by-department'; }
 
-    public static function title(): string { return 'المبيعات حسب القسم'; }
+    public static function title(): string { return __('المبيعات حسب القسم'); }
 
-    public static function description(): string { return 'مبيعات كل قسم داخل الفروع (حسب قسم الصندوق).'; }
+    public static function description(): string { return __('مبيعات كل قسم داخل الفروع (حسب قسم الصندوق).'); }
 
-    protected function dimensionLabel(): string { return 'القسم'; }
+    protected function dimensionLabel(): string { return __('القسم'); }
 
     public function filters(): array { return ['range', 'branch', 'cashier']; }
 
@@ -21,6 +22,6 @@ class SalesByDepartment extends SalesBreakdown
     {
         $q->leftJoin('departments', 'departments.id', '=', 'invoices.department_id')->leftJoin('branches', 'branches.id', '=', 'invoices.branch_id');
 
-        return ['COALESCE(invoices.department_id, 0)', 'COALESCE('.ReportContext::concat('departments.name', "' — '", 'branches.name').", 'بدون قسم')"];
+        return ['COALESCE(invoices.department_id, 0)', 'COALESCE('.ReportContext::concat('departments.name', "' — '", 'branches.name').', '.DB::escape(__('بدون قسم')).')'];
     }
 }

@@ -100,12 +100,12 @@ class Promotion extends Model
         $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
 
         return match ($this->type) {
-            'percent' => 'خصم '.$n($this->value).'%',
-            'amount' => 'خصم '.$n($this->value).' ر.س للوحدة',
-            'fixed_price' => 'السعر '.$n($this->value).' ر.س للوحدة',
-            'bxgy' => 'اشترِ '.$this->buy_qty.' واحصل على '.$this->get_qty.($this->get_percent >= 100 ? ' مجانًا' : ' بخصم '.$n($this->get_percent).'%'),
+            'percent' => __('خصم :value%', ['value' => $n($this->value)]),
+            'amount' => __('خصم :value ر.س للوحدة', ['value' => $n($this->value)]),
+            'fixed_price' => __('السعر :value ر.س للوحدة', ['value' => $n($this->value)]),
+            'bxgy' => $this->get_percent >= 100 ? __('اشترِ :buy واحصل على :get مجانًا', ['buy' => $this->buy_qty, 'get' => $this->get_qty]) : __('اشترِ :buy واحصل على :get بخصم :pct%', ['buy' => $this->buy_qty, 'get' => $this->get_qty, 'pct' => $n($this->get_percent)]),
             default => '',
-        }.($this->min_qty && $this->type !== 'bxgy' ? ' (من '.$n($this->min_qty).' وحدة)' : '');
+        }.($this->min_qty && $this->type !== 'bxgy' ? ' '.__('(من :qty وحدة)', ['qty' => $n($this->min_qty)]) : '');
     }
 
     /** شكل العرض في نقطة البيع (نفس الحساب في JS) */

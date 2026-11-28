@@ -13,11 +13,11 @@ class PosVoids extends Report
 {
     public static function key(): string { return 'pos-voids'; }
 
-    public static function title(): string { return 'الإلغاءات قبل الإصدار'; }
+    public static function title(): string { return __('الإلغاءات قبل الإصدار'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'كل صنف حُذف أو نقصت كميته، وكل فاتورة مُسحت أو فاتورة معلقة حُذفت في نقطة البيع قبل الإصدار: من نفّذ العملية، وما الذي حُذف، والقيمة، والسبب. «حسب الكاشير» يقارن الإلغاءات بمبيعاته.'; }
+    public static function description(): string { return __('كل صنف حُذف أو نقصت كميته، وكل فاتورة مُسحت أو فاتورة معلقة حُذفت في نقطة البيع قبل الإصدار: من نفّذ العملية، وما الذي حُذف، والقيمة، والسبب. «حسب الكاشير» يقارن الإلغاءات بمبيعاته.'); }
 
     public function filters(): array { return ['range', 'branch', 'register', 'cashier', 'void_action', 'void_view']; }
 
@@ -31,12 +31,12 @@ class PosVoids extends Report
     public function columns(ReportContext $ctx): array
     {
         if ($this->view($ctx) === 'cashier') {
-            return ['cashier' => ['الكاشير', 'text'], 'lines' => ['أصناف محذوفة', 'int'], 'cleared' => ['فواتير ممسوحة', 'int'],
-                'amount' => ['قيمة الإلغاءات', 'money'], 'sales' => ['مبيعاته', 'money'], 'ratio' => ['نسبة الإلغاء', 'percent']];
+            return ['cashier' => [__('الكاشير'), 'text'], 'lines' => [__('أصناف محذوفة'), 'int'], 'cleared' => [__('فواتير ممسوحة'), 'int'],
+                'amount' => [__('قيمة الإلغاءات'), 'money'], 'sales' => [__('مبيعاته'), 'money'], 'ratio' => [__('نسبة الإلغاء'), 'percent']];
         }
 
-        return ['date' => ['الوقت', 'datetime'], 'register' => ['الصندوق', 'text'], 'cashier' => ['الكاشير', 'text'], 'action' => ['الحدث', 'text'],
-            'item' => ['الصنف / الفاتورة', 'text'], 'quantity' => ['الكمية', 'qty'], 'amount' => ['القيمة', 'money'], 'reason' => ['السبب', 'text']];
+        return ['date' => [__('الوقت'), 'datetime'], 'register' => [__('الصندوق'), 'text'], 'cashier' => [__('الكاشير'), 'text'], 'action' => [__('الحدث'), 'text'],
+            'item' => [__('الصنف / الفاتورة'), 'text'], 'quantity' => [__('الكمية'), 'qty'], 'amount' => [__('القيمة'), 'money'], 'reason' => [__('السبب'), 'text']];
     }
 
     private function base(ReportContext $ctx)
@@ -73,8 +73,8 @@ class PosVoids extends Report
             ->get(['v.occurred_at as date', 'r.name as register', 'u.name as cashier', 'v.action', 'v.item', 'v.quantity', 'v.lines', 'v.amount', 'v.reason'])
             ->map(fn ($r) => [
                 'date' => $r->date, 'register' => $r->register, 'cashier' => $r->cashier,
-                'action' => PosVoid::ACTIONS[$r->action] ?? $r->action,
-                'item' => $r->item ?: ($r->lines ? $r->lines.' صنف' : '—'),
+                'action' => __(PosVoid::ACTIONS[$r->action] ?? $r->action),
+                'item' => $r->item ?: ($r->lines ? __(':count صنف', ['count' => $r->lines]) : '—'),
                 'quantity' => (float) $r->quantity, 'amount' => (float) $r->amount, 'reason' => $r->reason ?: '—',
             ]);
     }
@@ -85,10 +85,10 @@ class PosVoids extends Report
             SUM(CASE WHEN v.action IN ('line_removed','qty_reduced') THEN 1 ELSE 0 END) as removed_lines")->first();
 
         return [
-            ['عدد الأحداث', (int) $all->n, 'int', null],
-            ['أصناف محذوفة/منقوصة', (int) $all->removed_lines, 'int', null],
-            ['فواتير ممسوحة', (int) $all->cleared, 'int', $all->cleared ? 'bad' : null],
-            ['قيمة الإلغاءات', (float) $all->amount, 'money', 'bad'],
+            [__('عدد الأحداث'), (int) $all->n, 'int', null],
+            [__('أصناف محذوفة/منقوصة'), (int) $all->removed_lines, 'int', null],
+            [__('فواتير ممسوحة'), (int) $all->cleared, 'int', $all->cleared ? 'bad' : null],
+            [__('قيمة الإلغاءات'), (float) $all->amount, 'money', 'bad'],
         ];
     }
 }

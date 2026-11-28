@@ -4,25 +4,25 @@
     $tz = config('app.display_timezone');
     $track = route('store.track', $order->public_token);
     $wa = '966'.substr($order->customer_phone, 1);
-    $waText = 'مرحبًا '.$order->customer_name.'، طلبك '.$order->number.' من '.$order->store->name.' — '.OnlineOrder::STATUSES[$order->status].'. تتبّع الطلب: '.$track;
+    $waText = __('مرحبًا :name، طلبك :number من :store — :status. تتبّع الطلب: :url', ['name' => $order->customer_name, 'number' => $order->number, 'store' => $order->store->name, 'status' => __(OnlineOrder::STATUSES[$order->status]), 'url' => $track]);
     $reached = array_search($order->status, array_column($order->timeline(), 0), true);
 @endphp
-<x-layouts.app :title="'طلب '.$order->number" :subtitle="$order->store->name.' · '.$order->branch->name.' · التجهيز من '.$order->location->name">
+<x-layouts.app :title="__('طلب :number', ['number' => $order->number])" :subtitle="$order->store->name.' · '.$order->branch->name.' · '.__('التجهيز من :location', ['location' => $order->location->name])">
     <x-slot:actions>
-        <a href="https://wa.me/{{ $wa }}?text={{ rawurlencode($waText) }}" target="_blank" class="btn btn-ghost">واتساب العميل</a>
-        <a href="{{ $track }}" target="_blank" class="btn btn-ghost">صفحة التتبع ↗</a>
-        <button type="button" class="btn btn-ghost print:hidden" onclick="print()">طباعة قائمة التجهيز</button>
-        <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">كل الطلبات</a>
+        <a href="https://wa.me/{{ $wa }}?text={{ rawurlencode($waText) }}" target="_blank" class="btn btn-ghost">{{ __('واتساب العميل') }}</a>
+        <a href="{{ $track }}" target="_blank" class="btn btn-ghost">{{ __('صفحة التتبع') }} ↗</a>
+        <button type="button" class="btn btn-ghost print:hidden" onclick="print()">{{ __('طباعة قائمة التجهيز') }}</button>
+        <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('كل الطلبات') }}</a>
     </x-slot:actions>
 
     <div class="grid gap-4 xl:grid-cols-3">
         <section class="space-y-4 xl:col-span-2">
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ OnlineOrder::STATUSES[$order->status] }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">متأخر عن مدة المنطقة</span>@endif
-                    <span class="badge">{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</span>
-                    @if ($order->source)<span class="badge">{{ \App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
-                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}">{{ $order->paid_online ? 'مدفوع في '.(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر') : 'الدفع عند الاستلام' }}</span>
+                    <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ __(OnlineOrder::STATUSES[$order->status]) }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">{{ __('متأخر عن مدة المنطقة') }}</span>@endif
+                    <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
+                    @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
+                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}">{{ $order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : __('الدفع عند الاستلام') }}</span>
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>
@@ -33,12 +33,12 @@
                             <div class="font-semibold">{{ $label }}</div><div class="text-xs tabular-nums opacity-70">{{ $at ? $at->timezone($tz)->format('H:i') : '—' }}</div></li>
                     @endforeach
                 </ol>
-                @if ($order->status === 'cancelled')<div class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">ألغاه {{ $order->cancelled_by === 'customer' ? 'العميل' : 'الفرع' }} — {{ $order->cancel_reason }}</div>@endif
+                @if ($order->status === 'cancelled')<div class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $order->cancelled_by === 'customer' ? __('ألغاه العميل') : __('ألغاه الفرع') }} — {{ $order->cancel_reason }}</div>@endif
             </div>
 
             <div class="card overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>الصنف</th><th class="text-end">الكمية</th><th class="text-end">السعر</th><th class="text-end">الخصم</th><th class="text-end">الإجمالي</th><th class="print:table-cell hidden">✓</th></tr></thead>
+                    <thead><tr><th>{{ __('الصنف') }}</th><th class="text-end">{{ __('الكمية') }}</th><th class="text-end">{{ __('السعر') }}</th><th class="text-end">{{ __('الخصم') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th class="print:table-cell hidden">✓</th></tr></thead>
                     <tbody>
                     @foreach ($order->items as $i)
                         <tr>
@@ -52,9 +52,9 @@
                     @endforeach
                     </tbody>
                     <tfoot class="text-sm">
-                        <tr><td colspan="4" class="text-end text-slate-500">الأصناف (شامل الضريبة)</td><td class="text-end tabular-nums">{{ $f($order->subtotal) }}</td></tr>
-                        @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">التوصيل</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : 'مجاني' }}</td></tr>@endif
-                        <tr><td colspan="4" class="text-end font-bold">المطلوب تحصيله</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
+                        <tr><td colspan="4" class="text-end text-slate-500">{{ __('الأصناف (شامل الضريبة)') }}</td><td class="text-end tabular-nums">{{ $f($order->subtotal) }}</td></tr>
+                        @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">{{ __('التوصيل') }}</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : __('مجاني') }}</td></tr>@endif
+                        <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
                     </tfoot>
                 </table>
             </div>
@@ -62,97 +62,97 @@
 
         <aside class="space-y-4">
             <div class="card space-y-2 text-sm">
-                <div class="font-bold">العميل</div>
-                <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">الملف</a>@endif</div>
+                <div class="font-bold">{{ __('العميل') }}</div>
+                <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">{{ __('الملف') }}</a>@endif</div>
                 <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
-                @if ($order->zone_name)<div><span class="text-slate-500">المنطقة:</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ $order->eta_minutes }} دقيقة توصيل@endif</div>@endif
-                @if ($order->address)<div><span class="text-slate-500">العنوان:</span> {{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> الموقع الدقيق@else الخريطة@endif</a></div>@endif
-                @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">ملاحظة العميل: {{ $order->notes }}</div>@endif
-                @if ($order->processor)<div class="text-xs text-slate-500">آخر إجراء: {{ $order->processor->name }}</div>@endif
+                @if ($order->zone_name)<div><span class="text-slate-500">{{ __('المنطقة:') }}</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ __(':minutes دقيقة توصيل', ['minutes' => $order->eta_minutes]) }}@endif</div>@endif
+                @if ($order->address)<div><span class="text-slate-500">{{ __('العنوان:') }}</span> {{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> {{ __('الموقع الدقيق') }}@else {{ __('الخريطة') }}@endif</a></div>@endif
+                @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('ملاحظة العميل:') }} {{ $order->notes }}</div>@endif
+                @if ($order->processor)<div class="text-xs text-slate-500">{{ __('آخر إجراء:') }} {{ $order->processor->name }}</div>@endif
             </div>
 
             @if ($order->fulfilment === 'delivery')
                 <div class="card space-y-2 text-sm">
-                    <div class="flex items-center gap-2"><div class="font-bold">المندوب</div>
-                        @if ($order->collected_method)<span class="{{ $order->inCustody() ? 'badge badge-warn' : 'badge badge-good' }} ms-auto">{{ $order->collected_method === 'card' ? 'حُصّل بالشبكة' : ($order->inCustody() ? 'نقد في عهدته' : 'سُلّم للصندوق') }}</span>@endif
+                    <div class="flex items-center gap-2"><div class="font-bold">{{ __('المندوب') }}</div>
+                        @if ($order->collected_method)<span class="{{ $order->inCustody() ? 'badge badge-warn' : 'badge badge-good' }} ms-auto">{{ $order->collected_method === 'card' ? __('حُصّل بالشبكة') : ($order->inCustody() ? __('نقد في عهدته') : __('سُلّم للصندوق')) }}</span>@endif
                     </div>
                     @if ($order->driver)
                         <div>{{ $order->driver->name }}@if ($order->driver->phone) · <a href="tel:{{ $order->driver->phone }}" class="tabular-nums underline" dir="ltr">{{ $order->driver->phone }}</a>@endif</div>
                         <div class="text-xs text-slate-500">
-                            @if ($order->assigned_at)عُيّن {{ $order->assigned_at->format('H:i') }}@endif
-                            @if ($order->arrived_at) · وصل إلى العميل {{ $order->arrived_at->format('H:i') }}@endif
-                            @if ($order->delivered_at) · سلّم {{ $order->delivered_at->format('H:i') }} وحصّل <span class="tabular-nums">{{ number_format((float) $order->collected_amount, 2) }}</span>@endif
-                            @if ($order->settlement) · <a href="{{ route('account-transfers.voucher', $order->settlement) }}" class="underline">سند {{ $order->settlement->number }}</a>@endif
+                            @if ($order->assigned_at){{ __('عُيّن :time', ['time' => $order->assigned_at->format('H:i')]) }}@endif
+                            @if ($order->arrived_at) · {{ __('وصل إلى العميل :time', ['time' => $order->arrived_at->format('H:i')]) }}@endif
+                            @if ($order->delivered_at) · {{ __('سلّم :time وحصّل', ['time' => $order->delivered_at->format('H:i')]) }} <span class="tabular-nums">{{ number_format((float) $order->collected_amount, 2) }}</span>@endif
+                            @if ($order->settlement) · <a href="{{ route('account-transfers.voucher', $order->settlement) }}" class="underline">{{ __('سند') }} {{ $order->settlement->number }}</a>@endif
                         </div>
                     @else
-                        <div class="text-slate-500">لم يُعيَّن مندوب بعد.</div>
+                        <div class="text-slate-500">{{ __('لم يُعيَّن مندوب بعد.') }}</div>
                     @endif
                     @if ($order->isOpen() && $drivers->isNotEmpty())
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'assign']) }}" class="flex gap-2 print:hidden">@csrf
-                            <select name="driver_id" class="input !py-1.5" required aria-label="المندوب"><option value="">اختر مندوبًا</option>@foreach ($drivers as $d)<option value="{{ $d->id }}" @selected($order->driver_id === $d->id)>{{ $d->name }}</option>@endforeach</select>
-                            <button class="btn btn-ghost !py-1.5 whitespace-nowrap">{{ $order->driver ? 'تغيير' : 'تعيين' }}</button>
+                            <select name="driver_id" class="input !py-1.5" required aria-label="{{ __('المندوب') }}"><option value="">{{ __('اختر مندوبًا') }}</option>@foreach ($drivers as $d)<option value="{{ $d->id }}" @selected($order->driver_id === $d->id)>{{ $d->name }}</option>@endforeach</select>
+                            <button class="btn btn-ghost !py-1.5 whitespace-nowrap">{{ $order->driver ? __('تغيير') : __('تعيين') }}</button>
                         </form>
                     @elseif ($order->isOpen())
-                        <div class="text-xs text-slate-500">أعطِ موظفًا دور «مندوب توصيل» (أو صلاحية التوصيل) في فرع {{ $order->branch->name }} لكي يظهر هنا وفي تطبيقه.</div>
+                        <div class="text-xs text-slate-500">{{ __('أعطِ موظفًا دور «مندوب توصيل» (أو صلاحية التوصيل) في فرع :branch لكي يظهر هنا وفي تطبيقه.', ['branch' => $order->branch->name]) }}</div>
                     @endif
                 </div>
             @endif
 
             @if ($order->isOpen())
                 <div class="card space-y-2 print:hidden">
-                    <div class="font-bold">الإجراء التالي</div>
+                    <div class="font-bold">{{ __('الإجراء التالي') }}</div>
                     @if ($order->status === 'new')
-                        <form method="POST" action="{{ route('online-orders.action', [$order, 'accept']) }}">@csrf<button class="btn btn-primary w-full">قبول وبدء التجهيز</button></form>
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'accept']) }}">@csrf<button class="btn btn-primary w-full">{{ __('قبول وبدء التجهيز') }}</button></form>
                     @endif
                     @if (in_array($order->status, ['new', 'accepted'], true))
-                        <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->fulfilment === 'delivery' ? 'جاهز للتوصيل' : 'جاهز للاستلام' }}</button></form>
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'ready']) }}">@csrf<button class="btn btn-ghost w-full">{{ $order->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام') }}</button></form>
                     @endif
                     @if ($order->fulfilment === 'delivery' && in_array($order->status, ['accepted', 'ready'], true))
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'dispatch']) }}" class="space-y-2">@csrf
-                            @if ($drivers->isNotEmpty() && ! $order->driver_id)<select name="driver_id" class="input" aria-label="المندوب"><option value="">بدون تعيين مندوب</option>@foreach ($drivers as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                            @if ($drivers->isNotEmpty() && ! $order->driver_id)<select name="driver_id" class="input" aria-label="{{ __('المندوب') }}"><option value="">{{ __('بدون تعيين مندوب') }}</option>@foreach ($drivers as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
                             @elseif ($order->driver_id)<input type="hidden" name="driver_id" value="{{ $order->driver_id }}">@endif
-                            <button class="btn btn-ghost w-full">خرج مع {{ $order->driver?->name ?? 'المندوب' }}</button>
+                            <button class="btn btn-ghost w-full">{{ __('خرج مع :name', ['name' => $order->driver?->name ?? __('المندوب')]) }}</button>
                         </form>
                     @endif
                     @if ($order->status === 'out_for_delivery' && $order->driver_id)
-                        <form method="POST" action="{{ route('online-orders.action', [$order, 'deliver']) }}" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" onsubmit="return confirm('تأكيد تسليم الطلب وإصدار الفاتورة؟')">@csrf
-                            <div class="text-sm font-semibold">تم التسليم — المندوب حصّل <span class="tabular-nums">{{ number_format((float) $order->total, 2) }}</span></div>
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'deliver']) }}" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" onsubmit="return confirm(@js(__('تأكيد تسليم الطلب وإصدار الفاتورة؟')))">@csrf
+                            <div class="text-sm font-semibold">{{ __('تم التسليم — المندوب حصّل') }} <span class="tabular-nums">{{ number_format((float) $order->total, 2) }}</span></div>
                             <div class="flex gap-4 text-sm">
-                                <label class="flex items-center gap-1.5"><input type="radio" name="method" value="cash" checked onchange="this.form.querySelector('[data-term]').hidden = true"> نقد (عهدة)</label>
-                                @if ($terminals->isNotEmpty())<label class="flex items-center gap-1.5"><input type="radio" name="method" value="card" onchange="this.form.querySelector('[data-term]').hidden = false"> شبكة</label>@endif
+                                <label class="flex items-center gap-1.5"><input type="radio" name="method" value="cash" checked onchange="this.form.querySelector('[data-term]').hidden = true"> {{ __('نقد (عهدة)') }}</label>
+                                @if ($terminals->isNotEmpty())<label class="flex items-center gap-1.5"><input type="radio" name="method" value="card" onchange="this.form.querySelector('[data-term]').hidden = false"> {{ __('شبكة') }}</label>@endif
                             </div>
-                            <select name="payment_terminal_id" class="input" data-term hidden aria-label="جهاز الشبكة">@foreach ($terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
-                            <button class="btn btn-primary w-full">تم التسليم وإصدار الفاتورة</button>
-                            <div class="text-xs text-slate-500">يسجّله المندوب عادةً من تطبيقه. يدخل النقد في عهدته حتى يسلّمه إلى الصندوق من «عهدة المندوبين».</div>
+                            <select name="payment_terminal_id" class="input" data-term hidden aria-label="{{ __('جهاز الشبكة') }}">@foreach ($terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
+                            <button class="btn btn-primary w-full">{{ __('تم التسليم وإصدار الفاتورة') }}</button>
+                            <div class="text-xs text-slate-500">{{ __('يسجّله المندوب عادةً من تطبيقه. يدخل النقد في عهدته حتى يسلّمه إلى الصندوق من «عهدة المندوبين».') }}</div>
                         </form>
                     @endif
                     <div class="border-t border-slate-200 pt-2 dark:border-slate-800">
-                        <div class="mb-1 text-xs text-slate-500">التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:</div>
+                        <div class="mb-1 text-xs text-slate-500">{{ __('التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:') }}</div>
                         @forelse ($registers as $r)
-                            <a href="{{ route('pos', ['register' => $r->id, 'online' => $order->id]) }}" class="btn btn-primary mb-1 w-full">تحصيل في {{ $r->name }}</a>
+                            <a href="{{ route('pos', ['register' => $r->id, 'online' => $order->id]) }}" class="btn btn-primary mb-1 w-full">{{ __('تحصيل في :name', ['name' => $r->name]) }}</a>
                         @empty
-                            <div class="text-sm text-amber-700 dark:text-amber-300">افتح وردية على صندوق في {{ $order->branch->name }} للتحصيل.</div>
+                            <div class="text-sm text-amber-700 dark:text-amber-300">{{ __('افتح وردية على صندوق في :branch للتحصيل.', ['branch' => $order->branch->name]) }}</div>
                         @endforelse
                     </div>
-                    <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">إلغاء الطلب</button>
+                    <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الطلب') }}</button>
                 </div>
             @endif
 
             <div class="card flex items-center gap-3 text-sm print:hidden">
                 <img src="{{ $trackQr }}" alt="" class="h-24 w-24 rounded bg-white p-1">
-                <div><div class="font-semibold">رابط تتبع العميل</div><button type="button" class="mt-1 underline" onclick="navigator.clipboard?.writeText('{{ $track }}').then(() => this.textContent = 'تم النسخ ✓')">نسخ الرابط</button></div>
+                <div><div class="font-semibold">{{ __('رابط تتبع العميل') }}</div><button type="button" class="mt-1 underline" onclick="navigator.clipboard?.writeText('{{ $track }}').then(() => this.textContent = __('تم النسخ ✓'))">{{ __('نسخ الرابط') }}</button></div>
             </div>
         </aside>
     </div>
 
     <dialog id="dlg-cancel" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="POST" action="{{ route('online-orders.action', [$order, 'cancel']) }}" class="space-y-4 p-6">@csrf
-            <h3 class="text-lg font-bold">إلغاء الطلب {{ $order->number }}</h3>
-            <div><label class="label" for="cn-reason">السبب (يظهر للعميل)</label>
-                <input id="cn-reason" name="reason" class="input" required maxlength="255" list="cn-reasons" placeholder="اختر أو اكتب">
-                <datalist id="cn-reasons"><option value="الصنف غير متوفر حاليًا"><option value="العنوان خارج نطاق التوصيل"><option value="تعذر التواصل مع العميل"><option value="طلب العميل الإلغاء"></datalist></div>
-            <p class="text-xs text-slate-500">يُفك حجز الكمية فورًا.</p>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">رجوع</button><button class="btn btn-primary">إلغاء الطلب</button></div>
+            <h3 class="text-lg font-bold">{{ __('إلغاء الطلب') }} {{ $order->number }}</h3>
+            <div><label class="label" for="cn-reason">{{ __('السبب (يظهر للعميل)') }}</label>
+                <input id="cn-reason" name="reason" class="input" required maxlength="255" list="cn-reasons" placeholder="{{ __('اختر أو اكتب') }}">
+                <datalist id="cn-reasons"><option value="{{ __('الصنف غير متوفر حاليًا') }}"><option value="{{ __('العنوان خارج نطاق التوصيل') }}"><option value="{{ __('تعذر التواصل مع العميل') }}"><option value="{{ __('طلب العميل الإلغاء') }}"></datalist></div>
+            <p class="text-xs text-slate-500">{{ __('يُفك حجز الكمية فورًا.') }}</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('إلغاء الطلب') }}</button></div>
         </form>
     </dialog>
 </x-layouts.app>

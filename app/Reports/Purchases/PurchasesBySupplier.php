@@ -11,18 +11,18 @@ class PurchasesBySupplier extends Report
 {
     public static function key(): string { return 'purchases-by-supplier'; }
 
-    public static function title(): string { return 'المشتريات حسب المورد'; }
+    public static function title(): string { return __('المشتريات حسب المورد'); }
 
     public static function group(): string { return 'purchases'; }
 
-    public static function description(): string { return 'فواتير ومرتجعات كل مورد، الضريبة، المدفوع والمتبقي.'; }
+    public static function description(): string { return __('فواتير ومرتجعات كل مورد، الضريبة، المدفوع والمتبقي.'); }
 
     public function filters(): array { return ['range', 'branch', 'supplier']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['name' => ['المورد', 'text'], 'vat_number' => ['الرقم الضريبي', 'text'], 'count' => ['الفواتير', 'int'], 'purchases' => ['المشتريات', 'money'],
-            'returns' => ['المرتجعات', 'money'], 'vat' => ['ضريبة المدخلات', 'money'], 'net' => ['الصافي', 'money'], 'due' => ['غير مدفوع', 'money']];
+        return ['name' => [__('المورد'), 'text'], 'vat_number' => [__('الرقم الضريبي'), 'text'], 'count' => [__('الفواتير'), 'int'], 'purchases' => [__('المشتريات'), 'money'],
+            'returns' => [__('المرتجعات'), 'money'], 'vat' => [__('ضريبة المدخلات'), 'money'], 'net' => [__('الصافي'), 'money'], 'due' => [__('غير مدفوع'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -46,6 +46,6 @@ class PurchasesBySupplier extends Report
 
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
-        return $t ? [['صافي المشتريات', $t['net'], 'money', null], ['ضريبة المدخلات', $t['vat'], 'money', null], ['غير مدفوع', $t['due'], 'money', 'warn'], ['الموردين', $rows->count(), 'int', null]] : [];
+        return $t ? [[__('صافي المشتريات'), $t['net'], 'money', null], [__('ضريبة المدخلات'), $t['vat'], 'money', null], [__('غير مدفوع'), $t['due'], 'money', 'warn'], [__('الموردين'), $rows->count(), 'int', null]] : [];
     }
 }

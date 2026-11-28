@@ -83,7 +83,7 @@ class TransferRequestController extends Controller
         abort_unless(self::canRequest($request->user()), 403);
         $req = $this->service->submit($this->validated($request), $request->user());
 
-        return redirect()->route('transfer-requests.show', $req)->with('status', 'تم إرسال طلب التحويل '.$req->number.' — بانتظار صرفه من '.$req->fromLocation->name.'.');
+        return redirect()->route('transfer-requests.show', $req)->with('status', __('تم إرسال طلب التحويل :number — بانتظار صرفه من :location.', ['number' => $req->number, 'location' => $req->fromLocation->name]));
     }
 
     public function show(Request $request, TransferRequest $transferRequest): View
@@ -107,17 +107,17 @@ class TransferRequestController extends Controller
         $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0'], 'review_note' => ['nullable', 'string', 'max:500']]);
         $t = $this->service->dispatch($transferRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null);
 
-        return back()->with('status', 'تم صرف الطلب بالتحويل '.$t->number.' — خرجت الكميات من '.$transferRequest->fromLocation->name.' وتنتظر الاستلام.');
+        return back()->with('status', __('تم صرف الطلب بالتحويل :number — خرجت الكميات من :location وتنتظر الاستلام.', ['number' => $t->number, 'location' => $transferRequest->fromLocation->name]));
     }
 
     public function reject(Request $request, TransferRequest $transferRequest): RedirectResponse
     {
         $this->own($request, $transferRequest);
         abort_unless($this->isDispatcher($request->user(), $transferRequest), 403);
-        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => 'سبب الرفض']);
+        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => __('سبب الرفض')]);
         $this->service->reject($transferRequest, $request->user(), $d['review_note']);
 
-        return back()->with('status', 'تم رفض الطلب '.$transferRequest->number.'.');
+        return back()->with('status', __('تم رفض الطلب :number.', ['number' => $transferRequest->number]));
     }
 
     public function cancel(Request $request, TransferRequest $transferRequest): RedirectResponse
@@ -126,7 +126,7 @@ class TransferRequestController extends Controller
         abort_unless($transferRequest->requested_by === $request->user()->id || $request->user()->can('stock'), 403);
         $this->service->cancel($transferRequest, $request->user());
 
-        return back()->with('status', 'تم إلغاء الطلب '.$transferRequest->number.'.');
+        return back()->with('status', __('تم إلغاء الطلب :number.', ['number' => $transferRequest->number]));
     }
 
     /** سند طلب التحويل A4: قائمة تجهيز للمصدر قبل الصرف، وسند تسليم/استلام بعده */
@@ -141,7 +141,7 @@ class TransferRequestController extends Controller
     {
         $this->own($request, $transferRequest);
 
-        return response(InvoicePdf::fromHtml(view('transfer-requests.a4', $this->docData($transferRequest, true))->render(), 'طلب تحويل '.$transferRequest->number), 200, [
+        return response(InvoicePdf::fromHtml(view('transfer-requests.a4', $this->docData($transferRequest, true))->render(), __('طلب تحويل :number', ['number' => $transferRequest->number])), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$transferRequest->number.'.pdf"',
         ]);
@@ -181,7 +181,7 @@ class TransferRequestController extends Controller
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['items.required' => 'أضف صنفًا واحدًا على الأقل.'], ['needed_by' => 'مطلوب قبل']);
+        ], ['items.required' => __('أضف صنفًا واحدًا على الأقل.')], ['needed_by' => __('مطلوب قبل')]);
     }
 
     private function own(Request $request, TransferRequest $r): void

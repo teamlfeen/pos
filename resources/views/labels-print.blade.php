@@ -6,11 +6,11 @@
     $cells = array_merge(array_fill(0, $skip, null), $labels);
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ملصقات باركود — {{ count($labels) }}</title>
+<title>{{ __('ملصقات باركود') }} — {{ count($labels) }}</title>
 <style>
     @page { size: {{ $cols ? '210mm 297mm' : $w.'mm '.$h.'mm' }}; margin: 0; }
     * { box-sizing: border-box; }
@@ -45,8 +45,8 @@
 </head>
 <body>
     <div class="toolbar">
-        <button type="button" onclick="print()">طباعة {{ count($labels) }} ملصق</button>
-        <span style="color:#52525b">{{ $tName }} — اضبط الطابعة على المقاس نفسه وبهوامش صفرية</span>
+        <button type="button" onclick="print()">{{ __('طباعة :n ملصق', ['n' => count($labels)]) }}</button>
+        <span style="color:#52525b">{{ __($tName) }} — {{ __('اضبط الطابعة على المقاس نفسه وبهوامش صفرية') }}</span>
     </div>
     @foreach (array_chunk($cells, $perSheet) as $chunk)
         <div class="sheet {{ $cols ? 'a4' : 'roll' }}">
@@ -62,13 +62,13 @@
                     @if ($l['barcode'])
                         <div><img class="bc" src="{{ $l['barcode'] }}" alt="{{ $l['code'] }}"><div class="code">{{ $l['code'] }}</div></div>
                     @endif
-                    @isset($l['weight'])<div class="row meta"><span>الوزن <b dir="ltr">{{ number_format($l['weight'], 3) }}</b> كجم</span><span>الكيلو <b dir="ltr">{{ number_format($l['per_kg'], 2) }}</b></span></div>@endisset
+                    @isset($l['weight'])<div class="row meta"><span>{{ __('الوزن') }} <b dir="ltr">{{ number_format($l['weight'], 3) }}</b> {{ __('كجم') }}</span><span>{{ __('الكيلو') }} <b dir="ltr">{{ number_format($l['per_kg'], 2) }}</b></span></div>@endisset
                     <div class="row">
-                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">⃁{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / كجم' : '' }}</span></span>@endisset
+                        @isset($fields['price'])<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">⃁{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / '.__('كجم') : '' }}</span></span>@endisset
                         @isset($fields['sku'])<span class="meta" dir="ltr">{{ $l['sku'] }}</span>@endisset
                     </div>
-                    @isset($l['packed'])<div class="meta">تعبئة <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset
-                    @if (isset($fields['batch']) && $l['batch'] && ! isset($l['packed']))<div class="meta">دفعة <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · ينتهي <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif
+                    @isset($l['packed'])<div class="meta">{{ __('تعبئة') }} <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset
+                    @if (isset($fields['batch']) && $l['batch'] && ! isset($l['packed']))<div class="meta">{{ __('دفعة') }} <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif
                 </div>
             @endforeach
         </div>

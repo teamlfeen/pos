@@ -18,7 +18,7 @@ class RegisterSessionService
         return DB::transaction(function () use ($register, $openingCash, $user) {
             $locked = CashRegister::whereKey($register->id)->lockForUpdate()->first();
             if ($locked->openSession()->exists()) {
-                throw ValidationException::withMessages(['cash_register_id' => 'يوجد وردية مفتوحة على هذا الصندوق.']);
+                throw ValidationException::withMessages(['cash_register_id' => __('يوجد وردية مفتوحة على هذا الصندوق.')]);
             }
 
             return RegisterSession::create([
@@ -94,7 +94,7 @@ class RegisterSessionService
         return DB::transaction(function () use ($session, $countedCash, $user, $notes, $denominations, $terminalCounts) {
             $session = RegisterSession::with('cashRegister.branch')->lockForUpdate()->findOrFail($session->id);
             if (! $session->isOpen()) {
-                throw ValidationException::withMessages(['session' => 'الوردية مغلقة مسبقًا.']);
+                throw ValidationException::withMessages(['session' => __('الوردية مغلقة مسبقًا.')]);
             }
             $summary = $this->summary($session);
 

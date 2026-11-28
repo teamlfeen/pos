@@ -32,29 +32,29 @@ class Journal
         ])->filter(fn ($l) => $l['ledger_account_id'] && ($l['debit'] > 0 || $l['credit'] > 0))->values();
 
         if ($lines->count() < 2) {
-            throw ValidationException::withMessages(['lines' => 'القيد يحتاج سطرين على الأقل (مدين ودائن).']);
+            throw ValidationException::withMessages(['lines' => __('القيد يحتاج سطرين على الأقل (مدين ودائن).')]);
         }
         foreach ($lines as $i => $l) {
             if ($l['debit'] > 0 && $l['credit'] > 0) {
-                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': إما مدين أو دائن، وليس الاثنين معًا.']);
+                throw ValidationException::withMessages(['lines' => __('السطر :line: إما مدين أو دائن، وليس الاثنين معًا.', ['line' => $i + 1])]);
             }
         }
         $debit = round($lines->sum('debit'), 2);
         $credit = round($lines->sum('credit'), 2);
         if (abs($debit - $credit) >= 0.005) {
-            throw ValidationException::withMessages(['lines' => 'القيد غير متوازن: المدين '.number_format($debit, 2).' والدائن '.number_format($credit, 2).' (الفرق '.number_format(abs($debit - $credit), 2).').']);
+            throw ValidationException::withMessages(['lines' => __('القيد غير متوازن: المدين :debit والدائن :credit (الفرق :diff).', ['debit' => number_format($debit, 2), 'credit' => number_format($credit, 2), 'diff' => number_format(abs($debit - $credit), 2)])]);
         }
 
         $accounts = LedgerAccount::where('establishment_id', $estId)->whereIn('id', $lines->pluck('ledger_account_id'))->get()->keyBy('id');
         foreach ($lines as $i => $l) {
             $a = $accounts[$l['ledger_account_id']] ?? null;
             if (! $a || $a->is_group || ! $a->is_active) {
-                throw ValidationException::withMessages(['lines' => 'السطر '.($i + 1).': اختر حسابًا فرعيًا فعّالًا (المجموعات للعرض فقط).']);
+                throw ValidationException::withMessages(['lines' => __('السطر :line: اختر حسابًا فرعيًا فعّالًا (المجموعات للعرض فقط).', ['line' => $i + 1])]);
             }
         }
         $parties = $lines->pluck('party_id')->filter()->unique();
         if ($parties->isNotEmpty() && Party::where('establishment_id', $estId)->whereIn('id', $parties)->count() !== $parties->count()) {
-            throw ValidationException::withMessages(['lines' => 'عميل/مورد غير معروف.']);
+            throw ValidationException::withMessages(['lines' => __('عميل/مورد غير معروف.')]);
         }
         // مركز التكلفة (القسم) يحدد فرع السطر
         $depts = $lines->pluck('department_id')->filter()->unique();
@@ -62,13 +62,13 @@ class Journal
             $deptBranch = DB::table('departments')->join('branches', 'branches.id', '=', 'departments.branch_id')
                 ->where('branches.establishment_id', $estId)->whereIn('departments.id', $depts)->pluck('departments.branch_id', 'departments.id');
             if ($deptBranch->count() !== $depts->count()) {
-                throw ValidationException::withMessages(['lines' => 'مركز تكلفة (قسم) غير معروف.']);
+                throw ValidationException::withMessages(['lines' => __('مركز تكلفة (قسم) غير معروف.')]);
             }
             $lines = $lines->map(fn ($l) => $l['department_id'] ? array_merge($l, ['branch_id' => $deptBranch[$l['department_id']]]) : $l)->values();
         }
         $branches = $lines->pluck('branch_id')->push($data['branch_id'] ?? null)->filter()->unique();
         if ($branches->isNotEmpty() && DB::table('branches')->where('establishment_id', $estId)->whereIn('id', $branches)->count() !== $branches->count()) {
-            throw ValidationException::withMessages(['branch_id' => 'فرع غير معروف.']);
+            throw ValidationException::withMessages(['branch_id' => __('فرع غير معروف.')]);
         }
 
         return DB::transaction(function () use ($data, $user, $estId, $date, $lines, $debit) {
@@ -90,13 +90,13 @@ class Journal
     public function reverse(JournalEntry $entry, User $user, string $reason, ?string $date = null): JournalEntry
     {
         if ($entry->kind === 'closing') {
-            throw ValidationException::withMessages(['entry' => 'لا يمكن عكس قيد الإقفال: افتح السنة المالية من شاشة السنوات المالية.']);
+            throw ValidationException::withMessages(['entry' => __('لا يمكن عكس قيد الإقفال: افتح السنة المالية من شاشة السنوات المالية.')]);
         }
         if ($entry->kind === 'auto') {
-            throw ValidationException::withMessages(['entry' => 'القيود التلقائية تتبع مستنداتها: ألغِ المستند أو أنشئ له مرتجعًا.']);
+            throw ValidationException::withMessages(['entry' => __('القيود التلقائية تتبع مستنداتها: ألغِ المستند أو أنشئ له مرتجعًا.')]);
         }
         if ($entry->status !== 'posted' || $entry->reversal_of_id) {
-            throw ValidationException::withMessages(['entry' => 'القيد معكوس أو هو نفسه قيد عكس.']);
+            throw ValidationException::withMessages(['entry' => __('القيد معكوس أو هو نفسه قيد عكس.')]);
         }
         $date = Carbon::parse($date ?? now(config('app.display_timezone')))->toDateString();
         $this->assertOpen($entry->establishment_id, $date);
@@ -122,7 +122,7 @@ class Journal
     {
         $locked = Establishment::whereKey($establishmentId)->value('books_locked_until');
         if ($locked && $date <= Carbon::parse($locked)->toDateString()) {
-            throw ValidationException::withMessages(['entry_date' => 'الدفاتر مقفلة حتى '.Carbon::parse($locked)->toDateString().'؛ اختر تاريخًا بعده.']);
+            throw ValidationException::withMessages(['entry_date' => __('الدفاتر مقفلة حتى :date؛ اختر تاريخًا بعده.', ['date' => Carbon::parse($locked)->toDateString()])]);
         }
     }
 }

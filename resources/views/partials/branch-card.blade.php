@@ -2,24 +2,24 @@
 <div class="card">
     <div class="mb-4 flex items-center justify-between">
         <div>
-            <div class="font-bold">{{ $branch->name }} @unless ($branch->is_active)<span class="text-xs text-rose-600">موقوف</span>@endunless</div>
-            <div class="text-xs text-slate-500">رمز الفرع {{ $branch->code }} · {{ $branch->phone }}</div>
+            <div class="font-bold">{{ $branch->name }} @unless ($branch->is_active)<span class="text-xs text-rose-600">{{ __('موقوف') }}</span>@endunless</div>
+            <div class="text-xs text-slate-500">{{ __('رمز الفرع :code', ['code' => $branch->code]) }} · {{ $branch->phone }}</div>
         </div>
         <div class="flex items-center gap-2">
-            <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ $branch->cashRegisters->count() }} صناديق</span>
-            @if ($isOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-branch", {{ json_encode($branch->only(["activity_id", "code", "name", "phone", "is_active"])) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>تعديل</button>@endif
+            <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ __(':count صناديق', ['count' => $branch->cashRegisters->count()]) }}</span>
+            @if ($isOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-branch", {{ json_encode($branch->only(["activity_id", "code", "name", "phone", "is_active"])) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>{{ __('تعديل') }}</button>@endif
         </div>
     </div>
 
     <div class="mb-4">
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
-            <span>المعارض والمستودعات</span>
-            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ إضافة</button>
+            <span>{{ __('المعارض والمستودعات') }}</span>
+            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @foreach ($branch->locations as $location)
                 <button type="button" onclick='openForm("dlg-location", {{ json_encode($location->only(["branch_id", "type", "code", "name", "is_sellable", "is_active"])) }}, "{{ route('manage.update', ['location', $location->id]) }}")' @class(['badge px-3 py-1 hover:ring-1 hover:ring-slate-400', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' => $location->type === 'showroom', 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' => $location->type === 'warehouse', 'line-through opacity-60' => ! $location->is_active])>
-                    {{ \App\Models\Location::TYPES[$location->type] }}: {{ $location->name }} ({{ $location->code }})
+                    {{ __(\App\Models\Location::TYPES[$location->type]) }}: {{ $location->name }} ({{ $location->code }})
                 </button>
             @endforeach
         </div>
@@ -27,14 +27,14 @@
 
     <div>
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
-            <span>الأقسام</span>
-            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, is_active: 1}); filterDept({{ $branch->id }})'>+ إضافة</button>
+            <span>{{ __('الأقسام') }}</span>
+            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, is_active: 1}); filterDept({{ $branch->id }})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @forelse ($branch->departments as $department)
                 <button type="button" onclick='openForm("dlg-department", {{ json_encode($department->only(["branch_id", "location_id", "manager_id", "code", "name", "is_active"])) }}, "{{ route('manage.update', ['department', $department->id]) }}"); filterDept({{ $branch->id }})' class="badge border border-slate-200 px-3 py-1 hover:ring-1 hover:ring-slate-400 dark:border-slate-700">{{ $department->name }} <span class="ms-1 text-slate-400">← {{ $department->location?->name }}</span></button>
             @empty
-                <span class="text-sm text-slate-400">لا توجد أقسام</span>
+                <span class="text-sm text-slate-400">{{ __('لا توجد أقسام') }}</span>
             @endforelse
         </div>
     </div>

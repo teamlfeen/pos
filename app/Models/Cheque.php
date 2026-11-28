@@ -90,7 +90,7 @@ class Cheque extends Model
 
     public function statusLabel(): string
     {
-        return ($this->direction === 'out' ? self::OUT_STATUSES : self::STATUSES)[$this->status] ?? $this->status;
+        return __(($this->direction === 'out' ? self::OUT_STATUSES : self::STATUSES)[$this->status] ?? $this->status);
     }
 
     /** تحت التحصيل وتاريخه فات */
@@ -102,6 +102,6 @@ class Cheque extends Model
     /** وصف قصير للكشف والطباعة */
     public function summary(): string
     {
-        return 'شيك '.$this->number.' — '.$this->bank_name.' — استحقاق '.$this->due_date->format('Y-m-d');
+        return __('شيك :number — :bank — استحقاق :date', ['number' => $this->number, 'bank' => $this->bank_name, 'date' => $this->due_date->format('Y-m-d')]);
     }
 }

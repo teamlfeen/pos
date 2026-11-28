@@ -25,10 +25,10 @@
 <body>
 @unless ($forPdf)
     <div class="toolbar">
-        <button type="button" onclick="window.print()">طباعة</button>
-        <a href="?width=58">58 ملم</a><a href="?width=80">80 ملم</a>
+        <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
+        <a href="?width=58">{{ __('58 ملم') }}</a><a href="?width=80">{{ __('80 ملم') }}</a>
         @isset($pdfUrl)<a href="{{ $pdfUrl }}">PDF</a>@endisset
-        @isset($backUrl)<a href="{{ $backUrl }}">رجوع</a>@endisset
+        @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
 <div class="r">

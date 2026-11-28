@@ -77,8 +77,8 @@ class StockTransferController extends Controller
         $t = $service->transfer($data, $user, $receiveNow);
 
         return redirect()->route('transfers.show', $t)->with('status', $receiveNow
-            ? 'تم التحويل والاستلام '.$t->number.'.'
-            : 'تم إرسال التحويل '.$t->number.'؛ يخرج من المصدر الآن ويدخل الوجهة عند الاستلام.');
+            ? __('تم التحويل والاستلام :number.', ['number' => $t->number])
+            : __('تم إرسال التحويل :number؛ يخرج من المصدر الآن ويدخل الوجهة عند الاستلام.', ['number' => $t->number]));
     }
 
     public function show(Request $request, StockTransfer $transfer): View
@@ -112,7 +112,7 @@ class StockTransferController extends Controller
         $lines = $data['lines'] ?? array_map(fn ($v) => ['received' => $v], array_filter($data['received'] ?? [], fn ($v) => $v !== null && $v !== ''));
         $t = $service->receive($transfer, $lines, $data['receive_notes'] ?? null, $request->user());
 
-        return back()->with('status', 'تم الاستلام وصدر سند الاستلام '.$t->receipt_number.'.');
+        return back()->with('status', __('تم الاستلام وصدر سند الاستلام :number.', ['number' => $t->receipt_number]));
     }
 
     public function cancel(Request $request, StockTransfer $transfer, StockTransferService $service): RedirectResponse
@@ -121,7 +121,7 @@ class StockTransferController extends Controller
         abort_unless($request->user()->branchIds()->contains($transfer->fromLocation->branch_id), 403);
         $service->cancel($transfer, $request->user());
 
-        return back()->with('status', 'تم إلغاء التحويل وأُعيدت الكميات إلى المصدر.');
+        return back()->with('status', __('تم إلغاء التحويل وأُعيدت الكميات إلى المصدر.'));
     }
 
     /** سند صرف (issue) أو سند استلام (receipt) للطباعة */

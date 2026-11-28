@@ -52,7 +52,7 @@ class PriceListController extends Controller
     {
         $list = PriceList::create($this->validated($request) + ['establishment_id' => $request->user()->establishment_id]);
 
-        return redirect()->route('price-lists.show', $list)->with('status', 'تمت إضافة القائمة «'.$list->name.'» — أضف الأسعار الخاصة أو سعّر تصنيفًا كاملًا.');
+        return redirect()->route('price-lists.show', $list)->with('status', __('تمت إضافة القائمة «:name» — أضف الأسعار الخاصة أو سعّر تصنيفًا كاملًا.', ['name' => $list->name]));
     }
 
     public function update(Request $request, PriceList $priceList): RedirectResponse
@@ -60,7 +60,7 @@ class PriceListController extends Controller
         $this->own($request, $priceList);
         $priceList->update($this->validated($request, $priceList));
 
-        return back()->with('status', 'تم تحديث القائمة «'.$priceList->name.'».');
+        return back()->with('status', __('تم تحديث القائمة «:name».', ['name' => $priceList->name]));
     }
 
     public function toggle(Request $request, PriceList $priceList): RedirectResponse
@@ -68,19 +68,19 @@ class PriceListController extends Controller
         $this->own($request, $priceList);
         $priceList->update(['is_active' => ! $priceList->is_active]);
 
-        return back()->with('status', ($priceList->is_active ? 'تم تفعيل' : 'تم إيقاف').' القائمة «'.$priceList->name.'».');
+        return back()->with('status', __($priceList->is_active ? 'تم تفعيل القائمة «:name».' : 'تم إيقاف القائمة «:name».', ['name' => $priceList->name]));
     }
 
     public function destroy(Request $request, PriceList $priceList): RedirectResponse
     {
         $this->own($request, $priceList);
         if (DB::table('invoice_items')->where('price_list_id', $priceList->id)->exists() || DB::table('quotation_items')->where('price_list_id', $priceList->id)->exists()) {
-            throw ValidationException::withMessages(['list' => 'القائمة مستخدمة في فواتير أو عروض أسعار — أوقفها بدل الحذف.']);
+            throw ValidationException::withMessages(['list' => __('القائمة مستخدمة في فواتير أو عروض أسعار — أوقفها بدل الحذف.')]);
         }
         $name = $priceList->name;
         $priceList->delete();
 
-        return redirect()->route('price-lists.index')->with('status', 'تم حذف القائمة «'.$name.'».');
+        return redirect()->route('price-lists.index')->with('status', __('تم حذف القائمة «:name».', ['name' => $name]));
     }
 
     public function show(Request $request, PriceList $priceList): View
@@ -123,12 +123,12 @@ class PriceListController extends Controller
             'mode' => ['required', Rule::in(['price', 'pct'])],
             'price' => ['nullable', 'required_if:mode,price', 'numeric', 'min:0', 'max:99999999'],
             'adjust_pct' => ['nullable', 'required_if:mode,pct', 'numeric', 'min:-100', 'max:1000'],
-        ], ['product_id.required_if' => 'اختر الصنف.', 'category_id.required_if' => 'اختر التصنيف.', 'price.required_if' => 'اكتب السعر.', 'adjust_pct.required_if' => 'اكتب النسبة.']);
+        ], ['product_id.required_if' => __('اختر الصنف.'), 'category_id.required_if' => __('اختر التصنيف.'), 'price.required_if' => __('اكتب السعر.'), 'adjust_pct.required_if' => __('اكتب النسبة.')]);
         if ($d['target'] === 'category' && $d['mode'] !== 'pct') {
-            throw ValidationException::withMessages(['mode' => 'التصنيف يُسعّر بنسبة على سعر التجزئة.']);
+            throw ValidationException::withMessages(['mode' => __('التصنيف يُسعّر بنسبة على سعر التجزئة.')]);
         }
         if (! empty($d['product_unit_id']) && ! DB::table('product_units')->where('id', $d['product_unit_id'])->where('product_id', $d['product_id'] ?? 0)->exists()) {
-            throw ValidationException::withMessages(['product_unit_id' => 'الوحدة لا تخص هذا الصنف.']);
+            throw ValidationException::withMessages(['product_unit_id' => __('الوحدة لا تخص هذا الصنف.')]);
         }
         $fields = [
             'product_id' => $d['target'] === 'product' ? (int) $d['product_id'] : null,
@@ -149,7 +149,7 @@ class PriceListController extends Controller
             ($same ?? $priceList->items()->make())->fill($fields)->save();
         }
 
-        return back()->with('status', 'تم حفظ السعر.');
+        return back()->with('status', __('تم حفظ السعر.'));
     }
 
     public function deleteItem(Request $request, PriceList $priceList, PriceListItem $item): RedirectResponse
@@ -158,7 +158,7 @@ class PriceListController extends Controller
         abort_unless($item->price_list_id === $priceList->id, 404);
         $item->delete();
 
-        return back()->with('status', 'تم حذف السطر.');
+        return back()->with('status', __('تم حذف السطر.'));
     }
 
     /** تسعير جماعي: كل الأصناف أو تصنيف — نسبة على التجزئة أو هامش فوق التكلفة — بسعر ثابت لكل صنف */
@@ -211,7 +211,7 @@ class PriceListController extends Controller
             }
         });
 
-        return back()->with('status', "تم تسعير {$count} سطر".($skipped ? " (تخطّي {$skipped})" : '').'.');
+        return back()->with('status', ($skipped ? __('تم تسعير :count سطر (تخطّي :skipped).', ['count' => $count, 'skipped' => $skipped]) : __('تم تسعير :count سطر.', ['count' => $count])));
     }
 
     /** ربط عملاء بالقائمة مباشرة */
@@ -226,7 +226,7 @@ class PriceListController extends Controller
             Party::where('establishment_id', $estId)->whereIn('id', $ids)->update(['price_list_id' => $priceList->id]);
         });
 
-        return back()->with('status', 'تم ربط '.count($ids).' عميل بالقائمة.');
+        return back()->with('status', __('تم ربط :count عميل بالقائمة.', ['count' => count($ids)]));
     }
 
     /** كشف أسعار للعميل (A4): كل الأصناف أو المسعّرة فقط، بسعر التجزئة وسعر القائمة شامل الضريبة */
@@ -242,7 +242,7 @@ class PriceListController extends Controller
         $this->own($request, $priceList);
         $data = $this->sheet($request, $priceList) + ['forPdf' => true];
 
-        return response(InvoicePdf::fromHtml(view('price-lists.print', $data)->render(), 'قائمة أسعار '.$priceList->name), 200, [
+        return response(InvoicePdf::fromHtml(view('price-lists.print', $data)->render(), __('قائمة أسعار :name', ['name' => $priceList->name])), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="price-list-'.$priceList->id.'.pdf"',
         ]);
@@ -253,7 +253,7 @@ class PriceListController extends Controller
         $this->own($request, $priceList);
         $sheet = $this->sheet($request, $priceList);
 
-        return Spreadsheet::download('price-list-'.$priceList->id, ['الرمز', 'الصنف', 'الوحدة', 'من كمية', 'سعر التجزئة', 'سعر القائمة', 'الفرق %'],
+        return Spreadsheet::download('price-list-'.$priceList->id, [__('الرمز'), __('الصنف'), __('الوحدة'), __('من كمية'), __('سعر التجزئة'), __('سعر القائمة'), __('الفرق %')],
             collect($sheet['lines'])->map(fn ($l) => [$l['sku'], $l['name'], $l['unit'], $l['min'], $l['retail'], $l['price'], $l['pct']]),
             Spreadsheet::format($request->query('format')) ?? 'xlsx', mb_substr($priceList->name, 0, 31));
     }
@@ -282,7 +282,7 @@ class PriceListController extends Controller
                     }
                     $price = $hit['price'] ?? $retail;
                     $lines[] = [
-                        'sku' => $p->sku, 'name' => $p->name, 'category' => $p->category?->name ?? 'بدون تصنيف', 'unit' => $unit?->name ?? Product::unitLabel($p->unit),
+                        'sku' => $p->sku, 'name' => $p->name, 'category' => $p->category?->name ?? __('بدون تصنيف'), 'unit' => $unit?->name ?? Product::unitLabel($p->unit),
                         'min' => (float) $min, 'retail' => $gross($p, $retail), 'price' => $gross($p, $price),
                         'pct' => $retail > 0 ? round(($price - $retail) / $retail * 100, 1) : 0,
                     ];
@@ -310,7 +310,7 @@ class PriceListController extends Controller
             'starts_on' => ['nullable', 'date'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], ['name.unique' => 'توجد قائمة بنفس الاسم.', 'ends_on.after_or_equal' => 'يجب أن تكون نهاية القائمة بعد بدايتها.']);
+        ], ['name.unique' => __('توجد قائمة بنفس الاسم.'), 'ends_on.after_or_equal' => __('يجب أن تكون نهاية القائمة بعد بدايتها.')]);
         $ids = array_values(array_map('intval', $d['branch_ids'] ?? []));
 
         return [

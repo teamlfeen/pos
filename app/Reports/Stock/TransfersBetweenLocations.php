@@ -16,20 +16,20 @@ class TransfersBetweenLocations extends Report
 {
     public static function key(): string { return 'transfers'; }
 
-    public static function title(): string { return 'التحويلات بين الفروع'; }
+    public static function title(): string { return __('التحويلات بين الفروع'); }
 
     public static function group(): string { return 'stock'; }
 
-    public static function description(): string { return 'لكل مسار: عدد التحويلات، ما هو في الطريق، قيمة المرسل والمستلم والعجز والمرفوض، متوسط مدة الوصول، ونسبة تلبية طلبات التحويل.'; }
+    public static function description(): string { return __('لكل مسار: عدد التحويلات، ما هو في الطريق، قيمة المرسل والمستلم والعجز والمرفوض، متوسط مدة الوصول، ونسبة تلبية طلبات التحويل.'); }
 
     public function filters(): array { return ['range', 'branch', 'location']; }
 
     public function columns(ReportContext $ctx): array
     {
         return [
-            'route' => ['المسار', 'text'], 'transfers' => ['تحويلات', 'int'], 'in_transit' => ['في الطريق', 'int'],
-            'sent_value' => ['قيمة المرسل', 'money'], 'received_value' => ['المستلم', 'money'], 'short_value' => ['العجز', 'money'], 'rejected_value' => ['المرفوض', 'money'],
-            'avg_hours' => ['متوسط الوصول (ساعة)', 'qty'], 'requests' => ['طلبات', 'int'], 'rejected_requests' => ['طلبات مرفوضة', 'int'], 'fill_pct' => ['نسبة التلبية', 'percent'],
+            'route' => [__('المسار'), 'text'], 'transfers' => [__('تحويلات'), 'int'], 'in_transit' => [__('في الطريق'), 'int'],
+            'sent_value' => [__('قيمة المرسل'), 'money'], 'received_value' => [__('المستلم'), 'money'], 'short_value' => [__('العجز'), 'money'], 'rejected_value' => [__('المرفوض'), 'money'],
+            'avg_hours' => [__('متوسط الوصول (ساعة)'), 'qty'], 'requests' => [__('طلبات'), 'int'], 'rejected_requests' => [__('طلبات مرفوضة'), 'int'], 'fill_pct' => [__('نسبة التلبية'), 'percent'],
         ];
     }
 
@@ -112,10 +112,10 @@ class TransfersBetweenLocations extends Report
     public function cards(ReportContext $ctx, Collection $rows, ?array $t): array
     {
         return $t ? [
-            ['قيمة المحوّل', $t['sent_value'], 'money', null],
-            ['في الطريق', $t['in_transit'], 'int', $t['in_transit'] ? 'warn' : null],
-            ['العجز + المرفوض', round($t['short_value'] + $t['rejected_value'], 2), 'money', $t['short_value'] + $t['rejected_value'] > 0 ? 'bad' : 'good'],
-            ['تلبية الطلبات', $t['fill_pct'], 'percent', null],
+            [__('قيمة المحوّل'), $t['sent_value'], 'money', null],
+            [__('في الطريق'), $t['in_transit'], 'int', $t['in_transit'] ? 'warn' : null],
+            [__('العجز + المرفوض'), round($t['short_value'] + $t['rejected_value'], 2), 'money', $t['short_value'] + $t['rejected_value'] > 0 ? 'bad' : 'good'],
+            [__('تلبية الطلبات'), $t['fill_pct'], 'percent', null],
         ] : [];
     }
 }

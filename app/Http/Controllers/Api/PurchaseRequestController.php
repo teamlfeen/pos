@@ -100,7 +100,7 @@ class PurchaseRequestController extends Controller
 
     private function authorizeRequests(Request $request): void
     {
-        abort_unless($request->user()->can('request-purchase'), 403, 'ليست لديك صلاحية طلبات الشراء.');
+        abort_unless($request->user()->can('request-purchase'), 403, __('ليست لديك صلاحية طلبات الشراء.'));
     }
 
     private function own(Request $request, PurchaseRequest $r): void

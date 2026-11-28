@@ -81,7 +81,7 @@ class OnlineOrderController extends Controller
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
         };
-        $done = ['accept' => 'تم قبول الطلب وحجز الكمية.', 'ready' => 'الطلب جاهز.', 'dispatch' => 'الطلب مع المندوب.', 'assign' => 'تم تعيين المندوب وإشعاره.', 'deliver' => 'تم التسليم وصدرت الفاتورة.', 'cancel' => 'تم إلغاء الطلب وفك الحجز.'];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.')];
 
         return back()->with('status', $order->number.': '.$done[$action]);
     }
@@ -131,11 +131,11 @@ class OnlineOrderController extends Controller
         $user = $request->user();
         abort_unless($driver->establishment_id === $user->establishment_id, 404);
         $data = $request->validate(['cash_register_id' => ['required', 'integer'], 'orders' => ['array', 'required_without:payments'], 'orders.*' => ['integer'], 'payments' => ['array'], 'payments.*' => ['integer']],
-            ['orders.required_without' => 'اختر الطلبات أو التحصيلات التي استلمت نقدها.']);
+            ['orders.required_without' => __('اختر الطلبات أو التحصيلات التي استلمت نقدها.')]);
         $register = CashRegister::whereIn('branch_id', $user->branchIds())->findOrFail($data['cash_register_id']);
         $transfer = $this->service->settle($driver, $register, array_map('intval', $data['orders'] ?? []), $user, array_map('intval', $data['payments'] ?? []));
 
-        return redirect()->route('online-orders.drivers')->with('status', 'استلمت '.number_format((float) $transfer->amount, 2).' من '.$driver->name.' في '.$register->name.' — سند '.$transfer->number.'.');
+        return redirect()->route('online-orders.drivers')->with('status', __('استلمت :amount من :driver في :register — سند :number.', ['amount' => number_format((float) $transfer->amount, 2), 'driver' => $driver->name, 'register' => $register->name, 'number' => $transfer->number]));
     }
 
     /** التحصيل من نقطة البيع (نفس شكل تحصيل طلبات الموظفين) */
@@ -191,10 +191,10 @@ class OnlineOrderController extends Controller
             'free_delivery_over' => ['nullable', 'numeric', 'min:0'],
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
-        ], ['slug.regex' => 'الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.']);
+        ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery')];
         if (! $data['pickup'] && ! $data['delivery']) {
-            return back()->withErrors(['pickup' => 'فعّل الاستلام أو التوصيل على الأقل.'])->withInput();
+            return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
         $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
         $data['min_order'] = (float) ($data['min_order'] ?? 0);
@@ -204,7 +204,7 @@ class OnlineOrderController extends Controller
         }
         $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
 
-        return redirect()->route('online-stores.index')->with('status', 'تم حفظ المتجر.');
+        return redirect()->route('online-stores.index')->with('status', __('تم حفظ المتجر.'));
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */
@@ -219,13 +219,13 @@ class OnlineOrderController extends Controller
             'free_over' => ['nullable', 'numeric', 'min:0'],
             'eta_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
-        ], ['name.unique' => 'توجد منطقة بنفس الاسم في هذا المتجر.']);
+        ], ['name.unique' => __('توجد منطقة بنفس الاسم في هذا المتجر.')]);
         $data['fee'] = (float) ($data['fee'] ?? 0);
         $data['sort'] = (int) ($data['sort'] ?? ($zone?->sort ?? $store->zones()->max('sort') + 1));
         $data['is_active'] = $request->boolean('is_active');
         $zone ? $zone->update($data) : $store->zones()->create($data);
 
-        return redirect()->route('online-stores.index')->with('status', 'تم حفظ منطقة «'.$data['name'].'».');
+        return redirect()->route('online-stores.index')->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
     }
 
     /** الحذف: المنطقة اللي عليها طلبات تتوقف بدل ما تنحذف (الطلبات القديمة تحتفظ باسمها) */
@@ -235,10 +235,10 @@ class OnlineOrderController extends Controller
         if (OnlineOrder::where('zone_id', $zone->id)->exists()) {
             $zone->update(['is_active' => false]);
 
-            return redirect()->route('online-stores.index')->with('status', 'المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.');
+            return redirect()->route('online-stores.index')->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
         }
         $zone->delete();
 
-        return redirect()->route('online-stores.index')->with('status', 'تم حذف المنطقة.');
+        return redirect()->route('online-stores.index')->with('status', __('تم حذف المنطقة.'));
     }
 }

@@ -40,7 +40,7 @@ class PaymentRecorder
             // الشيك يقعد في الحساب الوسيط لين يتحصّل أو يرتد
             // (عكس سند شيك يرجع على نفس حسابه: cheque_account_id)
             'cheque' => $payment['cheque_account_id'] ?? FinancialAccount::chequeAccount($register->branch->establishment_id, $direction)->id,
-            default => throw ValidationException::withMessages(['payments' => 'طريقة دفع غير معروفة.']),
+            default => throw ValidationException::withMessages(['payments' => __('طريقة دفع غير معروفة.')]),
         };
 
         return CashMovement::create([
@@ -67,7 +67,7 @@ class PaymentRecorder
     {
         $terminal = $id ? PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->find($id) : null;
         if (! $terminal) {
-            throw ValidationException::withMessages(['payments' => 'اختر جهاز شبكة تابع لنفس الفرع.']);
+            throw ValidationException::withMessages(['payments' => __('اختر جهاز شبكة تابع لنفس الفرع.')]);
         }
 
         return $terminal;
@@ -77,7 +77,7 @@ class PaymentRecorder
     {
         $account = $id ? FinancialAccount::where('establishment_id', $register->branch->establishment_id)->where('is_active', true)->whereNotIn('type', array_keys(FinancialAccount::CHEQUE_TYPES))->find($id) : null;
         if (! $account) {
-            throw ValidationException::withMessages(['payments' => 'اختر الحساب المحوَّل إليه.']);
+            throw ValidationException::withMessages(['payments' => __('اختر الحساب المحوَّل إليه.')]);
         }
 
         return $account;

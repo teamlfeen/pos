@@ -41,7 +41,7 @@ class PrepaymentService
     {
         $party = Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->find($d['party_id']);
         if (! $party) {
-            throw ValidationException::withMessages(['party_id' => 'اختر العميل.']);
+            throw ValidationException::withMessages(['party_id' => __('اختر العميل.')]);
         }
         $register->loadMissing('branch.establishment');
         $est = $register->branch->establishment;
@@ -153,7 +153,7 @@ class PrepaymentService
             $left = round($left - $take, 2);
         }
         if ($left > 0.004) {
-            throw ValidationException::withMessages(['payments' => 'رصيد العربون للعميل غير كافٍ (المتاح '.number_format($amount - $left, 2).').']);
+            throw ValidationException::withMessages(['payments' => __('رصيد العربون للعميل غير كافٍ (المتاح :available).', ['available' => number_format($amount - $left, 2)])]);
         }
     }
 
@@ -164,7 +164,7 @@ class PrepaymentService
             $deposit = CustomerDeposit::lockForUpdate()->findOrFail($deposit->id);
             $amount = round((float) ($d['amount'] ?? $deposit->remaining()), 2);
             if ($deposit->status !== 'open' || $amount <= 0 || $amount > $deposit->remaining() + 0.004) {
-                throw ValidationException::withMessages(['amount' => 'المبلغ أكبر من المتبقي في العربون ('.number_format($deposit->remaining(), 2).').']);
+                throw ValidationException::withMessages(['amount' => __('المبلغ أكبر من المتبقي في العربون (:remaining).', ['remaining' => number_format($deposit->remaining(), 2)])]);
             }
             $movement = $this->payments->record($register, 'out', ['amount' => $amount] + $d, 'customer_deposit_refund', $user, $deposit, $deposit->party_id,
                 'رد عربون '.$deposit->number.' — '.$deposit->party->name);
@@ -252,7 +252,7 @@ class PrepaymentService
     public function closeEarly(PrepaidExpense $p): void
     {
         if ($p->status !== 'active') {
-            throw ValidationException::withMessages(['prepaid' => 'المصروف المقدم ليس قيد الإطفاء.']);
+            throw ValidationException::withMessages(['prepaid' => __('المصروف المقدم ليس قيد الإطفاء.')]);
         }
         $this->amortize($p);
         $p->refresh();

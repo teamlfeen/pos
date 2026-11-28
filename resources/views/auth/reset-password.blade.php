@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>تعيين كلمة مرور جديدة — {{ config('app.name') }}</title>
+    <title>{{ __('تعيين كلمة مرور جديدة') }} — {{ config('app.name') }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -15,8 +15,8 @@
     <div class="w-full max-w-sm">
         <div class="mb-6 text-center">
             <div class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand">س</div>
-            <h1 class="text-xl font-bold">تعيين كلمة مرور جديدة</h1>
-            <p class="text-sm text-slate-500">نظام نقاط البيع والمخزون</p>
+            <h1 class="text-xl font-bold">{{ __('تعيين كلمة مرور جديدة') }}</h1>
+            <p class="text-sm text-slate-500">{{ __('نظام نقاط البيع والمخزون') }}</p>
         </div>
         @if (session('status'))
             <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
@@ -25,23 +25,23 @@
             @csrf
             <input type="hidden" name="token" value="{{ $token }}">
             <div>
-                <label class="label" for="email">البريد الإلكتروني</label>
+                <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
                 <input id="email" name="email" type="email" value="{{ old('email', $email) }}" class="input" required dir="ltr">
                 @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
             <div>
-                <label class="label" for="password">كلمة المرور الجديدة</label>
+                <label class="label" for="password">{{ __('كلمة المرور الجديدة') }}</label>
                 <input id="password" name="password" type="password" class="input" required autofocus autocomplete="new-password" dir="ltr">
                 @error('password')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                <p class="mt-1 text-xs text-slate-500">8 أحرف على الأقل، فيها حروف وأرقام.</p>
+                <p class="mt-1 text-xs text-slate-500">{{ __('8 أحرف على الأقل، فيها حروف وأرقام.') }}</p>
             </div>
             <div>
-                <label class="label" for="password_confirmation">تأكيد كلمة المرور</label>
+                <label class="label" for="password_confirmation">{{ __('تأكيد كلمة المرور') }}</label>
                 <input id="password_confirmation" name="password_confirmation" type="password" class="input" required autocomplete="new-password" dir="ltr">
             </div>
-            <button class="btn btn-primary w-full">حفظ كلمة المرور</button>
+            <button class="btn btn-primary w-full">{{ __('حفظ كلمة المرور') }}</button>
         </form>
-        <p class="mt-4 text-center text-sm"><a href="{{ route('login') }}" class="text-slate-500 hover:underline">العودة إلى تسجيل الدخول</a></p>
+        <p class="mt-4 text-center text-sm"><a href="{{ route('login') }}" class="text-slate-500 hover:underline">{{ __('العودة إلى تسجيل الدخول') }}</a></p>
     </div>
 </body>
 </html>

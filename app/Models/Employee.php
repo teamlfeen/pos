@@ -90,7 +90,7 @@ class Employee extends Model
 
     public function nationalityLabel(): string
     {
-        return self::NATIONALITIES[$this->nationality] ?? $this->nationality;
+        return __(self::NATIONALITIES[$this->nationality] ?? $this->nationality);
     }
 
     public function age(): ?int
@@ -189,7 +189,7 @@ class Employee extends Model
                 $label = ['national_id' => 'الهوية الوطنية', 'iqama' => 'الإقامة'][$this->id_type] ?? $label;
             }
             if ($date && $date->lte($today->copy()->addDays($days))) {
-                $out[] = [$label, $date, (int) $today->diffInDays($date, false)];
+                $out[] = [__($label), $date, (int) $today->diffInDays($date, false)];
             }
         }
 

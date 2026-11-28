@@ -4,17 +4,17 @@
     $est = auth()->user()->establishment;
     $incl = (bool) $est->prices_include_vat;
     $states = ['active' => ['سارية', 'badge-good'], 'scheduled' => ['مجدولة', 'badge-warn'], 'expired' => ['منتهية', ''], 'paused' => ['موقوفة', 'badge-bad']];
-    [$stLabel, $stCls] = $states[$list->state()];
+    [$stLabel, $stCls] = $states[$list->state()]; $stLabel = __($stLabel);
     $byId = $products->keyBy('id');
     $productsJs = $products->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price, 'unit' => \App\Models\Product::unitLabel($p->unit), 'variants' => (bool) $p->has_variants,
         'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor])->values()])->values();
 @endphp
-<x-layouts.app :title="'قائمة الأسعار: '.$list->name">
+<x-layouts.app :title="__('قائمة الأسعار: :name', ['name' => $list->name])">
     <x-slot:actions>
-        <a href="{{ route('price-lists.index') }}" class="btn btn-ghost">كل القوائم</a>
-        <button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-print').showModal()">طباعة / PDF</button>
-        <button type="button" class="btn btn-ghost" onclick="openForm('dlg-bulk', {basis: 'retail', rounding: '0.5', min_quantity: 1, skip_existing: 1})">تسعير جماعي</button>
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-item', {target: 'product', mode: 'price', min_quantity: 1}); itemTarget('product'); itemMode('price')">+ سعر خاص</button>
+        <a href="{{ route('price-lists.index') }}" class="btn btn-ghost">{{ __('كل القوائم') }}</a>
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-print').showModal()">{{ __('طباعة / PDF') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="openForm('dlg-bulk', {basis: 'retail', rounding: '0.5', min_quantity: 1, skip_existing: 1})">{{ __('تسعير جماعي') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-item', {target: 'product', mode: 'price', min_quantity: 1}); itemTarget('product'); itemMode('price')">+ {{ __('سعر خاص') }}</button>
     </x-slot:actions>
 
     <div class="mb-4 grid gap-4 lg:grid-cols-3">
@@ -27,36 +27,36 @@
                 <span class="badge {{ $stCls }}">{{ $stLabel }}</span>
             </div>
             <dl class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">بقية الأصناف</dt><dd>{{ $list->adjust_pct != 0 ? ($list->adjust_pct < 0 ? 'خصم ' : 'زيادة ').$pc(abs($list->adjust_pct)).'% على التجزئة' : 'بسعر التجزئة' }}</dd></div>
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">التقريب</dt><dd>{{ $list->rounding ? $f($list->rounding) : 'بدون' }}</dd></div>
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">العروض الترويجية</dt><dd>{{ $list->with_promotions ? 'تجتمع معها' : 'لا تجتمع' }}</dd></div>
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">الفروع</dt><dd>{{ $list->branch_ids ? $branches->whereIn('id', $list->branch_ids)->pluck('name')->join('، ') : 'كل الفروع' }}</dd></div>
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">الفترة</dt><dd class="tabular-nums">{{ $list->starts_on?->toDateString() ?? 'من الآن' }} ← {{ $list->ends_on?->toDateString() ?? 'مفتوحة' }}</dd></div>
-                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">الأسعار</dt><dd>{{ $incl ? 'شاملة الضريبة' : 'قبل الضريبة' }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('بقية الأصناف') }}</dt><dd>{{ $list->adjust_pct != 0 ? ($list->adjust_pct < 0 ? __('خصم :pct% على التجزئة', ['pct' => $pc(abs($list->adjust_pct))]) : __('زيادة :pct% على التجزئة', ['pct' => $pc(abs($list->adjust_pct))])) : __('بسعر التجزئة') }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('التقريب') }}</dt><dd>{{ $list->rounding ? $f($list->rounding) : __('بدون') }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('العروض الترويجية') }}</dt><dd>{{ $list->with_promotions ? __('تجتمع معها') : __('لا تجتمع') }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الفروع') }}</dt><dd>{{ $list->branch_ids ? $branches->whereIn('id', $list->branch_ids)->pluck('name')->join(__('، ')) : __('كل الفروع') }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $list->starts_on?->toDateString() ?? __('من الآن') }} ← {{ $list->ends_on?->toDateString() ?? __('مفتوحة') }}</dd></div>
+                <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الأسعار') }}</dt><dd>{{ $incl ? __('شاملة الضريبة') : __('قبل الضريبة') }}</dd></div>
             </dl>
         </div>
         <div class="card">
             <div class="mb-2 flex items-center justify-between">
-                <div class="font-semibold">من يأخذ هذه القائمة</div>
-                <button type="button" class="text-sm text-brand-600 hover:underline" onclick="document.getElementById('dlg-assign').showModal()">ربط عملاء</button>
+                <div class="font-semibold">{{ __('من يأخذ هذه القائمة') }}</div>
+                <button type="button" class="text-sm text-brand-600 hover:underline" onclick="document.getElementById('dlg-assign').showModal()">{{ __('ربط عملاء') }}</button>
             </div>
             <div class="flex flex-wrap gap-1.5 text-sm">
-                @foreach ($groups as $g)<a href="{{ route('customers', ['group' => $g->id]) }}" class="badge">مجموعة: {{ $g->name }} · {{ $g->parties_count }}</a>@endforeach
+                @foreach ($groups as $g)<a href="{{ route('customers', ['group' => $g->id]) }}" class="badge">{{ __('مجموعة:') }} {{ $g->name }} · {{ $g->parties_count }}</a>@endforeach
                 @foreach ($customers as $c)<a href="{{ route('parties.show', $c) }}" class="badge badge-good">{{ $c->name }}</a>@endforeach
-                @if ($groups->isEmpty() && $customers->isEmpty())<p class="text-slate-500">لا أحد بعد — اربط عملاء هنا، أو حدد القائمة لمجموعة من <a href="{{ route('price-lists.index', ['tab' => 'groups']) }}" class="underline">مجموعات العملاء</a>.</p>@endif
+                @if ($groups->isEmpty() && $customers->isEmpty())<p class="text-slate-500">{{ __('لا أحد بعد — اربط عملاء هنا، أو حدد القائمة لمجموعة من') }} <a href="{{ route('price-lists.index', ['tab' => 'groups']) }}" class="underline">{{ __('مجموعات العملاء') }}</a>.</p>@endif
             </div>
-            <p class="mt-3 text-xs text-slate-500">في نقطة البيع، يمكن لمن لديه صلاحية «تعديل سعر البيع» اختيار القائمة يدويًا لعميل نقدي.</p>
+            <p class="mt-3 text-xs text-slate-500">{{ __('في نقطة البيع، يمكن لمن لديه صلاحية «تعديل سعر البيع» اختيار القائمة يدويًا لعميل نقدي.') }}</p>
         </div>
     </div>
 
     <div class="card mb-4 !p-0">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 dark:border-slate-800">
-            <div class="font-semibold">أسعار خاصة للأصناف <span class="text-sm font-normal text-slate-400 tabular-nums">{{ $rows->count() }}</span></div>
-            <form class="flex gap-2"><input name="q" value="{{ $q }}" class="input !py-1.5 text-sm" placeholder="بحث بالاسم أو الرمز"></form>
+            <div class="font-semibold">{{ __('أسعار خاصة للأصناف') }} <span class="text-sm font-normal text-slate-400 tabular-nums">{{ $rows->count() }}</span></div>
+            <form class="flex gap-2"><input name="q" value="{{ $q }}" class="input !py-1.5 text-sm" placeholder="{{ __('بحث بالاسم أو الرمز') }}"></form>
         </div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th>الصنف</th><th>الوحدة</th><th class="text-end">من كمية</th><th class="text-end">التجزئة</th><th class="text-end">سعر القائمة</th><th class="text-end">الفرق</th><th class="text-end">الهامش</th><th></th></tr></thead>
+                <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الوحدة') }}</th><th class="text-end">{{ __('من كمية') }}</th><th class="text-end">{{ __('التجزئة') }}</th><th class="text-end">{{ __('سعر القائمة') }}</th><th class="text-end">{{ __('الفرق') }}</th><th class="text-end">{{ __('الهامش') }}</th><th></th></tr></thead>
                 <tbody>
                     @forelse ($rows as $r)
                         @php
@@ -73,7 +73,7 @@
                                 'mode' => $r->price !== null ? 'price' : 'pct', 'price' => $r->price, 'adjust_pct' => $r->adjust_pct];
                         @endphp
                         <tr>
-                            <td><div class="font-medium">{{ $p->name }}</div><div class="text-xs text-slate-400" dir="ltr">{{ $p->sku }}@if ($p->has_variants) <span dir="rtl">· كل المتغيرات</span>@endif</div></td>
+                            <td><div class="font-medium">{{ $p->name }}</div><div class="text-xs text-slate-400" dir="ltr">{{ $p->sku }}@if ($p->has_variants) <span dir="rtl">· {{ __('كل المتغيرات') }}</span>@endif</div></td>
                             <td class="whitespace-nowrap">{{ $unit?->name ?? \App\Models\Product::unitLabel($p->unit) }}</td>
                             <td class="text-end tabular-nums">{{ $pc($r->min_quantity) }}</td>
                             <td class="text-end tabular-nums text-slate-500">{{ $f($retail) }}</td>
@@ -81,12 +81,12 @@
                             <td class="text-end tabular-nums {{ $diff < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500' }}"><bdi dir="ltr">{{ $diff > 0 ? '+' : '' }}{{ number_format($diff, 1) }}%</bdi></td>
                             <td @class(['text-end tabular-nums', 'font-semibold text-rose-600' => $margin !== null && $margin < 0, 'text-slate-500' => $margin === null || $margin >= 0])>{!! $margin === null ? '—' : '<bdi dir="ltr">'.number_format($margin, 1).'%</bdi>' !!}</td>
                             <td class="whitespace-nowrap text-end">
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("product"); itemMode(@json($values['mode'])); fillUnits(@json((string) ($r->product_unit_id ?? '')))'>تعديل</button>
-                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">حذف</button></form>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("product"); itemMode(@json($values['mode'])); fillUnits(@json((string) ($r->product_unit_id ?? '')))'>{{ __('تعديل') }}</button>
+                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ $q ? 'لا نتائج.' : 'لا توجد أسعار خاصة. أضف سعرًا لصنف (مع شرائح كمية: 1+ و 12+ و 100+)، أو استخدم «تسعير جماعي» لتصنيف كامل بنسبة على التجزئة أو هامش فوق التكلفة.' }}</td></tr>
+                        <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ $q ? __('لا نتائج.') : __('لا توجد أسعار خاصة. أضف سعرًا لصنف (مع شرائح كمية: 1+ و 12+ و 100+)، أو استخدم «تسعير جماعي» لتصنيف كامل بنسبة على التجزئة أو هامش فوق التكلفة.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -95,12 +95,12 @@
 
     <div class="card !p-0">
         <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-800">
-            <div class="font-semibold">نسب التصنيفات</div>
-            <button type="button" class="text-sm text-brand-600 hover:underline" onclick="openForm('dlg-item', {target: 'category', mode: 'pct', min_quantity: 1}); itemTarget('category'); itemMode('pct')">+ نسبة لتصنيف</button>
+            <div class="font-semibold">{{ __('نسب التصنيفات') }}</div>
+            <button type="button" class="text-sm text-brand-600 hover:underline" onclick="openForm('dlg-item', {target: 'category', mode: 'pct', min_quantity: 1}); itemTarget('category'); itemMode('pct')">+ {{ __('نسبة لتصنيف') }}</button>
         </div>
         <div class="overflow-x-auto">
             <table class="table">
-                <thead><tr><th>التصنيف</th><th class="text-end">من كمية</th><th class="text-end">النسبة على التجزئة</th><th></th></tr></thead>
+                <thead><tr><th>{{ __('التصنيف') }}</th><th class="text-end">{{ __('من كمية') }}</th><th class="text-end">{{ __('النسبة على التجزئة') }}</th><th></th></tr></thead>
                 <tbody>
                     @forelse ($catRows as $r)
                         <tr>
@@ -108,68 +108,68 @@
                             <td class="text-end tabular-nums">{{ $pc($r->min_quantity) }}</td>
                             <td class="text-end tabular-nums"><bdi dir="ltr">{{ $r->adjust_pct > 0 ? '+' : '' }}{{ $pc($r->adjust_pct) }}%</bdi></td>
                             <td class="whitespace-nowrap text-end">
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode(['target' => 'category', 'category_id' => (string) $r->category_id, 'min_quantity' => (float) $r->min_quantity, 'mode' => 'pct', 'adjust_pct' => $r->adjust_pct], JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("category"); itemMode("pct")'>تعديل</button>
-                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">حذف</button></form>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode(['target' => 'category', 'category_id' => (string) $r->category_id, 'min_quantity' => (float) $r->min_quantity, 'mode' => 'pct', 'adjust_pct' => $r->adjust_pct], JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("category"); itemMode("pct")'>{{ __('تعديل') }}</button>
+                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">لا توجد. مثال: خصم 15% على تصنيف «المواد الغذائية» من 10 قطع.</td></tr>
+                        <tr><td colspan="4" class="py-6 text-center text-sm text-slate-500">{{ __('لا توجد. مثال: خصم 15% على تصنيف «المواد الغذائية» من 10 قطع.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </div>
     <div class="mt-4 flex justify-end">
-        <form method="POST" action="{{ route('price-lists.destroy', $list) }}" onsubmit="return confirm('حذف القائمة نهائيًا؟')">@csrf @method('DELETE')<button class="text-sm text-rose-600 hover:underline">حذف القائمة</button></form>
+        <form method="POST" action="{{ route('price-lists.destroy', $list) }}" onsubmit="return confirm(@js(__('حذف القائمة نهائيًا؟')))">@csrf @method('DELETE')<button class="text-sm text-rose-600 hover:underline">{{ __('حذف القائمة') }}</button></form>
     </div>
 
-    <x-form-dialog id="dlg-item" label="سعر خاص" :action="route('price-lists.items.store', $list)">
+    <x-form-dialog id="dlg-item" :label="__('سعر خاص')" :action="route('price-lists.items.store', $list)">
         <input type="hidden" name="target" value="product">
-        <div data-it="product" class="sm:col-span-2"><label class="label">الصنف</label>
-            <select name="product_id" class="input" onchange="fillUnits()" data-picker="product" data-picker-add="0"><option value="">اختر الصنف…</option>@foreach ($products as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->has_variants ? ' (كل المتغيرات)' : '' }} · {{ $f($p->price) }}</option>@endforeach</select></div>
-        <div data-it="product"><label class="label">الوحدة</label><select name="product_unit_id" class="input"></select></div>
-        <div data-it="category" class="hidden"><label class="label">التصنيف</label><select name="category_id" class="input">@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
-        <div><label class="label">من كمية (شريحة)</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
-        <div data-it="product"><label class="label">طريقة التسعير</label><select name="mode" class="input" onchange="itemMode(this.value)"><option value="price">سعر ثابت</option><option value="pct">نسبة على التجزئة</option></select></div>
-        <div data-mode="price"><label class="label">السعر ({{ $incl ? 'شامل الضريبة' : 'قبل الضريبة' }})</label><input name="price" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
-        <div data-mode="pct" class="hidden"><label class="label">النسبة %</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="−12.5 = خصم"></div>
-        <p class="text-xs text-slate-500 sm:col-span-2">الشريحة بوحدة السطر: سعر الكرتون من 5 كراتين مثلًا. سطر الوحدة الأساسية ينطبق على الكرتون أيضًا (× عدد القطع) إذا لم يوجد سطر للكرتون.</p>
+        <div data-it="product" class="sm:col-span-2"><label class="label">{{ __('الصنف') }}</label>
+            <select name="product_id" class="input" onchange="fillUnits()" data-picker="product" data-picker-add="0"><option value="">{{ __('اختر الصنف…') }}</option>@foreach ($products as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->has_variants ? ' ('.__('كل المتغيرات').')' : '' }} · {{ $f($p->price) }}</option>@endforeach</select></div>
+        <div data-it="product"><label class="label">{{ __('الوحدة') }}</label><select name="product_unit_id" class="input"></select></div>
+        <div data-it="category" class="hidden"><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input">@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('من كمية (شريحة)') }}</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
+        <div data-it="product"><label class="label">{{ __('طريقة التسعير') }}</label><select name="mode" class="input" onchange="itemMode(this.value)"><option value="price">{{ __('سعر ثابت') }}</option><option value="pct">{{ __('نسبة على التجزئة') }}</option></select></div>
+        <div data-mode="price"><label class="label">{{ __('السعر') }} ({{ $incl ? __('شامل الضريبة') : __('قبل الضريبة') }})</label><input name="price" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
+        <div data-mode="pct" class="hidden"><label class="label">{{ __('النسبة %') }}</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="{{ __('−12.5 = خصم') }}"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الشريحة بوحدة السطر: سعر الكرتون من 5 كراتين مثلًا. سطر الوحدة الأساسية ينطبق على الكرتون أيضًا (× عدد القطع) إذا لم يوجد سطر للكرتون.') }}</p>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-bulk" label="تسعير جماعي" :action="route('price-lists.bulk', $list)">
-        <div class="sm:col-span-2"><label class="label">الأصناف</label><select name="category_id" class="input"><option value="">كل الأصناف</option>@foreach ($categories as $c)<option value="{{ $c->id }}">تصنيف: {{ $c->name }}</option>@endforeach</select></div>
-        <div><label class="label">على أساس</label><select name="basis" class="input"><option value="retail">سعر التجزئة ± نسبة</option><option value="cost">التكلفة + هامش</option></select></div>
-        <div><label class="label">النسبة %</label><input name="value" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" required placeholder="−10 أو 25"></div>
-        <div><label class="label">التقريب</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون', '0.05' => '0.05', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-        <div><label class="label">شريحة الكمية</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="units" value="1"> وحدات البيع الأخرى (كرتون…)</label>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="skip_existing" value="1" checked> لا تغيّر الأسعار الموجودة</label>
-        <p class="text-xs text-slate-500 sm:col-span-2">يكتب سعرًا ثابتًا لكل صنف (يمكنك تعديله لاحقًا). «التكلفة + هامش» يتخطى الأصناف بدون تكلفة.{{ $incl ? ' الأسعار شاملة الضريبة: الهامش فوق التكلفة يُحسب على السعر الشامل.' : '' }}</p>
+    <x-form-dialog id="dlg-bulk" :label="__('تسعير جماعي')" :action="route('price-lists.bulk', $list)">
+        <div class="sm:col-span-2"><label class="label">{{ __('الأصناف') }}</label><select name="category_id" class="input"><option value="">{{ __('كل الأصناف') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ __('تصنيف:') }} {{ $c->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('على أساس') }}</label><select name="basis" class="input"><option value="retail">{{ __('سعر التجزئة ± نسبة') }}</option><option value="cost">{{ __('التكلفة + هامش') }}</option></select></div>
+        <div><label class="label">{{ __('النسبة %') }}</label><input name="value" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" required placeholder="{{ __('−10 أو 25') }}"></div>
+        <div><label class="label">{{ __('التقريب') }}</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون', '0.05' => '0.05', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('شريحة الكمية') }}</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="units" value="1"> {{ __('وحدات البيع الأخرى (كرتون…)') }}</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="skip_existing" value="1" checked> {{ __('لا تغيّر الأسعار الموجودة') }}</label>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يكتب سعرًا ثابتًا لكل صنف (يمكنك تعديله لاحقًا). «التكلفة + هامش» يتخطى الأصناف بدون تكلفة.') }}{{ $incl ? ' '.__('الأسعار شاملة الضريبة: الهامش فوق التكلفة يُحسب على السعر الشامل.') : '' }}</p>
     </x-form-dialog>
 
     <dialog id="dlg-assign" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="POST" action="{{ route('price-lists.assign', $list) }}" class="space-y-3 p-6">
             @csrf
-            <div class="flex items-center justify-between"><h3 class="text-lg font-bold">ربط عملاء بـ«{{ $list->name }}»</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <input class="input !py-1 text-sm" placeholder="بحث…" oninput="this.nextElementSibling.querySelectorAll('label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(this.value.toLowerCase()))">
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold">{{ __('ربط عملاء بـ«:name»', ['name' => $list->name]) }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <input class="input !py-1 text-sm" placeholder="{{ __('بحث…') }}" oninput="this.nextElementSibling.querySelectorAll('label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(this.value.toLowerCase()))">
             <div class="grid max-h-72 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                @foreach ($allCustomers as $c)<label class="flex items-center gap-2 rounded px-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><input type="checkbox" name="party_ids[]" value="{{ $c->id }}" @checked($c->price_list_id === $list->id)> <span class="truncate">{{ $c->name }}</span>@if ($c->price_list_id && $c->price_list_id !== $list->id)<span class="badge ms-auto text-[10px]">قائمة أخرى</span>@endif</label>@endforeach
+                @foreach ($allCustomers as $c)<label class="flex items-center gap-2 rounded px-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><input type="checkbox" name="party_ids[]" value="{{ $c->id }}" @checked($c->price_list_id === $list->id)> <span class="truncate">{{ $c->name }}</span>@if ($c->price_list_id && $c->price_list_id !== $list->id)<span class="badge ms-auto text-[10px]">{{ __('قائمة أخرى') }}</span>@endif</label>@endforeach
             </div>
-            <p class="text-xs text-slate-500">القائمة الخاصة بالعميل تتقدم على قائمة مجموعته.</p>
-            <div class="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">إلغاء</button><button class="btn btn-primary">حفظ</button></div>
+            <p class="text-xs text-slate-500">{{ __('القائمة الخاصة بالعميل تتقدم على قائمة مجموعته.') }}</p>
+            <div class="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
         </form>
     </dialog>
 
     <dialog id="dlg-print" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="GET" action="{{ route('price-lists.print', $list) }}" target="_blank" class="space-y-3 p-6">
-            <div class="flex items-center justify-between"><h3 class="text-lg font-bold">طباعة قائمة الأسعار</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
-            <div><label class="label">الأصناف</label><select name="only" class="input"><option value="listed">المسعّرة بالقائمة فقط</option><option value="all">كل الأصناف (بالتجزئة لغير المسعّر)</option></select></div>
-            <div><label class="label">التصنيف</label><select name="category" class="input"><option value="">الكل</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
-            <div><label class="label">موجهة إلى (اختياري)</label><select name="party" class="input" data-picker="customer"><option value="">—</option>@foreach ($allCustomers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold">{{ __('طباعة قائمة الأسعار') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div><label class="label">{{ __('الأصناف') }}</label><select name="only" class="input"><option value="listed">{{ __('المسعّرة بالقائمة فقط') }}</option><option value="all">{{ __('كل الأصناف (بالتجزئة لغير المسعّر)') }}</option></select></div>
+            <div><label class="label">{{ __('التصنيف') }}</label><select name="category" class="input"><option value="">{{ __('الكل') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('موجهة إلى (اختياري)') }}</label><select name="party" class="input" data-picker="customer"><option value="">—</option>@foreach ($allCustomers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-                <button formaction="{{ route('price-lists.export', $list) }}" class="btn btn-ghost">تصدير Excel</button>
+                <button formaction="{{ route('price-lists.export', $list) }}" class="btn btn-ghost">{{ __('تصدير Excel') }}</button>
                 <button formaction="{{ route('price-lists.pdf', $list) }}" class="btn btn-ghost">PDF</button>
-                <button class="btn btn-primary">طباعة</button>
+                <button class="btn btn-primary">{{ __('طباعة') }}</button>
             </div>
         </form>
     </dialog>
@@ -189,7 +189,7 @@
         }
         function fillUnits(selected = '') {
             const p = plProducts.find(x => x.id === +dlgItem.querySelector('[name=product_id]').value), sel = dlgItem.querySelector('[name=product_unit_id]');
-            sel.innerHTML = p ? `<option value="">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}">${u.name} · ${u.factor} ${p.unit}</option>`).join('') : '<option value="">اختر الصنف أولًا</option>';
+            sel.innerHTML = p ? `<option value="">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}">${u.name} · ${u.factor} ${p.unit}</option>`).join('') : `<option value="">${__('اختر الصنف أولًا')}</option>`;
             sel.value = selected;
         }
     </script>

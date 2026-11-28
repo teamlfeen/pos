@@ -73,7 +73,7 @@ class Subscription extends Model
 
     public function stateLabel(): string
     {
-        return self::STATES[$this->state()][0];
+        return __(self::STATES[$this->state()][0]);
     }
 
     public function stateBadge(): string
@@ -99,10 +99,10 @@ class Subscription extends Model
     public static function daysText(int $n): string
     {
         return match (true) {
-            $n <= 1 => 'يوم واحد',
-            $n === 2 => 'يومان',
-            $n <= 10 => $n.' أيام',
-            default => $n.' يومًا',
+            $n <= 1 => __('يوم واحد'),
+            $n === 2 => __('يومان'),
+            $n <= 10 => __(':count أيام', ['count' => $n]),
+            default => __(':count يومًا', ['count' => $n]),
         };
     }
 }

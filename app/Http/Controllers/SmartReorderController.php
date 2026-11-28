@@ -57,7 +57,7 @@ class SmartReorderController extends Controller
         $loc = (int) $request->input('location');
         $pos = $this->service->createAll($request->user(), $loc && $locations->contains($loc) ? collect([$loc]) : $locations);
         if ($pos->isEmpty()) {
-            return back()->withErrors(['smart' => 'لا توجد أصناف لها مورد وتحتاج إلى طلب.']);
+            return back()->withErrors(['smart' => __('لا توجد أصناف لها مورد وتحتاج إلى طلب.')]);
         }
 
         return $this->after($request, $pos);
@@ -69,7 +69,7 @@ class SmartReorderController extends Controller
         $wa = $this->service->send($purchaseOrder);
 
         return $wa ? back()->with('wa', ['number' => $purchaseOrder->number, 'url' => $wa])
-            : back()->with('status', 'أمر الشراء '.$purchaseOrder->number.' أصبح «مرسل» للمورد. لا يوجد جوال للمورد — شارك الرابط من صفحة الأمر.');
+            : back()->with('status', __('أمر الشراء :number أصبح «مرسل» للمورد. لا يوجد جوال للمورد — شارك الرابط من صفحة الأمر.', ['number' => $purchaseOrder->number]));
     }
 
     /** تحديد المورد المفضل لصنف من مجموعة «بدون مورد» */
@@ -79,11 +79,11 @@ class SmartReorderController extends Controller
         $data = $request->validate([
             'product_id' => ['required', Rule::exists('products', 'id')->where('establishment_id', $estId)],
             'supplier_id' => ['required', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
-        ], ['supplier_id.required' => 'اختر المورد.']);
+        ], ['supplier_id.required' => __('اختر المورد.')]);
         $p = Product::findOrFail($data['product_id']);
         $p->update(['preferred_supplier_id' => $data['supplier_id']]);
 
-        return back()->with('status', 'أصبح «'.$p->name.'» يُطلب من '.Party::find($data['supplier_id'])->name.'.');
+        return back()->with('status', __('أصبح «:product» يُطلب من :supplier.', ['product' => $p->name, 'supplier' => Party::find($data['supplier_id'])->name]));
     }
 
     public function settings(Request $request): RedirectResponse
@@ -93,7 +93,7 @@ class SmartReorderController extends Controller
         $est = $request->user()->establishment;
         $est->update(['settings' => array_merge($est->settings ?? [], ['smart_reorder' => ['mode' => $data['mode'], 'target' => (int) $data['target']]])]);
 
-        return back()->with('status', 'تم حفظ إعداد الطلبيات الذكية.');
+        return back()->with('status', __('تم حفظ إعداد الطلبيات الذكية.'));
     }
 
     private function after(Request $request, $pos): RedirectResponse
@@ -103,6 +103,6 @@ class SmartReorderController extends Controller
         }
 
         return redirect()->route('smart-reorder.index', array_filter($request->only('location', 'target')))
-            ->with('status', $pos->count() === 1 ? 'تم إنشاء أمر الشراء '.$pos->first()->number.' (مسودة) — راجعه وأرسله للمورد.' : 'تم إنشاء '.$pos->count().' مسودة أوامر شراء — أرسلها للموردين من «بانتظار الإرسال».');
+            ->with('status', $pos->count() === 1 ? __('تم إنشاء أمر الشراء :number (مسودة) — راجعه وأرسله للمورد.', ['number' => $pos->first()->number]) : __('تم إنشاء :count مسودة أوامر شراء — أرسلها للموردين من «بانتظار الإرسال».', ['count' => $pos->count()]));
     }
 }

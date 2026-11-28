@@ -1,59 +1,60 @@
 @php use App\Http\Controllers\LabelController as L; @endphp
-<x-layouts.app title="ملصقات الباركود">
+<x-layouts.app :title="__('ملصقات الباركود')">
     <form method="POST" action="{{ route('labels.print') }}" target="_blank" id="lblForm" class="grid gap-6 xl:grid-cols-3">
         @csrf
         <div class="card space-y-4 xl:col-span-2">
             <div class="flex flex-wrap items-center gap-2">
                 <div class="relative min-w-0 flex-1">
-                    <input id="lblSearch" class="input" placeholder="ابحث بالاسم أو الرمز أو الباركود ثم Enter" autocomplete="off">
+                    <input id="lblSearch" class="input" placeholder="{{ __('ابحث بالاسم أو الرمز أو الباركود ثم Enter') }}" autocomplete="off">
                     <div id="lblHits" class="absolute inset-x-0 top-full z-20 mt-1 hidden max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"></div>
                 </div>
-                <button type="button" class="btn btn-ghost" onclick="LBL.clear()">مسح القائمة</button>
+                <button type="button" class="btn btn-ghost" onclick="LBL.clear()">{{ __('مسح القائمة') }}</button>
             </div>
             <div class="overflow-x-auto">
                 <table class="table min-w-[40rem]">
-                    <thead><tr><th>الصنف</th><th>الوحدة / الوزن</th><th>الدفعة</th><th class="w-24">النسخ</th><th class="text-end">السعر</th><th></th></tr></thead>
+                    <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الوحدة / الوزن') }}</th><th>{{ __('الدفعة') }}</th><th class="w-24">{{ __('النسخ') }}</th><th class="text-end">{{ __('السعر') }}</th><th></th></tr></thead>
                     <tbody id="lblRows"></tbody>
                 </table>
-                <div id="lblEmpty" class="py-10 text-center text-sm text-slate-500">ابحث عن صنف وأضفه، أو افتح الشاشة من فاتورة مشتريات أو صنف أو دفعة لتعبئتها تلقائيًا.</div>
+                <div id="lblEmpty" class="py-10 text-center text-sm text-slate-500">{{ __('ابحث عن صنف وأضفه، أو افتح الشاشة من فاتورة مشتريات أو صنف أو دفعة لتعبئتها تلقائيًا.') }}</div>
             </div>
         </div>
 
         <div class="card h-fit space-y-4">
             <div>
-                <label class="label">الورق</label>
+                <label class="label">{{ __('الورق') }}</label>
                 <select name="template" id="lblTemplate" class="input">
-                    @foreach (L::TEMPLATES as $k => $t)<option value="{{ $k }}">{{ $t[0] }}</option>@endforeach
+                    @foreach (L::TEMPLATES as $k => $t)<option value="{{ $k }}">{{ __($t[0]) }}</option>@endforeach
                 </select>
             </div>
             <div id="lblSkipBox" class="hidden">
-                <label class="label">تخطي ملصقات مستخدمة في أول الورقة</label>
+                <label class="label">{{ __('تخطي ملصقات مستخدمة في أول الورقة') }}</label>
                 <input name="skip" type="number" min="0" max="39" value="0" class="input tabular-nums">
             </div>
             <div>
-                <label class="label">السعر حسب فرع</label>
+                <label class="label">{{ __('السعر حسب فرع') }}</label>
                 <select name="branch_id" class="input" onchange="location.search = new URLSearchParams({...Object.fromEntries(new URLSearchParams(location.search)), branch_id: this.value})">
                     @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->code }} · {{ $b->name }}</option>@endforeach
                 </select>
             </div>
             <div>
-                <div class="label">يظهر على الملصق</div>
+                <div class="label">{{ __('يظهر على الملصق') }}</div>
                 <div class="grid grid-cols-2 gap-2 text-sm">
                     @foreach (L::FIELDS as $k => $l)
-                        <label class="flex items-center gap-2"><input type="checkbox" name="fields[]" value="{{ $k }}" @checked($k !== 'store' && $k !== 'sku')> {{ $l }}</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="fields[]" value="{{ $k }}" @checked($k !== 'store' && $k !== 'sku')> {{ __($l) }}</label>
                     @endforeach
                 </div>
             </div>
             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-                المجموع <b id="lblCount" class="tabular-nums">0</b> ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.
-                <div class="mt-1 text-xs">الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)@unless ($scale['enabled']) — فعّل «باركود الميزان» من <a href="{{ route('structure') }}#tab-sales" class="underline">المنشأة ← البيع والميزان</a> أولًا@endunless، أو اتركه فارغًا لملصق رف بسعر الكيلو.</div>
+                {{ __('المجموع') }} <b id="lblCount" class="tabular-nums">0</b> {{ __('ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.') }}
+                <div class="mt-1 text-xs">{{ __('الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)') }}@unless ($scale['enabled']) — {{ __('فعّل «باركود الميزان» من') }} <a href="{{ route('structure') }}#tab-sales" class="underline">{{ __('المنشأة ← البيع والميزان') }}</a> {{ __('أولًا') }}@endunless{{ __('، أو اتركه فارغًا لملصق رف بسعر الكيلو.') }}</div>
             </div>
-            <button class="btn btn-primary w-full" id="lblPrint" disabled>معاينة وطباعة</button>
+            <button class="btn btn-primary w-full" id="lblPrint" disabled>{{ __('معاينة وطباعة') }}</button>
         </div>
     </form>
 
     <script>
     const LBL = (() => {
+        const __ = s => (window.I18N && window.I18N[s]) || s; // الرسم الأول يسبق تحميل app.js
         const catalog = @json($catalog), byId = Object.fromEntries(catalog.map(p => [p.id, p]));
         let rows = @json($preset).filter(r => byId[r.product_id]);
         const scale = @json($scale);
@@ -73,11 +74,11 @@
                 const p = byId[r.product_id];
                 return `<tr>
                     <td><div class="font-medium">${esc(p.name)}</div><div class="text-xs text-slate-500" dir="ltr" style="text-align:start">${esc(p.barcode || p.sku)}</div></td>
-                    <td>${p.weighed ? `<div class="flex items-center gap-1"><input type="number" step="0.001" min="0" max="99.999" value="${r.weight || ''}" placeholder="للرف: فارغ" class="input !py-1 w-28 tabular-nums" data-i="${i}" data-f="weight" dir="ltr"><span class="text-xs text-slate-500">كجم</span></div>${r.weight && !(scale.enabled && p.scale_code) ? '<div class="mt-1 text-xs text-amber-600">باركود الميزان غير مفعّل أو الصنف بلا رقم ميزان — سيُطبع الباركود العادي</div>' : ''}` : p.units.length ? `<select class="input !py-1" data-i="${i}" data-f="unit_id"><option value="">الأساسية</option>${p.units.map(u => `<option value="${u.id}" ${+r.unit_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
-                    <td>${p.batches.length ? `<select class="input !py-1" data-i="${i}" data-f="batch_id"><option value="">بدون</option>${p.batches.map(b => `<option value="${b.id}" ${+r.batch_id === b.id ? 'selected' : ''}>${esc(b.no)}${b.expires ? ' · ' + b.expires : ''}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
+                    <td>${p.weighed ? `<div class="flex items-center gap-1"><input type="number" step="0.001" min="0" max="99.999" value="${r.weight || ''}" placeholder="${__('للرف: فارغ')}" class="input !py-1 w-28 tabular-nums" data-i="${i}" data-f="weight" dir="ltr"><span class="text-xs text-slate-500">${__('كجم')}</span></div>${r.weight && !(scale.enabled && p.scale_code) ? '<div class="mt-1 text-xs text-amber-600">' + __('باركود الميزان غير مفعّل أو الصنف بلا رقم ميزان — سيُطبع الباركود العادي') + '</div>' : ''}` : p.units.length ? `<select class="input !py-1" data-i="${i}" data-f="unit_id"><option value="">${__('الأساسية')}</option>${p.units.map(u => `<option value="${u.id}" ${+r.unit_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
+                    <td>${p.batches.length ? `<select class="input !py-1" data-i="${i}" data-f="batch_id"><option value="">${__('بدون')}</option>${p.batches.map(b => `<option value="${b.id}" ${+r.batch_id === b.id ? 'selected' : ''}>${esc(b.no)}${b.expires ? ' · ' + b.expires : ''}</option>`).join('')}</select>` : '<span class="text-slate-400">—</span>'}</td>
                     <td><input type="number" min="1" max="500" value="${r.copies}" class="input !py-1 tabular-nums" data-i="${i}" data-f="copies"></td>
-                    <td class="text-end tabular-nums">${p.weighed ? (r.weight ? money(p.price * r.weight) + `<div class="text-xs text-slate-500">${money(p.price)} / كجم</div>` : money(p.price) + '<div class="text-xs text-slate-500">/ كجم</div>') : money(p.price)}</td>
-                    <td><button type="button" class="text-rose-600" data-del="${i}" aria-label="حذف">✕</button>
+                    <td class="text-end tabular-nums">${p.weighed ? (r.weight ? money(p.price * r.weight) + `<div class="text-xs text-slate-500">${money(p.price)} / ${__('كجم')}</div>` : money(p.price) + '<div class="text-xs text-slate-500">/ ' + __('كجم') + '</div>') : money(p.price)}</td>
+                    <td><button type="button" class="text-rose-600" data-del="${i}" aria-label="${__('حذف')}">✕</button>
                         <input type="hidden" name="items[${i}][product_id]" value="${r.product_id}">
                         <input type="hidden" name="items[${i}][unit_id]" value="${r.unit_id || ''}">
                         <input type="hidden" name="items[${i}][batch_id]" value="${r.batch_id || ''}">

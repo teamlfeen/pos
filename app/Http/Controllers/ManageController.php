@@ -48,7 +48,7 @@ class ManageController extends Controller
         $model = new (self::MODELS[$type]);
         $model->fill($data + $this->ownerColumns($request, $type))->save();
 
-        return back()->with('status', 'تمت إضافة '.self::LABELS[$type].' «'.($model->name ?? '').'».');
+        return back()->with('status', __('تمت إضافة :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
 
     public function update(Request $request, string $type, int $id): RedirectResponse
@@ -66,7 +66,7 @@ class ManageController extends Controller
         }
         $model->fill($data)->save();
 
-        return back()->with('status', 'تم تحديث '.self::LABELS[$type].' «'.($model->name ?? '').'».');
+        return back()->with('status', __('تم تحديث :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
 
     public function establishment(Request $request): RedirectResponse
@@ -87,8 +87,8 @@ class ManageController extends Controller
             'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
             'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
         ], [
-            'address.short_address.regex' => 'العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.',
-            'address.business_category_en.regex' => 'اكتب النشاط بالإنجليزية، مثل Retail.',
+            'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
+            'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
         ]);
         $est = $request->user()->establishment;
         $address = array_merge((array) $est->address, $data['address'] ?? []);
@@ -97,7 +97,7 @@ class ManageController extends Controller
         }
         $est->update(['address' => $address] + $data);
 
-        return back()->with('status', 'تم حفظ بيانات المنشأة.');
+        return back()->with('status', __('تم حفظ بيانات المنشأة.'));
     }
 
     /** إعدادات البيع والميزان (منفصلة عن بيانات المنشأة) */
@@ -112,7 +112,7 @@ class ManageController extends Controller
             'scale.plu_digits' => ['nullable', 'integer', 'between:4,6'],
             'scale.mode' => ['nullable', Rule::in(array_keys(ScaleBarcode::MODES))],
         ], [
-            'scale.prefix.required_if' => 'حدد بادئة باركود الميزان (غالبًا 2 أو 20).',
+            'scale.prefix.required_if' => __('حدد بادئة باركود الميزان (غالبًا 2 أو 20).'),
         ]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
@@ -124,7 +124,7 @@ class ManageController extends Controller
         }
         $est->update(['settings' => $settings]);
 
-        return redirect(url()->previous().'#tab-sales')->with('status', 'تم حفظ إعدادات البيع والميزان.');
+        return redirect(url()->previous().'#tab-sales')->with('status', __('تم حفظ إعدادات البيع والميزان.'));
     }
 
     private function guard(Request $request, string $type): void
@@ -231,8 +231,8 @@ class ManageController extends Controller
 
         $rules += $active;
         $data = $request->validate($rules, [
-            'iban.regex' => 'يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.',
-            'driver.required_if' => 'اختر مزود الربط.',
+            'iban.regex' => __('يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.'),
+            'driver.required_if' => __('اختر مزود الربط.'),
         ]);
 
         // النماذج ترسل 0 مخفية قبل كل checkbox

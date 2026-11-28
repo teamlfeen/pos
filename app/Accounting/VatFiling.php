@@ -76,14 +76,14 @@ class VatFiling
         $est = $user->establishment_id;
         $period = collect($this->periods($est, $frequency))->firstWhere('start', Carbon::parse($start)->toDateString());
         if (! $period) {
-            throw ValidationException::withMessages(['period' => 'فترة غير معروفة.']);
+            throw ValidationException::withMessages(['period' => __('فترة غير معروفة.')]);
         }
         if (! $period['ended']) {
-            throw ValidationException::withMessages(['period' => 'الفترة لم تنتهِ بعد ('.$period['end'].').']);
+            throw ValidationException::withMessages(['period' => __('الفترة لم تنتهِ بعد (:end).', ['end' => $period['end']])]);
         }
         $last = VatReturn::where('establishment_id', $est)->orderByDesc('period_end')->first();
         if ($last && $period['start'] <= $last->period_end->toDateString()) {
-            throw ValidationException::withMessages(['period' => 'يوجد إقرار مقدّم يغطي هذه الفترة أو بعدها ('.$last->label().').']);
+            throw ValidationException::withMessages(['period' => __('يوجد إقرار مقدّم يغطي هذه الفترة أو بعدها (:period).', ['period' => $last->label()])]);
         }
         $f = VatReport::figures($user, $period['start'], $period['end']);
 
@@ -115,18 +115,18 @@ class VatFiling
         $open = $r->outstanding();
         $amount = round($amount, 2);
         if (abs($open) < 0.005) {
-            throw ValidationException::withMessages(['amount' => 'الإقرار مسوّى بالكامل.']);
+            throw ValidationException::withMessages(['amount' => __('الإقرار مسوّى بالكامل.')]);
         }
         if ($amount <= 0 || $amount - abs($open) > 0.004) {
-            throw ValidationException::withMessages(['amount' => 'المبلغ بين 0.01 و'.number_format(abs($open), 2).'.']);
+            throw ValidationException::withMessages(['amount' => __('المبلغ بين 0.01 و:max.', ['max' => number_format(abs($open), 2)])]);
         }
         $account = FinancialAccount::where('establishment_id', $r->establishment_id)->selectable()->where('is_active', true)->find($accountId);
         if (! $account) {
-            throw ValidationException::withMessages(['financial_account_id' => 'اختر حسابًا ماليًا فعّالًا.']);
+            throw ValidationException::withMessages(['financial_account_id' => __('اختر حسابًا ماليًا فعّالًا.')]);
         }
         $out = $open > 0;
         if ($out && $account->type === 'cash' && $amount - (float) $account->balance > 0.004) {
-            throw ValidationException::withMessages(['financial_account_id' => 'رصيد «'.$account->name.'» غير كافٍ.']);
+            throw ValidationException::withMessages(['financial_account_id' => __('رصيد «:account» غير كافٍ.', ['account' => $account->name])]);
         }
         $m = new CashMovement([
             'establishment_id' => $r->establishment_id,
@@ -149,7 +149,7 @@ class VatFiling
     {
         $last = VatReturn::where('establishment_id', $r->establishment_id)->orderByDesc('period_end')->first();
         if ($last?->id !== $r->id || $r->payments()->exists()) {
-            throw ValidationException::withMessages(['return' => 'يتراجع عن آخر إقرار فقط، وبدون سداد مسجّل.']);
+            throw ValidationException::withMessages(['return' => __('يتراجع عن آخر إقرار فقط، وبدون سداد مسجّل.')]);
         }
         DB::transaction(function () use ($r) {
             $est = Establishment::whereKey($r->establishment_id)->lockForUpdate()->firstOrFail();

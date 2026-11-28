@@ -73,7 +73,7 @@
         @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر وبدء التجربة') }}</button>
     </form>
-    <p class="mt-4 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ route('login') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل الدخول') }}</a></p>
+    <p class="mt-4 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل الدخول') }}</a></p>
     <p class="mt-3 flex justify-center gap-4 text-sm text-slate-500">
         <a href="{{ route($en ? 'signup' : 'signup.en', request()->only('plan', 'cycle')) }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="hover:underline">{{ $en ? 'العربية' : 'English' }}</a>
         <button type="button" onclick="toggleTheme()" class="text-sm text-slate-500 hover:underline">{{ __('تبديل الوضع الفاتح/الداكن') }}</button>

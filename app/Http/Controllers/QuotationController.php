@@ -52,10 +52,10 @@ class QuotationController extends Controller
                 ->orWhere('buyer_name', 'like', "%{$v}%")->orWhere('buyer_phone', 'like', "%{$v}%")))
             ->latest('issued_on')->latest('id');
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download('quotations-'.$today, ['رقم العرض', 'رقم أمر البيع', 'التاريخ', 'صالح حتى', 'العميل', 'الجوال', 'الفرع', 'الحالة', 'قبل الضريبة', 'الخصم', 'الضريبة', 'الإجمالي', 'الفاتورة', 'المستخدم'],
+            return Spreadsheet::download('quotations-'.$today, [__('رقم العرض'), __('رقم أمر البيع'), __('التاريخ'), __('صالح حتى'), __('العميل'), __('الجوال'), __('الفرع'), __('الحالة'), __('قبل الضريبة'), __('الخصم'), __('الضريبة'), __('الإجمالي'), __('الفاتورة'), __('المستخدم')],
                 $list->get()->map(fn ($q) => [$q->number, $q->order_number, $q->issued_on?->toDateString(), $q->valid_until?->toDateString(), $q->party?->name ?? $q->buyer_name, $q->party?->phone ?? $q->buyer_phone,
                     $q->branch?->name, Quotation::STATUSES[$q->status] ?? $q->status, (float) $q->subtotal, (float) $q->discount, (float) $q->vat, (float) $q->total, $q->invoice?->number, $q->user?->name]),
-                $format, 'عروض الأسعار');
+                $format, __('عروض الأسعار'));
         }
         $list = $list->paginate(25)->withQueryString();
 
@@ -100,7 +100,7 @@ class QuotationController extends Controller
     {
         $this->authorizeQuote($request, $quotation);
         if (! $quotation->isEditable()) {
-            return redirect()->route('quotations.show', $quotation)->with('error', 'العرض '.Quotation::STATUSES[$quotation->status].' — لا يمكن تعديله.');
+            return redirect()->route('quotations.show', $quotation)->with('error', __('العرض :status — لا يمكن تعديله.', ['status' => __(Quotation::STATUSES[$quotation->status])]));
         }
 
         return $this->editor($request, $quotation->load('items'));
@@ -167,10 +167,10 @@ class QuotationController extends Controller
         if ($request->input('after') === 'order') {
             $q = $this->service->toOrder($q, $request->user());
 
-            return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ أمر البيع '.$q->order_number.' كمسودة — أكّده عندما تريد حجز الكميات.');
+            return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ أمر البيع :number كمسودة — أكّده عندما تريد حجز الكميات.', ['number' => $q->order_number]));
         }
 
-        return redirect()->route('quotations.show', $q)->with('status', 'تم حفظ عرض السعر '.$q->number.'.');
+        return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ عرض السعر :number.', ['number' => $q->number]));
     }
 
     public function update(Request $request, Quotation $quotation): RedirectResponse
@@ -184,7 +184,7 @@ class QuotationController extends Controller
             $q = $this->service->toOrder($q, $request->user());
         }
 
-        return redirect()->route('quotations.show', $q)->with('status', 'تم تحديث '.($q->order_number ? 'أمر البيع '.$q->order_number : 'العرض '.$q->number).'.');
+        return redirect()->route('quotations.show', $q)->with('status', ($q->order_number ? __('تم تحديث أمر البيع :number.', ['number' => $q->order_number]) : __('تم تحديث العرض :number.', ['number' => $q->number])));
     }
 
     public function show(Request $request, Quotation $quotation): View|\Symfony\Component\HttpFoundation\Response
@@ -192,9 +192,9 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download($q->number, ['#', 'الصنف', 'رمز الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'الخصم', 'قبل الضريبة', 'نسبة الضريبة %', 'الضريبة', 'الإجمالي', 'المسلَّم'],
+            return Spreadsheet::download($q->number, ['#', __('الصنف'), __('رمز الصنف'), __('الوحدة'), __('الكمية'), __('سعر الوحدة'), __('الخصم'), __('قبل الضريبة'), __('نسبة الضريبة %'), __('الضريبة'), __('الإجمالي'), __('المسلَّم')],
                 $q->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->unit_price, (float) $i->discount + (float) $i->promotion_discount,
-                    (float) $i->net, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total, (float) $i->delivered_quantity]), $format, 'عرض السعر');
+                    (float) $i->net, (float) $i->vat_rate, (float) $i->vat, (float) $i->line_total, (float) $i->delivered_quantity]), $format, __('عرض السعر'));
         }
         $u = $request->user();
         $stocked = $q->items->filter(fn ($i) => $i->product?->isStocked());
@@ -222,7 +222,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $this->service->markSent($quotation);
 
-        return back()->with('status', 'أصبح العرض «مرسل للعميل» — شارك الرابط أو PDF.');
+        return back()->with('status', __('أصبح العرض «مرسل للعميل» — شارك الرابط أو PDF.'));
     }
 
     public function accept(Request $request, Quotation $quotation): RedirectResponse
@@ -230,7 +230,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $this->service->accept($quotation);
 
-        return back()->with('status', 'سُجّل قبول العميل للعرض '.$quotation->number.'.');
+        return back()->with('status', __('سُجّل قبول العميل للعرض :number.', ['number' => $quotation->number]));
     }
 
     public function reject(Request $request, Quotation $quotation): RedirectResponse
@@ -238,7 +238,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $this->service->reject($quotation, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
 
-        return back()->with('status', 'سُجّل رفض العرض.');
+        return back()->with('status', __('سُجّل رفض العرض.'));
     }
 
     public function toOrder(Request $request, Quotation $quotation): RedirectResponse
@@ -246,7 +246,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $q = $this->service->toOrder($quotation, $request->user());
 
-        return redirect()->route('quotations.show', $q)->with('status', 'أصبح العرض '.$q->number.' أمر بيع مسودة '.$q->order_number.' — عدّله كما تشاء، ثم أكّده عندما تريد حجز الكميات.');
+        return redirect()->route('quotations.show', $q)->with('status', __('أصبح العرض :number أمر بيع مسودة :order — عدّله كما تشاء، ثم أكّده عندما تريد حجز الكميات.', ['number' => $q->number, 'order' => $q->order_number]));
     }
 
     public function confirm(Request $request, Quotation $quotation): RedirectResponse
@@ -255,13 +255,13 @@ class QuotationController extends Controller
         $data = $request->validate([
             'location_id' => ['nullable', Rule::exists('locations', 'id')->where('branch_id', $quotation->branch_id)],
             'delivery_on' => ['nullable', 'date', 'after_or_equal:today'],
-        ], [], ['delivery_on' => 'تاريخ التسليم']);
+        ], [], ['delivery_on' => __('تاريخ التسليم')]);
         if (! empty($data['location_id']) && in_array($quotation->status, [...Quotation::OPEN, 'order_draft'], true)) {
             $quotation->update(['location_id' => $data['location_id']]);
         }
         $q = $this->service->confirm($quotation, $request->user(), $data['delivery_on'] ?? null);
 
-        return back()->with('status', 'تم تأكيد أمر البيع '.$q->order_number.' وحُجزت الكميات في '.$q->location->name.'.');
+        return back()->with('status', __('تم تأكيد أمر البيع :number وحُجزت الكميات في :location.', ['number' => $q->order_number, 'location' => $q->location->name]));
     }
 
     public function invoice(Request $request, Quotation $quotation): RedirectResponse
@@ -279,14 +279,14 @@ class QuotationController extends Controller
             'tendered' => ['nullable', 'numeric', 'min:0'],
             'quantities' => ['nullable', 'array'],
             'quantities.*' => ['nullable', 'numeric', 'min:0'],
-        ], ['reference.required_if' => 'اكتب رقم التحويل.']);
+        ], ['reference.required_if' => __('اكتب رقم التحويل.')]);
         $register = CashRegister::findOrFail($data['cash_register_id']);
         $partial = $quotation->status === 'ordered' && $request->boolean('partial');
         $invoice = $this->service->invoice($quotation, $register, $data, $request->user(), $data['type'] ?? 'simplified', $partial ? array_map('floatval', $data['quantities'] ?? []) : null);
 
         $left = $quotation->fresh()->status === 'ordered';
 
-        return redirect()->route('invoices.show', $invoice)->with('status', 'صدرت الفاتورة '.$invoice->number.' من '.$quotation->displayNumber().($left ? ' — تسليم جزئي، والباقي ما زال محجوزًا على الأمر.' : '.'));
+        return redirect()->route('invoices.show', $invoice)->with('status', __($left ? 'صدرت الفاتورة :invoice من :source — تسليم جزئي، والباقي ما زال محجوزًا على الأمر.' : 'صدرت الفاتورة :invoice من :source.', ['invoice' => $invoice->number, 'source' => $quotation->displayNumber()]));
     }
 
     public function cancel(Request $request, Quotation $quotation): RedirectResponse
@@ -295,7 +295,7 @@ class QuotationController extends Controller
         $this->service->cancel($quotation, $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null);
         $open = $quotation->deposits()->where('status', 'open')->count();
 
-        return back()->with('status', 'أُلغي '.$quotation->displayNumber().' وفُك الحجز.'.($open ? ' عربون الأمر ما زال قائمًا للعميل — رده أو استخدمه من صفحة العربون.' : ''));
+        return back()->with('status', __('أُلغي :number وفُك الحجز.', ['number' => $quotation->displayNumber()]).($open ? ' '.__('عربون الأمر ما زال قائمًا للعميل — رده أو استخدمه من صفحة العربون.') : ''));
     }
 
     public function duplicate(Request $request, Quotation $quotation): RedirectResponse
@@ -303,7 +303,7 @@ class QuotationController extends Controller
         $this->authorizeQuote($request, $quotation);
         $copy = $this->service->duplicate($quotation, $request->user());
 
-        return redirect()->route('quotations.edit', $copy)->with('status', 'نسخة جديدة '.$copy->number.' بأسعار اليوم — راجعها واحفظ.');
+        return redirect()->route('quotations.edit', $copy)->with('status', __('نسخة جديدة :number بأسعار اليوم — راجعها واحفظ.', ['number' => $copy->number]));
     }
 
     public function print(Request $request, Quotation $quotation): View
@@ -342,7 +342,7 @@ class QuotationController extends Controller
             ? $this->service->accept($q, 'link')
             : $this->service->reject($q, $data['reason'] ?? null, 'link'));
 
-        return back()->with('status', $data['decision'] === 'accept' ? 'شكرًا لك، تم تسجيل موافقتك على العرض وسيتواصل معك فريقنا.' : 'تم تسجيل رفض العرض. شكرًا لوقتك.');
+        return back()->with('status', $data['decision'] === 'accept' ? __('شكرًا لك، تم تسجيل موافقتك على العرض وسيتواصل معك فريقنا.') : __('تم تسجيل رفض العرض. شكرًا لوقتك.'));
     }
 
     // ───────────────────────── مشترك ─────────────────────────
@@ -356,7 +356,7 @@ class QuotationController extends Controller
         return [
             'q' => $q,
             'est' => $q->establishment,
-            'title' => $isOrder ? 'أمر بيع' : 'عرض سعر',
+            'title' => $isOrder ? __('أمر بيع') : __('عرض سعر'),
             'titleEn' => $isOrder ? 'Sales Order' : 'Quotation',
             'publicUrl' => $url,
             'linkQr' => Barcode::qrDataUri($url, 160),
@@ -398,7 +398,7 @@ class QuotationController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.description' => ['nullable', 'string', 'max:500'],
-        ], ['buyer_name.required_without' => 'اختر العميل أو اكتب اسمه.', 'items.required' => 'أضف صنفًا واحدًا على الأقل.'], ['valid_until' => 'تاريخ الصلاحية']);
+        ], ['buyer_name.required_without' => __('اختر العميل أو اكتب اسمه.'), 'items.required' => __('أضف صنفًا واحدًا على الأقل.')], ['valid_until' => __('تاريخ الصلاحية')]);
         $data['items'] = $this->guardItems($request, $data['items']);
         if (! $u->can('price-override')) {
             unset($data['price_list_id']); // القائمة اليدوية مثل تعديل السعر
@@ -415,7 +415,7 @@ class QuotationController extends Controller
             $items = array_map(fn ($i) => array_diff_key($i, ['price' => 1]), $items);
         }
         if (! $u->can('discount') && collect($items)->sum(fn ($i) => (float) ($i['discount'] ?? 0)) > 0) {
-            abort(422, 'ليس لديك صلاحية الخصم.');
+            abort(422, __('ليس لديك صلاحية الخصم.'));
         }
 
         return $items;

@@ -8,91 +8,91 @@
     $branchId = old('branch_id', $q->branch_id ?? $branches->first()?->id);
     $isOrder = $editing ? $q->status === 'order_draft' : request('as') === 'order';
 @endphp
-<x-layouts.app :title="$editing ? 'تعديل '.$q->displayNumber() : ($isOrder ? 'أمر بيع جديد' : 'عرض سعر جديد')" subtitle="الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتُثبَّت في العرض حتى الفوترة.">
-    <x-slot:actions><a href="{{ $editing ? route('quotations.show', $q) : route('quotations.index') }}" class="btn btn-ghost">رجوع</a></x-slot:actions>
+<x-layouts.app :title="$editing ? __('تعديل :number', ['number' => $q->displayNumber()]) : ($isOrder ? __('أمر بيع جديد') : __('عرض سعر جديد'))" :subtitle="__('الأسعار تُحسب بنفس قواعد نقطة البيع (سعر الفرع، الوحدات، العروض الترويجية، الضريبة) وتُثبَّت في العرض حتى الفوترة.')">
+    <x-slot:actions><a href="{{ $editing ? route('quotations.show', $q) : route('quotations.index') }}" class="btn btn-ghost">{{ __('رجوع') }}</a></x-slot:actions>
 
     <form id="qForm" method="POST" action="{{ $editing ? route('quotations.update', $q) : route('quotations.store') }}" class="grid gap-4 xl:grid-cols-3">
         @csrf
         @if ($editing) @method('PUT') @endif
         <div class="space-y-4 xl:col-span-2">
             <div class="card grid gap-3 sm:grid-cols-2">
-                <div class="font-semibold sm:col-span-2">العميل</div>
-                <div class="sm:col-span-2"><label class="label" for="q-party">عميل مسجل</label>
+                <div class="font-semibold sm:col-span-2">{{ __('العميل') }}</div>
+                <div class="sm:col-span-2"><label class="label" for="q-party">{{ __('عميل مسجل') }}</label>
                     <select id="q-party" name="party_id" class="input" data-picker="customer">
-                        <option value="">— عميل غير مسجل (اكتب الاسم) —</option>
-                        @foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · ضريبي' : '' }}</option>@endforeach
+                        <option value="">— {{ __('عميل غير مسجل (اكتب الاسم)') }} —</option>
+                        @foreach ($parties as $p)<option value="{{ $p->id }}" @selected(old('party_id', $q->party_id) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}{{ $p->vat_number ? ' · '.__('ضريبي') : '' }}</option>@endforeach
                     </select></div>
                 @if ($priceLists->isNotEmpty())
-                    <div class="sm:col-span-2"><label class="label" for="q-pl">قائمة الأسعار</label>
+                    <div class="sm:col-span-2"><label class="label" for="q-pl">{{ __('قائمة الأسعار') }}</label>
                         <select id="q-pl" name="price_list_id" class="input" @disabled(! $canPrice)>
-                            <option value="">تلقائي — حسب العميل أو مجموعته</option>
+                            <option value="">{{ __('تلقائي — حسب العميل أو مجموعته') }}</option>
                             @foreach ($priceLists as $pl)<option value="{{ $pl->id }}" @selected(old('price_list_id', $q->exists && $q->price_list_id && $q->price_list_id != optional($q->party)->priceListId() ? $q->price_list_id : null) == $pl->id)>{{ $pl->name }} · {{ $pl->summary() }}</option>@endforeach
                         </select>
                         <p id="q-plinfo" class="mt-1 text-xs text-slate-500"></p></div>
                 @endif
-                <div data-walkin><label class="label" for="q-name">اسم العميل</label><input id="q-name" name="buyer_name" class="input" maxlength="150" value="{{ old('buyer_name', $q->party_id ? '' : $q->buyer_name) }}"></div>
-                <div data-walkin><label class="label" for="q-phone">الجوال</label><input id="q-phone" name="buyer_phone" class="input" dir="ltr" maxlength="30" placeholder="05xxxxxxxx" value="{{ old('buyer_phone', $q->party_id ? '' : $q->buyer_phone) }}"></div>
-                <p class="text-xs text-slate-500 sm:col-span-2" data-walkin>لقبض عربون أو تحويل الأمر إلى فاتورة آجلة يجب أن يكون العميل مسجلًا — أضفه من <a href="{{ route('customers') }}" class="underline">العملاء</a>.</p>
+                <div data-walkin><label class="label" for="q-name">{{ __('اسم العميل') }}</label><input id="q-name" name="buyer_name" class="input" maxlength="150" value="{{ old('buyer_name', $q->party_id ? '' : $q->buyer_name) }}"></div>
+                <div data-walkin><label class="label" for="q-phone">{{ __('الجوال') }}</label><input id="q-phone" name="buyer_phone" class="input" dir="ltr" maxlength="30" placeholder="05xxxxxxxx" value="{{ old('buyer_phone', $q->party_id ? '' : $q->buyer_phone) }}"></div>
+                <p class="text-xs text-slate-500 sm:col-span-2" data-walkin>{{ __('لقبض عربون أو تحويل الأمر إلى فاتورة آجلة يجب أن يكون العميل مسجلًا — أضفه من') }} <a href="{{ route('customers') }}" class="underline">{{ __('العملاء') }}</a>.</p>
             </div>
 
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-end gap-2">
-                    <div class="min-w-56 flex-1"><label class="label" for="q-search">أضف صنفًا</label>
-                        <input id="q-search" class="input" list="q-products" placeholder="اسم الصنف أو الرمز أو الباركود ثم Enter" autocomplete="off"></div>
+                    <div class="min-w-56 flex-1"><label class="label" for="q-search">{{ __('أضف صنفًا') }}</label>
+                        <input id="q-search" class="input" list="q-products" placeholder="{{ __('اسم الصنف أو الرمز أو الباركود ثم Enter') }}" autocomplete="off"></div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="table min-w-[46rem]">
-                        <thead><tr><th class="w-8">#</th><th>الصنف</th><th class="w-32">الوحدة</th><th class="w-24">الكمية</th><th class="w-28">السعر</th><th class="w-24">الخصم</th><th class="w-28 text-end">الإجمالي</th><th class="w-8"></th></tr></thead>
+                        <thead><tr><th class="w-8">#</th><th>{{ __('الصنف') }}</th><th class="w-32">{{ __('الوحدة') }}</th><th class="w-24">{{ __('الكمية') }}</th><th class="w-28">{{ __('السعر') }}</th><th class="w-24">{{ __('الخصم') }}</th><th class="w-28 text-end">{{ __('الإجمالي') }}</th><th class="w-8"></th></tr></thead>
                         <tbody id="q-lines"></tbody>
                     </table>
                 </div>
-                <div id="q-empty" class="py-8 text-center text-sm text-slate-500">ابحث عن صنف وأضفه للعرض.</div>
+                <div id="q-empty" class="py-8 text-center text-sm text-slate-500">{{ __('ابحث عن صنف وأضفه للعرض.') }}</div>
                 @error('items')<div class="mt-2 text-sm text-rose-600">{{ $message }}</div>@enderror
                 <div id="q-err" class="mt-2 hidden text-sm text-rose-600"></div>
-                @unless ($canPrice)<p class="mt-2 text-xs text-slate-500">تعديل السعر يحتاج صلاحية «تعديل سعر البيع».</p>@endunless
+                @unless ($canPrice)<p class="mt-2 text-xs text-slate-500">{{ __('تعديل السعر يحتاج صلاحية «تعديل سعر البيع».') }}</p>@endunless
             </div>
 
             <div class="card grid gap-3 sm:grid-cols-2">
-                <div><label class="label" for="q-notes">ملاحظات تظهر للعميل</label><textarea id="q-notes" name="notes" rows="4" class="input" maxlength="2000">{{ old('notes', $q->notes) }}</textarea></div>
-                <div><label class="label" for="q-terms">الشروط والأحكام</label><textarea id="q-terms" name="terms" rows="4" class="input" maxlength="3000">{{ old('terms', $editing ? $q->terms : $defaults['terms']) }}</textarea></div>
+                <div><label class="label" for="q-notes">{{ __('ملاحظات تظهر للعميل') }}</label><textarea id="q-notes" name="notes" rows="4" class="input" maxlength="2000">{{ old('notes', $q->notes) }}</textarea></div>
+                <div><label class="label" for="q-terms">{{ __('الشروط والأحكام') }}</label><textarea id="q-terms" name="terms" rows="4" class="input" maxlength="3000">{{ old('terms', $editing ? $q->terms : $defaults['terms']) }}</textarea></div>
             </div>
         </div>
 
         <div class="space-y-4">
             <div class="card grid gap-3">
-                <div class="font-semibold">بيانات العرض</div>
-                <div><label class="label" for="q-branch">الفرع</label>
+                <div class="font-semibold">{{ __('بيانات العرض') }}</div>
+                <div><label class="label" for="q-branch">{{ __('الفرع') }}</label>
                     <select id="q-branch" name="branch_id" class="input" @disabled($editing)>
                         @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($branchId == $b->id)>{{ $b->name }}</option>@endforeach
                     </select></div>
-                <div><label class="label" for="q-loc">المستودع (يُحجز منه عند التأكيد)</label>
+                <div><label class="label" for="q-loc">{{ __('المستودع (يُحجز منه عند التأكيد)') }}</label>
                     <select id="q-loc" name="location_id" class="input">
-                        @foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}" @selected(old('location_id', $q->location_id) == $l->id)>{{ $l->name }} ({{ \App\Models\Location::TYPES[$l->type] ?? $l->type }})</option>@endforeach @endforeach
+                        @foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}" @selected(old('location_id', $q->location_id) == $l->id)>{{ $l->name }} ({{ __(\App\Models\Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach
                     </select></div>
                 <div class="grid grid-cols-2 gap-3">
-                    <div><label class="label" for="q-valid">صالح حتى</label><input id="q-valid" name="valid_until" type="date" class="input" min="{{ now($tz)->toDateString() }}" value="{{ old('valid_until', $q->valid_until?->toDateString() ?? now($tz)->addDays($defaults['valid_days'])->toDateString()) }}"></div>
-                    <div><label class="label" for="q-deliv">التسليم المتوقع</label><input id="q-deliv" name="delivery_on" type="date" class="input" value="{{ old('delivery_on', $q->delivery_on?->toDateString()) }}"></div>
+                    <div><label class="label" for="q-valid">{{ __('صالح حتى') }}</label><input id="q-valid" name="valid_until" type="date" class="input" min="{{ now($tz)->toDateString() }}" value="{{ old('valid_until', $q->valid_until?->toDateString() ?? now($tz)->addDays($defaults['valid_days'])->toDateString()) }}"></div>
+                    <div><label class="label" for="q-deliv">{{ __('التسليم المتوقع') }}</label><input id="q-deliv" name="delivery_on" type="date" class="input" value="{{ old('delivery_on', $q->delivery_on?->toDateString()) }}"></div>
                 </div>
-                <div id="q-addr-box" hidden><label class="label" for="q-addr">عنوان التسليم</label>
+                <div id="q-addr-box" hidden><label class="label" for="q-addr">{{ __('عنوان التسليم') }}</label>
                     <select id="q-addr" name="delivery_address_id" class="input"></select>
                     <p class="mt-1 truncate text-xs text-slate-500" id="q-addr-line"></p></div>
             </div>
 
             <div class="card xl:sticky xl:top-[calc(var(--stick,0px)+7rem)]">
                 <table class="w-full text-sm">
-                    <tr><td class="py-1 text-slate-500">الإجمالي قبل الضريبة</td><td class="py-1 text-end tabular-nums" id="t-sub">0.00</td></tr>
-                    <tr><td class="py-1 text-slate-500">الخصم والعروض</td><td class="py-1 text-end tabular-nums" id="t-disc">0.00</td></tr>
-                    <tr><td class="py-1 text-slate-500">ضريبة القيمة المضافة</td><td class="py-1 text-end tabular-nums" id="t-vat">0.00</td></tr>
-                    <tr class="border-t border-slate-200 text-lg font-bold dark:border-slate-700"><td class="pt-2">الإجمالي</td><td class="pt-2 text-end tabular-nums" id="t-total">0.00</td></tr>
+                    <tr><td class="py-1 text-slate-500">{{ __('الإجمالي قبل الضريبة') }}</td><td class="py-1 text-end tabular-nums" id="t-sub">0.00</td></tr>
+                    <tr><td class="py-1 text-slate-500">{{ __('الخصم والعروض') }}</td><td class="py-1 text-end tabular-nums" id="t-disc">0.00</td></tr>
+                    <tr><td class="py-1 text-slate-500">{{ __('ضريبة القيمة المضافة') }}</td><td class="py-1 text-end tabular-nums" id="t-vat">0.00</td></tr>
+                    <tr class="border-t border-slate-200 text-lg font-bold dark:border-slate-700"><td class="pt-2">{{ __('الإجمالي') }}</td><td class="pt-2 text-end tabular-nums" id="t-total">0.00</td></tr>
                 </table>
                 <div class="mt-4 grid gap-2">
                     @if ($isOrder)
-                        <button class="btn btn-primary" name="after" value="order">{{ $editing ? 'حفظ أمر البيع' : 'حفظ كأمر بيع مسودة' }}</button>
-                        <p class="text-xs text-slate-500">يأخذ الأمر المسودة رقم SO ولا يحجز المخزون — تأكيده من صفحته يحجز الكميات.</p>
+                        <button class="btn btn-primary" name="after" value="order">{{ $editing ? __('حفظ أمر البيع') : __('حفظ كأمر بيع مسودة') }}</button>
+                        <p class="text-xs text-slate-500">{{ __('يأخذ الأمر المسودة رقم SO ولا يحجز المخزون — تأكيده من صفحته يحجز الكميات.') }}</p>
                     @else
-                        <button class="btn btn-primary" name="after" value="send">حفظ وتجهيز للإرسال</button>
-                        <button class="btn btn-ghost" name="after" value="order">حفظ وتحويل لأمر بيع مسودة</button>
-                        <button class="btn btn-ghost" name="after" value="draft">حفظ كمسودة</button>
+                        <button class="btn btn-primary" name="after" value="send">{{ __('حفظ وتجهيز للإرسال') }}</button>
+                        <button class="btn btn-ghost" name="after" value="order">{{ __('حفظ وتحويل لأمر بيع مسودة') }}</button>
+                        <button class="btn btn-ghost" name="after" value="draft">{{ __('حفظ كمسودة') }}</button>
                     @endif
                 </div>
             </div>
@@ -103,14 +103,14 @@
         <tr>
             <td class="tabular-nums text-slate-500" data-n></td>
             <td><input type="hidden" data-f="product_id"><div class="font-medium" data-name></div><div class="text-xs text-emerald-600 dark:text-emerald-400" data-promo></div>
-                <button type="button" class="text-xs text-slate-500 hover:underline" data-desc>+ وصف</button>
-                <input data-f="description" class="input mt-1 !py-1 text-xs" maxlength="500" placeholder="وصف إضافي (اختياري)"></td>
+                <button type="button" class="text-xs text-slate-500 hover:underline" data-desc>+ {{ __('وصف') }}</button>
+                <input data-f="description" class="input mt-1 !py-1 text-xs" maxlength="500" placeholder="{{ __('وصف إضافي (اختياري)') }}"></td>
             <td><select data-f="unit_id" class="input !px-2"></select></td>
             <td><input data-f="quantity" type="number" min="0.001" step="any" class="input !px-2 tabular-nums" required dir="ltr"></td>
             <td><input data-f="price" type="number" min="0" step="0.01" class="input !px-2 tabular-nums" dir="ltr" @disabled(! $canPrice)></td>
             <td><input data-f="discount" type="number" min="0" step="0.01" class="input !px-2 tabular-nums" dir="ltr" placeholder="0" @disabled(! $canDiscount)></td>
             <td class="text-end font-semibold tabular-nums" data-total>—</td>
-            <td><button type="button" class="text-slate-400 hover:text-rose-600" data-del aria-label="حذف">✕</button></td>
+            <td><button type="button" class="text-slate-400 hover:text-rose-600" data-del aria-label="{{ __('حذف') }}">✕</button></td>
         </tr>
     </template>
 
@@ -160,16 +160,16 @@
             if (n !== seq) return;
             const data = await res.json().catch(() => ({}));
             err.classList.toggle('hidden', res.ok);
-            if (!res.ok) { err.textContent = data.error || data.message || 'تحقق من الأسطر.'; return; }
+            if (!res.ok) { err.textContent = data.error || data.message || __('تحقق من الأسطر.'); return; }
             [...body.children].forEach((tr, i) => {
                 const l = data.lines[i];
                 tr.querySelector('[data-total]').textContent = l ? money(l.line_total) : '—';
-                tr.querySelector('[data-promo]').textContent = [l?.price_list_id && l.base_price != null && Math.abs(l.base_price - l.list_price) > 0.004 ? `${data.price_list?.name ?? 'قائمة الأسعار'}: بدل ${money(l.base_price)}` : '', l?.promotion_name ? `عرض: ${l.promotion_name} (−${money(l.promotion_discount)})` : ''].filter(Boolean).join(' · ');
+                tr.querySelector('[data-promo]').textContent = [l?.price_list_id && l.base_price != null && Math.abs(l.base_price - l.list_price) > 0.004 ? `${data.price_list?.name ?? __('قائمة الأسعار')}: ${__('بدل')} ${money(l.base_price)}` : '', l?.promotion_name ? `${__('عرض:')} ${l.promotion_name} (−${money(l.promotion_discount)})` : ''].filter(Boolean).join(' · ');
                 const price = tr.querySelector('[data-f="price"]');
                 if (l) price.placeholder = money(l.list_price);
             });
             const info = document.getElementById('q-plinfo');
-            if (info) info.textContent = data.price_list ? `الأسعار حسب «${data.price_list.name}».` : 'أسعار التجزئة.';
+            if (info) info.textContent = data.price_list ? __('الأسعار حسب «:name».').replace(':name', data.price_list.name) : __('أسعار التجزئة.');
             const t = data.totals;
             document.getElementById('t-sub').textContent = money(t.subtotal);
             document.getElementById('t-disc').textContent = money(t.discount);
@@ -199,7 +199,7 @@
         const syncAddr = () => {
             const list = qAddresses[party.value] || [];
             document.getElementById('q-addr-box').hidden = !list.length;
-            addr.innerHTML = '<option value="">— بدون عنوان (استلام من الفرع) —</option>' + list.map(a => `<option value="${a.id}">${a.label.replace(/</g, '&lt;')}</option>`).join('');
+            addr.innerHTML = '<option value="">— ' + esc(__('بدون عنوان (استلام من الفرع)')) + ' —</option>' + list.map(a => `<option value="${a.id}">${a.label.replace(/</g, '&lt;')}</option>`).join('');
             addr.value = list.some(a => a.id == addrPick) ? addrPick : (list.find(a => a.default)?.id ?? '');
             addrLine.textContent = list.find(a => a.id == addr.value)?.line || '';
         };

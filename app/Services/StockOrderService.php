@@ -18,27 +18,27 @@ class StockOrderService
     public function create(string $type, array $data, User $user): StockOrder
     {
         if (! isset(StockOrder::TYPES[$type])) {
-            throw ValidationException::withMessages(['type' => 'نوع الأمر غير معروف.']);
+            throw ValidationException::withMessages(['type' => __('نوع الأمر غير معروف.')]);
         }
         $estId = $user->establishment_id;
         $location = Location::whereIn('branch_id', $user->branchIds())->findOrFail($data['location_id']);
         $items = array_values(array_filter($data['items'] ?? [], fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         if (! $items) {
-            throw ValidationException::withMessages(['items' => 'أضف صنفًا واحدًا على الأقل.']);
+            throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
         $products = Product::with('components')->where('establishment_id', $estId)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         foreach ($items as $i) {
-            $p = $products[$i['product_id']] ?? throw ValidationException::withMessages(['items' => 'صنف غير موجود.']);
+            $p = $products[$i['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف غير موجود.')]);
             if (! $p->isStocked()) {
-                throw ValidationException::withMessages(['items' => "«{$p->name}» خدمة بدون مخزون."]);
+                throw ValidationException::withMessages(['items' => __('«:name» خدمة بدون مخزون.', ['name' => $p->name])]);
             }
             if ($type === 'production' && $p->components->isEmpty()) {
-                throw ValidationException::withMessages(['items' => "«{$p->name}» ليس له مكونات. عرّف مكوناته من شاشة الأصناف."]);
+                throw ValidationException::withMessages(['items' => __('«:name» ليس له مكونات. عرّف مكوناته من شاشة الأصناف.', ['name' => $p->name])]);
             }
         }
         if ($type === 'waste' && ! isset(StockOrder::WASTE_REASONS[$data['reason'] ?? ''])) {
-            throw ValidationException::withMessages(['reason' => 'اختر سبب الإتلاف.']);
+            throw ValidationException::withMessages(['reason' => __('اختر سبب الإتلاف.')]);
         }
 
         return DB::transaction(function () use ($type, $data, $user, $estId, $location, $items, $products) {

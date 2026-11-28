@@ -24,7 +24,7 @@ class PasswordResetController extends Controller
         $request->validate(['email' => ['required', 'email']]);
         Password::broker('users')->sendResetLink(['email' => $request->input('email'), 'is_active' => true]);
 
-        return back()->with('status', 'إذا كان البريد مسجلًا لدينا فستصلك رسالة فيها رابط تعيين كلمة مرور جديدة خلال دقائق.');
+        return back()->with('status', __('إذا كان البريد مسجلًا لدينا فستصلك رسالة فيها رابط تعيين كلمة مرور جديدة خلال دقائق.'));
     }
 
     public function show(Request $request, string $token): View
@@ -38,7 +38,7 @@ class PasswordResetController extends Controller
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
             'password' => ['required', 'confirmed', PasswordRule::min(8)->letters()->numbers()],
-        ], [], ['password' => 'كلمة المرور']);
+        ], [], ['password' => __('كلمة المرور')]);
 
         $status = Password::broker('users')->reset($data, function (User $user, string $password) {
             $user->forceFill(['password' => $password, 'remember_token' => null])->save();
@@ -46,9 +46,9 @@ class PasswordResetController extends Controller
         });
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => 'الرابط غير صالح أو انتهت مدته. اطلب رابطًا جديدًا.']);
+            throw ValidationException::withMessages(['email' => __('الرابط غير صالح أو انتهت مدته. اطلب رابطًا جديدًا.')]);
         }
 
-        return redirect()->route('login')->with('status', 'تم تعيين كلمة المرور الجديدة. سجّل الدخول بها.');
+        return redirect()->route('login')->with('status', __('تم تعيين كلمة المرور الجديدة. سجّل الدخول بها.'));
     }
 }

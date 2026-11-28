@@ -2,12 +2,12 @@
     use App\Models\Purchase;
     $isReturn = $p->isReturn();
     $tz = config('app.display_timezone');
-    $title = $isReturn ? 'إشعار مردود مشتريات' : 'فاتورة مشتريات';
+    $title = $isReturn ? __('إشعار مردود مشتريات') : __('فاتورة مشتريات');
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
     $f = fn ($v) => number_format((float) $v, 2);
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,10 +25,10 @@
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
     .box { border: 1px solid #e4e4e7; border-radius: 6px; padding: 8px 10px; }
     .box b { display: block; margin-top: 2px; font-size: 13px; }
-    .items th { background: #f4f4f5; color: #52525b; padding: 7px 6px; border-bottom: 1px solid #d4d4d8; text-align: right; }
+    .items th { background: #f4f4f5; color: #52525b; padding: 7px 6px; border-bottom: 1px solid #d4d4d8; text-align: start; }
     .items td { padding: 7px 6px; border-bottom: 1px solid #e4e4e7; }
-    .num { text-align: left; direction: ltr; white-space: nowrap; }
-    .items th.num { text-align: left; }
+    .num { text-align: end; direction: ltr; white-space: nowrap; }
+    .items th.num { text-align: end; }
     .short { color: #be123c; font-weight: bold; }
     .totals td { padding: 6px 6px; font-weight: bold; border-top: 2px solid #09090b; }
     .notes { margin-top: 10px; }
@@ -36,14 +36,14 @@
     .sign div { border-top: 1px solid #a1a1aa; padding-top: 6px; }
     .sign small { display: block; color: #71717a; margin-top: 2px; }
     .foot { margin-top: 18px; font-size: 10px; color: #a1a1aa; text-align: center; }
-    .toolbar { max-width: 210mm; margin: 12px auto; text-align: left; }
+    .toolbar { max-width: 210mm; margin: 12px auto; text-align: end; }
     .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
     .toolbar .primary { background: #09090b; color: #fff; border-color: #09090b; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
     @media screen and (max-width: 640px) {
         .page { padding: 16px; }
         .toolbar { padding: 0 12px; }
-        .head td { display: block; width: 100% !important; text-align: right !important; margin-bottom: 10px; }
+        .head td { display: block; width: 100% !important; text-align: start !important; margin-bottom: 10px; }
         .grid { grid-template-columns: 1fr; }
         .items { display: block; overflow-x: auto; }
         .amount { flex-direction: column; align-items: flex-start; }
@@ -53,18 +53,18 @@
 </head>
 <body>
 <div class="toolbar">
-    <button class="primary" onclick="print()">طباعة</button>
-    <a href="{{ route('purchases.show', $p) }}">رجوع</a>
+    <button class="primary" onclick="print()">{{ __('طباعة') }}</button>
+    <a href="{{ route('purchases.show', $p) }}">{{ __('رجوع') }}</a>
 </div>
 <div class="page">
     <table class="head">
         <tr>
             <td style="width:38%">
                 <div class="brand">{{ $est->name }}</div>
-                <div class="muted">{{ $p->location->branch->name }}@if ($est->vat_number) · الرقم الضريبي {{ $est->vat_number }}@endif</div>
+                <div class="muted">{{ $p->location->branch->name }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif</div>
             </td>
             <td style="text-align:center;width:28%"><div class="title">{{ $title }}</div></td>
-            <td style="text-align:left">
+            <td style="text-align:end">
                 <img src="{{ \App\Support\Barcode::code128DataUri($p->number, 40) }}" alt="{{ $p->number }}" style="height:40px">
                 <div class="num" style="font-weight:bold">{{ $p->number }}</div>
                 <div class="muted">{{ $p->purchase_date->format('Y-m-d') }}</div>
@@ -73,24 +73,24 @@
     </table>
 
     <div class="grid">
-        <div class="box"><span class="muted">المورد</span><b>{{ $p->supplier->name }}</b>@if ($p->supplier->vat_number)<span class="muted">الرقم الضريبي {{ $p->supplier->vat_number }}</span>@endif</div>
-        <div class="box"><span class="muted">{{ $isReturn ? 'خرج من' : 'استلم في' }}</span><b>{{ $p->location->branch->name }} — {{ $p->location->name }}</b></div>
+        <div class="box"><span class="muted">{{ __('المورد') }}</span><b>{{ $p->supplier->name }}</b>@if ($p->supplier->vat_number)<span class="muted">{{ __('الرقم الضريبي') }} {{ $p->supplier->vat_number }}</span>@endif</div>
+        <div class="box"><span class="muted">{{ $isReturn ? __('خرج من') : __('استلم في') }}</span><b>{{ $p->location->branch->name }} — {{ $p->location->name }}</b></div>
         @if ($isReturn)
-            <div class="box"><span class="muted">مرجع فاتورة الشراء</span><b class="num" style="text-align:right">{{ $p->original->number }} — {{ $p->original->purchase_date->format('Y-m-d') }}@if ($p->original->supplier_invoice_number) · {{ $p->original->supplier_invoice_number }}@endif</b></div>
-            <div class="box"><span class="muted">السبب · التسوية</span><b>{{ Purchase::RETURN_REASONS[$p->return_reason] ?? '' }} · {{ Purchase::REFUND_METHODS[$p->refund_method] ?? '' }}</b>@if ($p->supplier_invoice_number)<span class="muted">إشعار المورد الدائن {{ $p->supplier_invoice_number }}</span>@endif</div>
+            <div class="box"><span class="muted">{{ __('مرجع فاتورة الشراء') }}</span><b class="num" style="text-align:start">{{ $p->original->number }} — {{ $p->original->purchase_date->format('Y-m-d') }}@if ($p->original->supplier_invoice_number) · {{ $p->original->supplier_invoice_number }}@endif</b></div>
+            <div class="box"><span class="muted">{{ __('السبب · التسوية') }}</span><b>{{ __(Purchase::RETURN_REASONS[$p->return_reason] ?? '') }} · {{ __(Purchase::REFUND_METHODS[$p->refund_method] ?? '') }}</b>@if ($p->supplier_invoice_number)<span class="muted">{{ __('إشعار المورد الدائن') }} {{ $p->supplier_invoice_number }}</span>@endif</div>
         @else
-            <div class="box"><span class="muted">رقم فاتورة المورد</span><b class="num" style="text-align:right">{{ $p->supplier_invoice_number ?? '—' }}</b></div>
-            <div class="box"><span class="muted">الدفع</span><b>مدفوع {{ $f($p->paid) }} · متبقي {{ $f($p->total - $p->paid) }}</b></div>
+            <div class="box"><span class="muted">{{ __('رقم فاتورة المورد') }}</span><b class="num" style="text-align:start">{{ $p->supplier_invoice_number ?? '—' }}</b></div>
+            <div class="box"><span class="muted">{{ __('الدفع') }}</span><b>{{ __('مدفوع') }} {{ $f($p->paid) }} · {{ __('متبقي') }} {{ $f($p->total - $p->paid) }}</b></div>
         @endif
     </div>
 
     <table class="items">
-        <thead><tr><th style="width:28px">#</th><th>الصنف</th><th>الوحدة</th><th class="num">الكمية</th><th class="num">التكلفة</th><th class="num">قبل الضريبة</th><th class="num">الضريبة</th><th class="num">الإجمالي</th></tr></thead>
+        <thead><tr><th style="width:28px">#</th><th>{{ __('الصنف') }}</th><th>{{ __('الوحدة') }}</th><th class="num">{{ __('الكمية') }}</th><th class="num">{{ __('التكلفة') }}</th><th class="num">{{ __('قبل الضريبة') }}</th><th class="num">{{ __('الضريبة') }}</th><th class="num">{{ __('الإجمالي') }}</th></tr></thead>
         <tbody>
         @foreach ($p->items as $n => $i)
             <tr>
                 <td class="muted">{{ $n + 1 }}</td>
-                <td>{{ $i->product->name }}<div class="muted" style="font-size:10px">{{ $i->product->sku }}@if ($i->batch_no) · دفعة <span dir="ltr">{{ $i->batch_no }}</span> · ينتهي <span dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</span>@endif</div></td>
+                <td>{{ $i->product->name }}<div class="muted" style="font-size:10px">{{ $i->product->sku }}@if ($i->batch_no) · {{ __('دفعة') }} <span dir="ltr">{{ $i->batch_no }}</span> · {{ __('ينتهي') }} <span dir="ltr">{{ $i->expires_on?->format('Y-m-d') }}</span>@endif</div></td>
                 <td>{{ $i->unit_name }}</td>
                 <td class="num">{{ $q($i->quantity) }}</td>
                 <td class="num">{{ number_format((float) $i->unit_cost, 2) }}</td>
@@ -101,23 +101,23 @@
         @endforeach
         </tbody>
         <tfoot class="totals">
-            <tr><td colspan="7">الإجمالي قبل الضريبة</td><td class="num">{{ $f($p->subtotal) }}</td></tr>
-            <tr><td colspan="7" style="border-top:0">ضريبة القيمة المضافة</td><td class="num" style="border-top:0">{{ $f($p->vat) }}</td></tr>
-            <tr><td colspan="7" style="border-top:0">{{ $isReturn ? 'قيمة المردود' : 'الإجمالي' }} شامل الضريبة</td><td class="num" style="border-top:0">{{ $f($p->total) }}</td></tr>
+            <tr><td colspan="7">{{ __('الإجمالي قبل الضريبة') }}</td><td class="num">{{ $f($p->subtotal) }}</td></tr>
+            <tr><td colspan="7" style="border-top:0">{{ __('ضريبة القيمة المضافة') }}</td><td class="num" style="border-top:0">{{ $f($p->vat) }}</td></tr>
+            <tr><td colspan="7" style="border-top:0">{{ $isReturn ? __('قيمة المردود شامل الضريبة') : __('الإجمالي شامل الضريبة') }}</td><td class="num" style="border-top:0">{{ $f($p->total) }}</td></tr>
         </tfoot>
     </table>
-    <div class="notes"><span class="muted">المبلغ كتابة:</span> {{ \App\Support\Tafqeet::sar((float) $p->total) }}</div>
+    <div class="notes"><span class="muted">{{ __('المبلغ كتابة:') }}</span> {{ \App\Support\Tafqeet::sar((float) $p->total) }}</div>
     @foreach ($p->movements as $m)
-        <div class="notes"><span class="muted">{{ $isReturn ? 'استرداد' : 'دفعة' }}:</span> {{ \App\Models\CashMovement::VOUCHER_METHODS[$m->method] }} · {{ $m->financialAccount->name }} · {{ $f($m->amount) }}@if ($m->reference) · {{ $m->reference }}@endif</div>
+        <div class="notes"><span class="muted">{{ $isReturn ? __('استرداد:') : __('دفعة:') }}</span> {{ __(\App\Models\CashMovement::VOUCHER_METHODS[$m->method]) }} · {{ $m->financialAccount->name }} · {{ $f($m->amount) }}@if ($m->reference) · {{ $m->reference }}@endif</div>
     @endforeach
-    @if ($p->notes)<div class="notes"><span class="muted">ملاحظات:</span> {{ $p->notes }}</div>@endif
+    @if ($p->notes)<div class="notes"><span class="muted">{{ __('ملاحظات:') }}</span> {{ $p->notes }}</div>@endif
 
     <div class="sign">
-        <div>{{ $isReturn ? 'أمين المستودع (المُسلِّم)' : 'أمين المستودع (المستلم)' }}<small>{{ $p->user->name }}</small></div>
-        <div>مندوب المورد<small>الاسم والتوقيع</small></div>
-        <div>المحاسب<small>الاسم والتوقيع</small></div>
+        <div>{{ $isReturn ? __('أمين المستودع (المُسلِّم)') : __('أمين المستودع (المستلم)') }}<small>{{ $p->user->name }}</small></div>
+        <div>{{ __('مندوب المورد') }}<small>{{ __('الاسم والتوقيع') }}</small></div>
+        <div>{{ __('المحاسب') }}<small>{{ __('الاسم والتوقيع') }}</small></div>
     </div>
-    <div class="foot">طُبع {{ now($tz)->format('Y-m-d H:i') }} · {{ $p->number }}</div>
+    <div class="foot">{{ __('طُبع') }} {{ now($tz)->format('Y-m-d H:i') }} · {{ $p->number }}</div>
 </div>
 </body>
 </html>

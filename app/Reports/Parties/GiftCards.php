@@ -16,19 +16,19 @@ class GiftCards extends Report
 {
     public static function key(): string { return 'gift-cards'; }
 
-    public static function title(): string { return 'بطاقات الهدايا والقسائم'; }
+    public static function title(): string { return __('بطاقات الهدايا والقسائم'); }
 
     public static function group(): string { return 'parties'; }
 
-    public static function description(): string { return 'رصيد كل بطاقة أول وآخر الفترة مع المبيع والمستخدم والمرتجع والمنتهي — يطابق التزام بطاقات الهدايا في الدفاتر.'; }
+    public static function description(): string { return __('رصيد كل بطاقة أول وآخر الفترة مع المبيع والمستخدم والمرتجع والمنتهي — يطابق التزام بطاقات الهدايا في الدفاتر.'); }
 
     public function filters(): array { return ['range', 'branch', 'card_type']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['code' => ['البطاقة', 'code'], 'type' => ['النوع', 'text'], 'holder' => ['الحامل', 'text'], 'issued' => ['تاريخ الإصدار', 'date'],
-            'opening' => ['رصيد أول المدة', 'money'], 'in' => ['إصدار وشحن', 'money'], 'used' => ['المستخدم', 'money'], 'back' => ['مرتجع للبطاقة', 'money'],
-            'lapsed' => ['منتهي / ملغى', 'money'], 'closing' => ['رصيد آخر المدة', 'money'], 'expires' => ['الصلاحية', 'date'], 'status' => ['الحالة', 'text']];
+        return ['code' => [__('البطاقة'), 'code'], 'type' => [__('النوع'), 'text'], 'holder' => [__('الحامل'), 'text'], 'issued' => [__('تاريخ الإصدار'), 'date'],
+            'opening' => [__('رصيد أول المدة'), 'money'], 'in' => [__('إصدار وشحن'), 'money'], 'used' => [app()->getLocale() === 'en' ? 'Used' : 'المستخدم', 'money'], 'back' => [__('مرتجع للبطاقة'), 'money'],
+            'lapsed' => [__('منتهي / ملغى'), 'money'], 'closing' => [__('رصيد آخر المدة'), 'money'], 'expires' => [__('الصلاحية'), 'date'], 'status' => [__('الحالة'), 'text']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -59,10 +59,10 @@ class GiftCards extends Report
             ->map(function ($r) {
                 $closing = round((float) $r->opening + (float) $r->amount_in + (float) $r->used + (float) $r->back + (float) $r->lapsed, 2);
 
-                return ['code' => trim(chunk_split($r->code, 4, ' ')), 'type' => GiftCard::TYPES[$r->type] ?? $r->type, 'holder' => $r->party_name ?? $r->recipient_name ?? '—',
+                return ['code' => trim(chunk_split($r->code, 4, ' ')), 'type' => __(GiftCard::TYPES[$r->type] ?? $r->type), 'holder' => $r->party_name ?? $r->recipient_name ?? '—',
                     'issued' => substr((string) $r->created_at, 0, 10), 'opening' => round((float) $r->opening, 2), 'in' => round((float) $r->amount_in, 2),
                     'used' => round(-(float) $r->used, 2), 'back' => round((float) $r->back, 2), 'lapsed' => round(-(float) $r->lapsed, 2), 'closing' => $closing,
-                    'expires' => $r->expires_on, 'status' => GiftCard::STATUSES[$r->status] ?? $r->status, '_type' => $r->type];
+                    'expires' => $r->expires_on, 'status' => __(GiftCard::STATUSES[$r->status] ?? $r->status), '_type' => $r->type];
             })->values();
     }
 
@@ -71,10 +71,10 @@ class GiftCards extends Report
         $in = (float) ($t['in'] ?? 0);
 
         return [
-            ['الالتزام آخر المدة (2109)', $t['closing'] ?? 0, 'money', 'warn'],
-            ['المبيع والمشحون', (float) $rows->where('_type', '!=', 'promo')->sum('in'), 'money', null],
-            ['المستخدم في الفواتير', $t['used'] ?? 0, 'money', 'good'],
-            ['نسبة الاستخدام', $in + (float) ($t['opening'] ?? 0) > 0 ? round(100 * (float) ($t['used'] ?? 0) / ($in + (float) ($t['opening'] ?? 0)), 1) : 0, 'percent', null],
+            [__('الالتزام آخر المدة (2109)'), $t['closing'] ?? 0, 'money', 'warn'],
+            [__('المبيع والمشحون'), (float) $rows->where('_type', '!=', 'promo')->sum('in'), 'money', null],
+            [__('المستخدم في الفواتير'), $t['used'] ?? 0, 'money', 'good'],
+            [__('نسبة الاستخدام'), $in + (float) ($t['opening'] ?? 0) > 0 ? round(100 * (float) ($t['used'] ?? 0) / ($in + (float) ($t['opening'] ?? 0)), 1) : 0, 'percent', null],
         ];
     }
 }

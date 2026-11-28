@@ -62,7 +62,7 @@ class PurchaseRequestController extends Controller
         abort_unless($request->user()->can('request-purchase'), 403);
         $req = $this->service->submit($this->validated($request), $request->user());
 
-        return redirect()->route('purchase-requests.show', $req)->with('status', 'تم إرسال طلب الشراء '.$req->number.' لمسؤول المشتريات.');
+        return redirect()->route('purchase-requests.show', $req)->with('status', __('تم إرسال طلب الشراء :number لمسؤول المشتريات.', ['number' => $req->number]));
     }
 
     public function show(Request $request, PurchaseRequest $purchaseRequest): View
@@ -86,16 +86,16 @@ class PurchaseRequestController extends Controller
         $d = $request->validate(['quantities' => ['nullable', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0'], 'review_note' => ['nullable', 'string', 'max:500']]);
         $this->service->approve($purchaseRequest, $request->user(), $d['quantities'] ?? [], $d['review_note'] ?? null);
 
-        return back()->with('status', 'تم اعتماد الطلب '.$purchaseRequest->number.'.');
+        return back()->with('status', __('تم اعتماد الطلب :number.', ['number' => $purchaseRequest->number]));
     }
 
     public function reject(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
     {
         $this->own($request, $purchaseRequest, true);
-        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => 'سبب الرفض']);
+        $d = $request->validate(['review_note' => ['required', 'string', 'max:500']], [], ['review_note' => __('سبب الرفض')]);
         $this->service->reject($purchaseRequest, $request->user(), $d['review_note']);
 
-        return back()->with('status', 'تم رفض الطلب '.$purchaseRequest->number.'.');
+        return back()->with('status', __('تم رفض الطلب :number.', ['number' => $purchaseRequest->number]));
     }
 
     public function cancel(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
@@ -103,7 +103,7 @@ class PurchaseRequestController extends Controller
         $this->own($request, $purchaseRequest);
         $this->service->cancel($purchaseRequest, $request->user());
 
-        return back()->with('status', 'تم إلغاء الطلب '.$purchaseRequest->number.'.');
+        return back()->with('status', __('تم إلغاء الطلب :number.', ['number' => $purchaseRequest->number]));
     }
 
     private function validated(Request $request): array
@@ -118,7 +118,7 @@ class PurchaseRequestController extends Controller
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['items.required' => 'أضف صنفًا واحدًا على الأقل.'], ['needed_by' => 'مطلوب قبل']);
+        ], ['items.required' => __('أضف صنفًا واحدًا على الأقل.')], ['needed_by' => __('مطلوب قبل')]);
     }
 
     private function own(Request $request, PurchaseRequest $r, bool $review = false): void

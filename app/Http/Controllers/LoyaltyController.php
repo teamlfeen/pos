@@ -50,16 +50,16 @@ class LoyaltyController extends Controller
             'expiry_months' => ['required', 'integer', 'min:0', 'max:120'],
             'birthday_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ], [], [
-            'earn_rate' => 'نقاط لكل ريال', 'point_value' => 'قيمة النقطة', 'min_redeem' => 'أقل رصيد للاستبدال',
-            'max_redeem_pct' => 'أقصى نسبة من الفاتورة', 'expiry_months' => 'صلاحية النقاط',
-            'birthday_points' => 'هدية عيد الميلاد',
+            'earn_rate' => __('نقاط لكل ريال'), 'point_value' => __('قيمة النقطة'), 'min_redeem' => __('أقل رصيد للاستبدال'),
+            'max_redeem_pct' => __('أقصى نسبة من الفاتورة'), 'expiry_months' => __('صلاحية النقاط'),
+            'birthday_points' => __('هدية عيد الميلاد'),
         ]);
         $data['enabled'] = $request->boolean('enabled');
         $data['birthday_points'] = (int) ($data['birthday_points'] ?? 0);
         $est = $request->user()->establishment;
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $data])]);
 
-        return back()->with('status', $data['enabled'] ? 'تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.' : 'تم حفظ برنامج الولاء (موقوف).');
+        return back()->with('status', $data['enabled'] ? __('تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.') : __('تم حفظ برنامج الولاء (موقوف).'));
     }
 
     public function adjust(Request $request, Party $party, Loyalty $loyalty): RedirectResponse
@@ -69,9 +69,9 @@ class LoyaltyController extends Controller
             'direction' => ['required', 'in:add,deduct'],
             'points' => ['required', 'integer', 'min:1', 'max:10000000'],
             'note' => ['required', 'string', 'max:200'],
-        ], [], ['points' => 'النقاط', 'note' => 'السبب']);
+        ], [], ['points' => __('النقاط'), 'note' => __('السبب')]);
         DB::transaction(fn () => $loyalty->adjust($party, $data['direction'] === 'add' ? $data['points'] : -$data['points'], $data['note'], $request->user()));
 
-        return back()->with('status', ($data['direction'] === 'add' ? 'تمت إضافة ' : 'تم خصم ').number_format($data['points']).' نقطة.');
+        return back()->with('status', __($data['direction'] === 'add' ? 'تمت إضافة :points نقطة.' : 'تم خصم :points نقطة.', ['points' => number_format($data['points'])]));
     }
 }

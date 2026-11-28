@@ -57,7 +57,7 @@ class Budgets
                 ->orderBy('departments.branch_id')->orderBy('departments.id')->get(['departments.id', 'departments.name', 'branches.name as branch_name'])
                 ->mapWithKeys(fn ($d) => [$d->id => $d->name.' — '.$d->branch_name])->all();
         $out = array_combine(array_map('strval', array_keys($out)), $out);
-        $out['none'] = $scope === 'branch' ? 'المنشأة (بدون فرع)' : 'غير موزّع على قسم';
+        $out['none'] = $scope === 'branch' ? __('المنشأة (بدون فرع)') : __('غير موزّع على قسم');
 
         return $out;
     }
@@ -91,7 +91,7 @@ class Budgets
     {
         $year = (int) $d['year'];
         if (Budget::where(['establishment_id' => $establishmentId, 'year' => $year, 'scope' => $d['scope']])->exists()) {
-            throw ValidationException::withMessages(['year' => 'توجد موازنة '.Budget::SCOPES[$d['scope']].' لسنة '.$year.' — عدّلها بدلًا من إنشاء موازنة جديدة.']);
+            throw ValidationException::withMessages(['year' => __('توجد موازنة :scope لسنة :year — عدّلها بدلًا من إنشاء موازنة جديدة.', ['scope' => Budget::SCOPES[$d['scope']], 'year' => $year])]);
         }
         $growth = 1 + (float) ($d['growth'] ?? 0) / 100;
 
@@ -154,10 +154,10 @@ class Budgets
     public function saveCenter(Budget $budget, string $center, array $cells): void
     {
         if ($budget->isApproved()) {
-            throw ValidationException::withMessages(['budget' => 'الموازنة معتمدة؛ أعدها إلى مسودة أولًا لتتمكن من تعديلها.']);
+            throw ValidationException::withMessages(['budget' => __('الموازنة معتمدة؛ أعدها إلى مسودة أولًا لتتمكن من تعديلها.')]);
         }
         if (! array_key_exists($center, $this->centers($budget->establishment_id, $budget->scope))) {
-            throw ValidationException::withMessages(['center' => 'مركز التكلفة غير موجود.']);
+            throw ValidationException::withMessages(['center' => __('مركز التكلفة غير موجود.')]);
         }
         $valid = $this->accounts($budget->establishment_id)->pluck('id')->flip();
         $centerId = $center === 'none' ? null : (int) $center;
@@ -311,11 +311,11 @@ class Budgets
             }
             $rows[] = ['heading' => $title];
             array_push($rows, ...$sectionRows);
-            $rows[] = $line('إجمالي '.$title, $sb, $sa, $kind, 'subtotal');
+            $rows[] = $line(__('إجمالي :title', ['title' => $title]), $sb, $sa, $kind, 'subtotal');
             $totals[$kind][0] += $sb;
             $totals[$kind][1] += $sa;
         }
-        $net = $line('صافي الربح', $totals['income'][0] - $totals['cost'][0], $totals['income'][1] - $totals['cost'][1], 'income', 'total');
+        $net = $line(__('صافي الربح'), $totals['income'][0] - $totals['cost'][0], $totals['income'][1] - $totals['cost'][1], 'income', 'total');
         $rows[] = $net;
 
         $summary = [];
@@ -328,8 +328,8 @@ class Budgets
 
         return [
             'rows' => $rows, 'net' => $net, 'summary' => $summary,
-            'income' => $line('الإيرادات', $totals['income'][0], $totals['income'][1], 'income'),
-            'cost' => $line('التكاليف والمصروفات', $totals['cost'][0], $totals['cost'][1], 'cost'),
+            'income' => $line(__('الإيرادات'), $totals['income'][0], $totals['income'][1], 'income'),
+            'cost' => $line(__('التكاليف والمصروفات'), $totals['cost'][0], $totals['cost'][1], 'cost'),
             'months' => $byMonth, 'from' => $from, 'to' => $to, 'centers' => $centers,
         ];
     }

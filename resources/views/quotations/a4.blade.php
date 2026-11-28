@@ -53,19 +53,19 @@
     @if (session('status'))<div class="flash">{{ session('status') }}</div>@endif
     @if ($errors->any())<div class="flash err">{{ $errors->first() }}</div>@endif
     <div class="toolbar">
-        <button type="button" class="primary" onclick="window.print()">طباعة</button>
-        <a href="{{ $pdfUrl }}">تحميل PDF</a>
-        @isset($backUrl)<a href="{{ $backUrl }}">رجوع</a>@endisset
+        <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
+        <a href="{{ $pdfUrl }}">{{ __('تحميل PDF') }}</a>
+        @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
     @if ($respond)
         <div class="respond">
-            <b>هل توافق على هذا العرض؟</b>
-            <div class="muted" style="margin-top:4px">موافقتك تُبلغ فريق {{ $est->name }} لتأكيد الطلب وحجز الكميات@if ($q->valid_until) — العرض صالح حتى <span dir="ltr">{{ $q->valid_until->format('Y-m-d') }}</span>@endif.</div>
+            <b>{{ __('هل توافق على هذا العرض؟') }}</b>
+            <div class="muted" style="margin-top:4px">{{ __('موافقتك تُبلغ فريق :name لتأكيد الطلب وحجز الكميات', ['name' => $est->name]) }}@if ($q->valid_until) — {{ __('العرض صالح حتى') }} <span dir="ltr">{{ $q->valid_until->format('Y-m-d') }}</span>@endif.</div>
             <form method="POST" action="{{ route('quotations.public.respond', $q->public_token) }}" style="margin-top:10px">
                 @csrf
-                <input name="reason" maxlength="255" placeholder="ملاحظة أو سبب الرفض (اختياري)">
-                <button name="decision" value="accept" class="accept">أوافق على العرض</button>
-                <button name="decision" value="reject">رفض</button>
+                <input name="reason" maxlength="255" placeholder="{{ __('ملاحظة أو سبب الرفض (اختياري)') }}">
+                <button name="decision" value="accept" class="accept">{{ __('أوافق على العرض') }}</button>
+                <button name="decision" value="reject">{{ __('رفض') }}</button>
             </form>
         </div>
     @endif

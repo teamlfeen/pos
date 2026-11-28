@@ -31,7 +31,7 @@ class LedgerAudit
             ->where('e.establishment_id', $estId)->where('e.status', 'posted')
             ->groupBy('journal_lines.journal_entry_id')->havingRaw('ABS(SUM(debit) - SUM(credit)) > 0.005')->pluck('journal_lines.journal_entry_id');
         $add('entries', 'توازن القيود (المدين = الدائن)', null, null,
-            $unbalanced->isEmpty() ? 'كل القيود متوازنة.' : $unbalanced->count().' قيد غير متوازن.', $unbalanced->isEmpty());
+            $unbalanced->isEmpty() ? __('كل القيود متوازنة.') : __(':count قيد غير متوازن.', ['count' => $unbalanced->count()]), $unbalanced->isEmpty());
 
         // 2) مستندات مرحّلة بدون قيد
         $missing = fn (string $table, string $morph, array $where) => DB::table($table)->where('establishment_id', $estId)->where($where)
@@ -39,7 +39,7 @@ class LedgerAudit
         $inv = $missing('invoices', 'invoice', [['status', '=', 'issued']]);
         $pur = $missing('purchases', 'purchase', [['status', '=', 'received']]);
         $add('missing', 'مستندات بدون قيد', null, null,
-            $inv + $pur ? trim(($inv ? $inv.' فاتورة بيع ' : '').($pur ? $pur.' فاتورة مشتريات' : '')).' بدون قيد — شغّل إعادة الترحيل.' : 'كل الفواتير المصدرة والمشتريات المستلمة لها قيود.', ($inv + $pur) === 0);
+            $inv + $pur ? __(':docs بدون قيد — شغّل إعادة الترحيل.', ['docs' => trim(($inv ? __(':count فاتورة بيع', ['count' => $inv]).' ' : '').($pur ? __(':count فاتورة مشتريات', ['count' => $pur]) : ''))]) : __('كل الفواتير المصدرة والمشتريات المستلمة لها قيود.'), ($inv + $pur) === 0);
 
         // أرصدة حسابات المراقبة (مدين − دائن)
         $bal = DB::table('journal_lines')->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
@@ -51,21 +51,21 @@ class LedgerAudit
         // 3) الذمم: صافي حسابي العملاء والموردين = مجموع أرصدة الأطراف (مستحق لنا +)
         $parties = (float) DB::table('parties')->where('establishment_id', $estId)->whereNull('deleted_at')->sum('balance');
         $add('parties', 'أرصدة العملاء والموردين', ($bal['receivable'] ?? 0) + ($bal['payable'] ?? 0), $parties,
-            'صافي حسابي العملاء والموردين مقابل مجموع أرصدة الأطراف.');
+            __('صافي حسابي العملاء والموردين مقابل مجموع أرصدة الأطراف.'));
 
         // 4) المخزون: حساب المخزون = الكميات × متوسط التكلفة
         $stock = (float) DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
             ->where('p.establishment_id', $estId)->where('p.type', 'stock')->selectRaw('SUM(stock_levels.quantity * p.cost) v')->value('v');
-        $add('inventory', 'المخزون', $bal['inventory'] ?? 0, $stock, 'حساب المخزون مقابل الكميات الحالية × متوسط التكلفة.');
+        $add('inventory', 'المخزون', $bal['inventory'] ?? 0, $stock, __('حساب المخزون مقابل الكميات الحالية × متوسط التكلفة.'));
 
         // 5) بطاقات الهدايا: الالتزام = أرصدة البطاقات السارية
         $cards = (float) DB::table('gift_cards')->where('establishment_id', $estId)->where('status', 'active')->sum('balance');
-        $add('gift_cards', 'التزام بطاقات الهدايا', -($bal['gift_cards'] ?? 0), $cards, 'حساب الالتزام مقابل أرصدة البطاقات السارية.');
+        $add('gift_cards', 'التزام بطاقات الهدايا', -($bal['gift_cards'] ?? 0), $cards, __('حساب الالتزام مقابل أرصدة البطاقات السارية.'));
 
         // 6) العربون: الالتزام (بدون الضريبة اللي استحقت وقت القبض) = المتبقي من العربون المفتوح
         $deposits = (float) DB::table('customer_deposits')->where('establishment_id', $estId)->where('status', 'open')
             ->selectRaw('SUM((amount - used_amount - refunded_amount) * 100.0 / (100 + vat_rate)) v')->value('v');
-        $add('deposits', 'التزام العربون', -($bal['customer_deposits'] ?? 0), $deposits, 'حساب العربون مقابل المتبقي من العربون المفتوح (قبل الضريبة).');
+        $add('deposits', 'التزام العربون', -($bal['customer_deposits'] ?? 0), $deposits, __('حساب العربون مقابل المتبقي من العربون المفتوح (قبل الضريبة).'));
 
         return $checks;
     }
@@ -84,9 +84,9 @@ class LedgerAudit
         $est->update(['settings' => array_merge($est->settings ?? [], ['ledger_audit' => ['at' => now()->toIso8601String(), 'failed' => $labels]])]);
 
         if ($labels && $labels !== $prev) {
-            $body = $failed->map(fn ($c) => $c['label'].($c['diff'] !== null ? ' (الفرق '.number_format($c['diff'], 2).')' : ''))->implode('، ');
+            $body = $failed->map(fn ($c) => $c['label'].($c['diff'] !== null ? ' '.__('(الفرق :diff)', ['diff' => number_format($c['diff'], 2)]) : ''))->implode('، ');
             User::where('establishment_id', $est->id)->where('is_active', true)->get()->filter(fn ($u) => $u->can('accounting'))
-                ->each(fn ($u) => StaffUpdate::send($u, null, new StaffUpdate('ledger_audit', count($labels).' فحص في سلامة الدفاتر يحتاج مراجعة', $body, 'ledger_audit', 0, 'bad')));
+                ->each(fn ($u) => StaffUpdate::send($u, null, new StaffUpdate('ledger_audit', __(':count فحص في سلامة الدفاتر يحتاج مراجعة', ['count' => count($labels)]), $body, 'ledger_audit', 0, 'bad')));
         }
 
         return $labels;

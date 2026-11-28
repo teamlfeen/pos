@@ -49,10 +49,10 @@ class BudgetController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
             'control' => ['nullable', Rule::in(array_keys(Budgets::CONTROLS))],
             'tolerance_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
-        ], [], ['year' => 'السنة', 'scope' => 'النطاق', 'growth' => 'نسبة النمو']);
+        ], [], ['year' => __('السنة'), 'scope' => __('النطاق'), 'growth' => __('نسبة النمو')]);
         $budget = $this->budgets->create($request->user()->establishment_id, $data, $request->user());
 
-        return redirect()->route('accounting.budgets.edit', $budget)->with('status', 'أُنشئت '.$budget->name.'. راجع الأرقام لكل مركز تكلفة واعتمدها.');
+        return redirect()->route('accounting.budgets.edit', $budget)->with('status', __('أُنشئت :name. راجع الأرقام لكل مركز تكلفة واعتمدها.', ['name' => $budget->name]));
     }
 
     private function period(Request $request, Budget $budget): array
@@ -80,10 +80,10 @@ class BudgetController extends Controller
         $report = $this->budgets->compare($budget, $center, $from, $to);
 
         if ($format = Spreadsheet::format($request->query('export'))) {
-            return Spreadsheet::download('budget-'.$budget->year.'-'.$budget->scope, ['البند', 'الموازنة', 'الفعلي', 'الانحراف', 'الانحراف %', 'التقييم'],
+            return Spreadsheet::download('budget-'.$budget->year.'-'.$budget->scope, [__('البند'), __('الموازنة'), __('الفعلي'), __('الانحراف'), __('الانحراف %'), __('التقييم')],
                 collect($report['rows'])->map(fn ($r) => isset($r['heading']) ? [$r['heading']] : [$r['label'], number_format($r['budget'], 2, '.', ''), number_format($r['actual'], 2, '.', ''), number_format($r['variance'], 2, '.', ''),
-                    $r['pct'] === null ? '' : $r['pct'], $r['favorable'] === null ? '' : ($r['favorable'] ? 'في صالحك' : 'ضدك')]),
-                $format, 'الموازنة '.$budget->year);
+                    $r['pct'] === null ? '' : $r['pct'], $r['favorable'] === null ? '' : ($r['favorable'] ? __('في صالحك') : __('ضدك'))]),
+                $format, __('الموازنة :year', ['year' => $budget->year]));
         }
 
         $overrides = CashMovement::where('establishment_id', $budget->establishment_id)->whereNotNull('budget_overrun')
@@ -115,7 +115,7 @@ class BudgetController extends Controller
         $this->budgets->saveCenter($budget, $request->input('center'), $request->input('cells', []));
         $name = $this->budgets->centers($budget->establishment_id, $budget->scope)[$request->input('center')] ?? '';
 
-        return back()->with('status', 'حُفظت موازنة «'.$name.'».');
+        return back()->with('status', __('حُفظت موازنة «:name».', ['name' => $name]));
     }
 
     public function status(Request $request, Budget $budget): RedirectResponse
@@ -126,7 +126,7 @@ class BudgetController extends Controller
             ? ['status' => 'approved', 'approved_by' => $request->user()->id, 'approved_at' => now()]
             : ['status' => 'draft', 'approved_by' => null, 'approved_at' => null]);
 
-        return back()->with('status', $approve ? 'اعتُمدت '.$budget->name.'.' : 'رجعت '.$budget->name.' مسودة للتعديل.');
+        return back()->with('status', $approve ? __('اعتُمدت :name.', ['name' => $budget->name]) : __('رجعت :name مسودة للتعديل.', ['name' => $budget->name]));
     }
 
     /** رقابة المصروفات تتعدّل حتى بعد الاعتماد (ما تغيّر أرقام الموازنة) */
@@ -136,18 +136,18 @@ class BudgetController extends Controller
         $data = $request->validate([
             'control' => ['required', Rule::in(array_keys(Budgets::CONTROLS))],
             'tolerance_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
-        ], [], ['tolerance_pct' => 'نسبة السماح']);
+        ], [], ['tolerance_pct' => __('نسبة السماح')]);
         $budget->update(['control' => $data['control'], 'tolerance_pct' => (float) ($data['tolerance_pct'] ?? 0)]);
 
-        return back()->with('status', 'حُفظت رقابة المصروفات: '.Budgets::CONTROLS[$data['control']].'.');
+        return back()->with('status', __('حُفظت رقابة المصروفات: :control.', ['control' => __(Budgets::CONTROLS[$data['control']])]));
     }
 
     public function destroy(Request $request, Budget $budget): RedirectResponse
     {
         $this->own($request, $budget);
-        abort_if($budget->isApproved(), 422, 'الموازنة معتمدة.');
+        abort_if($budget->isApproved(), 422, __('الموازنة معتمدة.'));
         $budget->delete();
 
-        return redirect()->route('accounting.budgets')->with('status', 'حُذفت '.$budget->name.'.');
+        return redirect()->route('accounting.budgets')->with('status', __('حُذفت :name.', ['name' => $budget->name]));
     }
 }

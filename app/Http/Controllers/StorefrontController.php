@@ -97,10 +97,10 @@ class StorefrontController extends Controller
         try {
             $this->orders->cancel($order, ($data['reason'] ?? null) ?: 'ألغاه العميل');
         } catch (ValidationException) {
-            return back()->with('error', 'بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.');
+            return back()->with('error', __('بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.'));
         }
 
-        return back()->with('status', 'تم إلغاء الطلب.');
+        return back()->with('status', __('تم إلغاء الطلب.'));
     }
 
     private function store(string $slug): OnlineStore
@@ -125,7 +125,7 @@ class StorefrontController extends Controller
 
             return [
                 'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
-                'category' => $p->category?->name ?? 'أخرى', 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'category' => $p->category?->name ?? __('أخرى'), 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'stock' => $stock, // null = خدمة بدون مخزون
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();

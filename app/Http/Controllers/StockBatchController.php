@@ -57,6 +57,6 @@ class StockBatchController extends Controller
         DB::transaction(fn () => $stock->move($batch->location_id, $batch->product, -(float) $data['quantity'], 'waste', $batch, $u, null, false, ['batch_no' => $batch->batch_no]));
         Alerts::forget($u);
 
-        return back()->with('status', 'تم إتلاف '.rtrim(rtrim(number_format((float) $data['quantity'], 3, '.', ''), '0'), '.').' من الدفعة '.$batch->batch_no.' — «'.$batch->product->name.'».');
+        return back()->with('status', __('تم إتلاف :qty من الدفعة :batch — «:product».', ['qty' => rtrim(rtrim(number_format((float) $data['quantity'], 3, '.', ''), '0'), '.'), 'batch' => $batch->batch_no, 'product' => $batch->product->name]));
     }
 }

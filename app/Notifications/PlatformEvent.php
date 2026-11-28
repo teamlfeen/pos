@@ -19,11 +19,11 @@ class PlatformEvent extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $mail = (new MailMessage)->subject($this->subject.' — '.$this->store->name)->greeting('مرحبًا '.$notifiable->name);
+        $mail = (new MailMessage)->subject($this->subject.' — '.$this->store->name)->greeting(__('مرحبًا :name', ['name' => $notifiable->name]));
         foreach ($this->lines as $line) {
             $mail->line($line);
         }
 
-        return $mail->action('فتح المتجر في لوحة المنصة', route('admin.stores.show', $this->store))->salutation(config('app.name'));
+        return $mail->action(__('فتح المتجر في لوحة المنصة'), route('admin.stores.show', $this->store))->salutation(config('app.name'));
     }
 }

@@ -11,18 +11,18 @@ class SalesReturns extends Report
 {
     public static function key(): string { return 'sales-returns'; }
 
-    public static function title(): string { return 'المرتجعات (إشعارات دائنة)'; }
+    public static function title(): string { return __('المرتجعات (إشعارات دائنة)'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'كل إشعار دائن مع الفاتورة الأصلية والكاشير والمبلغ والضريبة.'; }
+    public static function description(): string { return __('كل إشعار دائن مع الفاتورة الأصلية والكاشير والمبلغ والضريبة.'); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['date' => ['التاريخ', 'datetime'], 'number' => ['الإشعار', 'text'], 'original' => ['الفاتورة الأصلية', 'text'], 'branch' => ['الفرع', 'text'],
-            'cashier' => ['بواسطة', 'text'], 'customer' => ['العميل', 'text'], 'subtotal' => ['قبل الضريبة', 'money'], 'vat' => ['الضريبة', 'money'], 'total' => ['الإجمالي', 'money']];
+        return ['date' => [__('التاريخ'), 'datetime'], 'number' => [__('الإشعار'), 'text'], 'original' => [__('الفاتورة الأصلية'), 'text'], 'branch' => [__('الفرع'), 'text'],
+            'cashier' => [__('بواسطة'), 'text'], 'customer' => [__('العميل'), 'text'], 'subtotal' => [__('قبل الضريبة'), 'money'], 'vat' => [__('الضريبة'), 'money'], 'total' => [__('الإجمالي'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -43,9 +43,9 @@ class SalesReturns extends Report
         $sales = (float) $ctx->invoices(DB::table('invoices'))->where('invoices.kind', 'sale')->sum('invoices.total');
 
         return [
-            ['عدد المرتجعات', $rows->count(), 'int', null],
-            ['قيمة المرتجعات', $t['total'] ?? 0, 'money', 'bad'],
-            ['نسبة المرتجع من المبيعات', $sales > 0 ? round(($t['total'] ?? 0) / $sales * 100, 1) : 0, 'percent', null],
+            [__('عدد المرتجعات'), $rows->count(), 'int', null],
+            [__('قيمة المرتجعات'), $t['total'] ?? 0, 'money', 'bad'],
+            [__('نسبة المرتجع من المبيعات'), $sales > 0 ? round(($t['total'] ?? 0) / $sales * 100, 1) : 0, 'percent', null],
         ];
     }
 }

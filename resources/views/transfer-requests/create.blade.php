@@ -1,50 +1,50 @@
-<x-layouts.app title="طلب تحويل مخزون">
-    <x-slot:actions><a href="{{ route('transfer-requests.index') }}" class="btn btn-ghost">رجوع</a></x-slot:actions>
+<x-layouts.app :title="__('طلب تحويل مخزون')">
+    <x-slot:actions><a href="{{ route('transfer-requests.index') }}" class="btn btn-ghost">{{ __('رجوع') }}</a></x-slot:actions>
 
     <form method="POST" action="{{ route('transfer-requests.store') }}" class="grid gap-4 lg:grid-cols-3">
         @csrf
         <div class="space-y-4 lg:col-span-2">
             <div class="card">
                 <div class="mb-3 grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="tq-to">يستلم في (موقعك)</label>
+                    <div><label class="label" for="tq-to">{{ __('يستلم في (موقعك)') }}</label>
                         <select id="tq-to" name="to_location_id" class="input" required>@foreach ($mine as $l)<option value="{{ $l->id }}" @selected(old('to_location_id', $to?->id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select></div>
-                    <div><label class="label" for="tq-from">مطلوب من</label>
+                    <div><label class="label" for="tq-from">{{ __('مطلوب من') }}</label>
                         <select id="tq-from" name="from_location_id" class="input" required>@foreach ($all as $l)<option value="{{ $l->id }}" @selected(old('from_location_id', $from?->id) == $l->id)>{{ $l->branch->name }} — {{ $l->name }}</option>@endforeach</select></div>
                 </div>
-                <label class="label" for="tq-search">أضف صنفًا</label>
-                <input id="tq-search" class="input" list="tq-products" placeholder="اسم الصنف أو الرمز ثم Enter" autocomplete="off">
+                <label class="label" for="tq-search">{{ __('أضف صنفًا') }}</label>
+                <input id="tq-search" class="input" list="tq-products" placeholder="{{ __('اسم الصنف أو الرمز ثم Enter') }}" autocomplete="off">
                 <div class="mt-3 overflow-x-auto">
                     <table class="table max-sm:[&_td]:px-1.5">
-                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">الصنف</th><th class="text-end">عند المصدر</th><th class="text-end max-sm:hidden">لدى فرعك</th><th class="w-24">الكمية</th><th class="min-w-32">ملاحظة</th><th></th></tr></thead>
+                        <thead><tr><th class="w-8 max-sm:hidden">#</th><th class="min-w-32">{{ __('الصنف') }}</th><th class="text-end">{{ __('عند المصدر') }}</th><th class="text-end max-sm:hidden">{{ __('لدى فرعك') }}</th><th class="w-24">{{ __('الكمية') }}</th><th class="min-w-32">{{ __('ملاحظة') }}</th><th></th></tr></thead>
                         <tbody id="tq-lines"></tbody>
                     </table>
                 </div>
-                <div id="tq-empty" class="py-6 text-center text-sm text-slate-500">ابحث عن صنف وأضفه — يظهر رصيده عند الموقع المطلوب منه وعندك.</div>
+                <div id="tq-empty" class="py-6 text-center text-sm text-slate-500">{{ __('ابحث عن صنف وأضفه — يظهر رصيده عند الموقع المطلوب منه وعندك.') }}</div>
                 <template id="tq-row"><tr>
                     <td data-n class="text-slate-400 tabular-nums max-sm:hidden"></td>
                     <td><div data-name class="font-medium"></div><div data-unit class="text-xs text-slate-500"></div><input type="hidden" data-f="product_id"></td>
                     <td data-src class="text-end tabular-nums"></td>
                     <td data-dst class="text-end tabular-nums text-slate-500 max-sm:hidden"></td>
                     <td><input data-f="quantity" type="number" step="any" min="0.001" class="input !px-2 !py-1 text-sm" dir="ltr" required></td>
-                    <td><input data-f="note" maxlength="300" class="input !px-2 !py-1 text-sm" placeholder="اختياري"></td>
-                    <td><button type="button" data-del class="text-rose-600" aria-label="حذف">✕</button></td>
+                    <td><input data-f="note" maxlength="300" class="input !px-2 !py-1 text-sm" placeholder="{{ __('اختياري') }}"></td>
+                    <td><button type="button" data-del class="text-rose-600" aria-label="{{ __('حذف') }}">✕</button></td>
                 </tr></template>
             </div>
         </div>
 
         <div class="space-y-4">
             <div class="card grid gap-3">
-                <div><span class="label">الأولوية</span>
+                <div><span class="label">{{ __('الأولوية') }}</span>
                     <div class="grid grid-cols-2 gap-2 text-sm">
                         @foreach (['normal' => 'عادي', 'urgent' => 'عاجل'] as $k => $l)
-                            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 has-[:checked]:border-slate-900 has-[:checked]:font-semibold dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="priority" value="{{ $k }}" @checked(old('priority', 'normal') === $k)> {{ $l }}</label>
+                            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 p-2 has-[:checked]:border-slate-900 has-[:checked]:font-semibold dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="priority" value="{{ $k }}" @checked(old('priority', 'normal') === $k)> {{ __($l) }}</label>
                         @endforeach
                     </div></div>
-                <div><label class="label" for="tq-need">مطلوب قبل (اختياري)</label><input id="tq-need" name="needed_by" type="date" class="input" dir="ltr" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('needed_by') }}"></div>
-                <div><label class="label" for="tq-notes">ملاحظات للمرسل</label><textarea id="tq-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
+                <div><label class="label" for="tq-need">{{ __('مطلوب قبل (اختياري)') }}</label><input id="tq-need" name="needed_by" type="date" class="input" dir="ltr" min="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('needed_by') }}"></div>
+                <div><label class="label" for="tq-notes">{{ __('ملاحظات للمرسل') }}</label><textarea id="tq-notes" name="notes" rows="3" class="input" maxlength="1000">{{ old('notes') }}</textarea></div>
                 @if ($errors->any())<div class="rounded-lg bg-rose-50 p-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
-                <button class="btn btn-primary">إرسال الطلب</button>
-                <p class="text-xs text-slate-500">يصرف أمين مخزون الموقع المطلوب منه الطلب (ويمكنه تعديل الكميات) فيتحول إلى تحويل مخزون، وتستلمه عند وصوله. تابع حالته من هنا أو من التطبيق.</p>
+                <button class="btn btn-primary">{{ __('إرسال الطلب') }}</button>
+                <p class="text-xs text-slate-500">{{ __('يصرف أمين مخزون الموقع المطلوب منه الطلب (ويمكنه تعديل الكميات) فيتحول إلى تحويل مخزون، وتستلمه عند وصوله. تابع حالته من هنا أو من التطبيق.') }}</p>
             </div>
         </div>
     </form>
@@ -78,7 +78,7 @@
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = +q.value + 1; } else addRow(p);
         };
         addEventListener('DOMContentLoaded', () => productFinder.attach(document.getElementById('tq-search'), {items: tqProducts, onPick: pick, add: false,
-            meta: p => [p.sku && '#' + p.sku, p.unit, 'عند المصدر ' + (+p.src || 0), 'عند الطالب ' + (+p.dst || 0)].filter(Boolean).join(' · ')}));
+            meta: p => [p.sku && '#' + p.sku, p.unit, __('عند المصدر') + ' ' + (+p.src || 0), __('عند الطالب') + ' ' + (+p.dst || 0)].filter(Boolean).join(' · ')}));
         // تغيير الموقع يعيد تحميل الأرصدة (بدون ما يضيع اللي أضفته)
         ['tq-to', 'tq-from'].forEach(id => document.getElementById(id).addEventListener('change', () => {
             const q = new URLSearchParams({to: document.getElementById('tq-to').value, from: document.getElementById('tq-from').value});

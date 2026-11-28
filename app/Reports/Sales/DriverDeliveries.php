@@ -13,18 +13,18 @@ class DriverDeliveries extends Report
 {
     public static function key(): string { return 'driver-deliveries'; }
 
-    public static function title(): string { return 'أداء المندوبين'; }
+    public static function title(): string { return __('أداء المندوبين'); }
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return 'لكل مندوب: الطلبات المسلّمة، متوسط دقائق التوصيل من الخروج، نسبة التسليم ضمن مدة المنطقة، المحصّل نقدًا وبالشبكة، والنقد الذي ما زال في عهدته.'; }
+    public static function description(): string { return __('لكل مندوب: الطلبات المسلّمة، متوسط دقائق التوصيل من الخروج، نسبة التسليم ضمن مدة المنطقة، المحصّل نقدًا وبالشبكة، والنقد الذي ما زال في عهدته.'); }
 
     public function filters(): array { return ['range', 'branch']; }
 
     public function columns(ReportContext $ctx): array
     {
-        return ['driver' => ['المندوب', 'text'], 'orders' => ['المسلّمة', 'int'], 'avg' => ['متوسط التوصيل (دقيقة)', 'text'], 'on_time' => ['ضمن المدة', 'text'],
-            'fees' => ['رسوم التوصيل', 'money'], 'cash' => ['نقدًا', 'money'], 'card' => ['شبكة', 'money'], 'total' => ['المحصّل', 'money'], 'custody' => ['في عهدته الآن', 'money']];
+        return ['driver' => [__('المندوب'), 'text'], 'orders' => [__('المسلّمة'), 'int'], 'avg' => [__('متوسط التوصيل (دقيقة)'), 'text'], 'on_time' => [__('ضمن المدة'), 'text'],
+            'fees' => [__('رسوم التوصيل'), 'money'], 'cash' => [__('نقدًا'), 'money'], 'card' => [__('شبكة'), 'money'], 'total' => [__('المحصّل'), 'money'], 'custody' => [__('في عهدته الآن'), 'money']];
     }
 
     public function rows(ReportContext $ctx): Collection
@@ -61,10 +61,10 @@ class DriverDeliveries extends Report
         $mins = $rows->flatMap(fn ($r) => $r['_mins']);
 
         return [
-            ['التوصيلات', (int) $rows->sum('orders'), 'int', null],
-            ['المحصّل', round((float) $rows->sum('total'), 2), 'money', 'good'],
-            ['متوسط زمن التوصيل (دقيقة)', $mins->isNotEmpty() ? round($mins->avg(), 1) : 0, 'qty', null],
-            ['نقد في عهدة المندوبين', round((float) $rows->sum('custody'), 2), 'money', $rows->sum('custody') > 0 ? 'warn' : null],
+            [__('التوصيلات'), (int) $rows->sum('orders'), 'int', null],
+            [__('المحصّل'), round((float) $rows->sum('total'), 2), 'money', 'good'],
+            [__('متوسط زمن التوصيل (دقيقة)'), $mins->isNotEmpty() ? round($mins->avg(), 1) : 0, 'qty', null],
+            [__('نقد في عهدة المندوبين'), round((float) $rows->sum('custody'), 2), 'money', $rows->sum('custody') > 0 ? 'warn' : null],
         ];
     }
 }
