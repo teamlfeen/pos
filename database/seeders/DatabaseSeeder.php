@@ -275,6 +275,12 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->seedPlatform($est);
+
+        // حساب الفحص الآلي (سكربتات اللقطات)، حتى لا يتغير حساب المدير الذي يجرب به صاحب المشروع
+        if (! app()->runningUnitTests()) {
+            $qa = User::create(['establishment_id' => $est->id, 'name' => 'حساب الفحص', 'email' => 'qa@sabeel.test', 'role' => 'owner', 'password' => 'Qa@12345']);
+            Branch::where('establishment_id', $est->id)->get()->each(fn ($b) => $b->users()->attach($qa->id, ['role' => 'owner']));
+        }
     }
 
     /** المنصة: المنشأة التجريبية على الاشتراك الكامل (سنوي مدفوع، والضمان ساري)، ومتجر جديد بانتظار الدفع، ومشرف للمنصة */
