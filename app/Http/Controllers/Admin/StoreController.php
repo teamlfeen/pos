@@ -79,11 +79,12 @@ class StoreController extends Controller
         $data = $request->validate([
             'plan_id' => ['required', Rule::exists('plans', 'id')],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
-            'status' => ['required', Rule::in(['trial', 'active', 'cancelled'])],
+            'status' => ['required', Rule::in(['pending', 'trial', 'active', 'cancelled'])],
+            'pay_by' => ['nullable', 'date', 'required_if:status,pending'],
             'trial_ends_at' => ['nullable', 'date', 'required_if:status,trial'],
             'ends_at' => ['nullable', 'date'],
             'admin_notes' => ['nullable', 'string', 'max:2000'],
-        ], ['trial_ends_at.required_if' => 'حدد نهاية التجربة.']);
+        ], ['trial_ends_at.required_if' => 'حدد نهاية المهلة.', 'pay_by.required_if' => 'حدد آخر موعد للدفع.']);
         $sub = $store->subscription ?? new Subscription(['establishment_id' => $store->id]);
         $sub->fill($data + ['suspend_reason' => null])->save();
 
@@ -113,13 +114,33 @@ class StoreController extends Controller
                 'establishment_id' => $store->id, 'period_from' => $from, 'period_to' => $to,
                 'recorded_by' => $request->user('platform')->id,
             ]);
+            // أول دفعة فعلية تبدأ ضمان الاسترداد، والاشتراك الملغى يعود بدفعة جديدة (والضمان لا يتكرر بعد استرداد سابق)
             $sub->update([
-                'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to,
+                'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
                 'suspend_reason' => null, 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null,
-            ]);
+                'started_at' => $sub->started_at ?? ($data['method'] !== 'free' ? $from : null),
+            ] + ($sub->status === 'cancelled' ? ['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false, 'cancelled_at' => null] : []));
         });
 
         return back()->with('status', 'تم تسجيل الدفعة وتفعيل الاشتراك.');
+    }
+
+    /** تنفيذ طلب الإلغاء بالضمان: يُسجَّل المبلغ المحوَّل ومرجعه، ويُلغى الاشتراك فيتوقف الدخول */
+    public function refund(Request $request, Establishment $store): RedirectResponse
+    {
+        $sub = $store->subscription;
+        abort_unless($sub && $sub->hasOpenCancellation() && $sub->cancel_refund, 404);
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0', 'max:'.$sub->paidTotal()],
+            'reference' => ['required', 'string', 'max:100'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ], [], ['amount' => 'المبلغ المسترد', 'reference' => 'مرجع التحويل']);
+        $sub->update([
+            'status' => 'cancelled', 'cancelled_at' => now(), 'refunded_at' => now(), 'refund_amount' => $data['amount'], 'refund_reference' => $data['reference'],
+            'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
+        ]);
+
+        return back()->with('status', 'تم تسجيل الاسترداد وإلغاء الاشتراك.');
     }
 
     public function suspend(Request $request, Establishment $store): RedirectResponse
@@ -135,8 +156,9 @@ class StoreController extends Controller
     {
         $sub = $store->subscription;
         abort_unless($sub && $sub->status === 'suspended', 404);
-        // يعود إلى التجربة إذا لم تُسجَّل له دفعة
-        $sub->update(['status' => $sub->ends_at || $store->subscriptionPayments()->exists() ? 'active' : 'trial', 'suspend_reason' => null]);
+        // يعود إلى حالته قبل الإيقاف: فعال إن دفع، وإلا بانتظار الدفع (أو المهلة التي منحها المشرف)
+        $paid = $sub->ends_at || $store->subscriptionPayments()->exists();
+        $sub->update(['status' => $paid ? 'active' : ($sub->pay_by ? 'pending' : 'trial'), 'suspend_reason' => null]);
 
         return back()->with('status', 'تم تشغيل المتجر.');
     }

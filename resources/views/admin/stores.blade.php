@@ -48,6 +48,6 @@
         <div><label class="label">كلمة المرور</label><input name="password" class="input" dir="ltr" required minlength="8" autocomplete="new-password"></div>
         <div><label class="label">الباقة</label><select name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}" @selected($p->is_featured)>{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">الدورة</label><select name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-        <div><label class="label">أيام التجربة</label><input name="trial_days" type="number" min="0" max="365" value="{{ config('platform.trial_days') }}" class="input"></div>
+        <div><label class="label">مهلة قبل الدفع (أيام)</label><input name="trial_days" type="number" min="0" max="365" value="0" class="input"><p class="mt-1 text-xs text-slate-500">0 = بانتظار الدفع (المهلة الافتراضية {{ config('platform.payment_days') }} أيام).</p></div>
     </x-form-dialog>
 </x-layouts.admin>

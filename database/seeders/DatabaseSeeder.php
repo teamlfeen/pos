@@ -277,22 +277,22 @@ class DatabaseSeeder extends Seeder
         $this->seedPlatform($est);
     }
 
-    /** المنصة: المنشأة التجريبية على الباقة المتقدمة (فعالة سنة)، ومتجر في التجربة، ومشرف للمنصة */
+    /** المنصة: المنشأة التجريبية على الاشتراك الكامل (سنوي مدفوع، والضمان ساري)، ومتجر جديد بانتظار الدفع، ومشرف للمنصة */
     private function seedPlatform(Establishment $est): void
     {
         \App\Models\Plan::seedDefaults();
-        $plans = \App\Models\Plan::query()->pluck('id', 'code');
+        $plan = \App\Models\Plan::current();
         \App\Models\Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
-            'plan_id' => $plans['enterprise'], 'status' => 'active', 'cycle' => 'yearly', 'ends_at' => now()->addYear(),
+            'plan_id' => $plan->id, 'status' => 'active', 'cycle' => 'yearly', 'ends_at' => now()->addYear(), 'started_at' => now(),
         ]);
         \App\Models\SubscriptionPayment::create([
-            'establishment_id' => $est->id, 'plan_id' => $plans['enterprise'], 'cycle' => 'yearly', 'periods' => 1, 'amount' => 3990,
+            'establishment_id' => $est->id, 'plan_id' => $plan->id, 'cycle' => 'yearly', 'periods' => 1, 'amount' => $plan->price_yearly,
             'method' => 'transfer', 'reference' => 'TRX-1001', 'period_from' => now(), 'period_to' => now()->addYear(),
         ]);
         app(\App\Platform\StoreProvisioner::class)->create([
             'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@sabeel.test', 'phone' => '0551234567',
             'password' => 'Trial@123', 'city' => 'جدة',
-        ], \App\Models\Plan::query()->where('code', 'basic')->first());
+        ], $plan);
         \App\Models\PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
     }
 

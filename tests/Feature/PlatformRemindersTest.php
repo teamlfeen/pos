@@ -116,19 +116,47 @@ class PlatformRemindersTest extends TestCase
 
         $this->post('/signup', [
             'store_name' => 'متجر التنبيه', 'owner_name' => 'سارة', 'email' => 'alert@store.test', 'phone' => '0501112299', 'city' => 'جدة',
-            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => 'basic', 'cycle' => 'monthly', 'terms' => '1',
-        ])->assertRedirect(route('dashboard'));
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
+        ])->assertRedirect(route('subscription.show'));
         Notification::assertSentTo($admin, PlatformEvent::class, function (PlatformEvent $n) use ($admin) {
             $mail = $n->toMail($admin);
 
             return $n->store->name === 'متجر التنبيه' && str_contains(implode(' ', $mail->introLines), 'alert@store.test')
+                && str_contains(implode(' ', $mail->introLines), 'ينتظر الدفع الأول')
                 && $mail->actionUrl === route('admin.stores.show', $n->store);
         });
 
-        $plan = Plan::where('code', '!=', 'basic')->where('is_active', true)->first();
+        $plan = Plan::create(['code' => 'pro', 'name' => 'المتقدمة', 'price_monthly' => 199, 'price_yearly' => 1990]);
         $this->post(route('subscription.request'), ['plan_id' => $plan->id, 'cycle' => 'yearly'])->assertRedirect();
         Notification::assertSentToTimes($admin, PlatformEvent::class, 2);
         Notification::assertSentTo($admin, PlatformEvent::class, fn (PlatformEvent $n) => str_contains(implode(' ', $n->toMail($admin)->introLines), $plan->name));
         Notification::assertNotSentTo($off, PlatformEvent::class);
+    }
+
+    public function test_owner_is_reminded_before_the_first_payment_is_due(): void
+    {
+        Notification::fake();
+        $owner = $this->trialOwner();
+        $sub = $this->sub($owner);
+        $this->assertSame('pending', $sub->status);
+        $sub->update(['pay_by' => now()->addDays(2)]);
+        $this->artisan('platform:remind')->assertSuccessful();
+        Notification::assertSentTo($owner, \App\Notifications\SubscriptionEnding::class, fn ($n) => $n->title() === 'تنتهي مهلة دفع الاشتراك بعد يومين' && str_contains($n->body(), 'أكمل الدفع'));
+    }
+
+    public function test_admins_are_told_about_a_guarantee_cancellation(): void
+    {
+        Notification::fake();
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $owner = $this->trialOwner();
+        $sub = $this->sub($owner);
+        \App\Models\SubscriptionPayment::create(['establishment_id' => $owner->establishment_id, 'plan_id' => $sub->plan_id, 'cycle' => 'yearly', 'amount' => 990, 'period_from' => now(), 'period_to' => now()->addYear()]);
+        $sub->update(['status' => 'active', 'ends_at' => now()->addYear(), 'started_at' => now()]);
+        $this->actingAs($owner)->post(route('subscription.cancel'), ['reason' => 'غالٍ', 'confirm' => '1'])->assertSessionHasNoErrors();
+        Notification::assertSentTo($admin, PlatformEvent::class, fn (PlatformEvent $n) => str_contains(implode(' ', $n->toMail($admin)->introLines), '990.00'));
+        // ولا يُذكَّر المالك بانتهاء اشتراك ألغاه
+        $sub->update(['ends_at' => now()->addDays(2)]);
+        $this->artisan('platform:remind')->assertSuccessful();
+        Notification::assertNotSentTo($owner, \App\Notifications\SubscriptionEnding::class);
     }
 }

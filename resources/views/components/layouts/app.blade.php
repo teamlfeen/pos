@@ -269,11 +269,13 @@
                 @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset
             </div>
             @php $platformSub = \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
-            @if ($platformSub && in_array($platformSub->state(), ['trial', 'grace'], true) && ! request()->routeIs('subscription.*'))
+            @if ($platformSub && in_array($platformSub->state(), ['pending', 'trial', 'grace'], true) && ! request()->routeIs('subscription.*'))
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>
-                        @if ($platformSub->state() === 'trial')
-                            {{ __('فترة التجربة المجانية لباقة «:plan»: المتبقي :days.', ['plan' => $platformSub->plan->name, 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
+                        @if ($platformSub->state() === 'pending')
+                            {{ __('اشتراكك بانتظار الدفع: أكمل التحويل قبل :date ليستمر الدخول، ومعه ضمان استرداد كامل لمدة سنتين.', ['date' => $platformSub->pay_by->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
+                        @elseif ($platformSub->state() === 'trial')
+                            {{ __('مهلة اشتراك «:plan» قبل الدفع: المتبقي :days.', ['plan' => $platformSub->plan->name, 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
                         @else
                             {{ __('انتهت الفترة المدفوعة في :date. جدّد الاشتراك قبل إيقاف الدخول.', ['date' => $platformSub->ends_at->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
                         @endif

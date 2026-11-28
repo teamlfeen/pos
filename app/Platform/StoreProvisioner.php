@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * إنشاء متجر جديد جاهز للبيع: المنشأة، والمالك، وفرع رئيسي بمعرض ومستودع وقسم،
- * وصندوق بحساب نقدية، والضرائب والأدوار ودليل الحسابات الافتراضية، واشتراك تجربة.
+ * وصندوق بحساب نقدية، والضرائب والأدوار ودليل الحسابات الافتراضية، واشتراك بانتظار الدفع الأول
+ * (أو مهلة يحددها مشرف المنصة بـ trialDays).
  */
 class StoreProvisioner
 {
@@ -67,10 +68,11 @@ class StoreProvisioner
 
             Chart::ensure($est->id);
 
-            Subscription::create([
-                'establishment_id' => $est->id, 'plan_id' => $plan->id, 'status' => 'trial', 'cycle' => $cycle,
-                'trial_ends_at' => now()->addDays($trialDays ?? (int) config('platform.trial_days')),
-            ]);
+            // لا تجربة مجانية: المتجر يُجهَّز فورًا، والدخول مستمر حتى مهلة الدفع الأول، والطلب يصل إلى المشرف ليؤكد التحويل
+            Subscription::create(['establishment_id' => $est->id, 'plan_id' => $plan->id, 'cycle' => $cycle] + ($trialDays
+                ? ['status' => 'trial', 'trial_ends_at' => now()->addDays($trialDays)]
+                : ['status' => 'pending', 'pay_by' => now()->addDays((int) config('platform.payment_days')),
+                    'requested_plan_id' => $plan->id, 'requested_cycle' => $cycle, 'requested_at' => now()]));
 
             return $owner;
         });

@@ -73,28 +73,48 @@ class Plan extends Model
         return static::query()->where('is_active', true)->orderBy('sort')->orderBy('id')->get();
     }
 
-    /** الباقات الافتراضية (مرة واحدة إذا كان الجدول فارغًا) */
+    /** رمز الاشتراك الواحد الذي يُعرض للبيع (قرار حسن 28/11: اشتراك واحد بكل المزايا) */
+    public const SINGLE = 'sabeel';
+
+    /** صف الاشتراك الواحد: كل المزايا، بلا حدود للفروع والمستخدمين والصناديق */
+    public static function singleRow(): array
+    {
+        return [
+            'code' => self::SINGLE, 'name' => 'الاشتراك الكامل', 'name_en' => 'All-in-one',
+            'tagline' => 'كل مزايا النظام لمتجرك، بلا حد للفروع والمستخدمين والصناديق',
+            'tagline_en' => 'Every feature for your store, with no limit on branches, users or registers',
+            'price_monthly' => 99, 'price_yearly' => 990, 'max_branches' => null, 'max_users' => null, 'max_registers' => null,
+            'features' => [
+                'نقطة بيع سريعة باللمس والباركود', 'فواتير ضريبية متوافقة مع هيئة الزكاة (المرحلة الثانية)', 'المخزون والمشتريات والموردون',
+                'العملاء والمرتجعات وبرنامج الولاء', 'المحاسبة والقيود التلقائية والقوائم المالية', 'الموارد البشرية والرواتب',
+                'المتجر الإلكتروني وربط زد وسلة', 'تطبيق الموظفين وربط أجهزة مدى', 'تقارير المبيعات والأرباح', 'التحديثات والدعم الفني',
+            ],
+            'features_en' => [
+                'Fast touch and barcode point of sale', 'ZATCA-compliant tax invoices (Phase 2)', 'Inventory, purchasing and suppliers',
+                'Customers, returns and loyalty program', 'Accounting with automatic journal entries and financial statements', 'HR and payroll',
+                'Online store with Zid and Salla integration', 'Staff app and Mada terminal integration', 'Sales and profit reports', 'Updates and technical support',
+            ],
+            'is_active' => true, 'is_featured' => true, 'sort' => 0,
+        ];
+    }
+
+    /** الاشتراك المعروض للبيع: الواحد إن كان مفعّلًا، وإلا أول باقة مفعلة */
+    public static function current(): ?self
+    {
+        return static::query()->where('code', self::SINGLE)->where('is_active', true)->first() ?? static::forPricing()->first();
+    }
+
+    /** الباقة الافتراضية (مرة واحدة إذا كان الجدول فارغًا) */
     public static function seedDefaults(): void
     {
         if (static::query()->exists()) {
             return;
         }
-        $withEnglish = \Illuminate\Support\Facades\Schema::hasColumn('plans', 'name_en');
-        $core = ['نقطة بيع سريعة باللمس والباركود', 'فواتير ضريبية متوافقة مع هيئة الزكاة (المرحلة الثانية)', 'المخزون والمشتريات والموردون', 'العملاء والمرتجعات', 'تقارير المبيعات والأرباح'];
-        $rows = [
-            ['basic', 'الأساسية', 'لمحل واحد يبدأ البيع اليوم', 99, 990, 1, 3, 1, $core, false],
-            ['pro', 'المتقدمة', 'للمتاجر النامية بأكثر من فرع', 199, 1990, 3, 10, 6, [...$core, 'المحاسبة والقيود التلقائية والقوائم المالية', 'الموارد البشرية والرواتب', 'العروض الترويجية وبرنامج الولاء', 'المتجر الإلكتروني وطلبات التوصيل', 'ربط أجهزة مدى'], true],
-            ['enterprise', 'المؤسسات', 'للسلاسل والمستودعات المتعددة', 399, 3990, null, null, null, [...$core, 'كل مزايا الباقة المتقدمة', 'فروع ومستخدمون وصناديق بلا حد', 'ربط زد وسلة', 'واجهة API لتطبيقات الموظفين', 'الموازنات ومراكز التكلفة والأصول الثابتة', 'دعم فني بأولوية'], false],
-        ];
-        foreach ($rows as $i => [$code, $name, $tagline, $m, $y, $b, $u, $r, $features, $featured]) {
-            // مايقريشن المنصة الأول يستدعي هذه الدالة قبل إضافة الأعمدة الإنجليزية، ومايقريشنها يملؤها بعد ذلك
-            [$nameEn, $taglineEn, $featuresEn] = self::DEFAULTS_EN[$code];
-            $english = $withEnglish ? ['name_en' => $nameEn, 'tagline_en' => $taglineEn, 'features_en' => $featuresEn] : [];
-            static::query()->create($english + [
-                'code' => $code, 'name' => $name, 'tagline' => $tagline, 'price_monthly' => $m, 'price_yearly' => $y,
-                'max_branches' => $b, 'max_users' => $u, 'max_registers' => $r, 'features' => $features,
-                'is_featured' => $featured, 'sort' => $i + 1,
-            ]);
+        $row = self::singleRow();
+        // مايقريشن المنصة الأول يستدعي هذه الدالة قبل إضافة الأعمدة الإنجليزية
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('plans', 'name_en')) {
+            unset($row['name_en'], $row['tagline_en'], $row['features_en']);
         }
+        static::query()->create($row);
     }
 }

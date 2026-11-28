@@ -25,7 +25,8 @@ class DashboardController extends Controller
             'revenueMonth' => (float) SubscriptionPayment::where('created_at', '>=', now()->startOfMonth())->sum('amount'),
             'signupsMonth' => Establishment::where('created_at', '>=', now()->startOfMonth())->count(),
             'requests' => $subs->whereNotNull('requested_plan_id')->sortBy('requested_at')->values()->load('requestedPlan'),
-            'ending' => $subs->filter(fn ($s) => in_array($s->state(), ['trial', 'active', 'grace'], true) && $s->endsOn() && $s->endsOn()->lte(now()->addDays(7)))
+            'refunds' => $subs->filter(fn ($s) => $s->hasOpenCancellation() && $s->cancel_refund)->sortBy('cancel_requested_at')->values(),
+            'ending' => $subs->filter(fn ($s) => in_array($s->state(), ['pending', 'trial', 'active', 'grace'], true) && $s->endsOn() && $s->endsOn()->lte(now()->addDays(7)))
                 ->sortBy(fn ($s) => $s->endsOn())->values(),
             'recent' => Establishment::with('subscription.plan')->latest('id')->limit(8)->get(),
         ]);

@@ -11,13 +11,13 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** صفحة الاشتراك للمالك: الباقة والحالة والاستهلاك وطلب الترقية أو التجديد */
+/** صفحة الاشتراك للمالك: الباقة والحالة والاستهلاك، وطلب التجديد، والإلغاء مع ضمان الاسترداد */
 class SubscriptionController extends Controller
 {
     public function show(Request $request, PlanLimits $limits): View
     {
         $est = $request->user()->establishment;
-        $sub = $est->subscription?->load('plan', 'requestedPlan');
+        $sub = Subscription::query()->with('plan', 'requestedPlan')->where('establishment_id', $est->id)->first();
 
         return view('subscription', [
             'sub' => $sub,
@@ -25,6 +25,7 @@ class SubscriptionController extends Controller
             'plans' => Plan::forPricing(),
             'payments' => $est->subscriptionPayments()->with('plan')->latest('id')->limit(12)->get(),
             'canManage' => $request->user()->isOwner(),
+            'paid' => $sub?->paidTotal() ?? 0,
         ]);
     }
 
@@ -49,5 +50,47 @@ class SubscriptionController extends Controller
             ->update(['requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
 
         return back()->with('status', __('تم إلغاء الطلب.'));
+    }
+
+    /**
+     * إلغاء الاشتراك في أي وقت: في مدة الضمان يُسترد كامل المدفوع ويتوقف الدخول عند تنفيذ الاسترداد،
+     * وبعدها يبقى الاشتراك حتى نهاية الفترة المدفوعة بلا تجديد. ومن لم يدفع بعد يُلغى اشتراكه فورًا.
+     */
+    public function cancel(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $sub = Subscription::query()->where('establishment_id', $request->user()->establishment_id)->firstOrFail();
+        abort_if($sub->hasOpenCancellation() || in_array($sub->status, ['cancelled', 'suspended'], true), 422);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+            'confirm' => ['accepted'],
+        ], ['confirm.accepted' => __('أكّد أنك تريد إلغاء الاشتراك.')], ['reason' => __('سبب الإلغاء')]);
+
+        if ($sub->paidTotal() <= 0) {
+            $sub->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_requested_at' => now(), 'cancel_reason' => $data['reason'],
+                'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
+
+            return back()->with('status', __('تم إلغاء الاشتراك. لم تُسجَّل لك أي دفعة، فلا يوجد مبلغ للاسترداد.'));
+        }
+
+        $refund = $sub->inGuarantee();
+        $sub->update(['cancel_requested_at' => now(), 'cancel_reason' => $data['reason'], 'cancel_refund' => $refund,
+            'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
+        app(Reminders::class)->cancellationRequested($sub, $request->user());
+
+        return back()->with('status', $refund
+            ? __('استلمنا طلب الإلغاء. سنحوّل لك كامل ما دفعته (:amount ريال) خلال :days يوم عمل، ويبقى الدخول متاحًا حتى تنفيذ التحويل.', ['amount' => number_format($sub->paidTotal(), 2), 'days' => config('platform.refund_days')])
+            : __('تم إلغاء التجديد. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف.'));
+    }
+
+    /** التراجع عن طلب الإلغاء قبل تنفيذه */
+    public function withdrawCancel(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $sub = Subscription::query()->where('establishment_id', $request->user()->establishment_id)->firstOrFail();
+        abort_unless($sub->hasOpenCancellation(), 404);
+        $sub->update(['cancel_requested_at' => null, 'cancel_reason' => null, 'cancel_refund' => false]);
+
+        return back()->with('status', __('تم التراجع عن الإلغاء، واشتراكك مستمر.'));
     }
 }

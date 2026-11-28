@@ -44,7 +44,7 @@
             <button class="btn btn-primary w-full">{{ __('دخول') }}</button>
         </form>
         @if (config('platform.signup_enabled'))
-            <p class="mt-4 text-center text-sm text-slate-500">{{ __('ليس لديك متجر؟') }} <a href="{{ route('signup') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل متجرك مجانًا') }}</a></p>
+            <p class="mt-4 text-center text-sm text-slate-500">{{ __('ليس لديك متجر؟') }} <a href="{{ route('signup') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل متجرك') }}</a></p>
         @endif
         <button type="button" onclick="toggleTheme()" class="mx-auto mt-4 block text-sm text-slate-500 hover:underline">{{ __('تبديل الوضع الفاتح/الداكن') }}</button>
     </div>

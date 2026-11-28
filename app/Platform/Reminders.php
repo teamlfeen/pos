@@ -31,7 +31,8 @@ class Reminders
             ->with('establishment', 'plan')
             ->where(fn ($q) => $q
                 ->where(fn ($t) => $t->where('status', 'trial')->where('trial_ends_at', '>', $now)->where('trial_ends_at', '<=', $until))
-                ->orWhere(fn ($a) => $a->where('status', 'active')->where('ends_at', '>', $now)->where('ends_at', '<=', $until)))
+                ->orWhere(fn ($p) => $p->where('status', 'pending')->where('pay_by', '>', $now)->where('pay_by', '<=', $until))
+                ->orWhere(fn ($a) => $a->where('status', 'active')->whereNull('cancel_requested_at')->where('ends_at', '>', $now)->where('ends_at', '<=', $until)))
             ->orderBy('id')
             ->each(function (Subscription $sub) use (&$count) {
                 $end = $sub->endsOn();
@@ -54,7 +55,8 @@ class Reminders
         $this->toAdmins(new PlatformEvent($store, 'متجر جديد سجّل في المنصة', [
             'المتجر: '.$store->name.(isset($store->address['city']) ? ' — '.$store->address['city'] : ''),
             'المالك: '.$owner->name.' ('.$owner->email.($owner->phone ? '، '.$owner->phone : '').')',
-            'الباقة: '.$planName.'، وبدأت فترة التجربة '.config('platform.trial_days').' يومًا.',
+            'الاشتراك: '.$planName.'، وينتظر الدفع الأول خلال '.config('platform.payment_days').' أيام.',
+            'سجّل الدفعة من صفحة المتجر بعد تأكيد التحويل.',
         ]));
     }
 
@@ -66,6 +68,18 @@ class Reminders
             'الباقة المطلوبة: '.$sub->requestedPlan->name.'، '.(Subscription::CYCLES[$sub->requested_cycle] ?? $sub->requested_cycle).'.',
             'الطالب: '.$by->name.' ('.$by->email.').',
             'سجّل الدفعة من صفحة المتجر بعد تأكيد التحويل.',
+        ]));
+    }
+
+    public function cancellationRequested(Subscription $sub, User $by): void
+    {
+        $sub->loadMissing('establishment', 'plan');
+        $this->toAdmins(new PlatformEvent($sub->establishment, $sub->cancel_refund ? 'طلب إلغاء واسترداد (ضمان)' : 'طلب إلغاء اشتراك', [
+            'السبب: '.$sub->cancel_reason,
+            $sub->cancel_refund
+                ? 'المبلغ المستحق: '.number_format($sub->paidTotal(), 2).' ريال، يُحوَّل خلال '.config('platform.refund_days').' يوم عمل، ثم يُسجَّل الاسترداد من صفحة المتجر.'
+                : 'خارج مدة الضمان: يبقى الاشتراك حتى نهاية الفترة المدفوعة ثم يتوقف.',
+            'الطالب: '.$by->name.' ('.$by->email.').',
         ]));
     }
 

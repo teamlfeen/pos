@@ -28,7 +28,7 @@ class PlatformTest extends TestCase
     {
         return $this->post('/signup', $over + [
             'store_name' => 'متجر الاختبار', 'owner_name' => 'خالد', 'email' => 'new@store.test', 'phone' => '0501112233',
-            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => 'basic', 'cycle' => 'monthly', 'terms' => '1',
+            'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
         ]);
     }
 
@@ -42,36 +42,68 @@ class PlatformTest extends TestCase
         return User::where('email', 'trial@sabeel.test')->first();
     }
 
-    public function test_home_shows_active_plans_with_prices(): void
+    /** باقات محدودة (الاشتراك الواحد بلا حدود)، لاختبار الحدود وتعدد الباقات */
+    private function limitedPlans(): array
     {
-        Plan::where('code', 'enterprise')->update(['is_active' => false]);
-        $this->get('/')->assertOk()->assertSee('الأساسية')->assertSee('المتقدمة')->assertDontSee('للسلاسل والمستودعات المتعددة')
-            ->assertSee('/signup?plan=basic', false);
+        return [
+            'basic' => Plan::create(['code' => 'basic', 'name' => 'الأساسية', 'tagline' => 'لمحل واحد', 'price_monthly' => 49, 'price_yearly' => 490, 'max_branches' => 1, 'max_users' => 3, 'max_registers' => 1, 'features' => ['نقطة بيع'], 'sort' => 1]),
+            'pro' => Plan::create(['code' => 'pro', 'name' => 'المتقدمة', 'price_monthly' => 199, 'price_yearly' => 1990, 'max_branches' => 3, 'max_users' => 10, 'max_registers' => 6, 'sort' => 2]),
+        ];
+    }
+
+    /** يسجل المشرف دفعة للمتجر فيبدأ الضمان */
+    private function pay(Establishment $est, float $amount = 990, string $cycle = 'yearly'): void
+    {
+        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/payments", ['plan_id' => Plan::current()->id, 'cycle' => $cycle, 'periods' => 1, 'amount' => $amount, 'method' => 'transfer', 'reference' => 'T-'.$amount])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_home_shows_the_single_plan_with_the_refund_guarantee(): void
+    {
+        $this->assertSame(1, Plan::forPricing()->count());
+        $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل لمدة سنتين')
+            ->assertSee('/signup?plan='.Plan::SINGLE, false)->assertSee(route('terms'), false)->assertDontSee('ابدأ التجربة المجانية');
+        $this->get('/signup?cycle=yearly')->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
+            ->assertSee('name="plan" value="'.Plan::SINGLE.'"', false)->assertDontSee('التجربة');
+
+        // لو أضاف المشرف باقات أخرى تُعرض كلها للاختيار
+        $this->limitedPlans();
+        $this->get('/')->assertSee('الأساسية')->assertSee('المتقدمة')->assertSee('/signup?plan=basic', false);
         $this->get('/signup?plan=pro&cycle=yearly')->assertOk()->assertSee('value="pro" checked', false);
     }
 
-    public function test_signup_provisions_a_ready_store_on_trial(): void
+    public function test_terms_pages_explain_the_guarantee(): void
     {
-        $this->signup()->assertRedirect('/');
+        $this->get('/terms')->assertOk()->assertSee('dir="rtl"', false)->assertSee('ضمان الاسترداد الكامل (سنتان)')->assertSee('id="refund"', false)
+            ->assertSee('خلال '.config('platform.refund_days').' يوم عمل');
+        $this->get('/en/terms')->assertOk()->assertSee('dir="ltr"', false)->assertSee('Full refund guarantee (two years)')->assertDontSee('ضمان الاسترداد الكامل');
+    }
+
+    public function test_signup_provisions_a_ready_store_awaiting_payment(): void
+    {
+        $this->signup()->assertRedirect(route('subscription.show'));
         $owner = User::where('email', 'new@store.test')->first();
         $this->assertAuthenticatedAs($owner);
         $this->assertTrue($owner->isOwner());
 
         $est = $owner->establishment;
         $sub = $est->subscription;
-        $this->assertSame('trial', $sub->state());
-        $this->assertSame('basic', $sub->plan->code);
-        $this->assertSame(config('platform.trial_days'), $sub->daysLeft());
+        $this->assertSame('pending', $sub->state());
+        $this->assertSame(Plan::SINGLE, $sub->plan->code);
+        $this->assertSame(config('platform.payment_days'), $sub->daysLeft());
+        $this->assertSame($sub->plan_id, $sub->requested_plan_id); // يظهر للمشرف طلب اشتراك جديد
+        $this->assertNull($sub->started_at);
         $this->assertSame(1, $est->branches()->count());
         $branch = $est->branches()->first();
         $this->assertSame(1, CashRegister::where('branch_id', $branch->id)->count());
         $this->assertTrue(LedgerAccount::where('establishment_id', $est->id)->exists());
         $this->assertTrue($owner->branches()->whereKey($branch->id)->exists());
 
-        // تعمل الشاشات الأساسية من أول دخول، مع تنبيه التجربة
-        $this->get('/')->assertOk()->assertSee('فترة التجربة المجانية');
+        // تعمل الشاشات الأساسية من أول دخول، مع تنبيه الدفع
+        $this->get('/')->assertOk()->assertSee('اشتراكك بانتظار الدفع');
         $this->get('/pos')->assertOk();
-        $this->get('/settings/subscription')->assertOk()->assertSee('الأساسية');
+        $this->get('/settings/subscription')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('بانتظار الدفع')->assertSee('يبدأ الضمان من أول دفعة')
+            ->assertSee(config('platform.bank.iban'));
         // لا يرى بيانات المنشأة الأخرى
         $this->get('/products')->assertOk()->assertDontSee('كيبل USB-C');
     }
@@ -83,21 +115,22 @@ class PlatformTest extends TestCase
         $this->signup(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
         $this->signup(['terms' => null])->assertSessionHasErrors('terms');
         // التسجيل محدود بخمس محاولات في الدقيقة، فالباقة غير الموجودة يغطيها شرط الباقة المفعلة
-        Plan::where('code', 'basic')->update(['is_active' => false]);
+        Plan::where('code', Plan::SINGLE)->update(['is_active' => false]);
         $this->signup()->assertSessionHasErrors('plan');
         $this->assertGuest();
     }
 
-    public function test_expired_trial_blocks_the_app_but_keeps_subscription_page(): void
+    public function test_unpaid_store_is_blocked_after_the_payment_window_but_keeps_subscription_page(): void
     {
         $owner = $this->storeOwner();
-        $owner->establishment->subscription->update(['trial_ends_at' => now()->subMinute()]);
+        $this->assertSame('pending', $owner->establishment->subscription->state());
+        $owner->establishment->subscription->update(['pay_by' => now()->subMinute()]);
 
         $this->actingAs($owner)->get('/pos')->assertRedirect(route('subscription.show'));
         $this->get('/')->assertRedirect(route('subscription.show'));
         $this->get('/settings/subscription')->assertOk()->assertSee('منتهٍ');
-        $this->post('/settings/subscription/request', ['plan_id' => Plan::where('code', 'pro')->value('id'), 'cycle' => 'yearly'])->assertRedirect();
-        $this->assertSame('pro', $owner->establishment->subscription->fresh()->requestedPlan->code);
+        $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertRedirect();
+        $this->assertSame('yearly', $owner->establishment->subscription->fresh()->requested_cycle);
         $this->post('/logout')->assertRedirect('/login');
     }
 
@@ -132,8 +165,10 @@ class PlatformTest extends TestCase
 
     public function test_plan_limits_on_branches_registers_and_users(): void
     {
-        $owner = $this->storeOwner(); // الأساسية: فرع واحد، 3 مستخدمين، صندوق واحد
+        $owner = $this->storeOwner();
+        $plans = $this->limitedPlans(); // الأساسية: فرع واحد، 3 مستخدمين، صندوق واحد
         $est = $owner->establishment;
+        $est->subscription->update(['plan_id' => $plans['basic']->id]);
         $branch = $est->branches()->first();
         $this->actingAs($owner);
 
@@ -151,7 +186,7 @@ class PlatformTest extends TestCase
         $this->assertSame(3, User::where('establishment_id', $est->id)->count());
 
         // الترقية ترفع الحد
-        $est->subscription->update(['plan_id' => Plan::where('code', 'pro')->value('id')]);
+        $est->subscription->update(['plan_id' => $plans['pro']->id]);
         $this->post('/settings/users', $user(3))->assertSessionHasNoErrors();
         $this->post('/settings/manage/branch', ['name' => 'فرع 2', 'code' => 'B2'])->assertSessionHasNoErrors();
     }
@@ -167,16 +202,16 @@ class PlatformTest extends TestCase
         $this->assertAuthenticatedAs($this->admin(), 'platform');
         $this->get('/admin')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/stores')->assertOk()->assertSee('trial@sabeel.test');
-        $this->get('/admin/stores?state=trial')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة سبيل التجارية');
+        $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة سبيل التجارية');
         $this->get('/admin/stores?q=0551234567')->assertOk()->assertSee('بقالة النخيل');
-        $this->get('/admin/plans')->assertOk()->assertSee('المؤسسات');
+        $this->get('/admin/plans')->assertOk()->assertSee('الاشتراك الكامل');
         $this->get('/admin/stores/'.$this->storeOwner()->establishment_id)->assertOk()->assertSee('سعد الحربي');
     }
 
     public function test_admin_records_payment_suspends_and_resumes(): void
     {
         $est = $this->storeOwner()->establishment;
-        $pro = Plan::where('code', 'pro')->first();
+        $pro = Plan::current();
         $est->subscription->update(['requested_plan_id' => $pro->id, 'requested_cycle' => 'yearly', 'requested_at' => now()]);
         $this->actingAs($this->admin(), 'platform');
 
@@ -186,6 +221,9 @@ class PlatformTest extends TestCase
         $this->assertSame('active', $sub->state());
         $this->assertSame($pro->id, $sub->plan_id);
         $this->assertNull($sub->requested_plan_id);
+        $this->assertNull($sub->pay_by);
+        $this->assertTrue($sub->inGuarantee()); // أول دفعة تبدأ ضمان السنتين
+        $this->assertTrue($sub->guaranteeEndsOn()->isSameDay(now()->addDays(config('platform.guarantee_days'))));
         $this->assertTrue($sub->ends_at->between(now()->addYear()->subMinute(), now()->addYear()->addMinute()));
 
         // دفعة ثانية تمدد من نهاية الفترة
@@ -205,21 +243,22 @@ class PlatformTest extends TestCase
     public function test_admin_creates_store_and_edits_plan(): void
     {
         $this->actingAs($this->admin(), 'platform');
-        $basic = Plan::where('code', 'basic')->first();
+        $basic = Plan::current();
         $this->post('/admin/stores', ['store_name' => 'متجر يدوي', 'owner_name' => 'منى', 'email' => 'm@store.test', 'password' => 'Secret123',
             'plan_id' => $basic->id, 'cycle' => 'monthly', 'trial_days' => 30])->assertSessionHasNoErrors();
         $est = Establishment::where('name', 'متجر يدوي')->first();
         $this->assertSame(30, $est->subscription->daysLeft());
+        $this->assertSame('trial', $est->subscription->state()); // مهلة منحها المشرف
         // المنشأة الجديدة تبدأ بإضافات البداية فقط، وتفعّل الباقي من قسم الإضافات
         $this->assertSame(\App\Support\Addons::STARTER, $est->addons);
 
-        $this->put("/admin/plans/{$basic->id}", ['code' => 'basic', 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
+        $this->put("/admin/plans/{$basic->id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
             'max_branches' => 2, 'max_users' => '', 'features' => "سطر أول\n\nسطر ثانٍ", 'is_active' => '1'])->assertSessionHasNoErrors();
         $basic->refresh();
         $this->assertSame(['سطر أول', 'سطر ثانٍ'], $basic->features);
         $this->assertNull($basic->max_users);
         $this->assertSame(2, $basic->max_branches);
-        $this->post('/admin/plans', ['code' => 'basic', 'name' => 'مكرر', 'price_monthly' => 1, 'price_yearly' => 1])->assertSessionHasErrors('code');
+        $this->post('/admin/plans', ['code' => Plan::SINGLE, 'name' => 'مكرر', 'price_monthly' => 1, 'price_yearly' => 1])->assertSessionHasErrors('code');
 
         $this->put("/admin/stores/{$est->id}/subscription", ['plan_id' => $basic->id, 'cycle' => 'yearly', 'status' => 'active', 'ends_at' => now()->addMonth()->format('Y-m-d H:i')])
             ->assertSessionHasNoErrors();
@@ -237,18 +276,20 @@ class PlatformTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
         $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
-            ->assertSee('Everything your store needs')->assertSee('Advanced')->assertSee('Fast touch and barcode point of sale')
-            ->assertSee('/en/signup?plan=basic', false)->assertDontSee('كل ما يحتاجه متجرك');
+            ->assertSee('Everything your store needs')->assertSee('All-in-one')->assertSee('Fast touch and barcode point of sale')
+            ->assertSee('Full refund guarantee for two years')->assertSee(route('terms.en'), false)
+            ->assertSee('/en/signup?plan='.Plan::SINGLE, false)->assertDontSee('كل ما يحتاجه متجرك');
         // باقة بلا نص إنجليزي تعرض اسمها العربي
-        Plan::where('code', 'basic')->update(['name_en' => null, 'features_en' => null]);
-        $this->get('/en')->assertSee('الأساسية')->assertSee('نقطة بيع سريعة باللمس والباركود');
-        $this->get('/en/signup?plan=pro')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
-            ->assertSee('value="pro" checked', false);
+        Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);
+        $this->get('/en')->assertSee('الاشتراك الكامل')->assertSee('نقطة بيع سريعة باللمس والباركود');
+        $this->get('/en/signup')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
+            ->assertSee('data-single-plan', false)->assertSee('refund policy');
 
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
             ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
-        $this->signup(['lang' => 'en'])->assertRedirect('/')->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your '.config('platform.trial_days').'-day free trial has started.');
+        $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
+            ->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
         $this->assertAuthenticated();
     }
 
@@ -260,8 +301,8 @@ class PlatformTest extends TestCase
 
     public function test_admin_saves_english_plan_texts(): void
     {
-        $basic = Plan::where('code', 'basic')->first();
-        $this->actingAs($this->admin(), 'platform')->put("/admin/plans/{$basic->id}", ['code' => 'basic', 'name' => 'الأساسية', 'name_en' => 'Starter',
+        $basic = Plan::current();
+        $this->actingAs($this->admin(), 'platform')->put("/admin/plans/{$basic->id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'name_en' => 'Starter',
             'tagline_en' => 'One shop', 'price_monthly' => 99, 'price_yearly' => 990, 'features' => "أ\nب", 'features_en' => "One\n\nTwo ", 'is_active' => '1'])
             ->assertSessionHasNoErrors();
         $basic->refresh();
@@ -278,5 +319,84 @@ class PlatformTest extends TestCase
             $last = $this->post('/signup', []);
         }
         $last->assertStatus(429)->assertSee('طلبات كثيرة')->assertSee('انتظر دقيقة ثم أعد المحاولة.');
+    }
+
+    public function test_cancel_within_the_guarantee_refunds_everything_paid(): void
+    {
+        $owner = $this->storeOwner();
+        $est = $owner->establishment;
+        $this->pay($est, 99, 'monthly');
+        $this->pay($est, 990, 'yearly');
+        $sub = $est->subscription->fresh();
+        $this->assertSame(1089.0, $sub->paidTotal());
+
+        $this->actingAs($owner)->get('/settings/subscription')->assertOk()->assertSee('ساري حتى')->assertSee('1,089.00')->assertSee('إلغاء الاشتراك');
+        $this->post('/settings/subscription/cancel', ['reason' => 'x'])->assertSessionHasErrors(['reason', 'confirm']);
+        $this->post('/settings/subscription/cancel', ['reason' => 'لا يناسب نشاطي', 'confirm' => '1'])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($m) => str_contains($m, '1,089.00'));
+        $sub->refresh();
+        $this->assertTrue($sub->cancel_refund);
+        $this->assertSame('active', $sub->state()); // الدخول مستمر حتى التحويل
+        $this->get('/settings/subscription')->assertSee('طلبت الإلغاء والاسترداد')->assertSee('التراجع عن الإلغاء');
+
+        // التراجع ثم الطلب من جديد
+        $this->delete('/settings/subscription/cancel')->assertSessionHasNoErrors();
+        $this->assertNull($sub->fresh()->cancel_requested_at);
+        $this->post('/settings/subscription/cancel', ['reason' => 'لا يناسب نشاطي', 'confirm' => '1']);
+
+        // المشرف يرى الطلب وينفّذ الاسترداد
+        $this->actingAs($this->admin(), 'platform')->get('/admin')->assertSee('إلغاء واسترداد')->assertSee('بقالة النخيل');
+        $this->get("/admin/stores/{$est->id}")->assertSee('لا يناسب نشاطي')->assertSee('تسجيل الاسترداد');
+        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 2000, 'reference' => 'R-1'])->assertSessionHasErrors('amount');
+        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 1089, 'reference' => 'R-1'])->assertSessionHasNoErrors();
+        $sub->refresh();
+        $this->assertSame('cancelled', $sub->state());
+        $this->assertSame('1089.00', $sub->refund_amount);
+        $this->assertFalse($sub->inGuarantee()); // مرة واحدة لكل منشأة
+
+        $this->actingAs($owner)->get('/pos')->assertRedirect(route('subscription.show'));
+        $this->get('/settings/subscription')->assertOk()->assertSee('استُرد لك 1,089.00')->assertDontSee('dlg-cancel', false);
+
+        // اشتراك جديد بعد الاسترداد يعيد الدخول بلا ضمان جديد
+        $this->pay($est);
+        $sub->refresh();
+        $this->assertSame('active', $sub->state());
+        $this->assertNull($sub->cancel_requested_at);
+        $this->assertFalse($sub->inGuarantee());
+    }
+
+    public function test_cancel_after_the_guarantee_runs_to_the_end_of_the_paid_period(): void
+    {
+        $owner = $this->storeOwner();
+        $est = $owner->establishment;
+        $this->pay($est);
+        $sub = $est->subscription->fresh();
+        $sub->update(['started_at' => now()->subDays(config('platform.guarantee_days') + 1)]);
+        $this->assertFalse($sub->fresh()->inGuarantee());
+
+        $this->actingAs($owner)->get('/settings/subscription')->assertSee('انتهت مدة الضمان');
+        $this->post('/settings/subscription/cancel', ['reason' => 'أغلقت المحل', 'confirm' => '1'])->assertSessionHas('status', 'تم إلغاء التجديد. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف.');
+        $sub->refresh();
+        $this->assertFalse($sub->cancel_refund);
+        $this->assertSame('active', $sub->state());
+        // لا يظهر للمشرف كطلب استرداد
+        $this->actingAs($this->admin(), 'platform')->get("/admin/stores/{$est->id}")->assertSee('ينتهي مع الفترة المدفوعة')->assertDontSee('تسجيل الاسترداد');
+        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 1, 'reference' => 'x'])->assertNotFound();
+
+        // بعد نهاية الفترة يتوقف مباشرة بلا مهلة سداد
+        $this->assertSame('cancelled', $sub->state($sub->ends_at->copy()->addMinute()));
+    }
+
+    public function test_unpaid_store_cancels_immediately_and_only_the_owner_can_cancel(): void
+    {
+        $owner = $this->storeOwner();
+        $cashier = User::create(['establishment_id' => $owner->establishment_id, 'name' => 'ك', 'email' => 'k2@store.test', 'role' => 'staff', 'password' => 'Secret123']);
+        $this->actingAs($cashier)->post('/settings/subscription/cancel', ['reason' => 'سبب', 'confirm' => '1'])->assertForbidden();
+
+        $this->actingAs($owner)->post('/settings/subscription/cancel', ['reason' => 'جرّبت فقط', 'confirm' => '1'])->assertSessionHasNoErrors();
+        $sub = $owner->establishment->subscription->fresh();
+        $this->assertSame('cancelled', $sub->state());
+        $this->assertNull($sub->requested_plan_id);
+        $this->get('/products')->assertRedirect(route('subscription.show'));
     }
 }

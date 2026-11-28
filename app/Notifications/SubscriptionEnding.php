@@ -19,7 +19,11 @@ class SubscriptionEnding extends Notification
     public function title(): string
     {
         $days = $this->sub->daysLeft();
-        $what = $this->sub->status === 'trial' ? 'فترة التجربة المجانية' : 'اشتراكك';
+        $what = match ($this->sub->status) {
+            'pending' => 'مهلة دفع الاشتراك',
+            'trial' => 'فترة التجربة المجانية',
+            default => 'اشتراكك',
+        };
         $when = match (true) {
             $days <= 1 => 'غدًا',
             $days === 2 => 'بعد يومين',
@@ -32,9 +36,9 @@ class SubscriptionEnding extends Notification
     public function body(): string
     {
         $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('d/m/Y');
-        $grace = $this->sub->status === 'trial' ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
+        $grace = in_array($this->sub->status, ['pending', 'trial'], true) ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
 
-        return 'تاريخ الانتهاء '.$end.'، '.$grace.'. جدّد من صفحة «الاشتراك والباقة».';
+        return 'تاريخ الانتهاء '.$end.'، '.$grace.'. '.($this->sub->status === 'pending' ? 'أكمل الدفع' : 'جدّد').' من صفحة «الاشتراك والباقة».';
     }
 
     public function toMail(object $notifiable): MailMessage

@@ -30,10 +30,26 @@ class PlatformController extends Controller
     {
         $this->useLocale($request);
 
-        return view('platform.home', [
-            'plans' => Plan::forPricing(),
-            'trialDays' => (int) config('platform.trial_days'),
-        ]);
+        return view('platform.home', ['plans' => Plan::forPricing()] + $this->guarantee());
+    }
+
+    /** شروط الاستخدام وسياسة الاسترداد */
+    public function terms(Request $request): View
+    {
+        $this->useLocale($request);
+
+        return view('platform.terms', $this->guarantee());
+    }
+
+    /** أرقام الضمان التي تعرضها الصفحات العامة */
+    private function guarantee(): array
+    {
+        return [
+            'guaranteeYears' => intdiv((int) config('platform.guarantee_days'), 365),
+            'guaranteeDays' => (int) config('platform.guarantee_days'),
+            'paymentDays' => (int) config('platform.payment_days'),
+            'refundDays' => (int) config('platform.refund_days'),
+        ];
     }
 
     public function signupForm(Request $request): View
@@ -46,8 +62,7 @@ class PlatformController extends Controller
             'plans' => $plans,
             'selected' => $plans->firstWhere('code', $request->query('plan'))?->code ?? $plans->firstWhere('is_featured', true)?->code ?? $plans->first()?->code,
             'cycle' => $request->query('cycle') === 'yearly' ? 'yearly' : 'monthly',
-            'trialDays' => (int) config('platform.trial_days'),
-        ]);
+        ] + $this->guarantee());
     }
 
     public function signup(Request $request, StoreProvisioner $provisioner): RedirectResponse
@@ -74,14 +89,15 @@ class PlatformController extends Controller
         ]);
 
         $owner = $provisioner->create($data, Plan::query()->where('code', $data['plan'])->firstOrFail(), $data['cycle']);
-        app(Reminders::class)->newStore($owner->establishment, $owner, Plan::query()->where('code', $data['plan'])->value('name'));
+        app(Reminders::class)->newStore($owner->establishment, $owner, Plan::query()->where('code', $data['plan'])->value('name').' — '.__(\App\Models\Subscription::CYCLES[$data['cycle']]));
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية
         $owner->forceFill(['last_login_at' => now(), 'ui_prefs' => ['locale' => app()->getLocale()] + ($owner->ui_prefs ?? [])])->save();
         $request->session()->put('locale', app()->getLocale());
 
-        return redirect()->route('dashboard')->with('status', __('مرحبًا بك في :app. بدأت فترة التجربة المجانية لمدة :days يومًا.', ['app' => config('app.name'), 'days' => config('platform.trial_days')]));
+        // الخطوة التالية للمالك: الدفع، فيفتح صفحة الاشتراك وفيها بيانات التحويل
+        return redirect()->route('subscription.show')->with('status', __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => config('app.name'), 'days' => config('platform.payment_days')]));
     }
 
     /** الصفحات العامة بالعربية افتراضيًا، وبالإنجليزية من /en أو من نموذج التسجيل الإنجليزي (lang=en) */

@@ -85,6 +85,8 @@ Route::middleware('guest')->group(function () {
 Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
 Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
 Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
+Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
+Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
 
 // لوحة مشرفي المنصة (حارس platform)
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -99,6 +101,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores', [Admin\StoreController::class, 'store'])->name('stores.store');
         Route::get('/stores/{store}', [Admin\StoreController::class, 'show'])->name('stores.show');
         Route::put('/stores/{store}/subscription', [Admin\StoreController::class, 'subscription'])->name('stores.subscription');
+        Route::post('/stores/{store}/refund', [Admin\StoreController::class, 'refund'])->name('stores.refund');
         Route::post('/stores/{store}/payments', [Admin\StoreController::class, 'payment'])->name('stores.payment');
         Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
         Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
@@ -154,6 +157,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
     Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
+    Route::post('/settings/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');
+    Route::delete('/settings/subscription/cancel', [SubscriptionController::class, 'withdrawCancel'])->name('subscription.withdraw-cancel');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');

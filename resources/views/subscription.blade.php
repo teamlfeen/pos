@@ -14,7 +14,7 @@
                     <span class="badge {{ $sub->stateBadge() }}" data-sub-state="{{ $sub->state() }}">{{ __($sub->stateLabel()) }}</span>
                 </div>
                 <dl class="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                    <div><dt class="text-slate-500">{{ $sub->status === 'trial' ? __('نهاية التجربة') : __('نهاية الفترة المدفوعة') }}</dt><dd class="font-bold"><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
+                    <div><dt class="text-slate-500">{{ ['pending' => __('آخر موعد للدفع'), 'trial' => __('نهاية المهلة')][$sub->status] ?? __('نهاية الفترة المدفوعة') }}</dt><dd class="font-bold"><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
                     @if ($sub->daysLeft() !== null)<div><dt class="text-slate-500">{{ __('الأيام المتبقية') }}</dt><dd class="font-bold">{{ $sub->daysLeft() }}</dd></div>@endif
                     @if ($sub->state() === 'suspended' && $sub->suspend_reason)<div class="sm:col-span-2"><dt class="text-slate-500">{{ __('سبب الإيقاف') }}</dt><dd class="font-bold">{{ $sub->suspend_reason }}</dd></div>@endif
                 </dl>
@@ -41,6 +41,76 @@
             </div>
         </div>
 
+        @if ($canManage)
+            @php $terms = app()->isLocale('en') ? route('terms.en') : route('terms'); @endphp
+            <section class="card mt-4" data-guarantee>
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="flex min-w-0 gap-3">
+                        <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
+                        <div class="min-w-0">
+                            <h2 class="font-bold">{{ __('ضمان استرداد كامل لمدة سنتين') }}</h2>
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                @if ($sub->refunded_at)
+                                    {{ __('استُرد لك :amount ريال في :date، وأُلغي الاشتراك.', ['amount' => number_format($sub->refund_amount, 2), 'date' => $fmt($sub->refunded_at)]) }}
+                                @elseif (! $sub->started_at)
+                                    {{ __('يبدأ الضمان من أول دفعة: إن لم يعجبك النظام خلال سنتين، ألغِ اشتراكك واسترد كامل ما دفعته.') }}
+                                @elseif ($sub->inGuarantee())
+                                    {{ __('ساري حتى :date (المتبقي :days). إن ألغيت قبله تسترد كامل ما دفعته: :amount ريال.', ['date' => $fmt($sub->guaranteeEndsOn()), 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', $sub->guaranteeDaysLeft(), ['count' => $sub->guaranteeDaysLeft()]) : \App\Models\Subscription::daysText($sub->guaranteeDaysLeft()), 'amount' => number_format($paid, 2)]) }}
+                                @else
+                                    {{ __('انتهت مدة الضمان في :date. ويبقى لك إلغاء التجديد في أي وقت.', ['date' => $fmt($sub->guaranteeEndsOn())]) }}
+                                @endif
+                                <a href="{{ $terms }}#refund" target="_blank" class="underline">{{ __('الشروط والأحكام') }}</a>
+                            </p>
+                        </div>
+                    </div>
+                    @if ($sub->hasOpenCancellation())
+                        <form method="POST" action="{{ route('subscription.withdraw-cancel') }}">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('التراجع عن الإلغاء') }}</button></form>
+                    @elseif (! in_array($sub->status, ['cancelled', 'suspended'], true))
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الاشتراك') }}</button>
+                    @endif
+                </div>
+                @if ($sub->hasOpenCancellation())
+                    <p class="mt-4 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800" data-cancel-pending>
+                        @if ($sub->cancel_refund)
+                            {{ __('طلبت الإلغاء والاسترداد في :date. سنحوّل لك :amount ريال خلال :days يوم عمل، ويبقى الدخول متاحًا حتى التحويل.', ['date' => $fmt($sub->cancel_requested_at), 'amount' => number_format($paid, 2), 'days' => config('platform.refund_days')]) }}
+                        @else
+                            {{ __('طلبت الإلغاء في :date. يبقى اشتراكك فعالًا حتى :end ثم يتوقف دون تجديد.', ['date' => $fmt($sub->cancel_requested_at), 'end' => $fmt($sub->ends_at)]) }}
+                        @endif
+                    </p>
+                @endif
+            </section>
+
+            @if (! $sub->hasOpenCancellation() && ! in_array($sub->status, ['cancelled', 'suspended'], true))
+            <dialog id="dlg-cancel" class="m-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                <form method="POST" action="{{ route('subscription.cancel') }}" class="grid gap-4 p-6">
+                    @csrf
+                    <h3 class="text-lg font-bold">{{ __('إلغاء الاشتراك') }}</h3>
+                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                        @if ($paid <= 0)
+                            {{ __('لم تُسجَّل لك أي دفعة، فيُلغى الاشتراك فورًا ويتوقف الدخول.') }}
+                        @elseif ($sub->inGuarantee())
+                            {{ __('أنت في مدة الضمان: نحوّل لك كامل ما دفعته (:amount ريال) خلال :days يوم عمل، ويتوقف الدخول عند التحويل. صدّر ما تحتاجه من بياناتك قبل ذلك.', ['amount' => number_format($paid, 2), 'days' => config('platform.refund_days')]) }}
+                        @else
+                            {{ __('انتهت مدة الضمان، فلا يُسترد المبلغ. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف دون تجديد.') }}
+                        @endif
+                    </p>
+                    <div>
+                        <label class="label" for="cancel-reason">{{ __('سبب الإلغاء') }}</label>
+                        <textarea id="cancel-reason" name="reason" rows="3" class="input" required minlength="3" maxlength="1000" placeholder="{{ __('ما الذي لم يناسبك؟ رأيك يساعدنا على التحسين.') }}">{{ old('reason') }}</textarea>
+                        @error('reason')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-1" required> <span>{{ __('أؤكد إلغاء الاشتراك وفق') }} <a href="{{ $terms }}#refund" target="_blank" class="underline">{{ __('الشروط والأحكام') }}</a>.</span></label>
+                    @error('confirm')<p class="-mt-3 text-sm text-red-600">{{ $message }}</p>@enderror
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button>
+                        <button class="btn btn-primary">{{ __('تأكيد الإلغاء') }}</button>
+                    </div>
+                </form>
+            </dialog>
+            @if ($errors->has('reason') || $errors->has('confirm'))<script>document.getElementById('dlg-cancel').showModal()</script>@endif
+            @endif
+        @endif
+
         @if ($sub->requestedPlan)
             <div class="card mt-4 flex flex-wrap items-center justify-between gap-3" data-sub-request>
                 <p class="text-sm">{{ __('طلبك قيد المراجعة: باقة «:plan» (:cycle) بمبلغ', ['plan' => $sub->requestedPlan->name, 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '')]) }} <bdi>{{ number_format($sub->requestedPlan->price($sub->requested_cycle ?? 'monthly'), 2) }}</bdi> <x-sar />. {{ __('يُفعَّل بعد تأكيد التحويل.') }}</p>
@@ -51,8 +121,8 @@
         @endif
 
         @if ($canManage)
-            <h2 class="mb-3 mt-8 text-lg font-bold">{{ __('التجديد أو تغيير الباقة') }}</h2>
-            <div class="grid gap-4 md:grid-cols-3">
+            <h2 class="mb-3 mt-8 text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
+            <div @class(['grid gap-4', 'md:grid-cols-3' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1])>
                 @foreach ($plans as $plan)
                     <form method="POST" action="{{ route('subscription.request') }}" @class(['card flex flex-col', 'ring-1 ring-slate-900 dark:ring-white' => $plan->id === $sub->plan_id])>
                         @csrf
@@ -66,7 +136,7 @@
                         <p class="mt-3 flex-1 text-xs text-slate-500">
                             @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                         </p>
-                        <button class="btn btn-primary mt-4 w-full">{{ $plan->id === $sub->plan_id ? __('طلب التجديد') : __('طلب هذه الباقة') }}</button>
+                        <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
                     </form>
                 @endforeach
             </div>

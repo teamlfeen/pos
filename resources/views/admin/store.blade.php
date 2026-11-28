@@ -47,9 +47,21 @@
             @if ($sub)
                 <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between"><dt class="text-slate-500">الباقة</dt><dd>{{ $sub->plan->name }} · {{ \App\Models\Subscription::CYCLES[$sub->cycle] ?? '' }}</dd></div>
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ $sub->status === 'trial' ? 'نهاية التجربة' : 'نهاية الفترة' }}</dt><dd><bdi>{{ $fmt($sub->endsOn()) ?? 'بلا نهاية' }}</bdi></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ ['pending' => 'آخر موعد للدفع', 'trial' => 'نهاية المهلة'][$sub->status] ?? 'نهاية الفترة' }}</dt><dd><bdi>{{ $fmt($sub->endsOn()) ?? 'بلا نهاية' }}</bdi></dd></div>
+                    @if ($sub->started_at)<div class="flex justify-between"><dt class="text-slate-500">ضمان الاسترداد</dt><dd>@if ($sub->refunded_at)استُخدم في <bdi>{{ $fmt($sub->refunded_at) }}</bdi>@elseif ($sub->inGuarantee())حتى <bdi>{{ $fmt($sub->guaranteeEndsOn()) }}</bdi>@else انتهى @endif</dd></div>@endif
+                    @if ($sub->refunded_at)<div class="flex justify-between"><dt class="text-slate-500">المسترد</dt><dd><bdi>{{ number_format($sub->refund_amount, 2) }}</bdi> <x-sar /> · <bdi dir="ltr">{{ $sub->refund_reference }}</bdi></dd></div>@endif
                     @if ($sub->suspend_reason)<div><dt class="text-slate-500">سبب الإيقاف</dt><dd>{{ $sub->suspend_reason }}</dd></div>@endif
                     @if ($sub->requestedPlan)<div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">طلب المالك: {{ $sub->requestedPlan->name }} ({{ \App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '' }}) — <bdi>{{ $fmt($sub->requested_at) }}</bdi></div>@endif
+                    @if ($sub->hasOpenCancellation())
+                        <div class="rounded-lg border border-slate-300 p-3 dark:border-slate-700" data-cancel-request>
+                            <p class="font-bold">{{ $sub->cancel_refund ? 'طلب إلغاء واسترداد (ضمان)' : 'طلب إلغاء: ينتهي مع الفترة المدفوعة' }} — <bdi>{{ $fmt($sub->cancel_requested_at) }}</bdi></p>
+                            <p class="mt-1 text-slate-600 dark:text-slate-300">{{ $sub->cancel_reason }}</p>
+                            @if ($sub->cancel_refund)
+                                <p class="mt-1">المستحق: <bdi class="font-bold">{{ number_format($sub->paidTotal(), 2) }}</bdi> <x-sar /></p>
+                                <button type="button" class="btn btn-primary mt-2 w-full" onclick="openForm('dlg-refund', {amount: '{{ $sub->paidTotal() }}'}, '{{ route('admin.stores.refund', $store) }}', 'POST')">تسجيل الاسترداد</button>
+                            @endif
+                        </div>
+                    @endif
                     @if ($sub->admin_notes)<div><dt class="text-slate-500">ملاحظات</dt><dd class="whitespace-pre-line">{{ $sub->admin_notes }}</dd></div>@endif
                 </dl>
             @else
@@ -57,8 +69,8 @@
             @endif
             <button type="button" class="btn btn-ghost mt-4 w-full border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-sub', {{ Js::from([
                 'plan_id' => $sub?->plan_id ?? $plans->first()?->id, 'cycle' => $sub?->cycle ?? 'monthly',
-                'status' => in_array($sub?->status, ['trial', 'active', 'cancelled'], true) ? $sub->status : 'active',
-                'trial_ends_at' => $local($sub?->trial_ends_at), 'ends_at' => $local($sub?->ends_at), 'admin_notes' => $sub?->admin_notes,
+                'status' => in_array($sub?->status, ['pending', 'trial', 'active', 'cancelled'], true) ? $sub->status : 'active',
+                'trial_ends_at' => $local($sub?->trial_ends_at), 'pay_by' => $local($sub?->pay_by), 'ends_at' => $local($sub?->ends_at), 'admin_notes' => $sub?->admin_notes,
             ]) }}, '{{ route('admin.stores.subscription', $store) }}')">تعديل الاشتراك</button>
         </section>
     </div>
@@ -102,10 +114,17 @@
     <x-form-dialog id="dlg-sub" label="الاشتراك" :action="route('admin.stores.subscription', $store)">
         <div><label class="label">الباقة</label><select name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">الدورة</label><select name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-        <div><label class="label">الحالة</label><select name="status" class="input"><option value="trial">تجربة</option><option value="active">فعال</option><option value="cancelled">ملغى</option></select></div>
-        <div><label class="label">نهاية التجربة</label><input type="datetime-local" name="trial_ends_at" class="input" dir="ltr"></div>
+        <div class="sm:col-span-2"><label class="label">الحالة</label><select name="status" class="input"><option value="pending">بانتظار الدفع</option><option value="trial">مهلة يمنحها المشرف</option><option value="active">فعال</option><option value="cancelled">ملغى</option></select></div>
+        <div><label class="label">آخر موعد للدفع</label><input type="datetime-local" name="pay_by" class="input" dir="ltr"></div>
+        <div><label class="label">نهاية المهلة</label><input type="datetime-local" name="trial_ends_at" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">نهاية الفترة المدفوعة</label><input type="datetime-local" name="ends_at" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">اتركه فارغًا لاشتراك بلا نهاية.</p></div>
         <div class="sm:col-span-2"><label class="label">ملاحظات داخلية</label><textarea name="admin_notes" rows="3" class="input"></textarea></div>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-refund" label="استرداد" :action="route('admin.stores.refund', $store)" hint="بعد تحويل المبلغ للمالك: يُسجَّل الاسترداد ويُلغى الاشتراك فيتوقف الدخول.">
+        <div><label class="label">المبلغ المسترد</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>
+        <div><label class="label">مرجع التحويل</label><input name="reference" class="input" dir="ltr" maxlength="100" required></div>
+        <div class="sm:col-span-2"><label class="label">ملاحظة</label><textarea name="note" rows="2" class="input" maxlength="2000"></textarea></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-payment" label="دفعة" :action="route('admin.stores.payment', $store)" hint="تمدد الفترة من نهايتها الحالية، أو من اليوم إذا انتهت، وتفعّل الاشتراك.">

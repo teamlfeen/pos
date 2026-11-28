@@ -2,7 +2,12 @@
 
 // إعدادات المنصة (الاشتراكات والتسجيل الذاتي)
 return [
-    'trial_days' => (int) env('PLATFORM_TRIAL_DAYS', 14),
+    // اشتراك واحد بلا تجربة مجانية: المتجر الجديد ينتظر الدفع الأول خلال payment_days (يجهّز متجره فيها حتى يُؤكَّد التحويل)
+    'payment_days' => (int) env('PLATFORM_PAYMENT_DAYS', 3),
+    // ضمان الاسترداد: يسترد المالك كامل ما دفعه إن ألغى خلال هذه المدة من أول دفعة (سنتان)
+    'guarantee_days' => (int) env('PLATFORM_GUARANTEE_DAYS', 730),
+    'refund_days' => (int) env('PLATFORM_REFUND_DAYS', 14), // مدة تحويل المبلغ المسترد بعد الطلب (أيام عمل)
+    'trial_days' => (int) env('PLATFORM_TRIAL_DAYS', 14), // مهلة يمنحها المشرف يدويًا عند إنشاء متجر من لوحة المنصة
     'grace_days' => (int) env('PLATFORM_GRACE_DAYS', 3), // بعد انتهاء الفترة المدفوعة قبل إيقاف الدخول
     'signup_enabled' => (bool) env('PLATFORM_SIGNUP', true),
     'support_email' => env('PLATFORM_SUPPORT_EMAIL', 'support@sabeel.test'),

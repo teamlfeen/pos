@@ -19,7 +19,7 @@
         <span class="text-lg">{{ config('app.name') }}</span>
     </a>
     <h1 class="text-center text-2xl font-extrabold">{{ __('سجّل متجرك') }}</h1>
-    <p class="mt-1 text-center text-sm text-slate-500">{{ __('التجربة مجانية لمدة :days يومًا، ولا تحتاج إلى بطاقة.', ['days' => $trialDays]) }}</p>
+    <p class="mt-1 text-center text-sm text-slate-500">{{ __('اشتراك واحد بكل المزايا، ومعه ضمان استرداد كامل لمدة سنتين.') }}</p>
 
     <form method="POST" action="{{ route('signup') }}" class="card mt-6 grid gap-4 sm:grid-cols-2" novalidate>
         @csrf
@@ -27,25 +27,43 @@
         @if ($errors->any())
             <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">{{ __('راجع الحقول المظللة ثم أعد المحاولة.') }}</div>
         @endif
-        <div class="sm:col-span-2">
-            <span class="label">{{ __('الباقة') }}</span>
-            <div @class(['grid gap-2', 'sm:grid-cols-3' => $plans->count() >= 3, 'sm:grid-cols-2' => $plans->count() < 3])>
-                @foreach ($plans as $plan)
-                    <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
-                        <span class="flex items-center gap-2 font-bold"><input type="radio" name="plan" value="{{ $plan->code }}" @checked(old('plan', $selected) === $plan->code)> {{ $plan->label('name') }}</span>
-                        <span class="mt-1 text-xs text-slate-500"><bdi>{{ number_format($plan->price_monthly) }}</bdi> <x-sar /> {{ __('شهريًا') }}</span>
-                    </label>
-                @endforeach
+        @if ($plans->count() === 1)
+            @php $plan = $plans->first(); @endphp
+            <input type="hidden" name="plan" value="{{ $plan->code }}">
+            <div class="sm:col-span-2" data-single-plan>
+                <span class="label">{{ __('الاشتراك') }}</span>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    @foreach (['monthly' => [__('شهري'), $plan->price_monthly, __('شهريًا')], 'yearly' => [__('سنوي'), $plan->price_yearly, __('سنويًا')]] as $c => [$label, $price, $per])
+                        <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked(old('cycle', $cycle) === $c)> {{ $label }}</span>
+                            <span class="mt-1 text-sm"><bdi class="font-bold">{{ number_format($price) }}</bdi> <x-sar /> {{ $per }}</span>
+                            @if ($c === 'yearly' && $plan->yearlySaving() > 0)<span class="mt-0.5 text-xs text-slate-500">{{ __('توفير :pct% مقارنة بالدفع الشهري', ['pct' => $plan->yearlySaving()]) }}</span>@endif
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-2 text-xs text-slate-500">{{ __('متجرك جاهز فور التسجيل، وتكمل الدفع بالتحويل البنكي خلال :days أيام. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
             </div>
-            @error('plan')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-        </div>
-        <div class="sm:col-span-2">
-            <span class="label">{{ __('دورة الدفع بعد التجربة') }}</span>
-            <div class="flex gap-4 text-sm">
-                <label class="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" @checked(old('cycle', $cycle) === 'monthly')> {{ __('شهري') }}</label>
-                <label class="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" @checked(old('cycle', $cycle) === 'yearly')> {{ __('سنوي') }}</label>
+        @else
+            <div class="sm:col-span-2">
+                <span class="label">{{ __('الباقة') }}</span>
+                <div @class(['grid gap-2', 'sm:grid-cols-3' => $plans->count() >= 3, 'sm:grid-cols-2' => $plans->count() < 3])>
+                    @foreach ($plans as $plan)
+                        <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="plan" value="{{ $plan->code }}" @checked(old('plan', $selected) === $plan->code)> {{ $plan->label('name') }}</span>
+                            <span class="mt-1 text-xs text-slate-500"><bdi>{{ number_format($plan->price_monthly) }}</bdi> <x-sar /> {{ __('شهريًا') }}</span>
+                        </label>
+                    @endforeach
+                </div>
             </div>
-        </div>
+            <div class="sm:col-span-2">
+                <span class="label">{{ __('دورة الدفع') }}</span>
+                <div class="flex gap-4 text-sm">
+                    <label class="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" @checked(old('cycle', $cycle) === 'monthly')> {{ __('شهري') }}</label>
+                    <label class="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" @checked(old('cycle', $cycle) === 'yearly')> {{ __('سنوي') }}</label>
+                </div>
+            </div>
+        @endif
+        @error('plan')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         @foreach ([
             ['store_name', 'اسم المتجر', 'text', 'organization', false, true],
             ['owner_name', 'اسمك', 'text', 'name', false, false],
@@ -68,10 +86,10 @@
         @endforeach
         <label class="flex items-start gap-2 text-sm sm:col-span-2">
             <input type="checkbox" name="terms" value="1" class="mt-1" @checked(old('terms'))>
-            <span>{{ __('أوافق على شروط الاستخدام وسياسة الخصوصية.') }}</span>
+            <span>{{ __('أوافق على') }} <a href="{{ route($en ? 'terms.en' : 'terms') }}" target="_blank" class="font-medium underline">{{ __('الشروط والأحكام وسياسة الاسترداد') }}</a>.</span>
         </label>
         @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
-        <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر وبدء التجربة') }}</button>
+        <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر') }}</button>
     </form>
     <p class="mt-4 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ app()->getLocale() === 'en' ? route('login.en') : route('login') }}" class="font-medium text-slate-900 underline dark:text-white">{{ __('سجّل الدخول') }}</a></p>
     <p class="mt-3 flex justify-center gap-4 text-sm text-slate-500">

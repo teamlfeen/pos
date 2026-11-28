@@ -11,13 +11,14 @@ class Subscription extends Model
 {
     protected $guarded = ['id'];
 
-    public const STATUSES = ['trial' => 'تجربة', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
+    public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'مهلة', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
 
     public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي'];
 
     /** الحالة الفعلية بعد مقارنة التواريخ */
     public const STATES = [
-        'trial' => ['فترة تجربة', 'badge-warn'],
+        'pending' => ['بانتظار الدفع', 'badge-warn'],
+        'trial' => ['مهلة قبل الدفع', 'badge-warn'],
         'active' => ['فعال', 'badge-good'],
         'grace' => ['مهلة السداد', 'badge-warn'],
         'expired' => ['منتهٍ', 'badge-bad'],
@@ -32,6 +33,13 @@ class Subscription extends Model
             'ends_at' => 'datetime',
             'reminded_for' => 'datetime',
             'requested_at' => 'datetime',
+            'pay_by' => 'datetime',
+            'started_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
+            'cancel_refund' => 'boolean',
+            'refund_amount' => 'decimal:2',
+            'refunded_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -56,11 +64,18 @@ class Subscription extends Model
         if (in_array($this->status, ['suspended', 'cancelled'], true)) {
             return $this->status;
         }
+        if ($this->status === 'pending') {
+            return $this->pay_by && $this->pay_by->lte($at) ? 'expired' : 'pending';
+        }
         if ($this->status === 'trial') {
             return $this->trial_ends_at && $this->trial_ends_at->lte($at) ? 'expired' : 'trial';
         }
         if (! $this->ends_at || $this->ends_at->gt($at)) {
             return 'active';
+        }
+        // من ألغى بلا استرداد يبقى حتى نهاية الفترة المدفوعة ثم يتوقف، بلا مهلة سداد
+        if ($this->cancel_requested_at && ! $this->cancel_refund) {
+            return 'cancelled';
         }
 
         return $this->ends_at->copy()->addDays((int) config('platform.grace_days'))->gt($at) ? 'grace' : 'expired';
@@ -68,7 +83,7 @@ class Subscription extends Model
 
     public function allowsAccess(): bool
     {
-        return in_array($this->state(), ['trial', 'active', 'grace'], true);
+        return in_array($this->state(), ['pending', 'trial', 'active', 'grace'], true);
     }
 
     public function stateLabel(): string
@@ -81,10 +96,48 @@ class Subscription extends Model
         return self::STATES[$this->state()][1];
     }
 
-    /** تاريخ النهاية الذي يهم المالك الآن (التجربة أو الفترة المدفوعة) */
+    /** تاريخ النهاية الذي يهم المالك الآن (مهلة الدفع الأول، أو المهلة، أو الفترة المدفوعة) */
     public function endsOn(): ?CarbonInterface
     {
-        return $this->status === 'trial' ? $this->trial_ends_at : $this->ends_at;
+        return match ($this->status) {
+            'pending' => $this->pay_by,
+            'trial' => $this->trial_ends_at,
+            default => $this->ends_at,
+        };
+    }
+
+    /** نهاية ضمان الاسترداد الكامل (من أول فترة مدفوعة) */
+    public function guaranteeEndsOn(): ?CarbonInterface
+    {
+        return $this->started_at?->copy()->addDays((int) config('platform.guarantee_days'));
+    }
+
+    /** يحق للمالك استرداد كامل ما دفعه: الضمان ساري، ولم يُستخدم من قبل */
+    public function inGuarantee(?CarbonInterface $at = null): bool
+    {
+        $end = $this->guaranteeEndsOn();
+
+        return $end !== null && $end->gt($at ?? now()) && ! $this->refunded_at;
+    }
+
+    /** الأيام المتبقية من الضمان */
+    public function guaranteeDaysLeft(): int
+    {
+        $end = $this->guaranteeEndsOn();
+
+        return $end ? max(0, (int) ceil(now()->diffInSeconds($end, false) / 86400)) : 0;
+    }
+
+    /** ما دفعه المالك فعلًا (بلا الدفعات المجانية): هو مبلغ الاسترداد في مدة الضمان */
+    public function paidTotal(): float
+    {
+        return (float) SubscriptionPayment::query()->where('establishment_id', $this->establishment_id)->where('method', '!=', 'free')->sum('amount');
+    }
+
+    /** طلب إلغاء قائم لم يُنفَّذ بعد */
+    public function hasOpenCancellation(): bool
+    {
+        return $this->cancel_requested_at !== null && $this->status !== 'cancelled';
     }
 
     /** الأيام المتبقية (null = بلا نهاية) */
