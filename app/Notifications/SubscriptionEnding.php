@@ -38,7 +38,7 @@ class SubscriptionEnding extends Notification
         $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('d/m/Y');
         $grace = in_array($this->sub->status, ['pending', 'trial'], true) ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
 
-        return 'تاريخ الانتهاء '.$end.'، '.$grace.'. '.($this->sub->status === 'pending' ? 'أكمل الدفع' : 'جدّد').' من صفحة «الاشتراك والباقة».';
+        return 'تاريخ الانتهاء '.$end.'، '.$grace.'. '.($this->sub->status === 'pending' ? 'أكمل الدفع' : 'جدّد').' من صفحة «الاشتراك».';
     }
 
     public function toMail(object $notifiable): MailMessage

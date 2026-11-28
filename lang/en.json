@@ -5493,5 +5493,6 @@
     "بانتظار الدفع": "Awaiting payment",
     "مهلة": "Grace period",
     "مهلة اشتراك «:plan» قبل الدفع: المتبقي :days.": "Grace period for the «:plan» subscription before payment: :days left.",
-    "مهلة قبل الدفع": "Grace period before payment"
+    "مهلة قبل الدفع": "Grace period before payment",
+    "حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.": "Your subscription status, payment and renewal, and the refund guarantee."
 }

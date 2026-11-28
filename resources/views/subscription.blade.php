@@ -1,4 +1,4 @@
-<x-layouts.app :title="__('الاشتراك والباقة')" :subtitle="__('باقتك الحالية وحدودها، والتجديد أو الترقية.')">
+<x-layouts.app :title="__('الاشتراك')" :subtitle="__('حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.')">
     @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
     @if (! $sub)
         <div class="card text-sm text-slate-500">{{ __('هذه المنشأة غير مرتبطة باشتراك، فلا تنطبق عليها حدود الباقات.') }}</div>
