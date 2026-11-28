@@ -37,6 +37,7 @@ class SubscriptionController extends Controller
             'plan_id' => ['required', Rule::exists('plans', 'id')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
         ]);
+        abort_unless(in_array($data['cycle'], Plan::query()->findOrFail($data['plan_id'])->cycles(), true), 422);
         $sub->update(['requested_plan_id' => $data['plan_id'], 'requested_cycle' => $data['cycle'], 'requested_at' => now()]);
         app(Reminders::class)->upgradeRequested($sub, $request->user());
 

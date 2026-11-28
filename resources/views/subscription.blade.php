@@ -130,9 +130,12 @@
                         <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
                         <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
                         <div class="mt-3 space-y-2 text-sm">
-                            <label class="flex items-center justify-between gap-2"><span class="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" @checked($sub->cycle === 'monthly')> {{ __('شهري') }}</span><span><bdi>{{ number_format($plan->price_monthly, 2) }}</bdi> <x-sar /></span></label>
-                            <label class="flex items-center justify-between gap-2"><span class="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" @checked($sub->cycle === 'yearly')> {{ __('سنوي') }}</span><span><bdi>{{ number_format($plan->price_yearly, 2) }}</bdi> <x-sar /></span></label>
-                        </div>
+                            @foreach ($plan->cycles() as $c)
+                                <label class="flex items-center justify-between gap-2">
+                                    <span class="flex items-center gap-2"><input type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
+                                    <span class="text-end"><bdi>{{ number_format($plan->price($c), 2) }}</bdi> <x-sar />@if ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
+                                </label>
+                            @endforeach
                         <p class="mt-3 flex-1 text-xs text-slate-500">
                             @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                         </p>

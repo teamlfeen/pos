@@ -5494,5 +5494,13 @@
     "مهلة": "Grace period",
     "مهلة اشتراك «:plan» قبل الدفع: المتبقي :days.": "Grace period for the «:plan» subscription before payment: :days left.",
     "مهلة قبل الدفع": "Grace period before payment",
-    "حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.": "Your subscription status, payment and renewal, and the refund guarantee."
+    "حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.": "Your subscription status, payment and renewal, and the refund guarantee.",
+    "كلما طالت المدة قلّ سعر الشهر، والضمان نفسه في كل المدد.": "The longer the period, the lower the monthly price, with the same guarantee for every period.",
+    "وفّر :pct%": "Save :pct%",
+    "يُدفع كل شهر، وتلغي متى شئت.": "Billed every month; cancel whenever you like.",
+    ":total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.": "SAR :total billed once :per, saving you SAR :amount.",
+    "كل سنة": "every year",
+    "كل سنتين": "every two years",
+    "يُدفع كل شهر": "Billed monthly",
+    "هذه المدة غير متاحة لهذا الاشتراك.": "This period is not available for this subscription."
 }

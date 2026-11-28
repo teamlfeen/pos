@@ -32,15 +32,17 @@
             <input type="hidden" name="plan" value="{{ $plan->code }}">
             <div class="sm:col-span-2" data-single-plan>
                 <span class="label">{{ __('الاشتراك') }}</span>
-                <div class="grid gap-2 sm:grid-cols-2">
-                    @foreach (['monthly' => [__('شهري'), $plan->price_monthly, __('شهريًا')], 'yearly' => [__('سنوي'), $plan->price_yearly, __('سنويًا')]] as $c => [$label, $price, $per])
-                        <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
-                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked(old('cycle', $cycle) === $c)> {{ $label }}</span>
-                            <span class="mt-1 text-sm"><bdi class="font-bold">{{ number_format($price) }}</bdi> <x-sar /> {{ $per }}</span>
-                            @if ($c === 'yearly' && $plan->yearlySaving() > 0)<span class="mt-0.5 text-xs text-slate-500">{{ __('توفير :pct% مقارنة بالدفع الشهري', ['pct' => $plan->yearlySaving()]) }}</span>@endif
+                <div @class(['grid gap-2', 'sm:grid-cols-3' => count($plan->cycles()) === 3, 'sm:grid-cols-2' => count($plan->cycles()) === 2])>
+                    @foreach ($plan->cycles() as $c)
+                        <label class="relative flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-cycle-card="{{ $c }}">
+                            <span class="flex items-center gap-2 font-bold"><input type="radio" name="cycle" value="{{ $c }}" @checked(old('cycle', in_array($cycle, $plan->cycles(), true) ? $cycle : $plan->cycles()[0]) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}</span>
+                            <span class="mt-1 text-sm"><bdi class="font-bold">{{ number_format($plan->perMonth($c), $plan->perMonth($c) == floor($plan->perMonth($c)) ? 0 : 2) }}</bdi> <x-sar /> {{ __('/ شهريًا') }}</span>
+                            <span class="mt-0.5 text-xs text-slate-500">@if ($c === 'monthly'){{ __('يُدفع كل شهر') }}@else<bdi>{{ number_format($plan->price($c)) }}</bdi> <x-sar /> {{ $c === 'yearly' ? __('كل سنة') : __('كل سنتين') }}@endif</span>
+                            @if ($plan->savingPct($c) > 0)<span class="absolute end-2 top-2 badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif
                         </label>
                     @endforeach
                 </div>
+                @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 <p class="mt-2 text-xs text-slate-500">{{ __('متجرك جاهز فور التسجيل، وتكمل الدفع بالتحويل البنكي خلال :days أيام. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
             </div>
         @else
@@ -60,6 +62,7 @@
                 <div class="flex gap-4 text-sm">
                     <label class="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" @checked(old('cycle', $cycle) === 'monthly')> {{ __('شهري') }}</label>
                     <label class="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" @checked(old('cycle', $cycle) === 'yearly')> {{ __('سنوي') }}</label>
+                    <label class="flex items-center gap-2"><input type="radio" name="cycle" value="biennial" @checked(old('cycle', $cycle) === 'biennial')> {{ __('سنتان') }}</label>
                 </div>
             </div>
         @endif

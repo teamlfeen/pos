@@ -5,7 +5,7 @@
     // الأقسام: [المعرّف، العنوان، الفقرات]. النص الرسمي بالعربية، والإنجليزي ترجمة له
     $sections = $en ? [
         ['subscription', 'Subscription and payment', [
-            "{$app} is offered as one subscription that includes every feature of the system, paid monthly or yearly. Prices are in Saudi riyals and exclude VAT.",
+            "{$app} is offered as one subscription that includes every feature of the system, paid monthly, yearly or every two years; the longer the period, the lower the monthly price. Prices are in Saudi riyals and exclude VAT.",
             "There is no free trial. Your store is ready as soon as you register, and you complete the first payment by bank transfer within {$paymentDays} days; access stops after that if no payment is confirmed.",
             'Each payment extends the subscription for the period you chose, starting from the end of the current period. A paid subscription does not renew automatically.',
         ]],
@@ -36,7 +36,7 @@
         ]],
     ] : [
         ['subscription', 'الاشتراك والدفع', [
-            "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
+            "يُقدَّم {$app} اشتراكًا واحدًا يشمل كل مزايا النظام، ويُدفع شهريًا أو سنويًا أو كل سنتين، وكلما طالت المدة قلّ سعر الشهر. والأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.",
             "لا توجد تجربة مجانية. يُجهَّز متجرك فور التسجيل، وتكمل الدفعة الأولى بالتحويل البنكي خلال {$paymentDays} أيام، ويتوقف الدخول بعدها إن لم يُؤكَّد الدفع.",
             'كل دفعة تمدّد الاشتراك للمدة التي اخترتها، بدءًا من نهاية الفترة الحالية. ولا يتجدد الاشتراك المدفوع تلقائيًا.',
         ]],

@@ -111,12 +111,20 @@
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('باقات واضحة تناسب حجم متجرك') }}</h2>
                 <p class="mt-2 text-center text-slate-500">{{ __('كل باقة معها ضمان استرداد كامل لمدة سنتين.') }}</p>
             @endif
+            @php
+                $ref = $plans->first();
+                $cycles = collect(\App\Models\Plan::CYCLE_MONTHS)->keys()->filter(fn ($c) => $plans->contains(fn ($p) => in_array($c, $p->cycles(), true)))->values();
+                $defaultCycle = $cycles->contains('yearly') ? 'yearly' : $cycles->first();
+                $cycleNames = ['monthly' => __('شهري'), 'yearly' => __('سنوي'), 'biennial' => __('سنتان')];
+            @endphp
             <div class="mt-6 flex justify-center">
-                <div class="inline-flex rounded-full border border-slate-200 p-1 text-sm dark:border-slate-700" role="tablist" data-cycle-switch>
-                    <button type="button" data-cycle="monthly" class="rounded-full px-4 py-1.5 font-medium" aria-pressed="true">{{ __('شهري') }}</button>
-                    <button type="button" data-cycle="yearly" class="rounded-full px-4 py-1.5 font-medium" aria-pressed="false">{{ __('سنوي') }} <span class="text-xs opacity-70">{{ __('(وفّر أكثر)') }}</span></button>
+                <div class="inline-flex rounded-full border border-slate-200 p-1 text-sm dark:border-slate-700" role="tablist" data-cycle-switch data-default="{{ $defaultCycle }}">
+                    @foreach ($cycles as $c)
+                        <button type="button" data-cycle="{{ $c }}" class="rounded-full px-3 py-1.5 font-medium sm:px-4" aria-pressed="false">{{ $cycleNames[$c] }}@if ($ref && $ref->savingPct($c) > 0) <span class="text-xs opacity-70"><bdi>−{{ $ref->savingPct($c) }}%</bdi></span>@endif</button>
+                    @endforeach
                 </div>
             </div>
+            <p class="mt-3 text-center text-sm text-slate-500">{{ __('كلما طالت المدة قلّ سعر الشهر، والضمان نفسه في كل المدد.') }}</p>
             <div @class(['mt-10 grid gap-5', 'lg:grid-cols-3' => $plans->count() > 1, 'mx-auto max-w-3xl' => $plans->count() === 1])>
                 @forelse ($plans as $plan)
                     @php $single = $plans->count() === 1; @endphp
@@ -126,15 +134,19 @@
                             @if ($plan->is_featured)<span class="badge">{{ __('الأكثر طلبًا') }}</span>@endif
                         </div>
                         @if ($plan->label('tagline'))<p class="mt-1 text-sm text-slate-500">{{ $plan->label('tagline') }}</p>@endif
-                        <div class="mt-5" data-price-monthly>
-                            <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->price_monthly) }}</bdi></span>
-                            <span class="text-sm text-slate-500"><x-sar /> {{ __('/ شهريًا') }}</span>
-                        </div>
-                        <div class="mt-5 hidden" data-price-yearly>
-                            <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->price_yearly) }}</bdi></span>
-                            <span class="text-sm text-slate-500"><x-sar /> {{ __('/ سنويًا') }}</span>
-                            @if ($plan->yearlySaving() > 0)<p class="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">{{ __('توفير :pct% مقارنة بالدفع الشهري', ['pct' => $plan->yearlySaving()]) }}</p>@endif
-                        </div>
+                        @foreach ($plan->cycles() as $c)
+                            <div class="mt-5 hidden" data-price="{{ $c }}">
+                                <div class="flex flex-wrap items-baseline gap-x-2">
+                                    <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->perMonth($c), $plan->perMonth($c) == floor($plan->perMonth($c)) ? 0 : 2) }}</bdi></span>
+                                    <span class="text-sm text-slate-500"><x-sar /> {{ __('/ شهريًا') }}</span>
+                                    @if ($c !== 'monthly' && $plan->savingPct($c) > 0)<s class="text-sm text-slate-400"><bdi>{{ number_format($plan->price_monthly) }}</bdi></s><span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif
+                                </div>
+                                <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                    @if ($c === 'monthly'){{ __('يُدفع كل شهر، وتلغي متى شئت.') }}
+                                    @else{{ __(':total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.', ['total' => number_format($plan->price($c)), 'per' => $c === 'yearly' ? __('كل سنة') : __('كل سنتين'), 'amount' => number_format($plan->price_monthly * \App\Models\Plan::CYCLE_MONTHS[$c] - $plan->price($c))]) }}@endif
+                                </p>
+                            </div>
+                        @endforeach
                         <ul @class(['mt-5 border-y border-slate-200 py-4 text-sm dark:border-slate-800', 'flex flex-wrap gap-x-6 gap-y-1' => $single, 'space-y-1' => ! $single])>
                             <li>{{ $limit($plan->max_branches, 'الفروع') }}</li>
                             <li>{{ $limit($plan->max_users, 'المستخدمون') }}</li>
@@ -194,7 +206,7 @@
 </footer>
 
 <script>
-    // تبديل الأسعار شهري/سنوي، وروابط التسجيل تحمل الدورة المختارة
+    // تبديل الأسعار حسب المدة (شهري/سنوي/سنتان)، وروابط التسجيل تحمل المدة المختارة
     (() => {
         const sw = document.querySelector('[data-cycle-switch]');
         if (!sw) return;
@@ -205,14 +217,13 @@
                 b.classList.toggle('bg-slate-900', on); b.classList.toggle('text-white', on);
                 b.classList.toggle('dark:bg-white', on); b.classList.toggle('dark:text-slate-900', on);
             });
-            document.querySelectorAll('[data-price-monthly]').forEach(e => e.classList.toggle('hidden', cycle !== 'monthly'));
-            document.querySelectorAll('[data-price-yearly]').forEach(e => e.classList.toggle('hidden', cycle !== 'yearly'));
+            document.querySelectorAll('[data-price]').forEach(e => e.classList.toggle('hidden', e.dataset.price !== cycle));
             document.querySelectorAll('[data-signup-link]').forEach(a => {
                 const u = new URL(a.href); u.searchParams.set('cycle', cycle); a.href = u;
             });
         };
         sw.addEventListener('click', e => { const b = e.target.closest('[data-cycle]'); if (b) set(b.dataset.cycle); });
-        set('monthly');
+        set(sw.dataset.default || 'monthly');
     })();
 </script>
 </body>

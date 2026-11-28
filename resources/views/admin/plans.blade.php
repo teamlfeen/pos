@@ -15,9 +15,10 @@
                         <span class="badge {{ $plan->is_active ? 'badge-good' : 'badge-bad' }}">{{ $plan->is_active ? 'مفعلة' : 'مخفية' }}</span>
                     </div>
                 </div>
-                <div class="mt-4 grid grid-cols-2 gap-2 text-sm">
+                <div class="mt-4 grid grid-cols-3 gap-2 text-sm">
                     <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">شهري<div class="font-bold"><bdi>{{ number_format($plan->price_monthly, 2) }}</bdi> <x-sar /></div></div>
-                    <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">سنوي<div class="font-bold"><bdi>{{ number_format($plan->price_yearly, 2) }}</bdi> <x-sar /></div></div>
+                    <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">سنوي<div class="font-bold"><bdi>{{ number_format($plan->price_yearly, 2) }}</bdi> <x-sar /></div>@if ($plan->savingPct('yearly'))<div class="text-xs text-slate-500">−{{ $plan->savingPct('yearly') }}%</div>@endif</div>
+                    <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">سنتان<div class="font-bold">@if ($plan->price_biennial > 0)<bdi>{{ number_format($plan->price_biennial, 2) }}</bdi> <x-sar />@else — @endif</div>@if ($plan->savingPct('biennial'))<div class="text-xs text-slate-500">−{{ $plan->savingPct('biennial') }}%</div>@endif</div>
                 </div>
                 <p class="mt-3 text-sm">
                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ $label }}: <b>{{ $plan->limit($key) ?? 'بلا حد' }}</b>@if (! $loop->last) · @endif @endforeach
@@ -27,7 +28,7 @@
                 </ul>
                 <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">المشتركون: {{ $plan->subscriptions_count }}</span>
-                    <button type="button" class="btn btn-ghost" onclick="openForm('dlg-plan', {{ Js::from([...$plan->only('code', 'name', 'name_en', 'tagline', 'tagline_en', 'price_monthly', 'price_yearly', 'max_branches', 'max_users', 'max_registers', 'sort', 'is_active', 'is_featured'), 'features' => implode("\n", $plan->features ?? []), 'features_en' => implode("\n", $plan->features_en ?? [])]) }}, '{{ route('admin.plans.update', $plan) }}')">تعديل</button>
+                    <button type="button" class="btn btn-ghost" onclick="openForm('dlg-plan', {{ Js::from([...$plan->only('code', 'name', 'name_en', 'tagline', 'tagline_en', 'price_monthly', 'price_yearly', 'price_biennial', 'max_branches', 'max_users', 'max_registers', 'sort', 'is_active', 'is_featured'), 'features' => implode("\n", $plan->features ?? []), 'features_en' => implode("\n", $plan->features_en ?? [])]) }}, '{{ route('admin.plans.update', $plan) }}')">تعديل</button>
                 </div>
             </div>
         @endforeach
@@ -41,6 +42,7 @@
         <div><label class="label">الوصف بالإنجليزية</label><input name="tagline_en" class="input" dir="ltr" maxlength="160"></div>
         <div><label class="label">السعر الشهري</label><input name="price_monthly" type="number" step="0.01" min="0" class="input" required></div>
         <div><label class="label">السعر السنوي</label><input name="price_yearly" type="number" step="0.01" min="0" class="input" required></div>
+        <div class="sm:col-span-2"><label class="label">سعر السنتين</label><input name="price_biennial" type="number" step="0.01" min="0" class="input"><p class="mt-1 text-xs text-slate-500">يُدفع مرة واحدة لسنتين. 0 أو فارغ = لا تُعرض هذه المدة. اجعل سعر الشهر فيه أقل من السنوي.</p></div>
         <div><label class="label">حد الفروع</label><input name="max_branches" type="number" min="1" class="input" placeholder="بلا حد"></div>
         <div><label class="label">حد المستخدمين النشطين</label><input name="max_users" type="number" min="1" class="input" placeholder="بلا حد"></div>
         <div><label class="label">حد الصناديق</label><input name="max_registers" type="number" min="1" class="input" placeholder="بلا حد"></div>

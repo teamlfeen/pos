@@ -13,7 +13,7 @@ class Subscription extends Model
 
     public const STATUSES = ['pending' => 'بانتظار الدفع', 'trial' => 'مهلة', 'active' => 'فعال', 'suspended' => 'موقوف', 'cancelled' => 'ملغى'];
 
-    public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي'];
+    public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي', 'biennial' => 'سنتان'];
 
     /** الحالة الفعلية بعد مقارنة التواريخ */
     public const STATES = [

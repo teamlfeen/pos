@@ -16,7 +16,7 @@ class DashboardController extends Controller
         $subs = Subscription::with('plan', 'establishment')->get();
         $states = $subs->groupBy(fn ($s) => $s->state())->map->count();
         $mrr = $subs->filter(fn ($s) => $s->state() === 'active' && $s->ends_at)
-            ->sum(fn ($s) => $s->cycle === 'yearly' ? $s->plan->price('yearly') / 12 : $s->plan->price('monthly'));
+            ->sum(fn ($s) => $s->plan->perMonth($s->cycle));
 
         return view('admin.dashboard', [
             'total' => Establishment::count(),

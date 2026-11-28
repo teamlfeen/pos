@@ -128,7 +128,7 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-payment" label="دفعة" :action="route('admin.stores.payment', $store)" hint="تمدد الفترة من نهايتها الحالية، أو من اليوم إذا انتهت، وتفعّل الاشتراك.">
-        <div><label class="label">الباقة</label><select name="plan_id" class="input" onchange="syncAmount()">@foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $p->price_monthly }}" data-yearly="{{ $p->price_yearly }}">{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">الباقة</label><select name="plan_id" class="input" onchange="syncAmount()">@foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $p->price_monthly }}" data-yearly="{{ $p->price_yearly }}" data-biennial="{{ $p->price_biennial }}">{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">الدورة</label><select name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
         <div><label class="label">عدد الفترات</label><input type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
         <div><label class="label">المبلغ</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>

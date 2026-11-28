@@ -41,18 +41,20 @@ class PlanController extends Controller
             'tagline_en' => ['nullable', 'string', 'max:160'],
             'price_monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
             'price_yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
+            'price_biennial' => ['nullable', 'numeric', 'min:0', 'max:2000000'],
             'max_branches' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'max_users' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'max_registers' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'features' => ['nullable', 'string', 'max:4000'],
             'features_en' => ['nullable', 'string', 'max:4000'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:1000'],
-        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي', 'name_en' => 'الاسم بالإنجليزية', 'tagline_en' => 'الوصف بالإنجليزية', 'features_en' => 'المزايا بالإنجليزية']);
+        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي', 'price_biennial' => 'سعر السنتين', 'name_en' => 'الاسم بالإنجليزية', 'tagline_en' => 'الوصف بالإنجليزية', 'features_en' => 'المزايا بالإنجليزية']);
         foreach (['features', 'features_en'] as $key) {
             $data[$key] = array_values(array_filter(array_map('trim', preg_split('/\R/', $data[$key] ?? ''))));
         }
         $data['features_en'] = $data['features_en'] ?: null;
         $data['sort'] ??= 0;
+        $data['price_biennial'] ??= 0; // 0 = لا تُعرض مدة السنتين
         $data['is_active'] = $request->boolean('is_active');
         $data['is_featured'] = $request->boolean('is_featured');
 

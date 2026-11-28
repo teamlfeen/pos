@@ -109,7 +109,7 @@ class StoreController extends Controller
         DB::transaction(function () use ($sub, $store, $data, $request) {
             $sub = Subscription::whereKey($sub->id)->lockForUpdate()->first();
             $from = $sub->status === 'active' && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
-            $to = $data['cycle'] === 'yearly' ? $from->copy()->addYearsNoOverflow($data['periods']) : $from->copy()->addMonthsNoOverflow($data['periods']);
+            $to = $from->copy()->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$data['cycle']] * $data['periods']);
             SubscriptionPayment::create($data + [
                 'establishment_id' => $store->id, 'period_from' => $from, 'period_to' => $to,
                 'recorded_by' => $request->user('platform')->id,

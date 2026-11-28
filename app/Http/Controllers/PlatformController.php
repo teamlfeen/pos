@@ -61,7 +61,7 @@ class PlatformController extends Controller
         return view('platform.signup', [
             'plans' => $plans,
             'selected' => $plans->firstWhere('code', $request->query('plan'))?->code ?? $plans->firstWhere('is_featured', true)?->code ?? $plans->first()?->code,
-            'cycle' => $request->query('cycle') === 'yearly' ? 'yearly' : 'monthly',
+            'cycle' => array_key_exists((string) $request->query('cycle'), Plan::CYCLE_MONTHS) ? $request->query('cycle') : 'yearly',
         ] + $this->guarantee());
     }
 
@@ -77,7 +77,7 @@ class PlatformController extends Controller
             'city' => ['nullable', 'string', 'max:60'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
-            'cycle' => ['required', Rule::in(['monthly', 'yearly'])],
+            'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
             'terms' => ['accepted'],
         ], [
             'email.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
@@ -88,8 +88,12 @@ class PlatformController extends Controller
             'city' => __('المدينة'), 'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'),
         ]);
 
-        $owner = $provisioner->create($data, Plan::query()->where('code', $data['plan'])->firstOrFail(), $data['cycle']);
-        app(Reminders::class)->newStore($owner->establishment, $owner, Plan::query()->where('code', $data['plan'])->value('name').' — '.__(\App\Models\Subscription::CYCLES[$data['cycle']]));
+        $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
+        if (! in_array($data['cycle'], $plan->cycles(), true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
+        }
+        $owner = $provisioner->create($data, $plan, $data['cycle']);
+        app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.\App\Models\Subscription::CYCLES[$data['cycle']].' ('.number_format($plan->price($data['cycle']), 2).' ريال)');
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية

@@ -21,6 +21,7 @@ class Plan extends Model
         return [
             'price_monthly' => 'decimal:2',
             'price_yearly' => 'decimal:2',
+            'price_biennial' => 'decimal:2',
             'features' => 'array',
             'features_en' => 'array',
             'is_active' => 'boolean',
@@ -50,9 +51,32 @@ class Plan extends Model
         return $this->hasMany(Subscription::class);
     }
 
+    /** المدد وعدد أشهرها: كلما طالت المدة قلّ سعر الشهر */
+    public const CYCLE_MONTHS = ['monthly' => 1, 'yearly' => 12, 'biennial' => 24];
+
     public function price(string $cycle): float
     {
-        return (float) ($cycle === 'yearly' ? $this->price_yearly : $this->price_monthly);
+        return (float) ($this->{'price_'.$cycle} ?? 0);
+    }
+
+    /** المدد المعروضة لهذه الباقة (التي لها سعر) */
+    public function cycles(): array
+    {
+        return array_values(array_filter(array_keys(self::CYCLE_MONTHS), fn ($c) => $this->price($c) > 0));
+    }
+
+    /** ما يعادله سعر المدة شهريًا */
+    public function perMonth(string $cycle): float
+    {
+        return round($this->price($cycle) / self::CYCLE_MONTHS[$cycle], 2);
+    }
+
+    /** نسبة التوفير في المدة مقارنة بالدفع الشهري للمدة نفسها */
+    public function savingPct(string $cycle): int
+    {
+        $full = (float) $this->price_monthly * self::CYCLE_MONTHS[$cycle];
+
+        return $full > 0 && $this->price($cycle) > 0 ? max(0, (int) round(($full - $this->price($cycle)) / $full * 100)) : 0;
     }
 
     public function limit(string $key): ?int
@@ -60,12 +84,9 @@ class Plan extends Model
         return $this->{self::LIMITS[$key]};
     }
 
-    /** نسبة التوفير في الدفع السنوي مقارنة بـ 12 شهرًا */
     public function yearlySaving(): int
     {
-        $full = (float) $this->price_monthly * 12;
-
-        return $full > 0 ? (int) round(($full - (float) $this->price_yearly) / $full * 100) : 0;
+        return $this->savingPct('yearly');
     }
 
     public static function forPricing()
@@ -83,7 +104,7 @@ class Plan extends Model
             'code' => self::SINGLE, 'name' => 'الاشتراك الكامل', 'name_en' => 'All-in-one',
             'tagline' => 'كل مزايا النظام لمتجرك، بلا حد للفروع والمستخدمين والصناديق',
             'tagline_en' => 'Every feature for your store, with no limit on branches, users or registers',
-            'price_monthly' => 99, 'price_yearly' => 990, 'max_branches' => null, 'max_users' => null, 'max_registers' => null,
+            'price_monthly' => 99, 'price_yearly' => 948, 'price_biennial' => 1656, // 99 ثم 79 ثم 69 للشهر 'max_branches' => null, 'max_users' => null, 'max_registers' => null,
             'features' => [
                 'نقطة بيع سريعة باللمس والباركود', 'فواتير ضريبية متوافقة مع هيئة الزكاة (المرحلة الثانية)', 'المخزون والمشتريات والموردون',
                 'العملاء والمرتجعات وبرنامج الولاء', 'المحاسبة والقيود التلقائية والقوائم المالية', 'الموارد البشرية والرواتب',
@@ -114,6 +135,9 @@ class Plan extends Model
         // مايقريشن المنصة الأول يستدعي هذه الدالة قبل إضافة الأعمدة الإنجليزية
         if (! \Illuminate\Support\Facades\Schema::hasColumn('plans', 'name_en')) {
             unset($row['name_en'], $row['tagline_en'], $row['features_en']);
+        }
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('plans', 'price_biennial')) {
+            unset($row['price_biennial']);
         }
         static::query()->create($row);
     }
