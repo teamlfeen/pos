@@ -74,7 +74,7 @@ class PosController extends Controller
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name')
-                ->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
+                ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب

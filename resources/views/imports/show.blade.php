@@ -3,6 +3,7 @@
     use App\Services\DataImporter;
     $draft = $import->status === 'draft';
     $map = $import->mapping();
+    $grouped = collect($groups)->flatten()->flip();
     $ready = $counts['create'] + $counts['update'];
     $badge = ['create' => 'badge-good', 'update' => '', 'skip' => 'badge-warn', 'error' => 'badge-bad'];
     $link = fn ($r) => ! empty($r['id']) ? ($import->type === 'products' ? route('products', ['q' => $r['key'] ?? $r['label']]) : route('parties.show', $r['id'])) : null;
@@ -31,6 +32,7 @@
     </div>
     @error('mapping')<div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $message }}</div>@enderror
     @if ($draft && $missing)<div class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">{{ __('اربط الأعمدة المطلوبة قبل الاستيراد:') }} <b>{{ implode(__('، '), array_map('__', $missing)) }}</b>.</div>@endif
+    @foreach ($notices as $n)<div class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">{{ $n }}</div>@endforeach
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="$draft ? __('سيُضاف جديد') : __('أُضيف جديد')" :value="$counts['create']" tone="good" />
@@ -44,7 +46,7 @@
             <details @if ($missing || $errors->any()) open @endif>
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <span class="font-semibold">{{ __('ربط الأعمدة والخيارات') }}</span>
-                    <span class="text-xs text-slate-500">{{ __(':n من :total عمود مربوط', ['n' => count($map), 'total' => count($import->headers)]) }} · {{ __(DataImport::MODES[$import->mode]) }}</span>
+                    <span class="text-xs text-slate-500">{{ __(':n من :total عمود مربوط', ['n' => count($map), 'total' => count($import->headers) - $grouped->count()]) }} · {{ __(DataImport::MODES[$import->mode]) }}</span>
                 </summary>
                 <div class="border-t border-slate-200 p-4 dark:border-slate-700">
                     <div class="mb-4 grid gap-3 md:grid-cols-2">
@@ -59,11 +61,24 @@
                                 <select name="location_id" class="input"><option value="">—</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(($import->options['location_id'] ?? null) == $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach</select></div>
                         @endif
                     </div>
+                    @if ($groups)
+                        <div class="mb-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                            <div class="font-semibold">{{ __('أعمدة المواقع في الملف') }}</div>
+                            <p class="mt-0.5 text-xs text-slate-500">{{ __('سعر البيع وسعر الجملة والتكلفة والضريبة تُقرأ من كل المواقع (الأكثر تكرارًا). اربط الموقع بمكانه عندنا لتُستورد كمياته، ويصير سعره سعرًا خاصًا لفرعه إذا اختلف.') }}</p>
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                @foreach ($groups as $key => $cols)
+                                    <div><label class="label">{{ __('الموقع «:key»', ['key' => $key]) }} <span class="text-xs font-normal text-slate-400">({{ collect(array_keys($cols))->map(fn ($f) => __(DataImporter::GROUP_FIELDS[$f][0]))->implode(__('، ')) }})</span></label>
+                                        <select name="group_locations[{{ $key }}]" class="input"><option value="">— {{ __('لا تُستورد كمياته') }} —</option>@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(($import->options['locations'][$key] ?? null) == $l->id)>{{ $l->branch->code }} · {{ $l->name }}</option>@endforeach</select></div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                     <div class="overflow-x-auto">
                         <table class="table">
                             <thead><tr><th>{{ __('العمود في الملف') }}</th><th>{{ __('أمثلة') }}</th><th class="w-64">{{ __('يستورد إلى') }}</th></tr></thead>
                             <tbody>
                             @foreach ($import->headers as $i => $h)
+                                @continue($grouped->has($i))
                                 <tr>
                                     <td class="font-medium" dir="auto">{{ $h ?: '('.__('بدون عنوان').')' }}</td>
                                     <td class="max-w-72 truncate text-slate-500" dir="auto">{{ $samples[$i] ?: '—' }}</td>

@@ -41,7 +41,7 @@ class InvoiceRequestController extends Controller
                 ->when(array_key_exists((string) $request->query('status'), InvoiceRequest::STATUSES), fn ($q) => $q->where('invoice_requests.status', $request->query('status')))
                 ->latest()->paginate(25)->withQueryString(),
             'registers' => CashRegister::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get(),
-            'products' => Product::with('units')->where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get()
+            'products' => Product::with('units')->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'price' => $p->salePrice($u)])->values()]),
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name']),

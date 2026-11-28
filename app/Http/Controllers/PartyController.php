@@ -156,7 +156,7 @@ class PartyController extends Controller
         $q = trim((string) $request->query('q'));
 
         return $query->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%{$q}%")
-            ->orWhere('phone', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('vat_number', $q)->orWhere('cr_number', $q)));
+            ->orWhere('phone', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('legacy_code', $q)->orWhere('vat_number', $q)->orWhere('cr_number', $q)));
     }
 
     public function show(Request $request, Party $party): View
@@ -245,8 +245,6 @@ class PartyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $prefix = $data['is_supplier'] && ! $data['is_customer'] ? 'S-' : 'C-';
-        $data['code'] ??= Party::nextCode($request->user()->establishment_id, $prefix);
         $primary = $data['primary'] ?? [];
         unset($data['primary']);
         $party = Party::create($data + ['establishment_id' => $request->user()->establishment_id, 'balance' => $data['opening_balance'] ?? 0]);
@@ -279,8 +277,6 @@ class PartyController extends Controller
                 ], 422);
             }
         }
-        $prefix = $type === 'supplier' ? 'S-' : 'C-';
-        $data['code'] ??= Party::nextCode($estId, $prefix);
         $primary = array_filter($data['primary'] ?? [], fn ($v) => filled($v));
         unset($data['primary']);
         $party = Party::create($data + ['establishment_id' => $estId, 'balance' => $data['opening_balance'] ?? 0]);
@@ -356,6 +352,8 @@ class PartyController extends Controller
         $estId = $request->user()->establishment_id;
         if ($request->input('kind') === 'individual') {
             $request->merge(['vat_number' => null, 'cr_number' => null, 'address' => null]);
+        } elseif ($request->has('gender')) {
+            $request->merge(['gender' => null]);
         }
         if ($request->filled('iban')) {
             $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
@@ -364,7 +362,8 @@ class PartyController extends Controller
         $data = $request->validate([
             'custom' => ['nullable', 'array'],
             'kind' => ['required', Rule::in(array_keys(Party::KINDS))],
-            'code' => ['nullable', 'string', 'max:30', Rule::unique('parties', 'code')->where('establishment_id', $estId)->ignore($party?->id)],
+            // الرمز يولّده النظام (Party::booted) ولا يُعدَّل من النافذة
+            'gender' => ['nullable', Rule::in(array_keys(Party::GENDERS))],
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
             'email' => ['nullable', 'email', 'max:255'],

@@ -16,6 +16,18 @@ class Party extends Model
 
     public const KINDS = ['individual' => 'فرد', 'company' => 'شركة'];
 
+    public const GENDERS = ['male' => 'ذكر', 'female' => 'أنثى'];
+
+    /** كل عميل/مورد له رمز يولّده النظام عند إضافته من أي مكان (النافذة، والإضافة السريعة، والمتجر، والاستيراد) */
+    protected static function booted(): void
+    {
+        static::creating(function (Party $p) {
+            if (blank($p->code)) {
+                $p->code = static::nextCode((int) $p->establishment_id, $p->is_supplier && ! $p->is_customer ? 'S-' : 'C-');
+            }
+        });
+    }
+
     /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */
     public static function nextCode(int $estId, string $prefix): string
     {
@@ -107,7 +119,7 @@ class Party extends Model
         $o = (float) $this->opening_balance;
 
         return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString()]
-            + $this->only(['national_id', 'kind', 'code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
+            + $this->only(['national_id', 'gender', 'kind', 'code', 'legacy_code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
             + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
             + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all()
             + CustomField::formValues(CustomField::for($this->establishment_id, $role === 'supplier' ? 'supplier' : 'customer'), $this->custom_fields);

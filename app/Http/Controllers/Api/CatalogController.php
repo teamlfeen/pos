@@ -44,7 +44,7 @@ class CatalogController extends Controller
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
         $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path', 'components')
-            ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)
+            ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
             ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))

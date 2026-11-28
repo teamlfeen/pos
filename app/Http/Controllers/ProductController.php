@@ -11,6 +11,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Services\PriceLists;
 use App\Services\StockPlanning;
 use App\Services\StockService;
 use App\Services\Tax;
@@ -42,10 +43,11 @@ class ProductController extends Controller
             : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
 
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
-            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), ...$fields->pluck('label')],
+            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
+                $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
             $format, __('الأصناف'));
     }
@@ -59,7 +61,7 @@ class ProductController extends Controller
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
-        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name'])
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name', 'wholesaleItem'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
@@ -112,6 +114,7 @@ class ProductController extends Controller
             $product = Product::create($this->attributes($request, $data));
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
+            $this->syncWholesale($request, $product, $data);
 
             return $product;
         });
@@ -168,6 +171,7 @@ class ProductController extends Controller
         }
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data, $product));
+            $this->syncWholesale($request, $product, $data);
             if ($product->has_variants) {
                 app(VariantService::class)->syncFromParent($product);
 
@@ -286,6 +290,7 @@ class ProductController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
@@ -293,6 +298,7 @@ class ProductController extends Controller
             'unit' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('establishment_id', $estId)->where('is_active', true)],
             'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
             'is_weighed' => ['boolean'],
@@ -312,6 +318,8 @@ class ProductController extends Controller
             'branch_prices.*' => ['nullable', 'array'],
             'branch_prices.*.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'is_active' => ['boolean'],
+            'is_sellable' => ['boolean'],
+            'is_purchasable' => ['boolean'],
             'track_batches' => ['boolean'],
             'track_serials' => ['boolean'],
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
@@ -327,15 +335,25 @@ class ProductController extends Controller
         ]);
     }
 
+    private function syncWholesale(Request $request, Product $product, array $data): void
+    {
+        if ($request->has('wholesale_price')) {
+            PriceLists::setWholesale($product, isset($data['wholesale_price']) ? (float) $data['wholesale_price'] : null);
+        }
+    }
+
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price'])->all(),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
+            // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
+            'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
+            'is_purchasable' => $request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
             'branch_pricing' => $request->boolean('branch_pricing'),

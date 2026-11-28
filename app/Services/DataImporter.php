@@ -30,57 +30,72 @@ class DataImporter
         'products' => [
             'name' => ['اسم الصنف', ['الاسم', 'اسم المنتج', 'المنتج', 'الصنف', 'name', 'product', 'product name', 'item'], true, 'شاحن سريع 20 واط'],
             'name_en' => ['الاسم بالإنجليزي', ['name en', 'english name', 'الاسم الانجليزي'], false, 'Fast Charger 20W'],
-            'sku' => ['رمز الصنف', ['الرمز', 'sku', 'code', 'كود', 'رقم الصنف', 'item code'], false, 'CH-20W'],
+            'sku' => ['رمز الصنف', ['الرمز', 'sku', 'product sku', 'code', 'كود', 'رقم الصنف', 'item code'], false, 'CH-20W'],
             'barcode' => ['الباركود', ['barcode', 'باركود', 'ean', 'upc', 'gtin'], false, '6281234567890'],
             'category' => ['التصنيف', ['category', 'الفئة', 'القسم', 'المجموعة'], false, 'إكسسوارات'],
             'brand' => ['الماركة', ['brand', 'العلامة التجارية', 'الماركه', 'manufacturer', 'الشركة المصنعة'], false, 'Anker'],
+            'description' => ['الوصف', ['description', 'وصف', 'وصف الصنف', 'details'], false, ''],
             'type' => ['النوع', ['type', 'نوع الصنف'], false, 'مخزني'],
             'unit' => ['الوحدة', ['unit', 'وحدة القياس', 'uom'], false, 'حبة'],
             'price' => ['سعر البيع', ['السعر', 'price', 'sale price', 'selling price', 'retail price', 'سعر'], true, '79'],
+            'wholesale_price' => ['سعر الجملة', ['wholesale price', 'wholesale', 'سعر الجمله'], false, '70'],
             'cost' => ['التكلفة', ['cost', 'سعر الشراء', 'سعر التكلفة', 'cost price', 'purchase price'], false, '45'],
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
             'supplier' => ['المورد', ['supplier', 'vendor', 'المورد المفضل'], false, ''],
             'reorder_level' => ['حد الطلب', ['reorder level', 'min stock', 'الحد الأدنى', 'حد إعادة الطلب'], false, '5'],
             'quantity' => ['الكمية الافتتاحية', ['الكمية', 'quantity', 'qty', 'stock', 'الرصيد', 'on hand'], false, '20'],
             'is_active' => ['مفعّل', ['active', 'status', 'الحالة', 'is active'], false, 'نعم'],
+            'is_sellable' => ['يُباع', ['sellable', 'يباع', 'قابل للبيع'], false, 'نعم'],
+            'is_purchasable' => ['يُشترى', ['purchasable', 'يشترى', 'قابل للشراء'], false, 'نعم'],
+            'is_weighed' => ['موزون', ['weighted', 'weighed', 'منتج موزون', 'بالوزن'], false, 'لا'],
+            'track_batches' => ['الدفعات والصلاحية', ['tracked by batch', 'batches', 'دفعات'], false, 'لا'],
+            'track_serials' => ['الرقم التسلسلي', ['tracked by serial', 'serials', 'imei', 'تسلسلي'], false, 'لا'],
+            'stock_managed' => ['إدارة المخزون في النظام السابق', ['enable stock management', 'stock management', 'track stock'], false, 'نعم'],
         ],
         'customers' => [
             'name' => ['الاسم', ['اسم العميل', 'العميل', 'name', 'customer', 'customer name', 'full name'], true, 'محمد أحمد'],
-            'code' => ['الرمز', ['رمز العميل', 'code', 'customer code', 'كود'], false, ''],
+            'code' => ['الرمز', ['code', 'كود'], false, ''],
+            'legacy_code' => ['الرمز في النظام السابق', ['رمز العميل', 'customer code', 'الرمز السابق', 'old code', 'legacy code'], false, ''],
             'kind' => ['النوع', ['kind', 'type', 'فرد/شركة'], false, 'فرد'],
-            'phone' => ['الجوال', ['رقم الجوال', 'الهاتف', 'phone', 'mobile', 'phone number', 'جوال'], false, '0551234567'],
-            'email' => ['البريد', ['البريد الإلكتروني', 'email', 'e-mail', 'الايميل'], false, ''],
+            'phone' => ['الجوال', ['رقم الجوال', 'الهاتف', 'phone', 'mobile', 'phone number', 'جوال', 'customer phone'], false, '0551234567'],
+            'email' => ['البريد', ['البريد الإلكتروني', 'email', 'e-mail', 'الايميل', 'customer email'], false, ''],
+            'gender' => ['الجنس', ['gender', 'sex', 'النوع الاجتماعي'], false, ''],
             'vat_number' => ['الرقم الضريبي', ['vat', 'vat number', 'tax number', 'الرقم الضريبى'], false, ''],
-            'cr_number' => ['السجل التجاري', ['cr', 'cr number', 'رقم السجل', 'commercial registration'], false, ''],
+            'cr_number' => ['السجل التجاري', ['cr', 'cr number', 'رقم السجل', 'commercial registration', 'commercial register number'], false, ''],
             'national_id' => ['رقم الهوية', ['الهوية', 'national id', 'id number', 'الإقامة'], false, ''],
             'birth_date' => ['تاريخ الميلاد', ['birth date', 'birthday', 'dob', 'الميلاد'], false, '1990-05-14'],
             'city' => ['المدينة', ['city'], false, 'الرياض'],
-            'district' => ['الحي', ['district', 'neighborhood'], false, 'العليا'],
-            'street' => ['الشارع', ['street'], false, ''],
-            'building' => ['رقم المبنى', ['building', 'building number', 'المبنى'], false, ''],
-            'postal_code' => ['الرمز البريدي', ['postal code', 'zip', 'الرمز البريدى'], false, ''],
+            'district' => ['الحي', ['district', 'district name', 'neighborhood'], false, 'العليا'],
+            'street' => ['الشارع', ['street', 'street name'], false, ''],
+            'building' => ['رقم المبنى', ['building', 'building number', 'building no', 'المبنى'], false, ''],
+            'postal_code' => ['الرمز البريدي', ['postal code', 'zip', 'zip code', 'الرمز البريدى'], false, ''],
+            'additional_number' => ['الرقم الإضافي', ['additional number', 'additional no', 'الرقم الاضافي'], false, ''],
+            'country' => ['الدولة', ['country', 'البلد'], false, 'SA'],
             'credit_limit' => ['حد الائتمان', ['credit limit', 'حد الآجل'], false, '0'],
             'payment_terms_days' => ['مدة السداد (يوم)', ['payment terms', 'مدة السداد', 'terms'], false, ''],
-            'opening_balance' => ['الرصيد الافتتاحي (عليه لنا)', ['الرصيد الافتتاحي', 'opening balance', 'الرصيد', 'balance', 'المستحق'], false, '0'],
-            'notes' => ['ملاحظات', ['notes', 'ملاحظة', 'remarks'], false, ''],
+            'opening_balance' => ['الرصيد الافتتاحي (عليه لنا)', ['الرصيد الافتتاحي', 'opening balance', 'الرصيد', 'balance', 'المستحق', 'debit amount'], false, '0'],
+            'notes' => ['ملاحظات', ['notes', 'note', 'ملاحظة', 'remarks'], false, ''],
         ],
         'suppliers' => [
             'name' => ['الاسم', ['اسم المورد', 'المورد', 'name', 'supplier', 'supplier name', 'vendor'], true, 'شركة التوريدات المتحدة'],
-            'code' => ['الرمز', ['رمز المورد', 'code', 'supplier code', 'كود'], false, ''],
+            'code' => ['الرمز', ['code', 'كود'], false, ''],
+            'legacy_code' => ['الرمز في النظام السابق', ['رمز المورد', 'supplier code', 'الرمز السابق', 'old code', 'legacy code'], false, ''],
             'kind' => ['النوع', ['kind', 'type', 'فرد/شركة'], false, 'شركة'],
-            'phone' => ['الجوال', ['رقم الجوال', 'الهاتف', 'phone', 'mobile', 'phone number', 'جوال'], false, '0501234567'],
-            'email' => ['البريد', ['البريد الإلكتروني', 'email', 'e-mail', 'الايميل'], false, ''],
+            'phone' => ['الجوال', ['رقم الجوال', 'الهاتف', 'phone', 'mobile', 'phone number', 'جوال', 'supplier phone'], false, '0501234567'],
+            'email' => ['البريد', ['البريد الإلكتروني', 'email', 'e-mail', 'الايميل', 'supplier email'], false, ''],
             'vat_number' => ['الرقم الضريبي', ['vat', 'vat number', 'tax number', 'الرقم الضريبى'], false, '300000000000003'],
-            'cr_number' => ['السجل التجاري', ['cr', 'cr number', 'رقم السجل', 'commercial registration'], false, '1010101010'],
+            'cr_number' => ['السجل التجاري', ['cr', 'cr number', 'رقم السجل', 'commercial registration', 'commercial register number'], false, '1010101010'],
             'iban' => ['الآيبان', ['iban', 'رقم الآيبان', 'الحساب البنكي'], false, ''],
             'city' => ['المدينة', ['city'], false, 'جدة'],
-            'district' => ['الحي', ['district', 'neighborhood'], false, ''],
-            'street' => ['الشارع', ['street'], false, ''],
-            'building' => ['رقم المبنى', ['building', 'building number', 'المبنى'], false, ''],
-            'postal_code' => ['الرمز البريدي', ['postal code', 'zip', 'الرمز البريدى'], false, ''],
+            'district' => ['الحي', ['district', 'district name', 'neighborhood'], false, ''],
+            'street' => ['الشارع', ['street', 'street name'], false, ''],
+            'building' => ['رقم المبنى', ['building', 'building number', 'building no', 'المبنى'], false, ''],
+            'postal_code' => ['الرمز البريدي', ['postal code', 'zip', 'zip code', 'الرمز البريدى'], false, ''],
+            'additional_number' => ['الرقم الإضافي', ['additional number', 'additional no', 'الرقم الاضافي'], false, ''],
+            'country' => ['الدولة', ['country', 'البلد'], false, 'SA'],
             'payment_terms_days' => ['مدة السداد (يوم)', ['payment terms', 'مدة السداد', 'terms'], false, '30'],
-            'opening_balance' => ['الرصيد الافتتاحي (له علينا)', ['الرصيد الافتتاحي', 'opening balance', 'الرصيد', 'balance', 'المستحق'], false, '0'],
-            'notes' => ['ملاحظات', ['notes', 'ملاحظة', 'remarks'], false, ''],
+            'opening_balance' => ['الرصيد الافتتاحي (له علينا)', ['الرصيد الافتتاحي', 'opening balance', 'الرصيد', 'balance', 'المستحق', 'credit amount'], false, '0'],
+            'notes' => ['ملاحظات', ['notes', 'note', 'ملاحظة', 'remarks'], false, ''],
         ],
     ];
 
@@ -89,6 +104,53 @@ class DataImporter
     public function __construct(private StockService $stock, private PartyAddressService $addresses) {}
 
     public const ENTITY = ['products' => 'product', 'customers' => 'customer', 'suppliers' => 'supplier'];
+
+    /** أعمدة المواقع في ملفات الأنظمة الأخرى: «4 Quantity» و«4 Retail Price»… (رقم الموقع ثم الحقل) */
+    public const GROUP_FIELDS = [
+        'quantity' => ['الكمية', ['quantity', 'qty']],
+        'buy' => ['سعر الشراء', ['buy price', 'purchase price']],
+        'retail' => ['سعر البيع', ['retail price', 'sale price']],
+        'wholesale' => ['سعر الجملة', ['wholesale price']],
+        'online' => ['سعر الأونلاين', ['online price']],
+        'tax' => ['الضريبة', ['tax code']],
+    ];
+
+    /**
+     * مجموعات أعمدة المواقع في الملف (للأصناف): [رمز الموقع في الملف => [الحقل => رقم العمود]].
+     * المجموعة تحتاج عمودين على الأقل حتى لا يُفهم عمود عادي («Sale Price») على أنه موقع.
+     *
+     * @return array<string, array<string, int>>
+     */
+    public static function locationGroups(array $headers): array
+    {
+        $suffix = [];
+        foreach (self::GROUP_FIELDS as $k => [, $names]) {
+            foreach ($names as $n) {
+                $suffix[$n] = $k;
+            }
+        }
+        $pattern = '/^(.+?)[\s_\-]+('.implode('|', array_map('preg_quote', array_keys($suffix))).')$/iu';
+        $groups = [];
+        foreach ($headers as $i => $h) {
+            if (preg_match($pattern, trim(preg_replace('/\s+/u', ' ', (string) $h)), $m)) {
+                $groups[trim($m[1])][$suffix[mb_strtolower($m[2])]] ??= $i;
+            }
+        }
+
+        return array_filter($groups, fn ($g) => count($g) >= 2);
+    }
+
+    /** الربط المبدئي لمجموعات المواقع: موقع رمزه أو اسمه مثل رمز الملف، وإلا بلا ربط */
+    public static function autoGroupLocations(array $groups, $locations): array
+    {
+        $out = [];
+        foreach (array_keys($groups) as $key) {
+            $k = mb_strtolower((string) $key);
+            $out[$key] = $locations->first(fn ($l) => mb_strtolower((string) $l->code) === $k || mb_strtolower($l->name) === $k)?->id;
+        }
+
+        return $out;
+    }
 
     /** حقول النوع + الحقول الإضافية للمنشأة (المفتاح cf<رقم الحقل>) */
     public static function fields(string $type, ?int $estId = null): array
@@ -115,15 +177,17 @@ class DataImporter
         self::fields($type);
         $sheet = Spreadsheet::read($file->getRealPath(), $file->getClientOriginalName());
         $estId = $user->establishment_id;
-        $location = $type === 'products'
-            ? Location::whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('id')->value('id') : null;
+        $locations = $type === 'products' ? Location::whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('id')->get() : collect();
+        $location = $locations->first()?->id;
+        $groups = $type === 'products' ? self::locationGroups($sheet['headers']) : [];
 
         return DataImport::create([
             'establishment_id' => $estId, 'user_id' => $user->id, 'type' => $type,
             'number' => 'IMP-'.str_pad((string) (DataImport::where('establishment_id', $estId)->count() + 1), 5, '0', STR_PAD_LEFT),
             'file_name' => mb_substr($file->getClientOriginalName(), 0, 190),
             'headers' => $sheet['headers'], 'rows' => $sheet['rows'], 'total_rows' => count($sheet['rows']),
-            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId), 'location_id' => $location],
+            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId), 'location_id' => $location]
+                + ($groups ? ['locations' => self::autoGroupLocations($groups, $locations)] : []),
         ]);
     }
 
@@ -139,7 +203,11 @@ class DataImporter
         }
         $map = [];
         $used = [];
+        $grouped = $type === 'products' ? collect(self::locationGroups($headers))->flatten()->flip()->all() : [];
         foreach ($headers as $i => $h) {
+            if (isset($grouped[$i])) {
+                continue;
+            }
             $key = $lookup[$norm((string) $h)] ?? null;
             if ($key && ! isset($used[$key])) {
                 $map[$i] = $key;
@@ -163,6 +231,11 @@ class DataImporter
             $raw = [];
             foreach ($map as $col => $field) {
                 $raw[$field] = trim((string) ($cells[$col] ?? ''));
+            }
+            foreach ($ctx['groups'] ?? [] as $key => $cols) {
+                foreach ($cols as $f => $col) {
+                    $raw['_groups'][$key][$f] = trim((string) ($cells[$col] ?? ''));
+                }
             }
             $r = $import->type === 'products' ? $this->analyzeProduct($raw, $ctx, $import) : $this->analyzeParty($raw, $ctx, $import);
             $r['row'] = $i + 2; // رقم الصف في الملف (بعد العناوين)
@@ -252,8 +325,29 @@ class DataImporter
             return [];
         }
         $mapped = array_flip($import->mapping());
+        // سعر البيع يُقرأ من أعمدة المواقع إن وُجدت
+        if ($import->type === 'products' && collect(self::locationGroups($import->headers))->contains(fn ($g) => isset($g['retail']))) {
+            $mapped['price'] = true;
+        }
 
         return collect(self::fields($import->type))->filter(fn ($f, $k) => $f[2] && ! isset($mapped[$k]))->map(fn ($f) => $f[0])->values()->all();
+    }
+
+    /** ملاحظات عامة على الملف تظهر فوق المعاينة */
+    public function notices(DataImport $import): array
+    {
+        $out = [];
+        if ($import->type !== 'products') {
+            return $out;
+        }
+        $col = array_search('stock_managed', $import->mapping(), true);
+        $unmanaged = $col === false ? 0 : collect($import->rows)->filter(fn ($r) => self::bool((string) ($r[$col] ?? '')) === false)->count();
+        $est = \App\Models\Establishment::find($import->establishment_id);
+        if ($unmanaged && ! ($est?->settings['allow_negative_stock'] ?? false)) {
+            $out[] = __(':n صنفًا بلا إدارة مخزون في النظام السابق. تُضاف أصنافًا مخزنية حتى يمكن شراؤها وجردها، ولن تُباع قبل إدخال رصيدها. لبيعها الآن فعّل «السماح بالبيع بدون رصيد» من إعدادات المنشأة، أو أدخل الرصيد بالجرد أو المشتريات.', ['n' => $unmanaged]);
+        }
+
+        return $out;
     }
 
     // ───────────── مساعدات القيم ─────────────
@@ -313,10 +407,21 @@ class DataImporter
                 'categories' => Category::where('establishment_id', $estId)->get(['id', 'name'])->keyBy(fn ($c) => mb_strtolower(trim($c->name))),
                 'taxes' => TaxRate::where('establishment_id', $estId)->where('is_active', true)->orderByDesc('is_default')->get(),
                 'suppliers' => Party::where('establishment_id', $estId)->where('is_supplier', true)->get(['id', 'code', 'name']),
+                'groups' => self::locationGroups($import->headers),
+                'group_locations' => $this->groupLocations($import),
             ];
         }
 
-        return ['parties' => Party::where('establishment_id', $estId)->get(['id', 'code', 'name', 'phone', 'vat_number', 'is_customer', 'is_supplier', 'kind', 'opening_balance'])];
+        return ['parties' => Party::where('establishment_id', $estId)->get(['id', 'code', 'legacy_code', 'name', 'phone', 'vat_number', 'is_customer', 'is_supplier', 'kind', 'opening_balance'])];
+    }
+
+    /** موقع كل مجموعة مربوطة وفرعه: [رمز الملف => [id, branch_id]] (مواقع المنشأة فقط) */
+    private function groupLocations(DataImport $import): array
+    {
+        $ids = array_filter($import->options['locations'] ?? []);
+        $branches = Location::whereIn('id', $ids)->whereHas('branch', fn ($b) => $b->where('establishment_id', $import->establishment_id))->pluck('branch_id', 'id');
+
+        return collect($ids)->filter(fn ($id) => isset($branches[$id]))->map(fn ($id) => ['id' => (int) $id, 'branch_id' => (int) $branches[$id]])->all();
     }
 
     // ───────────── الأصناف ─────────────
@@ -326,6 +431,11 @@ class DataImporter
         $msg = $warn = $data = [];
         $name = $raw['name'] ?? '';
         $sku = trim($raw['sku'] ?? '');
+        // رموز الأنظمة الأخرى قد تحوي مسافات أو رموزًا: تُستبدل بشرطة بدل رفض الصنف
+        $rawSku = $sku;
+        if ($sku !== '' && ! preg_match('/^[\pL\pM\pN_\-]{1,50}$/u', $sku)) {
+            $sku = mb_substr(trim(preg_replace('/[^\pL\pM\pN_\-]+/u', '-', $sku), '-'), 0, 50);
+        }
         $codes = collect(preg_split('/[,|،;\s]+/u', $raw['barcode'] ?? '', -1, PREG_SPLIT_NO_EMPTY))->map(fn ($b) => trim($b))->unique()->values();
         // الصنف الموجود: بالرمز ثم بالباركود
         $existing = $sku !== '' ? $ctx['products']->get(mb_strtolower($sku)) : null;
@@ -355,21 +465,32 @@ class DataImporter
             $data['name_en'] = mb_substr($raw['name_en'], 0, 255);
         }
         if ($sku !== '') {
-            if (! preg_match('/^[\pL\pN_\-]{1,50}$/u', $sku)) {
-                $msg[] = 'الرمز «'.$sku.'» يحتوي على رموز غير مسموحة (حروف وأرقام و- و_ فقط).';
+            if ($sku !== $rawSku) {
+                $warn[] = 'الرمز «'.$rawSku.'» فيه مسافات أو رموز غير مسموحة — يُحفظ «'.$sku.'».';
             }
             $data['sku'] = $sku;
+        } elseif ($rawSku !== '') {
+            $warn[] = 'الرمز «'.$rawSku.'» غير صالح — يُعطى الصنف رمزًا تلقائيًا.';
         }
-        foreach (['price' => 'سعر البيع', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
+        if (($raw['description'] ?? '') !== '') {
+            $data['description'] = mb_substr($raw['description'], 0, 5000);
+        }
+        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
             if (($raw[$f] ?? '') === '') {
                 continue;
             }
             $n = self::number($raw[$f]);
-            if ($n === null || $n < 0 || $n > 9999999) {
+            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'reorder_level'], true)) {
+                $warn[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا — لم يُستورد.'; // حقل ثانوي: يُضاف الصنف بدونه
+            } elseif ($n === null || $n < 0 || $n > 9999999) {
                 $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
             } else {
                 $data[$f] = $n;
             }
+        }
+        $groups = $raw['_groups'] ?? [];
+        if ($groups) {
+            $this->groupPrices($groups, $raw, $ctx, $data, $warn);
         }
         if (! $isUpdate && ! isset($data['price']) && ! in_array('سعر البيع «'.($raw['price'] ?? '').'» ليس رقمًا صحيحًا.', $msg, true)) {
             $msg[] = 'سعر البيع مطلوب.';
@@ -378,7 +499,7 @@ class DataImporter
             $t = mb_strtolower($raw['type']);
             $data['type'] = match (true) {
                 in_array($t, ['خدمة', 'خدمه', 'service', 'خدمي'], true) => 'service',
-                in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory'], true) => 'stock',
+                in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory', 'simple', 'standard', 'بسيط'], true) => 'stock',
                 default => null,
             };
             if (! $data['type']) {
@@ -399,25 +520,36 @@ class DataImporter
             $data['brand'] = mb_substr(trim($raw['brand']), 0, 100);
         }
         if (($raw['tax'] ?? '') !== '') {
-            $t = strtoupper(trim(str_replace('%', '', $raw['tax'])));
-            $rate = $ctx['taxes']->first(fn ($r) => $r->category === $t)
-                ?? (is_numeric($t) ? $ctx['taxes']->first(fn ($r) => (float) $r->rate === (float) $t && in_array($r->category, $t > 0 ? ['S'] : ['Z', 'E', 'O'], true)) : null)
-                ?? $ctx['taxes']->first(fn ($r) => mb_strtolower($r->name) === mb_strtolower(trim($raw['tax'])));
-            $rate ? $data['tax_rate_id'] = $rate->id : $msg[] = 'الضريبة «'.$raw['tax'].'» غير معرّفة (اكتب 15 أو 0 أو S/Z/E/O أو اسم النوع من إعدادات الضرائب).';
+            $rate = $this->taxRate($raw['tax'], $ctx);
+            $rate ? $data['tax_rate_id'] = $rate->id : $msg[] = 'الضريبة «'.$raw['tax'].'» غير معرّفة (اكتب 15 أو 0 أو S/Z/E/O أو رمز الإعفاء أو اسم النوع من إعدادات الضرائب).';
+        } elseif ($groups && ($code = $this->mostCommon(collect($groups)->pluck('tax')->map(fn ($v) => trim((string) $v))->filter()))) {
+            // ضريبة المواقع: الأكثر تكرارًا (الملف يكررها لكل موقع)
+            ($rate = $this->taxRate($code, $ctx)) ? $data['tax_rate_id'] = $rate->id : $warn[] = 'رمز الضريبة «'.$code.'» غير معرّف — يُستخدم النوع الافتراضي.';
         }
         if (($raw['supplier'] ?? '') !== '') {
             $s = trim($raw['supplier']);
             $sup = $ctx['suppliers']->first(fn ($p) => $p->code === $s) ?? $ctx['suppliers']->first(fn ($p) => mb_strtolower($p->name) === mb_strtolower($s));
             $sup ? $data['preferred_supplier_id'] = $sup->id : $warn[] = 'المورد «'.$s.'» غير مسجل — سيُضاف الصنف بدون مورد.';
         }
-        if (($b = self::bool($raw['is_active'] ?? '')) !== null) {
-            $data['is_active'] = $b;
+        foreach (['is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'] as $f) {
+            if (($b = self::bool($raw[$f] ?? '')) !== null) {
+                $data[$f] = $b;
+            }
+        }
+        // الموزون يُباع بالكيلو
+        if (($data['is_weighed'] ?? false) && ($raw['unit'] ?? '') === '' && ! $isUpdate) {
+            $data['unit'] = 'كجم';
+        }
+        if (($data['type'] ?? 'stock') !== 'stock') {
+            foreach (['is_weighed', 'track_batches', 'track_serials'] as $f) {
+                unset($data[$f]);
+            }
         }
         // الباركود: ما يكون لصنف ثاني
         $free = [];
         foreach ($codes as $b) {
             if (! preg_match('/^[A-Za-z0-9_\-]{1,64}$/', $b)) {
-                $msg[] = 'الباركود «'.$b.'» غير صالح.';
+                $warn[] = 'الباركود «'.$b.'» غير صالح — لم يُستورد.';
 
                 continue;
             }
@@ -430,6 +562,21 @@ class DataImporter
             }
         }
         $data['barcodes'] = $free;
+        // كميات المواقع المربوطة (للأصناف الجديدة فقط، مثل الكمية الافتتاحية)
+        foreach ($ctx['group_locations'] as $key => $loc) {
+            $q = self::number($groups[$key]['quantity'] ?? '');
+            if (! $q) {
+                continue;
+            }
+            if ($q < 0 || $q > 9999999) {
+                $warn[] = 'كمية الموقع «'.$key.'» ('.$groups[$key]['quantity'].') غير صالحة — لم تُستورد.';
+            } elseif ($isUpdate) {
+                $warn[] = 'الكمية تنطبق على الأصناف الجديدة فقط — رصيد الأصناف الموجودة يُعدَّل بالجرد.';
+            } elseif (($data['type'] ?? 'stock') === 'stock') {
+                $data['stock'][$loc['id']] = ($data['stock'][$loc['id']] ?? 0) + $q;
+            }
+        }
+        $warn = array_values(array_unique($warn));
         if (isset($data['quantity'])) {
             if ($isUpdate) {
                 $warn[] = 'الكمية تنطبق على الأصناف الجديدة فقط — رصيد الأصناف الموجودة يُعدَّل بالجرد.';
@@ -445,6 +592,64 @@ class DataImporter
         return $base + ['action' => $msg ? 'error' : ($isUpdate ? 'update' : 'create'), 'messages' => $msg, 'warnings' => $warn, 'data' => $data, 'unique' => $unique];
     }
 
+    /**
+     * أسعار أعمدة المواقع: سعر البيع = الأكثر تكرارًا بين المواقع (ما لم يُربط عمود سعر عام)، وسعر الموقع المربوط
+     * الذي يختلف عنه يصير سعرًا لفرعه. ومثله سعر الجملة، والتكلفة من سعر الشراء إذا لم تُذكر.
+     */
+    private function groupPrices(array $groups, array $raw, array $ctx, array &$data, array &$warn): void
+    {
+        $values = fn (string $f) => collect($groups)->map(fn ($g) => self::number((string) ($g[$f] ?? '')))->filter(fn ($n) => $n !== null && $n > 0 && $n <= 9999999);
+        $has = fn (string $f) => collect($groups)->contains(fn ($g) => array_key_exists($f, $g));
+        if (($raw['price'] ?? '') === '' && $has('retail')) {
+            $data['price'] = (float) ($this->mostCommon($values('retail')) ?? 0);
+            if (! $data['price']) {
+                $warn[] = 'سعر البيع صفر في كل المواقع.';
+            }
+            $branch = [];
+            foreach ($ctx['group_locations'] as $key => $loc) {
+                $p = $values('retail')->get($key);
+                if ($p && abs($p - $data['price']) > 0.004) {
+                    $branch[$loc['branch_id']] ??= $p;
+                }
+            }
+            if ($branch) {
+                $data['branch_prices'] = $branch;
+            }
+        }
+        if (($raw['wholesale_price'] ?? '') === '' && ($w = $this->mostCommon($values('wholesale')))) {
+            $data['wholesale_price'] = (float) $w;
+        }
+        if (empty($data['cost']) && ($c = $this->mostCommon($values('buy')))) {
+            $data['cost'] = (float) $c;
+        }
+        if ($values('online')->isNotEmpty()) {
+            $warn[] = 'سعر الأونلاين لا يُستورد: المتجر الإلكتروني يبيع بسعر البيع أو بقائمة أسعار.';
+        }
+    }
+
+    /** القيمة الأكثر تكرارًا (عند التساوي: الأولى في الملف) */
+    private function mostCommon($values): string|float|null
+    {
+        if ($values->isEmpty()) {
+            return null;
+        }
+        $counts = $values->countBy(fn ($v) => (string) $v);
+        $max = $counts->max();
+
+        return $values->first(fn ($v) => $counts[(string) $v] === $max);
+    }
+
+    /** نوع الضريبة من: الفئة (S/Z/E/O)، أو النسبة، أو رمز الإعفاء (VATEX-SA-…)، أو اسم النوع */
+    private function taxRate(string $value, array $ctx): ?TaxRate
+    {
+        $t = strtoupper(trim(str_replace('%', '', $value)));
+
+        return $ctx['taxes']->first(fn ($r) => $r->category === $t)
+            ?? (is_numeric($t) ? $ctx['taxes']->first(fn ($r) => (float) $r->rate === (float) $t && in_array($r->category, $t > 0 ? ['S'] : ['Z', 'E', 'O'], true)) : null)
+            ?? $ctx['taxes']->first(fn ($r) => $r->exemption_code && strtoupper($r->exemption_code) === $t)
+            ?? $ctx['taxes']->first(fn ($r) => mb_strtolower($r->name) === mb_strtolower(trim($value)));
+    }
+
     private function saveProduct(array $r, DataImport $import, User $user): int
     {
         $d = $r['data'];
@@ -452,7 +657,10 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_active'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        if (! empty($d['branch_prices'])) {
+            $attrs['branch_pricing'] = true;
+        }
         if (isset($d['brand'])) {
             $attrs['brand_id'] = \App\Models\Brand::resolve($estId, $d['brand']);
         }
@@ -471,6 +679,17 @@ class DataImporter
         }
         foreach ($d['barcodes'] ?? [] as $b) {
             $product->barcodes()->create(['barcode' => $b, 'establishment_id' => $estId, 'quantity' => 1]);
+        }
+        foreach ($d['branch_prices'] ?? [] as $branchId => $price) {
+            $product->branchPrices()->updateOrCreate(['branch_id' => $branchId, 'product_unit_id' => null], ['price' => $price]);
+        }
+        if (isset($d['wholesale_price'])) {
+            PriceLists::setWholesale($product, (float) $d['wholesale_price'] ?: null);
+        }
+        if ($product->type === 'stock') {
+            foreach ($d['stock'] ?? [] as $locId => $qty) {
+                $this->stock->move((int) $locId, $product, (float) $qty, 'manual_fill', $import, $user, (float) $product->cost);
+            }
         }
         $loc = $import->options['location_id'] ?? null;
         if ($loc && $product->type === 'stock') {
@@ -503,6 +722,7 @@ class DataImporter
         $msg = $warn = $data = [];
         $name = $raw['name'] ?? '';
         $code = trim($raw['code'] ?? '');
+        $legacy = mb_substr(trim($raw['legacy_code'] ?? ''), 0, 50);
         $phone = '';
         if (($raw['phone'] ?? '') !== '') {
             $phone = self::digits($raw['phone']);
@@ -510,18 +730,21 @@ class DataImporter
             if (preg_match('/^5\d{8}$/', $phone)) {
                 $phone = '0'.$phone;
             }
-            if (! preg_match('/^05\d{8}$/', $phone)) {
-                $msg[] = 'الجوال «'.$raw['phone'].'» يجب أن يكون رقمًا سعوديًا (05xxxxxxxx).';
+            if (preg_match('/^05\d{8}$/', $phone)) {
+                $data['phone'] = $phone;
+            } else {
+                $warn[] = 'الجوال «'.$raw['phone'].'» ليس رقمًا سعوديًا (05xxxxxxxx) — يُضاف بدون جوال.';
+                $phone = '';
             }
-            $data['phone'] = $phone;
         }
         $vat = ($raw['vat_number'] ?? '') !== '' ? self::digits($raw['vat_number']) : '';
         $parties = $ctx['parties'];
         $existing = ($code !== '' ? $parties->first(fn ($p) => $p->code === $code) : null)
+            ?? ($legacy !== '' ? $parties->first(fn ($p) => $p->legacy_code === $legacy) : null)
             ?? ($phone !== '' ? $parties->first(fn ($p) => $p->phone === $phone) : null)
             ?? ($vat !== '' ? $parties->first(fn ($p) => $p->vat_number === $vat) : null);
         $sameRole = $existing && ($supplier ? $existing->is_supplier : $existing->is_customer);
-        $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $code ?: ($phone ?: ($vat ?: null)), 'id' => $existing?->id];
+        $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $code ?: ($legacy ?: ($phone ?: ($vat ?: null))), 'id' => $existing?->id];
         if ($sameRole && $import->mode !== 'upsert') {
             return $base + ['action' => 'skip', 'messages' => ['موجود مسبقًا ('.$existing->code.' · '.$existing->name.') — اختر «تحديث الموجود» لتعديله.'], 'warnings' => [], 'data' => []];
         }
@@ -534,8 +757,12 @@ class DataImporter
         } elseif (! $existing) {
             $msg[] = 'الاسم مطلوب.';
         }
-        if ($code !== '') {
-            mb_strlen($code) > 30 ? $msg[] = 'الرمز أطول من 30 حرفًا.' : $data['code'] = $code;
+        // الرمز يولّده النظام: عمود «الرمز» للمطابقة مع الموجود فقط، ورمز النظام السابق يُحفظ للبحث
+        if ($code !== '' && ! $existing) {
+            $warn[] = 'الرمز «'.$code.'» لا يطابق طرفًا مسجلًا — يُولَّد رمز جديد تلقائيًا.';
+        }
+        if ($legacy !== '') {
+            $data['legacy_code'] = $legacy;
         }
         if (($raw['kind'] ?? '') !== '') {
             $k = mb_strtolower($raw['kind']);
@@ -571,6 +798,24 @@ class DataImporter
             $iban = strtoupper(preg_replace('/\s+/', '', $raw['iban']));
             preg_match('/^SA\d{22}$/', $iban) ? $data['iban'] = $iban : $msg[] = 'يجب أن يبدأ الآيبان بـ SA ويليه 22 رقمًا.';
         }
+        if (! $supplier && ($raw['gender'] ?? '') !== '' && $kind === 'individual') {
+            $g = mb_strtolower(trim($raw['gender']));
+            $data['gender'] = match (true) {
+                in_array($g, ['male', 'm', 'ذكر', 'رجل'], true) => 'male',
+                in_array($g, ['female', 'f', 'أنثى', 'انثى', 'امرأة'], true) => 'female',
+                default => null,
+            };
+            if (! $data['gender']) {
+                unset($data['gender']);
+                $warn[] = 'الجنس «'.$raw['gender'].'» غير معروف (ذكر أو أنثى) — لم يُستورد.';
+            }
+        }
+        // أنظمة أخرى تصدّر الخانة الفارغة أصفارًا (0 أو 0000000000)
+        foreach (['national_id', 'postal_code', 'additional_number'] as $f) {
+            if (isset($raw[$f]) && preg_match('/^0+$/', self::digits($raw[$f])) && trim($raw[$f], " 0\t") === '') {
+                $raw[$f] = '';
+            }
+        }
         if (($raw['national_id'] ?? '') !== '' && $kind === 'individual') {
             $id = self::digits($raw['national_id']);
             preg_match('/^[12]\d{9}$/', $id) ? $data['national_id'] = $id : $msg[] = 'رقم الهوية «'.$raw['national_id'].'» 10 أرقام يبدأ بـ 1 أو 2.';
@@ -603,8 +848,14 @@ class DataImporter
         if (($raw['postal_code'] ?? '') !== '') {
             preg_match('/^\d{5}$/', $pc = self::digits($raw['postal_code'])) ? $addr['postal_code'] = $pc : $msg[] = 'الرمز البريدي 5 أرقام.';
         }
+        if (($raw['additional_number'] ?? '') !== '') {
+            preg_match('/^\d{4}$/', $an = self::digits($raw['additional_number'])) ? $addr['additional_number'] = $an : $warn[] = 'الرقم الإضافي «'.$raw['additional_number'].'» 4 أرقام — لم يُستورد.';
+        }
+        if (($raw['country'] ?? '') !== '' && ! in_array(mb_strtolower(trim($raw['country'])), ['sa', 'ksa', 'sau', 'saudi arabia', 'السعودية', 'المملكة العربية السعودية'], true)) {
+            $warn[] = 'الدولة «'.$raw['country'].'» — العناوين تُحفظ على أنها داخل السعودية.';
+        }
         $data['address'] = $addr;
-        $unique = array_merge($code !== '' ? ['code:'.$code] : [], $phone !== '' ? ['phone:'.$phone] : [], isset($data['vat_number']) ? ['vat:'.$vat] : []);
+        $unique = array_merge($code !== '' ? ['code:'.$code] : [], $legacy !== '' ? ['legacy:'.$legacy] : [], $phone !== '' ? ['phone:'.$phone] : [], isset($data['vat_number']) ? ['vat:'.$vat] : []);
 
         return $base + ['action' => $msg ? 'error' : ($existing ? 'update' : 'create'), 'messages' => $msg, 'warnings' => $warn, 'data' => $data, 'unique' => $unique];
     }
@@ -637,10 +888,6 @@ class DataImporter
                 $party->increment('balance', $delta);
             }
         } else {
-            $prefix = $supplier ? 'S-' : 'C-';
-            if (empty($d['code'])) {
-                $d['code'] = Party::nextCode($estId, $prefix);
-            }
             $opening = (float) ($d['opening_balance'] ?? 0);
             $party = Party::create($d + [
                 'establishment_id' => $estId, 'is_customer' => ! $supplier, 'is_supplier' => $supplier, 'credit_limit' => 0,

@@ -132,7 +132,7 @@ class PurchaseOrderController extends Controller
                 ->where('kind', 'branch')->orderByDesc('is_default')->orderBy('label')->get()
                 ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => collect([$a->line(), $a->contact_name, $a->phone])->filter()->implode(' · '), 'default' => $a->is_default])->values()),
             'locations' => Location::with('branch')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
-            'products' => Product::with('taxRate', 'units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get()
+            'products' => Product::with('taxRate', 'units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->where('is_purchasable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'cost' => (float) $p->cost, 'unit' => Product::unitLabel($p->unit), 'stock' => (float) ($stock[$p->id] ?? 0),
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor, 'cost' => $x->cost !== null ? (float) $x->cost : round((float) $p->cost * (float) $x->factor, 4), 'default' => $x->is_default_purchase])->values(),
                     'vat' => Tax::forPurchase($p, $est, new Party(['vat_number' => 'x']))['vat_rate']])->values(),

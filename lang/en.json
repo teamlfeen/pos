@@ -5622,5 +5622,22 @@
     "اسم العلامة التجارية (اختياري)": "Brand name (optional)",
     "اسم العلامة التجارية": "Brand name",
     "كما في السجل التجاري، ويظهر في الفواتير.": "As in your commercial registration; shown on invoices.",
-    "الاسم الذي يعرفك به عملاؤك، إن كان غير اسم المنشأة.": "The name your customers know you by, if different."
+    "الاسم الذي يعرفك به عملاؤك، إن كان غير اسم المنشأة.": "The name your customers know you by, if different.",
+    "سعر الجملة": "Wholesale price",
+    "تُعبّأ من خانة «سعر الجملة» في نافذة الصنف ومن الاستيراد.": "Filled from the \"Wholesale price\" field in the product form and from imports.",
+    "مواصفات الصنف أو ملاحظات عنه": "Product specifications or notes",
+    "يُطبَّق عند اختيار قائمة «سعر الجملة» في نقطة البيع، أو للعملاء المرتبطين بها": "Applied when the \"Wholesale price\" list is selected at the POS, or for customers linked to it",
+    "يُباع": "Sellable",
+    "يظهر في نقطة البيع وعروض الأسعار": "Shown in the POS and quotations",
+    "يُشترى": "Purchasable",
+    "يظهر في فواتير الشراء وأوامره": "Shown in purchase invoices and orders",
+    ":n صنفًا بلا إدارة مخزون في النظام السابق. تُضاف أصنافًا مخزنية حتى يمكن شراؤها وجردها، ولن تُباع قبل إدخال رصيدها. لبيعها الآن فعّل «السماح بالبيع بدون رصيد» من إعدادات المنشأة، أو أدخل الرصيد بالجرد أو المشتريات.": ":n products had no stock management in the previous system. They are added as stock products so they can be purchased and counted, and cannot be sold before their stock is entered. To sell them now, enable \"Allow selling without stock\" in the business settings, or enter the stock with a count or a purchase.",
+    "أعمدة المواقع في الملف": "Location columns in the file",
+    "سعر البيع وسعر الجملة والتكلفة والضريبة تُقرأ من كل المواقع (الأكثر تكرارًا). اربط الموقع بمكانه عندنا لتُستورد كمياته، ويصير سعره سعرًا خاصًا لفرعه إذا اختلف.": "Selling price, wholesale price, cost and tax are read from all locations (the most frequent value). Link a location to one of ours to import its quantities; its price becomes a branch price if it differs.",
+    "الموقع «:key»": "Location \":key\"",
+    "لا تُستورد كمياته": "Quantities not imported",
+    "سعر الشراء": "Buy price",
+    "سعر الأونلاين": "Online price",
+    "موزون": "Weighed",
+    "إدارة المخزون في النظام السابق": "Stock management in the previous system"
 }

@@ -8,7 +8,7 @@
     <div class="sm:col-span-2"><label class="label" for="sd-name">{{ __('اسم المورد') }}</label><input id="sd-name" name="name" class="input" required autofocus></div>
     <div><label class="label" for="sd-phone">{{ __('الجوال') }}</label><input id="sd-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
     <div><label class="label" for="sd-email">{{ __('البريد') }}</label><input id="sd-email" name="email" type="email" class="input" dir="ltr" placeholder="sales@company.sa"></div>
-    <div><label class="label" for="sd-code">{{ __('الرمز') }}</label><input id="sd-code" name="code" class="input" dir="ltr" placeholder="{{ __('تلقائي (S-0001)') }}"></div>
+    <div><label class="label" for="sd-code">{{ __('الرمز') }}</label><input id="sd-code" name="code" class="input cursor-not-allowed bg-slate-50 text-slate-500 dark:bg-slate-800/60" dir="ltr" readonly tabindex="-1" placeholder="{{ __('يُولَّد تلقائيًا') }}"></div>
 
     <div class="fd-sec" data-when="kind=company">{{ __('الضريبة والسجل') }}</div>
     @include('partials.party-national-address', ['p' => 'sd'])

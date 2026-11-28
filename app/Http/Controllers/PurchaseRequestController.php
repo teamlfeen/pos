@@ -50,7 +50,7 @@ class PurchaseRequestController extends Controller
 
         return view('purchase-requests.create', [
             'locations' => $locations, 'location' => $loc, 'rows' => old('items', $rows),
-            'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get()
+            'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->where('is_purchasable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'unit' => Product::unitLabel($p->unit), 'stock' => (float) ($stock[$p->id]->quantity ?? 0),
                     'reorder' => (float) ($stock[$p->id]->reorder_level ?? 0),
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor, 'default' => $x->is_default_purchase])->values()])->values(),

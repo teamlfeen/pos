@@ -8,10 +8,11 @@
     <div class="sm:col-span-2"><label class="label" for="cd-name">{{ __('الاسم') }}</label><input id="cd-name" name="name" class="input" required autofocus></div>
     <div><label class="label" for="cd-phone">{{ __('الجوال') }}</label><input id="cd-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
     <div><label class="label" for="cd-email">{{ __('البريد') }}</label><input id="cd-email" name="email" type="email" class="input" dir="ltr" placeholder="name@mail.com"></div>
-    <div><label class="label" for="cd-code">{{ __('الرمز') }}</label><input id="cd-code" name="code" class="input" dir="ltr" placeholder="{{ __('تلقائي (C-0001)') }}"></div>
+    <div><label class="label" for="cd-code">{{ __('الرمز') }}</label><input id="cd-code" name="code" class="input cursor-not-allowed bg-slate-50 text-slate-500 dark:bg-slate-800/60" dir="ltr" readonly tabindex="-1" placeholder="{{ __('يُولَّد تلقائيًا') }}"></div>
 
     <div class="fd-sec" data-when="kind=individual">{{ __('البيانات الشخصية') }}</div>
     <div><label class="label" for="cd-nid">{{ __('الهوية / الإقامة') }}</label><input id="cd-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"></div>
+    <div><label class="label" for="cd-gender">{{ __('الجنس') }}</label><select id="cd-gender" name="gender" class="input"><option value="">—</option>@foreach (\App\Models\Party::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label" for="cd-bd">{{ __('تاريخ الميلاد') }}</label><input id="cd-bd" name="birth_date" type="date" class="input" max="{{ now(config('app.display_timezone'))->subDay()->toDateString() }}"></div>
     <p class="text-xs text-slate-500 sm:col-span-2">{{ __('اختيارية — تاريخ الميلاد يفيد في تهنئة العميل وعروض عيد ميلاده.') }}</p>
 

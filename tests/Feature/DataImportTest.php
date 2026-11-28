@@ -95,7 +95,9 @@ class DataImportTest extends TestCase
         ]));
         $this->post(route('imports.run', $import));
         $import->refresh();
-        $this->assertSame([1, 2], [$import->created_count, $import->skipped_count]);
+        // الرقم الضريبي الخاطئ يرفض الصف، والجوال الخاطئ تنبيه فقط (يُضاف بلا جوال)
+        $this->assertSame([2, 1], [$import->created_count, $import->skipped_count]);
+        $this->assertNull(Party::where('name', 'بدون اسم؟')->firstOrFail()->phone);
         $c = Party::where('phone', '0551112233')->firstOrFail();
         $this->assertSame(['individual', true, false, 150.0, 150.0, '1990-05-14'], [$c->kind, (bool) $c->is_customer, (bool) $c->is_supplier, (float) $c->opening_balance, (float) $c->balance, $c->birth_date?->toDateString()]);
         $this->assertSame('الرياض', $c->addresses()->first()?->city);

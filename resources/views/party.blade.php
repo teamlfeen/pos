@@ -20,7 +20,7 @@
     $editRole = $party->is_customer ? 'customer' : 'supplier';
     $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100';
 @endphp
-<x-layouts.app :title="$party->name" :subtitle="__(\App\Models\Party::KINDS[$party->kind]).' · '.$party->code.' · '.($party->is_customer && $party->is_supplier ? __('عميل ومورد') : ($party->is_supplier ? __('مورد') : __('عميل')))">
+<x-layouts.app :title="$party->name" :subtitle="__(\App\Models\Party::KINDS[$party->kind]).' · '.$party->code.($party->legacy_code ? ' · '.__('الرمز السابق').' '.$party->legacy_code : '').' · '.($party->is_customer && $party->is_supplier ? __('عميل ومورد') : ($party->is_supplier ? __('مورد') : __('عميل')))">
     <x-slot:actions>
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
         @if ($ledgerAcc)<a href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">{{ __('كشف الحساب في الدفاتر') }}</a>@endif

@@ -81,7 +81,7 @@ class ExcelExportTest extends TestCase
         $this->actingAs($this->owner);
         $data = $this->sheet($this->get(route('products', ['export' => 'xlsx'])));
         $map = DataImporter::autoMap('products', $data['headers'], $this->owner->establishment_id);
-        foreach (['sku', 'name', 'barcode', 'category', 'brand', 'price', 'cost', 'tax', 'is_active'] as $field) {
+        foreach (['sku', 'name', 'barcode', 'category', 'brand', 'price', 'wholesale_price', 'cost', 'tax', 'is_active', 'is_sellable', 'is_purchasable', 'description'] as $field) {
             $this->assertContains($field, $map, "العمود الخاص بـ {$field} ما اتربطش");
         }
     }

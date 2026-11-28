@@ -120,7 +120,7 @@ class QuotationController extends Controller
             'addresses' => PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->select('id'))
                 ->where('kind', 'address')->orderByDesc('is_default')->orderBy('label')->get()
                 ->groupBy('party_id')->map(fn ($g) => $g->map(fn ($a) => ['id' => $a->id, 'label' => $a->label, 'line' => $a->line(), 'default' => $a->is_default])->values()),
-            'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get()
+            'products' => Product::with('units')->where('establishment_id', $u->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
             'defaults' => [
