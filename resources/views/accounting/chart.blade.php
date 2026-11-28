@@ -51,7 +51,7 @@
                     <td class="text-end tabular-nums text-slate-500">{{ $a->is_group ? '' : ($usage[$a->id] ?? 0) }}</td>
                     <td class="whitespace-nowrap text-sm">
                         <a href="{{ route('accounting.statement', ['account' => $a->id] + request()->only('branch')) }}" class="me-3 text-slate-600 hover:underline dark:text-slate-300">{{ __('كشف') }}</a>
-                        <button type="button" class="me-3 text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-account", {{ json_encode(['parent_id' => $a->parent_id, 'code' => $a->code, 'name' => $a->name, 'name_en' => $a->name_en, 'description' => $a->description, 'is_active' => $a->is_active, 'is_group' => $a->is_group]) }}, "{{ route('accounting.accounts.update', $a) }}"); accLock({{ $a->system_key || $a->financial_account_id ? 'true' : 'false' }})'>{{ __('تعديل') }}</button>
+                        <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-account", {{ json_encode(['parent_id' => $a->parent_id, 'code' => $a->code, 'name' => $a->name, 'name_en' => $a->name_en, 'description' => $a->description, 'is_active' => $a->is_active, 'is_group' => $a->is_group]) }}, "{{ route('accounting.accounts.update', $a) }}"); accLock({{ $a->system_key || $a->financial_account_id ? 'true' : 'false' }})'><x-icon name="edit" class="size-4" /></button>
                         @if ($a->is_group)<button type="button" class="text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-account", {parent_id: {{ $a->id }}, code: {{ json_encode($nextCode($a)) }}, is_group: false}); accLock(false)'>{{ __('+ فرعي') }}</button>@endif
                     </td>
                 </tr>

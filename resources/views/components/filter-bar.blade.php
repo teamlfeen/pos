@@ -11,7 +11,7 @@
         'هذه السنة' => [$now->copy()->startOfYear()->toDateString(), $now->toDateString()],
     ];
 @endphp
-<form method="GET" {{ $attributes->merge(['class' => 'card mb-4 flex flex-wrap items-end gap-2 !p-3']) }}>
+<form method="GET" {{ $attributes->merge(['class' => 'filters card mb-4 flex flex-wrap items-end gap-2 !p-3']) }}>
     @foreach ($keep as $k => $v)@if ($v !== null && $v !== '')<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif @endforeach
     @if ($range)
         <div class="w-full flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-xs sm:w-auto dark:bg-slate-800">

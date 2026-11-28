@@ -45,7 +45,7 @@
                     <td class="text-sm">{{ $t->user->name }}</td>
                     <td>@if ($t->isCancelled())<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300" title="{{ $t->cancel_reason }}">{{ __('ملغي') }}</span>@else<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('مرحّل') }}</span>@endif</td>
                     <td class="whitespace-nowrap text-sm">
-                        <a href="{{ route('account-transfers.voucher', $t) }}" target="_blank" class="me-3 text-slate-600 hover:underline dark:text-slate-300">{{ __('طباعة') }}</a>
+                        <a href="{{ route('account-transfers.voucher', $t) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a>
                         @unless ($t->isCancelled())<button type="button" class="text-rose-600 hover:underline" onclick='openForm("dlg-cancel", null, "{{ route('account-transfers.cancel', $t) }}"); document.getElementById("cancelNo").textContent = {{ json_encode($t->number.' — '.number_format((float) $t->amount, 2)) }}'>{{ __('إلغاء') }}</button>@endunless
                     </td>
                 </tr>

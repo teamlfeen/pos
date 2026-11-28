@@ -81,8 +81,8 @@
                             <td class="text-end tabular-nums {{ $diff < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500' }}"><bdi dir="ltr">{{ $diff > 0 ? '+' : '' }}{{ number_format($diff, 1) }}%</bdi></td>
                             <td @class(['text-end tabular-nums', 'font-semibold text-rose-600' => $margin !== null && $margin < 0, 'text-slate-500' => $margin === null || $margin >= 0])>{!! $margin === null ? '—' : '<bdi dir="ltr">'.number_format($margin, 1).'%</bdi>' !!}</td>
                             <td class="whitespace-nowrap text-end">
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("product"); itemMode(@json($values['mode'])); fillUnits(@json((string) ($r->product_unit_id ?? '')))'>{{ __('تعديل') }}</button>
-                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
+                                <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-item", {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("product"); itemMode(@json($values['mode'])); fillUnits(@json((string) ($r->product_unit_id ?? '')))'><x-icon name="edit" class="size-4" /></button>
+                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                             </td>
                         </tr>
                     @empty
@@ -108,8 +108,8 @@
                             <td class="text-end tabular-nums">{{ $pc($r->min_quantity) }}</td>
                             <td class="text-end tabular-nums"><bdi dir="ltr">{{ $r->adjust_pct > 0 ? '+' : '' }}{{ $pc($r->adjust_pct) }}%</bdi></td>
                             <td class="whitespace-nowrap text-end">
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-item", {{ json_encode(['target' => 'category', 'category_id' => (string) $r->category_id, 'min_quantity' => (float) $r->min_quantity, 'mode' => 'pct', 'adjust_pct' => $r->adjust_pct], JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("category"); itemMode("pct")'>{{ __('تعديل') }}</button>
-                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
+                                <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-item", {{ json_encode(['target' => 'category', 'category_id' => (string) $r->category_id, 'min_quantity' => (float) $r->min_quantity, 'mode' => 'pct', 'adjust_pct' => $r->adjust_pct], JSON_UNESCAPED_UNICODE) }}, "{{ route('price-lists.items.update', [$list, $r]) }}"); itemTarget("category"); itemMode("pct")'><x-icon name="edit" class="size-4" /></button>
+                                <form method="POST" action="{{ route('price-lists.items.destroy', [$list, $r]) }}" class="inline">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                             </td>
                         </tr>
                     @empty

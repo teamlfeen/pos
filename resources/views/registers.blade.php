@@ -74,7 +74,7 @@
                                     <div class="mt-1 text-xs text-slate-500">{{ __('يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.') }}</div>
                                 @endif
                             </td>
-                            <td><button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'>{{ __('تعديل') }}</button></td>
+                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
                         </tr>
                         @if ($terminal->transactions->isNotEmpty())
                             <tr>

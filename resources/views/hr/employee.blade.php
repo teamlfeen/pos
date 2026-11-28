@@ -121,7 +121,7 @@
                         <td class="whitespace-nowrap">@if ($row?->late_minutes)<span class="badge badge-warn">{{ Attendance::minutesLabel($row->late_minutes) }}</span>@else — @endif</td>
                         <td class="whitespace-nowrap">{{ $row?->overtime_minutes ? Attendance::minutesLabel($row->overtime_minutes) : '—' }}</td>
                         <td class="whitespace-nowrap"><span class="badge {{ $status[1] }}">{{ $status[0] }}</span>@if ($row?->source === 'app') <span class="text-xs text-slate-500">· {{ __('التطبيق') }}</span>@endif</td>
-                        <td>@if ($ds <= $today && ! $before)<button type="button" class="text-sm text-slate-500 hover:underline" onclick='openForm("dlg-day", {{ json_encode(['date' => $ds, 'in' => $row?->check_in_at?->timezone($tz)->format('H:i'), 'out' => $row?->check_out_at?->timezone($tz)->format('H:i'), 'note' => $row?->note]) }}, "{{ route('hr.attendance.save', $e) }}")'>{{ __('تعديل') }}</button>@endif</td>
+                        <td>@if ($ds <= $today && ! $before)<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-day", {{ json_encode(['date' => $ds, 'in' => $row?->check_in_at?->timezone($tz)->format('H:i'), 'out' => $row?->check_out_at?->timezone($tz)->format('H:i'), 'note' => $row?->note]) }}, "{{ route('hr.attendance.save', $e) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>

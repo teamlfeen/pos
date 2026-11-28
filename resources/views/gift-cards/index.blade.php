@@ -49,7 +49,7 @@
                     <td class="text-end font-bold tabular-nums">{{ $f($c->balance) }}</td>
                     <td class="whitespace-nowrap text-sm tabular-nums">@if ($c->expires_on)<span @class(['text-rose-600' => $c->status === 'active' && $c->expires_on->lte(now()->addDays(30))])>{{ $c->expires_on->format('Y-m-d') }}</span>@else<span class="text-slate-400">{{ __('بدون') }}</span>@endif</td>
                     <td><span class="{{ GiftCard::TONES[$c->status] }}">{{ __(GiftCard::STATUSES[$c->status]) }}</span></td>
-                    <td class="whitespace-nowrap text-sm"><a href="{{ route('gift-cards.print', $c) }}" target="_blank" class="hover:underline">{{ __('طباعة') }}</a></td>
+                    <td class="whitespace-nowrap text-sm"><a href="{{ route('gift-cards.print', $c) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
                 <tr><td colspan="9" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد بطاقات تطابق البحث.') : __('لا توجد بطاقات.') }}</td></tr>

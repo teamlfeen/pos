@@ -2,18 +2,18 @@
     <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير الفواتير بالتصفية نفسها إلى Excel') }}">{{ __('تصدير Excel') }}</a></x-slot:actions>
     @php $sale = $totals['sale'] ?? null; $cn = $totals['credit_note'] ?? null; @endphp
     <div class="mb-6 grid gap-4 sm:grid-cols-3">
-        <div class="card"><div class="text-sm text-slate-500">{{ __('المبيعات') }}</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ __(':count فاتورة · ضريبة :vat', ['count' => (int) ($sale->c ?? 0), 'vat' => number_format((float) ($sale->v ?? 0), 2)]) }}</div></div>
-        <div class="card"><div class="text-sm text-slate-500">{{ __('المرتجعات') }}</div><div class="mt-1 text-2xl font-bold tabular-nums text-rose-600">{{ number_format((float) ($cn->t ?? 0), 2) }}</div><div class="text-xs text-slate-500">{{ __(':count إشعار دائن', ['count' => (int) ($cn->c ?? 0)]) }}</div></div>
-        <div class="card"><div class="text-sm text-slate-500">{{ __('الصافي') }}</div><div class="mt-1 text-2xl font-bold tabular-nums">{{ number_format((float) ($sale->t ?? 0) - (float) ($cn->t ?? 0), 2) }}</div></div>
+        <x-stat :label="__('المبيعات')" :value="(float) ($sale->t ?? 0)" money icon="cart" :hint="__(':count فاتورة · ضريبة :vat', ['count' => (int) ($sale->c ?? 0), 'vat' => number_format((float) ($sale->v ?? 0), 2)])" />
+        <x-stat :label="__('المرتجعات')" :value="(float) ($cn->t ?? 0)" money icon="return" :tone="($cn->t ?? 0) > 0 ? 'bad' : null" :hint="__(':count إشعار دائن', ['count' => (int) ($cn->c ?? 0)])" />
+        <x-stat :label="__('الصافي')" :value="(float) ($sale->t ?? 0) - (float) ($cn->t ?? 0)" money icon="wallet" />
     </div>
 
-    <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-4 xl:grid-cols-8">
-        <input name="q" value="{{ $filters['q'] ?? '' }}" class="input sm:col-span-2" placeholder="{{ __('رقم الفاتورة أو اسم العميل') }}">
-        <select name="branch_id" class="input"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? '') == $b->id)>{{ $b->name }}</option>@endforeach</select>
-        <select name="kind" class="input"><option value="">{{ __('بيع ومرتجع') }}</option><option value="sale" @selected(($filters['kind'] ?? '') === 'sale')>{{ __('بيع') }}</option><option value="credit_note" @selected(($filters['kind'] ?? '') === 'credit_note')>{{ __('مرتجع') }}</option><option value="prepayment" @selected(($filters['kind'] ?? '') === 'prepayment')>{{ __('دفعات مقدمة') }}</option><option value="offline" @selected(($filters['kind'] ?? '') === 'offline')>{{ __('بيع بدون اتصال') }}</option></select>
-        <select name="zatca_status" class="input"><option value="">{{ __('كل حالات الهيئة') }}</option>@foreach (App\Models\Invoice::ZATCA_STATUSES as $k => [$l])<option value="{{ $k }}" @selected(($filters['zatca_status'] ?? '') === $k)>{{ __($l) }}</option>@endforeach</select>
-        <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input">
-        <div class="flex min-w-0 gap-2 sm:col-span-2"><input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input"><button class="btn btn-primary">{{ __('تصفية') }}</button></div>
+    <form method="GET" class="card mb-4 flex flex-wrap items-center gap-2 !p-3">
+        <input name="q" value="{{ $filters['q'] ?? '' }}" class="input min-w-56 flex-1" placeholder="{{ __('رقم الفاتورة أو اسم العميل') }}">
+        <select name="branch_id" class="input w-auto"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? '') == $b->id)>{{ $b->name }}</option>@endforeach</select>
+        <select name="kind" class="input w-auto"><option value="">{{ __('بيع ومرتجع') }}</option><option value="sale" @selected(($filters['kind'] ?? '') === 'sale')>{{ __('بيع') }}</option><option value="credit_note" @selected(($filters['kind'] ?? '') === 'credit_note')>{{ __('مرتجع') }}</option><option value="prepayment" @selected(($filters['kind'] ?? '') === 'prepayment')>{{ __('دفعات مقدمة') }}</option><option value="offline" @selected(($filters['kind'] ?? '') === 'offline')>{{ __('بيع بدون اتصال') }}</option></select>
+        <select name="zatca_status" class="input w-auto"><option value="">{{ __('كل حالات الهيئة') }}</option>@foreach (App\Models\Invoice::ZATCA_STATUSES as $k => [$l])<option value="{{ $k }}" @selected(($filters['zatca_status'] ?? '') === $k)>{{ __($l) }}</option>@endforeach</select>
+        <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input !w-40" title="{{ __('من') }}">
+        <input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input !w-40" title="{{ __('إلى') }}"><button class="btn btn-primary">{{ __('تصفية') }}</button>
     </form>
 
     <div class="card overflow-x-auto">
@@ -31,7 +31,7 @@
                     <td>@php $ps = ['paid' => ['مدفوعة', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'], 'partial' => ['جزئي', 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'], 'unpaid' => ['آجل', 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300']][$inv->payment_status] ?? [$inv->payment_status, '']; @endphp<span class="badge {{ $ps[1] }}">{{ __($ps[0]) }}</span></td>
                     <td>@php [$zl, $zc] = $inv->zatcaBadge(); @endphp<span class="badge whitespace-nowrap {{ $zc ?: 'bg-slate-100 dark:bg-slate-800' }}">{{ $inv->zatca_status === 'not_applicable' ? 'QR' : __($zl) }}</span></td>
                     <td class="text-end font-semibold tabular-nums">{{ number_format((float) $inv->total, 2) }}</td>
-                    <td class="whitespace-nowrap text-end"><a href="{{ route('invoices.print', $inv) }}" target="_blank" class="text-sm text-slate-500 hover:text-brand-600">{{ __('طباعة') }}</a></td>
+                    <td class="whitespace-nowrap text-end"><a href="{{ route('invoices.print', $inv) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
                 <tr><td colspan="10" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير.') }}</td></tr>

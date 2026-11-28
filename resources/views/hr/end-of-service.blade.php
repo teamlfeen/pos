@@ -95,7 +95,7 @@
                         <td class="text-sm text-slate-500">{{ $run->user?->name }}</td>
                         <td class="whitespace-nowrap text-end text-sm">
                             @if ($canDelete && $canDelete->is($run))
-                                <form method="POST" action="{{ route('hr.eos.runs.destroy', $run) }}" onsubmit="return confirm(@js(__('حذف ترحيل :month وقيده؟', ['month' => $ml($run->monthLabel())])))">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
+                                <form method="POST" action="{{ route('hr.eos.runs.destroy', $run) }}" onsubmit="return confirm(@js(__('حذف ترحيل :month وقيده؟', ['month' => $ml($run->monthLabel())])))">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                             @endif
                         </td>
                     </tr>

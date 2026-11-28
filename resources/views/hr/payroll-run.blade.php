@@ -49,7 +49,7 @@
                     <td class="text-end tabular-nums">@if ((float) $i->advance_deduction)<a href="{{ route('hr.advances', ['employee' => $i->employee_id]) }}" class="hover:underline">{{ number_format((float) $i->advance_deduction, 2) }}</a>@else — @endif</td>
                     <td class="text-end tabular-nums text-base font-bold">{{ number_format((float) $i->net, 2) }}</td>
                     <td class="whitespace-nowrap">
-                        @if ($draft)<button type="button" class="text-slate-500 hover:underline" onclick='openForm("dlg-item", {{ json_encode(['additions' => (float) $i->additions ?: null, 'additions_note' => $i->additions_note, 'other_deductions' => (float) $i->other_deductions ?: null, 'deductions_note' => $i->deductions_note]) }}, "{{ route('hr.payroll.items.update', $i) }}")'>{{ __('تعديل') }}</button>@endif
+                        @if ($draft)<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-item", {{ json_encode(['additions' => (float) $i->additions ?: null, 'additions_note' => $i->additions_note, 'other_deductions' => (float) $i->other_deductions ?: null, 'deductions_note' => $i->deductions_note]) }}, "{{ route('hr.payroll.items.update', $i) }}")'><x-icon name="edit" class="size-4" /></button>@endif
                         <a href="{{ route('hr.payroll.slips', [$run, 'employee' => $i->employee_id]) }}" target="_blank" class="ms-1 text-slate-500 hover:underline">{{ __('قسيمة') }}</a>
                     </td>
                 </tr>

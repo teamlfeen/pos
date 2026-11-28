@@ -76,8 +76,8 @@
                             <td class="text-end tabular-nums"><a href="{{ route('customers', ['group' => $g->id]) }}" class="hover:underline">{{ $g->parties_count }}</a></td>
                             <td class="text-sm text-slate-500">{{ $g->notes ?? '—' }}</td>
                             <td class="whitespace-nowrap text-end">
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-group", {{ json_encode($g->only(['name', 'price_list_id', 'notes']), JSON_UNESCAPED_UNICODE) }}, "{{ route('customer-groups.update', $g) }}")'>{{ __('تعديل') }}</button>
-                                <form method="POST" action="{{ route('customer-groups.destroy', $g) }}" class="inline" onsubmit="return confirm(@js(__('حذف المجموعة؟ العملاء يبقون بدون مجموعة.')))">@csrf @method('DELETE')<button class="ms-2 text-sm text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
+                                <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-group", {{ json_encode($g->only(['name', 'price_list_id', 'notes']), JSON_UNESCAPED_UNICODE) }}, "{{ route('customer-groups.update', $g) }}")'><x-icon name="edit" class="size-4" /></button>
+                                <form method="POST" action="{{ route('customer-groups.destroy', $g) }}" class="inline" onsubmit="return confirm(@js(__('حذف المجموعة؟ العملاء يبقون بدون مجموعة.')))">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                             </td>
                         </tr>
                     @empty

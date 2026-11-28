@@ -27,7 +27,7 @@
                             <td class="text-sm text-slate-500">{{ $u->isOwner() ? __('كل الفروع') : $u->branches->pluck('code')->join('، ') }}</td>
                             <td>@if ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('نشط') }}</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('موقوف') }}</span>@endif</td>
                             <td class="text-sm tabular-nums text-slate-500">{{ $u->last_login_at?->diffForHumans() ?? '—' }}</td>
-                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}")'>{{ __('تعديل') }}</button>@endif</td>
+                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
                         </tr>
                     @endforeach
                     </tbody>
