@@ -40,6 +40,7 @@ class InvoiceView
             'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية'],
             'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
+            'terms' => InvoiceTerms::for($invoice->establishment),
         ];
     }
 
@@ -56,6 +57,16 @@ class InvoiceView
             'used' => (int) $tx->whereIn('type', ['redeem', 'refund'])->sum('points'),
             'balance' => (int) $tx->last()->balance_after,
         ];
+    }
+
+    /** رمز الريال صورةً (SVG من خط SaudiRiyal) حتى يظهر في mPDF أيضًا؛ $px = الارتفاع */
+    public static function sar(int $px = 11, bool $bold = false, string $color = '#18181b'): string
+    {
+        static $svg = [];
+        $svg[$bold] ??= (string) file_get_contents(public_path('fonts/sar/riyal-'.($bold ? 'bold' : 'regular').'.svg'));
+        $data = base64_encode(str_replace('#18181b', $color, $svg[$bold]));
+
+        return '<img src="data:image/svg+xml;base64,'.$data.'" alt="ر.س" style="height:'.$px.'px;width:'.round($px * 0.9).'px;vertical-align:middle">';
     }
 
     public static function money($v): string

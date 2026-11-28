@@ -64,7 +64,7 @@
     <table>
         <tr><td>قبل الضريبة</td><td class="n">{{ V::money($invoice->subtotal) }}</td></tr>
         <tr><td>ضريبة القيمة المضافة</td><td class="n">{{ V::money($invoice->vat) }}</td></tr>
-        <tr class="b lg"><td>الإجمالي</td><td class="n">{{ V::money($invoice->total) }}</td></tr>
+        <tr class="b lg"><td>الإجمالي</td><td class="n">{{ V::money($invoice->total) }} {!! $est->currency === 'SAR' ? V::sar(13, true) : e($est->currency) !!}</td></tr>
         @foreach ($prepaid as $pp)
             <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }} (ضريبة {{ V::money($pp['vat']) }})</td><td class="n">({{ V::money($pp['amount']) }})</td></tr>
         @endforeach
@@ -88,7 +88,13 @@
     <div class="c"><img src="{{ $zatcaQr }}" style="width:{{ $w == 58 ? 30 : 36 }}mm;height:{{ $w == 58 ? 30 : 36 }}mm" alt="QR"></div>
     <div class="c"><img src="{{ $barcode }}" style="width:{{ $w - 14 }}mm;height:10mm" alt="{{ $invoice->number }}"></div>
     <div class="c" dir="ltr">{{ $invoice->number }}</div>
-    <div class="c" style="margin-top:4px">شكرًا لزيارتكم</div>
+    <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
+    @if ($terms['thermal'] && $terms['terms'])
+        <hr>
+        <div style="font-size:0.9em"><b>الشروط والأحكام</b>
+            @foreach ($terms['terms'] as $i => $t)<div style="margin-top:2px">{{ $i + 1 }}. @if ($t['title'])<b>{{ $t['title'] }}:</b> @endif{{ $t['text'] }}</div>@endforeach
+        </div>
+    @endif
 </div>
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>

@@ -127,6 +127,30 @@ class ManageController extends Controller
         return redirect(url()->previous().'#tab-sales')->with('status', __('تم حفظ إعدادات البيع والميزان.'));
     }
 
+    /** الرسالة الختامية وشروط الفاتورة (بنود متعددة) ومكان طباعتها */
+    public function invoiceSettings(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate([
+            'closing' => ['nullable', 'string', 'max:300'],
+            'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
+            'thermal' => ['boolean'],
+            'terms' => ['nullable', 'array', 'max:20'],
+            'terms.*.title' => ['nullable', 'string', 'max:80'],
+            'terms.*.text' => ['nullable', 'string', 'max:600'],
+        ]);
+        $terms = collect($data['terms'] ?? [])
+            ->map(fn ($t) => ['title' => trim((string) ($t['title'] ?? '')) ?: null, 'text' => trim((string) ($t['text'] ?? ''))])
+            ->filter(fn ($t) => $t['text'] !== '')->values()->all();
+        $est = $request->user()->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => [
+            'closing' => trim((string) ($data['closing'] ?? '')) ?: null,
+            'terms' => $terms, 'position' => $data['position'], 'thermal' => (bool) ($data['thermal'] ?? false),
+        ]])]);
+
+        return redirect(url()->previous().'#tab-invoice')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));
+    }
+
     private function guard(Request $request, string $type): void
     {
         abort_unless(isset(self::MODELS[$type]), 404);

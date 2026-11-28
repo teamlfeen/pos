@@ -65,6 +65,7 @@
     @media (max-width: 639px) { .grid:has(> .stat):not(:has(> :not(.stat))) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .badge { @apply inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200; }
     .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1 text-sm text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500; }
+    .chip:has(> input:checked) { @apply border-brand-600 bg-brand-600 font-semibold text-on-brand; }
     .chip-on { @apply border-brand-600 bg-brand-600 font-semibold text-on-brand hover:border-brand-600 dark:border-brand-600 dark:text-on-brand; }
     .badge-good { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300; }
     .badge-bad { @apply bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300; }

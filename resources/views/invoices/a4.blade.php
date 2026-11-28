@@ -31,14 +31,14 @@
     .mono { direction: ltr; unicode-bidi: embed; }
 
     /* الرأس */
-    .logo { width: 46px; height: 46px; background: #09090b; color: #fff; border-radius: 12px; text-align: center; vertical-align: middle; font-size: 24px; font-weight: bold; }
+    .logo { width: 46px; height: 46px; background: #fff; color: #18181b; border: 2px solid #18181b; border-radius: 12px; text-align: center; vertical-align: middle; font-size: 24px; font-weight: bold; }
     .brand { font-size: 17px; font-weight: bold; color: #09090b; }
     .doc-title { font-size: 21px; font-weight: bold; color: #09090b; line-height: 1.2; }
     .doc-en { font-size: 11px; color: #71717a; letter-spacing: .3px; direction: ltr; }
     .pill { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 10px; font-weight: bold; border: 1px solid #d4d4d8; color: #3f3f46; }
     .pill.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
     .pill.warn { background: #fffbeb; border-color: #fde68a; color: #b45309; }
-    .rule { border-top: 3px solid #09090b; margin: 10px 0 12px; }
+    .rule { border-top: 2px solid #18181b; margin: 10px 0 12px; }
 
     /* شريط البيانات */
     .meta td { border: 1px solid #e4e4e7; padding: 6px 9px; background: #fafafa; }
@@ -55,8 +55,8 @@
 
     /* الأصناف */
     .sec { font-size: 12px; font-weight: bold; color: #09090b; margin: 13px 0 5px; }
-    .items th { background: #09090b; color: #fff; font-weight: bold; padding: 6px 6px; text-align: right; font-size: 10.5px; }
-    .items th .en { color: #a1a1aa; font-weight: normal; }
+    .items th { background: #f4f4f5; color: #18181b; font-weight: bold; padding: 6px 6px; text-align: right; font-size: 10.5px; border-top: 1px solid #d4d4d8; border-bottom: 2px solid #18181b; }
+    .items th .en { color: #71717a; font-weight: normal; }
     .items th.num { text-align: left; }
     .items td { padding: 6px 6px; border-bottom: 1px solid #e4e4e7; }
     .items tr.alt td { background: #fafafa; }
@@ -66,13 +66,18 @@
     .tot td { padding: 4px 10px; }
     .tot .k { color: #52525b; }
     
-    .grand td { background: #09090b; color: #fff; font-size: 15px; font-weight: bold; padding: 9px 10px; }
-    .grand .en { color: #a1a1aa; font-size: 9px; font-weight: normal; }
+    .grand td { background: #f4f4f5; color: #09090b; font-size: 15px; font-weight: bold; padding: 9px 10px; border-top: 2px solid #18181b; border-bottom: 1px solid #e4e4e7; }
+    .grand .en { color: #71717a; font-size: 9px; font-weight: normal; }
     .words { font-size: 10.5px; color: #3f3f46; padding: 6px 10px 0; }
 
     .note { border: 1px dashed #d4d4d8; border-radius: 10px; padding: 7px 11px; margin-top: 9px; }
     .foot { border-top: 1px solid #e4e4e7; margin-top: 14px; padding-top: 9px; font-size: 9.5px; color: #71717a; }
-    .thanks { font-size: 12px; font-weight: bold; color: #09090b; }
+    .thanks { font-size: 13px; font-weight: bold; color: #09090b; text-align: center; padding: 10px 0 2px; }
+    .terms { margin-top: 8px; border: 1px solid #e4e4e7; border-radius: 10px; }
+    .terms td { padding: 4px 11px; font-size: 10.5px; vertical-align: top; }
+    .terms .n { width: 18px; color: #71717a; font-weight: bold; }
+    .terms-h { font-size: 11px; font-weight: bold; color: #09090b; padding-top: 8px !important; border-bottom: 1px solid #f4f4f5; }
+    .back { margin-top: {{ $forPdf ? '0' : '14px' }}; page-break-before: always; }
 
     .toolbar { max-width: 210mm; margin: 12px auto; text-align: left; }
     .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 16px; border-radius: 999px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
@@ -136,7 +141,7 @@
             @else
                 <td style="width:17%"><div class="k">الكاشير <span class="en">Cashier</span></div><div class="v">{{ $invoice->user->name }}</div></td>
             @endif
-            <td style="width:19%"><div class="k">العملة <span class="en">Currency</span></div><div class="v">{{ $cur === 'SAR' ? 'ريال سعودي' : $cur }} <span class="en">{{ $cur }}</span></div></td>
+            <td style="width:19%"><div class="k">العملة <span class="en">Currency</span></div><div class="v">@if ($cur === 'SAR')ريال سعودي {!! V::sar(12, true) !!}@else{{ $cur }}@endif</div></td>
         </tr>
     </table>
 
@@ -253,13 +258,13 @@
             <td style="width:50%;padding-right:6px">
                 <table class="cardt"><tr><td style="padding:0">
                     <table class="tot">
-                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{{ V::money($invoice->subtotal) }}</td></tr>
-                        <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{{ V::money($invoice->vat) }}</td></tr>
-                        <tr class="grand"><td>الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span></td><td class="num">{{ V::money($invoice->total) }} <span style="font-size:11px">{{ $cur }}</span></td></tr>
+                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{{ V::money($invoice->subtotal) }} {!! V::sar(10) !!}</td></tr>
+                        <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{{ V::money($invoice->vat) }} {!! V::sar(10) !!}</td></tr>
+                        <tr class="grand"><td>الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span></td><td class="num">{{ V::money($invoice->total) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>
                         @foreach ($prepaid as $pp)
                             <tr><td class="k" style="padding-top:7px">يُخصم: دفعة مقدمة <span class="mono">{{ $pp['number'] }}</span><span class="en">خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</span></td><td class="num" style="padding-top:7px">({{ V::money($pp['amount']) }})</td></tr>
                         @endforeach
-                        @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة<br><span class="en">Amount due</span></td><td class="num">{{ V::money($due) }} <span style="font-size:11px">{{ $cur }}</span></td></tr>@endif
+                        @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة<br><span class="en">Amount due</span></td><td class="num">{{ V::money($due) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>@endif
                     </table>
                     @if ((float) $invoice->discount > 0)<div class="words">وفّرت في هذه الفاتورة خصومات بقيمة <b class="mono">{{ V::money($invoice->discount) }}</b> <span class="en">You saved</span></div>@endif
                     <div class="words" style="padding-bottom:8px">{{ \App\Support\Tafqeet::sar((float) ($prepaidTotal > 0 ? $due : $invoice->total)) }}</div>
@@ -286,12 +291,19 @@
 
     @if ($invoice->notes)<div class="note"><b>ملاحظات</b> <span class="en">Notes</span><div style="margin-top:2px">{{ $invoice->notes }}</div></div>@endif
 
+    {{-- الرسالة الختامية، وتحتها الشروط إن كانت في وجه الفاتورة --}}
+    <div class="thanks">{{ $terms['closing'] }}@if ($terms['closing'] === \App\Support\InvoiceTerms::DEFAULT_CLOSING) <span class="en" style="font-size:10px">Thank you for your business</span>@endif</div>
+    @if ($terms['terms'] && $terms['position'] === 'front')
+        @include('invoices.partials.terms-a4')
+    @elseif ($terms['terms'])
+        <div class="en" style="text-align:center;font-size:9.5px;color:#71717a">الشروط والأحكام في ظهر الفاتورة · Terms &amp; conditions overleaf</div>
+    @endif
+
     {{-- التذييل: رابط الفاتورة الإلكترونية والباركود، والنص النظامي --}}
     <table class="foot stack">
         <tr>
             <td style="width:62%">
-                <div class="thanks">شكرًا لتعاملكم معنا <span class="en" style="font-size:10px">Thank you for your business</span></div>
-                <div style="margin-top:5px">{{ $simplified ? 'صدرت هذه الفاتورة الضريبية المبسطة وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' : 'صدرت هذه الفاتورة الضريبية وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' }}</div>
+                <div>{{ $simplified ? 'صدرت هذه الفاتورة الضريبية المبسطة وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' : 'صدرت هذه الفاتورة الضريبية وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' }}</div>
                 <div class="en" style="text-align:right">{{ $simplified ? 'This simplified tax invoice' : 'This tax invoice' }} is issued in accordance with Article 53 of the KSA VAT Implementing Regulations. The QR code follows ZATCA e-invoicing requirements.</div>
                 <div style="margin-top:6px"><img src="{{ $barcode }}" style="height:30px;width:190px" alt="{{ $invoice->number }}"></div>
             </td>
@@ -308,5 +320,15 @@
         </tr>
     </table>
 </div>
+@if ($terms['terms'] && $terms['position'] === 'back')
+    <div class="page back">
+        <table><tr>
+            <td><div class="brand">{{ $est->name }}</div><div class="muted">{{ $title }} · <span class="mono">{{ $invoice->number }}</span></div></td>
+            <td style="text-align:left"><div class="doc-title" style="font-size:17px">الشروط والأحكام</div><div class="doc-en">Terms &amp; Conditions</div></td>
+        </tr></table>
+        <div class="rule"></div>
+        @include('invoices.partials.terms-a4', ['noHead' => true])
+    </div>
+@endif
 </body>
 </html>

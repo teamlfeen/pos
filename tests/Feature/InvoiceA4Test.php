@@ -63,4 +63,45 @@ class InvoiceA4Test extends TestCase
             ->assertSee('فاتورة ضريبية مبسطة')->assertSee('Simplified Tax Invoice')->assertSee('This simplified tax invoice')
             ->assertSee('عميل نقدي');
     }
+
+    public function test_owner_sets_closing_message_and_terms_printed_on_front_back_and_thermal(): void
+    {
+        $invoice = $this->sell(null);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+
+        $this->actingAs($owner)->put(route('manage.invoice-settings'), [
+            'closing' => 'نسعد بخدمتكم دائمًا', 'position' => 'front', 'thermal' => 1,
+            'terms' => [
+                ['title' => 'الاستبدال', 'text' => 'خلال 7 أيام بالفاتورة'],
+                ['title' => '', 'text' => '   '],
+                ['title' => null, 'text' => 'لا يُسترجع المنتج المستخدم'],
+            ],
+        ])->assertRedirect();
+        $terms = $owner->establishment->fresh()->settings['invoice']['terms'];
+        $this->assertCount(2, $terms, 'البند الفارغ لا يُحفظ');
+
+        $front = $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()
+            ->assertSee('نسعد بخدمتكم دائمًا')->assertSee('الشروط والأحكام')->assertSee('الاستبدال:')->assertSee('خلال 7 أيام بالفاتورة')->assertSee('لا يُسترجع المنتج المستخدم')
+            ->assertSee('alt="ر.س"', false)->getContent();
+        $this->assertStringNotContainsString('class="page back"', $front);
+
+        $this->put(route('manage.invoice-settings'), ['position' => 'back', 'thermal' => 0, 'terms' => [['text' => 'خلال 7 أيام بالفاتورة']]])->assertRedirect();
+        $back = $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('في ظهر الفاتورة')->assertSee('class="page back"', false)->assertSee('شكرًا لتعاملكم معنا');
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertDontSee('خلال 7 أيام بالفاتورة');
+        $this->assertStringStartsWith('%PDF', $this->get(route('invoices.pdf', $invoice))->getContent());
+
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'terms' => [['text' => 'خلال 7 أيام بالفاتورة']]]);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertSee('خلال 7 أيام بالفاتورة');
+
+        $this->put(route('manage.invoice-settings'), ['position' => 'side'])->assertSessionHasErrors('position');
+        $this->get(route('structure'))->assertOk()->assertSee('الفاتورة المطبوعة')->assertSee('خلال 7 أيام بالفاتورة');
+    }
+
+    public function test_only_owner_can_change_invoice_terms(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $other = User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner() && $u->can('settings')) ?? User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner());
+        $this->assertFalse($other->isOwner());
+        $this->actingAs($other)->put(route('manage.invoice-settings'), ['position' => 'front'])->assertForbidden();
+    }
 }
