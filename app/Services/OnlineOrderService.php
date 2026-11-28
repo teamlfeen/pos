@@ -76,7 +76,7 @@ class OnlineOrderService
         }
 
         $party = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
-        $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id));
+        $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id));
         $this->assertStock($store->location_id, $lines);
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);

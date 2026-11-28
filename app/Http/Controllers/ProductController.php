@@ -43,9 +43,9 @@ class ProductController extends Controller
             : $p->locations->whereIn('branch_id', $branchIds)->sum('pivot.quantity');
 
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
-            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
+            [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
@@ -61,7 +61,7 @@ class ProductController extends Controller
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
-        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name', 'wholesaleItem'])
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
@@ -299,6 +299,7 @@ class ProductController extends Controller
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'online_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'tax_rate_id' => ['nullable', Rule::exists('tax_rates', 'id')->where('establishment_id', $estId)->where('is_active', true)],
             'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
             'is_weighed' => ['boolean'],
@@ -340,12 +341,15 @@ class ProductController extends Controller
         if ($request->has('wholesale_price')) {
             PriceLists::setWholesale($product, isset($data['wholesale_price']) ? (float) $data['wholesale_price'] : null);
         }
+        if ($request->has('online_price')) {
+            PriceLists::setOnline($product, isset($data['online_price']) ? (float) $data['online_price'] : null);
+        }
     }
 
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price'])->all(),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),

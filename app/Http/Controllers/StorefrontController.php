@@ -6,6 +6,7 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Services\OnlineOrderService;
+use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\Reservations;
 use App\Services\SaleService;
@@ -45,7 +46,7 @@ class StorefrontController extends Controller
         if (! $items) {
             return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone]);
         }
-        $lines = $sales->priceLines($store->establishment, $items, (int) $store->branch_id);
+        $lines = $sales->priceLines($store->establishment, $items, (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id));
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
@@ -118,8 +119,11 @@ class StorefrontController extends Controller
         $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];
         $levels = DB::table('stock_levels')->where('location_id', $store->location_id)->pluck('quantity', 'product_id');
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels) {
-            $price = $p->salePrice(null, (int) $store->branch_id);
+        $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
+
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list) {
+            $base = $p->salePrice(null, (int) $store->branch_id);
+            $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
             $stock = $p->isBundle() ? $p->bundleAvailable($levels) : ($p->isStocked() ? max(0, $avail[$p->id]['available'] ?? 0) : null);
 

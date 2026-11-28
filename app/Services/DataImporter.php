@@ -39,6 +39,7 @@ class DataImporter
             'unit' => ['الوحدة', ['unit', 'وحدة القياس', 'uom'], false, 'حبة'],
             'price' => ['سعر البيع', ['السعر', 'price', 'sale price', 'selling price', 'retail price', 'سعر'], true, '79'],
             'wholesale_price' => ['سعر الجملة', ['wholesale price', 'wholesale', 'سعر الجمله'], false, '70'],
+            'online_price' => ['سعر الأونلاين', ['online price', 'online', 'سعر الاونلاين', 'سعر المتجر الإلكتروني', 'سعر المتجر الالكتروني'], false, '85'],
             'cost' => ['التكلفة', ['cost', 'سعر الشراء', 'سعر التكلفة', 'cost price', 'purchase price'], false, '45'],
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
             'supplier' => ['المورد', ['supplier', 'vendor', 'المورد المفضل'], false, ''],
@@ -478,12 +479,12 @@ class DataImporter
         if (($raw['description'] ?? '') !== '') {
             $data['description'] = mb_substr($raw['description'], 0, 5000);
         }
-        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
+        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
             if (($raw[$f] ?? '') === '') {
                 continue;
             }
             $n = self::number($raw[$f]);
-            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'reorder_level'], true)) {
+            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'reorder_level'], true)) {
                 $warn[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا — لم يُستورد.'; // حقل ثانوي: يُضاف الصنف بدونه
             } elseif ($n === null || $n < 0 || $n > 9999999) {
                 $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
@@ -597,7 +598,7 @@ class DataImporter
 
     /**
      * أسعار أعمدة المواقع: سعر البيع = الأكثر تكرارًا بين المواقع (ما لم يُربط عمود سعر عام)، وسعر الموقع المربوط
-     * الذي يختلف عنه يصير سعرًا لفرعه. ومثله سعر الجملة، والتكلفة من سعر الشراء إذا لم تُذكر.
+     * الذي يختلف عنه يصير سعرًا لفرعه. ومثله سعر الجملة وسعر الأونلاين، والتكلفة من سعر الشراء إذا لم تُذكر.
      */
     private function groupPrices(array $groups, array $raw, array $ctx, array &$data, array &$warn): void
     {
@@ -625,8 +626,8 @@ class DataImporter
         if (empty($data['cost']) && ($c = $this->mostCommon($values('buy')))) {
             $data['cost'] = (float) $c;
         }
-        if ($values('online')->isNotEmpty()) {
-            $warn[] = 'سعر الأونلاين لا يُستورد: المتجر الإلكتروني يبيع بسعر البيع أو بقائمة أسعار.';
+        if (($raw['online_price'] ?? '') === '' && ($o = $this->mostCommon($values('online')))) {
+            $data['online_price'] = (float) $o;
         }
     }
 
@@ -688,6 +689,9 @@ class DataImporter
         }
         if (isset($d['wholesale_price'])) {
             PriceLists::setWholesale($product, (float) $d['wholesale_price'] ?: null);
+        }
+        if (isset($d['online_price'])) {
+            PriceLists::setOnline($product, (float) $d['online_price'] ?: null);
         }
         if ($product->type === 'stock') {
             foreach ($d['stock'] ?? [] as $locId => $qty) {

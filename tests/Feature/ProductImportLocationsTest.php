@@ -49,10 +49,14 @@ class ProductImportLocationsTest extends TestCase
 
     public function test_product_form_saves_description_wholesale_price_and_sale_flags(): void
     {
-        $this->actingAs($this->owner)->post(route('products.store'), $this->form(['description' => 'ضمان سنة', 'wholesale_price' => 85, 'is_sellable' => 1, 'is_purchasable' => 0]))->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('products.store'), $this->form(['description' => 'ضمان سنة', 'wholesale_price' => 85, 'online_price' => 105, 'is_sellable' => 1, 'is_purchasable' => 0]))->assertSessionHasNoErrors();
         $p = Product::where('sku', 'HS-T1')->firstOrFail();
         $this->assertSame(['ضمان سنة', true, false], [$p->description, $p->is_sellable, $p->is_purchasable]);
         $this->assertSame(85.0, (float) $p->formValues()['wholesale_price']);
+        $this->assertSame(105.0, (float) $p->formValues()['online_price']);
+        $online = PriceLists::online($this->owner->establishment_id);
+        $this->assertTrue($online->with_promotions); // عروض المتجر تبقى تعمل مع سعر الأونلاين
+        $this->assertSame(105.0, $online->priceFor($p, null, 1, 100)['price']);
 
         // قائمة «سعر الجملة» تُنشأ مرة واحدة، والسعر فيها يُطبَّق كأي قائمة أسعار
         $list = PriceLists::wholesale($this->owner->establishment_id);
@@ -63,7 +67,7 @@ class ProductImportLocationsTest extends TestCase
         $this->get(route('purchases.index'))->assertOk()->assertDontSee('HS-T1');
 
         // التعديل: تفريغ سعر الجملة يحذفه، وإيقاف البيع يخفيه من عروض الأسعار
-        $this->put(route('products.update', $p), $this->form(['wholesale_price' => '', 'is_sellable' => 0, 'is_purchasable' => 1]))->assertSessionHasNoErrors();
+        $this->put(route('products.update', $p), $this->form(['wholesale_price' => '', 'online_price' => '', 'is_sellable' => 0, 'is_purchasable' => 1]))->assertSessionHasNoErrors();
         $this->assertNull($p->fresh()->formValues()['wholesale_price']);
         $this->assertSame(1, PriceList::where('code', PriceLists::WHOLESALE)->where('establishment_id', $this->owner->establishment_id)->count());
         $this->get(route('quotations.create'))->assertOk()->assertDontSee('HS-T1');
@@ -86,9 +90,9 @@ class ProductImportLocationsTest extends TestCase
             array_push($head, "$n Quantity", "$n Buy Price", "$n Retail Price", "$n WholeSale Price", "$n Online Price", "$n Tax Code");
         }
         $rows = [$head,
-            // السعر الأكثر تكرارًا 45، والموقع 2 بسعر 50 فيصير سعرًا لفرعه
+            // السعر الأكثر تكرارًا 45، والموقع 2 بسعر 50 فيصير سعرًا لفرعه، وسعر الأونلاين 48
             ['شاحن جداري PD 30W', 'IMP-749325', '6977623103453', 'شواحن', '', 'DENX', 'ضمان 5 شهور', 'Yes', 'simple', 'Yes', 'No', 'No', 'No', 'Yes', '0',
-                '0', '35', '45.00', '40.00', '0.00', 'S', '3', '35', '45.00', '40.00', '0.00', 'S', '7', '36', '50.00', '0.00', '0.00', 'S'],
+                '0', '35', '45.00', '40.00', '48.00', 'S', '3', '35', '45.00', '40.00', '48.00', 'S', '7', '36', '50.00', '0.00', '0.00', 'S'],
             // رمز بمسافات، وباركود نصي، وغير قابل للبيع، وخارج نطاق الضريبة
             ['كيس تغليف', 'AZDOME CAMRA', 'رقم الظريبي', '', '', '', '', 'No', 'simple', 'No', 'No', 'No', 'No', 'No', '2',
                 '0', '0', '0.00', '0.00', '0.00', 'VATEX-SA-OOS', '0', '0', '0.00', '0.00', '0.00', 'VATEX-SA-OOS', '0', '0', '0.00', '0.00', '0.00', 'S'],
@@ -111,10 +115,11 @@ class ProductImportLocationsTest extends TestCase
         $this->post(route('imports.run', $import->fresh()))->assertRedirect();
         $this->assertSame(2, $import->fresh()->created_count);
 
-        $p = Product::where('establishment_id', $est)->where('sku', 'IMP-749325')->with('branchPrices', 'wholesaleItem', 'brand', 'category')->firstOrFail();
+        $p = Product::where('establishment_id', $est)->where('sku', 'IMP-749325')->with('branchPrices', 'wholesaleItem', 'onlineItem', 'brand', 'category')->firstOrFail();
         $this->assertSame([45.0, 35.0, 'ضمان 5 شهور', 'DENX', 'شواحن', true], [(float) $p->price, (float) $p->cost, $p->description, $p->brand->name, $p->category->name, $p->branch_pricing]);
         $this->assertSame([$b->branch_id => 50.0], $p->branchPrices->mapWithKeys(fn ($bp) => [$bp->branch_id => (float) $bp->price])->all());
         $this->assertSame(40.0, (float) $p->wholesaleItem->price);
+        $this->assertSame(48.0, (float) $p->onlineItem->price);
         $qty = fn ($loc) => (float) DB::table('stock_levels')->where(['location_id' => $loc->id, 'product_id' => $p->id])->value('quantity');
         $this->assertSame([3.0, 7.0], [$qty($a), $qty($b)]);
 
@@ -122,6 +127,7 @@ class ProductImportLocationsTest extends TestCase
         $this->assertSame([false, false, 'stock', 2.0], [$bag->is_sellable, $bag->is_purchasable, $bag->type, (float) $bag->cost]);
         $this->assertSame('O', TaxRate::find($bag->tax_rate_id)->category);
         $this->assertSame(0, $bag->barcodes()->count());
+        $this->assertNull($bag->onlineItem); // سعر أونلاين صفر = يُباع بسعر المحل
         $warnings = collect($import->fresh()->results)->firstWhere('key', 'AZDOME-CAMRA')['warnings'];
         $this->assertContains('الباركود «رقم» غير صالح — لم يُستورد.', $warnings);
         $this->assertTrue(collect($warnings)->contains(fn ($w) => str_contains($w, 'يُحفظ «AZDOME-CAMRA»')));

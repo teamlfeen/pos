@@ -61,6 +61,22 @@ class OnlineOrdersTest extends TestCase
         $this->get('/s/no-such-store')->assertNotFound();
     }
 
+    public function test_store_sells_at_the_online_price_and_the_shop_keeps_its_own_price(): void
+    {
+        \App\Services\PriceLists::setOnline($this->product, 45);
+
+        $page = $this->get(route('store.show', $this->store->slug))->assertOk();
+        $this->assertSame(45.0, (float) collect($page->viewData('products'))->firstWhere('id', $this->product->id)['price']);
+        $item = [['product_id' => $this->product->id, 'quantity' => 2]];
+        $this->assertEquals(90, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'pickup'])->json('subtotal'));
+        $order = OnlineOrder::where('number', $this->order()->assertCreated()->json('number'))->firstOrFail();
+        $this->assertEquals(90, $order->total);
+
+        // الصنف بلا سعر أونلاين يُباع بسعر المحل
+        \App\Services\PriceLists::setOnline($this->product, null);
+        $this->assertEquals(80, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'pickup'])->json('subtotal'));
+    }
+
     public function test_quote_adds_delivery_fee_until_the_free_threshold(): void
     {
         $item = [['product_id' => $this->product->id, 'quantity' => 2]];

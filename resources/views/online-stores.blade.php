@@ -11,6 +11,9 @@
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
+    <p class="mb-4 text-sm text-slate-500">{{ __('الأسعار: يبيع المتجر بـ«سعر الأونلاين» المحدد في نافذة الصنف، والصنف الذي ليس له سعر أونلاين يُباع بسعر المحل.') }}
+        @if ($onlineList = \App\Services\PriceLists::online(auth()->user()->establishment_id))<a href="{{ route('price-lists.show', $onlineList) }}" class="underline">{{ __('قائمة سعر الأونلاين') }}</a>@endif</p>
+
     <div class="grid gap-4 lg:grid-cols-2">
         @forelse ($stores as $s)
             <div class="card">

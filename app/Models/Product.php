@@ -116,6 +116,13 @@ class Product extends Model
             ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::WHOLESALE)->select('id'));
     }
 
+    /** سعر الأونلاين: سطر الصنف في قائمة «سعر الأونلاين» التي يبيع بها المتجر الإلكتروني */
+    public function onlineItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
+            ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::ONLINE)->select('id'));
+    }
+
     /** سعر البيع: سعر الفرع للوحدة (لو الصنف يختلف سعره بين الفروع) ← سعر الوحدة ← المعامل × سعر الأساس */
     public function salePrice(?ProductUnit $unit = null, ?int $branchId = null): float
     {
@@ -141,6 +148,7 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'wholesale_price' => $this->wholesaleItem?->price,
+            'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
             ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),

@@ -5639,5 +5639,9 @@
     "سعر الشراء": "Buy price",
     "سعر الأونلاين": "Online price",
     "موزون": "Weighed",
-    "إدارة المخزون في النظام السابق": "Stock management in the previous system"
+    "إدارة المخزون في النظام السابق": "Stock management in the previous system",
+    "تُعبّأ من خانة «سعر الأونلاين» في نافذة الصنف ومن الاستيراد، ويبيع بها المتجر الإلكتروني.": "Filled from the “Online price” field in the product dialog and from imports; the online store sells at these prices.",
+    "سعره في المتجر الإلكتروني — فارغ = نفس سعر المحل": "Its price in the online store — empty = same as the shop price",
+    "الأسعار: يبيع المتجر بـ«سعر الأونلاين» المحدد في نافذة الصنف، والصنف الذي ليس له سعر أونلاين يُباع بسعر المحل.": "Prices: the store sells at the “Online price” set in the product dialog; products without an online price sell at the shop price.",
+    "قائمة سعر الأونلاين": "Online price list"
 }
