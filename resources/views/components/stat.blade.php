@@ -12,7 +12,7 @@
         'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400' => $tone === 'bad',
         'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' => $tone === 'warn',
     ])><x-icon :name="$icon" /></span>
-    <span class="min-w-0 flex-1">
+    <div class="min-w-0 flex-1">
         <span @class([
             'block text-2xl font-bold leading-tight tracking-tight tabular-nums',
             'text-emerald-600 dark:text-emerald-400' => $tone === 'good',
@@ -21,7 +21,8 @@
         ])><bdi dir="ltr">{{ $money ? number_format((float) $value, 2) : $value }}</bdi>@if ($money) <x-sar class="text-[0.7em] opacity-60" />@endif</span>
         <span class="mt-0.5 block text-xs font-medium text-slate-500">{{ $label }}</span>
         @if ($hint)<span class="mt-0.5 block text-[11px] text-slate-400">{{ $hint }}</span>@endif
-    </span>
+        {{ $slot }}
+    </div>
     @if ($href)
         <span class="grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-400 transition group-hover:border-slate-400 group-hover:text-slate-900 dark:border-slate-700 dark:group-hover:text-white"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></span>
     @endif
