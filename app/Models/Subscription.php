@@ -94,4 +94,15 @@ class Subscription extends Model
 
         return $end ? max(0, (int) ceil(now()->diffInSeconds($end, false) / 86400)) : null;
     }
+
+    /** المدة المتبقية بصيغة عربية سليمة: يوم واحد، يومان، 3 أيام، 11 يومًا */
+    public static function daysText(int $n): string
+    {
+        return match (true) {
+            $n <= 1 => 'يوم واحد',
+            $n === 2 => 'يومان',
+            $n <= 10 => $n.' أيام',
+            default => $n.' يومًا',
+        };
+    }
 }

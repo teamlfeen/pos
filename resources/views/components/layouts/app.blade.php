@@ -251,9 +251,9 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>
                         @if ($platformSub->state() === 'trial')
-                            فترة التجربة المجانية لباقة «{{ $platformSub->plan->name }}»: متبقٍ {{ $platformSub->daysLeft() }} يومًا.
+                            فترة التجربة المجانية لباقة «{{ $platformSub->plan->name }}»: المتبقي {{ \App\Models\Subscription::daysText($platformSub->daysLeft()) }}.
                         @else
-                            انتهت الفترة المدفوعة في {{ $platformSub->ends_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}. جدّد الاشتراك قبل إيقاف الدخول.
+                            انتهت الفترة المدفوعة في {{ $platformSub->ends_at->timezone(config('app.display_timezone'))->format('d/m/Y') }}. جدّد الاشتراك قبل إيقاف الدخول.
                         @endif
                     </span>
                     @if ($u->isOwner())<a href="{{ route('subscription.show') }}" class="btn btn-primary">الاشتراك والدفع</a>@endif

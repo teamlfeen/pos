@@ -23,7 +23,7 @@ class SubscriptionEnding extends Notification
         $when = match (true) {
             $days <= 1 => 'غدًا',
             $days === 2 => 'بعد يومين',
-            default => 'بعد '.$days.' أيام',
+            default => 'بعد '.Subscription::daysText($days),
         };
 
         return 'تنتهي '.$what.' '.$when;
@@ -31,7 +31,7 @@ class SubscriptionEnding extends Notification
 
     public function body(): string
     {
-        $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('Y-m-d');
+        $end = $this->sub->endsOn()->timezone(config('app.display_timezone'))->format('d/m/Y');
         $grace = $this->sub->status === 'trial' ? 'ويتوقف الدخول إلى النظام بعدها' : 'ويتوقف الدخول بعد مهلة '.config('platform.grace_days').' أيام';
 
         return 'تاريخ الانتهاء '.$end.'، '.$grace.'. جدّد من صفحة «الاشتراك والباقة».';

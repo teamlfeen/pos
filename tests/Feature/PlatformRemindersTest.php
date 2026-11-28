@@ -99,8 +99,13 @@ class PlatformRemindersTest extends TestCase
         $n = $owner->fresh()->unreadNotifications()->first();
         $this->assertSame('subscription', $n->data['ref_type']);
         $this->assertStringContainsString('غدًا', $n->data['title']);
-        $this->actingAs($owner)->get('/')->assertSee($n->data['title']);
+        $this->actingAs($owner)->get('/')->assertSee($n->data['title'])->assertSee('المتبقي يوم واحد');
         $this->actingAs($owner)->get(route('my-notifications.open', $n->id))->assertRedirect(route('subscription.show'));
+    }
+
+    public function test_days_text_is_proper_arabic(): void
+    {
+        $this->assertSame(['يوم واحد', 'يومان', '3 أيام', '10 أيام', '11 يومًا', '14 يومًا'], array_map(Subscription::daysText(...), [1, 2, 3, 10, 11, 14]));
     }
 
     public function test_platform_admins_are_emailed_on_signup_and_plan_request(): void
