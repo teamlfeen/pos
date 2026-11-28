@@ -29,13 +29,17 @@ class Loyalty
         'max_redeem_pct' => 50, // أقصى نسبة من الفاتورة تُسدّد بالنقاط
         'expiry_months' => 12,  // 0 = لا تنتهي
         'birthday_points' => 0, // هدية عيد الميلاد (0 = بدون)
+        'goal_amount' => 0,     // هدف الشراء (0 = بدون): انظر CustomerGoals
+        'goal_period' => 'month',
+        'goal_reward_type' => 'points',
+        'goal_reward' => 0,
     ];
 
     public static function settings(Establishment $est): array
     {
         $s = array_merge(self::DEFAULTS, $est->settings['loyalty'] ?? []);
         $s['enabled'] = (bool) $s['enabled'];
-        foreach (['earn_rate', 'point_value'] as $k) {
+        foreach (['earn_rate', 'point_value', 'goal_amount', 'goal_reward'] as $k) {
             $s[$k] = (float) $s[$k];
         }
         foreach (['min_redeem', 'max_redeem_pct', 'expiry_months', 'birthday_points'] as $k) {
@@ -230,6 +234,14 @@ class Loyalty
     }
 
     /** هدية عيد الميلاد لهذا العميل في السنة (أو null) */
+    /** مكافأة هدف الشراء بنقاط (بلا فاتورة: قيد مستقل مصروف ولاء ↔ التزام) */
+    public function goalPoints(Party $party, int $points, string $note, User $user): LoyaltyTransaction
+    {
+        $s = self::settings(Establishment::find($party->establishment_id));
+
+        return $this->record($party, 'goal', $points, $points * $s['point_value'], $user, null, $s['point_value'], $this->expiry($s), $note);
+    }
+
     public static function birthdayGift(int $partyId, int $year): ?LoyaltyTransaction
     {
         return LoyaltyTransaction::where('party_id', $partyId)->where('type', 'birthday')->where('note', 'هدية عيد الميلاد '.$year)->first();

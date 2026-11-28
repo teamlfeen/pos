@@ -5404,5 +5404,21 @@
     "امسح الرمز وسجّل اسمك وجوالك لتُحفظ فاتورتك باسمك.": "Scan the code and enter your name and mobile to keep your invoice in your name.",
     "افتح هذه الشاشة بعنوان الشبكة (لا localhost) ليعمل الرمز من جوال العميل.": "Open this screen using the network address (not localhost) so the code works from the customer phone.",
     "واكسب نقاط هذه الفاتورة": "and earn points on this invoice",
-    "لتُحفظ فاتورتك باسمك": "to keep your invoice in your name"
+    "لتُحفظ فاتورتك باسمك": "to keep your invoice in your name",
+    "سنويًا": "Yearly",
+    "تراكمي": "Lifetime",
+    "قسيمة بقيمة :x ر.س": "Voucher worth SAR :x",
+    ":x نقطة": ":x points",
+    "مبروك! بلغت هدف الشراء :goal ر.س، وهذه قسيمتك.": "Congratulations! You reached the SAR :goal purchase goal — here is your voucher.",
+    "هدف الشراء": "Purchase goal",
+    "مبلغ الهدف (0 = بدون)": "Goal amount (0 = off)",
+    "نقاط ولاء": "Loyalty points",
+    "قيمة المكافأة": "Reward value",
+    "مثال: 1000 ر.س شهريًا ← قسيمة 50 ر.س. كلما اكتمل الهدف في الفترة يُكافأ العميل تلقائيًا بعد الفاتورة، ويرى تقدّمه في نقطة البيع وشاشة العميل. المرتجع يُنقص المشتريات.": "Example: SAR 1000 monthly → SAR 50 voucher. Each time the goal is completed in the period the customer is rewarded automatically after the invoice and sees their progress at the POS and on the customer display. Returns reduce purchases.",
+    "🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)": "🎉 Customer reached the purchase goal: SAR :x voucher (:code)",
+    "🎉 بلغ العميل هدف الشراء: :x نقطة": "🎉 Customer reached the purchase goal: :x points",
+    "المكافأة: :r": "Reward: :r",
+    "باقي :x ر.س على المكافأة التالية": "SAR :x left to the next reward",
+    "حصل على :n مكافأة في هذه الفترة": "Got :n reward(s) this period",
+    "قسيمة (ر.س)": "Voucher (SAR)"
 }

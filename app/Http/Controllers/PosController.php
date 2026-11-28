@@ -131,6 +131,7 @@ class PosController extends Controller
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
+            'goalOn' => (bool) \App\Services\CustomerGoals::settings($user->establishment),
         ]);
     }
 
@@ -526,7 +527,22 @@ class PosController extends Controller
             'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
+            // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
+            'goal_rewards' => \App\Models\CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get()
+                ->map(fn ($r) => $r->reward_type === 'voucher'
+                    ? __('🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)', ['x' => number_format((float) $r->amount, 2), 'code' => $r->giftCard?->code])
+                    : __('🎉 بلغ العميل هدف الشراء: :x نقطة', ['x' => number_format($r->points)]))->values(),
         ];
+    }
+
+    /** تقدّم العميل المختار نحو هدف الشراء (نقطة البيع تعرضه وترسله لشاشة العميل) */
+    public function goal(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell'), 403);
+        $party = Party::where('establishment_id', $user->establishment_id)->findOrFail($request->integer('party'));
+
+        return response()->json(['goal' => \App\Services\CustomerGoals::progress($party, $user->establishment)]);
     }
 
     public static function saleRules(): array

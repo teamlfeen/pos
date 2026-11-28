@@ -7,6 +7,7 @@ use App\Models\Party;
 use App\Services\Loyalty;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -49,6 +50,10 @@ class LoyaltyController extends Controller
             'max_redeem_pct' => ['required', 'integer', 'min:1', 'max:100'],
             'expiry_months' => ['required', 'integer', 'min:0', 'max:120'],
             'birthday_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'goal_amount' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'goal_period' => ['nullable', Rule::in(array_keys(\App\Services\CustomerGoals::PERIODS))],
+            'goal_reward_type' => ['nullable', Rule::in(['points', 'voucher'])],
+            'goal_reward' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [], [
             'earn_rate' => __('نقاط لكل ريال'), 'point_value' => __('قيمة النقطة'), 'min_redeem' => __('أقل رصيد للاستبدال'),
             'max_redeem_pct' => __('أقصى نسبة من الفاتورة'), 'expiry_months' => __('صلاحية النقاط'),
@@ -56,6 +61,10 @@ class LoyaltyController extends Controller
         ]);
         $data['enabled'] = $request->boolean('enabled');
         $data['birthday_points'] = (int) ($data['birthday_points'] ?? 0);
+        $data['goal_amount'] = (float) ($data['goal_amount'] ?? 0);
+        $data['goal_reward'] = (float) ($data['goal_reward'] ?? 0);
+        $data['goal_period'] ??= 'month';
+        $data['goal_reward_type'] ??= 'points';
         $est = $request->user()->establishment;
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $data])]);
 

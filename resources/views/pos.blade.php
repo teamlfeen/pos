@@ -98,6 +98,7 @@
                 </div>
                 @endif
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
+                @if ($goalOn)<div id="goalInfo" class="mb-2 hidden rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div id="joinNote" class="mb-2 hidden rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status" aria-live="polite"></div>
                 <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
@@ -768,7 +769,7 @@
             return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + (hold[p.id] || 0) + 0.0005).map(p => [p.id, p]));
         }
         function render() {
-            reprice(); renderApproval();
+            reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
             $('cart').innerHTML = cart.map((l, i) => `
@@ -841,7 +842,7 @@
             if (!screen2) return;
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
             const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
-            screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
+            screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
                 save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base - l.price) * l.qty) : 0), 0),
                 points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
                 lines: cart.map(l => { const pr = promoFor(l); return {name: l.name, unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
@@ -849,6 +850,31 @@
         screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
 
         // العميل سجّل نفسه من رمز شاشة العميل: يُضاف إلى القائمة ويُختار في الفاتورة الحالية إن لم يكن فيها عميل
+        // هدف الشراء للعميل المختار: التقدّم الحالي + أثر هذه الفاتورة (ويُرسل لشاشة العميل)
+        var goal = null, goalFor = null; // var: تُقرأ من render/cast قبل الوصول لهذا السطر
+        async function loadGoal() {
+            const id = $('party').value;
+            if (!$('goalInfo') || id === goalFor) return renderGoal();
+            goalFor = id; goal = null; renderGoal();
+            if (!id) return;
+            try { const r = await fetch(`{{ route('pos.goal') }}?party=${id}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); if (r.ok && goalFor === id) { goal = (await r.json()).goal; renderGoal(); } } catch {}
+        }
+        function goalText() {
+            if (!goal) return null;
+            const left = goal.remaining - totals().total;
+            return left <= 0.004 ? __('🎉 هذه الفاتورة تُكمل هدف الشراء — المكافأة: :r').replace(':r', goal.reward)
+                : __('باقي :x ر.س للحصول على :r').replace(':x', money(left)).replace(':r', goal.reward);
+        }
+        function renderGoal() {
+            const box = $('goalInfo'); if (!box) return;
+            box.classList.toggle('hidden', !goal);
+            if (!goal) return;
+            const pct = Math.min(100, Math.floor((goal.into + totals().total) / goal.goal * 100));
+            box.innerHTML = `<div class="mb-1 flex items-center justify-between gap-2"><span class="font-semibold">🎯 ${__('هدف الشراء')} <span class="font-normal text-slate-500">(${esc(goal.period_label)})</span></span><span class="tabular-nums text-slate-500">${money(goal.into)} / ${money(goal.goal)}</span></div>
+                <div class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width:${pct}%"></div></div>
+                <div class="mt-1 text-slate-600 dark:text-slate-300">${esc(goalText())}</div>`;
+        }
+
         let joinTimer = null;
         const joinNote = (msg) => { const n = $('joinNote'); n.textContent = msg; n.classList.remove('hidden'); clearTimeout(joinTimer); joinTimer = setTimeout(() => n.classList.add('hidden'), 10000); };
         async function pollSignups() {
@@ -1192,7 +1218,9 @@
                 $('dLink').textContent = __('نسخ الرابط');
                 $('waPhone').value = data.phone || ''; share = data.share_text;
                 $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
-                $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
+                if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
+                $('dPts').classList.toggle('hidden', !(data.points_earned > 0 || data.goal_rewards?.length));
+                if (data.goal_rewards?.length) { goalFor = null; }
                 afterSale(data);
                 $('done').showModal();
                 if (AUTO_PRINT) printFrame(data.print_url);
@@ -1949,7 +1977,7 @@
             if (f) { const p = pays[+f.dataset.pfill], t = totals().total, paid = pays.reduce((s, x) => s + (+x.amount || 0), 0); p.amount = money((+p.amount || 0) + Math.max(0, t - paid)); p.touched = true; return renderPays(); }
             const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); }
         });
-        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderHits(); });
+        $('party').addEventListener('change', e => { if (e.target.selectedOptions[0]?.dataset.vat) $('type').value = 'standard'; syncDeposit(); render(); renderHits(); loadGoal(); });
         $('plSel')?.addEventListener('change', () => { render(); renderHits(); });
         // واتساب: 05xxxxxxxx أو 5xxxxxxxx ← 966…، وبدون رقم يفتح اختيار المحادثة
         let share = '';

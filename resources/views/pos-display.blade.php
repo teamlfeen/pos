@@ -81,6 +81,7 @@
                 <div class="mt-2 flex justify-between text-2xl font-bold"><span id="restL"></span><span id="rest" class="tabular-nums"></span></div>
             </div>
             <div id="pts" class="hidden rounded-2xl border border-slate-200 bg-white p-4 text-center dark:border-slate-800 dark:bg-slate-900"></div>
+            <div id="goalBox" class="hidden rounded-2xl border border-slate-200 bg-white p-4 text-center text-lg font-semibold dark:border-slate-800 dark:bg-slate-900"></div>
             <div id="joinBox" class="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <div class="shrink-0 rounded-xl bg-white p-1.5"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-24"></div>
                 <div><div class="text-lg font-bold">{{ __('سجّل بجوالك') }}</div><div class="text-sm text-slate-500">{{ $loyaltyOn ? __('واكسب نقاط هذه الفاتورة') : __('لتُحفظ فاتورتك باسمك') }}</div></div>
@@ -129,6 +130,7 @@
         show('sale');
         $('party').textContent = s.party || '';
         $('joinBox').classList.toggle('hidden', !!s.party);
+        $('goalBox').textContent = s.goal || ''; $('goalBox').classList.toggle('hidden', !s.goal);
         $('lines').innerHTML = s.lines.map(l => `
             <div class="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800/70">
                 <div class="min-w-0">

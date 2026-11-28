@@ -26,6 +26,17 @@
                     <p class="mt-1 text-xs text-slate-500">{{ __('تُضاف تلقائيًا صباح يوم ميلاد العميل (الأفراد بتاريخ ميلاد)، مرة في السنة') }}@if ($settings['birthday_points'] > 0) — {{ __('قيمتها') }} <span class="tabular-nums">{{ number_format($settings['birthday_points'] * $settings['point_value'], 2) }}</span> {{ __('ريال') }}@endif. {{ __('اكتب {points} في رسالة التهنئة.') }}</p>
                 </div>
             </div>
+            {{-- هدف الشراء: مكافأة عند بلوغ مجموع مشتريات معيّن في الفترة --}}
+            <fieldset class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <legend class="px-1 text-sm font-bold">🎯 {{ __('هدف الشراء') }}</legend>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label">{{ __('مبلغ الهدف (0 = بدون)') }}</label><input name="goal_amount" type="number" min="0" step="1" class="input tabular-nums" value="{{ (float) $settings['goal_amount'] }}"></div>
+                    <div><label class="label">{{ __('الفترة') }}</label><select name="goal_period" class="input">@foreach (\App\Services\CustomerGoals::PERIODS as $k => $l)<option value="{{ $k }}" @selected($settings['goal_period'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
+                    <div><label class="label">{{ __('المكافأة') }}</label><select name="goal_reward_type" class="input"><option value="points" @selected($settings['goal_reward_type'] === 'points')>{{ __('نقاط ولاء') }}</option><option value="voucher" @selected($settings['goal_reward_type'] === 'voucher')>{{ __('قسيمة (ر.س)') }}</option></select></div>
+                    <div><label class="label">{{ __('قيمة المكافأة') }}</label><input name="goal_reward" type="number" min="0" step="1" class="input tabular-nums" value="{{ (float) $settings['goal_reward'] }}"></div>
+                </div>
+                <p class="text-xs text-slate-500">{{ __('مثال: 1000 ر.س شهريًا ← قسيمة 50 ر.س. كلما اكتمل الهدف في الفترة يُكافأ العميل تلقائيًا بعد الفاتورة، ويرى تقدّمه في نقطة البيع وشاشة العميل. المرتجع يُنقص المشتريات.') }}</p>
+            </fieldset>
             @php $back = $settings['earn_rate'] * $settings['point_value'] * 100; @endphp
             <div class="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('فاتورة') }} <b>{{ __('100 ريال') }}</b> {{ __('تعطي') }} <b class="tabular-nums">{{ $n(floor(100 * $settings['earn_rate'])) }}</b> {{ __('نقطة =') }} <b class="tabular-nums">{{ number_format($back, 2) }}</b> {{ __('ريال') }}

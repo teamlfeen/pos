@@ -224,6 +224,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
     Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
+    Route::get('/pos/goal', [PosController::class, 'goal'])->name('pos.goal');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');

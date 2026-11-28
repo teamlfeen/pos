@@ -163,6 +163,7 @@ class SaleService
 
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
             app(Loyalty::class)->earn($invoice, $user);
+            app(CustomerGoals::class)->check($invoice, $user);
 
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
             app(Invoicer::class)->issue($invoice); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)

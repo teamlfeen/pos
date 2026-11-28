@@ -455,5 +455,8 @@
     "عهدة نقدية في ذمة الموظف: يصرف منها ثم يُرجع الباقي بـ«إيداع في الدرج ← استرداد عهدة»، وتُسجَّل فواتيرها مصروفات من حساب عهدته.": "Cash custody held by the employee: they spend from it, return the remainder via «Pay in → Custody return», and its receipts are recorded as expenses from their custody account.",
     "✓ سجّل :name من شاشة العميل وأُضيف إلى الفاتورة.": "✓ :name signed up from the customer display and was added to the invoice.",
     "✓ :name (عميل مسجل) اختار نفسه من شاشة العميل وأُضيف إلى الفاتورة.": "✓ :name (existing customer) checked in from the customer display and was added to the invoice.",
-    "سجّل :name من شاشة العميل — الفاتورة الحالية لها عميل، فاختره من قائمة العملاء إن أردت.": ":name signed up from the customer display — the current invoice already has a customer; pick them from the customer list if needed."
+    "سجّل :name من شاشة العميل — الفاتورة الحالية لها عميل، فاختره من قائمة العملاء إن أردت.": ":name signed up from the customer display — the current invoice already has a customer; pick them from the customer list if needed.",
+    "🎉 هذه الفاتورة تُكمل هدف الشراء — المكافأة: :r": "🎉 This invoice completes the purchase goal — reward: :r",
+    "هدف الشراء": "Purchase goal",
+    "باقي :x ر.س للحصول على :r": "SAR :x left to get :r"
 }
