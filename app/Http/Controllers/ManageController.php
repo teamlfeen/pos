@@ -201,6 +201,7 @@ class ManageController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'printer_type' => ['required', Rule::in(['thermal58', 'thermal80', 'a4'])],
                 'pos_mode' => ['sometimes', 'required', Rule::in(['keys', 'touch'])],
+                'auto_print' => ['sometimes', 'boolean'],
             ],
             'terminal' => [
                 'branch_id' => ['required', $branch],

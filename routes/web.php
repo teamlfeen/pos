@@ -266,6 +266,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/sessions', [RegisterSessionController::class, 'index'])->name('sessions.index');
     Route::post('/registers/{register}/sessions', [RegisterSessionController::class, 'open'])->name('sessions.open');
+    Route::post('/registers/{register}/lock', [RegisterSessionController::class, 'lock'])->name('registers.lock');
+    Route::get('/registers/{register}/test-print', [RegisterSessionController::class, 'testPrint'])->name('registers.test-print');
+    Route::post('/registers/{register}/unlock', [RegisterSessionController::class, 'unlock'])->name('registers.unlock');
     Route::get('/sessions/{session}', [RegisterSessionController::class, 'show'])->name('sessions.show');
     Route::post('/sessions/{session}/close', [RegisterSessionController::class, 'close'])->name('sessions.close');
     Route::get('/sessions/{session}/report', [RegisterSessionController::class, 'report'])->name('sessions.report');

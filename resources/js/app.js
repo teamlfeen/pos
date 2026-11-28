@@ -157,10 +157,11 @@ window.ws = ws;
 (() => {
     const top = document.getElementById('topBar'), head = document.getElementById('pageHead');
     if (!top || !head) return;
-    const set = () => document.documentElement.style.setProperty('--stick', top.offsetHeight + 'px');
+    // --stick = ارتفاع الرأس، و--stick2 = الرأس + عنوان الصفحة (للفلاتر الثابتة تحته)
+    const set = () => { const st = document.documentElement.style; st.setProperty('--stick', top.offsetHeight + 'px'); st.setProperty('--stick2', top.offsetHeight + (getComputedStyle(head).position === 'sticky' ? head.offsetHeight : 0) + 'px'); };
     const stuck = () => head.classList.toggle('is-stuck', scrollY > 0 && head.getBoundingClientRect().top <= top.offsetHeight + 1);
     set(); stuck();
-    new ResizeObserver(set).observe(top);
+    const ro = new ResizeObserver(set); ro.observe(top); ro.observe(head);
     addEventListener('scroll', stuck, { passive: true });
 })();
 
@@ -656,3 +657,21 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
     apply();
 });
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();
+
+// القوائم المنسدلة (<details data-dropdown>): تُغلق بالضغط خارجها أو بـ Esc، وفتح واحدة يغلق الأخرى
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details[data-dropdown][open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('details[data-dropdown][open]').forEach((d) => { d.open = false; });
+});
+
+// طباعة صفحة في إطار مخفي بدل فتح تبويب: الصفحة تطبع نفسها عند التحميل (autoprint). للطباعة الصامتة بلا نافذة الطباعة
+// يُشغَّل Chrome على جهاز الكاشير بالخيار ‎--kiosk-printing فتذهب للطابعة الافتراضية مباشرة.
+window.printFrame = (url) => {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px';
+    f.src = url;
+    document.body.append(f);
+    setTimeout(() => f.remove(), 120000);
+};

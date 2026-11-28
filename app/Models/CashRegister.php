@@ -16,7 +16,12 @@ class CashRegister extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime'];
+    }
+
+    public function locker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'locked_by');
     }
 
     public function branch(): BelongsTo

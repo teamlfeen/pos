@@ -53,9 +53,12 @@ class RegisterSessionController extends Controller
 
     public function open(Request $request, CashRegister $register): RedirectResponse
     {
-        abort_unless($request->user()->can('manage-cash') && $request->user()->canAccessBranch($register->branch_id), 403);
-        $data = $request->validate(['opening_cash' => ['required', 'numeric', 'min:0', 'max:9999999']]);
-        $this->sessions->open($register, (float) $data['opening_cash'], $request->user());
+        abort_unless($request->user()->can('open-registers') && $request->user()->canAccessBranch($register->branch_id), 403, __('فتح الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
+        $data = $request->validate([
+            'opening_cash' => ['required_without:denominations', 'nullable', 'numeric', 'min:0', 'max:9999999'],
+            'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
+        ], [], ['opening_cash' => __('العهدة النقدية')]);
+        $this->sessions->open($register, (float) ($data['opening_cash'] ?? 0), $request->user(), $data['denominations'] ?? []);
 
         return redirect()->route('pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
     }
@@ -77,7 +80,7 @@ class RegisterSessionController extends Controller
     public function close(Request $request, RegisterSession $session): RedirectResponse
     {
         $session->load('cashRegister');
-        abort_unless($request->user()->can('manage-cash') && $request->user()->canAccessBranch($session->cashRegister->branch_id), 403);
+        abort_unless($request->user()->can('open-registers') && $request->user()->canAccessBranch($session->cashRegister->branch_id), 403, __('إغلاق الصناديق يحتاج صلاحية «فتح الصناديق وإغلاقها».'));
         $data = $request->validate([
             'counted_cash' => ['required_without:denominations', 'nullable', 'numeric', 'min:0', 'max:9999999'],
             'denominations' => ['nullable', 'array'], 'denominations.*' => ['nullable', 'integer', 'min:0', 'max:100000'],
@@ -115,5 +118,31 @@ class RegisterSessionController extends Controller
         return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), __('تقرير وردية :id', ['id' => $session->id]), $data['width']), 200, [
             'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Z-'.$session->id.'.pdf"',
         ]);
+    }
+
+    /** قفل الصندوق: لا تُفتح عليه وردية حتى يُفك (للمالك ومن لديه صلاحية الإعدادات). الوردية المفتوحة تُغلق من صفحتها */
+    public function lock(Request $request, CashRegister $register): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings') && $request->user()->canAccessBranch($register->branch_id), 403);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:200']]);
+        $register->forceFill(['is_locked' => true, 'locked_reason' => $data['reason'] ?? null, 'locked_by' => $request->user()->id, 'locked_at' => now()])->save();
+
+        return back()->with('status', __('تم قفل «:name».', ['name' => $register->name]));
+    }
+
+    public function unlock(Request $request, CashRegister $register): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings') && $request->user()->canAccessBranch($register->branch_id), 403);
+        $register->forceFill(['is_locked' => false, 'locked_reason' => null, 'locked_by' => null, 'locked_at' => null])->save();
+
+        return back()->with('status', __('تم فك قفل «:name».', ['name' => $register->name]));
+    }
+
+    /** صفحة اختبار الطابعة بمقاس طابعة الصندوق، تُطبع فور تحميلها */
+    public function testPrint(Request $request, CashRegister $register): View
+    {
+        abort_unless($request->user()->canAccessBranch($register->branch_id), 404);
+
+        return view('registers-test-print', ['register' => $register->load('branch')]);
     }
 }

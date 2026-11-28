@@ -20,6 +20,7 @@ class RegisterSession extends Model
             'expected_cash' => 'decimal:2',
             'counted_cash' => 'decimal:2',
             'totals' => 'array',
+            'opening_denominations' => 'array',
         ];
     }
 

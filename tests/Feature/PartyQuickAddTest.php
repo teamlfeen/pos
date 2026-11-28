@@ -35,7 +35,7 @@ class PartyQuickAddTest extends TestCase
         $this->assertTrue((bool) Party::find($s->json('party.id'))->is_supplier);
         $this->assertStringStartsWith('S-', Party::find($s->json('party.id'))->code);
 
-        $this->get(route('pos'))->assertOk()->assertSee('data-picker="customer"', false);
+        $this->get(route('pos', ['register' => \App\Models\CashRegister::whereHas('openSession')->value('id')]))->assertOk()->assertSee('data-picker="customer"', false);
         $this->get(route('quotations.create'))->assertOk()->assertSee('data-picker="customer"', false)->assertSee('name="csrf-token"', false);
     }
 }

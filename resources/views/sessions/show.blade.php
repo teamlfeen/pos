@@ -2,6 +2,12 @@
 <x-layouts.app :title="__('وردية :name', ['name' => $session->cashRegister->name])">
     <div class="mb-4 text-sm text-slate-500">{{ $session->cashRegister->branch->name }} · {{ __('فتحها') }} {{ $session->opener->name }} {{ $session->opened_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}
         @if ($session->closed_at) · {{ __('أغلقها') }} {{ $session->closer?->name }} {{ $session->closed_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@endif</div>
+    @if ($session->opening_denominations)
+        {{-- جرد الدرج عند الافتتاح --}}
+        <div class="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span class="font-semibold">{{ __('جرد الافتتاح') }}:</span>
+            @foreach ($session->opening_denominations as $d)<span class="badge tabular-nums">{{ rtrim(rtrim(number_format($d['value'], 2), '0'), '.') }} × {{ $d['count'] }}</span>@endforeach
+            <span>= {{ $f($session->opening_cash) }}</span></div>
+    @endif
 
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <div class="card"><div class="text-sm text-slate-500">{{ __('المبيعات') }}</div><div class="text-2xl font-bold tabular-nums">{{ $f($summary['sales']['total']) }}</div><div class="text-xs text-slate-500">{{ __(':count فاتورة · ضريبة :vat', ['count' => $summary['sales']['count'], 'vat' => $f($summary['sales']['vat'])]) }}</div></div>
@@ -29,7 +35,7 @@
             </table></div>
         </div>
 
-        @if ($session->isOpen())
+        @if ($session->isOpen() && auth()->user()->can('open-registers'))
             @php
                 $exp = collect($summary['terminals'])->keyBy('id');
             @endphp

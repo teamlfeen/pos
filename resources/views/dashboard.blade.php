@@ -7,8 +7,9 @@
     $methodMax = max(1, $methods->max('in'));
 @endphp
 <x-layouts.app :title="__('لوحة التحكم')">
-    {{-- الفلاتر في صف واحد فوق كل شي --}}
-    <form method="GET" class="card mb-6 flex flex-wrap items-center gap-2 !p-3">
+    {{-- الفلاتر في سطر العنوان (ثابتة معه عند التمرير) --}}
+    <x-slot:actions>
+    <form method="GET" class="flex flex-wrap items-center gap-2">
         <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
             @foreach ($presets as $key => $label)
                 <a href="{{ route('dashboard', array_filter(['range' => $key, 'branch_id' => $filters['branch_id']])) }}" @class(['rounded-lg px-3 py-1.5 text-sm', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $filters['range'] === $key, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $filters['range'] !== $key])>{{ __($label) }}</a>
@@ -22,6 +23,7 @@
         </select>
         <button class="btn btn-primary">{{ __('عرض') }}</button>
     </form>
+    </x-slot:actions>
 
     {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
     @php

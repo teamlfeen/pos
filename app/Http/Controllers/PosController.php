@@ -48,6 +48,16 @@ class PosController extends Controller
         $user = $request->user();
         $registers = CashRegister::with('branch', 'location', 'openSession')
             ->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
+        // الدخول إلى نقطة البيع يبدأ باختيار الصندوق (المفتوح يدخل مباشرة، والمغلق يُفتح بجرد الدرج)
+        if (! $request->filled('register') && ! $request->filled('online')) {
+            $registers->load('openSession.opener:id,name', 'locker:id,name');
+
+            return view('pos-registers', [
+                'registers' => $registers->sortBy([fn ($a, $b) => $a->branch->name <=> $b->branch->name, fn ($a, $b) => $a->name <=> $b->name])->groupBy('branch_id'),
+                'denominations' => RegisterSessionService::DENOMINATIONS,
+                'openId' => $request->integer('open') ?: null,
+            ]);
+        }
         $register = $registers->firstWhere('id', (int) $request->query('register')) ?? $registers->first(fn ($r) => $r->openSession) ?? $registers->first();
 
         $products = collect();

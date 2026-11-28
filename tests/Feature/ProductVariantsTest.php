@@ -70,7 +70,7 @@ class ProductVariantsTest extends TestCase
         // الرصيد على المتغير، والبيع بالباركود من نقطة البيع
         $this->actingAs($this->owner)->put(route('products.adjust', $black), ['location_id' => $this->register->location_id, 'counted' => 10])->assertSessionHasNoErrors();
         $this->actingAs($this->owner)->put(route('products.adjust', $parent), ['location_id' => $this->register->location_id, 'counted' => 10])->assertStatus(422);
-        $pos = $this->actingAs($this->owner)->get(route('pos'))->assertOk();
+        $pos = $this->actingAs($this->owner)->get(route('pos', ['register' => \App\Models\CashRegister::whereHas('openSession')->value('id')]))->assertOk();
         $card = $pos->viewData('products')->firstWhere('id', $black->id);
         $this->assertSame(['تيشيرت قطن', 'أسود / L', $parent->id], [$card['group'], $card['variant'], $card['parent_id']]);
         $this->assertNull($pos->viewData('products')->firstWhere('id', $parent->id));

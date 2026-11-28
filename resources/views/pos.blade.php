@@ -4,13 +4,10 @@
     @else
     <x-slot:subtitle>{{ $register->branch->name }} · {{ __('البيع من: :location', ['location' => $register->location?->name]) }}</x-slot:subtitle>
     <x-slot:actions>
-        <form method="GET" class="flex items-center gap-2">
-            <select name="register" class="input w-60" aria-label="{{ __('الصندوق') }}" onchange="this.form.submit()">
-                @foreach ($registers as $r)
-                    <option value="{{ $r->id }}" @selected($r->id === $register->id)>{{ $r->branch->name }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('مغلق').')' }}</option>
-                @endforeach
-            </select>
-        </form>
+        {{-- الصندوق الحالي، والتبديل من شاشة اختيار الصناديق --}}
+        <a href="{{ route('pos') }}" class="btn btn-ghost" data-ws="same" title="{{ __('تغيير الصندوق') }}">
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z"/></svg>{{ $register->name }} · {{ __('تغيير') }}
+        </a>
         @if ($register->openSession)
             <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
             <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
@@ -19,11 +16,11 @@
             <button type="button" class="btn btn-ghost" onclick="POS.display()" title="{{ __('تفتح نافذة لسحبها إلى شاشة العميل') }}">{{ __('شاشة العميل') }}</button>
             <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">{{ __('الوردية / الإغلاق') }}</a>
         @else
-            <form method="POST" action="{{ route('sessions.open', $register) }}" class="flex items-center gap-2">
-                @csrf
-                <input name="opening_cash" type="number" step="0.01" min="0" value="0" class="input w-36" title="{{ __('العهدة النقدية') }}">
-                <button class="btn btn-primary">{{ __('فتح وردية') }}</button>
-            </form>
+            @if ($register->is_locked)
+                <span class="badge badge-bad self-center">🔒 {{ __('الصندوق مقفل من الإدارة') }}</span>
+            @elseif (auth()->user()->can('open-registers'))
+                <a href="{{ route('pos', ['open' => $register->id]) }}" class="btn btn-primary" data-ws="same">{{ __('فتح وردية بجرد الدرج') }}</a>
+            @endif
         @endif
     </x-slot:actions>
     {{-- تابات الفواتير تحت تابات العمل مباشرة: أكثر من فاتورة مفتوحة على نفس الصندوق، كل تاب بعميله وأصنافه (Alt+N جديدة، Alt+1..8 تنقل) --}}
@@ -261,6 +258,8 @@
                 <button type="button" id="giftBtn" class="btn btn-ghost !px-2" onclick="POS.giftDialog()" title="F8">{{ __('بطاقة هدية') }}</button>
                 <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">{{ __('نقاط الولاء') }}</button>
                 <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">{{ __('العربون') }}</button>
+                {{-- تجاهل الكسور: خصم على الفاتورة بقدر الهللات فيصير الإجمالي رقمًا صحيحًا --}}
+                <button type="button" id="fracBtn" class="btn btn-ghost hidden !px-2" onclick="POS.ignoreFraction()"></button>
             </div>
             {{-- جدول الدفعات المسجلة تحت طرق الدفع (بطاقة، نقاط، عربون، أو مبلغ جزئي): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
             <div id="qPre" class="hidden overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"></div>
@@ -445,6 +444,7 @@
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) من إعدادات الصندوق
         let TOUCH = @json($register->pos_mode === 'touch');
+        const AUTO_PRINT = @json((bool) $register->auto_print); // طباعة فورية بعد الإصدار (إعداد الصندوق)
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
@@ -538,9 +538,12 @@
         }
         // نسبة كل صنف حسب نوع ضريبته (صفرية/معفاة = 0)
         function line(l, inv = true) {
-            const gross = l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0) - (inv ? l.idisc || 0 : 0), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
-            if (INCL) { const net = gross / (1 + r); return {net, vat: gross - net, total: gross}; }
-            return {net: gross, vat: gross * r, total: gross * (1 + r)};
+            // التقريب نفسه الذي يحسب به الخادم (Pricing::line): كل سطر إلى هللتين، فيتطابق الإجمالي مع الفاتورة
+            const r100 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+            const gross = r100(l.qty * l.price - r100((l.discount || 0) + (inv ? l.idisc || 0 : 0)) - (promoFor(l)?.d || 0)), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
+            if (INCL) { const net = r100(gross / (1 + r)); return {net, vat: r100(gross - net), total: gross}; }
+            const vat = r100(gross * r);
+            return {net: gross, vat, total: r100(gross + vat)};
         }
         const totals = (inv = true) => cart.reduce((t, l) => { const x = line(l, inv); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
 
@@ -1129,7 +1132,7 @@
                 setNet(true);
                 $('dNum').textContent = data.number;
                 $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
-                $('dPrint').href = data.print_url; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printFrame(data.print_url); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 $('dLink').onclick = () => navigator.clipboard?.writeText(data.public_url).then(() => $('dLink').textContent = __('تم النسخ ✓'));
                 $('dLink').textContent = __('نسخ الرابط');
                 $('waPhone').value = data.phone || ''; share = data.share_text;
@@ -1137,6 +1140,7 @@
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0));
                 afterSale(data);
                 $('done').showModal();
+                if (AUTO_PRINT) printFrame(data.print_url);
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
                 let msg = e.message;
@@ -1336,6 +1340,18 @@
             $('qChange').textContent = money(Math.abs(d));
             $('qChange').className = 'text-2xl font-bold tabular-nums ' + (d < -0.004 ? 'text-rose-600' : d > 0.004 ? 'text-emerald-600' : '');
         }
+        // تجاهل المبالغ العشرية: خصم مبلغ على الفاتورة بقدر الكسر (مع تصحيح هللة التقريب إن لزم)
+        const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
+        function ignoreFraction() {
+            const frac = fracOf(), target = Math.floor(r2(totals().total) + 0.0001);
+            if (frac <= 0 || invDisc?.type === 'pct') return;
+            const base = invDisc?.value || 0;
+            for (const d of [0, 0.01, -0.01, 0.02, -0.02]) {
+                invDisc = {type: 'amt', value: r2(base + frac + d)}; render();
+                if (Math.abs(r2(totals().total) - target) < 0.001) break;
+            }
+            renderPays(); qRefresh(); qMethod(qm);
+        }
         function quickPay() {
             if (!cart.length) return flash(__('السلة فارغة'));
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
@@ -1352,6 +1368,8 @@
         function qRefresh() {
             const due = qDue(), pre = pays.filter(isPre);
             $('qDue').textContent = money(due);
+            const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(frac > 0 && invDisc?.type !== 'pct'));
+            $('fracBtn').textContent = __('تجاهل الكسور') + ' (' + money(frac) + ')';
             $('qDueL').textContent = pre.length ? __('المتبقي') : __('المطلوب');
             const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل')};
             const paidPre = pre.reduce((t, p) => t + (+p.amount || 0), 0);
@@ -1941,7 +1959,7 @@
         @endif
         setMode(TOUCH ? 'touch' : 'keys');
         addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
-        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, staffRequests: () => $('staffDlg').showModal(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

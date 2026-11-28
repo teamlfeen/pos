@@ -13,12 +13,20 @@ use Illuminate\Validation\ValidationException;
 
 class RegisterSessionService
 {
-    public function open(CashRegister $register, float $openingCash, User $user): RegisterSession
+    /** الافتتاح: العهدة النقدية مكتوبة، أو مجموع جرد الفئات [القيمة => العدد] إن وُجد. الصندوق المقفل لا يُفتح */
+    public function open(CashRegister $register, float $openingCash, User $user, array $denominations = []): RegisterSession
     {
-        return DB::transaction(function () use ($register, $openingCash, $user) {
+        return DB::transaction(function () use ($register, $openingCash, $user, $denominations) {
             $locked = CashRegister::whereKey($register->id)->lockForUpdate()->first();
+            if ($locked->is_locked) {
+                throw ValidationException::withMessages(['cash_register_id' => __('الصندوق مقفل من الإدارة — لا يمكن فتح وردية عليه.')]);
+            }
             if ($locked->openSession()->exists()) {
                 throw ValidationException::withMessages(['cash_register_id' => __('يوجد وردية مفتوحة على هذا الصندوق.')]);
+            }
+            $denoms = self::countDenominations($denominations);
+            if ($denoms) {
+                $openingCash = array_sum(array_column($denoms, 'total'));
             }
 
             return RegisterSession::create([
@@ -26,6 +34,7 @@ class RegisterSessionService
                 'opened_by' => $user->id,
                 'opened_at' => now(),
                 'opening_cash' => round($openingCash, 2),
+                'opening_denominations' => $denoms ?: null,
             ]);
         });
     }
@@ -84,6 +93,20 @@ class RegisterSessionService
 
     /** فئات الريال للعدّ (ورق ثم معدن) */
     public const DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 1, 2.0, 0.5, 0.25, 0.1, 0.05];
+
+    /** [القيمة => العدد] → [{value, count, total}] للفئات المعروفة فقط، بترتيب الفئات */
+    public static function countDenominations(array $denominations): array
+    {
+        $out = [];
+        foreach (self::DENOMINATIONS as $v) {
+            $n = (int) ($denominations[(string) $v] ?? $denominations[$v] ?? 0);
+            if ($n > 0) {
+                $out[] = ['value' => $v, 'count' => $n, 'total' => round($v * $n, 2)];
+            }
+        }
+
+        return $out;
+    }
 
     /**
      * الإغلاق: النقد المعدود (أو مجموع الفئات [قيمة => عدد])، ومطابقة كل جهاز شبكة مع تقرير الجهاز (terminalCounts [id => المبلغ])،
