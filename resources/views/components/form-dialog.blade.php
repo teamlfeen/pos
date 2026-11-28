@@ -5,6 +5,8 @@
     <form method="POST" action="{{ $action }}" data-store-action="{{ $action }}" class="flex max-h-[90vh] flex-col">
         @csrf
         <input type="hidden" name="_method" value="POST">
+        {{-- لإعادة فتح النافذة نفسها عند خطأ في الحفظ (partials/open-form) --}}
+        <input type="hidden" name="_fd" value="{{ $id }}"><input type="hidden" name="_fd_action" value="">
         <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
             <div class="min-w-0">
                 <h3 data-title class="text-lg font-bold">{{ __('إضافة :label', ['label' => $label]) }}</h3>

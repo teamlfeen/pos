@@ -609,6 +609,8 @@ const secTabs = (dlg) => {
         if (k >= 0) show(k);
         bad[0].reportValidity();
     }, true);
+    // فتح تبويب حقل معيّن (لأخطاء الخادم بعد إعادة فتح النافذة)
+    dlg.showTabOf = (el) => { const k = el ? groups.findIndex((els) => els.some((g) => g === el || g.contains(el))) : -1; if (k >= 0) { show(k); const c = bar.querySelector(`[data-i="${k}"] [data-err-count]`); c.textContent = '!'; c.classList.remove('hidden'); } };
     dlg.querySelector('form').addEventListener('input', (e) => {
         const k = groups.findIndex((els) => els.some((el) => el.contains(e.target)));
         if (k >= 0 && !groups[k].some((el) => el.querySelector(':invalid'))) bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.add('hidden');

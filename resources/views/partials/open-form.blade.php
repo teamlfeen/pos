@@ -13,10 +13,43 @@
             if (el instanceof RadioNodeList && [...el].every(e => e.type === 'radio')) { el.value = value ?? ''; continue; }
             if (el instanceof RadioNodeList) el = [...el].find(e => e.type === 'checkbox') || el[0];
             if (!el) continue;
-            if (el.type === 'checkbox') el.checked = !!value; else el.value = value ?? '';
+            if (el.type === 'checkbox') el.checked = !!value && value !== '0'; else el.value = value ?? '';
         }
         dialog.querySelector('[data-title]').textContent = (editing ? __('تعديل :label') : __('إضافة :label')).replace(':label', dialog.dataset.label);
         form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
         dialog.showModal();
     }
+    // الحفظ يحفظ رابط النافذة (إضافة أو تعديل) لتعود إليه إن رجع الخادم بخطأ
+    document.addEventListener('submit', (e) => { const a = e.target.elements?._fd_action; if (a) a.value = e.target.action; }, true);
+    // خطأ في الحفظ: تُفتح النافذة نفسها بما كُتب فيها، وتظهر كل رسالة تحت حقلها (وفي أعلى النافذة ما لا حقل له)، ويُفتح تبويب أول خطأ
+    addEventListener('DOMContentLoaded', () => {
+        const E = window.FD_ERROR, dialog = E && document.getElementById(E.id);
+        if (!dialog) return;
+        const flat = (v, k, out) => { if (v && typeof v === 'object' && !Array.isArray(v)) Object.entries(v).forEach(([kk, vv]) => flat(vv, k ? `${k}[${kk}]` : kk, out)); else out[k] = v; return out; };
+        const editing = E.method === 'PUT' || E.method === 'PATCH';
+        const reopen = (window.FD_REOPEN || {})[E.id];
+        reopen ? reopen(E.values, editing ? E.action : null) : openForm(E.id, flat(E.values, '', {}), E.action || null, editing ? null : 'POST');
+        if (!dialog.open) dialog.showModal();
+        const form = dialog.querySelector('form'), loose = [];
+        let first = null;
+        for (const [key, msgs] of Object.entries(E.errors)) {
+            const name = key.split('.').map((p, i) => (i ? `[${p}]` : p)).join('');
+            const el = form.elements[name] ?? form.elements[name + '[]'] ?? form.querySelector(`[name^="${name}["]`);
+            const field = el instanceof RadioNodeList ? el[0] : el;
+            if (!field || field.type === 'hidden') { loose.push(msgs[0]); continue; }
+            field.setAttribute('aria-invalid', 'true');
+            const box = field.closest('label, div') || field;
+            const p = document.createElement('p'); p.className = 'fd-err mt-1 text-xs text-rose-600 dark:text-rose-400'; p.textContent = msgs[0];
+            box.append(p);
+            field.addEventListener('input', () => { p.remove(); field.removeAttribute('aria-invalid'); }, { once: true });
+            first ??= field;
+        }
+        if (loose.length) {
+            const d = document.createElement('div'); d.className = 'col-span-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300';
+            d.innerHTML = loose.map((m) => `<div>${m.replace(/</g, '&lt;')}</div>`).join('');
+            dialog.querySelector('[data-fd-body]').prepend(d);
+        }
+        setTimeout(() => { dialog.showTabOf?.(first); (first || form).focus?.(); }, 50); // بعد إعادة ضبط التبويب عند الفتح
+        document.querySelector('[data-fd-banner]')?.remove(); // الرسالة صارت داخل النافذة
+    });
 </script>

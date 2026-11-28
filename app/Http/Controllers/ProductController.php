@@ -115,6 +115,13 @@ class ProductController extends Controller
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
             $this->syncWholesale($request, $product, $data);
+            // الكمية الافتتاحية عند الإنشاء: رصيد أول في الموقع المختار بتكلفة الصنف (قيد «رصيد افتتاحي»)
+            $qty = (float) ($data['opening_qty'] ?? 0);
+            if ($qty > 0 && $product->type === 'stock' && ! $product->track_batches && ! $product->track_serials && ! $request->boolean('with_variants')) {
+                $loc = Location::whereIn('branch_id', $request->user()->branchIds())->find($data['opening_location_id'] ?? 0)
+                    ?? throw ValidationException::withMessages(['opening_location_id' => __('اختر موقع الكمية الافتتاحية.')]);
+                app(StockService::class)->move($loc->id, $product, $qty, 'manual_fill', null, $request->user(), (float) $product->cost);
+            }
 
             return $product;
         });
@@ -295,6 +302,8 @@ class ProductController extends Controller
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
+            'opening_qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'opening_location_id' => ['nullable', 'integer'], // إلزامي مع الكمية في store (نقطة البيع تضع رصيدها في موقع الصندوق)
             'unit' => ['required', 'string', 'max:20'],
             'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'min_price' => ['nullable', 'numeric', 'min:0', 'lte:price'],
@@ -352,7 +361,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id'])->all(),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),

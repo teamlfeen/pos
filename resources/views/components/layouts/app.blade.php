@@ -298,7 +298,7 @@
                 <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{{ session('error') }}</div>
             @endif
             @if ($errors->any() && ! ($inlineErrors ?? false))
-                <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+                <div data-fd-banner class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
             @endif
             {{ $slot }}
         </main>
@@ -309,5 +309,11 @@
     document.querySelector('#mobileNav .active')?.scrollIntoView({inline: 'center', block: 'nearest'});
 </script>
 @include('partials.open-form')
+@if ($errors->any() && old('_fd'))
+@php
+    $fdError = ['id' => old('_fd'), 'action' => old('_fd_action'), 'method' => old('_method'), 'values' => collect(session()->getOldInput())->except(['_token', '_fd', '_fd_action', '_method'])->all(), 'errors' => $errors->getMessages()];
+@endphp
+<script>window.FD_ERROR = {!! json_encode($fdError, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!};</script>
+@endif
 </body>
 </html>

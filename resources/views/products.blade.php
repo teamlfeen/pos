@@ -105,6 +105,12 @@
         <label class="fd-check"><input type="hidden" name="is_weighed" value="0"><input type="checkbox" name="is_weighed" value="1"><span><span class="block font-medium">{{ __('منتج موزون') }}</span><span class="text-xs text-slate-500">{{ __('يباع بالكيلو ويُقرأ وزنه من باركود الميزان') }}</span></span></label>
         <div class="hidden [form:has(input[name=is_weighed]:checked)_&]:block"><label class="label">{{ __('رقم الصنف في الميزان (PLU)') }}</label><input name="scale_code" class="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="{{ __('مثال: 1024') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الرقم نفسه المبرمج في الميزان') }}</p></div>
         @endif
+        {{-- الكمية الافتتاحية: عند الإنشاء فقط، للصنف المخزني بلا دفعات ولا أرقام تسلسلية --}}
+        <div data-new-only data-opening class="grid grid-cols-2 gap-2 sm:col-span-2">
+            <div><label class="label" for="pOpenQty">{{ __('الكمية الافتتاحية') }} <span class="font-normal text-slate-400">{{ __('(اختياري)') }}</span></label><input id="pOpenQty" name="opening_qty" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="0"></div>
+            <div><label class="label" for="pOpenLoc">{{ __('في الموقع') }}</label><select id="pOpenLoc" name="opening_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <p class="col-span-2 text-xs text-slate-500">{{ __('تُسجَّل رصيدًا أول بتكلفة الصنف، ويمكن تعديلها لاحقًا بالجرد.') }}</p>
+        </div>
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
         <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
         @include('partials.custom-fields', ['entity' => 'product'])
@@ -170,6 +176,7 @@
             if (f.has_units[1].checked && !document.querySelector('#unitRows [data-k]')) addUnitRow();
             renderBranchPrices();
         }
+        (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {})}, action);
         function openProduct(values, action = null) {
             openForm('dlg-product', values, action);
             const f = pf();
@@ -180,13 +187,20 @@
             document.getElementById('bpBody').innerHTML = '';
             syncUnits(); syncWarranty(f);
             // الصنف الأب: الباركود والوحدات والنوع على المتغيرات
-            f.querySelector('[data-new-only]').hidden = !!action;
+            f.querySelectorAll('[data-new-only]').forEach(el => el.hidden = !!action);
+            syncOpening(f);
             f.querySelectorAll('[data-simple-only]').forEach(el => el.hidden = !!values.has_variants);
             f.type.closest('div').hidden = !!values.has_variants;
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
         }
         addEventListener('DOMContentLoaded', () => pf().unit.addEventListener('input', syncUnits));
+        // الكمية الافتتاحية للصنف المخزني الجديد فقط (الدفعات والأرقام التسلسلية تُدخل بفاتورة مشتريات)
+        function syncOpening(f) {
+            const box = f.querySelector('[data-opening]'), on = f.elements._method.value !== 'PUT' && f.type.value === 'stock' && !f.track_batches?.checked && !f.track_serials?.checked && !f.with_variants?.checked;
+            box.hidden = !on; box.querySelectorAll('input,select').forEach(el => el.disabled = !on);
+        }
+        addEventListener('DOMContentLoaded', () => pf().addEventListener('change', (e) => { if (['type', 'track_batches', 'track_serials', 'with_variants'].includes(e.target.name)) syncOpening(pf()); }));
         function syncWarranty(f) {
             const on = +f.warranty_months.value > 0;
             f.querySelectorAll('[data-w]').forEach(el => el.hidden = !on);

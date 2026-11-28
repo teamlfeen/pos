@@ -154,6 +154,7 @@
     .fd-off { display: none !important; }
     .fd-tabs { @apply shrink-0 px-4; scrollbar-width: none; }
     .fd-tabs .tab { @apply px-2.5; }
+    .input[aria-invalid=true] { @apply border-rose-500 dark:border-rose-500; }
     .tab-num { @apply grid size-5 shrink-0 place-items-center rounded-full border border-current text-[11px] font-semibold tabular-nums leading-none opacity-70; }
     .tab-on .tab-num { @apply border-slate-900 bg-slate-900 text-white opacity-100 dark:border-white dark:bg-white dark:text-slate-900; }
     .fd-tabs + [data-fd-body] .fd-sec { display: none; }
