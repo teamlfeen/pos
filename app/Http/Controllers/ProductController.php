@@ -365,8 +365,9 @@ class ProductController extends Controller
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
             'branch_pricing' => $request->boolean('branch_pricing'),
             // الموزون صنف مخزني بوحدة كيلو، ورقم الميزان بدون أصفار بادئة (نفس قراءة الباركود)
-            'is_weighed' => $weighed = $data['type'] === 'stock' && $request->boolean('is_weighed'),
-            'scale_code' => $weighed && ($data['scale_code'] ?? '') !== '' ? (ltrim($data['scale_code'], '0') ?: '0') : null,
+            // بلا إضافة الميزان لا تظهر الخانتان في النافذة، فتبقى قيمتا الصنف كما هما
+            'is_weighed' => $weighed = $data['type'] === 'stock' && ($request->has('is_weighed') ? $request->boolean('is_weighed') : (bool) $product?->is_weighed),
+            'scale_code' => ! $weighed ? null : ($request->has('scale_code') ? (($data['scale_code'] ?? '') !== '' ? (ltrim($data['scale_code'], '0') ?: '0') : null) : $product?->scale_code),
             // بدون مدة = بدون ضمان، والوكيل فقط لما يكون الضمان عليه
             ...((int) ($data['warranty_months'] ?? 0) > 0
                 ? ['warranty_agent_id' => ($data['warranty_by'] ?? null) === 'agent' ? $data['warranty_agent_id'] : null]

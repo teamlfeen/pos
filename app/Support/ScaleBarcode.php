@@ -18,7 +18,8 @@ class ScaleBarcode
         $s = $est->settings['scale'] ?? [];
 
         return [
-            'enabled' => (bool) ($s['enabled'] ?? false),
+            // تعمل فقط والإضافة «الميزان وباركود الوزن» مفعّلة
+            'enabled' => (bool) ($s['enabled'] ?? false) && Addons::on($est, 'scale'),
             'prefix' => preg_match('/^\d{1,2}$/', (string) ($s['prefix'] ?? '')) ? (string) $s['prefix'] : '2',
             'plu_digits' => min(6, max(4, (int) ($s['plu_digits'] ?? 5))),
             'mode' => isset(self::MODES[$s['mode'] ?? '']) ? $s['mode'] : 'weight',

@@ -5795,5 +5795,9 @@
     "قيم افتراضية": "Default values",
     "تُستخدم للصفوف التي خانتها فارغة، أو لكل الصفوف إذا لم يكن الحقل في الملف.": "Used for rows whose cell is empty, or for all rows when the field is not in the file.",
     "(للفارغ)": "(empty cells)",
-    "(ليس في الملف)": "(not in file)"
+    "(ليس في الملف)": "(not in file)",
+    "الميزان وباركود الوزن": "Scales & weight barcodes",
+    "الأصناف الموزونة برقم الميزان، وقراءة ملصقات الميزان (الوزن أو السعر) في نقطة البيع.": "Weighed items with a scale PLU, and reading scale labels (weight or price) at the point of sale.",
+    "إعدادات البيع": "Sales settings",
+    "تعديل إعدادات البيع": "Edit sales settings"
 }
