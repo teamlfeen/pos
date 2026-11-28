@@ -63,7 +63,7 @@
         </section>
 
         <section id="posSide">
-            <div class="card sticky top-32">
+            <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
                         <option value="">عميل نقدي</option>
@@ -251,27 +251,31 @@
         <form id="payForm" class="space-y-4">
             <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">الدفع</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
             <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
-                <div class="text-xs text-slate-500">المطلوب</div>
+                <div id="qDueL" class="text-xs text-slate-500">المطلوب</div>
                 <div class="whitespace-nowrap text-4xl font-bold"><span id="qDue" class="tabular-nums"></span> <x-sar class="text-[0.7em]" /></div>
-                <div id="qPre" class="mt-1 text-xs text-slate-500"></div>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-                <button type="button" id="depBtn" class="btn btn-ghost hidden !px-3 !py-1.5 text-sm" onclick="POS.addPay('deposit')">+ من العربون</button>
-                <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-3 !py-1.5 text-sm" onclick="POS.addPay('points')">+ نقاط الولاء</button>
-                <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.giftDialog()">+ بطاقة هدية <kbd class="kbd">F8</kbd></button>
+                {{-- الدفعات المسجلة (بطاقة، نقاط، عربون، أو مبلغ جزئي بطريقة): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
+                <div id="qPre" class="mt-2 hidden flex-wrap justify-center gap-1.5 text-xs"></div>
             </div>
             <div id="qQuick" class="space-y-4">
-            <div id="qMethods" class="grid grid-cols-4 gap-1.5" role="tablist" aria-label="طريقة الدفع"></div>
+            {{-- طرق الدفع كلها في شبكة واحدة. المبلغ الأقل من المطلوب يُسجَّل دفعة، ويكمل الباقي بطريقة أخرى تلقائيًا --}}
+            <div class="grid grid-cols-4 gap-1.5" role="tablist" aria-label="طريقة الدفع">
+                <div id="qMethods" class="contents"></div>
+                <button type="button" id="giftBtn" class="btn btn-ghost !px-2" onclick="POS.giftDialog()" title="F8">بطاقة هدية</button>
+                <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">نقاط الولاء</button>
+                <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">العربون</button>
+            </div>
             <div data-panel="cash" class="space-y-3">
                 <div><label class="label" for="qTender">المبلغ المستلم</label><input id="qTender" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
                 <div id="qNotes" class="flex flex-wrap gap-1.5"></div>
-                <div class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700"><span id="qChangeL" class="font-semibold">الباقي للعميل</span><span id="qChange" class="text-2xl font-bold tabular-nums">0.00</span></div>
+                <div class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700"><span id="qChangeL" class="font-semibold">الباقي للعميل</span><span class="whitespace-nowrap text-2xl font-bold"><span id="qChange" class="tabular-nums">0.00</span> <x-sar class="text-[0.7em] opacity-70" /></span></div>
             </div>
             <div data-panel="card" class="hidden grid-cols-2 gap-2">
+                <div class="col-span-2"><label class="label" for="qCardAmt">المبلغ</label><input id="qCardAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
                 <div class="col-span-2"><label class="label" for="qTerm">جهاز الشبكة</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' (مربوط)' : '' }}</option>@endforeach</select></div>
                 <div class="col-span-2"><label class="label" for="qCardRef">رقم الموافقة (اختياري)</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
+                <div class="col-span-2"><label class="label" for="qTrAmt">المبلغ</label><input id="qTrAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
                 <div class="col-span-2"><label class="label" for="qAcc">إلى حساب</label><select id="qAcc" class="input">@foreach ($accounts as $a)<option value="{{ $a['id'] }}">{{ $a['name'] }}</option>@endforeach</select></div>
                 <div class="col-span-2"><label class="label" for="qTrRef">رقم التحويل (اختياري)</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
@@ -287,17 +291,16 @@
                     <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('credit')">+ آجل</button>
                 </div>
                 <div class="space-y-1 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
-                    <div class="flex justify-between"><span>المدفوع</span><span id="tPaid" class="tabular-nums">0.00</span></div>
-                    <div class="flex justify-between text-base font-semibold"><span id="lRest">المتبقي</span><span id="tRest" class="tabular-nums">0.00</span></div>
+                    <div class="flex justify-between"><span>المدفوع</span><span class="whitespace-nowrap"><span id="tPaid" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
+                    <div class="flex justify-between text-base font-semibold"><span id="lRest">المتبقي</span><span class="whitespace-nowrap"><span id="tRest" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
                 </div>
             </div>
             <div id="qTermSt" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
             <div id="qErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
             <div class="flex items-center gap-2">
-                <button type="button" id="qSplitBtn" class="btn btn-ghost" onclick="POS.splitPay()">تقسيم المبلغ</button>
                 <button id="qBtn" class="btn btn-primary flex-1 py-3 text-base">إصدار الفاتورة <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
             </div>
-            <p id="qHint" class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> تغيير طريقة الدفع</p>
+            <p id="qHint" class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> تغيير طريقة الدفع · المبلغ الأقل من المطلوب يُكمَل بطريقة أخرى</p>
         </form>
     </dialog>
 
@@ -837,7 +840,7 @@
             if (method === 'deposit' || method === 'points') {
                 if (pays.some(p => p.method === method)) return;
                 // العربون/النقاط أولًا: يحل محل الدفعة التلقائية الوحيدة لو ما انلمست
-                const amount = Math.min(method === 'points' ? pointsMax() : depositOf(), t);
+                const amount = Math.min(method === 'points' ? pointsMax() : depositOf(), $('payDlg').open ? qDue() : t);
                 if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(Math.max(0, t - amount));
                 pays.forEach(p => p.touched = true);
                 pays.unshift({method, amount: money(amount), touched: true});
@@ -873,10 +876,10 @@
                 if (data.problem) throw new Error(data.problem);
                 // البطاقة قبل النقد: تأخذ الأقل من رصيدها والباقي بعد الدفعات غير النقدية، والنقد ينقص بقدرها
                 const t = totals().total, nonCash = pays.filter(p => p.method !== 'cash').reduce((s, p) => s + (+p.amount || 0), 0);
-                const amount = Math.floor(Math.min(data.balance, Math.max(0, t - nonCash)) * 100) / 100;
+                const amount = Math.floor(Math.min(data.balance, $('payDlg').open ? qDue() : Math.max(0, t - nonCash)) * 100) / 100;
                 if (amount <= 0) throw new Error('المبلغ مغطى بالكامل بطرق أخرى — لا حاجة إلى بطاقة.');
                 let over = pays.reduce((s, p) => s + (+p.amount || 0), 0) + amount - t;
-                pays.filter(p => p.method === 'cash').forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
+                pays.filter(p => p.method === 'cash' && !p.fixed).forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
                 pays = pays.filter(p => p.method !== 'cash' || +p.amount > 0);
                 pays.forEach(p => p.touched = true);
                 pays.unshift({method: 'gift_card', amount: money(amount), gift_card: data.code, gift_card_pin: pin || null, masked: data.masked, balance: data.balance, touched: true});
@@ -1300,9 +1303,10 @@
 
         // ===== الدفع السريع =====
         const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقًا تبقى كما هي
+        const isPre = p => PRE.includes(p.method) || p.fixed; // fixed = مبلغ جزئي سجّله الكاشير بطريقة، والباقي بطريقة أخرى
         const QM = [{k: 'cash', n: 'نقد'}, {k: 'card', n: 'شبكة'}, {k: 'transfer', n: 'تحويل'}, {k: 'credit', n: 'آجل'}];
         let qm = 'cash';
-        const preSum = () => pays.filter(p => PRE.includes(p.method)).reduce((s, p) => s + (+p.amount || 0), 0);
+        const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
         const num = v => +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.');
         // فئات الريال: المبلغ نفسه ثم أقرب تقريب لأعلى بفئات 5/10/50/100/500
@@ -1322,8 +1326,8 @@
             document.querySelectorAll('#payDlg [data-panel]').forEach(el => { const on = el.dataset.panel === qm; el.classList.toggle('hidden', !on); if (el.dataset.panel !== 'cash' && el.dataset.panel !== 'credit') el.classList.toggle('grid', on); });
             if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `يُسجَّل المبلغ <b class="tabular-nums">${money(qDue())}</b> على حساب <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
             $('qErr').classList.add('hidden');
-            (qm === 'cash' ? $('qTender') : qm === 'card' ? $('qCardRef') : qm === 'transfer' ? $('qTrRef') : $('qBtn')).focus();
-            if (qm === 'cash') $('qTender').select();
+            const f = qm === 'cash' ? $('qTender') : qm === 'card' ? $('qCardAmt') : qm === 'transfer' ? $('qTrAmt') : $('qBtn');
+            f.focus(); if (f.select) f.select();
         }
         function qChange() {
             const due = qDue(), got = num($('qTender').value || 0), d = Math.round((got - due) * 100) / 100;
@@ -1337,7 +1341,7 @@
             const short = Object.values(shortages());
             if (short.length) return flash('الكمية غير كافية: ' + short.map(p => `${p.name} (المتوفر ${Math.max(0, p.stock)})`).join('، '));
             setSplit(false);
-            pays = pays.filter(p => PRE.includes(p.method)); // دفعة واحدة: العربون/النقاط/البطاقة تبقى والباقي يختاره من النافذة
+            pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
             if (!pays.length) pays = [{method: 'cash', amount: money(totals().total)}];
             qRefresh();
             $('payDlg').showModal();
@@ -1345,10 +1349,13 @@
         }
         // المطلوب بعد الدفعات المسبقة (عربون/نقاط/بطاقة) وأزرار الفئات
         function qRefresh() {
-            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            const due = qDue(), pre = pays.filter(isPre);
             $('qDue').textContent = money(due);
-            $('qPre').textContent = pre.length ? 'الإجمالي ' + money(totals().total) + ' · ' + pre.map(p => ({deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة'}[p.method]) + ' ' + money(p.amount)).join(' · ') : '';
-            $('qTender').value = money(due);
+            $('qDueL').textContent = pre.length ? 'المتبقي' : 'المطلوب';
+            const names = {deposit: 'عربون', points: 'نقاط', gift_card: 'بطاقة', cash: 'نقد', card: 'شبكة', transfer: 'تحويل'};
+            $('qPre').innerHTML = pre.length ? `<span class="badge gap-1">الإجمالي ${sarHtml(totals().total)}</span>` + pre.map(p => `<span class="badge gap-1.5 border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">${names[p.method]}${p.masked ? ' <span dir="ltr">' + esc(p.masked) + '</span>' : ''} <b>${sarHtml(+p.amount)}</b><button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="حذف الدفعة">✕</button></span>`).join('') : '';
+            $('qPre').classList.toggle('hidden', !pre.length); $('qPre').classList.toggle('flex', !!pre.length);
+            $('qTender').value = money(due); $('qCardAmt').value = money(due); $('qTrAmt').value = money(due);
             $('qNotes').innerHTML = notes(due).map(v => `<button type="button" data-note="${v}" class="btn btn-ghost !px-3 !py-1.5 tabular-nums">${v === due ? 'المبلغ نفسه' : money(v).replace('.00', '')}</button>`).join('');
             $('qCardRef').value = ''; $('qTrRef').value = '';
             qChange();
@@ -1356,7 +1363,7 @@
         // F9: يصدر بدون النافذة — الدفعات المسبقة كما هي والباقي نقد
         function direct() {
             if ($('payDlg').open && split) return $('payForm').requestSubmit();
-            const pre = pays.filter(p => PRE.includes(p.method)), rest = Math.round((totals().total - preSum()) * 100) / 100;
+            const pre = pays.filter(isPre), rest = Math.round((totals().total - preSum()) * 100) / 100;
             pays = [...pre, ...(rest > 0 || !pre.length ? [{method: 'cash', amount: money(Math.max(0, rest)), touched: true}] : [])];
             renderPays(); submit();
         }
@@ -1364,13 +1371,13 @@
         function setSplit(on) {
             split = on;
             $('qQuick').classList.toggle('hidden', on); $('qSplit').classList.toggle('hidden', !on);
-            $('qSplitBtn').textContent = on ? 'دفعة واحدة' : 'تقسيم المبلغ';
             $('qHint').classList.toggle('hidden', on);
             $('qErr').classList.add('hidden');
         }
         $('qMethods').addEventListener('click', e => { const b = e.target.closest('[data-qm]'); if (b && !b.disabled) qMethod(b.dataset.qm); });
         $('qNotes').addEventListener('click', e => { const b = e.target.closest('[data-note]'); if (b) { $('qTender').value = money(+b.dataset.note); qChange(); $('qTender').focus(); } });
         $('qTender').addEventListener('input', qChange);
+        $('qPre').addEventListener('click', e => { const b = e.target.closest('[data-qdel]'); if (!b) return; pays.splice(+b.dataset.qdel, 1); renderPays(); qRefresh(); qMethod(qm); });
         $('payDlg').addEventListener('keydown', e => {
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
             if (split || e.target.tagName === 'SELECT') return;
@@ -1386,16 +1393,27 @@
                 if (paid + 0.004 < t) { $('qErr').textContent = `المدفوع أقل من الإجمالي بـ ${money(t - paid)} — أضف دفعة أو «آجل».`; $('qErr').classList.remove('hidden'); return; }
                 return submit();
             }
-            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            const due = qDue(), pre = pays.filter(isPre);
+            const fail = (msg, el) => { $('qErr').textContent = msg; $('qErr').classList.remove('hidden'); el?.focus(); };
+            // مبلغ أقل من المطلوب: يُسجَّل دفعة بهذه الطريقة، وتنتقل النافذة إلى طريقة أخرى للباقي
+            const partial = pay => {
+                pays = [...pre, {...pay, fixed: true, touched: true}]; renderPays(); qRefresh();
+                qMethod(qm !== 'cash' ? 'cash' : terminals.length ? 'card' : accounts.length ? 'transfer' : 'cash');
+            };
             let pay = null;
             if (due > 0) {
                 if (qm === 'cash') {
                     const got = num($('qTender').value || 0);
-                    if (!(got + 0.004 >= due)) { $('qErr').textContent = `المبلغ المستلم أقل من المطلوب بـ ${money(due - (got || 0))} — أكمل بطريقة أخرى من «تقسيم المبلغ».`; $('qErr').classList.remove('hidden'); return $('qTender').focus(); }
+                    if (!(got > 0)) return fail('أدخل المبلغ المستلم.', $('qTender'));
                     pay = {method: 'cash', amount: money(got)};
-                } else if (qm === 'card') pay = {method: 'card', amount: money(due), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()};
-                else if (qm === 'transfer') pay = {method: 'transfer', amount: money(due), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()};
-                else pay = {method: 'credit', amount: money(due)};
+                    if (got + 0.004 < due) return partial(pay);
+                } else if (qm === 'card' || qm === 'transfer') {
+                    const el = qm === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
+                    if (!(amt > 0)) return fail('أدخل المبلغ.', el);
+                    pay = qm === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
+                        : {method: 'transfer', amount: money(amt), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()};
+                    if (amt + 0.004 < due) return partial(pay);
+                } else pay = {method: 'credit', amount: money(due)};
             }
             pays = [...pre, ...(pay ? [{...pay, touched: true}] : [])];
             if (!pays.length) pays = [{method: 'cash', amount: '0.00', touched: true}];
@@ -1403,8 +1421,8 @@
         });
         // يرجع للوحة الدفعات مع طريقة النافذة كبداية (للدفع المقسّم)
         function splitPay() {
-            if (split) { pays = pays.filter(p => PRE.includes(p.method)); setSplit(false); qRefresh(); return $('qTender').focus(); }
-            const due = qDue(), pre = pays.filter(p => PRE.includes(p.method));
+            if (split) { pays = pays.filter(isPre); setSplit(false); qRefresh(); return $('qTender').focus(); }
+            const due = qDue(), pre = pays.filter(isPre);
             const first = {method: qm, amount: money(qm === 'cash' ? Math.min(due, num($('qTender').value || 0)) : due), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
             if (qm === 'card') first.payment_terminal_id = +$('qTerm').value;
             if (qm === 'transfer') first.financial_account_id = +$('qAcc').value;

@@ -137,6 +137,8 @@ Route::middleware('throttle:store')->group(function () {
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
 });
 
+Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware('throttle:30,1')->name('locale');
+
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 

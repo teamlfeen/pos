@@ -78,7 +78,7 @@
                     <p class="mt-1 truncate text-xs text-slate-500" id="q-addr-line"></p></div>
             </div>
 
-            <div class="card xl:sticky xl:top-32">
+            <div class="card xl:sticky xl:top-[calc(var(--stick,0px)+7rem)]">
                 <table class="w-full text-sm">
                     <tr><td class="py-1 text-slate-500">الإجمالي قبل الضريبة</td><td class="py-1 text-end tabular-nums" id="t-sub">0.00</td></tr>
                     <tr><td class="py-1 text-slate-500">الخصم والعروض</td><td class="py-1 text-end tabular-nums" id="t-disc">0.00</td></tr>

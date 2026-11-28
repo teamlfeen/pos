@@ -148,6 +148,17 @@ const ws = (() => {
 })();
 window.ws = ws;
 
+// عنوان الصفحة الثابت: يأخذ مكانه تحت الرأس وتابات العمل، ويظهر له حد سفلي عندما يلتصق
+(() => {
+    const top = document.getElementById('topBar'), head = document.getElementById('pageHead');
+    if (!top || !head) return;
+    const set = () => document.documentElement.style.setProperty('--stick', top.offsetHeight + 'px');
+    const stuck = () => head.classList.toggle('is-stuck', scrollY > 0 && head.getBoundingClientRect().top <= top.offsetHeight + 1);
+    set(); stuck();
+    new ResizeObserver(set).observe(top);
+    addEventListener('scroll', stuck, { passive: true });
+})();
+
 // اختيار العميل/المورد بنافذة بحث بدل القائمة المنسدلة: <select data-picker="customer|supplier" [data-picker-add="0"]>.
 // القائمة الأصلية تبقى (مخفية) فكل منطق الصفحة اللي يقرأ value وselectedOptions يشتغل كما هو، والإضافة السريعة تضيف <option> جديد وتختاره.
 const picker = (() => {

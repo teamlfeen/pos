@@ -30,9 +30,12 @@ class PosPaymentLayoutTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->getContent();
 
         $dialog = substr($html, strpos($html, 'id="payDlg"'), strpos($html, '</dialog>', strpos($html, 'id="payDlg"')) - strpos($html, 'id="payDlg"'));
-        foreach (['id="pays"', 'id="qSplit"', 'id="tRest"', 'id="depBtn"', 'id="ptsBtn"', 'تقسيم المبلغ'] as $needle) {
+        // كل طرق الدفع في شبكة واحدة (البطاقة والنقاط والعربون معها)، ولا زر «تقسيم»: المبلغ الأقل يُكمل بطريقة أخرى تلقائيًا
+        foreach (['id="pays"', 'id="tRest"', 'id="qMethods"', 'id="giftBtn"', 'id="depBtn"', 'id="ptsBtn"', 'id="qCardAmt"', 'id="qTrAmt"', 'id="qPre"', 'يُكمَل بطريقة أخرى'] as $needle) {
             $this->assertStringContainsString($needle, $dialog);
         }
+        $this->assertStringNotContainsString('تقسيم المبلغ', $dialog);
+        $this->assertStringContainsString('class="sar', substr($dialog, strpos($dialog, 'id="qChangeL"')));
         $this->assertSame(1, substr_count($html, 'id="pays"'));
         $this->assertStringContainsString('id="note"', $html);
         $this->assertStringContainsString('<th class="w-28">الوحدة</th><th class="w-20 text-end">السعر</th><th class="w-28 text-center">الكمية</th>', $html);

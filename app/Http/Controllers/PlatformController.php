@@ -77,7 +77,9 @@ class PlatformController extends Controller
         app(Reminders::class)->newStore($owner->establishment, $owner, Plan::query()->where('code', $data['plan'])->value('name'));
         Auth::login($owner);
         $request->session()->regenerate();
-        $owner->forceFill(['last_login_at' => now()])->save();
+        // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية
+        $owner->forceFill(['last_login_at' => now(), 'ui_prefs' => ['locale' => app()->getLocale()] + ($owner->ui_prefs ?? [])])->save();
+        $request->session()->put('locale', app()->getLocale());
 
         return redirect()->route('dashboard')->with('status', __('مرحبًا بك في :app. بدأت فترة التجربة المجانية لمدة :days يومًا.', ['app' => config('app.name'), 'days' => config('platform.trial_days')]));
     }

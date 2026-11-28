@@ -6,7 +6,7 @@
     };
     $methodMax = max(1, $methods->max('in'));
 @endphp
-<x-layouts.app title="لوحة المعلومات">
+<x-layouts.app title="لوحة التحكم">
     {{-- الفلاتر في صف واحد فوق كل شي --}}
     <form method="GET" class="card mb-6 flex flex-wrap items-center gap-2 !p-3">
         <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
