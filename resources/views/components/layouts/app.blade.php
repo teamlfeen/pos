@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -138,7 +140,7 @@
     <div class="side-rail shrink-0 print:hidden">
     <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
-            <div class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">س</div>
+            <x-brand-mark class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand" />
             <div class="rail-text min-w-0">
                 <div class="font-bold">{{ config('app.name') }}</div>
                 <div class="truncate text-xs text-slate-500">{{ $u->establishment?->name }}</div>

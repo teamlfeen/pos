@@ -2,6 +2,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ config('app.name') }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
@@ -42,7 +44,7 @@
 <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
     <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <a href="{{ $to('welcome') }}" class="flex items-center gap-2 font-bold">
-            <span class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand">س</span>
+            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
             <span class="max-sm:hidden">{{ config('app.name') }}</span>
         </a>
         <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">

@@ -14,7 +14,7 @@ return [
     'support_phone' => env('PLATFORM_SUPPORT_PHONE', '920000000'),
     'bank' => [
         'name' => env('PLATFORM_BANK_NAME', 'مصرف الراجحي'),
-        'holder' => env('PLATFORM_BANK_HOLDER', 'شركة سبيل للتقنية'),
+        'holder' => env('PLATFORM_BANK_HOLDER', 'RoyDigi'),
         'iban' => env('PLATFORM_BANK_IBAN', 'SA0000000000000000000000'),
     ],
 ];

@@ -2,6 +2,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('تسجيل متجر جديد') }} — {{ config('app.name') }}</title>
@@ -15,7 +17,7 @@
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="mx-auto max-w-xl px-4 py-10">
     <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="mb-6 flex items-center justify-center gap-2 font-bold">
-        <span class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand">س</span>
+        <x-brand-mark class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
         <span class="text-lg">{{ config('app.name') }}</span>
     </a>
     <h1 class="text-center text-2xl font-extrabold">{{ __('سجّل متجرك') }}</h1>

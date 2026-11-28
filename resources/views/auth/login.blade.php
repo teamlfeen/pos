@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('تسجيل الدخول') }} — {{ config('app.name') }}</title>
@@ -19,7 +21,7 @@
     </form>
     <div class="w-full max-w-sm">
         <div class="mb-6 text-center">
-            <div class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand">س</div>
+            <x-brand-mark class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand" />
             <h1 class="text-xl font-bold">{{ config('app.name') }}</h1>
             <p class="text-sm text-slate-500">{{ __('نظام نقاط البيع والمخزون') }}</p>
         </div>

@@ -60,7 +60,7 @@ class SallaClient implements StoreProvider
     {
         foreach (['order.created', 'order.status.updated', 'order.payment.updated', 'order.cancelled'] as $event) {
             $this->api($integration->credentials)->post('/webhooks/subscribe', [
-                'name' => 'Sabeel POS '.$event, 'event' => $event, 'url' => $url, 'version' => 2,
+                'name' => config('app.name').' '.$event, 'event' => $event, 'url' => $url, 'version' => 2,
             ])->throw();
         }
     }

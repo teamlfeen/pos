@@ -1304,6 +1304,8 @@
             if (!w) return flash(__('اسمح بالنوافذ المنبثقة للطباعة'));
             const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
             w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(e.ref)}</title><style>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
                 @page{size:80mm auto;margin:3mm} body{font-family:system-ui,sans-serif;width:74mm;margin:0 auto;font-size:12px;color:#000}
                 h1{font-size:15px;text-align:center;margin:0} .c{text-align:center} .muted{font-size:11px} table{width:100%;border-collapse:collapse}
                 td{padding:2px 0;vertical-align:top} .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} hr{border:0;border-top:1px dashed #000;margin:6px 0}

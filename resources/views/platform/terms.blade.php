@@ -92,6 +92,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('الشروط والأحكام') }} — {{ $app }}</title>
@@ -108,7 +110,7 @@
 <header class="border-b border-slate-200 dark:border-slate-800">
     <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
         <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="flex items-center gap-2 font-bold">
-            <span class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand">س</span>
+            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
             <span>{{ $app }}</span>
         </a>
         <a href="{{ route($en ? 'terms' : 'terms.en') }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="ms-auto rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
