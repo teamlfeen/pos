@@ -24,7 +24,7 @@ class InvoicePdf
         if ($width) {
             // طول الإيصال حسب عدد الأصناف
             $termsH = $data['terms']['thermal'] ? array_sum(array_map(fn ($t) => 6 + (int) ceil(mb_strlen($t['text']) / ($width === 58 ? 32 : 46)) * 4, $data['terms']['terms'])) : 0;
-            $config += ['format' => [$width, 150 + $invoice->items->count() * 12 + $termsH + ($data['terms']['logo'] ? 22 : 0) + ($data['terms']['footer'] ? 6 + (int) ceil(mb_strlen($data['terms']['footer']) / ($width === 58 ? 32 : 46)) * 4 : 0)], 'margin_left' => 2, 'margin_right' => 2, 'margin_top' => 2, 'margin_bottom' => 2];
+            $config += ['format' => [$width, 150 + $invoice->items->count() * 12 + $termsH + ($data['terms']['logo'] ? 22 : 0) + count($data['coupons']) * 85 + ($data['terms']['footer'] ? 6 + (int) ceil(mb_strlen($data['terms']['footer']) / ($width === 58 ? 32 : 46)) * 4 : 0)], 'margin_left' => 2, 'margin_right' => 2, 'margin_top' => 2, 'margin_bottom' => 2];
             $html = view('invoices.thermal', $data + ['width' => $width])->render();
         } else {
             $config += ['format' => 'A4', 'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 12, 'margin_bottom' => 12];

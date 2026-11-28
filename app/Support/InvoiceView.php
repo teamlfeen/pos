@@ -50,7 +50,32 @@ class InvoiceView
             'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
             'terms' => InvoiceTerms::for($invoice->establishment),
+            'coupons' => self::coupons($invoice),
         ];
+    }
+
+    /**
+     * القسائم الصادرة مع الفاتورة لتُطبع معها: قسيمة هدف الشراء (ترويجية)، ورصيد الاسترجاع في إشعار الدائن.
+     *
+     * @return list<array{type: string, title: string, amount: float, code: string, pin: ?string, expires: ?string, barcode: string, qr: string}>
+     */
+    public static function coupons(Invoice $invoice): array
+    {
+        $ids = \App\Models\CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
+        $cards = \App\Models\GiftCard::where('establishment_id', $invoice->establishment_id)
+            ->where(fn ($q) => $q->whereIn('id', $ids)->orWhere(fn ($c) => $c->where('invoice_id', $invoice->id)->where('type', 'credit')))
+            ->where('status', '!=', 'cancelled')->orderBy('id')->get();
+
+        return $cards->map(fn ($c) => [
+            'type' => $c->type,
+            'title' => $c->type === 'credit' ? 'رصيد استرجاع' : 'قسيمة شراء — مكافأة هدف الشراء',
+            'amount' => (float) $c->initial_amount,
+            'code' => $c->displayCode(),
+            'pin' => $c->pin,
+            'expires' => $c->expires_on?->format('Y-m-d'),
+            'barcode' => Barcode::code128DataUri($c->code, 40),
+            'qr' => Barcode::qrDataUri(route('gift-cards.public', $c->public_token), 140),
+        ])->values()->all();
     }
 
     /** لا رقم ضريبي للمنشأة ولا ضريبة في الفاتورة (فاتورة قديمة فيها ضريبة تبقى ضريبية) */

@@ -125,6 +125,25 @@ class CustomerGoalsTest extends TestCase
         $this->get(route('parties.show', $this->customer))->assertOk()->assertSee(__('هدف الشراء'));
     }
 
+    public function test_voucher_reward_prints_with_the_invoice_thermal_a4_and_pdf(): void
+    {
+        $this->settings('voucher', 50);
+        $invoice = Invoice::find($this->sale(5)->json('id'));
+        $card = CustomerGoalReward::where('invoice_id', $invoice->id)->firstOrFail()->giftCard;
+        $this->assertSame('promo', $card->type);
+
+        foreach (['thermal', 'a4'] as $format) {
+            $this->get(route('invoices.print', [$invoice, 'format' => $format]))->assertOk()
+                ->assertSee('قسيمة شراء — مكافأة هدف الشراء')->assertSee($card->displayCode())->assertSee('50.00');
+        }
+        $this->assertStringStartsWith('%PDF', $this->get(route('invoices.pdf', [$invoice, 'format' => '80']))->getContent());
+        $this->assertStringStartsWith('%PDF', $this->get(route('invoices.pdf', $invoice))->getContent());
+
+        // فاتورة بلا مكافأة لا يظهر فيها شيء
+        $plain = Invoice::find($this->sale(1)->json('id'));
+        $this->get(route('invoices.print', [$plain, 'format' => 'thermal']))->assertOk()->assertDontSee('مكافأة هدف الشراء');
+    }
+
     public function test_goal_off_when_amount_zero_or_loyalty_disabled(): void
     {
         $this->settings('points', 200, 0);

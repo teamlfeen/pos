@@ -294,6 +294,20 @@
 
     @if ($invoice->notes)<div class="note"><b>ملاحظات</b> <span class="en">Notes</span><div style="margin-top:2px">{{ $invoice->notes }}</div></div>@endif
 
+    {{-- القسائم الصادرة مع الفاتورة (مكافأة هدف الشراء، أو رصيد الاسترجاع) --}}
+    @foreach ($coupons ?? [] as $cp)
+        <table class="cardt" style="margin-top:10px;border:1.5px dashed #18181b"><tr>
+            <td style="width:62%">
+                <div class="card-h">{{ $cp['title'] }} <span class="en">{{ $cp['type'] === 'credit' ? 'Store credit' : 'Reward voucher' }}</span></div>
+                <div style="font-size:20px;font-weight:bold" class="num">{{ V::money($cp['amount']) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</div>
+                <div class="mono" style="font-size:13px;font-weight:bold;letter-spacing:1px;text-align:right">{{ $cp['code'] }}@if ($cp['pin']) <span class="muted" style="font-weight:normal">· PIN {{ $cp['pin'] }}</span>@endif</div>
+                <div class="muted" style="margin-top:3px">الصلاحية: <span class="mono">{{ $cp['expires'] ?? 'بدون انتهاء' }}</span> · تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا.</div>
+                <div style="margin-top:5px"><img src="{{ $cp['barcode'] }}" style="height:28px;width:180px" alt=""></div>
+            </td>
+            <td style="width:38%;text-align:left;vertical-align:middle"><img src="{{ $cp['qr'] }}" style="width:80px;height:80px" alt=""><div class="en" style="text-align:left">Scan to check balance</div></td>
+        </tr></table>
+    @endforeach
+
     {{-- الرسالة الختامية، وتحتها الشروط إن كانت في وجه الفاتورة --}}
     <div class="thanks">{{ $terms['closing'] }}@if ($terms['closing'] === \App\Support\InvoiceTerms::DEFAULT_CLOSING) <span class="en" style="font-size:10px">Thank you for your business</span>@endif</div>
     @if ($terms['footer'])<div style="text-align:center;white-space:pre-line;color:#3f3f46;margin-top:2px">{{ $terms['footer'] }}</div>@endif

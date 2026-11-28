@@ -114,6 +114,22 @@
     @if ($taxFree)<div class="c" style="font-size:.85em">امسح الرمز لعرض الفاتورة</div>@endif
     <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
     @if ($terms['footer'])<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
+    {{-- القسائم الصادرة مع الفاتورة: تُطبع تلقائيًا بعدها مفصولة بخط قص --}}
+    @foreach ($coupons ?? [] as $cp)
+        <div class="c" style="margin:8px 0 4px;letter-spacing:2px;font-size:.85em">✂ - - - - - - - - - - - - - - - -</div>
+        <div style="border:1.5px dashed #000;border-radius:3mm;padding:2.5mm">
+            <div class="c b">{{ $est->name }}</div>
+            <div class="c b" style="font-size:1.1em;margin-top:2px">{{ $cp['title'] }}</div>
+            <div class="c b" style="font-size:1.9em;margin:3px 0" dir="ltr">{!! $amt($cp['amount'], 18, true) !!}</div>
+            <div class="c"><img src="{{ $cp['barcode'] }}" style="width:{{ $w == 58 ? 40 : 54 }}mm;height:10mm" alt=""></div>
+            <div class="c b" dir="ltr" style="font-family:'Courier New',monospace;letter-spacing:1px">{{ $cp['code'] }}</div>
+            @if ($cp['pin'])<div class="c">الرمز السري: <b dir="ltr">{{ $cp['pin'] }}</b></div>@endif
+            <div class="c" style="font-size:.9em">الصلاحية: <span dir="ltr">{{ $cp['expires'] ?? 'بدون انتهاء' }}</span></div>
+            <div class="c" style="font-size:.85em">عن الفاتورة <span dir="ltr">{{ $invoice->number }}</span></div>
+            <div class="c" style="margin-top:3px"><img src="{{ $cp['qr'] }}" style="width:22mm;height:22mm" alt=""></div>
+            <div class="c" style="font-size:.85em">تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا. امسح الرمز لمعرفة الرصيد.</div>
+        </div>
+    @endforeach
     @if ($terms['thermal'] && $terms['terms'])
         <hr>
         <div style="font-size:0.9em"><b>الشروط والأحكام</b>
