@@ -10,7 +10,7 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-lg font-bold">{{ $branch->name }}</h2>
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", is_active: 1})'>+ صندوق</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "keys", is_active: 1})'>+ صندوق</button>
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", is_active: 1})'>+ جهاز شبكة</button>
                 </div>
             </div>
@@ -26,13 +26,14 @@
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">مغلق</span>
                                 @endif
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode($register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>تعديل</button>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode($register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>تعديل</button>
                             </div>
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-y-1 text-sm">
                             <dt class="text-slate-500">يبيع من</dt><dd>{{ $register->location?->name }}</dd>
                             <dt class="text-slate-500">حساب النقدية</dt><dd>{{ $register->cashAccount->name }}</dd>
                             <dt class="text-slate-500">الطابعة</dt><dd>{{ $printers[$register->printer_type] ?? $register->printer_type }}</dd>
+                            <dt class="text-slate-500">شاشة البيع</dt><dd>{{ $register->pos_mode === 'touch' ? 'شاشة لمس' : 'لوحة مفاتيح وماسح' }}</dd>
                             @if ($register->openSession)
                                 <dt class="text-slate-500">فتحها</dt><dd>{{ $register->openSession->opener->name }} · {{ $register->openSession->opened_at->format('H:i') }}</dd>
                                 <dt class="text-slate-500">رصيد الفتح</dt><dd class="tabular-nums">{{ number_format($register->openSession->opening_cash, 2) }}</dd>
@@ -106,6 +107,7 @@
         <div><label class="label">القسم</label><select name="department_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->departments as $d)<option value="{{ $d->id }}" data-branch="{{ $b->id }}">{{ $d->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">حساب النقدية</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">الطابعة</label><select name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
+        <div><label class="label">شاشة البيع</label><select name="pos_mode" class="input"><option value="keys">لوحة مفاتيح وماسح</option><option value="touch">شاشة لمس (شبكة أصناف ولوحة أرقام)</option></select></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> مفعّل</label>
     </x-form-dialog>
 

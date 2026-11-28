@@ -4,11 +4,6 @@
     @else
     <x-slot:subtitle>{{ $register->branch->name }} · البيع من: {{ $register->location?->name }}</x-slot:subtitle>
     <x-slot:actions>
-        {{-- وضع الشاشة: كيبورد (مسح وبحث واختصارات) أو لمس (شبكة أصناف ولوحة أرقام) — يتحفظ على الجهاز --}}
-        <div class="flex items-center rounded-full border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="وضع الشاشة">
-            <button type="button" data-mode="keys" class="mode-btn" aria-pressed="true" title="وضع لوحة المفاتيح والماسح"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>لوحة مفاتيح</button>
-            <button type="button" data-mode="touch" class="mode-btn" aria-pressed="false" title="وضع شاشة اللمس"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4 15.6a1.5 1.5 0 0 1 2.3-1.9L9 16.5"/></svg>لمس</button>
-        </div>
         <form method="GET" class="flex items-center gap-2">
             <select name="register" class="input w-60" aria-label="الصندوق" onchange="this.form.submit()">
                 @foreach ($registers as $r)
@@ -36,25 +31,12 @@
         <div id="invTabs" class="flex items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="الفواتير المفتوحة"></div>
     </x-slot:subbar>
 
-    {{-- طلبات المتجر الإلكتروني: ترسمها الشاشة وتتحدث كل 20 ثانية --}}
-    {{-- طلبات المتجر والموظفين: سطر واحد لكل نوع يسكرول بالعرض عشان الفاتورة تبقى فوق --}}
-    <div id="onlineBox" class="card mb-3 hidden items-center gap-3 !px-3 !py-2">
-        <a href="{{ route('online-orders.index') }}" class="flex shrink-0 items-center gap-1.5 text-sm font-bold hover:underline" title="لوحة طلبات المتجر">طلبات المتجر <span id="onlineCount" class="badge tabular-nums">0</span></a>
-        <div id="onlineList" class="flex min-w-0 flex-1 gap-2 overflow-x-auto py-0.5"></div>
+    {{-- شريط الطلبات: الفواتير المعلقة وطلبات الموظفين وطلبات المتجر الإلكتروني، كل زر يفتح قائمته --}}
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">الفواتير المعلقة <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+        <button type="button" class="btn btn-ghost" onclick="POS.staffRequests()">طلبات الموظفين <span @class(['badge !px-1.5 tabular-nums', 'badge-warn' => $requests->isNotEmpty()])>{{ $requests->count() }}</span></button>
+        @can('sell')<button type="button" id="onlineBtn" class="btn btn-ghost" onclick="POS.onlineOrders()">طلبات المتجر الإلكتروني <span id="onlineCount" class="badge !px-1.5 tabular-nums">0</span></button>@endcan
     </div>
-
-    @if ($requests->isNotEmpty())
-        <div class="card mb-3 flex items-center gap-3 !px-3 !py-2">
-            <div class="flex shrink-0 items-center gap-1.5 text-sm font-bold">طلبات الموظفين <span class="badge tabular-nums">{{ $requests->count() }}</span></div>
-            <div class="flex min-w-0 flex-1 gap-2 overflow-x-auto py-0.5">
-                @foreach ($requests as $req)
-                    <button type="button" data-req="r{{ $req->id }}" data-request="{{ json_encode(['key' => 'r'.$req->id, 'accept' => route('invoice-requests.accept', $req), 'id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="btn btn-ghost shrink-0 whitespace-nowrap !py-1.5 text-sm" onclick="POS.loadRequest(JSON.parse(this.dataset.request))">
-                        {{ $req->number }} · {{ $req->requester->name }} · {{ count($req->items) }} صنف
-                    </button>
-                @endforeach
-            </div>
-        </div>
-    @endif
 
     <div class="grid gap-4 max-lg:pb-20 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
@@ -81,7 +63,7 @@
         </section>
 
         <section id="posSide">
-            <div class="card sticky top-20">
+            <div class="card sticky top-32">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
                         <option value="">عميل نقدي</option>
@@ -125,7 +107,7 @@
                 <div class="mt-4 grid grid-cols-3 gap-2">
                     <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">مسح</button>
                     <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">تعليق <kbd class="kbd">F6</kbd></button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">المعلقة <span id="parkCount" class="badge !px-1.5 tabular-nums">0</span></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">المعلقة <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
                     <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>الدفع <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>
                 <div class="pos-keys-only mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
@@ -325,6 +307,33 @@
         <div id="parkList" class="max-h-[60vh] space-y-2 overflow-y-auto"></div>
     </dialog>
 
+    {{-- طلبات الموظفين: فاتورة يجهزها موظف ويحصّلها الكاشير --}}
+    <dialog id="staffDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="staffTitle">
+        <div class="mb-3 flex items-center justify-between"><h3 id="staffTitle" class="text-lg font-bold">طلبات الموظفين</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        <p class="mb-3 text-xs text-slate-500">طلبات جهّزها الموظفون لهذا الصندوق. اختر طلبًا لتحميل أصنافه في الفاتورة وتحصيله.</p>
+        <div class="max-h-[60vh] space-y-2 overflow-y-auto">
+            @forelse ($requests as $req)
+                <button type="button" data-req="r{{ $req->id }}" data-request="{{ json_encode(['key' => 'r'.$req->id, 'accept' => route('invoice-requests.accept', $req), 'id' => $req->id, 'number' => $req->number, 'party_id' => $req->party_id, 'items' => $req->items]) }}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" onclick="this.closest('dialog').close(); POS.loadRequest(JSON.parse(this.dataset.request))">
+                    <span class="min-w-0"><span class="block font-semibold" dir="ltr">{{ $req->number }}</span><span class="block text-xs text-slate-500">{{ $req->requester->name }}{{ $req->party ? ' · '.$req->party->name : '' }} · {{ $req->created_at->diffForHumans() }}</span></span>
+                    <span class="badge shrink-0">{{ count($req->items) }} صنف</span>
+                </button>
+            @empty
+                <p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد طلبات من الموظفين الآن.</p>
+            @endforelse
+        </div>
+        @can('request-invoice')<a href="{{ route('invoice-requests.index') }}" class="mt-3 inline-block text-sm text-slate-500 hover:underline">كل طلبات الفواتير</a>@endcan
+    </dialog>
+
+    {{-- طلبات المتجر الإلكتروني: القائمة، ثم بطاقة الطلب بحالته وإجراءاته. لا تصير فاتورة إلا عند التسليم والتحصيل --}}
+    <dialog id="onlineDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="onlineTitle">
+        <div class="mb-3 flex items-center justify-between gap-2">
+            <h3 id="onlineTitle" class="text-lg font-bold">طلبات المتجر الإلكتروني</h3>
+            <div class="flex items-center gap-3"><a href="{{ route('online-orders.index') }}" class="text-sm text-slate-500 hover:underline">لوحة الطلبات</a><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
+        </div>
+        <div id="onlineList" class="max-h-[65vh] space-y-2 overflow-y-auto"></div>
+        <div id="onlineCard" class="hidden"></div>
+    </dialog>
+
     <dialog id="priceDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pcTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">فحص السعر</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="إغلاق">✕</button></div>
         <p class="mb-2 text-xs text-slate-500">امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.</p>
@@ -430,8 +439,8 @@
         const LISTS = @json($priceLists);
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
-        // وضع شاشة اللمس: اختيار الجهاز، والافتراضي حسب نوع الشاشة (لمس = مؤشر غير دقيق)
-        let TOUCH = (localStorage.getItem('pos.mode') || (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys')) === 'touch';
+        // وضع الشاشة (لمس أو لوحة مفاتيح) من إعدادات الصندوق
+        let TOUCH = @json($register->pos_mode === 'touch');
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const NARROW = matchMedia('(max-width: 639px)'); // الجوال: الخانات بدون عناوين أعمدة
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
@@ -1407,7 +1416,7 @@
         // ===== تعليق الفواتير (على هذا الجهاز لكل صندوق) =====
         const PK = 'pos.parked.' + register;
         const parkedList = () => { try { return JSON.parse(localStorage.getItem(PK) || '[]'); } catch { return []; } };
-        const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); $('parkCount').textContent = list.length; $('parkCount').classList.toggle('badge-warn', list.length > 0); };
+        const saveParked = list => { localStorage.setItem(PK, JSON.stringify(list)); document.querySelectorAll('[data-park-count]').forEach(b => { b.textContent = list.length; b.classList.toggle('badge-warn', list.length > 0); }); };
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
@@ -1799,14 +1808,12 @@
             if (p.group) pickVariant(p.id); else if (p.weighed) askWeight(p); else add(p);
         });
         function setMode(m) {
-            TOUCH = m === 'touch'; localStorage.setItem('pos.mode', m);
+            TOUCH = m === 'touch';
             document.documentElement.classList.toggle('pos-touch', TOUCH);
-            document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
             $('tilesBox').classList.toggle('hidden', !TOUCH);
             if (TOUCH) { $('scan').removeAttribute('autofocus'); $('scan').blur(); }
             render(); renderTiles(); focusScan();
         }
-        document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
         $('cart').addEventListener('focusin', e => pickRow(e.target));
         $('cart').addEventListener('click', e => pickRow(e.target));
         function pickRow(el) {
@@ -1859,15 +1866,38 @@
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد
         let onlineSeen = null;
+        let onlineNow = [];
         function renderOnline(list) {
             const ids = list.map(o => o.id), fresh = onlineSeen ? list.filter(o => !onlineSeen.has(o.id)) : [];
-            onlineSeen = new Set([...(onlineSeen || []), ...ids]);
-            $('onlineBox').classList.toggle('hidden', !list.length); $('onlineBox').classList.toggle('flex', !!list.length); $('onlineCount').textContent = list.length;
-            $('onlineList').innerHTML = list.map(o => `<button type="button" data-req="${o.key}" data-request="${esc(JSON.stringify(o))}" class="btn btn-ghost shrink-0 whitespace-nowrap !py-1.5 text-sm ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
-                <span dir="ltr">${esc(o.number)}</span> · ${esc(o.customer)} · <span class="tabular-nums">${money(o.total)}</span> <span class="${o.tone}">${esc(o.status_label)}</span></button>`).join('');
-            $('onlineList').querySelectorAll('[data-req]').forEach(b => b.addEventListener('click', () => loadRequest(JSON.parse(b.dataset.request))));
+            onlineSeen = new Set([...(onlineSeen || []), ...ids]); onlineNow = list;
+            if ($('onlineCount')) { $('onlineCount').textContent = list.length; $('onlineCount').classList.toggle('badge-warn', list.some(o => o.status === 'new')); }
+            $('onlineList').innerHTML = list.length ? list.map((o, i) => `<button type="button" data-online="${i}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
+                <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} صنف</span></span>
+                <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span><span class="${o.tone}">${esc(o.status_label)}</span></span></button>`).join('')
+                : '<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">لا توجد طلبات مفتوحة من المتجر الإلكتروني.</p>';
             if (fresh.length) { beep(); flash(`طلب إلكتروني جديد: ${fresh.map(o => o.number + ' · ' + o.customer).join('، ')}`); }
         }
+        function onlineOrders() { $('onlineCard').classList.add('hidden'); $('onlineList').classList.remove('hidden'); $('onlineTitle').textContent = 'طلبات المتجر الإلكتروني'; $('onlineDlg').open || $('onlineDlg').showModal(); }
+        // بطاقة الطلب: الأصناف والحالة، وزر الخطوة التالية (قبول ← جاهز)، والتسليم يحمّله في الفاتورة للتحصيل
+        function onlineCard(o) {
+            const step = {new: ['accept', 'قبول الطلب وحجز الكمية'], accepted: ['ready', 'الطلب جاهز']}[o.status];
+            $('onlineTitle').textContent = 'الطلب ' + o.number;
+            $('onlineCard').innerHTML = `
+                <div class="mb-3 flex flex-wrap items-center gap-2 text-sm"><span class="${o.tone}">${esc(o.status_label)}</span><span class="badge">${esc(o.fulfilment_label)}</span><span class="text-slate-500">${esc(o.customer)}${o.phone ? ' · <span dir="ltr">' + esc(o.phone) + '</span>' : ''}</span></div>
+                <div class="max-h-[40vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700"><table class="table text-sm"><tbody>${o.lines.map(i => `<tr><td>${esc(i.name)}</td><td class="tabular-nums">× ${+i.quantity}</td><td class="text-end tabular-nums">${money(i.total)}</td></tr>`).join('')}${o.delivery_fee ? `<tr><td>رسوم التوصيل</td><td></td><td class="text-end tabular-nums">${money(o.delivery_fee)}</td></tr>` : ''}</tbody></table></div>
+                <div class="mt-3 flex items-center justify-between font-bold"><span>الإجمالي</span><span class="tabular-nums">${money(o.total)}</span></div>
+                <p class="mt-2 text-xs text-slate-500">${o.paid ? 'مدفوع إلكترونيًا.' : 'لم يُدفع بعد: يُحصَّل عند التسليم.'} لا تصدر الفاتورة إلا عند التسليم.</p>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    ${step ? `<form method="POST" action="${o.action_url.replace('__A__', step[0])}"><input type="hidden" name="_token" value="${csrf}"><button class="btn btn-primary">${step[1]}</button></form>` : ''}
+                    <button type="button" class="btn ${step ? 'btn-ghost' : 'btn-primary'}" data-deliver>تسليم وإصدار الفاتورة</button>
+                    <a href="${o.show_url}" class="btn btn-ghost">صفحة الطلب</a>
+                    <button type="button" class="btn btn-ghost" data-back>رجوع للقائمة</button>
+                </div>`;
+            $('onlineCard').querySelector('[data-deliver]').addEventListener('click', () => { $('onlineDlg').close(); loadRequest(o); });
+            $('onlineCard').querySelector('[data-back]').addEventListener('click', onlineOrders);
+            $('onlineList').classList.add('hidden'); $('onlineCard').classList.remove('hidden');
+        }
+        $('onlineList').addEventListener('click', e => { const b = e.target.closest('[data-online]'); if (b) onlineCard(onlineNow[+b.dataset.online]); });
         function beep() {
             try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.15, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.5); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.5); } catch {}
         }
@@ -1881,11 +1911,11 @@
 
         // فتح من لوحة الطلبات: ?online=<id> يحمّل الطلب مباشرة
         @if ($autoOnline)
-            (b => b && loadRequest(JSON.parse(b.dataset.request)))(document.querySelector('[data-req="w{{ (int) $autoOnline }}"]'));
+            (o => o && loadRequest(o))(onlineNow.find(o => o.key === 'w{{ (int) $autoOnline }}'));
         @endif
         setMode(TOUCH ? 'touch' : 'keys');
         addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
-        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, staffRequests: () => $('staffDlg').showModal(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

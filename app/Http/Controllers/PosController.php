@@ -336,6 +336,11 @@ class PosController extends Controller
         return [
             'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
             'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status], 'tone' => OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
+            // بطاقة الطلب في نقطة البيع (يبقى طلبًا حتى التسليم)
+            'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => (bool) $o->paid_online, 'items_count' => $o->items->count(),
+            'lines' => $o->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'total' => round((float) $i->price * (float) $i->quantity - (float) $i->discount, 2)])->all(),
+            'delivery_fee' => (float) $o->delivery_fee,
+            'show_url' => route('online-orders.show', $o), 'action_url' => route('online-orders.action', [$o, '__A__']),
             'hold' => in_array($o->status, OnlineOrder::HOLDING, true) ? $o->items->groupBy('product_id')->map(fn ($g) => round($g->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_factor), 3))->all() : (object) [],
         ];
     }

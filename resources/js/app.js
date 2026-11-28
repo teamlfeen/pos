@@ -45,8 +45,8 @@ document.addEventListener('click', (e) => {
 const bootTabs = () => document.querySelectorAll('[data-tabs]').forEach(initTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootTabs) : bootTabs();
 
-// تابات العمل: كل شاشة تفتحها تبقى تاب في الشريط فوق (لكل نافذة متصفح لحالها). التنقل داخل التاب يحدّث رابطه،
-// و«+» أو Shift+نقرة على رابط يفتح تاب جديد، وتقدر تفتح أكثر من أمر بيع أو عرض سعر وتتنقل بينهم.
+// تابات العمل: كل شاشة تفتحها تبقى تاب في الشريط فوق (لكل نافذة متصفح لحالها). فتح شاشة أخرى من أي رابط يفتح تابًا
+// جديدًا (أو ينتقل إلى تابها إن كان مفتوحًا)، والتنقل داخل الشاشة نفسها وإرسال النماذج يحدّثان رابط التاب الحالي.
 const ws = (() => {
     const bar = document.getElementById('wsBar');
     if (!bar) return null;
@@ -79,9 +79,20 @@ const ws = (() => {
     const go = (url) => { location.href = url; };
     const open = (url) => {
         if (!leave()) return;
-        if (tabs.length >= MAX) { alert('وصلت إلى الحد الأقصى (' + MAX + ' تبويبات) — أغلق تبويبًا قبل فتح تبويب جديد.'); return; }
+        // عند الحد يُغلق أقدم تبويب غير النشط بدل رفض الفتح
+        while (tabs.length >= MAX) { const i = tabs.findIndex((t) => t.id !== active); if (i < 0) break; tabs.splice(i, 1); }
+        save(tabs, active);
         sessionStorage.setItem(NEW, new URL(url, location.href).pathname + new URL(url, location.href).search);
         dirty = false; go(url);
+    };
+    // نقرة عادية على رابط لشاشة أخرى: تنتقل إلى تبويبها إن كان مفتوحًا، وإلا تفتح تبويبًا جديدًا.
+    // صفحات الإنشاء (‎/create) تفتح تبويبًا جديدًا دائمًا ليمكن فتح أكثر من أمر بيع أو عرض سعر.
+    const visit = (u) => {
+        const url = u.pathname + u.search;
+        const t = tabs.find((x) => x.url === url) || (!/\/create$/.test(u.pathname) && tabs.find((x) => new URL(x.url, location.origin).pathname === u.pathname));
+        if (!t) return open(u.href);
+        if (!leave()) return;
+        save(tabs, t.id); dirty = false; go(u.href);
     };
     const close = (id) => {
         const i = tabs.findIndex((t) => t.id === id);
@@ -115,13 +126,19 @@ const ws = (() => {
     };
     render();
     document.getElementById('wsNew').addEventListener('click', () => open(document.body.dataset.home || '/'));
-    // Shift+نقرة على رابط داخلي = تاب عمل جديد
+    // كل نقرة على رابط داخلي لشاشة أخرى تفتح تبويب عمل (Shift+نقرة = تبويب جديد دائمًا).
+    // الروابط داخل الشاشة نفسها (الترقيم، والفلاتر، والفرز، و#) تبقى في التبويب الحالي، وdata-ws="same" يُبقي أي رابط فيه.
     document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
         const a = e.target.closest('a[href]');
-        if (!a || !e.shiftKey || a.target || a.closest('#wsBar') || a.hasAttribute('download')) return;
+        if (!a || a.target || a.closest('#wsBar') || a.hasAttribute('download') || a.closest('[data-ws="same"]')) return;
         const u = new URL(a.href, location.href);
-        if (u.origin !== location.origin) return;
-        e.preventDefault(); open(u.href);
+        if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) return;
+        if (e.shiftKey) { e.preventDefault(); open(u.href); return; }
+        if (u.pathname === location.pathname) return;
+        // الملفات والطباعة ليست شاشات: تبقى كما هي
+        if (/\/(print|export|pdf|template|logout)(\/|$)|\.(pdf|xlsx|csv)$/.test(u.pathname) || /(^|&)(export|pdf|format)=/.test(u.search.slice(1))) return;
+        e.preventDefault(); visit(u);
     });
     addEventListener('keydown', (e) => {
         if (e.altKey && (e.key === 't' || e.key === 'ت')) { e.preventDefault(); open(document.body.dataset.home || '/'); }

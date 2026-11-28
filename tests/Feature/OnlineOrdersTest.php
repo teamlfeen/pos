@@ -152,6 +152,21 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->get(route('reports.show', ['online-orders', 'range' => 'today', 'order_status' => 'cancelled']))->assertOk()->assertDontSee($order->number);
     }
 
+    public function test_pos_shows_the_online_order_as_an_order_card_not_an_invoice(): void
+    {
+        $order = OnlineOrder::where('number', $this->order(2)->json('number'))->first();
+        $res = $this->actingAs($this->owner)->getJson(route('pos.ping', ['register' => $this->register->id]))->assertOk()
+            ->assertJsonPath('online.0.fulfilment_label', 'استلام من الفرع')->assertJsonPath('online.0.paid', false)
+            ->assertJsonPath('online.0.items_count', 1)->assertJsonPath('online.0.lines.0.name', $this->product->name)
+            ->assertJsonPath('online.0.show_url', route('online-orders.show', $order));
+        // زر «قبول الطلب» في البطاقة يرسل إلى إجراء الطلب نفسه، والطلب يبقى بلا فاتورة
+        $this->post(str_replace('__A__', 'accept', $res->json('online.0.action_url')))->assertRedirect();
+        $this->assertSame('accepted', $order->fresh()->status);
+        $this->assertNull($order->fresh()->invoice_id);
+        $this->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('طلبات المتجر الإلكتروني')->assertSee('id="onlineDlg"', false)->assertDontSee('id="onlineBox"', false);
+    }
+
     public function test_order_is_throttled(): void
     {
         $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);

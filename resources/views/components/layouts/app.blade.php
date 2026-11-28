@@ -51,22 +51,36 @@
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
             ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
             ['quotations.index', 'عروض الأسعار والطلبات', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M8 12h8M8 16h5', $u->can('quote')],
-            ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
-            ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
             ['customers', 'العملاء', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('sell') || $u->can('reports') || $u->can('manage-cash')],
             ['deposits.index', 'العربون والدفعات المقدمة', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M3 6h18v12H3z', $u->can('sell') || $u->can('manage-cash')],
             ['gift-cards.index', 'بطاقات الهدايا والقسائم', 'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1s3.5 1 5 1c1.5 0 5 1.5 5-1s-3.5-2-5 1', $u->can('sell') || $u->can('manage-cash')],
+            ['warranty.index', 'الضمانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
             ['price-lists.index', 'قوائم الأسعار والمجموعات', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $u->can('settings')],
-            ['warranty.index', 'الضمانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],
+        ],
+        'الطلبات' => [
+            ['online-orders.index', 'طلبات المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell')],
+            ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $u->can('request-invoice')],
+            ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $u->can('stock') || $u->can('request-purchase')],
+            ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
+        ],
+        'المخزون' => [
+            ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
+            ['stock-counts.index', 'جرد المخزون', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4', $u->can('stock')],
+            ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
+            ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock')],
+            ['labels.index', 'ملصقات الباركود', 'M4 6v12M7 6v12M10 6v12M13 6v12M17 6v12M20 6v12', $u->can('stock') || $u->can('purchase')],
+            ['serials.index', 'الأرقام التسلسلية', 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zm2 15h4M10 7h4m-4 3h4', $u->can('stock') || $u->can('sell')],
+            ['batches.index', 'الدفعات والصلاحية', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zm7 9v3m0-3h.01', $u->can('stock')],
+            ['recalls.index', 'استدعاء المنتجات', 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', $u->can('stock') || $u->can('sell')],
+            ['warranty.agents', 'الوكلاء ومراكز الصيانة', 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', $u->can('stock') || $u->can('sell')],
         ],
         'المشتريات' => [
-            ['purchase-requests.index', 'طلبات الشراء الداخلية', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M12 11v6M9 14h6', $u->can('purchase') || $u->can('request-purchase')],
-            ['smart-reorder.index', 'الطلبيات الذكية', 'M13 2L4 14h7l-1 8 9-12h-7z', $u->can('purchase')],
-            ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
             ['purchase-orders.index', 'أوامر الشراء', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M9 12h6M9 16h4', $u->can('purchase')],
             ['purchases.index', 'فواتير المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
             ['suppliers', 'الموردين', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', $u->can('purchase') || $u->can('reports') || $u->can('manage-cash')],
+            ['smart-reorder.index', 'الطلبيات الذكية', 'M13 2L4 14h7l-1 8 9-12h-7z', $u->can('purchase')],
+            ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
         ],
         'الصندوق' => [
             ['sessions.index', 'الورديات', 'M12 8v4l3 2M12 21a9 9 0 110-18 9 9 0 010 18z', $u->can('manage-cash')],
@@ -89,22 +103,11 @@
             ['hr.eos', 'نهاية الخدمة', 'M9 12l2 2 4-4M7 3h10l4 4v14H3V3h4z', $u->can('hr')],
             ['hr.payroll', 'مسيرات الرواتب', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('hr')],
         ],
-        'المخزون' => [
-            ['products', 'الأصناف والمخزون', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', true],
-            ['transfers.index', 'تحويل المخزون', 'M7 7h13l-3-3M17 17H4l3 3', $u->can('stock')],
-            ['transfer-requests.index', 'طلبات التحويل', 'M4 7h12l-3-3M20 17H8l3 3M9 12h6', $u->can('stock') || $u->can('request-purchase')],
-            ['stock-counts.index', 'جرد المخزون', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4', $u->can('stock')],
-            ['labels.index', 'ملصقات الباركود', 'M4 6v12M7 6v12M10 6v12M13 6v12M17 6v12M20 6v12', $u->can('stock') || $u->can('purchase')],
-            ['serials.index', 'الأرقام التسلسلية', 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zm2 15h4M10 7h4m-4 3h4', $u->can('stock') || $u->can('sell')],
-            ['batches.index', 'الدفعات والصلاحية', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zm7 9v3m0-3h.01', $u->can('stock')],
-            ['warranty.agents', 'الوكلاء ومراكز الصيانة', 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', $u->can('stock') || $u->can('sell')],
-            ['recalls.index', 'استدعاء المنتجات', 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', $u->can('stock') || $u->can('sell')],
-            ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock')],
-        ],
     ];
     // أيقونة رأس كل قسم (تظهر لوحدها في السايد بار المختصر على التابلت)
     $groupIcons = [
         'المبيعات' => 'M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0',
+        'الطلبات' => 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M9 12l2 2 4-4',
         'المشتريات' => 'M4 4h16v4H4zM5 8v12h14V8M10 12h4',
         'الصندوق' => 'M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z',
         'المحاسبة' => 'M5 3h14v18H5zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v6',
@@ -162,7 +165,9 @@
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col">
-        <header class="print:hidden sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/85 px-3 py-3 sm:gap-4 sm:px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
+        {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
+        <div class="print:hidden sticky top-0 z-30">
+        <header class="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
             {{-- المنشأة والفرع --}}
             <div class="flex min-w-0 items-center gap-3">
                 <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold dark:border-slate-700 dark:bg-slate-800">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
@@ -237,6 +242,7 @@
         @isset($subbar)
             <div class="print:hidden border-b border-slate-200 bg-slate-50 px-3 py-1.5 sm:px-6 dark:border-slate-800 dark:bg-slate-950">{{ $subbar }}</div>
         @endisset
+        </div>
 
         <main class="w-full flex-1 p-6 2xl:px-10">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3 print:hidden">

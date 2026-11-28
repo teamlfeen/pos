@@ -200,6 +200,7 @@ class ManageController extends Controller
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('cash_registers', 'code')],
                 'name' => ['required', 'string', 'max:255'],
                 'printer_type' => ['required', Rule::in(['thermal58', 'thermal80', 'a4'])],
+                'pos_mode' => ['sometimes', 'required', Rule::in(['keys', 'touch'])],
             ],
             'terminal' => [
                 'branch_id' => ['required', $branch],
