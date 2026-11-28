@@ -11,6 +11,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }};</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
