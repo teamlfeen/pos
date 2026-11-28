@@ -24,7 +24,7 @@
         <x-stat :label="__('الراتب الشهري')" :value="$e->gross()" money :hint="__('الأساسي :amount', ['amount' => number_format((float) $e->basic_salary, 2)])" />
         <x-stat :label="__('رصيد الإجازة السنوية')" :value="__(':count يوم', ['count' => $balance['balance']])" :hint="__('مستحق :accrued · مأخوذ :taken (:rate يوم/سنة)', ['accrued' => $balance['accrued'], 'taken' => $balance['taken'], 'rate' => $balance['rate']])" />
         <x-stat :label="__('مدة الخدمة')" :value="__(':years سنة :months شهر', ['years' => $years, 'months' => $months])" :hint="__('منذ :date', ['date' => $ltr($e->hire_date)])" />
-        <a href="{{ route('hr.eos') }}" class="block"><x-stat :label="__('مكافأة نهاية الخدمة')" :value="$eos[0]['amount']" money :hint="__('بالاستقالة :resign · المخصص :provision', ['resign' => number_format($eos[1]['amount'], 2), 'provision' => number_format($eosBalance, 2)])" class="h-full hover:border-slate-400" /></a>
+        <x-stat :label="__('مكافأة نهاية الخدمة')" :value="$eos[0]['amount']" money :hint="__('بالاستقالة :resign · المخصص :provision', ['resign' => number_format($eos[1]['amount'], 2), 'provision' => number_format($eosBalance, 2)])" :href="route('hr.eos')" />
     </div>
 
     <div class="card min-w-0 !p-0" data-tabs="employee">

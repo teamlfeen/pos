@@ -28,27 +28,34 @@
     {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
     @php
         $prevLabel = $prevRange[0] === $prevRange[1] ? $prevRange[0] : $prevRange[0].' → '.$prevRange[1];
+        $q = array_filter(['from' => $filters['from'], 'to' => $filters['to'], 'branch_id' => $filters['branch_id']]);
+        $rep = fn ($key) => auth()->user()->can('reports') ? route('reports.show', [$key] + $q) : null;
         $cards = [
-            ['صافي المبيعات', 'net', true, false, __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])])],
-            ['عدد الفواتير', 'count', false, false, null],
-            ['متوسط الفاتورة', 'avg', true, false, null],
-            ['مجمل الربح', 'gross', true, false, __('هامش :margin · قبل الضريبة', ['margin' => $current['margin'] !== null ? number_format($current['margin'], 1).'%' : '—'])],
-            ['المرتجعات', 'returns', true, true, null],
-            ['المصروفات', 'expenses', true, true, $current['income'] ? __('دخل آخر :amount', ['amount' => $f($current['income'])]) : null],
-            ['صافي الربح', 'net_profit', true, false, __('مجمل الربح + الدخل الآخر − المصروفات')],
+            ['صافي المبيعات', 'net', true, false, __('شامل الضريبة · منها ضريبة :vat', ['vat' => $f($current['vat'])]), 'cart', $rep('sales-summary')],
+            ['عدد الفواتير', 'count', false, false, null, 'receipt', route('invoices.index', ['kind' => 'sale'] + $q)],
+            ['متوسط الفاتورة', 'avg', true, false, null, 'chart', $rep('sales-by-hour')],
+            ['مجمل الربح', 'gross', true, false, __('هامش :margin · قبل الضريبة', ['margin' => $current['margin'] !== null ? number_format($current['margin'], 1).'%' : '—']), 'trend', $rep('sales-by-product')],
+            ['المرتجعات', 'returns', true, true, null, 'return', route('invoices.index', ['kind' => 'credit_note'] + $q)],
+            ['المصروفات', 'expenses', true, true, $current['income'] ? __('دخل آخر :amount', ['amount' => $f($current['income'])]) : null, 'down', $rep('expenses')],
+            ['صافي الربح', 'net_profit', true, false, __('مجمل الربح + الدخل الآخر − المصروفات'), 'wallet', auth()->user()->can('accounting') ? route('accounting.income', $q) : null],
         ];
     @endphp
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        @foreach ($cards as [$label, $key, $money, $inverse, $hint])
+        @foreach ($cards as [$label, $key, $money, $inverse, $hint, $icon, $href])
             @php
                 $value = $current[$key];
                 $prev = $previous[$key];
                 $d = $delta($value, $prev);
                 $good = $d !== null && ($inverse ? $d <= 0 : $d >= 0);
+                $tag = $href ? 'a' : 'div';
             @endphp
-            <div class="card !p-5" title="{{ __('الفترة السابقة :period: :value', ['period' => $prevLabel, 'value' => $money ? $f($prev) : $prev]) }}">
-                <div class="text-xs font-medium text-slate-500">{{ __($label) }}</div>
-                <div @class(['mt-2 text-3xl font-bold tabular-nums tracking-tight', 'text-rose-600 dark:text-rose-400' => $value < 0])><bdi dir="ltr">{{ $money ? $f($value) : $value }}</bdi>@if ($money) <x-sar class="text-[0.7em] opacity-60" />@endif</div>
+            <{{ $tag }} @if ($href) href="{{ $href }}" @endif class="kpi card group block !p-5 {{ $href ? 'transition hover:border-slate-400 dark:hover:border-slate-600' : '' }}" title="{{ __('الفترة السابقة :period: :value', ['period' => $prevLabel, 'value' => $money ? $f($prev) : $prev]) }}">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><x-icon :name="$icon" /></span>
+                    <div class="flex-1 text-sm font-medium text-slate-500">{{ __($label) }}</div>
+                    @if ($href)<span class="grid size-7 place-items-center rounded-full border border-slate-200 text-slate-400 transition group-hover:border-slate-400 group-hover:text-slate-900 dark:border-slate-700 dark:group-hover:text-white"><svg class="size-3.5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></span>@endif
+                </div>
+                <div @class(['mt-3 text-3xl font-bold tabular-nums tracking-tight', 'text-rose-600 dark:text-rose-400' => $value < 0])><bdi dir="ltr">{{ $money ? $f($value) : $value }}</bdi>@if ($money) <x-sar class="text-[0.7em] opacity-60" />@endif</div>
                 <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                     @if ($d !== null)
                         <span @class(['inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold tabular-nums', 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' => $good, 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' => ! $good])>{{ $d >= 0 ? '▲' : '▼' }} {{ number_format(abs($d), 1) }}%</span>
@@ -58,14 +65,19 @@
                     @endif
                 </div>
                 @if ($hint)<div class="mt-1 text-[11px] text-slate-400">{{ $hint }}</div>@endif
-            </div>
+            </{{ $tag }}>
         @endforeach
-        <div class="card !p-5">
-            <div class="text-xs font-medium text-slate-500">{{ __('قيمة المخزون الحالية (بالتكلفة)') }}</div>
-            <div class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ $f($stock['cost']) }} <x-sar class="text-[0.7em] opacity-60" /></div>
+        @php $sv = auth()->user()->can('reports') ? route('reports.show', ['stock-valuation']) : null; @endphp
+        <{{ $sv ? 'a' : 'div' }} @if ($sv) href="{{ $sv }}" @endif class="kpi card group block !p-5 transition hover:border-slate-400 dark:hover:border-slate-600">
+            <div class="flex items-center gap-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><x-icon name="box" /></span>
+                <div class="flex-1 text-sm font-medium text-slate-500">{{ __('قيمة المخزون الحالية (بالتكلفة)') }}</div>
+                @if ($sv)<span class="grid size-7 place-items-center rounded-full border border-slate-200 text-slate-400 transition group-hover:border-slate-400 group-hover:text-slate-900 dark:border-slate-700 dark:group-hover:text-white"><svg class="size-3.5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></span>@endif
+            </div>
+            <div class="mt-3 text-3xl font-bold tabular-nums tracking-tight">{{ $f($stock['cost']) }} <x-sar class="text-[0.7em] opacity-60" /></div>
             <div class="mt-1 text-xs text-slate-500 tabular-nums">{{ __('بسعر البيع :amount', ['amount' => $f($stock['retail'])]) }}</div>
             <div class="mt-1 text-[11px] text-slate-400 tabular-nums">{{ __(':items صنف · :qty وحدة أساسية · هامش متوقع :margin', ['items' => $stock['items'], 'qty' => number_format($stock['qty'], 0), 'margin' => $f($stock['retail'] - $stock['cost'])]) }}</div>
-        </div>
+        </{{ $sv ? 'a' : 'div' }}>
     </div>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -96,8 +108,8 @@
                 </div>
             @endif
         </div>
-        <x-stat :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
-        <x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" :tone="$pendingRequests ? 'warn' : null" />
+        <x-stat :label="__('مستحق لنا من العملاء')" :value="$receivables" money tone="warn" :href="auth()->user()->can('reports') ? route('reports.show', ['receivables-aging']) : null" :hint="__('مستحق للموردين :amount', ['amount' => $f($payables)])" />
+        <x-stat :label="__('طلبات فواتير بانتظار الصندوق')" :value="$pendingRequests" icon="clock" :href="route('invoice-requests.index')" :tone="$pendingRequests ? 'warn' : null" />
     </div>
 
     @if (count($alerts = \App\Support\Alerts::for(auth()->user())))
