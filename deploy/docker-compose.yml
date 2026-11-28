@@ -1,0 +1,58 @@
+# roydigi.com POS — التشغيل على السيرفر: /opt/roydigi-pos (هذا الملف) و/opt/roydigi-pos/app (الكود)
+# الأسرار في /opt/roydigi-pos/.env (DB_PASSWORD, DB_ROOT_PASSWORD, SITE_DOMAIN) و app/.env
+x-php: &php
+  image: roydigi-pos-php
+  restart: unless-stopped
+  volumes: [ "./app:/var/www/html" ]
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  app:
+    <<: *php
+    build: .
+  queue:
+    <<: *php
+    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 --memory=192
+    user: www-data
+  scheduler:
+    <<: *php
+    command: php artisan schedule:work
+    user: www-data
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./app:/var/www/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [ app ]
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: roydigi_pos
+      MYSQL_USER: roydigi
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./mysql.cnf:/etc/mysql/conf.d/zz-app.cnf:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
+      interval: 5s
+      retries: 30
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: [ "80:80", "443:443", "443:443/udp" ]
+    environment: { SITE_DOMAIN: "${SITE_DOMAIN}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [ web ]
+
+volumes:
+  dbdata:
+  caddy_data:
+  caddy_config:
