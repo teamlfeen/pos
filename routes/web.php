@@ -72,11 +72,13 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
     Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
     Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
+    Route::get('/en/signup', [PlatformController::class, 'signupForm'])->defaults('locale', 'en')->name('signup.en');
 });
 
 // الواجهة العامة للمنصة: «/» للزائر صفحة رئيسية بالمزايا والأسعار، وللمستخدم لوحة المعلومات
 Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
 Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
+Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
 
 // لوحة مشرفي المنصة (حارس platform)
 Route::prefix('admin')->name('admin.')->group(function () {

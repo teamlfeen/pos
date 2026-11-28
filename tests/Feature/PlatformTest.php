@@ -230,4 +230,51 @@ class PlatformTest extends TestCase
         $cashier = User::create(['establishment_id' => $owner->establishment_id, 'name' => 'ك', 'email' => 'k@store.test', 'role' => 'staff', 'password' => 'Secret123']);
         $this->actingAs($cashier)->post('/settings/subscription/request', ['plan_id' => Plan::value('id'), 'cycle' => 'monthly'])->assertForbidden();
     }
+
+    public function test_english_home_and_signup(): void
+    {
+        $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
+        $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
+            ->assertSee('Everything your store needs')->assertSee('Advanced')->assertSee('Fast touch and barcode point of sale')
+            ->assertSee('/en/signup?plan=basic', false)->assertDontSee('كل ما يحتاجه متجرك');
+        // باقة بلا نص إنجليزي تعرض اسمها العربي
+        Plan::where('code', 'basic')->update(['name_en' => null, 'features_en' => null]);
+        $this->get('/en')->assertSee('الأساسية')->assertSee('نقطة بيع سريعة باللمس والباركود');
+        $this->get('/en/signup?plan=pro')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
+            ->assertSee('value="pro" checked', false);
+
+        // رسائل التحقق بلغة النموذج
+        $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
+            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
+        $this->signup(['lang' => 'en'])->assertRedirect('/')->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your '.config('platform.trial_days').'-day free trial has started.');
+        $this->assertAuthenticated();
+    }
+
+    public function test_validation_messages_are_arabic(): void
+    {
+        $this->signup(['store_name' => '', 'email' => 'not-an-email'])
+            ->assertSessionHasErrors(['store_name' => 'حقل اسم المتجر مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
+    }
+
+    public function test_admin_saves_english_plan_texts(): void
+    {
+        $basic = Plan::where('code', 'basic')->first();
+        $this->actingAs($this->admin(), 'platform')->put("/admin/plans/{$basic->id}", ['code' => 'basic', 'name' => 'الأساسية', 'name_en' => 'Starter',
+            'tagline_en' => 'One shop', 'price_monthly' => 99, 'price_yearly' => 990, 'features' => "أ\nب", 'features_en' => "One\n\nTwo ", 'is_active' => '1'])
+            ->assertSessionHasNoErrors();
+        $basic->refresh();
+        $this->assertSame(['Starter', 'One shop', ['One', 'Two']], [$basic->name_en, $basic->tagline_en, $basic->features_en]);
+        $this->app['auth']->shouldUse('web'); // الزائر يرى الصفحة العامة، لا لوحة المعلومات
+        $this->get('/en')->assertSee('Starter')->assertSee('One shop');
+        $this->get('/')->assertSee('الأساسية')->assertDontSee('Starter');
+    }
+
+    public function test_error_pages_are_arabic(): void
+    {
+        $this->get('/no-such-page')->assertNotFound()->assertSee('الصفحة غير موجودة')->assertSee('dir="rtl"', false)->assertDontSee('Not Found');
+        foreach (range(1, 6) as $i) {
+            $last = $this->post('/signup', []);
+        }
+        $last->assertStatus(429)->assertSee('طلبات كثيرة')->assertSee('انتظر دقيقة ثم أعد المحاولة.');
+    }
 }

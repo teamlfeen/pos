@@ -36,16 +36,22 @@ class PlanController extends Controller
         $data = $request->validate([
             'code' => ['required', 'alpha_dash:ascii', 'max:30', Rule::unique('plans', 'code')->ignore($plan)],
             'name' => ['required', 'string', 'max:60'],
+            'name_en' => ['nullable', 'string', 'max:60'],
             'tagline' => ['nullable', 'string', 'max:160'],
+            'tagline_en' => ['nullable', 'string', 'max:160'],
             'price_monthly' => ['required', 'numeric', 'min:0', 'max:100000'],
             'price_yearly' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'max_branches' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'max_users' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'max_registers' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'features' => ['nullable', 'string', 'max:4000'],
+            'features_en' => ['nullable', 'string', 'max:4000'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:1000'],
-        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي']);
-        $data['features'] = array_values(array_filter(array_map('trim', preg_split('/\R/', $data['features'] ?? ''))));
+        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي', 'name_en' => 'الاسم بالإنجليزية', 'tagline_en' => 'الوصف بالإنجليزية', 'features_en' => 'المزايا بالإنجليزية']);
+        foreach (['features', 'features_en'] as $key) {
+            $data[$key] = array_values(array_filter(array_map('trim', preg_split('/\R/', $data[$key] ?? ''))));
+        }
+        $data['features_en'] = $data['features_en'] ?: null;
         $data['sort'] ??= 0;
         $data['is_active'] = $request->boolean('is_active');
         $data['is_featured'] = $request->boolean('is_featured');

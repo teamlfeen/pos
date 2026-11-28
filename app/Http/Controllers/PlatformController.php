@@ -23,11 +23,13 @@ class PlatformController extends Controller
             return app()->call(DashboardController::class);
         }
 
-        return $this->welcome();
+        return $this->welcome($request);
     }
 
-    public function welcome(): View
+    public function welcome(Request $request): View
     {
+        $this->useLocale($request);
+
         return view('platform.home', [
             'plans' => Plan::forPricing(),
             'trialDays' => (int) config('platform.trial_days'),
@@ -37,6 +39,7 @@ class PlatformController extends Controller
     public function signupForm(Request $request): View
     {
         abort_unless(config('platform.signup_enabled'), 404);
+        $this->useLocale($request);
         $plans = Plan::forPricing();
 
         return view('platform.signup', [
@@ -50,6 +53,7 @@ class PlatformController extends Controller
     public function signup(Request $request, StoreProvisioner $provisioner): RedirectResponse
     {
         abort_unless(config('platform.signup_enabled'), 404);
+        $this->useLocale($request);
         $data = $request->validate([
             'store_name' => ['required', 'string', 'min:2', 'max:120'],
             'owner_name' => ['required', 'string', 'min:2', 'max:120'],
@@ -61,12 +65,12 @@ class PlatformController extends Controller
             'cycle' => ['required', Rule::in(['monthly', 'yearly'])],
             'terms' => ['accepted'],
         ], [
-            'email.unique' => 'هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.',
-            'phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.',
-            'terms.accepted' => 'وافق على شروط الاستخدام للمتابعة.',
+            'email.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
+            'phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
+            'terms.accepted' => __('وافق على شروط الاستخدام للمتابعة.'),
         ], [
-            'store_name' => 'اسم المتجر', 'owner_name' => 'اسمك', 'email' => 'البريد الإلكتروني', 'phone' => 'رقم الجوال',
-            'password' => 'كلمة المرور', 'plan' => 'الباقة',
+            'store_name' => __('اسم المتجر'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
+            'city' => __('المدينة'), 'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'),
         ]);
 
         $owner = $provisioner->create($data, Plan::query()->where('code', $data['plan'])->firstOrFail(), $data['cycle']);
@@ -75,6 +79,12 @@ class PlatformController extends Controller
         $request->session()->regenerate();
         $owner->forceFill(['last_login_at' => now()])->save();
 
-        return redirect()->route('dashboard')->with('status', 'مرحبًا بك في '.config('app.name').'. بدأت فترة التجربة المجانية لمدة '.config('platform.trial_days').' يومًا.');
+        return redirect()->route('dashboard')->with('status', __('مرحبًا بك في :app. بدأت فترة التجربة المجانية لمدة :days يومًا.', ['app' => config('app.name'), 'days' => config('platform.trial_days')]));
+    }
+
+    /** الصفحات العامة بالعربية افتراضيًا، وبالإنجليزية من /en أو من نموذج التسجيل الإنجليزي (lang=en) */
+    private function useLocale(Request $request): void
+    {
+        app()->setLocale($request->route('locale') === 'en' || $request->input('lang') === 'en' ? 'en' : 'ar');
     }
 }

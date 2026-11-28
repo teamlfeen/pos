@@ -27,7 +27,7 @@
                 </ul>
                 <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">المشتركون: {{ $plan->subscriptions_count }}</span>
-                    <button type="button" class="btn btn-ghost" onclick="openForm('dlg-plan', {{ Js::from([...$plan->only('code', 'name', 'tagline', 'price_monthly', 'price_yearly', 'max_branches', 'max_users', 'max_registers', 'sort', 'is_active', 'is_featured'), 'features' => implode("\n", $plan->features ?? [])]) }}, '{{ route('admin.plans.update', $plan) }}')">تعديل</button>
+                    <button type="button" class="btn btn-ghost" onclick="openForm('dlg-plan', {{ Js::from([...$plan->only('code', 'name', 'name_en', 'tagline', 'tagline_en', 'price_monthly', 'price_yearly', 'max_branches', 'max_users', 'max_registers', 'sort', 'is_active', 'is_featured'), 'features' => implode("\n", $plan->features ?? []), 'features_en' => implode("\n", $plan->features_en ?? [])]) }}, '{{ route('admin.plans.update', $plan) }}')">تعديل</button>
                 </div>
             </div>
         @endforeach
@@ -37,6 +37,8 @@
         <div><label class="label">الاسم</label><input name="name" class="input" required maxlength="60"></div>
         <div><label class="label">الرمز</label><input name="code" class="input" dir="ltr" required maxlength="30" pattern="[A-Za-z0-9_-]+" placeholder="pro"></div>
         <div class="sm:col-span-2"><label class="label">الوصف المختصر</label><input name="tagline" class="input" maxlength="160"></div>
+        <div><label class="label">الاسم بالإنجليزية</label><input name="name_en" class="input" dir="ltr" maxlength="60" placeholder="Advanced"></div>
+        <div><label class="label">الوصف بالإنجليزية</label><input name="tagline_en" class="input" dir="ltr" maxlength="160"></div>
         <div><label class="label">السعر الشهري</label><input name="price_monthly" type="number" step="0.01" min="0" class="input" required></div>
         <div><label class="label">السعر السنوي</label><input name="price_yearly" type="number" step="0.01" min="0" class="input" required></div>
         <div><label class="label">حد الفروع</label><input name="max_branches" type="number" min="1" class="input" placeholder="بلا حد"></div>
@@ -44,6 +46,7 @@
         <div><label class="label">حد الصناديق</label><input name="max_registers" type="number" min="1" class="input" placeholder="بلا حد"></div>
         <div><label class="label">الترتيب</label><input name="sort" type="number" min="0" class="input"></div>
         <div class="sm:col-span-2"><label class="label">المزايا (ميزة في كل سطر)</label><textarea name="features" rows="6" class="input"></textarea></div>
+        <div class="sm:col-span-2"><label class="label">المزايا بالإنجليزية (اختياري، تظهر في الصفحة الإنجليزية)</label><textarea name="features_en" rows="4" class="input" dir="ltr"></textarea></div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1"> مفعلة (تظهر في صفحة الأسعار)</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_featured" value="1"> مميزة («الأكثر طلبًا»)</label>
     </x-form-dialog>
