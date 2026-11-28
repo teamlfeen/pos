@@ -337,5 +337,5 @@
             qtys.forEach(i => i.addEventListener('input', sync)); sync();
         })();
     </script>
-    @if (session('print_deposit'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(route('deposits.voucher', session('print_deposit'), false)), '_blank'))</script>@endif
+    @if (session('print_deposit'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(route('deposits.voucher', session('print_deposit'), false))))</script>@endif
 </x-layouts.app>

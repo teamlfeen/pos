@@ -5654,5 +5654,7 @@
     "السعر — ": "Price — ",
     "مطلوب لإصدار فاتورة ضريبية للشركة": "Required to issue a tax invoice to a company",
     "يظهر تحت اسم الصنف في نقطة البيع والفاتورة": "Shown under the product name at the POS and on invoices",
-    "التسجيل على بيئة الهيئة الفعلية (الإنتاج).": "Registers on ZATCA’s live environment (production)."
+    "التسجيل على بيئة الهيئة الفعلية (الإنتاج).": "Registers on ZATCA’s live environment (production).",
+    "فتح في صفحة": "Open in a page",
+    "جارٍ التحميل…": "Loading…"
 }

@@ -153,5 +153,5 @@
         </x-form-dialog>
         @if ($errors->any() && old('direction'))<script>addEventListener('DOMContentLoaded', () => document.getElementById(@js(old('direction') === 'in' ? 'dlg-rv' : 'dlg-pv')).showModal())</script>@endif
     @endif
-    @if (session('print_voucher'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(route('vouchers.show', session('print_voucher'), false)), '_blank'))</script>@endif
+    @if (session('print_voucher'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(route('vouchers.show', session('print_voucher'), false))))</script>@endif
 </x-layouts.app>

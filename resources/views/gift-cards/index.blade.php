@@ -95,6 +95,6 @@
         </dialog>
     @endcan
 
-    @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(session('print_url')), '_blank'))</script>@endif
+    @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(session('print_url'))))</script>@endif
     @if ($errors->any() && old('amount'))<script>addEventListener('DOMContentLoaded', () => document.getElementById(@js(old('note') !== null ? 'dlg-promo' : 'dlg-sell')).showModal())</script>@endif
 </x-layouts.app>

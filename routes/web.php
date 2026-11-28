@@ -543,6 +543,7 @@ Route::middleware('auth')->group(function () {
     });
     Route::get('/labels', [LabelController::class, 'index'])->name('labels.index');
     Route::post('/labels/print', [LabelController::class, 'print'])->name('labels.print');
+    Route::get('/labels/print', fn () => redirect()->route('labels.index'))->name('labels.print.get'); // تحديث صفحة الطباعة أو فتحها برابط: ترجع لصفحة الملصقات بدل 405
     Route::get('/serials', [SerialNumberController::class, 'index'])->name('serials.index');
     Route::get('/serials/{serial}', [SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
     Route::get('/batches', [StockBatchController::class, 'index'])->name('batches.index');

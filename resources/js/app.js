@@ -714,3 +714,71 @@ window.printFrame = (url) => {
     document.body.append(f);
     setTimeout(() => f.remove(), 120000);
 };
+
+// المعاينة والطباعة في نافذة داخل الصفحة بدل صفحة جديدة: روابط الطباعة (target=_blank) ونماذجها تُفتح في إطار داخل نافذة،
+// وفيها «طباعة» و«فتح في صفحة» و«إغلاق». رابط عليه data-newtab يبقى في صفحة جديدة.
+const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report)(\/|$)|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
+const printable = (href) => {
+    try { const u = new URL(href, location.href); return u.origin === location.origin && PRINTABLE.test(u.pathname); } catch { return false; }
+};
+window.printDialog = (() => {
+    let dlg, frame, openLink;
+    const build = () => {
+        dlg = document.createElement('dialog');
+        dlg.className = 'pd-dlg';
+        dlg.innerHTML = `
+            <div class="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
+                <h3 class="min-w-0 flex-1 truncate font-bold" data-pd-title>${__('معاينة')}</h3>
+                <button type="button" class="btn btn-primary !py-1.5" data-pd-print>${__('طباعة')}</button>
+                <a class="btn btn-ghost !py-1.5 max-sm:hidden" target="_blank" rel="noopener" data-pd-open data-newtab>${__('فتح في صفحة')}</a>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pd-close aria-label="${__('إغلاق')}">✕</button>
+            </div>
+            <div class="relative flex-1 bg-slate-200 dark:bg-slate-800">
+                <div class="absolute inset-0 grid place-items-center text-sm text-slate-500" data-pd-wait>${__('جارٍ التحميل…')}</div>
+                <iframe name="pd-frame" class="relative size-full border-0 bg-transparent" title="${__('معاينة')}"></iframe>
+            </div>`;
+        document.body.append(dlg);
+        frame = dlg.querySelector('iframe');
+        openLink = dlg.querySelector('[data-pd-open]');
+        dlg.querySelector('[data-pd-close]').onclick = () => dlg.close();
+        dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+        dlg.addEventListener('close', () => { frame.src = 'about:blank'; });
+        dlg.querySelector('[data-pd-print]').onclick = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { window.open(frame.src, '_blank'); } };
+        frame.addEventListener('load', () => {
+            let doc;
+            try { doc = frame.contentDocument; } catch { return; }
+            if (!doc || frame.src === 'about:blank' && !doc.body?.childElementCount) return;
+            dlg.querySelector('[data-pd-wait]').hidden = true;
+            dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
+            const here = frame.contentWindow.location.href;
+            openLink.hidden = !here.startsWith('http'); openLink.href = here;
+            // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
+            doc.querySelectorAll('a').forEach((a) => {
+                if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
+                else if (a.target === '_blank' && printable(a.href)) a.target = '_self';
+            });
+        });
+    };
+    const open = (url = null) => {
+        if (!dlg) build();
+        dlg.querySelector('[data-pd-wait]').hidden = false;
+        dlg.querySelector('[data-pd-title]').textContent = __('معاينة');
+        openLink.hidden = !url; if (url) openLink.href = url;
+        frame.src = url || 'about:blank';
+        if (!dlg.open) dlg.showModal();
+        return frame.name;
+    };
+    return { open };
+})();
+document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[target="_blank"]');
+    if (!a || a.hasAttribute('data-newtab') || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || !printable(a.href)) return;
+    e.preventDefault();
+    window.printDialog.open(a.href);
+});
+document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || f.getAttribute('target') !== '_blank' || !printable(f.getAttribute('action') || location.href)) return;
+    f.target = window.printDialog.open(); // يُرسل النموذج إلى إطار النافذة
+    setTimeout(() => { f.target = '_blank'; });
+});

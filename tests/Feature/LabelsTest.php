@@ -46,6 +46,14 @@ class LabelsTest extends TestCase
         }
     }
 
+    public function test_opening_the_print_url_directly_returns_to_the_builder(): void
+    {
+        // تحديث صفحة الطباعة (أو فتحها برابط) كان يعطي 405
+        $this->actingAs($this->owner)->get('/labels/print')->assertRedirect(route('labels.index'));
+        // والطباعة تُفتح في نافذة داخل الصفحة: النموذج target=_blank وapp.js يحوّله إلى إطار النافذة
+        $this->get(route('labels.index'))->assertOk()->assertSee('target="_blank" id="lblForm"', false);
+    }
+
     public function test_print_renders_copies_with_vat_inclusive_price_unit_barcode_and_batch(): void
     {
         $this->actingAs($this->owner);

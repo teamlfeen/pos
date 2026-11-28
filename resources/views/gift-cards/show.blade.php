@@ -115,5 +115,5 @@
         </x-form-dialog>
         <script>addEventListener('DOMContentLoaded', () => document.getElementById('cn-refund')?.dispatchEvent(new Event('change')))</script>
     @endif
-    @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(session('print_url')), '_blank'))</script>@endif
+    @if (session('print_url'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(session('print_url'))))</script>@endif
 </x-layouts.app>

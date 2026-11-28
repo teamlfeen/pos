@@ -75,5 +75,5 @@
         @include('partials.pay-fields', ['prefix' => 'rf'])
     </x-form-dialog>
     @if ($errors->any() && old('party_id'))<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-deposit').showModal())</script>@endif
-    @if (session('print'))<script>addEventListener('DOMContentLoaded', () => window.open(@js(route('deposits.voucher', session('print'), false)), '_blank'))</script>@endif
+    @if (session('print'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(route('deposits.voucher', session('print'), false))))</script>@endif
 </x-layouts.app>
