@@ -585,7 +585,9 @@ const secTabs = (dlg) => {
     [...body.children].forEach((c) => { if (c.classList.contains('fd-sec')) g++; else if (g >= 0) groups[g].push(c); else groups[0].push(c); });
     const bar = document.createElement('div');
     bar.className = 'tabs fd-tabs'; bar.setAttribute('role', 'tablist');
-    bar.innerHTML = secs.map((s, i) => `<button type="button" role="tab" class="tab" data-i="${i}">${s.textContent.trim()}<span class="tab-count hidden" data-err-count></span></button>`).join('');
+    // كل تاب مرقّم (1، 2، 3…)، والتاب الذي فيه حقول مطلوبة عليه * مثل الحقول نفسها
+    const req = groups.map((els) => els.some((el) => el.matches('[required]') || el.querySelector('[required]')));
+    bar.innerHTML = secs.map((s, i) => `<button type="button" role="tab" class="tab" data-i="${i}"><span class="tab-num">${(i + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')}</span>${s.textContent.trim()}${req[i] ? '<span class="text-rose-500" aria-hidden="true">*</span>' : ''}<span class="tab-count hidden" data-err-count></span></button>`).join('');
     body.before(bar);
     const show = (i) => {
         bar.querySelectorAll('[role=tab]').forEach((t) => { const on = +t.dataset.i === i; t.classList.toggle('tab-on', on); t.setAttribute('aria-selected', on); });

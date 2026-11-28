@@ -1,7 +1,7 @@
 @php use App\Models\Employee; @endphp
 {{-- نافذة الموظف (إضافة/تعديل): openForm('dlg-employee') أو openForm('dlg-employee', values, url) --}}
-<x-form-dialog id="dlg-employee" :label="__('موظف')" :action="route('hr.employees.store')" wide>
-    <h4 class="sm:col-span-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('البيانات الأساسية') }}</h4>
+<x-form-dialog id="dlg-employee" :label="__('موظف')" :action="route('hr.employees.store')" wide :tabs="true">
+    <div class="fd-sec">{{ __('الأساسية') }}</div>
     <div><label class="label">{{ __('الاسم الكامل') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الاسم بالإنجليزية') }}</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('الجنسية') }}</label><select name="nationality" class="input" required>@foreach (Employee::NATIONALITIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
@@ -14,7 +14,7 @@
     <div><label class="label">{{ __('البريد') }}</label><input name="email" type="email" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('الرقم الوظيفي') }}</label><input name="code" class="input" dir="ltr" placeholder="{{ __('تلقائي') }}"></div>
 
-    <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('الوظيفة') }}</h4>
+    <div class="fd-sec">{{ __('الوظيفة') }}</div>
     <div><label class="label">{{ __('المسمى الوظيفي') }}</label><input name="job_title" class="input" placeholder="{{ __('مثال: كاشير، أمين مستودع') }}"></div>
     <div><label class="label">{{ __('نوع العقد') }}</label><select name="employment_type" class="input">@foreach (Employee::EMPLOYMENT_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" required>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} — {{ $b->name }}</option>@endforeach</select></div>
@@ -34,7 +34,7 @@
         </div>
     @endif
 
-    <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('الهوية والإقامة') }}</h4>
+    <div class="fd-sec">{{ __('الهوية') }}</div>
     <div><label class="label">{{ __('نوع الهوية') }}</label><select name="id_type" class="input">@foreach (Employee::ID_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('رقم الهوية / الإقامة') }}</label><input name="id_number" class="input" dir="ltr" inputmode="numeric" maxlength="10"></div>
     <div><label class="label">{{ __('انتهاء الهوية / الإقامة') }}</label><input name="id_expiry" type="date" class="input"></div>
@@ -44,7 +44,7 @@
     <div><label class="label">{{ __('انتهاء رخصة العمل') }}</label><input name="work_permit_expiry" type="date" class="input"></div>
     <div></div>
 
-    <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('التأمين الطبي والتأمينات الاجتماعية') }}</h4>
+    <div class="fd-sec">{{ __('التأمينات') }}</div>
     <div><label class="label">{{ __('شركة التأمين الطبي') }}</label><input name="insurance_provider" class="input" placeholder="{{ __('مثال: بوبا، التعاونية') }}"></div>
     <div class="grid grid-cols-2 gap-2">
         <div><label class="label">{{ __('الفئة') }}</label><select name="insurance_class" class="input"><option value="">—</option>@foreach (Employee::INSURANCE_CLASSES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
@@ -54,7 +54,7 @@
     <div><label class="label">{{ __('رقم التأمينات (GOSI)') }}</label><input name="gosi_number" class="input" dir="ltr"></div>
     <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input type="hidden" name="gosi_registered" value="0"><input type="checkbox" name="gosi_registered" value="1" checked> {{ __('مسجّل في التأمينات الاجتماعية (السعودي 9.75% من الأساسي+السكن على الموظف و11.75% على المنشأة، وغير السعودي 2% على المنشأة)') }}</label>
 
-    <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('الراتب') }}</h4>
+    <div class="fd-sec">{{ __('الراتب') }}</div>
     <div><label class="label">{{ __('الراتب الأساسي') }}</label><input name="basic_salary" type="number" step="0.01" min="0" class="input" required></div>
     <div><label class="label">{{ __('بدل السكن') }}</label><input name="housing_allowance" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
     <div><label class="label">{{ __('بدل النقل') }}</label><input name="transport_allowance" type="number" step="0.01" min="0" class="input" placeholder="0"></div>
@@ -62,7 +62,7 @@
     <div><label class="label">{{ __('البنك') }}</label><input name="bank_name" class="input"></div>
     <div><label class="label">{{ __('الآيبان') }}</label><input name="iban" class="input" dir="ltr" placeholder="SA0000000000000000000000"></div>
 
-    <h4 class="sm:col-span-2 mt-2 border-b border-slate-200 pb-1 text-sm font-bold text-slate-500 dark:border-slate-800">{{ __('الدوام والإجازات') }}</h4>
+    <div class="fd-sec">{{ __('الدوام') }}</div>
     <div class="grid grid-cols-2 gap-2">
         <div><label class="label">{{ __('بداية الدوام') }}</label><input name="shift_start" type="time" class="input" value="09:00" required></div>
         <div><label class="label">{{ __('نهاية الدوام') }}</label><input name="shift_end" type="time" class="input" value="17:00" required></div>
