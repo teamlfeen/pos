@@ -7,6 +7,7 @@ use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\GiftCard;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\Party;
 use App\Models\PriceList;
 use App\Models\Product;
@@ -79,10 +80,13 @@ class SaleService
             $payments = array_map(fn ($p) => $p['method'] === 'cash' ? $p + ['custody_account_id' => (int) $extra['custody_account_id']] : $p, $payments);
         }
         $locationId = $data['location_id'] ?? $register->location_id;
+        $lines = $this->releaseLocations($est->id, (int) $locationId, array_values($data['items']), $lines);
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {
-            // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف
-            Reservations::assertAvailable((int) $locationId, $lines, $extra['quotation_id'] ?? null, $extra['online_order_id'] ?? null);
+            // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف (لكل مكان صرف على حدة)
+            foreach (collect($lines)->groupBy(fn ($l) => $l['location_id'] ?? (int) $locationId) as $from => $group) {
+                Reservations::assertAvailable((int) $from, $group->all(), $extra['quotation_id'] ?? null, $extra['online_order_id'] ?? null);
+            }
         }
 
         // الشبكة المربوطة: نخصم من الجهاز قبل إصدار الفاتورة، ولو رُفضت ما تنصدر
@@ -145,15 +149,16 @@ class SaleService
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
                 $item = $invoice->items()->create($line);
+                $from = $line['location_id'] ?? $locationId; // سطر يُصرف من مستودع أو فرع آخر (ورقة فسح)
                 if ($product->isBundle()) {
                     // الطقم يخصم مكوناته (والتكلفة تدخل القيد من حركاتها)
                     foreach ($product->components as $c) {
-                        $this->stock->move($locationId, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
+                        $this->stock->move($from, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
                     }
 
                     continue;
                 }
-                $movement = $this->stock->move($locationId, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative,
+                $movement = $this->stock->move($from, $product, -$line['quantity'] * (float) $line['unit_factor'], 'sale', $invoice, $user, (float) $product->cost, $allowNegative,
                     $product->track_serials ? ['serials' => $line['serials'] ?? []] : null);
                 // القطع اللي انباعت فعلًا (المختارة أو الأقدم) تنحفظ على السطر للفاتورة والضمان
                 if ($product->track_serials && ($sold = SerialService::forMovement($movement))) {
@@ -171,6 +176,26 @@ class SaleService
 
             return $invoice->load('items', 'payments');
         });
+    }
+
+    /**
+     * مكان الصرف لكل سطر (items[].location_id): فارغ أو موقع الفاتورة = null، وغيره لازم يكون
+     * مكانًا فعالًا في المنشأة — العميل يستلمه من هناك بورقة فسح.
+     */
+    private function releaseLocations(int $establishmentId, int $invoiceLocationId, array $items, array $lines): array
+    {
+        $ids = collect($items)->pluck('location_id')->filter()->map(fn ($id) => (int) $id)->reject(fn ($id) => $id === $invoiceLocationId)->unique();
+        $valid = $ids->isEmpty() ? collect() : Location::where('is_active', true)->whereIn('id', $ids)
+            ->whereHas('branch', fn ($b) => $b->where('establishment_id', $establishmentId))->pluck('id');
+        if ($ids->diff($valid)->isNotEmpty()) {
+            throw ValidationException::withMessages(['items' => __('مكان الصرف غير موجود أو موقوف.')]);
+        }
+        foreach ($lines as $i => &$line) {
+            $from = (int) ($items[$i]['location_id'] ?? 0);
+            $line['location_id'] = $from && $from !== $invoiceLocationId ? $from : null;
+        }
+
+        return $lines;
     }
 
     /** تسعير الأسطر بنفس قواعد نقطة البيع (العروض والضريبة وسعر الفرع) — لعرض السعر */

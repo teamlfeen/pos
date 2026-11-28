@@ -107,6 +107,11 @@ class Invoice extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function releaseSlips(): HasMany
+    {
+        return $this->hasMany(ReleaseSlip::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);

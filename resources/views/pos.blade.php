@@ -445,10 +445,23 @@
         </div>
     </dialog>
 
+    <dialog id="locDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="locTitle">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h2 id="locTitle" class="text-lg font-bold">{{ __('مكان الصرف') }}</h2>
+                <p id="locName" class="truncate text-sm text-slate-500"></p>
+            </div>
+            <button type="button" class="text-slate-500" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <p class="mt-2 text-xs text-slate-500">{{ __('اختر مستودعًا أو فرعًا آخر إن كان العميل سيستلم الصنف من هناك، وتُطبع له ورقة فسح مع الفاتورة.') }}</p>
+        <div id="locList" class="mt-3 space-y-2"></div>
+    </dialog>
+
     <dialog id="done" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
         <div class="text-lg font-bold">{{ __('تم إصدار الفاتورة') }} <span id="dNum" dir="ltr"></span></div>
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
         <div id="dPts" class="mt-1 hidden text-sm text-slate-500"></div>
+        <div id="dRel" class="mt-4 hidden rounded-xl border border-slate-300 p-3 text-start dark:border-slate-600"></div>
         <div class="mt-4 grid grid-cols-2 gap-2">
             <a id="dPrint" target="_blank" class="btn btn-primary">{{ __('طباعة حرارية') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
@@ -472,6 +485,7 @@
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
+        const REG_LOC = {{ (int) $register->location_id }}; // موقع الصندوق: غيره يُصرف بورقة فسح
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
@@ -765,9 +779,44 @@
         function shortages() {
             if (ALLOW_NEG) return {};
             const need = {};
-            cart.forEach(l => need[l.id] = (need[l.id] || 0) + l.qty * (l.factor || 1));
+            cart.forEach(l => { if (!l.loc) need[l.id] = (need[l.id] || 0) + l.qty * (l.factor || 1); }); // سطر من مستودع آخر يفحصه الخادم
             return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + (hold[p.id] || 0) + 0.0005).map(p => [p.id, p]));
         }
+        // مكان الصرف: سطر يستلمه العميل من مستودع أو فرع آخر (ورقة فسح)
+        function relBtn(l, i) {
+            const p = products.find(x => x.id === l.id);
+            if (!p?.stocked || p.bundle || l.track) return '';
+            return l.loc
+                ? `<button type="button" data-loc="${i}" class="badge gap-1 whitespace-nowrap border border-slate-400 !text-[11px] font-semibold dark:border-slate-500" title="${__('يُصرف من')} ${esc(l.loc.name)} · ${__('تغيير مكان الصرف')}">📦 ${__('من')} ${esc(l.loc.name)}</button>`
+                : `<button type="button" data-loc="${i}" class="text-slate-400 hover:text-slate-700 hover:underline dark:hover:text-slate-200">📦 ${__('مكان الصرف')}</button>`;
+        }
+        let locLine = null;
+        function pickLoc(i) {
+            const l = cart[i]; if (!l) return;
+            locLine = l;
+            const qtyTxt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3}), need = l.qty * (l.factor || 1);
+            $('locName').textContent = l.name + ' · ' + qtyTxt(l.qty) + ' ' + l.unit;
+            $('locList').innerHTML = `<p class="text-sm text-slate-500">${__('جارٍ تحميل التوفر…')}</p>`;
+            $('locDlg').showModal();
+            const row = (id, title, sub, avail, cur) => `<button type="button" data-lid="${id}" data-lname="${esc(title)}" class="flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-start ${cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-slate-100 dark:ring-slate-100' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
+                <span class="min-w-0"><span class="block font-semibold">${esc(title)}</span><span class="block text-xs text-slate-500">${esc(sub)}</span></span>
+                ${avail === null ? '' : `<span class="whitespace-nowrap tabular-nums ${avail + 0.0005 < need ? 'text-rose-600' : 'font-semibold'}">${qtyTxt(avail)} ${esc(products.find(x => x.id === l.id)?.unit || '')}</span>`}</button>`;
+            fetch(`{{ url('/pos/availability') }}/${l.id}`, {headers: {Accept: 'application/json'}})
+                .then(r => r.ok ? r.json() : Promise.reject())
+                .then(d => {
+                    if (locLine !== l) return;
+                    const others = d.locations.filter(x => x.location_id !== REG_LOC && x.available > 0);
+                    $('locList').innerHTML = row('', __('من الصندوق'), __('موقع الفاتورة، بلا ورقة فسح'), d.locations.find(x => x.location_id === REG_LOC)?.available ?? 0, !l.loc)
+                        + (others.length ? others.map(x => row(x.location_id, x.location, [x.branch, x.type].filter(Boolean).join(' · '), x.available, l.loc?.id === x.location_id)).join('') : `<p class="text-sm text-slate-500">${__('لا يوجد هذا الصنف في مكان آخر.')}</p>`);
+                })
+                .catch(() => { $('locList').innerHTML = `<p class="text-sm text-rose-600">${online ? __('تعذّر تحميل توفر الفروع.') : __('عرض توفر الفروع يحتاج إلى اتصال.')}</p>`; });
+        }
+        $('locList').addEventListener('click', e => {
+            const b = e.target.closest('[data-lid]'); if (!b || !locLine) return;
+            locLine.loc = b.dataset.lid ? {id: +b.dataset.lid, name: b.dataset.lname} : null;
+            $('locDlg').close(); render();
+        });
+
         function render() {
             reprice(); renderApproval(); renderGoal();
             const short = shortages();
@@ -779,7 +828,8 @@
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="tabular-nums text-slate-500 sm:hidden">${money(l.price)} / ${esc(l.unit)}</span>
-                            ${short[l.id] ? `<span class="font-semibold text-rose-600">${__('المتوفر :x فقط').replace(':x', Math.max(0, short[l.id].stock) + ' ' + esc(short[l.id].unit))}</span>` : ''}
+                            ${relBtn(l, i)}
+                            ${short[l.id] && !l.loc ? `<span class="font-semibold text-rose-600">${__('المتوفر :x فقط').replace(':x', Math.max(0, short[l.id].stock) + ' ' + esc(short[l.id].unit))}</span>` : ''}
                             ${(pr => pr ? `<span class="font-semibold text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></span>` : '')(promoFor(l))}
                             ${l.warranty ? `<span class="badge !text-[11px]">${__('ضمان :x شهر').replace(':x', l.warranty.months)} · ${l.warranty.by === 'agent' ? __('الوكيل') : __('المحل')}</span>` : ''}
                         </div>
@@ -1134,7 +1184,7 @@
 
         function afterSale(data) {
             const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
-            products.forEach(p => { const l = cart.filter(c => c.id === p.id).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l + (hold[p.id] || 0)) * 1000) / 1000; });
+            products.forEach(p => { const l = cart.filter(c => c.id === p.id && !c.loc).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l + (hold[p.id] || 0)) * 1000) / 1000; });
             const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
             if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
             if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
@@ -1200,7 +1250,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -1221,6 +1271,9 @@
                 if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0 || data.goal_rewards?.length));
                 if (data.goal_rewards?.length) { goalFor = null; }
+                const rel = data.release_slips || [];
+                $('dRel').classList.toggle('hidden', !rel.length);
+                $('dRel').innerHTML = rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') : '';
                 afterSale(data);
                 $('done').showModal();
                 if (AUTO_PRINT) printFrame(data.print_url);
@@ -1913,6 +1966,7 @@
             render();
             if (f === 'discount' && needsApproval()) askApproval(+i, prev);
         });
+        $('dRel').addEventListener('click', e => { const b = e.target.closest('[data-rel]'); if (b) printFrame(b.dataset.rel); });
         $('cart').addEventListener('click', e => {
             const b = e.target.closest('[data-step]'); if (!b) return;
             const l = cart[+b.dataset.si]; if (!l || l.track) return;
@@ -1972,7 +2026,7 @@
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i], before = snap(l); l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); auditLine({...l, item: l.name + ' · ' + e.target.dataset.sn}, before); render(); } });
-        $('cart').addEventListener('click', e => { const i = e.target.dataset.del; if (i !== undefined) { const l = cart[i], before = snap(l); cart.splice(i, 1); auditLine({...l, qty: 0}, before); render(); } });
+        $('cart').addEventListener('click', e => { const lb = e.target.closest('[data-loc]'); if (lb) return pickLoc(+lb.dataset.loc); const i = e.target.dataset.del; if (i !== undefined) { const l = cart[i], before = snap(l); cart.splice(i, 1); auditLine({...l, qty: 0}, before); render(); } });
         $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => {
             const f = e.target.closest('[data-pfill]');

@@ -43,7 +43,7 @@
                     <tbody>
                     @foreach ($invoice->items as $item)
                         <tr>
-                            <td>{{ $item->name }}@if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
+                            <td>{{ $item->name }}@if ($item->location)<div class="text-xs text-slate-500">📦 {{ __('يُصرف من :place', ['place' => $item->location->name.($item->location->branch?->name ? ' · '.$item->location->branch->name : '')]) }}</div>@endif @if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
                             <td class="tabular-nums whitespace-nowrap">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>
@@ -121,6 +121,27 @@
         </div>
 
         <div class="space-y-4">
+            @if ($releaseGroups->isNotEmpty())
+                <div class="card space-y-3" id="release-slips">
+                    <div>
+                        <div class="font-bold">{{ __('أوراق الفسح') }}</div>
+                        <p class="text-xs text-slate-500">{{ __('يستلم بها العميل الأصناف من مكان صرفها، ورقة لكل مكان.') }}</p>
+                    </div>
+                    @foreach ($releaseGroups as $g)
+                        @php $slip = $invoice->releaseSlips->firstWhere('location_id', $g['location']->id); @endphp
+                        <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                            <div class="font-semibold">{{ $g['location']->name }}</div>
+                            <div class="text-xs text-slate-500">{{ $g['location']->branch?->name }} · {{ __('عدد الأصناف :n', ['n' => $g['items']->count()]) }}</div>
+                            @if ($slip)<div class="mt-1 text-xs text-slate-500" title="{{ __('آخر طباعة') }} {{ $slip->last_printed_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}"><bdi dir="ltr" class="font-semibold text-slate-700 dark:text-slate-300">{{ $slip->number }}</bdi> · {{ __('طُبعت :n', ['n' => $slip->prints]) }}</div>@endif
+                            <div class="mt-2 grid grid-cols-2 gap-2">
+                                <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $g['location']->id, 'format' => 'thermal']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('حرارية') }}</a>
+                                <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $g['location']->id, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">A4</a>
+                            </div>
+                        </div>
+                    @endforeach
+                    @if ($releaseGroups->count() > 1)<a href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost w-full text-sm">{{ __('طباعة كل الأوراق (A4)') }}</a>@endif
+                </div>
+            @endif
             <div class="card space-y-2">
                 <div class="font-bold">{{ __('إخراج الفاتورة') }}</div>
                 <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary w-full">{{ __('طباعة حرارية 80 ملم') }}</a>

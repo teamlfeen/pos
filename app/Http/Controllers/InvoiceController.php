@@ -9,8 +9,10 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
+use App\Services\ReleaseSlips;
 use App\Services\ReturnService;
 use App\Support\InvoicePdf;
+use App\Support\Barcode;
 use App\Support\InvoiceView;
 use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
@@ -65,7 +67,7 @@ class InvoiceController extends Controller
     public function show(Request $request, Invoice $invoice): View
     {
         $this->authorizeInvoice($request, $invoice);
-        $invoice->load('items', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice');
+        $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');
 
@@ -73,6 +75,7 @@ class InvoiceController extends Controller
             'invoice' => $invoice,
             'returned' => $returned,
             'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
+            'releaseGroups' => ReleaseSlips::for($invoice),
             'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             // قادم من استدعاء منتج: نافذة المرتجع تُفتح بسطر القطعة وسبب الاستدعاء
@@ -98,6 +101,38 @@ class InvoiceController extends Controller
         return view('invoices.thermal', InvoiceView::data($invoice) + [
             'width' => in_array($width, [58, 80], true) ? $width : 80,
             'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width]),
+            'backUrl' => route('invoices.show', $invoice),
+        ]);
+    }
+
+    /** ورقة الفسح: ?location= لمكان واحد (بدونه كل الأماكن)، وformat=a4|thermal و width=58|80 */
+    public function releaseSlip(Request $request, Invoice $invoice): View
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $groups = ReleaseSlips::for($invoice);
+        if ($request->filled('location')) {
+            $groups = $groups->where('location.id', $request->integer('location'))->values();
+        }
+        abort_if($groups->isEmpty(), 404);
+        $user = $request->user();
+        $slips = $groups->map(function ($g) use ($invoice, $user) {
+            $slip = $invoice->releaseSlips()->where('location_id', $g['location']->id)->first();
+            // إعادة فتح نفس الصفحة خلال دقيقتين (معاينة ثم طباعة) ما تُحسب نسخة جديدة
+            $recent = $slip && $slip->printed_by === $user->id && $slip->last_printed_at?->gt(now()->subMinutes(2));
+
+            return $g + ['slip' => $recent ? $slip : ReleaseSlips::printed($invoice, $g['location'], $user)];
+        });
+        $format = $request->query('format', $invoice->cashRegister?->printer_type === 'a4' ? 'a4' : 'thermal');
+        $width = (int) $request->query('width', $invoice->cashRegister?->printer_type === 'thermal58' ? 58 : 80);
+        $invoice->loadMissing('establishment', 'branch', 'party', 'user', 'cashRegister');
+
+        return view('invoices.release-slip', [
+            'invoice' => $invoice,
+            'est' => $invoice->establishment,
+            'slips' => $slips,
+            'format' => $format === 'a4' ? 'a4' : 'thermal',
+            'width' => in_array($width, [58, 80], true) ? $width : 80,
+            'barcode' => Barcode::code128DataUri($invoice->number, 40),
             'backUrl' => route('invoices.show', $invoice),
         ]);
     }

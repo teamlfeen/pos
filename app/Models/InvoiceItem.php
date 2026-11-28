@@ -65,4 +65,10 @@ class InvoiceItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    /** مكان الصرف لو غير موقع الفاتورة (ورقة فسح) */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
 }

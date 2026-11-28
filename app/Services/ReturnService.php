@@ -101,8 +101,11 @@ class ReturnService
 
             foreach ($lines as $line) {
                 $item = $line['item'];
+                // سطر صُرف من مستودع أو فرع آخر يرجع لمكانه، إلا لو حُدد مكان الاستلام صراحة
+                $back = empty($data['location_id']) && $item->location_id ? (int) $item->location_id : (int) $note->location_id;
                 $noteItem = $note->items()->create([
                     'product_id' => $item->product_id,
+                    'location_id' => $back !== (int) $note->location_id ? $back : null,
                     'original_item_id' => $item->id,
                     'name' => $item->name,
                     'quantity' => $line['quantity'],
@@ -125,13 +128,13 @@ class ReturnService
                     $parts = Product::whereIn('id', array_column($item->components, 'product_id'))->get()->keyBy('id');
                     foreach ($item->components as $c) {
                         if ($part = $parts[$c['product_id']] ?? null) {
-                            $this->stock->move($note->location_id, $part, $line['quantity'] * $factor * (float) $c['quantity'], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
+                            $this->stock->move($back, $part, $line['quantity'] * $factor * (float) $c['quantity'], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
                         }
                     }
                     $noteItem->update(['components' => $item->components]);
                 } elseif ($item->product) {
                     $factor = (float) $item->unit_factor ?: 1;
-                    $movement = $this->stock->move($note->location_id, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
+                    $movement = $this->stock->move($back, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
                     if ($item->product->track_serials && ($back = SerialService::forMovement($movement))) {
                         $noteItem->update(['serials' => $back, 'serial_number' => mb_substr(implode(', ', $back), 0, 100)]);
                     }

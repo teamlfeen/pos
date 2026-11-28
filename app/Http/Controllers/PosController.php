@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Services\AdvanceService;
 use App\Services\AccountTransferService;
 use App\Services\Loyalty;
+use App\Services\ReleaseSlips;
 use App\Services\OnlineOrderService;
 use App\Services\PosApprovalService;
 use App\Services\PriceLists;
@@ -520,6 +521,7 @@ class PosController extends Controller
             'show_url' => route('invoices.show', $invoice),
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
+            'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
@@ -563,6 +565,7 @@ class PosController extends Controller
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.location_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
