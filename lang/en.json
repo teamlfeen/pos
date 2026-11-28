@@ -5775,5 +5775,13 @@
     "وصف العنوان (اختياري)": "Address description (optional)",
     "مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي": "e.g. Al Yasmin Mall, next to SNB, ground floor",
     "يظهر تحت العنوان في الفاتورة.": "Shown under the address on the invoice.",
-    "العنوان: عنوان المنشأة": "Address: business address"
+    "العنوان: عنوان المنشأة": "Address: business address",
+    "رسالة التذييل (اختيارية)": "Footer message (optional)",
+    "مثل: رسالة تضامن، أو إعلان عن عرض أو فرع جديد": "e.g. a solidarity message, or an announcement of an offer or a new branch",
+    "تُطبع في آخر الفاتورة الحرارية وA4 تحت الرسالة الختامية.": "Printed at the end of thermal and A4 invoices, under the closing message.",
+    "شعار المنشأة": "Business logo",
+    "الشعار": "Logo",
+    "حذف الشعار": "Remove logo",
+    "PNG أو JPG حتى 1 ميجابايت. يظهر في وسط رأس فاتورة A4 وأعلى الإيصال الحراري، والأفضل خلفية بيضاء.": "PNG or JPG up to 1 MB. Shown in the centre of the A4 invoice header and at the top of the thermal receipt; a white background works best.",
+    "مشاركة PDF": "Share PDF"
 }

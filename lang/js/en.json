@@ -597,5 +597,7 @@
     "وصف العنوان (اختياري)": "Address description (optional)",
     "مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي": "e.g. Al Yasmin Mall, next to SNB, ground floor",
     "يظهر تحت العنوان في الفاتورة.": "Shown under the address on the invoice.",
-    "العنوان: عنوان المنشأة": "Address: business address"
+    "العنوان: عنوان المنشأة": "Address: business address",
+    "مشاركة PDF": "Share PDF",
+    "نسخ رابط PDF": "Copy PDF link"
 }
