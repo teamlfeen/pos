@@ -36,7 +36,8 @@
             <div class="mt-2 space-y-1 text-sm">
                 <div>@if ($party->phone)<a href="tel:{{ $party->phone }}" dir="ltr" class="font-semibold hover:underline">{{ $party->phone }}</a>@else<span class="text-slate-400">{{ __('بدون جوال') }}</span>@endif</div>
                 @if ($party->vat_number)<div class="text-slate-500">{{ __('الرقم الضريبي') }} <span dir="ltr" class="tabular-nums">{{ $party->vat_number }}</span></div>@endif
-                @if ($party->iban)<div class="text-slate-500">{{ __('الآيبان') }} <span dir="ltr" class="tabular-nums">{{ trim(chunk_split($party->iban, 4, ' ')) }}</span></div>@endif
+                @php $mainPm = $party->paymentMethods->first(); @endphp
+                @if ($mainPm)<div class="truncate text-slate-500" title="{{ $mainPm->typeLabel() }} {{ $mainPm->line() }}">{{ $mainPm->typeLabel() }}@if ($mainPm->line()): <span dir="ltr" class="tabular-nums">{{ $mainPm->line() }}</span>@endif</div>@endif
                 @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
                 @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>
                 @elseif ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
@@ -75,6 +76,7 @@
             @if ($showLoyalty)<button type="button" role="tab" class="tab" data-tab="loyalty">{{ __('نقاط الولاء') }}</button>@endif
             @if ($showPerf)<button type="button" role="tab" class="tab" data-tab="perf">{{ __('أداء المورد') }}</button>@endif
             @foreach ($addrTabs as $tabKey => [$aKind, $aTitle])<button type="button" role="tab" class="tab" data-tab="{{ $tabKey }}">{{ $aTitle }} <span class="tab-count">{{ $party->addresses->where('kind', $aKind)->count() }}</span></button>@endforeach
+            <button type="button" role="tab" class="tab" data-tab="payment-methods">{{ __('طرق الدفع') }} <span class="tab-count">{{ $party->paymentMethods->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="share">{{ __('رابط الكشف') }}</button>
         </div>
 
@@ -258,6 +260,42 @@
             </section>
         @endforeach
 
+        <section data-panel="payment-methods" role="tabpanel" hidden>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <div class="text-sm text-slate-500">{{ $party->is_supplier && ! $party->is_customer ? __('كيف ندفع للمورد: حساباته البنكية ومحافظه وغيرها — الافتراضية تظهر في ملخصه') : __('كيف يدفع العميل أو نرد له المبالغ: حساباته البنكية ومحافظه وغيرها') }}</div>
+                <button type="button" class="btn btn-primary shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm" onclick='openForm("dlg-pm")'>+ {{ __('طريقة دفع') }}</button>
+            </div>
+            @if ($party->paymentMethods->isEmpty())
+                <div class="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد طرق دفع بعد.') }}</div>
+            @else
+                <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    @foreach ($party->paymentMethods as $pm)
+                        <div @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $pm->is_default, 'border-slate-200 dark:border-slate-800' => ! $pm->is_default])>
+                            <div class="flex items-center gap-2">
+                                <div class="min-w-0 flex-1 truncate font-semibold">{{ $pm->typeLabel() }}@if ($pm->provider) · {{ $pm->provider }}@endif</div>
+                                @if ($pm->is_default)<span class="badge">{{ __('الافتراضية') }}</span>@endif
+                            </div>
+                            @if ($pm->iban)<div class="mt-1 text-sm tabular-nums" dir="ltr">{{ trim(chunk_split($pm->iban, 4, ' ')) }}</div>@endif
+                            @if ($pm->account_number)<div class="mt-1 text-xs text-slate-500">{{ $pm->type === 'wallet' ? __('رقم المحفظة') : __('رقم الحساب') }} <span dir="ltr" class="tabular-nums">{{ $pm->account_number }}</span></div>@endif
+                            @if ($pm->account_name)<div class="mt-1 text-xs text-slate-500">{{ $pm->type === 'cheque' ? __('يُكتب الشيك باسم') : __('صاحب الحساب') }}: {{ $pm->account_name }}</div>@endif
+                            @if ($pm->notes)<div class="mt-1 text-xs text-slate-500">{{ $pm->notes }}</div>@endif
+                            <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
+                                <button type="button" class="text-slate-500 hover:text-slate-900 dark:hover:text-white" onclick='openForm("dlg-pm", {{ json_encode($pm->only(\App\Models\PartyPaymentMethod::FIELDS) + ['is_default' => $pm->is_default]) }}, "{{ route('parties.payment-methods.update', [$party, $pm]) }}")'>{{ __('تعديل') }}</button>
+                                @if ($pm->iban)<button type="button" class="text-slate-500 hover:text-slate-900 dark:hover:text-white" onclick="navigator.clipboard?.writeText(@js($pm->iban)).then(() => this.textContent = __('تم النسخ ✓'))">{{ __('نسخ الآيبان') }}</button>@endif
+                                @unless ($pm->is_default)
+                                    <form method="POST" action="{{ route('parties.payment-methods.update', [$party, $pm]) }}">@csrf @method('PUT')
+                                        @foreach ($pm->only(\App\Models\PartyPaymentMethod::FIELDS) as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
+                                        <input type="hidden" name="is_default" value="1"><button class="text-slate-500 hover:text-slate-900 dark:hover:text-white">{{ __('اجعلها الافتراضية') }}</button>
+                                    </form>
+                                @endunless
+                                <form method="POST" action="{{ route('parties.payment-methods.destroy', [$party, $pm]) }}" class="ms-auto" onsubmit="return confirm(@js(__('حذف طريقة الدفع «:type»؟', ['type' => $pm->typeLabel()])))">@csrf @method('DELETE')<button class="text-rose-600 hover:underline">{{ __('حذف') }}</button></form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
         <section data-panel="share" role="tabpanel" hidden class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <div class="font-semibold">{{ __('رابط كشف الحساب') }}</div>
@@ -296,6 +334,17 @@
             <label class="fd-check sm:col-span-2"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1"><span><span class="block font-medium">{{ $aKind === 'branch' ? __('الفرع الافتراضي') : __('العنوان الافتراضي') }}</span><span class="text-xs text-slate-500">{{ $aKind === 'branch' ? __('يُختار تلقائيًا في أوامر الشراء') : __('يُختار تلقائيًا في أوامر البيع') }}</span></span></label>
         </x-form-dialog>
     @endforeach
+
+    {{-- طريقة الدفع: الحقول حسب النوع — البنك (الآيبان إلزامي، واسم البنك يُعرف من الآيبان)، والمحفظة (المزود والرقم)، والشيك (المستفيد) --}}
+    <x-form-dialog id="dlg-pm" :label="__('طريقة دفع')" :action="route('parties.payment-methods.store', $party)">
+        <div class="sm:col-span-2"><label class="label" for="pm-type">{{ __('النوع') }}</label><select id="pm-type" name="type" class="input">@foreach (\App\Models\PartyPaymentMethod::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block"><label class="label" for="pm-iban">{{ __('الآيبان') }} <span class="text-rose-500">*</span></label><input id="pm-iban" name="iban" class="input" dir="ltr" maxlength="34" placeholder="SA00 0000 0000 0000 0000 0000"></div>
+        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-provider"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input id="pm-provider" name="provider" class="input" maxlength="100" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>
+        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-number"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('رقم الحساب (اختياري)') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('رقم المحفظة') }} <span class="text-rose-500">*</span></span></label><input id="pm-number" name="account_number" class="input" dir="ltr" maxlength="40"></div>
+        <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block [form:has(select[name=type]_option[value=cheque]:checked)_&]:block"><label class="label" for="pm-holder"><span class="[form:has(select[name=type]_option[value=cheque]:checked)_&]:hidden">{{ __('اسم صاحب الحساب') }}</span><span class="hidden [form:has(select[name=type]_option[value=cheque]:checked)_&]:inline">{{ __('يُكتب الشيك باسم') }}</span></label><input id="pm-holder" name="account_name" class="input" maxlength="150" placeholder="{{ $party->name }}"></div>
+        <div class="sm:col-span-2"><label class="label" for="pm-notes">{{ __('ملاحظات') }}</label><input id="pm-notes" name="notes" class="input" maxlength="255" placeholder="{{ __('مثل: للدفعات فوق 10,000 فقط') }}"></div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="is_default" value="0"><input type="checkbox" name="is_default" value="1"><span><span class="block font-medium">{{ __('طريقة الدفع الافتراضية') }}</span><span class="text-xs text-slate-500">{{ __('تظهر في ملخص الطرف وتصدير القائمة') }}</span></span></label>
+    </x-form-dialog>
 
     @if ($showLoyalty)
     @can('settings')

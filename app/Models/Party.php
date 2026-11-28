@@ -26,6 +26,14 @@ class Party extends Model
                 $p->code = static::nextCode((int) $p->establishment_id, $p->is_supplier && ! $p->is_customer ? 'S-' : 'C-');
             }
         });
+        // آيبان وصل من الاستيراد أو الـ API يصير طريقة دفع «تحويل بنكي» (طرق الدفع تُدار من صفحة الطرف)
+        static::saved(function (Party $p) {
+            if ($p->wasChanged('iban') || $p->wasRecentlyCreated) {
+                if ($p->iban && ! $p->paymentMethods()->where('iban', $p->iban)->exists()) {
+                    $p->paymentMethods()->create(['type' => 'bank', 'provider' => PartyPaymentMethod::bankFromIban($p->iban), 'account_name' => $p->name, 'iban' => $p->iban, 'is_default' => ! $p->paymentMethods()->where('is_default', true)->exists()]);
+                }
+            }
+        });
     }
 
     /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */
@@ -92,6 +100,12 @@ class Party extends Model
         $this->forceFill(['statement_token' => Str::random(40)])->save();
 
         return $this->statementUrl();
+    }
+
+    /** طرق الدفع (تحويل بنكي، محفظة، شيك…)، الافتراضية أولًا */
+    public function paymentMethods(): HasMany
+    {
+        return $this->hasMany(PartyPaymentMethod::class)->orderByDesc('is_default')->orderBy('id');
     }
 
     /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولًا */

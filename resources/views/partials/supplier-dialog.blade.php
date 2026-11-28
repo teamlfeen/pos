@@ -25,7 +25,6 @@
 
     <div class="fd-sec">{{ __('الدفع') }}</div>
     <div><label class="label" for="sd-terms">{{ __('مدة السداد (يوم)') }}</label><input id="sd-terms" name="payment_terms_days" type="number" min="0" max="365" step="1" class="input" dir="ltr" placeholder="{{ __('0 = نقدي') }}"></div>
-    <div><label class="label" for="sd-iban">{{ __('الآيبان') }}</label><input id="sd-iban" name="iban" class="input" dir="ltr" maxlength="34" placeholder="SA00 0000 0000 0000 0000 0000"></div>
     @include('partials.party-opening', ['p' => 'sd', 'debitFirst' => false])
     <div class="sm:col-span-2"><label class="label" for="sd-notes">{{ __('ملاحظات') }}</label><textarea id="sd-notes" name="notes" rows="2" class="input" placeholder="{{ __('شروط التوريد، أيام الزيارة… (للموظفين فقط)') }}"></textarea></div>
     <label class="fd-check sm:col-span-2"><input type="hidden" name="is_customer" value="0"><input type="checkbox" name="is_customer" value="1"><span><span class="block font-medium">{{ __('نبيع له أيضًا (عميل)') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار، ورصيده واحد') }}</span></span></label>
