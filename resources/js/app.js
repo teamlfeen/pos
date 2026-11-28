@@ -77,7 +77,7 @@ const ws = (() => {
 
     // تعديلات ما انحفظت: نسأل قبل ترك الصفحة لتاب ثاني
     let dirty = false;
-    document.addEventListener('input', (e) => { const f = e.target.closest('form'); if (f && (f.method || '').toLowerCase() === 'post' && !f.closest('dialog')) dirty = true; });
+    document.addEventListener('input', (e) => { const f = e.target.closest('form'); if (f && (f.getAttribute('method') || '').toLowerCase() === 'post' && !f.closest('dialog')) dirty = true; });
     document.addEventListener('submit', () => { dirty = false; });
     const leave = () => !dirty || confirm(__('توجد تعديلات لم تُحفظ في هذه الشاشة. هل تريد المغادرة؟'));
 

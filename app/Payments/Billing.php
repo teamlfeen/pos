@@ -257,7 +257,7 @@ class Billing
 
                 return false;
             }
-            $error = $payment->result_message ?: __('رفض البنك العملية.');
+            $error = HyperPay::message($payment->result_code) ?? __('رفض البنك العملية.');
         }
 
         $attempts = $sub->renew_attempts + 1;

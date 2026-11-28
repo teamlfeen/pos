@@ -12,7 +12,7 @@
             @if ($simulator)
                 <div class="mb-4 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300" data-simulator>
                     <p class="font-bold">{{ __('وضع المحاكاة: لا يُخصم أي مبلغ.') }}</p>
-                    <p class="mt-1">{{ __('بطاقات التجربة:') }} <bdi dir="ltr" class="font-mono">4111 1111 1111 1111</bdi> {{ __('تنجح') }}، <bdi dir="ltr" class="font-mono">4000 0000 0000 0002</bdi> {{ __('تُرفض') }}، <bdi dir="ltr" class="font-mono">5105 1051 0510 5100</bdi> {{ __('تنجح ويُرفض تجديدها') }}.</p>
+                    <p class="mt-1">{{ __('بطاقات التجربة:') }} <bdi dir="ltr" class="whitespace-nowrap font-mono">4111 1111 1111 1111</bdi> {{ __('تنجح') }}، <bdi dir="ltr" class="whitespace-nowrap font-mono">4000 0000 0000 0002</bdi> {{ __('تُرفض') }}، <bdi dir="ltr" class="whitespace-nowrap font-mono">5105 1051 0510 5100</bdi> {{ __('تنجح ويُرفض تجديدها') }}.</p>
                 </div>
             @elseif (! $live)
                 <p class="mb-4 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">{{ __('بيئة اختبار HyperPay: استخدم بطاقات الاختبار، ولا يُخصم أي مبلغ.') }}</p>

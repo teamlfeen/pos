@@ -2,7 +2,7 @@
 @php
     $icons = [
         'mada' => '<span class="font-extrabold tracking-tight" dir="ltr">mada</span>',
-        'card' => '<span class="font-extrabold italic" dir="ltr">VISA</span><span class="ms-1 inline-flex" aria-hidden="true"><span class="size-3 rounded-full bg-current opacity-80"></span><span class="-ms-1.5 size-3 rounded-full bg-current opacity-40"></span></span>',
+        'card' => '<span class="font-extrabold italic leading-none" dir="ltr">VISA</span><span class="mt-0.5 text-[10px] leading-none text-slate-500" dir="ltr">Mastercard</span>',
         'applepay' => '<span class="font-bold" dir="ltr">Apple Pay</span>',
     ];
 @endphp
@@ -14,7 +14,7 @@
                 <input type="radio" name="method" value="{{ $m }}" class="peer sr-only" @checked($loop->first) data-can-save="{{ \App\Payments\HyperPay::canSave($m) ? 1 : 0 }}"
                        onchange="this.closest('form').querySelector('[data-save-card]')?.classList.toggle('opacity-50', this.dataset.canSave !== '1'); const c = this.closest('form').querySelector('[data-save-card] input'); if (c) c.disabled = this.dataset.canSave !== '1'">
                 <span class="flex h-12 flex-col items-center justify-center rounded-xl border border-slate-300 text-sm peer-checked:border-slate-900 peer-checked:ring-1 peer-checked:ring-slate-900 peer-focus-visible:ring-2 dark:border-slate-700 dark:peer-checked:border-white dark:peer-checked:ring-white">
-                    <span class="flex items-center">{!! $icons[$m] !!}</span>
+                    <span class="flex flex-col items-center">{!! $icons[$m] !!}</span>
                     <span class="sr-only">{{ __(\App\Models\OnlinePayment::METHODS[$m]) }}</span>
                 </span>
             </label>

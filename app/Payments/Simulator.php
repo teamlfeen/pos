@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 /**
  * محاكي HyperPay للتجربة المحلية قبل وصول المفاتيح (HYPERPAY_MODE=simulator، في local وtesting فقط).
  * يرد على نفس مسارات Open Payment Platform بنفس شكل الردود، ويحفظ الحالة في الكاش.
- * بطاقات التجربة: 4111111111111111 تنجح، و4000000000000002 تُرفض، و5105105105105100 تنجح أول مرة ويُرفض تجديدها (رصيد غير كافٍ).
+ * بطاقات التجربة: 4111111111111111 تنجح، و4000000000000002 تُرفض، و5105105105105100 تنجح أول مرة ويُرفض تجديدها (الرصيد غير كافٍ).
  */
 class Simulator
 {
@@ -36,7 +36,7 @@ class Simulator
             $reg = Cache::get('hpsim:reg:'.$m[1]);
             $data = $request->data();
             if (! $reg || $reg['behaviour'] === 'renew_declines') {
-                return ['id' => 'SIMP'.strtoupper(Str::random(16)), 'result' => ['code' => '800.100.153', 'description' => 'transaction declined (insufficient funds)'], 'merchantTransactionId' => $data['merchantTransactionId'] ?? null];
+                return ['id' => 'SIMP'.strtoupper(Str::random(16)), 'result' => ['code' => '800.100.155', 'description' => 'transaction declined (amount exceeds credit)'], 'merchantTransactionId' => $data['merchantTransactionId'] ?? null];
             }
 
             return [

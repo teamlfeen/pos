@@ -6,7 +6,7 @@
             <p class="mt-1 text-lg font-bold">{{ ['live' => 'الإنتاج', 'test' => 'بيئة الاختبار', 'simulator' => 'المحاكي المحلي'][$gateway['mode']] ?? $gateway['mode'] }}</p>
             <p class="mt-1 text-xs text-slate-500">
                 {{ $gateway['enabled'] ? 'مفعّل: '.collect($gateway['methods'])->map(fn ($m) => \App\Models\OnlinePayment::METHODS[$m])->join('، ') : 'غير مفعّل (المفاتيح ناقصة)' }}
-                · الـ webhook: {{ $gateway['webhook'] ? 'مضبوط' : 'غير مضبوط' }}
+                <br>الإشعارات (<bdi dir="ltr">webhook</bdi>): {{ $gateway['webhook'] ? 'مضبوطة' : 'غير مضبوطة' }}
             </p>
         </div>
         <div class="card"><p class="text-sm text-slate-500">المحصّل هذا الشهر</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ number_format($month['paid'], 2) }}</bdi> <x-sar /></p></div>

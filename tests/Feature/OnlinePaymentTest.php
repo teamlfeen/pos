@@ -236,7 +236,8 @@ class OnlinePaymentTest extends TestCase
         $sub = $this->sub();
         $this->assertSame(1, $sub->renew_attempts);
         $this->assertNotNull($sub->next_renew_at);
-        $this->assertStringContainsString('amount exceeds credit', $sub->renew_error);
+        $this->assertStringContainsString('الرصيد أو الحد غير كافٍ', $sub->renew_error);
+        $this->assertSame('800.100.155', OnlinePayment::where('recurring', true)->sole()->result_code);
         Notification::assertSentTo($this->owner(), RenewalResult::class, fn ($n) => $n->kind === 'failed');
         $this->actingAs($this->owner())->get('/settings/subscription')->assertSee('تعذّر التجديد:')->assertSee('المحاولة التالية');
 

@@ -175,6 +175,7 @@
                                     <span class="text-end"><bdi>{{ number_format($plan->price($c), 2) }}</bdi> <x-sar />@if ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                 </label>
                             @endforeach
+                        </div>
                         <p class="mt-3 flex-1 text-xs text-slate-500">
                             @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
                         </p>
