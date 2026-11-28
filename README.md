@@ -34,6 +34,7 @@ php artisan test            # SQLite في الذاكرة (phpunit.xml)
 ## الفروع
 - `main`: النسخة المستقرة، ولا يُدفع إليها مباشرة.
 - فروع العمل (مثل `ai/sbyl-65`): تُدمج في `main` عبر Pull Request بعد نجاح الاختبارات.
+- فحص CI في `.github/workflows/tests.yml`: الاختبارات على SQLite وMySQL 8.4 لكل push وPull Request. وقواعد المساهمة في `CONTRIBUTING.md`.
 
 ## التوثيق
 - `PLAN.md`: الهيكل والقرارات.
