@@ -39,7 +39,7 @@ class ZatcaController extends Controller
     public function prepare(Request $request, Branch $branch, Onboarding $onboarding): RedirectResponse
     {
         $this->own($request, $branch->establishment_id);
-        $data = $request->validate(['environment' => ['required', Rule::in(array_keys(ZatcaEgsUnit::ENVIRONMENTS))]]);
+        $data = $request->validate(['environment' => ['required', Rule::in(array_keys(ZatcaEgsUnit::environments()))]]);
         $onboarding->prepare($branch, $data['environment']);
 
         return back()->with('status', __('تم تجهيز وحدة الفرع «:branch» على :environment. أدخل رمز OTP من بوابة فاتورة.', ['branch' => $branch->name, 'environment' => __(ZatcaEgsUnit::ENVIRONMENTS[$data['environment']])]));

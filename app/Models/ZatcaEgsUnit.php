@@ -16,6 +16,12 @@ class ZatcaEgsUnit extends Model
 
     public const ENVIRONMENTS = ['sandbox' => 'بيئة المطورين', 'simulation' => 'المحاكاة', 'production' => 'الإنتاج'];
 
+    /** البيئات المتاحة للتسجيل: خادم الإنتاج يسجّل على بيئة الهيئة الفعلية فقط، وبيئات التجربة للنسخ المحلية والاختبار */
+    public static function environments(): array
+    {
+        return app()->isProduction() ? ['production' => self::ENVIRONMENTS['production']] : self::ENVIRONMENTS;
+    }
+
     /** القيمة الابتدائية لـ PIH: base64(hex(sha256("0"))) */
     public const GENESIS_PIH = 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';
 

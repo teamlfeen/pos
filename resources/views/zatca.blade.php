@@ -64,9 +64,15 @@
                 @if ($step <= 1)
                     <form method="POST" action="{{ route('zatca.prepare', $branch) }}" class="flex flex-wrap items-end gap-2">
                         @csrf
+                        @php $envs = ZatcaEgsUnit::environments(); @endphp
+                        @if (count($envs) > 1)
                         <div class="min-w-44 flex-1"><label class="label">{{ __('البيئة') }}</label>
-                            <select name="environment" class="input">@foreach (ZatcaEgsUnit::ENVIRONMENTS as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
+                            <select name="environment" class="input">@foreach ($envs as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
                         </div>
+                        @else
+                        <input type="hidden" name="environment" value="{{ array_key_first($envs) }}">
+                        <p class="min-w-44 flex-1 text-sm text-slate-500">{{ __('التسجيل على بيئة الهيئة الفعلية (الإنتاج).') }}</p>
+                        @endif
                         <button class="btn {{ $egs ? 'btn-ghost' : 'btn-primary' }}" @disabled($miss)>{{ $egs ? __('تغيير البيئة') : __('تجهيز الوحدة') }}</button>
                     </form>
                 @endif

@@ -245,6 +245,18 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame(base64_encode($cleared), $inv->zatca_xml);
     }
 
+    public function test_production_server_registers_on_the_real_environment_only(): void
+    {
+        $branch = $this->register->branch;
+        $this->app->detectEnvironment(fn () => 'production');
+        $this->assertSame(['production'], array_keys(ZatcaEgsUnit::environments()));
+        $page = $this->actingAs($this->owner)->get(route('zatca.index'))->assertOk();
+        $page->assertSee('التسجيل على بيئة الهيئة الفعلية (الإنتاج).')->assertDontSee('<option value="simulation"', false);
+        $this->withSession(['_token' => 'csrf-test']); // خارج testing يُفعَّل فحص CSRF
+        $this->post(route('zatca.prepare', $branch), ['_token' => 'csrf-test', 'environment' => 'simulation'])->assertSessionHasErrors('environment');
+        $this->post(route('zatca.prepare', $branch), ['_token' => 'csrf-test', 'environment' => 'sandbox'])->assertSessionHasErrors('environment');
+    }
+
     public function test_settings_screens_walk_a_branch_through_onboarding_and_follow_up_invoices(): void
     {
         $this->fakeZatca(['*/invoices/reporting/single' => Http::sequence()
