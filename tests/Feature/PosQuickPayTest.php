@@ -77,6 +77,12 @@ class PosQuickPayTest extends TestCase
             ->assertSee($this->register->branch->name)
             ->assertSee('أهلًا بك');
 
+        // اسم البراند بدل اسم المنشأة، والشعار المرفوع في الترحيب وأيقونة التبويب
+        $est = $this->owner->establishment;
+        $est->update(['brand_name' => 'في اي بي', 'settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/x.png']])]);
+        $this->get(route('pos.display', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('في اي بي')->assertSee(route('brand.logo', ['v' => substr(md5('logos/x.png'), 0, 8)]), false);
+
         // صندوق فرع ما يتبع المستخدم = 404
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $cashier->branches()->sync([$this->register->branch_id]);

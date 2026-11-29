@@ -1,11 +1,17 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
+    {{-- هوية المتجر: اسم البراند (أو اسم المنشأة) وشعاره المرفوع، وأيقونة التبويب منه --}}
+    @php
+        $brand = $establishment->brand_name ?: $establishment->name;
+        $logoPath = $establishment->settings['invoice']['logo'] ?? null;
+        $logo = $logoPath ? route('brand.logo', ['v' => substr(md5($logoPath), 0, 8)]) : null;
+    @endphp
+    <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ $logo ?? asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ __('شاشة العميل') }} — {{ $establishment->name }}</title>
+    <title>{{ $brand }} — {{ __('شاشة العميل') }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -17,9 +23,12 @@
 <body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
-        <div class="min-w-0">
-            <div class="truncate text-lg font-bold leading-6">{{ $establishment->name }}</div>
-            <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>
+        <div class="flex min-w-0 items-center gap-3">
+            @if ($logo)<img src="{{ $logo }}" alt="" class="h-11 max-w-28 shrink-0 rounded-lg bg-white object-contain p-1">@endif
+            <div class="min-w-0">
+                <div class="truncate text-lg font-bold leading-6">{{ $brand }}</div>
+                <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>
+            </div>
         </div>
         <div class="text-end">
             <div id="clock" class="text-2xl font-bold tabular-nums" dir="ltr"></div>
@@ -29,9 +38,12 @@
 
     {{-- الانتظار: ترحيب + العروض السارية --}}
     <main id="idle" class="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
-        <div>
-            <div class="text-5xl font-bold">{{ __('أهلًا بك') }}</div>
-            <div class="mt-3 text-xl text-slate-500">{{ __('في :name', ['name' => $establishment->name]) }}</div>
+        {{-- الترحيب: الشعار كبيرًا على لوح أبيض (يظهر الشعار الداكن أو بخلفية بيضاء في الوضعين)، ثم اسم البراند --}}
+        <div class="flex flex-col items-center">
+            @if ($logo)<img src="{{ $logo }}" alt="{{ $brand }}" class="mb-6 h-36 max-w-md rounded-3xl bg-white object-contain p-5 shadow-lg shadow-slate-900/5 ring-1 ring-slate-200 lg:h-44 dark:ring-0">@endif
+            <div class="text-xl font-medium tracking-wide text-slate-500">{{ __('أهلًا بك في') }}</div>
+            <div class="mt-2 text-5xl font-black leading-tight lg:text-6xl">{{ $brand }}</div>
+            <div class="mx-auto mt-5 h-1 w-16 rounded-full bg-slate-900 dark:bg-white"></div>
         </div>
         {{-- رمز التسجيل: يمسحه العميل بجواله فيسجّل اسمه وجواله، ونقطة البيع تختاره في الفاتورة --}}
         <div class="flex items-center gap-5 rounded-3xl border border-slate-200 bg-white p-5 text-start dark:border-slate-800 dark:bg-slate-900">
