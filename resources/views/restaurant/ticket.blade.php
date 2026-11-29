@@ -38,7 +38,7 @@
     <div class="c">{{ __('تذكرة المطبخ') }}@if ($ticket->seq > 1) · {{ __('إضافة :n', ['n' => $ticket->seq - 1]) }}@endif</div>
     <div class="c no">#{{ $order->number }}</div>
     <div class="c place">{{ $order->place() }}@if ($order->service === 'dine_in' && $order->guests) · {{ __(':n أشخاص', ['n' => $order->guests]) }}@endif</div>
-    @if ($order->service !== 'dine_in')<div class="c"><span class="tag">{{ $order->serviceLabel() }}</span></div>@endif
+    @if ($order->service !== 'dine_in' && $order->place() !== $order->serviceLabel())<div class="c"><span class="tag">{{ $order->serviceLabel() }}</span></div>@endif
     @if ($order->status === 'cancelled')<div class="c" style="margin-top:4px"><span class="tag">{{ __('الطلب ملغى') }}</span></div>@endif
     <hr>
     <div class="meta"><span>{{ $ticket->created_at->timezone($tz)->format('H:i') }}</span><span>{{ $ticket->user?->name }}</span></div>
