@@ -68,6 +68,20 @@ class InvoiceBrandingTest extends TestCase
         $this->assertNull($this->owner->establishment->fresh()->settings['invoice']['logo']);
     }
 
+    public function test_logo_size_is_set_per_print_format(): void
+    {
+        $this->actingAs($this->owner);
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'logo_size' => ['a4' => 99]])->assertSessionHasErrors('logo_size.a4');
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'logo_size' => ['a4' => 40, '80' => 25, '58' => 12]])->assertRedirect();
+        $this->assertSame(['a4' => 40, '80' => 25, '58' => 12], \App\Support\InvoiceTerms::for($this->owner->establishment->fresh())['logo_size']);
+
+        $invoice = Invoice::findOrFail($this->sell()->json('id'));
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertSee('max-height: 40mm', false);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertSee('max-height: 25mm', false);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertSee('max-height: 12mm', false);
+        $this->get(route('structure'))->assertOk()->assertSee('name="logo_size[58]"', false);
+    }
+
     public function test_print_pages_offer_formats_and_pdf_download(): void
     {
         $this->actingAs($this->owner);

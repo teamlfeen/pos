@@ -150,6 +150,27 @@
                         </div>
                         <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="thermal" value="0"><input type="checkbox" name="thermal" value="1" @checked($invoiceTerms['thermal'])> {{ __('اطبعها أيضًا في آخر الإيصال الحراري') }}</label>
                     </div>
+                    {{-- ارتفاع الشعار بالملم لكل نوع طباعة (InvoiceTerms::LOGO_SIZES)، والمعاينة تتغير مع السحب --}}
+                    <div class="md:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-logo-sizes>
+                        <div class="text-sm font-bold">{{ __('حجم الشعار في الطباعة') }}</div>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $invoiceTerms['logo'] ? __('ارتفاع الشعار لكل نوع طباعة، ويبقى عرضه داخل مساحته.') : __('ارفع الشعار أولًا من «تعديل المنشأة».') }}</p>
+                        <div class="mt-3 grid gap-4 sm:grid-cols-3">
+                            @foreach (['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'] as $k => $l)
+                                @php([$def, $min, $max] = \App\Support\InvoiceTerms::LOGO_SIZES[$k])
+                                <label class="block">
+                                    <span class="flex items-center justify-between text-sm"><span>{{ __($l) }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output>{{ $invoiceTerms['logo_size'][$k] }}</output> mm</span></span>
+                                    <input type="range" name="logo_size[{{ $k }}]" min="{{ $min }}" max="{{ $max }}" step="1" value="{{ $invoiceTerms['logo_size'][$k] }}" class="mt-2 w-full accent-black dark:accent-white"
+                                           oninput="this.closest('label').querySelector('output').value = this.value; const i = this.closest('label').querySelector('img'); if (i) i.style.height = (this.value * {{ $k === 'a4' ? 1.6 : 2.2 }}) + 'px'">
+                                    @if ($invoiceTerms['logo'])
+                                        <span class="mt-2 grid h-24 place-items-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white p-2 dark:border-slate-600">
+                                            {{-- عرض المساحة بالمقياس نفسه: عمود الشعار في A4 نحو 48 ملم، والحراري 72 أو 48 ملم --}}
+                                            <img src="{{ $invoiceTerms['logo'] }}" alt="" class="object-contain" style="max-width: {{ ['a4' => 77, '80' => 158, '58' => 106][$k] }}px; height: {{ $invoiceTerms['logo_size'][$k] * ($k === 'a4' ? 1.6 : 2.2) }}px">
+                                        </span>
+                                    @endif
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
                     <div class="md:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                         <label class="flex items-center gap-2 text-sm font-bold"><input type="hidden" name="accounting_copy" value="0"><input type="checkbox" name="accounting_copy" value="1" @checked($invoiceTerms['accounting_copy'])> {{ __('نسخة المحاسبة') }}</label>
                         <p class="mt-1 text-xs text-slate-500">{{ __('نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.') }}</p>

@@ -33,7 +33,7 @@
     .mono { direction: ltr; unicode-bidi: embed; }
 
     /* الرأس */
-    .logo { max-height: 90px; max-width: 180px; }
+    .logo { max-height: {{ $terms['logo_size']['a4'] }}mm; max-width: 100%; }
     .brand { font-size: 17px; font-weight: bold; color: #09090b; }
     .doc-title { font-size: 21px; font-weight: bold; color: #09090b; line-height: 1.2; }
     .doc-en { font-size: 11px; color: #71717a; letter-spacing: .3px; direction: ltr; }

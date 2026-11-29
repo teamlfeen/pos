@@ -27,7 +27,7 @@
     table { width: 100%; border-collapse: collapse; }
     td { padding: 1px 0; vertical-align: top; }
     .n { text-align: left; direction: ltr; white-space: nowrap; padding-right: 2mm; }
-    .logo { max-width: {{ $w == 58 ? 36 : 48 }}mm; max-height: 18mm; }
+    .logo { max-width: 100%; max-height: {{ $terms['logo_size'][(string) $w] ?? 18 }}mm; }
     .tot td { padding: 2px 0; }
     .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
     .grand.first td { border-top: 0; padding-top: 0; }

@@ -205,6 +205,8 @@ class ManageController extends Controller
             'closing' => ['nullable', 'string', 'max:300'],
             'footer' => ['nullable', 'string', 'max:500'],
             'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
+            'logo_size' => ['nullable', 'array'],
+            ...collect(\App\Support\InvoiceTerms::LOGO_SIZES)->mapWithKeys(fn ($r, $k) => ["logo_size.$k" => ['nullable', 'integer', 'between:'.$r[1].','.$r[2]]])->all(),
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
@@ -221,6 +223,7 @@ class ManageController extends Controller
             'closing' => trim((string) ($data['closing'] ?? '')) ?: null,
             'footer' => trim((string) ($data['footer'] ?? '')) ?: null,
             'logo' => $logo,
+            'logo_size' => collect(\App\Support\InvoiceTerms::LOGO_SIZES)->map(fn ($r, $k) => (int) ($data['logo_size'][$k] ?? $r[0]))->all(),
             'terms' => $terms, 'position' => $data['position'], 'thermal' => (bool) ($data['thermal'] ?? false),
             'accounting_copy' => (bool) ($data['accounting_copy'] ?? false),
         ]])]);

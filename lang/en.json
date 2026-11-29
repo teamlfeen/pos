@@ -6653,5 +6653,8 @@
     "رفع الشعار": "Upload logo",
     "بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.": "After choosing the image you crop it in the preview window, then it is saved with the business details. The logo appears centred on invoices, on the wallet card and as the app icon.",
     "حراري 80 ملم": "Thermal 80 mm",
-    "حراري 58 ملم": "Thermal 58 mm"
+    "حراري 58 ملم": "Thermal 58 mm",
+    "حجم الشعار في الطباعة": "Logo size in print",
+    "ارتفاع الشعار لكل نوع طباعة، ويبقى عرضه داخل مساحته.": "Logo height for each print type; its width stays within its space.",
+    "ارفع الشعار أولًا من «تعديل المنشأة».": "Upload the logo first from «Edit establishment»."
 }
