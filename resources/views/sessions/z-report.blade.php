@@ -42,6 +42,7 @@
     </div>
 @endunless
 <div class="r">
+    @include('partials.print-brand', ['doc' => 'z_report', 'part' => 'top', 'fmt' => $w])
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $session->cashRegister->branch->name }} · {{ $session->cashRegister->name }}</div>
     <hr>
@@ -122,6 +123,7 @@
         <tr><td>{{ __('توقيع الكاشير') }}</td><td>{{ __('توقيع المستلم') }}</td></tr>
         <tr><td style="padding-top:16px">..............</td><td style="padding-top:16px">..............</td></tr>
     </table>
+    @include('partials.print-brand', ['doc' => 'z_report', 'part' => 'bottom', 'fmt' => $w])
 </div>
 </body>
 </html>

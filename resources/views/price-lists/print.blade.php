@@ -52,6 +52,7 @@
     </div>
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'price_list', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:60%">
@@ -106,6 +107,7 @@
         {{ __('«من كمية» = سعر الوحدة عند شراء هذه الكمية أو أكثر في الفاتورة.') }}
         @if ($list->notes)<div>{{ $list->notes }}</div>@endif
     </div>
+    @include('partials.print-brand', ['doc' => 'price_list', 'part' => 'bottom'])
 </div>
 </body>
 </html>

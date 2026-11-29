@@ -57,6 +57,7 @@
     <a href="{{ route('deposits.index') }}">{{ __('رجوع للعربون') }}</a>
 </div>
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'deposit', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -111,6 +112,7 @@
         <div>{{ __('الختم') }}<small>&nbsp;</small></div>
     </div>
     <div class="foot">{{ __('أُنشئ :created · طُبع :printed بواسطة :user', ['created' => $d->created_at->timezone($tz)->format('Y-m-d H:i'), 'printed' => now()->timezone($tz)->format('Y-m-d H:i'), 'user' => auth()->user()->name]) }}</div>
+    @include('partials.print-brand', ['doc' => 'deposit', 'part' => 'bottom'])
 </div>
 </body>
 </html>

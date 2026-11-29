@@ -6,66 +6,110 @@
     // بيانات بطاقة القالب لنافذة التعديل والنسخ
     $js = fn ($t, $f) => ['key' => $t['key'], 'name' => $t['name'], 'format' => (string) $f, 'options' => $t['options'], 'standard' => ! $t['model'],
         'url' => $t['model'] ? route('print-templates.update', $t['model']) : route('print-templates.standard', (string) $f)];
+    $isInvoice = $doc === PT::INVOICE;
+    $docName = PT::DOCUMENTS[$doc][0];
+    $formats = PT::formatsOf($doc);
+    $firstFormat = (string) array_key_first($formats);
+    $preview = fn (string $f, string $key) => isset($sample['urls'][$f]) ? $sample['urls'][$f].(str_contains($sample['urls'][$f], '?') ? '&' : '?').'tpl='.$key : null;
+    // الأجهزة ومحتوى الفاتورة للفاتورة دائمًا
+    $invCatalog = $invoiceCatalog ?? $catalog;
+    $footerPlaces = collect(InvoiceTerms::FOOTER_PLACES)->map(fn ($l) => $isInvoice ? __($l) : str_ireplace(__('الفاتورة'), __('المستند'), __($l)));
 @endphp
 <x-layouts.app :title="__('الطباعة والقوالب')">
-    <x-slot:actions>@if ($isOwner)<button type="button" class="btn btn-primary" onclick="tplOpen(null, 'a4')">+ {{ __('قالب جديد') }}</button>@endif</x-slot:actions>
+    <x-slot:actions>@if ($isOwner)<button type="button" class="btn btn-primary" onclick="tplOpen(null, @js($firstFormat))">+ {{ __('قالب جديد') }}</button>@endif</x-slot:actions>
 
     <div class="card min-w-0 !pt-2" data-tabs="print">
         <div class="tabs mb-4" role="tablist" aria-label="{{ __('الطباعة والقوالب') }}">
-            <button type="button" role="tab" class="tab" data-tab="templates">{{ __('القوالب') }} <span class="tab-count">{{ collect($catalog)->flatten(1)->count() }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="templates">{{ __('القوالب') }} <span class="tab-count">{{ $counts->sum() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="devices">{{ __('الأجهزة') }} <span class="tab-count">{{ $registers->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="content">{{ __('محتوى الفاتورة') }} <span class="tab-count">{{ count($terms['terms']) }}</span></button>
         </div>
 
-        {{-- القوالب لكل نوع: القياسي أولًا ثم قوالب العميل، والافتراضي عليه شارة --}}
-        <section data-panel="templates" role="tabpanel" hidden class="space-y-6">
-            <p class="text-sm text-slate-500">{{ __('القالب يحدد شكل الفاتورة المطبوعة: مكان الشعار وحجمه، ومكان رسالة التذييل، وما يظهر فيها. كل صندوق يطبع بقالبه في تبويب «الأجهزة»، وإلا بالقالب الافتراضي لنوع طابعته.') }}</p>
-            @unless ($terms['logo'])<p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('لا يوجد شعار للمنشأة بعد. ارفعه من «تعديل المنشأة» في') }} <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة والفروع') }}</a>.</p>@endunless
-            @foreach (PT::FORMATS as $f => $label)
-                <div>
-                    <div class="mb-2 flex items-center justify-between gap-2">
-                        <h3 class="font-bold">{{ __($label) }}</h3>
-                        @if ($isOwner)<button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="tplOpen(null, @js((string) $f))">+ {{ __('قالب :format', ['format' => __($label)]) }}</button>@endif
-                    </div>
-                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        @foreach ($catalog[$f] as $t)
-                            @php($o = $t['options'])
-                            <div class="flex flex-col rounded-xl border p-4 {{ $defaults[$f] === $t['key'] ? 'border-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-800' }}" data-tpl-card="{{ $t['key'] }}">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div class="min-w-0"><div class="truncate font-bold">{{ $t['name'] }}</div>
-                                        <div class="mt-0.5 text-xs text-slate-500">{{ $t['model'] ? __('قالب خاص') : __('قالب النظام') }}@if ($t['model']?->registers_count) · {{ __(':count جهاز', ['count' => $t['model']->registers_count]) }}@endif</div></div>
-                                    @if ($defaults[$f] === $t['key'])<span class="badge shrink-0">{{ __('الافتراضي') }}</span>@endif
-                                </div>
-                                <ul class="mt-3 flex-1 space-y-1 text-sm text-slate-600 dark:text-slate-300">
-                                    <li>{{ __('الشعار') }}: {{ __($logoPlaces[$o['logo_place']]) }}@if ($o['logo_place'] !== 'none') · <span dir="ltr">{{ $o['logo_size'] }} mm</span>@endif</li>
-                                    <li>{{ __('رسالة التذييل') }}: {{ __(InvoiceTerms::FOOTER_PLACES[$o['footer_place']]) }}</li>
-                                    <li class="flex flex-wrap gap-1 pt-1">
-                                        @foreach (PT::FLAGS as $k => $l)
-                                            @continue($k === 'show_sku' && PT::isThermal((string) $f))
-                                            <span class="chip !py-0.5 text-xs {{ $o[$k] ? '' : 'line-through opacity-60' }}">{{ __($l) }}</span>
-                                        @endforeach
-                                        @if (PT::isThermal((string) $f))<span class="chip !py-0.5 text-xs">{{ __('الخط') }}: {{ __(PT::FONTS[$o['font']]) }}</span>@endif
-                                    </li>
+        {{-- كل المستندات المطبوعة يمينًا (مجمّعة)، وقوالب المستند المختار لكل نوع: القياسي أولًا ثم قوالب العميل، والافتراضي عليه شارة --}}
+        <section data-panel="templates" role="tabpanel" hidden>
+            <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
+                <nav aria-label="{{ __('المستندات المطبوعة') }}" class="min-w-0">
+                    <select class="input lg:hidden" aria-label="{{ __('المستند') }}" onchange="location.href = this.value">
+                        @foreach (PT::GROUPS as $g => $gl)
+                            <optgroup label="{{ __($gl) }}">@foreach (PT::DOCUMENTS as $k => [$n, $dg])@continue($dg !== $g)<option value="{{ route('print-templates.index', ['doc' => $k]) }}" @selected($k === $doc)>{{ __($n) }}</option>@endforeach</optgroup>
+                        @endforeach
+                    </select>
+                    <div class="hidden space-y-4 lg:block">
+                        @foreach (PT::GROUPS as $g => $gl)
+                            <div>
+                                <div class="mb-1 px-2 text-xs font-bold text-slate-500">{{ __($gl) }}</div>
+                                <ul class="space-y-0.5">
+                                    @foreach (PT::DOCUMENTS as $k => [$n, $dg])
+                                        @continue($dg !== $g)
+                                        <li><a href="{{ route('print-templates.index', ['doc' => $k]) }}" @if ($k === $doc) aria-current="page" @endif
+                                            class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm {{ $k === $doc ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                                            <span class="truncate">{{ __($n) }}</span>@if ($counts[$k] ?? 0)<span class="text-xs tabular-nums opacity-70">{{ $counts[$k] }}</span>@endif</a></li>
+                                    @endforeach
                                 </ul>
-                                <div class="mt-3 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
-                                    @if ($lastInvoice)<a href="{{ route('invoices.print', [$lastInvoice, 'format' => $f === 'a4' ? 'a4' : 'thermal', 'tpl' => $t['key']] + ($f === 'a4' ? [] : ['width' => (int) $f])) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('معاينة') }}</a>@endif
-                                    @if ($isOwner)
-                                        <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='tplOpen(@json($js($t, $f)))'>{{ __('تعديل') }}</button>
-                                        <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='tplOpen(@json($js($t, $f)), null, true)'>{{ __('نسخ') }}</button>
-                                        @if ($defaults[$f] !== $t['key'])
-                                            <form method="POST" action="{{ route('print-templates.default') }}">@csrf @method('PUT')<input type="hidden" name="format" value="{{ $f }}"><input type="hidden" name="key" value="{{ $t['key'] }}"><button class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('اجعله الافتراضي') }}</button></form>
-                                        @endif
-                                        @if ($t['model'])
-                                            <form method="POST" action="{{ route('print-templates.destroy', $t['model']) }}" class="ms-auto" onsubmit="return confirm(@js(__('حذف القالب «:name»؟ الأجهزة التي تستخدمه تطبع بالقالب الافتراضي.', ['name' => $t['name']])))">@csrf @method('DELETE')
-                                                <button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
-                                        @endif
-                                    @endif
-                                </div>
                             </div>
                         @endforeach
                     </div>
+                </nav>
+                <div class="min-w-0 space-y-6">
+                    <div>
+                        <h2 class="text-lg font-bold">{{ __($docName) }}</h2>
+                        <p class="mt-1 text-sm text-slate-500">{{ $isInvoice
+                            ? __('القالب يحدد شكل الفاتورة المطبوعة: مكان الشعار وحجمه، ومكان رسالة التذييل، وما يظهر فيها. كل صندوق يطبع بقالبه في تبويب «الأجهزة»، وإلا بالقالب الافتراضي لنوع طابعته.')
+                            : __('القالب يحدد مكان الشعار وحجمه، ومكان رسالة التذييل، وملاحظة تُطبع في آخر المستند. يُطبع المستند بالقالب الافتراضي لنوعه.') }}</p>
+                    </div>
+                    @unless ($terms['logo'])<p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('لا يوجد شعار للمنشأة بعد. ارفعه من «تعديل المنشأة» في') }} <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة والفروع') }}</a>.</p>@endunless
+                    @unless ($sample['urls'])<p class="text-sm text-slate-500">{{ $doc === 'release_slip' ? __('المعاينة غير متاحة لهذا المستند لأن فتحه يسجّل طباعة نسخة منه.') : __('المعاينة تظهر بعد إنشاء أول مستند من هذا النوع.') }}</p>@endunless
+                    @foreach ($formats as $f => $label)
+                        <div>
+                            <div class="mb-2 flex items-center justify-between gap-2">
+                                <h3 class="font-bold">{{ __($label) }}</h3>
+                                @if ($isOwner)<button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="tplOpen(null, @js((string) $f))">+ {{ __('قالب :format', ['format' => __($label)]) }}</button>@endif
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                                @foreach ($catalog[$f] as $t)
+                                    @php($o = $t['options'])
+                                    <div class="flex flex-col rounded-xl border p-4 {{ $defaults[$f] === $t['key'] ? 'border-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-800' }}" data-tpl-card="{{ $t['key'] }}">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div class="min-w-0"><div class="truncate font-bold">{{ $t['name'] }}</div>
+                                                <div class="mt-0.5 text-xs text-slate-500">{{ $t['model'] ? __('قالب خاص') : __('قالب النظام') }}@if ($t['model']?->registers_count) · {{ __(':count جهاز', ['count' => $t['model']->registers_count]) }}@endif</div></div>
+                                            @if ($defaults[$f] === $t['key'])<span class="badge shrink-0">{{ __('الافتراضي') }}</span>@endif
+                                        </div>
+                                        <ul class="mt-3 flex-1 space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                                            <li>{{ __('الشعار') }}: {{ __($logoPlaces[$o['logo_place']]) }}@if ($o['logo_place'] !== 'none') · <span dir="ltr">{{ $o['logo_size'] }} mm</span>@endif</li>
+                                            <li>{{ __('رسالة التذييل') }}: {{ $footerPlaces[$o['footer_place']] }}</li>
+                                            @if ($isInvoice)
+                                                <li class="flex flex-wrap gap-1 pt-1">
+                                                    @foreach (PT::FLAGS as $k => $l)
+                                                        @continue($k === 'show_sku' && PT::isThermal((string) $f))
+                                                        <span class="chip !py-0.5 text-xs {{ $o[$k] ? '' : 'line-through opacity-60' }}">{{ __($l) }}</span>
+                                                    @endforeach
+                                                    @if (PT::isThermal((string) $f))<span class="chip !py-0.5 text-xs">{{ __('الخط') }}: {{ __(PT::FONTS[$o['font']]) }}</span>@endif
+                                                </li>
+                                            @elseif ($o['note'])
+                                                <li class="line-clamp-2 text-xs text-slate-500">{{ __('ملاحظة') }}: {{ $o['note'] }}</li>
+                                            @endif
+                                        </ul>
+                                        <div class="mt-3 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-3 dark:border-slate-800">
+                                            @if ($url = $preview((string) $f, $t['key']))<a href="{{ $url }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('معاينة') }}</a>@endif
+                                            @if ($isOwner)
+                                                <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='tplOpen(@json($js($t, $f)))'>{{ __('تعديل') }}</button>
+                                                <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='tplOpen(@json($js($t, $f)), null, true)'>{{ __('نسخ') }}</button>
+                                                @if ($defaults[$f] !== $t['key'])
+                                                    <form method="POST" action="{{ route('print-templates.default') }}">@csrf @method('PUT')<input type="hidden" name="document" value="{{ $doc }}"><input type="hidden" name="format" value="{{ $f }}"><input type="hidden" name="key" value="{{ $t['key'] }}"><button class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('اجعله الافتراضي') }}</button></form>
+                                                @endif
+                                                @if ($t['model'])
+                                                    <form method="POST" action="{{ route('print-templates.destroy', $t['model']) }}" class="ms-auto" onsubmit="return confirm(@js(__('حذف القالب «:name»؟ الأجهزة التي تستخدمه تطبع بالقالب الافتراضي.', ['name' => $t['name']])))">@csrf @method('DELETE')
+                                                        <button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
-            @endforeach
+            </div>
         </section>
 
         {{-- قالب كل جهاز (صندوق) حسب نوع طابعته؛ الفارغ = الافتراضي للنوع --}}
@@ -85,8 +129,8 @@
                                     <td class="py-2"><div class="font-medium">{{ $r->name }}</div><div class="text-xs text-slate-500">{{ $r->branch?->name }}</div></td>
                                     <td>{{ __($printers[$r->printer_type] ?? $r->printer_type) }}</td>
                                     <td class="py-2"><select name="registers[{{ $r->id }}]" class="input min-w-48" @disabled(! $isOwner)>
-                                        <option value="">{{ __('الافتراضي (:name)', ['name' => collect($catalog[$rf])->firstWhere('key', $defaults[$rf])['name'] ?? __('القياسي')]) }}</option>
-                                        @foreach (collect($catalog[$rf])->filter(fn ($t) => $t['model']) as $t)<option value="{{ $t['key'] }}" @selected($r->printTemplate?->public_id === $t['key'])>{{ $t['name'] }}</option>@endforeach
+                                        <option value="">{{ __('الافتراضي (:name)', ['name' => collect($invCatalog[$rf])->firstWhere('key', $invoiceDefaults[$rf])['name'] ?? __('القياسي')]) }}</option>
+                                        @foreach (collect($invCatalog[$rf])->filter(fn ($t) => $t['model']) as $t)<option value="{{ $t['key'] }}" @selected($r->printTemplate?->public_id === $t['key'])>{{ $t['name'] }}</option>@endforeach
                                     </select></td>
                                 </tr>
                             @endforeach
@@ -140,7 +184,7 @@
                 </div>
                 </fieldset>
                 <div class="flex flex-wrap justify-end gap-2">
-                    @if ($lastInvoice)<a href="{{ route('invoices.print', [$lastInvoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost">{{ __('معاينة على آخر فاتورة') }}</a>@endif
+                    @if ($invoiceUrl = \App\Support\PrintSamples::for($est, PT::INVOICE)['urls']['a4'] ?? null)<a href="{{ $invoiceUrl }}" target="_blank" class="btn btn-ghost">{{ __('معاينة على آخر فاتورة') }}</a>@endif
                     @if ($isOwner)<button class="btn btn-primary">{{ __('حفظ إعدادات الفاتورة') }}</button>@endif
                 </div>
             </form>
@@ -148,16 +192,18 @@
     </div>
 
     @if ($isOwner)
-        {{-- نافذة القالب: الخيارات يمينًا، والمعاينة الحية على آخر فاتورة يسارًا (invoices.print?tpl&preview) --}}
-        <x-form-dialog id="dlg-tpl" :label="__('قالب طباعة')" :action="route('print-templates.store')" size="max-w-6xl">
+        {{-- نافذة القالب: الخيارات يمينًا، والمعاينة الحية على آخر مستند من نوعه يسارًا (?tpl&preview) --}}
+        <x-form-dialog id="dlg-tpl" :label="__('قالب :doc', ['doc' => __($docName)])" :action="route('print-templates.store')" size="max-w-6xl">
             <div class="grid gap-5 sm:col-span-2 lg:grid-cols-[20rem_1fr]">
                 <div class="space-y-3">
+                    <input type="hidden" name="document" value="{{ $doc }}">
                     <div data-tpl-name><label class="label">{{ __('اسم القالب') }}</label><input name="name" class="input" maxlength="80" required placeholder="{{ __('مثل: إيصال مختصر') }}"></div>
-                    <div><label class="label">{{ __('نوع الطباعة') }}</label><select name="format" class="input" data-on-open onchange="tplSync()">@foreach (PT::FORMATS as $f => $l)<option value="{{ $f }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div><label class="label">{{ __('نوع الطباعة') }}</label><select name="format" class="input" data-on-open onchange="tplSync()">@foreach ($formats as $f => $l)<option value="{{ $f }}">{{ __($l) }}</option>@endforeach</select></div>
                     <div><label class="label">{{ __('مكان الشعار') }}</label><select name="logo_place" class="input">@foreach (InvoiceTerms::LOGO_PLACES as $g => $opts)@foreach ($opts as $v => $l)<option value="{{ $v }}" data-g="{{ $g }}">{{ __($l) }}</option>@endforeach @endforeach</select></div>
                     <label class="block"><span class="flex items-center justify-between text-sm"><span class="label !mb-0">{{ __('ارتفاع الشعار') }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output data-tpl-size></output> mm</span></span>
                         <input type="range" name="logo_size" step="1" class="mt-2 w-full accent-black dark:accent-white"></label>
-                    <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach (InvoiceTerms::FOOTER_PLACES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach ($footerPlaces as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
+                    @if ($isInvoice)
                     <div class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                         @foreach (PT::FLAGS as $k => $l)
                             <label class="flex items-center gap-2 text-sm" @if ($k === 'show_sku') data-only="a4" @endif><input type="hidden" name="{{ $k }}" value="0"><input type="checkbox" name="{{ $k }}" value="1"> {{ __($l) }}</label>
@@ -165,25 +211,28 @@
                     </div>
                     <div data-only="thermal"><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
+                    @else
+                    <div><label class="label">{{ __('ملاحظة في آخر المستند') }}</label><textarea name="note" class="input" rows="3" maxlength="500" placeholder="{{ __('مثل: شروط التسليم، أو رقم الحساب البنكي، أو تعليمات للمستلم') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في هذا المستند وحده، فوق رسالة التذييل.') }}</p></div>
+                    @endif
                 </div>
                 <div class="min-w-0">
-                    @if ($lastInvoice)
-                        <div class="mb-1 flex items-center justify-between text-xs text-slate-500"><span>{{ __('معاينة حية على آخر فاتورة :number', ['number' => $lastInvoice->number]) }}</span><span data-tpl-wait hidden>{{ __('جارٍ التحميل…') }}</span></div>
+                    @if ($sample['urls'])
+                        <div class="mb-1 flex items-center justify-between text-xs text-slate-500"><span>{{ __('معاينة حية على آخر مستند :number', ['number' => $sample['label']]) }}</span><span data-tpl-wait hidden>{{ __('جارٍ التحميل…') }}</span></div>
                         <iframe data-tpl-frame title="{{ __('معاينة') }}" class="h-[68vh] w-full rounded-xl border border-slate-200 bg-zinc-200 dark:border-slate-700"></iframe>
                     @else
-                        <div class="grid h-full min-h-60 place-items-center rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('المعاينة الحية تظهر بعد إصدار أول فاتورة.') }}</div>
+                        <div class="grid h-full min-h-60 place-items-center rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ $doc === 'release_slip' ? __('المعاينة غير متاحة لهذا المستند لأن فتحه يسجّل طباعة نسخة منه.') : __('المعاينة الحية تظهر بعد إنشاء أول مستند من هذا النوع.') }}</div>
                     @endif
                 </div>
             </div>
         </x-form-dialog>
         <script>
-            const TPL = { print: @js($lastInvoice ? route('invoices.print', $lastInvoice) : null), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')) };
+            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')) };
             let tplKey = null, tplTimer = null;
             // t: بيانات البطاقة (التعديل أو النسخ)، وبدونها قالب جديد من القياسي للنوع
             function tplOpen(t, format = null, copy = false) {
                 const dlg = document.getElementById('dlg-tpl'), std = @js(collect($catalog)->map(fn ($c) => $c[0]['options']));
                 const f = t ? t.format : format, o = t ? t.options : std[f];
-                const values = { ...o, name: t ? (copy ? TPL.copyOf.replace(':name', t.name) : t.name) : '', format: f, closing: o.closing ?? '' };
+                const values = { ...o, name: t ? (copy ? TPL.copyOf.replace(':name', t.name) : t.name) : '', format: f, closing: o.closing ?? '', note: o.note ?? '' };
                 tplKey = t && !copy ? t.key : (t ? t.key : 'standard');
                 openForm('dlg-tpl', values, t && !copy ? t.url : null);
                 const form = dlg.querySelector('form'), name = form.elements.name;
@@ -205,15 +254,15 @@
             }
             function tplPreview() {
                 const form = document.querySelector('#dlg-tpl form'), frame = document.querySelector('[data-tpl-frame]');
-                if (!frame || !TPL.print) return;
+                const f = form.elements.format.value, base = TPL.urls[f];
+                if (!frame || !base) return;
                 clearTimeout(tplTimer);
                 tplTimer = setTimeout(() => {
-                    const f = form.elements.format.value, q = new URLSearchParams({ format: f === 'a4' ? 'a4' : 'thermal', tpl: tplKey || 'standard' });
-                    if (f !== 'a4') q.set('width', f);
-                    ['logo_place', 'logo_size', 'footer_place', 'font', 'closing'].forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
-                    @foreach (array_keys(PT::FLAGS) as $k) q.set('preview[{{ $k }}]', form.querySelector('input[type=checkbox][name={{ $k }}]').checked ? 1 : 0); @endforeach
+                    const q = new URLSearchParams({ tpl: tplKey || 'standard' });
+                    ['logo_place', 'logo_size', 'footer_place'].concat(TPL.invoice ? ['font', 'closing'] : ['note']).forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
+                    if (TPL.invoice) { @foreach (array_keys(PT::FLAGS) as $k) q.set('preview[{{ $k }}]', form.querySelector('input[type=checkbox][name={{ $k }}]').checked ? 1 : 0); @endforeach }
                     document.querySelector('[data-tpl-wait]').hidden = false;
-                    frame.src = TPL.print + '?' + q;
+                    frame.src = base + (base.includes('?') ? '&' : '?') + q;
                 }, 250);
             }
             document.addEventListener('DOMContentLoaded', () => {
@@ -221,7 +270,7 @@
                 form.addEventListener('input', (e) => { if (e.target.name === 'logo_size') form.querySelector('[data-tpl-size]').value = e.target.value; tplPreview(); });
                 form.addEventListener('change', tplPreview);
                 // شريط صفحة الطباعة لا يلزم داخل المعاينة
-                frame?.addEventListener('load', () => { try { frame.contentDocument.querySelector('[data-pd-toolbar]')?.remove(); } catch {} document.querySelector('[data-tpl-wait]').hidden = true; });
+                frame?.addEventListener('load', () => { try { frame.contentDocument.querySelectorAll('[data-pd-toolbar], .toolbar').forEach((el) => el.remove()); } catch {} document.querySelector('[data-tpl-wait]').hidden = true; });
             });
         </script>
     @endif

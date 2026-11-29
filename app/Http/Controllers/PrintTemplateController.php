@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
-use App\Models\Invoice;
 use App\Models\PrintTemplate;
 use App\Support\InvoiceTerms;
+use App\Support\PrintSamples;
 use App\Support\PrintTemplates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * الطباعة والقوالب (/settings/print): محتوى الفاتورة المطبوعة، وقوالب العميل لكل نوع مع القياسي،
+ * الطباعة والقوالب (/settings/print?doc=): لكل مستند مطبوع (PrintTemplates::DOCUMENTS) قوالب العميل لكل نوع مع القياسي،
  * والقالب الافتراضي للمنشأة لكل نوع، وقالب كل جهاز (صندوق). المعاينة الحية من invoices.print (?tpl و?preview).
  */
 class PrintTemplateController extends Controller
@@ -22,25 +22,31 @@ class PrintTemplateController extends Controller
     {
         $u = $request->user();
         $est = $u->establishment;
+        $doc = isset(PrintTemplates::DOCUMENTS[$request->query('doc')]) ? $request->query('doc') : PrintTemplates::INVOICE;
 
         return view('settings.print', [
             'est' => $est,
+            'doc' => $doc,
             'isOwner' => $u->isOwner(),
             'terms' => InvoiceTerms::for($est),
-            'catalog' => PrintTemplates::catalog($est),
-            'defaults' => collect(PrintTemplates::FORMATS)->map(fn ($l, $f) => PrintTemplates::defaultKey($est, (string) $f))->all(),
+            'catalog' => PrintTemplates::catalog($est, $doc),
+            'invoiceCatalog' => $doc === PrintTemplates::INVOICE ? null : PrintTemplates::catalog($est),
+            'counts' => PrintTemplate::where('establishment_id', $est->id)->selectRaw('document, count(*) as n')->groupBy('document')->pluck('n', 'document'),
+            'defaults' => collect(PrintTemplates::formatsOf($doc))->map(fn ($l, $f) => PrintTemplates::defaultKey($est, (string) $f, $doc))->all(),
+            'invoiceDefaults' => collect(PrintTemplates::FORMATS)->map(fn ($l, $f) => PrintTemplates::defaultKey($est, (string) $f))->all(),
             'registers' => CashRegister::with('branch:id,public_id,name', 'printTemplate')->whereIn('branch_id', $u->branchIds())->orderBy('branch_id')->orderBy('name')->get(),
-            'lastInvoice' => Invoice::where('establishment_id', $est->id)->where('status', 'issued')->where('kind', 'sale')->latest('id')->first(),
+            'sample' => PrintSamples::for($est, $doc),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $est = $this->owner($request)->establishment;
-        $data = $request->validate(['name' => ['required', 'string', 'max:80'], 'format' => ['required', Rule::in(array_keys(PrintTemplates::FORMATS))]] + $this->optionRules(),
+        $doc = $this->document($request);
+        $data = $request->validate(['name' => ['required', 'string', 'max:80'], 'format' => ['required', Rule::in(array_keys(PrintTemplates::formatsOf($doc)))]] + $this->optionRules(),
             [], ['name' => __('اسم القالب')]);
-        abort_if(PrintTemplate::where('establishment_id', $est->id)->count() >= 30, 422, __('الحد 30 قالبًا.'));
-        PrintTemplate::create(['establishment_id' => $est->id, 'name' => trim($data['name']), 'format' => $data['format'],
+        abort_if(PrintTemplate::where('establishment_id', $est->id)->count() >= 100, 422, __('الحد 100 قالب.'));
+        PrintTemplate::create(['establishment_id' => $est->id, 'document' => $doc, 'name' => trim($data['name']), 'format' => $data['format'],
             'options' => PrintTemplates::normalize($data, $data['format'])]);
 
         return back()->with('status', __('تم إنشاء القالب «:name».', ['name' => trim($data['name'])]));
@@ -59,8 +65,16 @@ class PrintTemplateController extends Controller
     public function updateStandard(Request $request, string $format): RedirectResponse
     {
         $est = $this->owner($request)->establishment;
+        $doc = $this->document($request);
+        abort_unless(isset(PrintTemplates::formatsOf($doc)[$format]), 404);
         $o = PrintTemplates::normalize($request->validate($this->optionRules()), $format);
         $inv = $est->settings['invoice'] ?? [];
+        if ($doc !== PrintTemplates::INVOICE) {
+            $inv['docs'][$doc][$format] = array_intersect_key($o, array_flip(['logo_place', 'logo_size', 'footer_place', 'note']));
+            $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
+
+            return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
+        }
         $inv['logo_size'][$format] = $o['logo_size'];
         $inv['logo_place'][$format] = $o['logo_place'];
         $inv['footer_place'][$format] = $o['footer_place'];
@@ -74,12 +88,18 @@ class PrintTemplateController extends Controller
     public function makeDefault(Request $request): RedirectResponse
     {
         $est = $this->owner($request)->establishment;
-        $data = $request->validate(['format' => ['required', Rule::in(array_keys(PrintTemplates::FORMATS))], 'key' => ['required', 'string', 'max:24']]);
+        $doc = $this->document($request);
+        $data = $request->validate(['format' => ['required', Rule::in(array_keys(PrintTemplates::formatsOf($doc)))], 'key' => ['required', 'string', 'max:24']]);
         if ($data['key'] !== PrintTemplates::STANDARD) {
-            PrintTemplate::where(['establishment_id' => $est->id, 'format' => $data['format'], 'public_id' => $data['key']])->firstOrFail();
+            PrintTemplate::where(['establishment_id' => $est->id, 'document' => $doc, 'format' => $data['format'], 'public_id' => $data['key']])->firstOrFail();
         }
         $inv = $est->settings['invoice'] ?? [];
-        $inv['defaults'][$data['format']] = $data['key'] === PrintTemplates::STANDARD ? null : $data['key'];
+        $key = $data['key'] === PrintTemplates::STANDARD ? null : $data['key'];
+        if ($doc === PrintTemplates::INVOICE) {
+            $inv['defaults'][$data['format']] = $key;
+        } else {
+            $inv['doc_defaults'][$doc][$data['format']] = $key;
+        }
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
         return back()->with('status', __('صار القالب افتراضيًا لطباعة :format.', ['format' => __(PrintTemplates::FORMATS[$data['format']])]));
@@ -93,7 +113,7 @@ class PrintTemplateController extends Controller
         $registers = CashRegister::whereIn('branch_id', $u->branchIds())->whereIn('id', array_keys($data['registers'] ?? []))->get();
         foreach ($registers as $r) {
             $key = $data['registers'][$r->id] ?? null;
-            $tpl = $key ? PrintTemplate::where(['establishment_id' => $u->establishment_id, 'format' => $r->printFormat(), 'public_id' => $key])->first() : null;
+            $tpl = $key ? PrintTemplate::where(['establishment_id' => $u->establishment_id, 'document' => PrintTemplates::INVOICE, 'format' => $r->printFormat(), 'public_id' => $key])->first() : null;
             $r->update(['print_template_id' => $tpl?->id]);
         }
 
@@ -105,8 +125,9 @@ class PrintTemplateController extends Controller
         $this->own($request, $template);
         $est = $template->establishment;
         $inv = $est->settings['invoice'] ?? [];
-        if (($inv['defaults'][$template->format] ?? null) === $template->public_id) {
-            $inv['defaults'][$template->format] = null;
+        $path = $template->document === PrintTemplates::INVOICE ? 'defaults.'.$template->format : 'doc_defaults.'.$template->document.'.'.$template->format;
+        if (data_get($inv, $path) === $template->public_id) {
+            data_set($inv, $path, null);
             $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
         }
         $template->delete(); // الأجهزة المرتبطة به ترجع للافتراضي (nullOnDelete)
@@ -125,7 +146,14 @@ class PrintTemplateController extends Controller
             'show_terms' => ['boolean'], 'show_sku' => ['boolean'], 'show_barcode' => ['boolean'],
             'font' => ['nullable', Rule::in(array_keys(PrintTemplates::FONTS))],
             'closing' => ['nullable', 'string', 'max:300'],
+            'note' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /** المستند من الطلب (document)، والافتراضي الفاتورة */
+    private function document(Request $request): string
+    {
+        return $request->validate(['document' => ['nullable', Rule::in(array_keys(PrintTemplates::DOCUMENTS))]])['document'] ?? PrintTemplates::INVOICE;
     }
 
     private function owner(Request $request)

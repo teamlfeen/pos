@@ -57,6 +57,7 @@
     <a href="{{ route('purchases.show', $p) }}">{{ __('رجوع') }}</a>
 </div>
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'purchase_voucher', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -118,6 +119,7 @@
         <div>{{ __('المحاسب') }}<small>{{ __('الاسم والتوقيع') }}</small></div>
     </div>
     <div class="foot">{{ __('طُبع') }} {{ now($tz)->format('Y-m-d H:i') }} · {{ $p->number }}</div>
+    @include('partials.print-brand', ['doc' => 'purchase_voucher', 'part' => 'bottom'])
 </div>
 </body>
 </html>

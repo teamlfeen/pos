@@ -40,7 +40,7 @@
     <a href="{{ request()->fullUrlWithQuery(['width' => 58, 'autoprint' => 0]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80, 'autoprint' => 0]) }}">{{ __('80 ملم') }}</a>
 </div>
 <div class="r">
-    @if ($terms['logo'] && ($terms['logo_place'][(string) $w] ?? 'top') !== 'none')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
+    @include('partials.print-brand', ['doc' => 'restaurant_bill', 'part' => 'top', 'fmt' => $w])
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $order->branch->name }}</div>
     <hr>
@@ -78,6 +78,7 @@
     <hr>
     <div class="c sm">{{ $est->vat_number ? __('تُصدر الفاتورة الضريبية عند الدفع.') : __('تُصدر الفاتورة عند الدفع.') }}</div>
     <div class="c b" style="margin-top:4px">{{ $terms['closing'] }}</div>
+    @include('partials.print-brand', ['doc' => 'restaurant_bill', 'part' => 'bottom', 'fmt' => $w])
 </div>
 @if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => window.print(), 200))</script>@endif
 </body>

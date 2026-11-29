@@ -92,6 +92,7 @@
     @endphp
     @if ($a4)
         <div class="page">
+            @include('partials.print-brand', ['doc' => 'release_slip', 'part' => 'top', 'fmt' => 'a4'])
             <table>
                 <tr>
                     <td style="width:50%">
@@ -152,9 +153,11 @@
                 </tr>
             </table>
             <div class="foot">تُسلَّم البضاعة مرة واحدة بهذه الورقة، وتُحفظ لدى المستودع بعد التوقيع. أصدرها {{ $invoice->user->name }} · {{ $invoice->branch->name }} · طُبعت {{ $slip->last_printed_at->timezone($tz)->format('Y-m-d H:i') }}</div>
+            @include('partials.print-brand', ['doc' => 'release_slip', 'part' => 'bottom', 'fmt' => 'a4'])
         </div>
     @else
         <div class="r">
+            @include('partials.print-brand', ['doc' => 'release_slip', 'part' => 'top', 'fmt' => $w])
             <div class="c b lg">{{ $est->name }}</div>
             <div class="c">{{ $invoice->branch->name }}</div>
             <hr>
@@ -185,6 +188,7 @@
             <hr>
             <div class="c"><img src="{{ $barcode }}" style="width:{{ $w - 14 }}mm;height:10mm" alt="{{ $invoice->number }}"></div>
             <div class="c" style="font-size:.9em;margin-top:2px">تُسلَّم البضاعة مرة واحدة بهذه الورقة.</div>
+            @include('partials.print-brand', ['doc' => 'release_slip', 'part' => 'bottom', 'fmt' => $w])
         </div>
     @endif
 @endforeach

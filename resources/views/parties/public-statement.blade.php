@@ -62,6 +62,7 @@
     </form>
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'statement', 'part' => 'top'])
     <table class="head stack">
         <tr>
             <td style="width:60%">
@@ -144,6 +145,7 @@
     </table>
 
     <div class="muted" style="margin-top:14px">{{ __('الرصيد الموجب مستحق لـ :name. لأي استفسار عن الكشف تواصل معنا', ['name' => $est->name]) }}@if ($contact) {{ __('على') }} <span dir="ltr">{{ $contact }}</span>@endif.</div>
+    @include('partials.print-brand', ['doc' => 'statement', 'part' => 'bottom'])
 </div>
 </body>
 </html>

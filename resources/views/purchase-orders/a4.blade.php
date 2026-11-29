@@ -53,6 +53,7 @@
     </div>
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'purchase_order', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:65%">
@@ -139,6 +140,7 @@
         </tr>
     </table>
     <div class="muted" style="margin-top:14px">يرجى ذكر رقم أمر الشراء <b dir="ltr">{{ $po->number }}</b> في الفاتورة ومستند التسليم.</div>
+    @include('partials.print-brand', ['doc' => 'purchase_order', 'part' => 'bottom'])
 </div>
 </body>
 </html>

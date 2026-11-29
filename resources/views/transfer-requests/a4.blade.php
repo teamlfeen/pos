@@ -59,6 +59,7 @@
     </div>
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'transfer_request', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:62%">
@@ -204,6 +205,7 @@
             {{ __('الكميات تخرج من المصدر عند الصرف وتدخل الوجهة عند الاستلام، ويعود المرفوض إلى المصدر أو يُتلف حسب سببه.') }}
         @endif
     </div>
+    @include('partials.print-brand', ['doc' => 'transfer_request', 'part' => 'bottom'])
 </div>
 </body>
 </html>

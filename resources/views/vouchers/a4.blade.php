@@ -82,6 +82,7 @@
 </div>
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -159,6 +160,7 @@
             @if ($publicUrl)<td style="text-align:left;width:80px"><img src="{{ Barcode::qrDataUri($publicUrl, 140) }}" style="width:70px;height:70px" alt="QR"></td>@endif
         </tr>
     </table>
+    @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'bottom'])
 </div>
 </body>
 </html>

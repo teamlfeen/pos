@@ -62,6 +62,7 @@
     <a href="{{ route('stock-counts.show', $c) }}">{{ __('رجوع للجرد') }}</a>
 </div>
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'stock_count', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -138,6 +139,7 @@
         <div>{{ __('المدير المعتمد') }}<small>{{ $c->approver?->name ?? __('الاسم والتوقيع') }}</small></div>
     </div>
     <div class="foot">{{ __('طُبع') }} {{ now($tz)->format('Y-m-d H:i') }} · {{ $c->number }}</div>
+    @include('partials.print-brand', ['doc' => 'stock_count', 'part' => 'bottom'])
 </div>
 </body>
 </html>

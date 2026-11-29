@@ -39,6 +39,7 @@
     <a href="{{ $links['a4'] }}">A4</a>
 </div>
 <div class="r">
+    @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'top', 'fmt' => $width])
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $v->cashRegister?->branch?->name }}</div>
     @if ($est->vat_number)<div class="c">{{ __('الرقم الضريبي:') }} {{ $est->vat_number }}</div>@endif
@@ -74,6 +75,7 @@
         <div class="c" style="margin-top:6px"><img src="{{ \App\Support\Barcode::qrDataUri($publicUrl, 140) }}" style="width:28mm;height:28mm" alt="QR"><div style="font-size:.85em">{{ __('امسح لعرض السند') }}</div></div>
     @endif
     <div class="c" style="margin-top:4px"><img src="{{ \App\Support\Barcode::code128DataUri($v->voucher_number, 34) }}" style="max-width:100%;height:34px" alt="{{ $v->voucher_number }}"></div>
+    @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'bottom', 'fmt' => $width])
 </div>
 </body>
 </html>

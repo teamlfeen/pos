@@ -8,7 +8,8 @@
     @vite(['resources/css/app.css'])
     <style>@page { size: auto; margin: 8mm; } body { background: #fff; color: #000; }</style>
 </head>
-<body class="mx-auto max-w-md p-4 font-sans text-sm" onload="window.print()">
+<body class="mx-auto max-w-md p-4 font-sans text-sm" @unless (request()->has('tpl')) onload="window.print()" @endunless>
+    @include('partials.print-brand', ['doc' => 'work_order', 'part' => 'top'])
     <div class="text-center">
         <div class="text-lg font-bold">{{ $est->name }}</div>
         <div>{{ $order->branch->name }}</div>
@@ -34,5 +35,6 @@
     <div class="mt-4 flex justify-center">{!! \App\Support\Barcode::code128Svg($order->number) !!}</div>
     <p class="mt-4 text-xs leading-relaxed">احتفظ بهذا الإيصال للاستلام. التكلفة التقديرية قابلة للتغيير بعد الفحص، وسنبلغك قبل أي إصلاح إضافي.</p>
     <div class="mt-8 grid grid-cols-2 gap-6 text-center text-xs"><div class="border-t border-black pt-1">توقيع العميل</div><div class="border-t border-black pt-1">المستلم</div></div>
+    @include('partials.print-brand', ['doc' => 'work_order', 'part' => 'bottom'])
 </body>
 </html>

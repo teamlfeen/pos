@@ -59,6 +59,7 @@
     <a href="{{ route('transfers.show', $t) }}">{{ __('رجوع للتحويل') }}</a>
 </div>
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'stock_transfer', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -129,6 +130,7 @@
         @endif
     </div>
     <div class="foot">{{ __('طُبع') }} {{ now()->timezone($tz)->format('Y-m-d H:i') }} {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
+    @include('partials.print-brand', ['doc' => 'stock_transfer', 'part' => 'bottom'])
 </div>
 </body>
 </html>

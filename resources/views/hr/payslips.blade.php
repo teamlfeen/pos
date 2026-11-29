@@ -42,6 +42,7 @@
 @foreach ($items as $i)
     @php $e = $i->employee; @endphp
     <div class="slip">
+        @include('partials.print-brand', ['doc' => 'payslip', 'part' => 'top'])
         <div class="head">
             <div><div class="brand">{{ $est->name }}</div><div class="muted">{{ $e->branch->name }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} {{ $est->vat_number }}@endif</div></div>
             <div class="title">{{ __('قسيمة راتب :month', ['month' => $month]) }}</div>
@@ -80,6 +81,7 @@
         </div>
         <div class="net"><span>{{ __('صافي الراتب') }}</span><span>{{ number_format((float) $i->net, 2) }} SAR</span></div>
         <div class="sign"><div>{{ __('توقيع الموظف') }}</div><div>{{ __('الموارد البشرية') }}</div></div>
+        @include('partials.print-brand', ['doc' => 'payslip', 'part' => 'bottom'])
     </div>
 @endforeach
 </body>

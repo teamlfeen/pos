@@ -62,6 +62,7 @@
 </div>
 @if (session('status'))<div class="toolbar" style="color:#047857">{{ session('status') }}</div>@endif
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'eos', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:38%">
@@ -111,6 +112,7 @@
         <div>{{ __('المعتمد') }}<small>&nbsp;</small></div>
     </div>
     <div class="foot">{{ __('قيد المخالصة في الدفاتر: مدين مخصص نهاية الخدمة (2202)') }} · {{ __('أُنشئ') }} <bdi dir="ltr">{{ $s->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi> · {{ __('طُبع') }} <bdi dir="ltr">{{ now()->timezone($tz)->format('Y-m-d H:i') }}</bdi> {{ __('بواسطة') }} {{ auth()->user()->name }}</div>
+    @include('partials.print-brand', ['doc' => 'eos', 'part' => 'bottom'])
 </div>
 </body>
 </html>

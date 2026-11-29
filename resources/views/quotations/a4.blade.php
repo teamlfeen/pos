@@ -71,6 +71,7 @@
     @endif
 @endunless
 <div class="page">
+    @include('partials.print-brand', ['doc' => 'quotation', 'part' => 'top'])
     <table class="head">
         <tr>
             <td style="width:65%">
@@ -197,6 +198,7 @@
             <td class="muted">هذا {{ $title }} وليس فاتورة ضريبية. رابط المستند:<br><span dir="ltr" class="url" style="font-size:10px">{{ $publicUrl }}</span></td>
         </tr>
     </table>
+    @include('partials.print-brand', ['doc' => 'quotation', 'part' => 'bottom'])
 </div>
 </body>
 </html>
