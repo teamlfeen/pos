@@ -21,13 +21,53 @@ const digits = (s) => String(s).replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
+// ───────────── التقويم الهجري (أم القرى) ─────────────
+// التخزين ميلادي دائمًا؛ الهجري للعرض والاختيار فقط. التقويم المفضّل في localStorage «dp.cal» (g أو h).
+const H_FMT = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { year: 'numeric', month: 'numeric', day: 'numeric' });
+const H_MONTHS = LANG === 'ar'
+    ? ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة']
+    : ['Muharram', 'Safar', 'Rabi I', 'Rabi II', 'Jumada I', 'Jumada II', 'Rajab', "Sha'ban", 'Ramadan', 'Shawwal', "Dhu al-Qi'dah", 'Dhu al-Hijjah'];
+/** [سنة، شهر، يوم] هجري لتاريخ ميلادي */
+export function hijri(d) {
+    const p = Object.fromEntries(H_FMT.formatToParts(d).map((x) => [x.type, x.value]));
+    return [+p.year, +p.month, +p.day];
+}
+/** التاريخ الميلادي ليوم هجري (null إن لم يوجد، مثل 30 في شهر من 29 يومًا) */
+export function fromHijri(hy, hm, hd) {
+    if (!(hy > 1300 && hy < 1600 && hm >= 1 && hm <= 12 && hd >= 1 && hd <= 30)) return null;
+    let d = new Date(622, 6, 19 + Math.round((hy - 1) * 354.367 + (hm - 1) * 29.53 + hd - 1));
+    for (let i = 0; i < 6; i++) {
+        const [y, m, dd] = hijri(d);
+        if (y === hy && m === hm && dd === hd) break;
+        const diff = ((hy - y) * 12 + (hm - m)) * 29.5 + (hd - dd);
+        d = addDays(d, Math.round(diff) || Math.sign(diff));
+    }
+    const [y, m, dd] = hijri(d);
+    return y === hy && m === hm && dd === hd ? d : null;
+}
+/** «12 جمادى الآخرة 1447 هـ» */
+export function hijriLabel(d) {
+    const [y, m, dd] = hijri(d);
+    return `${dd} ${H_MONTHS[m - 1]} ${y} ${LANG === 'ar' ? 'هـ' : 'AH'}`;
+}
+const calPref = () => (localStorage.getItem('dp.cal') === 'h' ? 'h' : 'g');
+const hFirst = (d) => addDays(d, 1 - hijri(d)[2]); // أول الشهر الهجري الذي فيه d
+/** الأشهر الميلادية التي يقع فيها الشهر الهجري: «نوفمبر – ديسمبر 2026» */
+function gSpan(first) {
+    const last = addDays(hFirst(addDays(first, 32)), -1);
+    const a = MONTHS[first.getMonth()], b = MONTHS[last.getMonth()];
+    if (a === b) return `${a} ${last.getFullYear()}`;
+    return first.getFullYear() === last.getFullYear() ? `${a} – ${b} ${last.getFullYear()}` : `${a} ${first.getFullYear()} – ${b} ${last.getFullYear()}`;
+}
+
 /** يقرأ 2026-11-29 أو 29/11/2026 أو 29-11-2026 (وبالأرقام العربية) */
 export function parseDate(s) {
     s = digits(s || '').trim();
+    s = s.replace(/\s*(هـ|ه|AH)$/i, '');
     let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-    if (m) return valid(+m[1], +m[2], +m[3]);
+    if (m) return +m[1] < 1600 ? fromHijri(+m[1], +m[2], +m[3]) : valid(+m[1], +m[2], +m[3]); // سنة أقل من 1600 = هجري
     m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
-    return m ? valid(+m[3], +m[2], +m[1]) : null;
+    return m ? (+m[3] < 1600 ? fromHijri(+m[3], +m[2], +m[1]) : valid(+m[3], +m[2], +m[1])) : null;
 }
 function valid(y, mo, d) {
     const x = new Date(y, mo - 1, d);
@@ -106,14 +146,17 @@ function place() {
     Object.assign(pop.style, { position: 'fixed', inset: 'auto', left: left + 'px', top: Math.max(8, Math.min(top, vh - h - 8)) + 'px' });
 }
 
-function calendar(view, a, b, min, max) {
-    const first = new Date(view.getFullYear(), view.getMonth(), 1);
+function calendar(view, a, b, min, max, cal = 'g') {
+    const H = cal === 'h';
+    const first = H ? hFirst(view) : new Date(view.getFullYear(), view.getMonth(), 1);
     const start = addDays(first, -first.getDay());
+    const [hy, hm] = H ? hijri(first) : [];
+    const sameMonth = (d) => (H ? hijri(d)[1] === hm : d.getMonth() === view.getMonth());
     const tod = iso(today());
     const lo = a && b && a > b ? b : a, hi = a && b && a > b ? a : b;
     let cells = '';
     for (let i = 0; i < 42; i++) {
-        const d = addDays(start, i), k = iso(d), out = d.getMonth() !== view.getMonth();
+        const d = addDays(start, i), k = iso(d), out = !sameMonth(d);
         if (i === 35 && out) break; // الصف السادس فقط إذا احتاجه الشهر
         const disabled = (min && k < min) || (max && k > max);
         const isEdge = (lo && k === iso(lo)) || (hi && k === iso(hi));
@@ -127,27 +170,31 @@ function calendar(view, a, b, min, max) {
             k === tod && !isEdge ? 'ring-1 ring-inset ring-slate-400 dark:ring-slate-500' : '',
             disabled ? 'pointer-events-none opacity-30' : '',
         ].join(' ');
-        cells += `<button type="button" class="${cls}" data-d="${k}">${d.getDate()}</button>`;
+        cells += `<button type="button" class="${cls}" data-d="${k}"${H ? ` title="${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}"` : ''}>${H ? hijri(d)[2] : d.getDate()}</button>`;
     }
     const arrow = (dir, path) => `<button type="button" class="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" data-nav="${dir}" aria-label="${dir > 0 ? t('الشهر التالي') : t('الشهر السابق')}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg></button>`;
     return `<div class="w-64">
         <div class="mb-2 flex items-center justify-between">
             ${arrow(-1, 'M15 19l-7-7 7-7')}
             <div class="flex items-center gap-1 text-sm font-semibold">
-                <select data-month class="dp-sel">${MONTHS.map((m, i) => `<option value="${i}" ${i === view.getMonth() ? 'selected' : ''}>${m}</option>`).join('')}</select>
-                <input data-year class="dp-sel w-16 text-center tabular-nums" inputmode="numeric" maxlength="4" value="${view.getFullYear()}">
+                <select data-month class="dp-sel">${(H ? H_MONTHS : MONTHS).map((m, i) => `<option value="${i}" ${i === (H ? hm - 1 : view.getMonth()) ? 'selected' : ''}>${m}</option>`).join('')}</select>
+                <input data-year class="dp-sel w-16 text-center tabular-nums" inputmode="numeric" maxlength="4" value="${H ? hy : view.getFullYear()}">
             </div>
             ${arrow(1, 'M9 5l7 7-7 7')}
         </div>
         <div class="grid grid-cols-7 text-center text-xs text-slate-400">${DAYS.map((d) => `<div class="py-1">${d}</div>`).join('')}</div>
         <div class="grid grid-cols-7 gap-y-0.5">${cells}</div>
+        ${H ? `<div class="mt-1 text-center text-xs text-slate-500">${gSpan(first)}</div>` : ''}
     </div>`;
 }
 
 function render() {
     const s = state;
     if (s.mode === 'single') {
-        pop.innerHTML = calendar(s.view, s.a, null, s.min, s.max) + `
+        const tab = (c, l) => `<button type="button" data-cal="${c}" class="flex-1 rounded-md px-2 py-1 ${s.cal === c ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'}">${l}</button>`;
+        pop.innerHTML = `<div class="mb-2 flex rounded-lg bg-slate-100 p-0.5 text-sm dark:bg-slate-800">${tab('g', t('ميلادي'))}${tab('h', t('هجري'))}</div>`
+            + calendar(s.view, s.a, null, s.min, s.max, s.cal)
+            + (s.a ? `<div class="mt-1 text-center text-xs text-slate-500">${s.cal === 'h' ? `${t('يوافق')} ${s.a.getDate()} ${MONTHS[s.a.getMonth()]} ${s.a.getFullYear()}` : `${t('يوافق')} ${hijriLabel(s.a)}`}</div>` : '') + `
             <div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
                 <button type="button" class="rounded-lg px-2 py-1 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-today>${t('اليوم')}</button>
                 ${s.anchor.required ? '' : `<button type="button" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" data-clear>${t('مسح')}</button>`}
@@ -174,7 +221,13 @@ function render() {
 function onClick(e) {
     const s = state, el = e.target.closest('button');
     if (!s || !el) return;
-    if (el.dataset.nav) { s.view = new Date(s.view.getFullYear(), s.view.getMonth() + +el.dataset.nav, 1); return render(); }
+    if (el.dataset.cal) { s.cal = el.dataset.cal; localStorage.setItem('dp.cal', s.cal); return render(); }
+    if (el.dataset.nav) {
+        s.view = s.cal === 'h' && s.mode === 'single'
+            ? hFirst(+el.dataset.nav > 0 ? addDays(hFirst(s.view), 32) : addDays(hFirst(s.view), -1))
+            : new Date(s.view.getFullYear(), s.view.getMonth() + +el.dataset.nav, 1);
+        return render();
+    }
     if (el.dataset.d) {
         const d = parseDate(el.dataset.d);
         if (s.mode === 'single') return pick(d);
@@ -191,6 +244,12 @@ function onClick(e) {
 // تغيير الشهر أو السنة من القائمة
 document.addEventListener('change', (e) => {
     if (!state || !pop?.contains(e.target)) return;
+    if (state.cal === 'h' && state.mode === 'single') {
+        const [hy, hm] = hijri(hFirst(state.view));
+        if (e.target.matches('[data-month]')) state.view = fromHijri(hy, +e.target.value + 1, 1) || state.view;
+        if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1300 && y < 1600) state.view = fromHijri(y, hm, 1) || state.view; }
+        return render();
+    }
     if (e.target.matches('[data-month]')) state.view = new Date(state.view.getFullYear(), +e.target.value, 1);
     if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1900 && y < 2200) state.view = new Date(y, state.view.getMonth(), 1); }
     render();
@@ -225,7 +284,17 @@ function enhanceDate(input) {
     input.placeholder ||= 'YYYY-MM-DD';
     input.classList.add('dp-input');
     const min = input.getAttribute('min'), max = input.getAttribute('max');
-    const show = () => { const d = parseDate(input.value); open({ mode: 'single', anchor: input, a: d, view: d || today(), min, max }); };
+    const show = () => { const d = parseDate(input.value); open({ mode: 'single', anchor: input, a: d, view: d || today(), min, max, cal: calPref() }); };
+    // في نماذج الإدخال (حقل له عنوان): سطر «يوافق … هـ» تحت الحقل لمن يفضّل الهجري
+    if (input.parentElement?.querySelector('label, .label')) {
+        const hint = document.createElement('p');
+        hint.className = 'dp-hint mt-1 text-xs text-slate-500';
+        input.after(hint);
+        const sync = () => { const d = parseDate(input.value); hint.textContent = d && calPref() === 'h' ? `${t('يوافق')} ${hijriLabel(d)}` : ''; hint.hidden = !hint.textContent; };
+        input.addEventListener('change', sync);
+        input.addEventListener('input', sync);
+        sync();
+    }
     input.addEventListener('click', show);
     input.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown' || (e.key === ' ' && !input.value)) { e.preventDefault(); show(); }

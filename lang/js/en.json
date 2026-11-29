@@ -744,5 +744,8 @@
     "اختر صورة PNG أو JPG.": "Choose a PNG or JPG image.",
     "الصورة أكبر من 15 ميجابايت.": "The image is larger than 15 MB.",
     "تعذّرت قراءة الصورة.": "The image could not be read.",
-    "تحميل PDF": "Download PDF"
+    "تحميل PDF": "Download PDF",
+    "ميلادي": "Gregorian",
+    "هجري": "Hijri",
+    "يوافق": "Corresponds to"
 }
