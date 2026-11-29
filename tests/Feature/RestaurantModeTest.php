@@ -306,4 +306,39 @@ class RestaurantModeTest extends TestCase
         $cashier = User::create(['establishment_id' => $est->id, 'name' => 'ك', 'email' => 'k@x.test', 'password' => 'Secret123', 'role' => 'cashier']);
         $this->actingAs($cashier)->put(route('manage.activity-mode', 'restaurant'), ['on' => 1])->assertForbidden();
     }
+
+    public function test_restaurant_reports_split_sales_by_service_and_table_with_guests(): void
+    {
+        $pay = fn (array $items, array $restaurant) => $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => 500]], 'restaurant' => $restaurant + ['items' => $items],
+        ])->assertCreated();
+        $two = [['product_id' => $this->burger->id, 'quantity' => 2]];
+        $dine = $pay($two, ['service' => 'dine_in', 'table_id' => $this->table(2)->id, 'guests' => 2]);
+        $pay([['product_id' => $this->juice->id, 'quantity' => 1]], ['service' => 'takeaway']);
+
+        // المرتجع يُنسب إلى طلب فاتورته الأصلية
+        $inv = Invoice::where('number', $dine->json('number'))->firstOrFail();
+        app(\App\Services\ReturnService::class)->create($inv, $this->register, ['items' => [['invoice_item_id' => $inv->items()->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash']], $this->owner);
+
+        $this->actingAs($this->owner)->get(route('reports.index'))->assertSee('المبيعات حسب نوع الطلب')->assertSee('المبيعات حسب الطاولة');
+        $rows = fn (string $key) => (new (collect(\App\Http\Controllers\ReportController::REPORTS)->first(fn ($c) => $c::key() === $key)))
+            ->rows(new \App\Reports\ReportContext(request(), $this->owner, \App\Support\DateRange::fromRequest(request())))->keyBy('name');
+        $this->actingAs($this->owner);
+        $svc = $rows('sales-by-service');
+        $sale = (float) $inv->total;
+        $this->assertEquals([1, $sale, round($sale / 2, 2), 2, round($sale / 2, 2)], [$svc['محلي']['count'], $svc['محلي']['sales'], $svc['محلي']['returns'], $svc['محلي']['guests'], $svc['محلي']['per_guest']]);
+        $this->assertSame(1, $svc['سفري']['count']);
+        $this->assertNull($svc['سفري']['per_guest']);
+        $tables = $rows('sales-by-table');
+        $this->assertSame(2, collect($tables)->first(fn ($r, $name) => str_ends_with($name, 'طاولة 2'))['guests']);
+        $this->actingAs($this->owner)->get(route('reports.show', 'sales-by-table'))->assertOk()->assertSee('طاولة 2')->assertSee('متوسط الشخص');
+
+        // متجر التجزئة بلا إضافة المطعم لا يرى التقريرين
+        auth()->logout();
+        $this->signup('retail', 'shop2@retail.test');
+        $retail = User::where('email', 'shop2@retail.test')->first();
+        $this->assertFalse(Addons::on($retail->establishment, 'restaurant'));
+        $this->actingAs($retail)->get(route('reports.index'))->assertDontSee('المبيعات حسب نوع الطلب');
+        $this->actingAs($retail)->get(route('reports.show', 'sales-by-service'))->assertNotFound();
+    }
 }

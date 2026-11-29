@@ -6444,5 +6444,13 @@
     "يُحسب المستوى تلقائيًا من صافي مشتريات العميل (المبيعات ناقص المرتجعات) في آخر 12 شهرًا. الخصم يُطبَّق في نقطة البيع مثل العروض الترويجية: يُختار الأفضل للعميل بلا تراكم، ولا يُطبَّق على السعر المعدّل يدويًا. ومضاعف النقاط يضرب نقاط كل فاتورة.": "The tier is calculated automatically from the customer's net purchases (sales minus returns) in the last 12 months. The discount applies at the POS like promotions: the best one for the customer is chosen without stacking, and not on manually edited prices. The points multiplier multiplies the points of each invoice.",
     "خصم :x%": ":x% off",
     "🎉 اكتملت بطاقة الأختام: قسيمة :x ر.س (:code)": "🎉 Stamp card complete: voucher :x SAR (:code)",
-    "🎉 اكتملت بطاقة الأختام: :x نقطة": "🎉 Stamp card complete: :x points"
+    "🎉 اكتملت بطاقة الأختام: :x نقطة": "🎉 Stamp card complete: :x points",
+    "المبيعات حسب نوع الطلب": "Sales by order type",
+    "مبيعات المطعم: محلي وسفري وتوصيل، مع عدد الأشخاص ومتوسط الشخص.": "Restaurant sales: dine-in, takeaway and delivery, with guests and average per guest.",
+    "بيع مباشر بلا طلب": "Direct sale (no order)",
+    "المبيعات حسب الطاولة": "Sales by table",
+    "مبيعات كل طاولة في الصالة: عدد الطلبات والأشخاص ومتوسط الشخص.": "Sales of each dining table: orders, guests and average per guest.",
+    "الطاولة": "Table",
+    "سفري وتوصيل وبيع مباشر": "Takeaway, delivery and direct sales",
+    "متوسط الشخص": "Avg per guest"
 }

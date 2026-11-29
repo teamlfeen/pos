@@ -18,6 +18,9 @@ abstract class Report
     /** sales | finance | tax | stock | purchases | parties */
     abstract public static function group(): string;
 
+    /** مفتاح الإضافة التي يتبعها التقرير (null = متاح دائمًا) */
+    public static function addon(): ?string { return null; }
+
     public static function description(): string
     {
         return '';

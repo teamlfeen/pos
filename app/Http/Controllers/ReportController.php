@@ -19,6 +19,7 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Services\SalesAnalytics;
 use App\Services\StockPlanning;
+use App\Support\Addons;
 use App\Support\DateRange;
 use App\Support\Spreadsheet;
 use Illuminate\Http\Request;
@@ -44,7 +45,7 @@ class ReportController extends Controller
         Reports\Sales\SalesSummary::class, Reports\Sales\SalesByProduct::class, Reports\Sales\SalesByProductGroup::class, Reports\Sales\SalesByCategory::class, Reports\Sales\SalesByBrand::class,
         Reports\Sales\SalesByBranch::class, Reports\Sales\SalesByDepartment::class, Reports\Sales\SalesByCashier::class,
         Reports\Sales\SalesByRegister::class, Reports\Sales\SalesByCustomer::class, Reports\Sales\SalesByPriceList::class, Reports\Sales\SalesByPayment::class,
-        Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesReturns::class, Reports\Sales\DiscountApprovals::class, Reports\Sales\PosVoids::class, Reports\Sales\OnlineOrders::class, Reports\Sales\DriverDeliveries::class,
+        Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesByService::class, Reports\Sales\SalesByTable::class, Reports\Sales\SalesReturns::class, Reports\Sales\DiscountApprovals::class, Reports\Sales\PosVoids::class, Reports\Sales\OnlineOrders::class, Reports\Sales\DriverDeliveries::class,
         Reports\Finance\DepartmentProfit::class, Reports\Finance\Expenses::class, Reports\Finance\AccountsSummary::class, Reports\Finance\CollectorCollections::class, Reports\Finance\ChequesMaturity::class,
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
         Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class, Reports\Stock\StockPlanning::class, Reports\Stock\Recalls::class,
@@ -60,12 +61,18 @@ class ReportController extends Controller
         return match ($folder) { 'Sales' => 'reports-sales', 'Stock' => 'reports-stock', 'Purchases' => 'reports-purchases', 'Parties' => 'reports-parties', default => 'reports-finance' };
     }
 
+    /** تقرير إضافة معطّلة لا يظهر ولا يُفتح */
+    private static function addonOn(string $class, User $user): bool
+    {
+        return ! $class::addon() || Addons::on($user->establishment, $class::addon());
+    }
+
     public function index(Request $request): View
     {
         abort_unless($request->user()->can('reports'), 403);
 
         return view('reports.index', [
-            'groups' => collect(self::REPORTS)->filter(fn ($c) => $request->user()->can(self::permission($c)))->groupBy(fn ($c) => $c::group()),
+            'groups' => collect(self::REPORTS)->filter(fn ($c) => $request->user()->can(self::permission($c)) && self::addonOn($c, $request->user()))->groupBy(fn ($c) => $c::group()),
         ]);
     }
 
@@ -155,6 +162,7 @@ class ReportController extends Controller
         abort_unless($request->user()->can('reports'), 403);
         $class = collect(self::REPORTS)->first(fn ($c) => $c::key() === $key) ?? abort(404);
         abort_unless($request->user()->can(self::permission($class)), 403, __('هذا التقرير يحتاج صلاحية «:p».', ['p' => __(\App\Models\Role::CHILDREN['reports'][self::permission($class)])]));
+        abort_unless(self::addonOn($class, $request->user()), 404);
         $report = new $class;
         $ctx = new ReportContext($request, $request->user(), DateRange::fromRequest($request));
         $rows = $report->rows($ctx)->values();
