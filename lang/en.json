@@ -5932,5 +5932,6 @@
     "الرصيد حسب الموقع": "Stock by location",
     "تحت حد الطلب :n": "Below reorder level :n",
     "تعديل الصنف": "Edit item",
-    "الرمز السابق": "Previous code"
+    "الرمز السابق": "Previous code",
+    "انتهاء :doc": ":doc expiry"
 }

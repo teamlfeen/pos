@@ -18,7 +18,7 @@ class UserPreferenceController extends Controller
         $user = $request->user();
         $prefs = $user->ui_prefs ?? [];
         $hidden = array_values(array_unique($data['hidden'] ?? []));
-        if ($hidden) {
+        if ($hidden || $request->boolean('custom')) { // custom: اختيار يخالف الافتراضي حتى لو أظهر كل الأعمدة
             $prefs['cols'][$data['table']] = $hidden;
         } else {
             unset($prefs['cols'][$data['table']]);

@@ -684,20 +684,33 @@ document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootSec
 
 // تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا فوق الجدول)
 // يخفي/يظهر الأعمدة بعناوينها، والاختيار ينحفظ على حساب المستخدم (window.TABLE_COLS من الخادم). أول عمود ثابت، و th[data-col-fixed] ما يتخفى.
-const colTables = () => document.querySelectorAll('table[data-cols]').forEach((table) => {
+// كل جداول القوائم (5 أعمدة فأكثر) تحصل على الزر تلقائيًا بمفتاح اسم المسار؛ data-cols="off" يستثني جدولًا
+const autoCols = () => {
+    const route = (document.body.dataset.route || '').replace(/[^\w-]+/g, '-');
+    if (!route) return;
+    document.querySelectorAll('main table.table:not([data-cols])').forEach((t, i) => {
+        const row = t.tHead?.rows[0];
+        if (!row || row.cells.length < 5 || [...row.cells].some((c) => c.colSpan > 1) || t.tHead.rows.length > 1 || t.closest('dialog, [data-tabs], form, .pv-dlg')) return;
+        t.dataset.cols = ('r-' + route).slice(0, 36) + (i ? '-' + i : '');
+    });
+};
+const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]').forEach((table) => {
     if (table.dataset.colsReady || !table.tHead) return;
     table.dataset.colsReady = '1';
     const key = table.dataset.cols;
     const heads = [...table.tHead.rows[0].cells];
     const labels = heads.map((th) => (th.dataset.colLabel || th.innerText || th.textContent).trim().replace(/\s+/g, ' '));
-    const hidden = new Set(((window.TABLE_COLS || {})[key] || []).filter((l) => labels.includes(l)));
+    const saved = (window.TABLE_COLS || {})[key];
+    // th[data-col-hidden] = عمود اختياري مخفي حتى يختاره المستخدم (ما لم يحفظ اختيارًا لهذا الجدول)
+    const defaults = labels.filter((l, i) => heads[i].hasAttribute('data-col-hidden'));
+    const hidden = new Set((saved || defaults).filter((l) => labels.includes(l)));
     const style = document.createElement('style');
     document.head.append(style);
     const box = document.createElement('details');
     box.className = 'relative print:hidden';
     box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>' + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
         + '<div class="absolute end-0 z-30 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"><div data-list></div>'
-        + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('إظهار كل الأعمدة') + '</button></div>';
+        + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('الأعمدة الافتراضية') + '</button></div>';
     const list = box.querySelector('[data-list]'), n = box.querySelector('[data-n]');
     const checks = [];
     let timer;
@@ -706,7 +719,7 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
         timer = setTimeout(() => fetch('/me/table-columns', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
-            body: JSON.stringify({ table: key, hidden: [...hidden] }),
+            body: JSON.stringify({ table: key, hidden: [...hidden], custom: hidden.size !== defaults.length || defaults.some((l) => !hidden.has(l)) }),
         }).then(() => { (window.TABLE_COLS ||= {})[key] = [...hidden]; }), 400);
     };
     const apply = () => {
@@ -728,7 +741,7 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
         list.append(row);
     });
     if (!checks.length) return;
-    box.querySelector('[data-reset]').addEventListener('click', () => { hidden.clear(); apply(); save(); });
+    box.querySelector('[data-reset]').addEventListener('click', () => { hidden.clear(); defaults.forEach((l) => hidden.add(l)); apply(); save(); });
     document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
     // القائمة تفتح لجهة فيها مساحة (ما تطلع برا الشاشة على الجوال)
     const place = () => {
@@ -748,7 +761,7 @@ const colTables = () => document.querySelectorAll('table[data-cols]').forEach((t
         (table.closest('.card') || table).before(bar);
     }
     apply();
-});
+}));
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();
 
 // القوائم المنسدلة (<details data-dropdown>): تُغلق بالضغط خارجها أو بـ Esc، وفتح واحدة يغلق الأخرى
