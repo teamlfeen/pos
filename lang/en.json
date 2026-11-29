@@ -6467,5 +6467,13 @@
     "متابعة الدفع": "Continue to payment",
     "تقسيم الحساب يكون لطلب محفوظ. أرسله إلى المطبخ أولًا.": "Only a saved order can be split. Send it to the kitchen first.",
     "أصناف الدفع لا تطابق أصناف الطلب. افتح الطلب من «الطاولات» مرة أخرى.": "The paid items do not match the order items. Open the order from “Tables” again.",
-    "«:name» ليس في الطلب رقم :n بهذه الكمية. افتح الطلب من «الطاولات» مرة أخرى.": "“:name” is not in order #:n with this quantity. Open the order from “Tables” again."
+    "«:name» ليس في الطلب رقم :n بهذه الكمية. افتح الطلب من «الطاولات» مرة أخرى.": "“:name” is not in order #:n with this quantity. Open the order from “Tables” again.",
+    "طباعة الحساب": "Print bill",
+    "حساب الطاولة قبل الدفع (ليس فاتورة)": "Table bill before payment (not an invoice)",
+    "حساب الطلب رقم :n": "Bill for order #:n",
+    "ليست فاتورة": "Not an invoice",
+    "دُفع من الطلب سابقًا": "Already paid on this order",
+    "نصيب الشخص (:n)": "Per person (:n)",
+    "تُصدر الفاتورة الضريبية عند الدفع.": "The tax invoice is issued on payment.",
+    "تُصدر الفاتورة عند الدفع.": "The invoice is issued on payment."
 }

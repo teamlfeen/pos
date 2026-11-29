@@ -9,6 +9,7 @@ use App\Models\KitchenTicket;
 use App\Models\Party;
 use App\Models\RestaurantOrder;
 use App\Services\RestaurantOrders;
+use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -75,6 +76,29 @@ class RestaurantController extends Controller
         return view('restaurant.ticket', ['ticket' => $ticket, 'order' => $ticket->order, 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
     }
 
+    /**
+     * الحساب قبل الدفع (للطاولة): سطور الطلب بأسعار الفاتورة نفسها (SaleService::priceLines: الفرع والإضافات والعروض)،
+     * وما دُفع منه بتقسيم الحساب والباقي، ونصيب الشخص. ليس فاتورة ضريبية؛ الفاتورة تُصدر عند الدفع.
+     */
+    public function bill(Request $request, RestaurantOrder $order, SaleService $sales): View
+    {
+        abort_unless($request->user()->can('sell') && $request->user()->canAccessBranch($order->branch_id), 404);
+        abort_unless($order->status === 'open' && $order->items, 404);
+        $order->load('diningTable', 'party', 'branch.establishment', 'user:id,name');
+        $est = $order->branch->establishment;
+        $lines = $sales->priceLines($est, array_map(fn ($i) => [
+            'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? 0,
+        ] + (isset($i['modifiers']) ? ['modifiers' => array_column($i['modifiers'], 'id')] : []), $order->items), $order->branch_id);
+        $total = round(array_sum(array_column($lines, 'line_total')), 2);
+
+        return view('restaurant.bill', [
+            'order' => $order, 'est' => $est, 'lines' => $lines, 'total' => $total,
+            'net' => round(array_sum(array_column($lines, 'net')), 2), 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
+            'saving' => round(array_sum(array_map(fn ($l) => (float) $l['discount'], $lines)), 2),
+            'terms' => \App\Support\InvoiceTerms::for($est), 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
+        ]);
+    }
+
     public function tables(Request $request): View
     {
         $user = $request->user();
@@ -136,6 +160,7 @@ class RestaurantController extends Controller
             'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
+            'bill_url' => route('restaurant.orders.bill', $o),
         ];
     }
 

@@ -701,5 +701,6 @@
     "أصناف مختارة من الطلب رقم :o": "Selected items from order #:o",
     "ألغِ التقسيم أولًا لتعديل الطلب أو إرساله.": "Cancel the split first to edit or send the order.",
     "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم قسّم الحساب.": "Send the order changes to the kitchen first, then split the bill.",
-    "في الطلب :q": "In order :q"
+    "في الطلب :q": "In order :q",
+    "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الحساب.": "Send the order changes to the kitchen first, then print the bill."
 }

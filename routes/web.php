@@ -294,6 +294,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/orders', 'store')->middleware('throttle:120,1')->name('orders.store');
         Route::put('/orders/{order}', 'update')->middleware('throttle:120,1')->name('orders.update');
         Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
+        Route::get('/orders/{order}/bill', 'bill')->name('orders.bill');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
     Route::controller(KitchenController::class)->prefix('kitchen')->name('kitchen.')->group(function () {

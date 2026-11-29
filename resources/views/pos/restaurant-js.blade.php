@@ -28,7 +28,7 @@
                 const o = st.order;
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
                 if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : ''].filter(Boolean).join(' · '); }
-                $('rSplitBtn').classList.toggle('hidden', !o || !!split);
+                $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
                 document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0); });
@@ -186,6 +186,12 @@
                 $('rSplitN').value = Math.max(1, +localStorage.getItem(SK(o.id)) || o.guests || 2);
                 splitPaint(); $('rSplitDlg').showModal();
             }
+            // الحساب قبل الدفع: من آخر نسخة محفوظة، فما لم يُرسل يُرسل أولًا
+            function bill() {
+                const o = st.order; if (!o) return;
+                if (dirty()) return flash(__('أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الحساب.'));
+                printFrame(o.bill_url + (o.bill_url.includes('?') ? '&' : '?') + 'autoprint=1');
+            }
             function splitOff() { if (!split) return; cart = split.full; split = null; render(); paint(); }
             document.querySelectorAll('[data-sm]').forEach(b => b.addEventListener('click', () => { sm = b.dataset.sm; splitPaint(); }));
             $('rSplitList').addEventListener('click', e => {
@@ -209,7 +215,7 @@
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, noteCell, split: splitOpen, splitOff,
+                send, tables, cancel, noteCell, bill, split: splitOpen, splitOff,
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),

@@ -412,4 +412,30 @@ class RestaurantModeTest extends TestCase
             'restaurant' => ['split' => true, 'order_id' => $order->id, 'revision' => $order->revision - 1, 'service' => 'dine_in', 'items' => $share],
         ])->assertStatus(422)->assertJsonValidationErrors('order');
     }
+
+    public function test_the_bill_prints_the_open_order_at_invoice_prices(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2], ['product_id' => $this->juice->id, 'quantity' => 1]], ['guests' => 2])->assertCreated();
+        $order = $this->lastOrder();
+        $url = $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->json('orders.0.bill_url');
+        $this->assertSame(route('restaurant.orders.bill', $order), $url);
+
+        // الإجمالي المطبوع = إجمالي الفاتورة عند الدفع
+        $lines = app(\App\Services\SaleService::class)->priceLines($this->owner->establishment, [['product_id' => $this->burger->id, 'quantity' => 2], ['product_id' => $this->juice->id, 'quantity' => 1]], $this->register->branch_id);
+        $total = number_format(array_sum(array_column($lines, 'line_total')), 2);
+        $this->actingAs($this->owner)->get($url)->assertOk()->assertSee('الحساب')->assertSee('ليست فاتورة')->assertSee('#'.$order->number)
+            ->assertSee('برجر لحم')->assertSee($total)->assertSee('نصيب الشخص (2)')->assertDontSee('المتبقي');
+
+        // بعد دفع جزء: المتبقي وما دُفع
+        $part = [['product_id' => $this->juice->id, 'quantity' => 1]];
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $part, 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['split' => true, 'order_id' => $order->id, 'revision' => $order->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'guests' => 2, 'items' => $part],
+        ])->assertCreated();
+        $this->actingAs($this->owner)->get($url)->assertOk()->assertSee('المتبقي')->assertSee('دُفع من الطلب سابقًا')->assertDontSee('عصير برتقال');
+
+        // الطلب المغلق لا حساب له
+        $order->refresh()->update(['status' => 'paid']);
+        $this->actingAs($this->owner)->get($url)->assertNotFound();
+    }
 }
