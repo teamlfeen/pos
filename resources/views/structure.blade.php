@@ -7,7 +7,7 @@
     $scale = \App\Support\ScaleBarcode::settings($est);
     // باركود الميزان يظهر فقط لمن فعّل إضافته
     $scaleOn = \App\Support\Addons::on($est, 'scale');
-    $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false];
+    $salesForm = ['allow_negative_stock' => $est->settings['allow_negative_stock'] ?? false, 'block_below_cost' => $est->settings['block_below_cost'] ?? false, 'cross_branch_payments' => $est->settings['cross_branch_payments'] ?? false];
     // حالة التفعيل المحفوظة (لا المشروطة بالإضافة) حتى لا يُطفئها حفظ النافذة
     $scaleForm = collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all() + ['scale[enabled]' => (bool) ($est->settings['scale']['enabled'] ?? false)];
     $yes = fn ($on) => $on ? __('مفعّل') : __('غير مفعّل');
@@ -105,6 +105,7 @@
                     <dl class="space-y-2 text-sm">
                         <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البيع بدون رصيد') }}</dt><dd class="font-medium">{{ ($est->settings['allow_negative_stock'] ?? false) ? __('مسموح') : __('ممنوع') }}</dd></div>
                         <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('البيع بأقل من التكلفة') }}</dt><dd class="font-medium">{{ ($est->settings['block_below_cost'] ?? false) ? __('ممنوع إلا بموافقة مدير') : __('مسموح') }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('تسديد ديون الفروع من الفروع') }}</dt><dd class="font-medium">{{ ($est->settings['cross_branch_payments'] ?? false) ? __('مسموح') : __('كل فرع يسدد فواتيره') }}</dd></div>
                     </dl>
                 </div>
             </div>
@@ -191,6 +192,7 @@
     <x-form-dialog id="dlg-sales" :label="__('إعدادات البيع')" :action="route('manage.sales-settings')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">{{ __('السماح بالبيع بدون رصيد') }}</span><span class="text-xs text-slate-500">{{ __('يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات') }}</span></span></label>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">{{ __('منع البيع بأقل من التكلفة') }}</span><span class="text-xs text-slate-500">{{ __('لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="cross_branch_payments" value="0"><input type="checkbox" name="cross_branch_payments" value="1"><span><span class="block font-medium">{{ __('السماح بتسديد ديون الفروع من الفروع') }}</span><span class="text-xs text-slate-500">{{ __('سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.') }}</span></span></label>
     </x-form-dialog>
 
     @if ($scaleOn)

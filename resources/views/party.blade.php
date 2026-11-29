@@ -5,6 +5,8 @@
     $ledgerAcc = $u->can('accounting') ? \App\Models\LedgerAccount::where('establishment_id', $party->establishment_id)->where('system_key', $back[0] === 'suppliers' ? 'payable' : 'receivable')->first() : null;
     $depositBalance = $party->is_customer ? app(\App\Services\PrepaymentService::class)->available($party) : 0;
     $aging = \App\Services\Aging::forParty($party);
+    // عمود الفرع (الذي أصدر المستند) يظهر فقط للمنشأة متعددة الفروع
+    $multiBranch = \App\Models\Branch::where('establishment_id', $party->establishment_id)->count() > 1;
     $loySettings = \App\Services\Loyalty::settings($u->establishment);
     $loyTx = $party->is_customer ? \App\Models\LoyaltyTransaction::with('invoice:id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
     $loyExpiring = $party->is_customer ? \App\Models\LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
@@ -83,19 +85,20 @@
         <section data-panel="moves" role="tabpanel" class="overflow-x-auto">
             <div class="mb-3 flex items-center justify-between gap-2"><div class="text-sm text-slate-500">{{ __('كل الفواتير والسندات والمرتجعات بالرصيد التراكمي') }}</div><button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="print()">{{ __('طباعة الكشف') }}</button></div>
             <table class="table">
-                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المستند') }}</th><th>{{ __('البيان') }}</th><th class="text-end">{{ __('مدين') }}</th><th class="text-end">{{ __('دائن') }}</th><th class="text-end">{{ __('الرصيد') }}</th></tr></thead>
+                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المستند') }}</th>@if ($multiBranch)<th>{{ __('الفرع') }}</th>@endif<th>{{ __('البيان') }}</th><th class="text-end">{{ __('مدين') }}</th><th class="text-end">{{ __('دائن') }}</th><th class="text-end">{{ __('الرصيد') }}</th></tr></thead>
                 <tbody>
                 @forelse ($rows as $r)
                     <tr>
                         <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $r['date']->format('Y-m-d H:i') }}</td>
                         <td dir="ltr" class="whitespace-nowrap text-start">@if ($r['url'])<a class="hover:underline" href="{{ $r['url'] }}">{{ $r['doc'] }}</a>@else{{ $r['doc'] }}@endif</td>
+                        @if ($multiBranch)<td class="whitespace-nowrap text-slate-500">{{ $r['branch'] ?? '' }}</td>@endif
                         <td>{{ $r['desc'] }}</td>
                         <td class="text-end tabular-nums">{{ $r['debit'] ? $f($r['debit']) : '' }}</td>
                         <td class="text-end tabular-nums">{{ $r['credit'] ? $f($r['credit']) : '' }}</td>
                         <td class="text-end font-semibold tabular-nums">{{ $f($r['balance']) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                    <tr><td colspan="{{ $multiBranch ? 7 : 6 }}" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -120,11 +123,12 @@
                 @if ($aging['docs'])
                     <div class="mt-4 overflow-x-auto">
                         <table class="table text-sm">
-                            <thead><tr><th>{{ __('المستند') }}</th><th>{{ __('التاريخ') }}</th><th>{{ __('الاستحقاق') }}</th><th class="text-end">{{ __('القائم منه') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                            <thead><tr><th>{{ __('المستند') }}</th>@if ($multiBranch)<th>{{ __('الفرع') }}</th>@endif<th>{{ __('التاريخ') }}</th><th>{{ __('الاستحقاق') }}</th><th class="text-end">{{ __('القائم منه') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
                             <tbody>
                                 @foreach ($aging['docs'] as $d)
                                     <tr>
                                         <td dir="ltr" class="text-start font-medium">@if ($d['type'] === 'invoice')<a href="{{ route('invoices.show', $d['id']) }}" class="hover:underline">{{ $d['number'] }}</a>@else{{ $d['number'] }}@endif</td>
+                                        @if ($multiBranch)<td class="whitespace-nowrap text-slate-500">{{ $d['branch'] }}</td>@endif
                                         <td class="tabular-nums text-slate-500">{{ $d['date'] }}</td>
                                         <td class="tabular-nums">{{ $d['due'] }}</td>
                                         <td class="text-end tabular-nums">{{ $f($d['open']) }}</td>

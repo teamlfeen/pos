@@ -110,6 +110,7 @@
 
         <script>
             const vchDocsUrl = @js(route('vouchers.open-docs', '__ID__'));
+            const vchEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
             const vchMoney = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             async function vchParty(px, dir, sel, keep = false) {
                 const o = sel.selectedOptions[0], d = +(o?.dataset.due || 0), box = document.getElementById(px + '-docs'), rows = box.querySelector('[data-rows]');
@@ -117,14 +118,15 @@
                 document.getElementById(px + '-due').textContent = o?.value ? (d > 0 ? __('المستحق:') + ' ' + vchMoney(d) + ' ⃁' : __('لا يوجد مستحق — يُسجل دفعة على الحساب')) : '';
                 box.hidden = true; rows.innerHTML = '';
                 if (!o?.value || d <= 0) return;
-                const res = await fetch(vchDocsUrl.replace('__ID__', o.value) + '?direction=' + dir, {headers: {Accept: 'application/json'}});
+                const reg = sel.form.elements.cash_register_id?.value || '';
+                const res = await fetch(vchDocsUrl.replace('__ID__', o.value) + '?direction=' + dir + '&register=' + reg, {headers: {Accept: 'application/json'}});
                 if (!res.ok || sel.value !== o.value) return;
                 const {data} = await res.json();
                 for (const doc of data.docs) {
                     const tr = document.createElement('tr');
                     const late = doc.days > 0 ? '<div class="text-xs font-semibold text-rose-600">' + __('متأخرة :n يوم').replace(':n', doc.days) + '</div>' : '';
                     tr.innerHTML = '<td><input type="checkbox" class="h-4 w-4" aria-label="' + __('اختيار') + ' ' + doc.number + '"></td>'
-                        + '<td class="whitespace-nowrap"><bdi dir="ltr" class="font-medium">' + doc.number + '</bdi><div class="text-xs text-slate-500" dir="ltr">' + doc.date + '</div></td>'
+                        + '<td class="whitespace-nowrap"><bdi dir="ltr" class="font-medium">' + doc.number + '</bdi><div class="text-xs text-slate-500"><bdi dir="ltr">' + doc.date + '</bdi>' + (doc.branch ? ' · ' + vchEsc(doc.branch) : '') + '</div></td>'
                         + '<td class="whitespace-nowrap"><bdi dir="ltr">' + doc.due + '</bdi>' + late + '</td>'
                         + '<td class="whitespace-nowrap text-end tabular-nums" dir="ltr">' + vchMoney(doc.open) + '</td>'
                         + '<td><input type="number" step="0.01" min="0.01" max="' + doc.open + '" class="input !py-1 text-end" dir="ltr" disabled name="allocations[' + doc.id + ']"></td>';
@@ -143,7 +145,11 @@
                 box.querySelector('[data-hint]').textContent = picked.length ? __(':n فاتورة').replace(':n', picked.length) + ' · ' + vchMoney(sum) + ' ⃁' : __('اختر الفواتير التي يسددها السند، أو اتركها ليتوزع على الأقدم.');
             }
             // بعد خطأ تحقق: يرجع جدول الفواتير بدون ما يغيّر المبلغ المكتوب
-            addEventListener('DOMContentLoaded', () => [['rv', 'in'], ['pv', 'out']].forEach(([px, dir]) => { const s = document.getElementById(px + '-party'); if (s?.value) vchParty(px, dir, s, true); }));
+            addEventListener('DOMContentLoaded', () => [['rv', 'in'], ['pv', 'out']].forEach(([px, dir]) => {
+                const s = document.getElementById(px + '-party'); if (s?.value) vchParty(px, dir, s, true);
+                // تغيير الصندوق يغيّر الفرع، فتتغير الفواتير التي يسددها السند
+                s?.form.elements.cash_register_id?.addEventListener('change', () => { if (s.value) vchParty(px, dir, s, true); });
+            }));
         </script>
 
         <x-form-dialog id="dlg-cancel" :label="__('إلغاء سند')" :action="'#'">

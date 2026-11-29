@@ -6047,5 +6047,9 @@
     "خاص بهذا الفرع": "This branch only",
     "لكل الفروع": "All branches",
     "نسخة المحاسبة": "Accounting copy",
-    "نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.": "A third copy of the invoice marked «Accounting copy», ending with the release orders and their delivery status. Print it from the POS «Done» window or the invoice page."
+    "نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.": "A third copy of the invoice marked «Accounting copy», ending with the release orders and their delivery status. Print it from the POS «Done» window or the invoice page.",
+    "تسديد ديون الفروع من الفروع": "Settling branch debts from other branches",
+    "كل فرع يسدد فواتيره": "Each branch settles its own invoices",
+    "السماح بتسديد ديون الفروع من الفروع": "Allow branches to settle other branches' debts",
+    "سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.": "A receipt or payment voucher in one branch settles the party's invoices in other branches. Without it, it settles the register branch's invoices only and the rest stays on account."
 }

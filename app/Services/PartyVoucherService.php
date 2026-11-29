@@ -57,7 +57,7 @@ class PartyVoucherService
         return DB::transaction(function () use ($party, $register, $direction, $payment, $user, $description, $channel) {
             $locked = Party::lockForUpdate()->findOrFail($party->id);
             $amount = round((float) $payment['amount'], 2);
-            $allocations = self::allocate($locked, $direction, $amount, $payment['allocations'] ?? []);
+            $allocations = self::allocate($locked, $direction, $amount, $payment['allocations'] ?? [], self::branchScope($register));
             $movement = $this->recorder->record($register, $direction, $payment, $direction === 'in' ? 'customer_payment' : 'supplier_payment',
                 $user, null, $locked->id, $description ?: $locked->name);
             $register->loadMissing('branch');
@@ -99,10 +99,13 @@ class PartyVoucherService
      * @param  array<int|string, float|string|null>  $manual  [رقم المستند => المبلغ]
      * @return list<array{type: string, id: int, number: string, date: string, due: string, open: float, applied: float, manual?: bool}>
      */
-    public static function allocate(Party $party, string $direction, float $amount, array $manual = []): array
+    public static function allocate(Party $party, string $direction, float $amount, array $manual = [], ?array $branchIds = null): array
     {
         $side = $direction === 'in' ? 'customers' : 'suppliers';
-        $docs = collect(Aging::parties($party->establishment_id, $side, $party->id)->first()['docs'] ?? [])->keyBy('id');
+        $all = collect(Aging::parties($party->establishment_id, $side, $party->id)->first()['docs'] ?? []);
+        // التقييد بالفرع يهم فقط إذا كان على الطرف مستندات مفتوحة في فرع آخر
+        $scoped = $branchIds !== null && $all->contains(fn ($d) => ! in_array($d['branch_id'], $branchIds));
+        $docs = ($scoped ? $all->whereIn('branch_id', $branchIds) : $all)->keyBy('id');
         $manual = collect($manual)->map(fn ($v) => round((float) $v, 2))->filter(fn ($v) => $v > 0);
         $rows = [];
         foreach ($manual as $id => $applied) {
@@ -129,10 +132,20 @@ class PartyVoucherService
             }
             $applied = round(min($left, $open), 2);
             $left = round($left - $applied, 2);
-            $rows[] = ['type' => $d['type'], 'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'open' => $open, 'applied' => $applied];
+            // التسديد المقيد بفرع يُثبَّت على مستنداته (مثل المختار يدويًا)، حتى لا يُحسب لاحقًا على مستندات فرع آخر
+            $rows[] = ['type' => $d['type'], 'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'open' => $open, 'applied' => $applied]
+                + ($scoped ? ['manual' => true] : []);
         }
 
         return $rows;
+    }
+
+    /** الفروع التي يسدد السند مستنداتها: فرع الصندوق فقط، أو كلها (null) إذا سمحت المنشأة بتسديد ديون الفروع من الفروع */
+    public static function branchScope(CashRegister $register): ?array
+    {
+        $register->loadMissing('branch.establishment');
+
+        return ($register->branch->establishment->settings['cross_branch_payments'] ?? false) ? null : [$register->branch_id];
     }
 
     /** الورقة التالية من دفتر الشيكات (يقفل الدفتر ويقدّمه، ويوقفه لما تخلص أوراقه) */

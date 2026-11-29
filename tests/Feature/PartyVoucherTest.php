@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
@@ -86,6 +87,34 @@ class PartyVoucherTest extends TestCase
         $row = PartyStatement::rows($this->client->fresh())->firstWhere('doc', $v->voucher_number);
         $this->assertEqualsWithDelta(150, $row['credit'], 0.001);
         $this->assertSame(route('vouchers.show', $v), $row['url']);
+    }
+
+    public function test_branch_debts_are_settled_by_other_branches_only_when_allowed(): void
+    {
+        $other = Branch::where('establishment_id', $this->owner->establishment_id)->whereKeyNot($this->register->branch_id)->firstOrFail();
+        $far = $this->creditSale(100, 40);
+        $far->update(['branch_id' => $other->id]);
+        $near = $this->creditSale(80, 5);
+
+        // الافتراضي: سند فرع الصندوق يسدد فواتير فرعه فقط، والباقي دفعة على الحساب
+        $docs = $this->actingAs($this->owner)->getJson(route('vouchers.open-docs', [$this->client, 'direction' => 'in', 'register' => $this->register->id]))->json('data.docs');
+        $this->assertSame([$near->number], array_column($docs, 'number'));
+        $this->assertSame($this->register->branch->name, $docs[0]['branch']);
+        $v = $this->receipt(150);
+        $this->assertSame([[$near->number, 80.0]], collect($v->allocations)->map(fn ($a) => [$a['number'], (float) $a['applied']])->all());
+        $this->actingAs($this->owner)->post(route('vouchers.store'), ['direction' => 'in', 'party_id' => $this->client->id, 'cash_register_id' => $this->register->id,
+            'method' => 'cash', 'amount' => 10, 'allocations' => [$far->id => 10]])->assertSessionHasErrors('allocations');
+
+        // بعد السماح: يسدد فاتورة الفرع الآخر
+        $this->actingAs($this->owner)->put(route('manage.sales-settings'), ['cross_branch_payments' => 1])->assertRedirect();
+        $docs = $this->actingAs($this->owner)->getJson(route('vouchers.open-docs', [$this->client, 'direction' => 'in', 'register' => $this->register->id]))->json('data.docs');
+        $this->assertSame([$far->number], array_column($docs, 'number'));
+        $v = $this->receipt(30);
+        $this->assertSame($far->number, $v->allocations[0]['number']);
+
+        // الكشف يعرض الفرع الذي أصدر كل مستند
+        $this->assertSame($other->name, PartyStatement::rows($this->client->fresh())->firstWhere('doc', $far->number)['branch']);
+        $this->actingAs($this->owner)->get(route('parties.show', $this->client))->assertOk()->assertSee($other->name);
     }
 
     public function test_receipt_can_settle_chosen_invoices_instead_of_oldest(): void

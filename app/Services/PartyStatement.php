@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -19,20 +20,22 @@ class PartyStatement
      */
     public static function rows(Party $party, bool $public = false, ?Carbon $from = null): Collection
     {
+        // الفرع الذي أصدر المستند (طلب الشراء أو البيع أو السند)
+        $branches = Branch::where('establishment_id', $party->establishment_id)->pluck('name', 'id');
         $rows = collect()
             ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->whereIn('kind', Invoice::SALES_KINDS)->get()->map(fn ($i) => [
-                'date' => $i->issued_at, 'doc' => $i->number,
+                'date' => $i->issued_at, 'doc' => $i->number, 'branch' => $branches[$i->branch_id] ?? null,
                 'url' => $public ? ($i->public_token ? route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
                 'desc' => $i->kind === 'sale' ? __('فاتورة بيع') : __('إشعار دائن'),
                 'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
             ]))
             ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
-                'date' => $p->created_at, 'doc' => $p->number, 'url' => null, 'desc' => $p->isReturn() ? __('مردود مشتريات') : __('فاتورة مشتريات'),
+                'date' => $p->created_at, 'doc' => $p->number, 'branch' => $branches[$p->branch_id] ?? null, 'url' => null, 'desc' => $p->isReturn() ? __('مردود مشتريات') : __('فاتورة مشتريات'),
                 // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقدًا منه يلغي أثره
                 'debit' => (float) ($p->isReturn() ? $p->total : $p->paid), 'credit' => (float) ($p->isReturn() ? $p->paid : $p->total),
             ]))
             ->merge(CashMovement::with('cheque')->where('party_id', $party->id)->whereIn('category', ['customer_payment', 'supplier_payment'])->get()->map(fn ($m) => [
-                'date' => $m->created_at, 'doc' => $m->voucher_number ?? $m->reference,
+                'date' => $m->created_at, 'doc' => $m->voucher_number ?? $m->reference, 'branch' => $branches[$m->branch_id] ?? null,
                 'url' => $m->voucher_token ? ($public ? $m->voucherPublicUrl() : route('vouchers.show', $m)) : null,
                 'desc' => ($m->reversal_of_id
                         ? ($m->method === 'cheque' && str_contains((string) $m->description, 'شيك مرتد') ? __('ارتداد شيك — :reference', ['reference' => (string) $m->reference]) : __('إلغاء :category :reference', ['category' => __(CashMovement::CATEGORIES[$m->category]), 'reference' => (string) $m->reference]))

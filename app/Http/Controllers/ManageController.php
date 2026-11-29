@@ -141,6 +141,7 @@ class ManageController extends Controller
         $data = $request->validate([
             'allow_negative_stock' => ['boolean'],
             'block_below_cost' => ['boolean'],
+            'cross_branch_payments' => ['boolean'],
             'scale.enabled' => ['boolean'],
             'scale.prefix' => ['nullable', 'required_if:scale.enabled,1', 'digits_between:1,2'],
             'scale.plu_digits' => ['nullable', 'integer', 'between:4,6'],
@@ -151,7 +152,7 @@ class ManageController extends Controller
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
         // نافذة البيع ونافذة الميزان منفصلتان: يُحدَّث ما أُرسل فقط
-        foreach (['allow_negative_stock', 'block_below_cost'] as $k) {
+        foreach (['allow_negative_stock', 'block_below_cost', 'cross_branch_payments'] as $k) {
             if ($request->has($k)) {
                 $settings[$k] = (bool) $data[$k];
             }

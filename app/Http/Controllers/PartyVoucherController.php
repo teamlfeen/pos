@@ -81,11 +81,13 @@ class PartyVoucherController extends Controller
         abort_unless($u->can('manage-cash') && $party->establishment_id === $u->establishment_id, 404);
         $side = $request->query('direction') === 'out' ? 'suppliers' : 'customers';
         $aging = Aging::parties($party->establishment_id, $side, $party->id)->first();
+        $register = $request->filled('register') ? CashRegister::forUser($u)->with('branch.establishment')->find($request->integer('register')) : null;
+        $branches = $register ? PartyVoucherService::branchScope($register) : null;
 
         return response()->json(['data' => [
             'balance' => $aging['total'] ?? 0, 'unlinked' => $aging['unlinked'] ?? 0,
-            'docs' => collect($aging['docs'] ?? [])->map(fn ($d) => [
-                'id' => $d['id'], 'number' => $d['number'], 'date' => $d['date'], 'due' => $d['due'], 'days' => $d['days'],
+            'docs' => collect($aging['docs'] ?? [])->when($branches !== null, fn ($c) => $c->whereIn('branch_id', $branches))->map(fn ($d) => [
+                'id' => $d['id'], 'number' => $d['number'], 'branch' => $d['branch'], 'date' => $d['date'], 'due' => $d['due'], 'days' => $d['days'],
                 'total' => $d['total'], 'open' => $d['open'],
             ])->values(),
         ]]);
