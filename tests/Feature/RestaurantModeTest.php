@@ -472,6 +472,25 @@ class RestaurantModeTest extends TestCase
         $this->assertNull($this->lastOrder()->delivery);
     }
 
+    public function test_the_kitchen_marks_items_sold_out_for_its_branch(): void
+    {
+        $branch = $this->register->branch_id;
+        $this->actingAs($this->owner)->get(route('kitchen.index'))->assertOk()->assertSee('الأصناف النافدة')->assertViewHas('menu', fn ($m) => $m->pluck('name')->contains('برجر لحم'));
+        $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $branch, 'product_id' => $this->burger->id, 'sold_out' => true])
+            ->assertOk()->assertJsonPath('sold_out', [$this->burger->id]);
+        $this->actingAs($this->owner)->getJson(route('kitchen.feed', ['branch' => $branch]))->assertOk()->assertJsonPath('sold_out', [$this->burger->id]);
+        // الكاشير يراه نافدًا، والخادم يرفض طلبه
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonPath('sold_out', [$this->burger->id]);
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertUnprocessable();
+        $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $branch, 'product_id' => $this->burger->id, 'sold_out' => false])->assertOk()->assertJsonPath('sold_out', []);
+
+        // فرع منشأة أخرى أو صنفها مرفوض
+        $other = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', '!=', $this->owner->establishment_id))->first();
+        $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $other->branch_id, 'product_id' => $this->burger->id, 'sold_out' => true])->assertNotFound();
+        $foreign = Product::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $branch, 'product_id' => $foreign->id, 'sold_out' => true])->assertNotFound();
+    }
+
     public function test_a_sold_out_item_cannot_be_ordered_until_tomorrow(): void
     {
         $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();

@@ -20,6 +20,7 @@
                 </select>
             </form>
         @endif
+        <button type="button" class="btn btn-ghost" id="kOutBtn" title="{{ __('تعليم صنف نفد من المطبخ: لا يُطلب في الفرع حتى نهاية اليوم') }}">{{ __('الأصناف النافدة') }} <span class="badge badge-warn hidden tabular-nums" id="kOutCount">0</span></button>
         <button type="button" class="btn btn-ghost" id="kPrint" aria-pressed="false" title="{{ __('طباعة كل تذكرة جديدة على طابعة هذا الجهاز') }}">{{ __('الطباعة التلقائية: متوقفة') }}</button>
         <button type="button" class="btn btn-ghost" id="kSound" aria-pressed="true" title="{{ __('تنبيه صوتي عند وصول طلب جديد') }}">{{ __('الصوت: يعمل') }}</button>
         <button type="button" class="btn btn-ghost" onclick="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()">{{ __('ملء الشاشة') }}</button>
@@ -38,6 +39,19 @@
         <summary class="cursor-pointer text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('قُدّم مؤخرًا (آخر 10 دقائق)') }} <span class="badge tabular-nums" data-count="served">0</span></summary>
         <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-col="served"></div>
     </details>
+
+    <dialog id="kOutDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kOutTitle">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <h3 id="kOutTitle" class="text-lg font-bold">{{ __('الأصناف النافدة') }}</h3>
+            <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="px-5 py-4">
+            <label class="sr-only" for="kOutQ">{{ __('بحث') }}</label>
+            <input id="kOutQ" type="search" class="input w-full" placeholder="{{ __('ابحث عن صنف…') }}" autocomplete="off">
+            <p class="mt-2 text-xs text-slate-500">{{ __('الصنف النافد يظهر معطّلًا في نقطة البيع وتطبيق النادل، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.') }}</p>
+            <ul id="kOutList" class="mt-2 max-h-[55vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></ul>
+        </div>
+    </dialog>
 
     <script>
     (() => {
@@ -91,7 +105,7 @@
                 const d = await r.json();
                 skew = Date.now() - new Date(d.now);
                 const fresh = seen ? d.tickets.filter(t => t.status === 'new' && !seen.has(t.id)) : [];
-                seen = new Set(d.tickets.map(t => t.id)); list = d.tickets; paint();
+                seen = new Set(d.tickets.map(t => t.id)); list = d.tickets; paint(); setOut(d.sold_out);
                 if (fresh.length) beep();
                 if (fresh.length && autoPrint) { const idle = !queue.length; queue.push(...fresh.map(t => t.print_url)); if (idle) printNext(); }
                 document.getElementById('kStatus').textContent = __('آخر تحديث :t').replace(':t', new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}));
@@ -109,6 +123,36 @@
             if (back) move(+back.dataset.back, BACK[list.find(x => x.id === +back.dataset.back)?.status]);
             if (pr) window.printFrame ? printFrame(pr.dataset.print) : open(pr.dataset.print, '_blank');
         });
+        // «نفد» للفرع من المطبخ (الحالة نفسها التي يراها الكاشير)
+        const MENU = @json($menu), OUT_URL = @json($soldOutUrl), BRANCH = @json($branchId);
+        let out = new Set();
+        const fold = v => String(v || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '');
+        const $k = id => document.getElementById(id);
+        function setOut(ids) {
+            out = new Set(ids || []);
+            $k('kOutCount').textContent = out.size; $k('kOutCount').classList.toggle('hidden', !out.size);
+            if ($k('kOutDlg').open) paintOut();
+        }
+        function paintOut() {
+            const q = fold($k('kOutQ').value.trim());
+            const rows = MENU.filter(p => !q || fold(p.name).includes(q)).sort((a, b) => (out.has(b.id) ? 1 : 0) - (out.has(a.id) ? 1 : 0) || a.name.localeCompare(b.name, 'ar')).slice(0, 80);
+            $k('kOutList').innerHTML = rows.map(p => { const o = out.has(p.id); return `<li class="flex items-center justify-between gap-3 py-2">
+                <span class="min-w-0"><span class="block truncate font-semibold">${esc(p.name)}</span>${p.category ? `<span class="block text-xs text-slate-500">${esc(p.category)}</span>` : ''}</span>
+                <button type="button" data-out="${p.id}" aria-pressed="${o}" class="btn shrink-0 !px-3 !py-1 text-xs ${o ? 'btn-primary' : 'btn-ghost'}">${o ? __('نفد — أعده متاحًا') : __('نفد')}</button></li>`; }).join('')
+                || `<li class="py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</li>`;
+        }
+        $k('kOutBtn').addEventListener('click', () => { $k('kOutQ').value = ''; paintOut(); $k('kOutDlg').showModal(); $k('kOutQ').focus(); });
+        $k('kOutQ').addEventListener('input', paintOut);
+        $k('kOutList').addEventListener('click', async e => {
+            const b = e.target.closest('[data-out]'); if (!b) return;
+            const id = +b.dataset.out; b.disabled = true;
+            try {
+                const r = await fetch(OUT_URL, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({branch: BRANCH, product_id: id, sold_out: !out.has(id)})});
+                if (!r.ok) throw 0;
+                setOut((await r.json()).sold_out);
+            } catch { window.toast ? toast(__('تعذّر الحفظ. أعد المحاولة.'), 'error') : alert(__('تعذّر الحفظ. أعد المحاولة.')); b.disabled = false; }
+        });
+
         load(); setInterval(() => document.hidden || load(), 7000);
         setInterval(() => document.querySelectorAll('[data-at]').forEach(el => el.textContent = mins(el.dataset.at) + ' ' + __('د')), 30000);
     })();

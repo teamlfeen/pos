@@ -302,6 +302,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/feed', 'feed')->name('feed');
         Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
+        Route::post('/sold-out', 'soldOut')->name('sold-out');
     });
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');

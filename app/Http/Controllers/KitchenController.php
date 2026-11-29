@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\KitchenStation;
 use App\Models\KitchenTicket;
+use App\Models\Product;
+use App\Models\SoldOutItem;
 use App\Services\RestaurantOrders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +28,12 @@ class KitchenController extends Controller
             'stations' => $stations,
             // شاشة قسم: رقم القسم، أو main للمطبخ العام، أو فارغ لكل الأقسام
             'station' => $request->query('station') === 'main' ? 'main' : ($stations->firstWhere('id', $request->integer('station'))?->id ?? ''),
+            // أصناف القائمة لنافذة «الأصناف النافدة» (يعلّمها المطبخ للفرع كما يعلّمها الكاشير)
+            'menu' => Product::query()->where(['products.establishment_id' => $request->user()->establishment_id, 'products.is_active' => true, 'products.is_sellable' => true])
+                ->where('products.sku', '!=', 'DELIVERY')->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+                ->orderBy('products.name')->limit(2000)->get(['products.id', 'products.name', 'categories.name as category'])
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'category' => $p->category]),
+            'soldOutUrl' => route('kitchen.sold-out'),
         ]);
     }
 
@@ -41,7 +49,7 @@ class KitchenController extends Controller
             ->where(fn ($q) => $q->whereIn('status', ['new', 'preparing', 'ready'])->orWhere('served_at', '>=', now()->subMinutes(10)))
             ->orderBy('created_at')->limit(200)->get();
 
-        return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
+        return response()->json(['now' => now()->toIso8601String(), 'sold_out' => SoldOutItem::ids($branchId), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
             'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name,
             'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
             'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
@@ -60,12 +68,23 @@ class KitchenController extends Controller
         return response()->json(['id' => $ticket->id, 'status' => $ticket->status]);
     }
 
+    /** «نفد» / «متاح» من شاشة المطبخ لفرعها (حتى نهاية اليوم) */
+    public function soldOut(Request $request): JsonResponse
+    {
+        $data = $request->validate(['branch' => ['required', 'integer'], 'product_id' => ['required', 'integer'], 'sold_out' => ['required', 'boolean']]);
+        $branch = $this->branches($request)->firstWhere('id', (int) $data['branch']) ?? abort(404);
+        abort_unless(Product::query()->where('establishment_id', $branch->establishment_id)->whereKey($data['product_id'])->exists(), 404);
+        SoldOutItem::mark($branch, (int) $data['product_id'], (bool) $data['sold_out'], $request->user());
+
+        return response()->json(['sold_out' => SoldOutItem::ids($branch->id)]);
+    }
+
     private function branches(Request $request)
     {
         abort_unless($request->user()->can('kitchen'), 403);
 
         return Branch::with('activity:id,mode')->where('establishment_id', $request->user()->establishment_id)
-            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'name', 'activity_id']);
+            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'name', 'activity_id', 'establishment_id']);
     }
 
     private function branchId(Request $request, $branches): int
