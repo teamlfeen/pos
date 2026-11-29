@@ -1,10 +1,29 @@
-@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
-@php $canReturn = $isSale && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
+@php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
+@php $returnState = $invoice->returnState(); $canReturn = $isSale && $returnState !== 'full' && $invoice->status === 'issued' && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
         <a href="{{ route('invoices.index') }}" class="btn btn-ghost">→ {{ __('الفواتير') }}</a>
         @if ($canReturn)<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-return').showModal()">{{ __('مرتجع (إشعار دائن)') }}</button>@endif
-        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary">{{ __('طباعة') }}</a>
+        {{-- كل الطباعة في قائمة واحدة: الفاتورة، ونسخة المحاسبة، وPDF، وأوامر الفسح --}}
+        <x-menu :label="__('طباعة')" icon="print" primary>
+            <div class="menu-sec">{{ __('الفاتورة') }}</div>
+            <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank">{{ __('حرارية 80 مم') }}<small>{{ __('الافتراضية') }}</small></a>
+            <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank">{{ __('حرارية 58 مم') }}</a>
+            <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank">A4</a>
+            @if (\App\Support\InvoiceTerms::for($invoice->establishment)['accounting_copy'])
+                <div class="menu-sep"></div><div class="menu-sec">{{ __('نسخة المحاسبة') }}</div>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 80]) }}" target="_blank">{{ __('حرارية 80 مم') }}</a>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 58]) }}" target="_blank">{{ __('حرارية 58 مم') }}</a>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'a4']) }}" target="_blank">A4</a>
+            @endif
+            <div class="menu-sep"></div><div class="menu-sec">{{ __('تنزيل PDF') }}</div>
+            <a role="menuitem" class="menu-item" href="{{ route('invoices.pdf', $invoice) }}" target="_blank">A4</a>
+            <a role="menuitem" class="menu-item" href="{{ route('invoices.pdf', [$invoice, 'format' => '80']) }}" target="_blank">{{ __('حراري') }}</a>
+            @if ($releaseGroups->count() > 1)
+                <div class="menu-sep"></div><div class="menu-sec">{{ __('أوامر الفسح') }}</div>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank">{{ __('كل أوامر الفسح (A4)') }}</a>
+            @endif
+        </x-menu>
     </x-slot:actions>
     @php
         $tz = config('app.display_timezone');
@@ -26,8 +45,8 @@
                         <div class="text-sm text-slate-500">{{ __($view['title']) }}</div>
                         <div class="text-2xl font-bold" dir="ltr">{{ $invoice->number }}</div>
                         <div class="mt-2 flex flex-wrap gap-1.5">
+                            @if ($isSale)@php [$stTone, $stLabel] = $invoice->statusBadge(); @endphp<span class="badge badge-{{ $stTone }}">{{ $stLabel }}</span>@endif
                             @if ($due = $invoice->dueBadge())<span @class(['badge', 'badge-'.$due[0] => $due[0]])>{{ $due[1] }}</span>@endif
-                            @if ($creditNotes->isNotEmpty())<span class="badge badge-warn">{{ __('عليها مرتجع') }}</span>@endif
                             @if ($releaseGroups->isNotEmpty())<span @class(['badge', 'badge-good' => $deliveredCount === $releaseGroups->count(), 'badge-warn' => $deliveredCount < $releaseGroups->count()])>{{ $deliveredCount === $releaseGroups->count() ? __('سُلّمت كل الأصناف') : __('الفسح: سُلّم :d من :n', ['d' => $deliveredCount, 'n' => $releaseGroups->count()]) }}</span>@endif
                             @if ($invoice->offline_at)<span class="badge whitespace-nowrap" title="{{ __('بِيعت والجهاز غير متصل، وصدر رقمها عند المزامنة') }}">{{ __('بدون اتصال') }} · {{ __('تزامنت') }} <bdi dir="ltr">{{ $invoice->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></span>@endif
                             @if ($invoice->discount_approved_by)<span class="badge" title="{{ __('الخصم فوق حد الكاشير') }}">🔑 {{ __('خصم بموافقة :name', ['name' => $invoice->discountApprover?->name]) }}</span>@endif
@@ -203,33 +222,8 @@
 
         <div class="space-y-4">
             <div class="card space-y-3">
-                <div class="font-bold">{{ __('إخراج الفاتورة') }}</div>
+                <div class="font-bold">{{ __('مشاركة الفاتورة') }}</div>
                 <div>
-                    <div class="label">{{ __('طباعة') }}</div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary !px-2 text-sm">{{ __('حرارية 80') }}</a>
-                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 58') }}</a>
-                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">A4</a>
-                    </div>
-                </div>
-                @if (\App\Support\InvoiceTerms::for($invoice->establishment)['accounting_copy'])
-                    <div>
-                        <div class="label">{{ __('نسخة المحاسبة') }}</div>
-                        <div class="grid grid-cols-3 gap-2">
-                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 80') }}</a>
-                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 58') }}</a>
-                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">A4</a>
-                        </div>
-                    </div>
-                @endif
-                <div>
-                    <div class="label">{{ __('تنزيل PDF') }}</div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" class="btn btn-ghost text-sm">A4</a>
-                        <a href="{{ route('invoices.pdf', [$invoice, 'format' => '80']) }}" target="_blank" class="btn btn-ghost text-sm">{{ __('حراري') }}</a>
-                    </div>
-                </div>
-                <div class="border-t border-slate-100 pt-3 dark:border-slate-800">
                     <label class="label">{{ __('الرابط العام للعميل') }}</label>
                     <div class="flex gap-2">
                         <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
@@ -277,6 +271,13 @@
                         <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="this.form.querySelectorAll('input[name$=\'[quantity]\']:not(:disabled)').forEach(i => i.value = i.max)">{{ __('إرجاع الكل') }}</button>
                     </div>
                     <p class="text-xs text-slate-500">{{ __('اختر كمية لكل صنف، أو «إرجاع الكل» لإرجاع كامل المتبقي من الفاتورة.') }}</p>
+                    @php $goalCards = \App\Models\GiftCard::whereIn('id', \App\Models\CustomerGoalReward::where('invoice_id', $invoice->id)->whereNotNull('gift_card_id')->pluck('gift_card_id'))->where('status', 'active')->get(); @endphp
+                    @if ($goalCards->isNotEmpty())
+                        @php $gcUsed = $goalCards->sum(fn ($c) => max(0, -(float) $c->transactions()->whereIn('type', ['redeem', 'refund'])->sum('amount'))); @endphp
+                        <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                            {{ __('هذه الفاتورة أصدرت قسيمة هدف الشراء :code. المرتجع يلغي القسيمة، والمستخدم منها (:used ر.س) يُخصم من مبلغ الرد.', ['code' => $goalCards->map->displayCode()->join('، '), 'used' => number_format($gcUsed, 2)]) }}
+                        </div>
+                    @endif
                     @if ($recallContact)
                         <input type="hidden" name="recall_id" value="{{ $recallContact->product_recall_id }}">
                         <div class="rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs text-violet-800 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-200">{{ __('مرتجع ضمن الاستدعاء') }} <bdi dir="ltr">{{ $recallContact->recall->number }}</bdi>: {{ __('حُدّدت القطعة المتأثرة، وبعد الإصدار تصبح حالة العميل «أرجع القطعة» ويُربط بها إشعار الدائن.') }}</div>

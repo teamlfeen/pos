@@ -153,6 +153,37 @@ class Invoice extends Model
         return $this->belongsTo(Quotation::class);
     }
 
+    /** إشعارات الدائن الصادرة على الفاتورة */
+    public function creditNotes(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(self::class, 'original_invoice_id')->where('kind', 'credit_note')->where('status', 'issued');
+    }
+
+    /** حالة الإرجاع: null أو partial أو full (بالمبالغ؛ يستخدم returned_total من withSum إن حُمّل) */
+    public function returnState(): ?string
+    {
+        if ($this->kind !== 'sale') {
+            return null;
+        }
+        $back = (float) ($this->returned_total ?? $this->creditNotes()->sum('total'));
+
+        return $back < 0.005 ? null : ($back + 0.01 >= (float) $this->total ? 'full' : 'partial');
+    }
+
+    /** شارة حالة الفاتورة: المرتجع أولًا، ثم السداد */
+    public function statusBadge(): array
+    {
+        return match ($this->returnState()) {
+            'full' => ['bad', __('مرتجعة بالكامل')],
+            'partial' => ['warn', __('مرتجعة جزئيًا')],
+            default => match ($this->payment_status) {
+                'paid' => ['good', __('مدفوعة')],
+                'partial' => ['warn', __('مدفوعة جزئيًا')],
+                default => ['warn', __('آجلة')],
+            },
+        };
+    }
+
     public function originalInvoice(): BelongsTo
     {
         return $this->belongsTo(self::class, 'original_invoice_id');

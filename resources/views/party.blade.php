@@ -25,11 +25,21 @@
 <x-layouts.app :title="$party->name" :subtitle="__(\App\Models\Party::KINDS[$party->kind]).' · '.$party->code.($party->legacy_code ? ' · '.__('الرمز السابق').' '.$party->legacy_code : '').' · '.($party->is_customer && $party->is_supplier ? __('عميل ومورد') : ($party->is_supplier ? __('مورد') : __('عميل')))">
     <x-slot:actions>
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
-        @if ($ledgerAcc)<a href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">{{ __('كشف الحساب في الدفاتر') }}</a>@endif
-        @if ($party->is_customer)
-            {{-- بطاقة العميل العامة (رمزه ونقاطه، وتُضاف إلى Apple Wallet وGoogle Wallet) --}}
-            <a href="{{ route('parties.wallet-card', $party) }}" target="_blank" rel="noopener" class="btn btn-ghost" title="{{ __('صفحة بطاقة العميل: تُضاف إلى محفظة الجوال') }}">{{ __('بطاقة العميل') }}</a>
-            @if ($party->phone)<a href="{{ route('parties.wallet-card', [$party, 'via' => 'whatsapp']) }}" target="_blank" rel="noopener" class="btn btn-ghost" title="{{ __('إرسال بطاقة العميل عبر واتساب') }}" aria-label="{{ __('إرسال بطاقة العميل عبر واتساب') }}">{{ __('إرسال البطاقة') }}</a>@endif
+        {{-- المشاركة والكشوف في قائمة واحدة حتى لا تلتف الأزرار --}}
+        @if ($ledgerAcc || $party->is_customer)
+            <x-menu :label="__('مشاركة')">
+                @if ($party->is_customer)
+                    <div class="menu-sec">{{ __('بطاقة العميل') }}</div>
+                    {{-- بطاقة العميل العامة (رمزه ونقاطه، وتُضاف إلى Apple Wallet وGoogle Wallet) --}}
+                    <a role="menuitem" class="menu-item" href="{{ route('parties.wallet-card', $party) }}" target="_blank" rel="noopener">{{ __('فتح بطاقة العميل') }}<small>{{ __('تُضاف إلى محفظة الجوال') }}</small></a>
+                    @if ($party->phone)<a role="menuitem" class="menu-item" href="{{ route('parties.wallet-card', [$party, 'via' => 'whatsapp']) }}" target="_blank" rel="noopener">{{ __('إرسال البطاقة عبر واتساب') }}</a>@endif
+                @endif
+                @if ($ledgerAcc)
+                    @if ($party->is_customer)<div class="menu-sep"></div>@endif
+                    <div class="menu-sec">{{ __('الحساب') }}</div>
+                    <a role="menuitem" class="menu-item" href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}">{{ __('كشف الحساب في الدفاتر') }}</a>
+                @endif
+            </x-menu>
         @endif
         @if ($party->is_customer && $u->can('quote'))<a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="btn btn-ghost">+ {{ __('عرض سعر') }}</a>@endif
         <button type="button" class="btn btn-ghost" onclick='openForm("dlg-{{ $editRole }}", {{ json_encode($party->formValues($editRole)) }}, "{{ route('parties.update', $party) }}")'>{{ __('تعديل البيانات') }}</button>

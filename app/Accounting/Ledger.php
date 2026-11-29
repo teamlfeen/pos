@@ -213,6 +213,12 @@ class Ledger
             $lines[] = ['gift_cards', $s * $gift, 'description' => $s > 0 ? 'سداد ببطاقة هدية' : 'رد على بطاقة هدية / رصيد استرجاع'] + $ctx;
             $lines[] = ['receivable', -$s * $gift, 'party_id' => $inv->party_id, 'description' => $s > 0 ? 'سداد ببطاقة هدية' : 'رد على بطاقة هدية'] + $ctx;
         }
+        // قسيمة هدف الشراء المستخدمة تُخصم من رد المرتجع: تقفل حق العميل مقابل عكس مصروف القسائم
+        $claw = $kind === 'credit_note' ? (float) $inv->payments()->where('method', 'voucher_clawback')->sum('amount') : 0;
+        if ($claw >= 0.005) {
+            $lines[] = ['receivable', $claw, 'party_id' => $inv->party_id, 'description' => 'خصم قسيمة مستخدمة من الرد'] + $ctx;
+            $lines[] = ['gift_card_promo', -$claw, 'description' => 'استرداد قيمة قسيمة هدف الشراء'] + $ctx;
+        }
         $cost = $this->stockValue($inv); // سالب في البيع، موجب في المرتجع
         if (abs($cost) >= 0.005) {
             $lines[] = ['cogs', -$cost, 'description' => 'تكلفة البضاعة'] + $ctx;

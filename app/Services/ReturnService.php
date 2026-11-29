@@ -157,10 +157,13 @@ class ReturnService
             if ($refund['method'] === 'gift_card') {
                 $refund['gift_card_id'] = $giftCard; // null = رصيد استرجاع جديد
             }
+            // قسيمة هدف الشراء الصادرة مع الفاتورة: تُلغى بأول مرتجع، والمستخدم منها يُخصم من الرد
+            $claw = min($this->voucherClawback($original, $user), max(0, round($total - $pointsBack - $giftBack, 2)));
             $refunds = [
                 ['method' => 'points', 'amount' => $pointsBack],
                 ['method' => 'gift_card', 'amount' => $giftBack, 'gift_card_id' => $giftCard],
-                ['amount' => round($total - $pointsBack - $giftBack, 2)] + $refund,
+                ['method' => 'voucher_clawback', 'amount' => $claw],
+                ['amount' => round($total - $pointsBack - $giftBack - $claw, 2)] + $refund,
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             $loyalty->reverseEarned($note, $original, $user);
@@ -172,6 +175,31 @@ class ReturnService
 
             return $note;
         });
+    }
+
+    /**
+     * قسائم هدف الشراء التي أصدرتها الفاتورة: يُلغى الباقي منها (يعكس مصروف القسائم)، ويُرجع المبلغ المستخدم منها
+     * ليُخصم من الرد (ناقص ما خُصم في مرتجعات سابقة لنفس الفاتورة).
+     */
+    private function voucherClawback(Invoice $original, User $user): float
+    {
+        $ids = \App\Models\CustomerGoalReward::where('invoice_id', $original->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
+        if ($ids->isEmpty()) {
+            return 0.0;
+        }
+        $cards = \App\Models\GiftCard::whereIn('id', $ids)->lockForUpdate()->get();
+        $used = 0.0;
+        foreach ($cards as $card) {
+            // المستخدم = الاستخدام في الفواتير ناقص ما رجع للبطاقة من مرتجعاتها
+            $used += max(0, -(float) $card->transactions()->whereIn('type', ['redeem', 'refund'])->sum('amount'));
+            if (in_array($card->status, ['active'], true)) {
+                app(GiftCardService::class)->cancel($card, $user, 'أُلغيت لإرجاع الفاتورة '.$original->number);
+            }
+        }
+        $taken = (float) \App\Models\InvoicePayment::where('method', 'voucher_clawback')
+            ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->where('status', 'issued')->select('id'))->sum('amount');
+
+        return max(0, round($used - $taken, 2));
     }
 
     /** نصيب بطاقة الهدية من المرتجع = نسبة المرتجع من الفاتورة × المسدد بالبطاقة (ناقص اللي رجع لها في مرتجعات سابقة) */

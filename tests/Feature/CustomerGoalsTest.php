@@ -144,6 +144,45 @@ class CustomerGoalsTest extends TestCase
         $this->get(route('invoices.print', [$plain, 'format' => 'thermal']))->assertOk()->assertDontSee('مكافأة هدف الشراء');
     }
 
+    public function test_return_cancels_the_goal_voucher_and_deducts_its_used_part_from_the_refund(): void
+    {
+        $this->settings('voucher', 50);
+        $invoice = Invoice::find($this->sale(5)->json('id')); // 575 ≥ 500 → قسيمة 50
+        $card = CustomerGoalReward::where('invoice_id', $invoice->id)->firstOrFail()->giftCard;
+
+        // استُخدم 30 من القسيمة في فاتورة أخرى
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'party_id' => $this->customer->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'gift_card', 'amount' => 30, 'gift_card' => $card->code, 'gift_card_pin' => $card->pin], ['method' => 'cash', 'amount' => 85]],
+        ])->assertCreated();
+        $this->assertEqualsWithDelta(20, (float) $card->fresh()->balance, 0.001);
+
+        // أول مرتجع: تُلغى القسيمة (الباقي 20 يعكس المصروف)، ويُخصم المستخدم 30 من الرد
+        $item = $invoice->items()->first();
+        $this->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $item->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'], 'reason' => 'إرجاع',
+        ])->assertSessionHasNoErrors();
+        $note = Invoice::where('original_invoice_id', $invoice->id)->latest('id')->firstOrFail();
+        $this->assertSame('cancelled', $card->fresh()->status);
+        $this->assertEqualsWithDelta(30, (float) $note->payments()->where('method', 'voucher_clawback')->sum('amount'), 0.001);
+        $this->assertEqualsWithDelta((float) $note->total - 30, (float) $note->payments()->where('method', 'cash')->sum('amount'), 0.001);
+        $this->assertSame('paid', $note->payment_status);
+        $this->get(route('invoices.show', $note))->assertOk()->assertSee('خصم قسيمة مستخدمة');
+
+        // المرتجع الثاني لا يخصم مرة أخرى
+        $this->post(route('invoices.returns', $invoice), [
+            'cash_register_id' => $this->register->id, 'items' => [['invoice_item_id' => $item->id, 'quantity' => 1]], 'refund' => ['method' => 'cash'], 'reason' => 'إرجاع',
+        ])->assertSessionHasNoErrors();
+        $second = Invoice::where('original_invoice_id', $invoice->id)->latest('id')->firstOrFail();
+        $this->assertSame(0, $second->payments()->where('method', 'voucher_clawback')->count());
+
+        JournalEntry::with('lines')->get()->each(fn ($e) => $this->assertEqualsWithDelta((float) $e->lines->sum('debit'), (float) $e->lines->sum('credit'), 0.001, $e->number));
+        // ذمة العميل صفر: الرد والخصم يغطيان الإشعار، ومصروف القسائم صافيه صفر (50 إصدار − 20 إلغاء − 30 استرداد)
+        $promo = \App\Models\LedgerAccount::where('establishment_id', $this->owner->establishment_id)->where('system_key', 'gift_card_promo')->firstOrFail();
+        $pl = \App\Models\JournalLine::where('ledger_account_id', $promo->id);
+        $this->assertEqualsWithDelta(0, (float) (clone $pl)->sum('debit') - (float) (clone $pl)->sum('credit'), 0.001);
+    }
+
     public function test_several_goals_for_a_date_range_and_per_invoice(): void
     {
         $this->settings('points', 200, 0); // بلا الهدف القديم

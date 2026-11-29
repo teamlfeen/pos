@@ -476,6 +476,11 @@ class SaleService
                 $p['gift_card_id'] = ($direction === 'in'
                     ? app(GiftCardService::class)->redeem($doc, (int) $p['gift_card_id'], (float) $p['amount'], $user)
                     : app(GiftCardService::class)->refund($doc, $p['gift_card_id'] ?? null, (float) $p['amount'], $user))->id;
+            } elseif ($p['method'] === 'voucher_clawback') {
+                // خصم قسيمة هدف الشراء المستخدمة من رد المرتجع: لا حركة صندوق، والقيد في الإشعار
+                if ($direction !== 'out') {
+                    throw ValidationException::withMessages(['payments' => __('طريقة دفع غير صحيحة.')]);
+                }
             } elseif ($p['method'] === 'points') {
                 $direction === 'in'
                     ? app(Loyalty::class)->redeem($doc, $party, (float) $p['amount'], $user)

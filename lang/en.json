@@ -6336,5 +6336,19 @@
     "موعد محجوز": "Booked appointment",
     "المواعيد": "Appointments",
     "محجوز": "Booked",
-    "حضر": "Arrived"
+    "حضر": "Arrived",
+    "هذه الفاتورة أصدرت قسيمة هدف الشراء :code. المرتجع يلغي القسيمة، والمستخدم منها (:used ر.س) يُخصم من مبلغ الرد.": "This invoice issued the purchase-goal voucher :code. A return cancels the voucher, and the used part (SAR :used) is deducted from the refund.",
+    "خصم قسيمة مستخدمة": "Used voucher deduction",
+    "مرتجعة بالكامل": "Fully returned",
+    "مرتجعة جزئيًا": "Partially returned",
+    "آجلة": "On credit",
+    "حرارية 80 مم": "Thermal 80 mm",
+    "حرارية 58 مم": "Thermal 58 mm",
+    "أوامر الفسح": "Release slips",
+    "كل أوامر الفسح (A4)": "All release slips (A4)",
+    "مشاركة الفاتورة": "Share invoice",
+    "مشاركة": "Share",
+    "فتح بطاقة العميل": "Open customer card",
+    "تُضاف إلى محفظة الجوال": "Adds to the phone wallet",
+    "إرسال البطاقة عبر واتساب": "Send card via WhatsApp"
 }

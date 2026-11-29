@@ -954,3 +954,19 @@ window.toast = (message, type = 'success') => {
 document.querySelectorAll('#toasts [data-toast]').forEach(armToast);
 if (document.querySelector('#toasts [data-toast]')) raiseToasts(toastBox());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('#toasts [data-toast]').forEach(dismissToast); });
+
+// القوائم المنسدلة (x-menu): تُغلق بالنقر خارجها أو على عنصر فيها أو Esc، وفتح واحدة يغلق غيرها
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details[data-menu][open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.menu-item')) d.open = false; });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details[data-menu][open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
+document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details[data-menu]') || !d.open) return;
+    document.querySelectorAll('details[data-menu][open]').forEach((o) => o !== d && (o.open = false));
+    // تُفتح القائمة إلى الجهة التي فيها مساحة (لا تخرج عن الشاشة)
+    const p = d.querySelector('[role=menu]');
+    p.classList.add('end-0'); p.classList.remove('start-0');
+    const r = p.getBoundingClientRect();
+    if (r.left < 8 || r.right > innerWidth - 8) { p.classList.remove('end-0'); p.classList.add('start-0'); }
+}, true);

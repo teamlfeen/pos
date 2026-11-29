@@ -57,7 +57,7 @@ class InvoiceController extends Controller
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
 
         return view('invoices.index', [
-            'invoices' => $query->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
+            'invoices' => $query->withSum('creditNotes as returned_total', 'total')->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
             'totals' => $totals,
             'filters' => $filters,
             'branches' => $user->establishment->branches()->whereIn('id', $user->branchIds())->get(),
