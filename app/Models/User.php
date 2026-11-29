@@ -127,6 +127,28 @@ class User extends Authenticatable
         return in_array($permission, $permissions, true) && ($parent === null || in_array($parent, $permissions, true));
     }
 
+    /** إجراء من سجل الصلاحيات (invoices.print): المالك له كل شي، والدور القديم يُوسَّع إلى إجراءات صفحاته */
+    public function canAction(string $key): bool
+    {
+        if (! ($this->is_active ?? true)) {
+            return false;
+        }
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        return in_array($key, \App\Support\Permissions::normalize($this->roleModel?->permissions
+            ?? Role::expand(Role::DEFAULTS[self::LEGACY_ROLES[$this->role] ?? ''] ?? [])), true);
+    }
+
+    /** هل يفتح المسار؟ (المسارات المفتوحة وغير المسجلة في السجل تمر) */
+    public function canRoute(string $route, string $method = 'GET'): bool
+    {
+        $key = \App\Support\Permissions::keyFor($route, $method);
+
+        return $key === null || $this->canAction($key);
+    }
+
     /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */
     public function branchIds(): Collection
     {

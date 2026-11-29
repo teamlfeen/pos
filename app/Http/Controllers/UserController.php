@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Role;
+use App\Support\Permissions;
 use App\Models\User;
 use App\Platform\PlanLimits;
 use App\Services\PosApprovalService;
@@ -136,9 +137,27 @@ class UserController extends Controller
     public function updateRole(Request $request, Role $role): RedirectResponse
     {
         abort_unless($request->user()->can('users') && $role->establishment_id === $request->user()->establishment_id, 403);
+        // الأدوار الأساسية ثابتة: تُنسخ إلى دور خاص بدل تعديلها
+        if ($role->is_system) {
+            return back()->with('error', __('«:name» دور أساسي لا يُعدَّل — انسخه كدور خاص ثم عدّل النسخة.', ['name' => $role->name]));
+        }
         $role->update($this->validatedRole($request, $role));
 
         return back()->with('status', __('تم تحديث الدور «:name».', ['name' => $role->name]));
+    }
+
+    public function destroyRole(Request $request, Role $role): RedirectResponse
+    {
+        abort_unless($request->user()->can('users') && $role->establishment_id === $request->user()->establishment_id, 403);
+        if ($role->is_system) {
+            return back()->with('error', __('«:name» دور أساسي لا يُحذف.', ['name' => $role->name]));
+        }
+        if ($role->users()->exists()) {
+            return back()->with('error', __('لا يُحذف الدور «:name» وله مستخدمون — انقلهم إلى دور آخر أولًا.', ['name' => $role->name]));
+        }
+        $role->delete();
+
+        return back()->with('status', __('تم حذف الدور «:name».', ['name' => $role->name]));
     }
 
     private function validated(Request $request, ?User $user = null): array
@@ -187,11 +206,12 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->where('establishment_id', $request->user()->establishment_id)->ignore($role?->id)],
             'permissions' => ['nullable', 'array'],
-            'permissions.*' => [Rule::in(Role::keys())],
+            'permissions.*' => [Rule::in([...Permissions::keys(), ...Role::keys()])],
             'max_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
         $data['max_discount_percent'] = $data['max_discount_percent'] ?? null;
-        $data['permissions'] = array_values($data['permissions'] ?? []);
+        // الإجراءات المختارة + الصلاحيات القديمة المشتقة منها (للكونترولرات وتطبيق الموظف)
+        $data['permissions'] = Permissions::compile($data['permissions'] ?? []);
 
         return $data;
     }

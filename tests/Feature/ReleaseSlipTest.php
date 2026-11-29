@@ -248,7 +248,7 @@ class ReleaseSlipTest extends TestCase
         $invoice = Invoice::latest('id')->first();
         $est = Establishment::first()->replicate();
         $est->save();
-        $stranger = User::factory()->create(['establishment_id' => $est->id]);
+        $stranger = User::factory()->create(['establishment_id' => $est->id, 'role' => 'owner']);
 
         $this->actingAs($stranger)->get(route('invoices.release-slip', $invoice))->assertNotFound();
     }

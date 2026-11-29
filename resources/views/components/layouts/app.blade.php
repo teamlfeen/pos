@@ -147,8 +147,8 @@
         'المنشأة' => 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
         'الوصول' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
     ];
-    // الإضافات غير المفعّلة لا تظهر شاشاتها (قسم «الإضافات» في الإعدادات يفعّلها)
-    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3] && \App\Support\Addons::routeOn($u->establishment, $i[0]))), $groups));
+    // الإضافات غير المفعّلة لا تظهر شاشاتها (قسم «الإضافات» في الإعدادات يفعّلها)، ولا الصفحات التي لا يملك الدور عرضها
+    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3] && $u->canRoute($i[0]) && \App\Support\Addons::routeOn($u->establishment, $i[0]))), $groups));
     // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
     $current = (string) request()->route()?->getName();
     $activeRoute = collect($groups)->flatten(1)->pluck(0)->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])

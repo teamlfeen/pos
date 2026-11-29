@@ -782,5 +782,6 @@ Route::middleware('auth')->group(function () {
         Route::get('/roles', [UserController::class, 'roles'])->name('roles.index');
         Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
         Route::put('/roles/{role}', [UserController::class, 'updateRole'])->name('roles.update');
+        Route::delete('/roles/{role}', [UserController::class, 'destroyRole'])->name('roles.destroy');
     });
 });

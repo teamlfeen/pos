@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\EnsureRoutePermission;
+use App\Models\Branch;
+use App\Models\Role;
+use App\Models\User;
+use App\Support\Permissions;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** سجل الصلاحيات (قسم ← صفحة ← إجراء): التغطية، والمنع، والتوافق مع الأدوار القديمة، ومحرر الأدوار */
+class PermissionRegistryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('role', 'owner')->firstOrFail();
+    }
+
+    private function userWith(array $permissions, string $name = 'دور تجربة'): User
+    {
+        $role = Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => $name, 'permissions' => $permissions]);
+        $user = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => $name, 'email' => md5($name.microtime()).'@test.sa',
+            'role' => 'employee', 'role_id' => $role->id, 'password' => 'Pass@1234']);
+        $user->branches()->attach(Branch::where('establishment_id', $this->owner->establishment_id)->pluck('id'));
+
+        return $user;
+    }
+
+    public function test_every_protected_route_belongs_to_a_page_in_the_registry(): void
+    {
+        $missing = [];
+        foreach (app('router')->getRoutes() as $route) {
+            $name = $route->getName();
+            if ($name && in_array('auth', $route->gatherMiddleware(), true) && ! Permissions::isOpen($name) && ! Permissions::pageFor($name)) {
+                $missing[] = $name;
+            }
+        }
+
+        $this->assertSame([], $missing, 'مسارات محمية بلا صفحة في App\Support\Permissions::SECTIONS');
+    }
+
+    public function test_actions_are_derived_from_route_names(): void
+    {
+        $this->assertSame('invoices.view', Permissions::keyFor('invoices.index'));
+        $this->assertSame('invoices.print', Permissions::keyFor('invoices.pdf'));
+        $this->assertSame('quotations.create', Permissions::keyFor('quotations.store', 'POST'));
+        $this->assertSame('quotations.cancel', Permissions::keyFor('quotations.cancel', 'POST'));
+        $this->assertSame('price-lists.export', Permissions::keyFor('price-lists.export'));
+        $this->assertSame('returns.create', Permissions::keyFor('pos.returns.store', 'POST'));
+        $this->assertSame('stock-counts.edit', Permissions::keyFor('products.adjust', 'POST'));
+        $this->assertNull(Permissions::keyFor('dashboard'));
+        $this->assertContains('purchase-orders.approve', Permissions::keys());
+        $this->assertContains('stock-cost', Permissions::keys());
+    }
+
+    /** الدور القديم لا يفقد شيئًا: كل صفحة يمنعها السجل كان الكونترولر يمنعها أصلًا */
+    public function test_default_roles_lose_no_page_they_could_open_before(): void
+    {
+        $routes = collect(app('router')->getRoutes()->getRoutes())->filter(fn ($r) => $r->getName() && in_array('GET', $r->methods(), true)
+            && in_array('auth', $r->gatherMiddleware(), true) && ! str_contains($r->uri(), '{') && ! Permissions::isOpen($r->getName()));
+        $this->assertGreaterThan(80, $routes->count());
+
+        $lost = [];
+        foreach (Role::where('establishment_id', $this->owner->establishment_id)->get() as $role) {
+            $user = User::where('role_id', $role->id)->first() ?? $this->userWith($role->permissions, 'نسخة '.$role->name);
+            foreach ($routes as $route) {
+                if ($user->canRoute($route->getName())) {
+                    continue;
+                }
+                $status = $this->actingAs($user)->withoutMiddleware(EnsureRoutePermission::class)->get('/'.ltrim($route->uri(), '/'))->getStatusCode();
+                if ($status === 200) {
+                    $lost[] = $role->name.': '.$route->getName();
+                }
+            }
+        }
+        $this->assertSame([], $lost, 'أدوار صارت ممنوعة من صفحات كانت تفتحها');
+    }
+
+    public function test_legacy_permissions_expand_to_every_action_of_their_pages(): void
+    {
+        $perms = Permissions::fromLegacy(['purchase']);
+        $this->assertContains('purchase-orders.approve', $perms);
+        $this->assertContains('purchases.print', $perms);
+        $this->assertNotContains('pos.view', $perms);
+        // إضافة صنف تحتاج صلاحية المخزون حتى في الصفحة المتاحة للجميع
+        $this->assertContains('products.view', $perms);
+        $this->assertNotContains('products.create', $perms);
+        $this->assertContains('products.create', Permissions::fromLegacy(['stock']));
+    }
+
+    public function test_route_without_its_action_is_forbidden_and_with_it_allowed(): void
+    {
+        $viewer = $this->userWith(Permissions::compile(['purchase-orders.view']));
+        $this->actingAs($viewer)->get(route('purchase-orders.index'))->assertOk();
+        $this->actingAs($viewer)->get(route('purchase-orders.create'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('pos'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('invoices.index'))->assertForbidden();
+        $this->assertTrue($viewer->can('purchase-orders.view'));
+        $this->assertFalse($viewer->can('purchase-orders.create'));
+        // الصلاحية القديمة تُشتق لتعمل فحوص الكونترولر
+        $this->assertTrue($viewer->can('purchase'));
+
+        // القسم المرفوع من الدور يُخفى من القائمة
+        $this->actingAs($viewer)->get(route('purchase-orders.index'))->assertDontSee(route('purchases.index'), false);
+    }
+
+    public function test_compile_derives_old_permissions_without_escalation(): void
+    {
+        $perms = Permissions::compile(['attendance.view', 'attendance.edit', 'reports.view', 'vouchers.view', 'nope', 'stock-cost']);
+        $this->assertContains(Permissions::MARK, $perms);
+        $this->assertContains('hr-attendance', $perms);
+        $this->assertContains('hr', $perms); // القسم الأب للصلاحية الفرعية
+        $this->assertContains('reports', $perms);
+        $this->assertNotContains('manage-cash', $perms); // السندات مشتركة (الصندوق أو التقارير)، ويكفيها reports المشتقة من غيرها
+        $this->assertNotContains('nope', $perms);
+        $this->assertContains('stock-cost', $perms);
+        $this->assertContains('manage-cash', Permissions::compile(['vouchers.view']));
+        // الأصناف متاحة للعرض للجميع: عرضها لا يمنح صلاحية المخزون
+        $this->assertNotContains('stock', Permissions::compile(['products.view']));
+        $this->assertContains('stock', Permissions::compile(['products.create']));
+        // مفاتيح قديمة من عميل قديم: تُوسَّع إلى صفحاتها دون صلاحية لم تكن له (طلب الفاتورة لا يمنح البيع)
+        $old = Permissions::compile(['request-invoice']);
+        $this->assertContains('invoice-requests.create', $old);
+        $this->assertContains('pos.view', $old);
+        $this->assertNotContains('sell', $old);
+    }
+
+    public function test_owner_saves_a_custom_role_from_the_tree_editor(): void
+    {
+        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'));
+
+        $this->actingAs($this->owner)->post(route('roles.store'), ['name' => 'مراجع مشتريات', 'permissions' => ['purchases.view', 'purchases.print', 'purchase-orders.view']])
+            ->assertSessionHasNoErrors();
+        $role = Role::where('name', 'مراجع مشتريات')->firstOrFail();
+        $this->assertFalse($role->is_system);
+        $this->assertContains('purchases.print', $role->permissions);
+        $this->assertContains('purchase', $role->permissions);
+
+        $this->actingAs($this->owner)->put(route('roles.update', $role), ['name' => 'مراجع مشتريات', 'permissions' => ['purchases.view']])->assertSessionHasNoErrors();
+        $this->assertNotContains('purchases.print', $role->fresh()->permissions);
+
+        $this->actingAs($this->owner)->post(route('roles.store'), ['name' => 'خطأ', 'permissions' => ['purchases.fly']])->assertSessionHasErrors('permissions.0');
+
+        $this->actingAs($this->owner)->delete(route('roles.destroy', $role))->assertSessionHasNoErrors();
+        $this->assertNull($role->fresh());
+    }
+
+    public function test_system_roles_are_locked_and_a_role_with_users_is_not_deleted(): void
+    {
+        $cashier = Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->firstOrFail();
+        $before = $cashier->permissions;
+        $this->actingAs($this->owner)->put(route('roles.update', $cashier), ['name' => 'كاشير', 'permissions' => ['pos.view']])->assertSessionHas('error');
+        $this->assertSame($before, $cashier->fresh()->permissions);
+        $this->actingAs($this->owner)->delete(route('roles.destroy', $cashier))->assertSessionHas('error');
+        $this->assertNotNull($cashier->fresh());
+
+        $custom = $this->userWith(Permissions::compile(['pos.view']), 'دور عليه مستخدم')->roleModel;
+        $this->actingAs($this->owner)->delete(route('roles.destroy', $custom))->assertSessionHas('error');
+        $this->assertNotNull($custom->fresh());
+    }
+
+    public function test_role_editor_needs_the_roles_page(): void
+    {
+        $user = $this->userWith(Permissions::compile(['users.view']));
+        $this->actingAs($user)->get(route('users.index'))->assertOk();
+        $this->actingAs($user)->get(route('roles.index'))->assertForbidden();
+        $this->actingAs($user)->post(route('roles.store'), ['name' => 'x'])->assertForbidden();
+    }
+}

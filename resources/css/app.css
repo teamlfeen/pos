@@ -45,6 +45,9 @@
     /* الراديو والتشيك بوكس بلون الحبر في كل الشاشات */
     input[type=radio], input[type=checkbox] { accent-color: var(--color-slate-900); }
     .dark input[type=radio], .dark input[type=checkbox] { accent-color: #fff; }
+    /* «محدد جزئيًا» (تحديد الكل لقسم بعض عناصره محددة): شرطة واضحة في الوضعين */
+    input[type=checkbox]:indeterminate { appearance: none; width: 1rem; height: 1rem; flex-shrink: 0; border-radius: 3px; background: var(--color-slate-900) linear-gradient(#fff, #fff) center / 55% 2px no-repeat; }
+    .dark input[type=checkbox]:indeterminate { background: #fff linear-gradient(var(--color-slate-900), var(--color-slate-900)) center / 55% 2px no-repeat; }
 }
 
 @layer components {

@@ -66,6 +66,6 @@ class SubPermissionTest extends TestCase
         $noCost->roleModel->update(['permissions' => ['stock', 'stock-count']]);
         $this->actingAs($noCost->fresh())->get(route('products'))->assertOk()->assertDontSee('قيمة المخزون (بالتكلفة)');
         $this->actingAs($this->owner)->get(route('products'))->assertSee('قيمة المخزون (بالتكلفة)');
-        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-children="hr"', false)->assertSee('رؤية الرواتب والبدلات');
+        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee('رؤية الرواتب والبدلات');
     }
 }

@@ -208,7 +208,7 @@ class PartyVoucherTest extends TestCase
         $v = $this->receipt(50);
         $employee = User::where('email', 'employee@sabeel.test')->first();
         $this->actingAs($employee)->get(route('vouchers.index'))->assertForbidden();
-        $this->actingAs($employee)->post(route('vouchers.cancel', $v), ['reason' => 'x'])->assertNotFound();
-        $this->actingAs($employee)->get(route('vouchers.show', $v))->assertNotFound();
+        $this->actingAs($employee)->post(route('vouchers.cancel', $v), ['reason' => 'x'])->assertForbidden();
+        $this->actingAs($employee)->get(route('vouchers.show', $v))->assertForbidden();
     }
 }

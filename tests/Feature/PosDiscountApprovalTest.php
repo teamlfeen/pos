@@ -136,9 +136,11 @@ class PosDiscountApprovalTest extends TestCase
     public function test_users_and_roles_screens_manage_pin_and_limit(): void
     {
         $owner = User::where('email', 'admin@sabeel.test')->first();
-        $role = Role::where('establishment_id', $owner->establishment_id)->where('name', 'كاشير')->first();
-        $this->actingAs($owner)->put(route('roles.update', $role), ['name' => 'كاشير', 'permissions' => ['sell', 'discount'], 'max_discount_percent' => 5])->assertRedirect();
-        $this->assertEquals(5, $role->fresh()->max_discount_percent);
+        // الدور الأساسي ثابت: حد الخصم يُضبط في دور خاص
+        $this->actingAs($owner)->post(route('roles.store'), ['name' => 'كاشير الفرع', 'permissions' => ['pos.view', 'pos.create', 'discount'], 'max_discount_percent' => 5])->assertSessionHasNoErrors();
+        $role = Role::where('establishment_id', $owner->establishment_id)->where('name', 'كاشير الفرع')->firstOrFail();
+        $this->assertEquals(5, $role->max_discount_percent);
+        $this->assertTrue($role->users()->doesntExist() && in_array('discount', $role->permissions, true) && in_array('sell', $role->permissions, true));
 
         $payload = fn (array $x) => ['name' => 'كاشير الفرع الرئيسي', 'email' => 'cashier@sabeel.test', 'role_id' => $role->id, 'branches' => $this->cashier->branches->pluck('id')->all(), 'is_active' => 1, ...$x];
         // رمز مستخدم عند المشرف

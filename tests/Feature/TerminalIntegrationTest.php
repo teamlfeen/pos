@@ -100,7 +100,7 @@ class TerminalIntegrationTest extends TestCase
 
     public function test_cannot_charge_terminal_of_another_establishment(): void
     {
-        $other = User::factory()->create();
+        $other = User::factory()->create(['role' => 'owner']);
         $other->forceFill(['establishment_id' => \App\Models\Establishment::create(['name' => 'أخرى'])->id])->save();
 
         $this->actingAs($other)->post(route('terminals.charge', $this->integrated()), ['amount' => 10])

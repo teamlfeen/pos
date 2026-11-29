@@ -80,6 +80,9 @@ class AppServiceProvider extends ServiceProvider
         foreach (Role::keys() as $permission) {
             Gate::define($permission, fn (User $user) => $user->hasPermission($permission));
         }
+        // وإجراءات سجل الصلاحيات (@can('invoices.print')) — تُقرأ عند الطلب لأن المسارات لم تُحمَّل بعد هنا
+        Gate::before(fn (User $user, string $ability) => str_contains($ability, '.') && isset(\App\Support\Permissions::pages()[strtok($ability, '.')])
+            ? $user->canAction($ability) : null);
         Gate::define('settings-area', fn (User $user) => $user->hasPermission('settings') || $user->hasPermission('users'));
     }
 }

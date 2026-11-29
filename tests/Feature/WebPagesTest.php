@@ -152,7 +152,7 @@ class WebPagesTest extends TestCase
 
     public function test_cannot_use_register_of_another_establishment(): void
     {
-        $other = User::factory()->create(['establishment_id' => null]);
+        $other = User::factory()->create(['establishment_id' => null, 'role' => 'owner']);
         $other->forceFill(['establishment_id' => Establishment::create(['name' => 'منشأة أخرى'])->id])->save();
 
         $this->actingAs($other)->post('/cash', [
