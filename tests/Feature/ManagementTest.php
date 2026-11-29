@@ -60,7 +60,17 @@ class ManagementTest extends TestCase
             'cash_account_id' => FinancialAccount::where('name', 'نقدية جدة 2')->value('id'), 'code' => 'POSX', 'name' => 'صندوق', 'printer_type' => 'thermal80', 'is_active' => 1,
         ])->assertSessionHasErrors('cash_account_id');
 
-        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('مشترك مع كل الفروع');
+        // الشبكة واشتر الآن وادفع لاحقًا: بمزودها وبلا آيبان، ولكل منهما مجموعة في دليل الحسابات
+        $this->post(route('manage.store', 'account'), ['type' => 'network', 'name' => 'مدى — جيديا', 'bank_name' => 'جيديا', 'iban' => 'SA0380000000608010167519', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'account'), ['type' => 'bnpl', 'name' => 'تابي', 'bank_name' => 'تابي', 'account_number' => 'M-55', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertNull(FinancialAccount::where('name', 'مدى — جيديا')->value('iban'));
+        foreach (['network' => '1106', 'bnpl' => '1107'] as $type => $group) {
+            $ledger = \App\Accounting\Chart::forFinancial(FinancialAccount::where('type', $type)->where('establishment_id', $main->establishment_id)->firstOrFail());
+            $this->assertStringStartsWith($group, $ledger->code);
+        }
+        $this->assertContains('bnpl', FinancialAccount::TRANSFER_TYPES);
+
+        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشتر الآن وادفع لاحقًا')->assertSee('مشترك مع كل الفروع');
     }
 
     public function test_owner_builds_branch_with_locations_register_terminal_and_account(): void

@@ -44,6 +44,8 @@ class Chart
                     ['1103', 'المحافظ الإلكترونية', 'E-wallets', 'asset', true, 'group_wallet'],
                     ['1104', 'حساب وسيط التحويلات', 'Transfers clearing', 'asset', false, 'transfer_clearing'],
                     ['1105', 'شيكات تحت التحصيل', 'Cheques under collection', 'asset', true, 'group_cheque_in'],
+                    ['1106', 'مستحقات الشبكة (مدى والبطاقات)', 'Card settlements receivable', 'asset', true, 'group_network'],
+                    ['1107', 'مستحقات اشتر الآن وادفع لاحقًا', 'BNPL receivables', 'asset', true, 'group_bnpl'],
                     ['1110', 'العملاء (ذمم مدينة)', 'Accounts receivable', 'asset', false, 'receivable'],
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],

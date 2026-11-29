@@ -6051,5 +6051,14 @@
     "تسديد ديون الفروع من الفروع": "Settling branch debts from other branches",
     "كل فرع يسدد فواتيره": "Each branch settles its own invoices",
     "السماح بتسديد ديون الفروع من الفروع": "Allow branches to settle other branches' debts",
-    "سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.": "A receipt or payment voucher in one branch settles the party's invoices in other branches. Without it, it settles the register branch's invoices only and the rest stays on account."
+    "سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.": "A receipt or payment voucher in one branch settles the party's invoices in other branches. Without it, it settles the register branch's invoices only and the rest stays on account.",
+    "اشتر الآن وادفع لاحقًا": "Buy now, pay later",
+    "مزود الشبكة": "Network provider",
+    "رقم التاجر": "Merchant ID",
+    "مثل: الراجحي، STC Pay، تابي": "e.g. Al Rajhi, STC Pay, Tabby",
+    "المحافظ والمستحقات": "Wallets & receivables",
+    "تُسجَّل عليه مبالغ مدى والبطاقات من أجهزة الشبكة حتى تحوّلها الشركة إلى البنك، فاربطه بالأجهزة من «الصناديق وأجهزة الشبكة».": "Mada and card amounts from the card terminals are recorded here until the provider transfers them to the bank. Link it to the terminals in «Registers & card terminals».",
+    "يُختار عند البيع بتابي أو تمارا (طريقة «تحويل» في نقطة البيع)، ويبقى رصيده مستحقًا على المزود حتى يحوّله إلى البنك.": "Choose it when selling with Tabby or Tamara («Transfer» in the POS); its balance is owed by the provider until it is transferred to the bank.",
+    "تابي": "Tabby",
+    "تمارا": "Tamara"
 }

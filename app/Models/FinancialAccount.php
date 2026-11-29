@@ -12,15 +12,19 @@ class FinancialAccount extends Model
 {
     use SoftDeletes;
 
-    public const TYPES = ['cash' => 'نقدية', 'bank' => 'بنك', 'wallet' => 'محفظة'];
+    /** network: مستحقات أجهزة الشبكة (مدى والبطاقات) حتى تسويتها، وbnpl: مستحقات تابي وتمارا وأمثالهما */
+    public const TYPES = ['cash' => 'نقدية', 'bank' => 'بنك', 'wallet' => 'محفظة', 'network' => 'شبكة', 'bnpl' => 'اشتر الآن وادفع لاحقًا'];
+
+    /** مزودو «اشتر الآن وادفع لاحقًا» المقترحون */
+    public const BNPL_PROVIDERS = ['تابي', 'تمارا'];
 
     /** حسابات النظام الوسيطة للشيكات (تنشأ تلقائيًا، ما تنختار في الدفع ولا التحويل اليدوي) */
     public const CHEQUE_TYPES = ['cheque_in' => 'شيكات تحت التحصيل', 'cheque_out' => 'شيكات صادرة'];
 
     public const LABELS = self::TYPES + self::CHEQUE_TYPES;
 
-    /** حسابات التحويل (بنك ومحفظة) */
-    public const TRANSFER_TYPES = ['bank', 'wallet'];
+    /** حسابات التحويل (بنك ومحفظة، واشتر الآن وادفع لاحقًا يُختار عند البيع به) */
+    public const TRANSFER_TYPES = ['bank', 'wallet', 'bnpl'];
 
     protected $guarded = ['id'];
 

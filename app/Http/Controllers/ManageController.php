@@ -337,7 +337,7 @@ class ManageController extends Controller
             $data['all_branches'] = empty($data['branch_id']) || ($data['type'] !== 'cash' && $request->boolean('all_branches'));
             if ($data['type'] === 'cash') {
                 $data['bank_name'] = $data['iban'] = $data['account_number'] = null;
-            } elseif ($data['type'] === 'wallet') {
+            } elseif ($data['type'] !== 'bank') {
                 $data['iban'] = null;
             }
         }

@@ -8,7 +8,7 @@
         <x-stat :label="__('إجمالي الأرصدة')" :value="$accounts->sum(fn ($a) => (float) $a->balance)" money />
         <x-stat :label="__('النقدية')" :value="$total('cash')" money />
         <x-stat :label="__('البنوك')" :value="$total('bank')" money />
-        <x-stat :label="__('المحافظ')" :value="$total('wallet')" money />
+        <x-stat :label="__('المحافظ والمستحقات')" :value="$total('wallet') + $total('network') + $total('bnpl')" money />
     </div>
     {{-- الحسابات المالية: كل حركة داخل/طالع تنزل على حساب --}}
     <section>
@@ -35,7 +35,7 @@
 
 
     <x-form-dialog id="dlg-account" :label="__('حساب مالي')" :action="route('manage.store', 'account')">
-        <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         {{-- النقدية خاصة بفرع (إجباري)، وغيرها الفرع اختياري ومعه «خاص بهذا الفرع / لكل الفروع» --}}
         <div>
             <label class="label">{{ __('الفرع') }} <span class="text-rose-500 hidden [form:has(select[name=type]_option[value=cash]:checked)_&]:inline">*</span><span class="text-xs font-normal text-slate-400 [form:has(select[name=type]_option[value=cash]:checked)_&]:hidden">({{ __('اختياري') }})</span></label>
@@ -51,9 +51,12 @@
         </div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('بنك الرياض - المبيعات') }}"></div>
         {{-- الحقول حسب النوع: البنك (اسمه ورقم الحساب والآيبان)، والمحفظة (مزودها ورقمها)، والنقدية بلا شيء --}}
-        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input name="bank_name" class="input" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>
-        <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label">{{ __('رقم الحساب') }}</label><input name="account_number" class="input" dir="ltr"></div>
+        {{-- المزود ورقم الحساب لكل الأنواع غير النقدية، والآيبان للبنك فقط --}}
+        <div class="[form:has(select[name=type]_option[value=cash]:checked)_&]:hidden"><label class="label"><span class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:inline">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span><span class="hidden [form:has(select[name=type]_option[value=network]:checked)_&]:inline">{{ __('مزود الشبكة') }}</span><span class="hidden [form:has(select[name=type]_option[value=bnpl]:checked)_&]:inline">{{ __('المزود') }}</span></label><input name="bank_name" class="input" list="bnplProviders" placeholder="{{ __('مثل: الراجحي، STC Pay، تابي') }}"><datalist id="bnplProviders">@foreach (\App\Models\FinancialAccount::BNPL_PROVIDERS as $p)<option value="{{ $p }}">@endforeach</datalist></div>
+        <div class="[form:has(select[name=type]_option[value=cash]:checked)_&]:hidden"><label class="label"><span class="[form:has(select[name=type]_option[value=network]:checked)_&]:hidden [form:has(select[name=type]_option[value=bnpl]:checked)_&]:hidden">{{ __('رقم الحساب') }}</span><span class="hidden [form:has(select[name=type]_option[value=network]:checked)_&]:inline [form:has(select[name=type]_option[value=bnpl]:checked)_&]:inline">{{ __('رقم التاجر') }}</span></label><input name="account_number" class="input" dir="ltr"></div>
         <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block"><label class="label">{{ __('الآيبان') }} <span class="text-rose-500">*</span></label><input name="iban" class="input" dir="ltr" placeholder="SA0000000000000000000000" maxlength="34"></div>
+        <p class="hidden text-xs text-slate-500 sm:col-span-2 [form:has(select[name=type]_option[value=network]:checked)_&]:block">{{ __('تُسجَّل عليه مبالغ مدى والبطاقات من أجهزة الشبكة حتى تحوّلها الشركة إلى البنك، فاربطه بالأجهزة من «الصناديق وأجهزة الشبكة».') }}</p>
+        <p class="hidden text-xs text-slate-500 sm:col-span-2 [form:has(select[name=type]_option[value=bnpl]:checked)_&]:block">{{ __('يُختار عند البيع بتابي أو تمارا (طريقة «تحويل» في نقطة البيع)، ويبقى رصيده مستحقًا على المزود حتى يحوّله إلى البنك.') }}</p>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     </x-form-dialog>
 </x-layouts.app>
