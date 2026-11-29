@@ -28,14 +28,14 @@
             <div class="card">
                 <div>
                     @if ($logo)<img class="logo" src="{{ $logo }}" alt="">@endif
-                    <div class="est">{{ $est->name }}</div>
+                    <div class="est">{{ $est->brand_name ?: $est->name }}</div>
                 </div>
                 <img class="qr" src="{{ $c['qr'] }}" alt="QR">
                 <div>
                     <div class="table">{{ $c['name'] }}</div>
                     @if ($c['area'])<div class="area">{{ $c['area'] }}</div>@endif
                 </div>
-                <div class="hint">{{ $ordering ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة') }}<small>{{ __('وتستدعي النادل أو تطلب الحساب من جوالك') }}</small></div>
+                <div class="hint">{{ $c['hint'] }}@if ($c['small'])<small>{{ $c['small'] }}</small>@endif</div>
             </div>
         @endforeach
     </div>

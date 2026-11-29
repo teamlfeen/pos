@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\SetLocale;
+use App\Models\Branch;
 use App\Models\DiningTable;
+use App\Models\OnlineStore;
 use App\Models\TableRequest;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
 use App\Support\InvoiceTerms;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -18,24 +21,60 @@ class TableMenuController extends Controller
 {
     public function __construct(private readonly TableRequests $requests) {}
 
-    public function show(Request $request, string $token): View|\Illuminate\Http\RedirectResponse
+    public function show(Request $request, string $token): View|RedirectResponse
     {
         $table = $this->table($token);
-        // زر اللغة يحفظ الاختيار في الجلسة ثم يعود إلى الرابط النظيف (فلا يتغير رابط QR)
-        if (in_array($request->query('lang'), SetLocale::LOCALES, true)) {
-            $request->session()->put('menu_lang', $request->query('lang'));
-
-            return redirect()->route('table.menu', $token);
+        if ($back = $this->switchLang($request, route('table.menu', $token))) {
+            return $back;
         }
-        $est = $table->branch->establishment;
-        $menu = $this->requests->menu($table->branch);
+
+        return $this->render($table->branch, $table);
+    }
+
+    /** قائمة الفرع بلا طاولة: عرض فقط، مع الاتصال والموقع والطلب من المتجر الإلكتروني إن وُجد */
+    public function branch(Request $request, string $token): View|RedirectResponse
+    {
+        self::locale($request);
+        $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        abort_unless(RestaurantOrders::branchOn($branch), 404);
+        if ($back = $this->switchLang($request, route('branch.menu', $token))) {
+            return $back;
+        }
+
+        return $this->render($branch, null);
+    }
+
+    private function render(Branch $branch, ?DiningTable $table): View
+    {
+        $est = $branch->establishment;
+        $menu = $this->requests->menu($branch);
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
+        $ordering = $table && TableRequests::ordering($branch);
+        $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
+        $address = Branch::addressLine($branch->sellerAddress());
 
         return view('restaurant.menu', [
-            'popular' => collect(TableRequests::popular($table->branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
-            'table' => $table, 'branch' => $table->branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'],
-            'menu' => $menu, 'ordering' => TableRequests::ordering($table->branch), 'direct' => TableRequests::mode($table->branch) === 'auto',
+            'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
+            'table' => $table, 'branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'],
+            'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
+            'contact' => $table ? null : array_filter([
+                'phone' => $branch->phone ?: $store?->phone,
+                'map' => $address ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(($est->brand_name ?: $est->name).' '.$address) : null,
+                'store' => $store?->url(),
+                'address' => $address,
+            ]),
         ]);
+    }
+
+    /** زر اللغة يحفظ الاختيار في الجلسة ثم يعود إلى الرابط النظيف (فلا يتغير رابط QR) */
+    private function switchLang(Request $request, string $clean): ?RedirectResponse
+    {
+        if (! in_array($request->query('lang'), SetLocale::LOCALES, true)) {
+            return null;
+        }
+        $request->session()->put('menu_lang', $request->query('lang'));
+
+        return redirect($clean);
     }
 
     public function order(Request $request, string $token): JsonResponse

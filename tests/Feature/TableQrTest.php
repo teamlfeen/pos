@@ -344,4 +344,30 @@ class TableQrTest extends TestCase
         $this->put(route('categories.update', $other), ['name' => 'x'])->assertNotFound();
         $this->delete(route('categories.destroy', $other))->assertNotFound();
     }
+
+    public function test_branch_menu_link_is_view_only_with_contact_and_its_own_qr(): void
+    {
+        $branch = $this->register->branch;
+        $this->assertSame(32, strlen($branch->menu_token));
+        $branch->update(['phone' => '0112223344', 'address' => ['street' => 'طريق الملك فهد', 'district' => 'العليا', 'city' => 'الرياض']]);
+        $this->get('/m/'.$branch->menu_token)->assertOk()->assertSee('برجر لحم')->assertSee('الحجم')->assertSee($branch->name)
+            ->assertSee('tel:0112223344', false)->assertSee('google.com/maps', false)
+            ->assertDontSee('استدعاء النادل')->assertDontSee('إرسال الطلب')->assertDontSee('اطلب أونلاين');
+        $this->get('/m/'.$branch->menu_token.'?lang=en')->assertRedirect(route('branch.menu', $branch->menu_token));
+        $this->get('/m/'.$branch->menu_token)->assertOk()->assertSee('Call us');
+        $this->get('/m/'.str_repeat('z', 32))->assertNotFound();
+
+        // من صفحة الطاولات: الرابط، وبطاقته المطبوعة، والتجديد يوقف القديم
+        $this->actingAs($this->owner)->get(route('restaurant.tables.index', ['branch' => $branch->id]))->assertOk()->assertSee($branch->menuUrl())->assertSee('رابط قائمة الفرع');
+        $this->get(route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]))->assertOk()->assertSee('امسح الرمز لعرض القائمة')->assertSee($branch->name)->assertDontSee('طاولة 1');
+        $old = $branch->menu_token;
+        $this->post(route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]))->assertSessionHas('status');
+        auth()->logout();
+        $this->get('/m/'.$old)->assertNotFound();
+        $this->get('/m/'.$branch->fresh()->menu_token)->assertOk();
+
+        // الفرع الذي ليس نشاطه مطعمًا لا تظهر قائمته
+        $branch->activity->update(['mode' => 'retail']);
+        $this->get('/m/'.$branch->fresh()->menu_token)->assertNotFound();
+    }
 }

@@ -7,12 +7,34 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Branch extends Model
 {
     use SoftDeletes;
 
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $b) => $b->menu_token ??= Str::random(32));
+        static::replicating(fn (self $m) => $m->menu_token = null); // النسخة تأخذ رمزًا جديدًا
+    }
+
+    /** رابط قائمة الفرع العام (عرض فقط، بلا طاولة)، ويُولَّد الرمز للفرع القديم عند أول طلب */
+    public function menuUrl(): string
+    {
+        if (! $this->menu_token) {
+            $this->renewMenuToken();
+        }
+
+        return route('branch.menu', $this->menu_token);
+    }
+
+    public function renewMenuToken(): void
+    {
+        $this->forceFill(['menu_token' => Str::random(32)])->save();
+    }
 
     protected function casts(): array
     {

@@ -20,6 +20,7 @@ class DiningTable extends Model
     protected static function booted(): void
     {
         static::creating(fn (self $t) => $t->qr_token ??= Str::random(32));
+        static::replicating(fn (self $m) => $m->qr_token = null); // النسخة تأخذ رمزًا جديدًا
     }
 
     /** رابط قائمة الطعام الذي يحمله رمز QR الطاولة */

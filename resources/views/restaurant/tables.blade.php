@@ -35,6 +35,23 @@
                 <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>
             </select>
         </form>
+        {{-- قائمة الفرع بلا طاولة: رابط ثابت للسفري ووسائل التواصل وواجهة المحل، للعرض فقط --}}
+        <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 !p-4">
+            <div class="min-w-0 flex-1 basis-72">
+                <div class="font-semibold">{{ __('رابط قائمة الفرع') }}</div>
+                <p class="text-sm text-slate-500">{{ __('قائمة للعرض بلا طاولة: ضعها في حسابات التواصل وخرائط Google، أو اطبع رمزها على الواجهة والكاونتر. فيها الاتصال والموقع، و«اطلب أونلاين» إن كان للفرع متجر إلكتروني.') }}</p>
+                <div class="mt-2 flex max-w-xl items-center gap-2">
+                    <label class="sr-only" for="bMenuUrl">{{ __('رابط قائمة الفرع') }}</label>
+                    <input id="bMenuUrl" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" readonly value="{{ $branch->menuUrl() }}" onfocus="this.select()">
+                    <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('bMenuUrl').value).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ $branch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('فتح القائمة') }}</a>
+                <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة الرمز') }}</a>
+                <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js(__('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ __('تجديد الرابط') }}</button></form>
+            </div>
+        </div>
         {{-- وقت الدفع لكل نوع طلب: «قبل التحضير» = يُحفظ الطلب ولا يصل المطبخ حتى يُدفع --}}
         @php $payRules = \App\Models\RestaurantOrder::payRules($branch->establishment); @endphp
         <form method="POST" action="{{ route('restaurant.tables.pay-rules') }}" class="card mb-4 !p-4">

@@ -182,6 +182,9 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\A
     Route::post('/call', 'call')->middleware('throttle:6,1,table-call')->name('call');
 });
 
+// قائمة الفرع العامة (بلا طاولة، للعرض): للسفري ووسائل التواصل
+Route::get('/m/{token}', [\App\Http\Controllers\TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu');
+
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware('throttle:store')->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
@@ -657,6 +660,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/qr', 'qrCards')->name('qr');
             Route::post('/{table}/qr', 'renewQr')->name('qr.renew');
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
+            Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة

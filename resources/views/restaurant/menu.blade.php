@@ -18,7 +18,7 @@
     </script>
     @vite(['resources/css/app.css'])
 </head>
-<body class="min-h-screen bg-slate-100 pb-28 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+<body class="min-h-screen bg-slate-100 {{ $table || $contact ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
             @if ($logo)
@@ -28,7 +28,7 @@
             @endif
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                <div class="truncate text-xs text-slate-500">{{ $table->name }}@if ($table->area) · {{ $table->area }}@endif</div>
+                <div class="truncate text-xs text-slate-500">@if ($table){{ $table->name }}@if ($table->area) · {{ $table->area }}@endif @else{{ $branch->name }}@endif</div>
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
@@ -55,7 +55,7 @@
                 <h2 class="mb-2 text-lg font-bold">{{ __('الأكثر طلبًا') }}</h2>
                 <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
                     @foreach ($popular as $p)
-                        <button type="button" data-p="{{ $p['id'] }}" @disabled(! $ordering) class="w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-white text-start dark:bg-slate-900">
+                        <button type="button" data-p="{{ $p['id'] }}" class="w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-white text-start dark:bg-slate-900">
                             @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                             <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $f($p['price']) }} ⃁</b></div>
                         </button>
@@ -69,7 +69,7 @@
                 <h2 class="mb-2 text-lg font-bold">{{ $c['name'] }}</h2>
                 <div class="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white dark:divide-slate-800 dark:bg-slate-900">
                     @foreach ($c['items'] as $p)
-                        <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] || ! $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
+                        <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
                             <div class="min-w-0 flex-1">
                                 <div class="font-semibold">{{ $p['name'] }}</div>
                                 @if ($p['tags'])<div class="mt-1 flex flex-wrap gap-1">@foreach ($p['tags'] as $t)<span @class(['rounded-full px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => in_array($t, ['new', 'chef'], true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, ['new', 'chef'], true)])>{{ $tags[$t] }}</span>@endforeach</div>@endif
@@ -90,9 +90,21 @@
             <div class="rounded-2xl bg-white p-10 text-center text-slate-500 dark:bg-slate-900">{{ __('القائمة غير متاحة الآن.') }}</div>
         @endforelse
         <p class="text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') }}</p>
+        @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
     </main>
 
-    {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة --}}
+    {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة (الطاولة)، أو الاتصال والموقع والطلب أونلاين (قائمة الفرع) --}}
+    @if (! $table)
+        @if ($contact)
+            <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
+                <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+                    @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost flex-1 !px-2 text-sm">{{ __('اتصل بنا') }}</a>@endif
+                    @if (! empty($contact['map']))<a href="{{ $contact['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost flex-1 !px-2 text-sm">{{ __('الموقع') }}</a>@endif
+                    @if (! empty($contact['store']))<a href="{{ $contact['store'] }}" class="btn btn-primary flex-[1.4] !px-3 text-sm">{{ __('اطلب أونلاين') }}</a>@endif
+                </div>
+            </div>
+        @endif
+    @else
     <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
         <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
             <button type="button" class="btn btn-ghost flex-1 !px-2 text-sm" data-call="waiter">{{ __('استدعاء النادل') }}</button>
@@ -104,6 +116,7 @@
             @endif
         </div>
     </div>
+    @endif
 
     {{-- الصنف: الإضافات والكمية والملاحظة --}}
     <dialog id="mItem" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
@@ -115,16 +128,16 @@
             </div>
             <div class="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
                 <div id="mMods" class="space-y-4"></div>
-                <div><label class="label" for="mNote">{{ __('ملاحظة للمطبخ (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('بدون بصل، حار…') }}"></div>
+                <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة للمطبخ (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('بدون بصل، حار…') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
             <div class="flex items-center gap-3 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-                <div class="flex items-center rounded-xl border border-slate-300 dark:border-slate-700">
+                <div @class(['flex items-center rounded-xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
                     <button type="button" class="size-10 text-lg" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
                     <span id="mQty" class="w-8 text-center font-bold tabular-nums">1</span>
                     <button type="button" class="size-10 text-lg" data-q="1" aria-label="{{ __('زيادة') }}">+</button>
                 </div>
-                <button class="btn btn-primary flex-1 justify-between"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>
+                @if ($ordering)<button class="btn btn-primary flex-1 justify-between"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>@else<span id="mViewHint" class="flex-1 text-sm text-slate-500"></span><b class="text-lg tabular-nums" id="mItemSum"></b>@endif
             </div>
         </form>
     </dialog>
@@ -158,16 +171,16 @@
     <script>
         const M = (() => {
             const MENU = @js(collect($menu)->pluck('items')->flatten(1)->keyBy('id'));
-            const URL = {order: @js(route('table.order', $table->qr_token)), call: @js(route('table.call', $table->qr_token)), status: @js(route('table.status', $table->qr_token))};
+            const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)] : null);
             const T = @js([
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
                 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
-                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
+                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
             const TAGS = @js($tags);
-            const SK = 'tq.' + @js($table->qr_token), CK = SK + '.cart';
+            const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
             const csrf = document.querySelector('meta[name=csrf-token]').content;
             const $ = id => document.getElementById(id);
             const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
@@ -202,6 +215,7 @@
                 $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
                 $('mItemTags').innerHTML = (cur.tags || []).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 $('mItemCal').textContent = cur.cal ? T.cal.replace(':n', cur.cal) : '';
+                if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mItemImg').classList.toggle('hidden', !cur.img); if (cur.img) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
@@ -257,6 +271,7 @@
 
             // الحالة: طلبات هذا الجهاز في آخر 4 ساعات، وأصناف طلب الطاولة المفتوح
             async function status() {
+                if (!URL) return;
                 mine = mine.filter(x => Date.now() - x.at < 4 * 3600e3);
                 let d;
                 try { const r = await fetch(URL.status + '?ids=' + mine.map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }

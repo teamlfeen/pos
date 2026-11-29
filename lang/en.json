@@ -6609,5 +6609,18 @@
     "أقصى عدد": "Maximum",
     "أضف خيارًا واحدًا على الأقل.": "Add at least one option.",
     "اسم الخيار مكرر في المجموعة.": "The option name is repeated in the group.",
-    "المجموعة بخيار واحد: اجعل خيارًا واحدًا فقط افتراضيًا.": "A single-choice group can have only one default option."
+    "المجموعة بخيار واحد: اجعل خيارًا واحدًا فقط افتراضيًا.": "A single-choice group can have only one default option.",
+    "اتصل بنا": "Call us",
+    "اطلب أونلاين": "Order online",
+    "اطلبه من النادل": "Order it from the waiter",
+    "اطلبه عند الصندوق": "Order it at the counter",
+    "اطلبه أونلاين أو عند الصندوق": "Order it online or at the counter",
+    "الأسعار والإضافات والأصناف المتاحة اليوم": "Prices, extras and today’s available items",
+    "جُدّد رابط قائمة «:name». انشر الرابط الجديد واطبع بطاقته.": "The menu link of “:name” was renewed. Share the new link and print its card.",
+    "رابط قائمة الفرع": "Branch menu link",
+    "قائمة للعرض بلا طاولة: ضعها في حسابات التواصل وخرائط Google، أو اطبع رمزها على الواجهة والكاونتر. فيها الاتصال والموقع، و«اطلب أونلاين» إن كان للفرع متجر إلكتروني.": "A view-only menu without a table: add it to your social accounts and Google Maps, or print its code for the storefront and counter. It includes call and location buttons, and “Order online” if the branch has an online store.",
+    "فتح القائمة": "Open menu",
+    "طباعة الرمز": "Print code",
+    "تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.": "Renew the menu link? The shared link and the printed code will stop working.",
+    "تجديد الرابط": "Renew link"
 }

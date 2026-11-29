@@ -68,12 +68,27 @@ class RestaurantController extends Controller
     public function qrCards(Request $request): View
     {
         $branch = $this->branch($request, $request->integer('branch'));
-        $tables = $branch->diningTables()->where('is_active', true)->when($request->integer('table'), fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get();
-        abort_if($tables->isEmpty(), 404);
         $est = $branch->establishment;
+        // ?menu=1: بطاقة قائمة الفرع (بلا طاولة) للواجهة والكاونتر ووسائل التواصل
+        if ($request->boolean('menu')) {
+            $cards = collect([['name' => __('قائمة الطعام'), 'area' => $branch->name, 'qr' => Barcode::qrDataUri($branch->menuUrl(), 320), 'hint' => __('امسح الرمز لعرض القائمة'), 'small' => __('الأسعار والإضافات والأصناف المتاحة اليوم')]]);
+        } else {
+            $tables = $branch->diningTables()->where('is_active', true)->when($request->integer('table'), fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get();
+            abort_if($tables->isEmpty(), 404);
+            $hint = TableRequests::ordering($branch) ? __('امسح الرمز لتطلب من القائمة') : __('امسح الرمز لعرض القائمة');
+            $cards = $tables->map(fn ($t) => ['name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320), 'hint' => $hint, 'small' => __('وتستدعي النادل أو تطلب الحساب من جوالك')]);
+        }
 
-        return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'ordering' => TableRequests::ordering($branch),
-            'cards' => $tables->map(fn ($t) => ['name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320)])]);
+        return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'cards' => $cards]);
+    }
+
+    /** رمز جديد لقائمة الفرع: الرابط المنشور والبطاقة المطبوعة القديمان يتوقفان */
+    public function renewMenuQr(Request $request): RedirectResponse
+    {
+        $branch = $this->branch($request, $request->integer('branch'));
+        $branch->renewMenuToken();
+
+        return back()->with('status', __('جُدّد رابط قائمة «:name». انشر الرابط الجديد واطبع بطاقته.', ['name' => $branch->name]));
     }
 
     /** رمز جديد للطاولة (إذا انتشر الرابط أو تلفت البطاقة): البطاقة المطبوعة القديمة تتوقف */
