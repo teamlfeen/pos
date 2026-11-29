@@ -10,18 +10,12 @@
     {{-- الفلاتر في سطر العنوان (ثابتة معه عند التمرير) --}}
     <x-slot:actions>
     <form method="GET" class="flex flex-wrap items-center gap-2">
-        <div class="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            @foreach ($presets as $key => $label)
-                <a href="{{ route('dashboard', array_filter(['range' => $key, 'branch_id' => $filters['branch_id']])) }}" @class(['rounded-lg px-3 py-1.5 text-sm', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $filters['range'] === $key, 'text-slate-500 hover:text-slate-900 dark:hover:text-white' => $filters['range'] !== $key])>{{ __($label) }}</a>
-            @endforeach
-        </div>
-        <input type="date" name="from" value="{{ $filters['from'] }}" class="input w-40" title="{{ __('من') }}">
-        <input type="date" name="to" value="{{ $filters['to'] }}" class="input w-40" title="{{ __('إلى') }}">
+        {{-- صف واحد: الفترة (باختصاراتها) والفرع، والتطبيق يعرض مباشرة --}}
+        <x-date-range :from="$filters['from']" :to="$filters['to']" submit class="w-64" />
         <select name="branch_id" class="input w-52" onchange="this.form.submit()">
             <option value="">{{ __('كل الفروع') }}</option>
             @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($filters['branch_id'] == $b->id)>{{ $b->name }}</option>@endforeach
         </select>
-        <button class="btn btn-primary">{{ __('عرض') }}</button>
     </form>
     </x-slot:actions>
 
@@ -154,9 +148,7 @@
                     @endforeach
                 </div>
                 <input type="hidden" name="c_range" value="custom">
-                <input type="date" name="c_from" value="{{ $cf['from'] }}" class="input !w-36 !py-1 text-xs" title="{{ __('من') }}">
-                <input type="date" name="c_to" value="{{ $cf['to'] }}" class="input !w-36 !py-1 text-xs" title="{{ __('إلى') }}">
-                <button @class(['btn !px-3 !py-1 text-xs', 'btn-primary' => $cf['range'] === 'custom', 'btn-ghost' => $cf['range'] !== 'custom'])>{{ __('تاريخ مخصص') }}</button>
+                <x-date-range from-name="c_from" to-name="c_to" :from="$cf['from']" :to="$cf['to']" submit :class="\Illuminate\Support\Arr::toCssClasses(['w-60 text-xs', 'rounded-xl ring-2 ring-slate-900 dark:ring-white' => $cf['range'] === 'custom'])" />
             </form>
 
             {{-- كل مؤشرات الفترة، والضغط يبدّل الرسم --}}

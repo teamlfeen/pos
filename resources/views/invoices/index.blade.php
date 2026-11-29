@@ -12,8 +12,7 @@
         <select name="branch_id" class="input w-auto"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? '') == $b->id)>{{ $b->name }}</option>@endforeach</select>
         <select name="kind" class="input w-auto"><option value="">{{ __('بيع ومرتجع') }}</option><option value="sale" @selected(($filters['kind'] ?? '') === 'sale')>{{ __('بيع') }}</option><option value="credit_note" @selected(($filters['kind'] ?? '') === 'credit_note')>{{ __('مرتجع') }}</option><option value="prepayment" @selected(($filters['kind'] ?? '') === 'prepayment')>{{ __('دفعات مقدمة') }}</option><option value="offline" @selected(($filters['kind'] ?? '') === 'offline')>{{ __('بيع بدون اتصال') }}</option></select>
         <select name="zatca_status" class="input w-auto"><option value="">{{ __('كل حالات الهيئة') }}</option>@foreach (App\Models\Invoice::ZATCA_STATUSES as $k => [$l])<option value="{{ $k }}" @selected(($filters['zatca_status'] ?? '') === $k)>{{ __($l) }}</option>@endforeach</select>
-        <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input !w-40" title="{{ __('من') }}">
-        <input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input !w-40" title="{{ __('إلى') }}"><button class="btn btn-primary">{{ __('تصفية') }}</button>
+        <x-date-range :from="$filters['from'] ?? ''" :to="$filters['to'] ?? ''" submit class="w-60" /><button class="btn btn-primary">{{ __('تصفية') }}</button>
     </form>
 
     <div class="card overflow-x-auto">

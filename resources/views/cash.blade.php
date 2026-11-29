@@ -65,9 +65,8 @@
                     <option value="in" @selected(($filters['direction'] ?? '') === 'in')>{{ __('داخل') }}</option>
                     <option value="out" @selected(($filters['direction'] ?? '') === 'out')>{{ __('خارج') }}</option>
                 </select>
-                <input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="input" title="{{ __('من') }}">
                 <div class="flex gap-2">
-                    <input type="date" name="to" value="{{ $filters['to'] ?? '' }}" class="input" title="{{ __('إلى') }}">
+                    <x-date-range :from="$filters['from'] ?? ''" :to="$filters['to'] ?? ''" submit class="min-w-0 flex-1" />
                     <button class="btn btn-primary">{{ __('تصفية') }}</button>
                 </div>
             </form>

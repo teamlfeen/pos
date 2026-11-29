@@ -611,5 +611,21 @@
     "انقل الرقم إلى الطرف الجديد": "Move the number to the new party",
     "يُحذف الرقم من «:name»، ويُكتب في ملاحظاته تاريخ النقل واسم الطرف الجديد واسمك.": "The number is removed from “:name”, and the date, the new party and your name are written in its notes.",
     "حفظ": "Save",
-    "شركة": "Company"
+    "شركة": "Company",
+    "اختر الفترة": "Pick a range",
+    "الشهر التالي": "Next month",
+    "الشهر السابق": "Previous month",
+    "مسح": "Clear",
+    "الفترة المحددة": "Selected range",
+    "اختر يوم النهاية": "Pick the end day",
+    "آخر 30 يومًا": "Last 30 days",
+    "الشهر الماضي": "Last month",
+    "هذه السنة": "This year",
+    "كل التواريخ": "All dates",
+    "إلغاء": "Cancel",
+    "تطبيق": "Apply",
+    "أمس": "Yesterday",
+    "هذا الأسبوع": "This week",
+    "آخر 7 أيام": "Last 7 days",
+    "هذا الشهر": "This month"
 }

@@ -80,7 +80,7 @@ class WebPagesTest extends TestCase
     {
         $this->actingAs($this->owner());
         $today = now(config('app.display_timezone'))->toDateString();
-        $this->get('/purchases?payment=unpaid&from=2020-01-01&to='.$today)->assertOk()->assertSee('غير مدفوع للموردين')->assertSee('هذا الأسبوع');
+        $this->get('/purchases?payment=unpaid&from=2020-01-01&to='.$today)->assertOk()->assertSee('غير مدفوع للموردين')->assertSee('data-date-range', false);
         $this->get('/transfers?from_location=1&product=1')->assertOk()->assertSee('بين الفروع');
         $this->get('/sessions?status=open')->assertOk()->assertSee('ورديات مفتوحة الآن');
         $this->get('/invoice-requests?status=pending&q=REQ')->assertOk()->assertSee('بانتظار الصندوق');
