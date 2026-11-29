@@ -78,7 +78,7 @@ class StockPlanning extends Report
         $rows = DB::table('invoice_items as it')->join('invoices', 'invoices.id', '=', 'it.invoice_id')->join('products as p', 'p.id', '=', 'it.product_id')
             ->where('invoices.establishment_id', $ctx->estId)->whereIn('invoices.branch_id', $ctx->branchIds)->where('invoices.status', 'issued')
             ->whereIn('invoices.kind', \App\Models\Invoice::SALES_KINDS)->where('invoices.issued_at', '>=', $since)
-            ->where('p.type', '!=', 'service') // الخدمات ما لها مخزون
+            ->whereNotIn('p.type', ['service', 'made']) // الخدمات والمحضَّر عند البيع ما لها مخزون
             ->when($ctx->int('category'), fn ($q, $v) => $q->where('p.category_id', $v))
             ->groupBy('p.id', 'p.name', 'p.sku')
             ->selectRaw('p.id, p.name, p.sku, SUM('.ReportContext::sign().' * it.quantity * COALESCE(it.unit_factor, 1)) as qty, SUM('.ReportContext::sign().' * it.line_total) as revenue')

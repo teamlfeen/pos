@@ -38,19 +38,21 @@
     </div>
 
     @if ($canEdit)
-        <x-form-dialog id="dlg-recall" :label="__('استدعاء')" :action="route('recalls.store')" wide>
+        <x-form-dialog id="dlg-recall" :label="__('استدعاء')" :action="route('recalls.store')" wide :tabs="true">
+            <div class="fd-sec">{{ __('الصنف والنطاق') }}</div>
             <div class="sm:col-span-2"><label class="label" for="rc-product">{{ __('الصنف المستدعى') }}</label>
                 <select id="rc-product" name="product_id" class="input" required data-picker="product" data-picker-add="0"><option value="">{{ __('اختر الصنف…') }}</option>@foreach ($products as $p)<option value="{{ $p->id }}" data-agent="{{ $p->warranty_agent_id }}" data-batches="{{ (int) $p->track_batches }}" data-serials="{{ (int) $p->track_serials }}">{{ $p->name }}{{ $p->sku ? ' — '.$p->sku : '' }}</option>@endforeach</select>
                 <p class="mt-1 text-xs text-slate-500">{{ __('يشمل كل متغيرات الصنف.') }}</p></div>
             <div id="rc-track" class="space-y-3 rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700" data-url="{{ route('recalls.tracking', '__ID__') }}" hidden></div>
-            <div><label class="label">{{ __('السبب') }}</label><select name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-            <div class="sm:col-span-2"><label class="label">{{ __('وصف العيب') }}</label><textarea name="description" rows="2" class="input" placeholder="{{ __('مثال: ارتفاع حرارة البطارية أثناء الشحن') }}"></textarea></div>
             <div><label class="label">{{ __('أرقام الدفعات (اختياري)') }}</label><input id="rc-batches" name="batches" class="input" dir="ltr" placeholder="L2410-1, L2410-4"><p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا لتشمل كل الدفعات.') }}</p></div>
-            <div><label class="label">{{ __('الوكيل / المورد المسؤول') }}</label><select name="warranty_agent_id" class="input"><option value="">—</option>@foreach ($agents as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('أرقام تسلسلية / IMEI (اختياري)') }}</label><textarea id="rc-serials" name="serials" rows="2" class="input font-mono text-xs placeholder:font-sans" dir="ltr" placeholder="{{ __('كل رقم في سطر، أو افصل بينها بفاصلة') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا لتشمل كل القطع (حسب الدفعة والفترة).') }}</p></div>
             <div><label class="label">{{ __('مبيع من تاريخ') }}</label><input type="date" name="sold_from" class="input"></div>
             <div><label class="label">{{ __('إلى تاريخ') }}</label><input type="date" name="sold_to" class="input"></div>
+            <div class="fd-sec">{{ __('السبب والإجراء') }}</div>
+            <div><label class="label">{{ __('السبب') }}</label><select name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div class="sm:col-span-2"><label class="label">{{ __('وصف العيب') }}</label><textarea name="description" rows="2" class="input" placeholder="{{ __('مثال: ارتفاع حرارة البطارية أثناء الشحن') }}"></textarea></div>
+            <div><label class="label">{{ __('الوكيل / المورد المسؤول') }}</label><select name="warranty_agent_id" class="input"><option value="">—</option>@foreach ($agents as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('رسالة العميل') }}</label><textarea name="message" rows="4" class="input"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('المتغيرات:') }} {name} {product} {invoice} {action} {store}</p></div>
             <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="block_sales" value="0"><input type="checkbox" name="block_sales" value="1" checked> {{ __('إيقاف بيع الصنف حتى يُغلق الاستدعاء') }}</label>
         </x-form-dialog>

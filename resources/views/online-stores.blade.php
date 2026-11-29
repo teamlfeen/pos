@@ -77,13 +77,16 @@
         @endforelse
     </div>
 
-    <x-form-dialog id="dlg-store" :label="__('متجر')" :action="route('online-stores.store')" wide>
+    <x-form-dialog id="dlg-store" :label="__('متجر')" :action="route('online-stores.store')" wide :tabs="true">
+        <div class="fd-sec">{{ __('المتجر') }}</div>
         <div><label class="label" for="st-name">{{ __('اسم المتجر') }}</label><input id="st-name" name="name" class="input" required maxlength="120"></div>
         <div><label class="label" for="st-slug">{{ __('الرابط') }}</label><div class="flex items-center gap-1" dir="ltr"><span class="text-xs text-slate-500">{{ url('/s') }}/</span><input id="st-slug" name="slug" class="input" required minlength="3" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="riyadh"></div></div>
         <div><label class="label" for="st-branch">{{ __('الفرع') }}</label><select id="st-branch" name="branch_id" class="input" required data-on-open onchange="const f = this.form; [...f.location_id.options].forEach(o => o.hidden = o.value && o.dataset.branch !== this.value); if (f.location_id.selectedOptions[0]?.hidden) f.location_id.value = '';"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label" for="st-loc">{{ __('التجهيز من') }}</label><select id="st-loc" name="location_id" class="input" required><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الذي يُعرض رصيده ويُحجز منه.') }}</div></div>
         <div class="sm:col-span-2"><label class="label" for="st-tag">{{ __('العبارة الترحيبية') }}</label><input id="st-tag" name="tagline" class="input" maxlength="255" placeholder="{{ __('مثال: كل احتياجات بيتك — استلم خلال 30 دقيقة') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="st-notice">{{ __('رسالة أعلى المتجر') }}</label><input id="st-notice" name="notice" class="input" maxlength="500" placeholder="{{ __('ساعات العمل، مناطق التوصيل…') }}"></div>
+        <div><label class="label" for="st-phone">{{ __('جوال التواصل') }}</label><input id="st-phone" name="phone" class="input" dir="ltr" maxlength="20" placeholder="05xxxxxxxx"></div>
+        <div class="fd-sec">{{ __('الطلبات والتوصيل') }}</div>
         <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('يستقبل طلبات') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="pickup" value="0"><input type="checkbox" name="pickup" value="1" checked> {{ __('استلام من الفرع') }}</label>
@@ -93,7 +96,6 @@
         <div><label class="label" for="st-free">{{ __('توصيل مجاني فوق') }}</label><input id="st-free" name="free_delivery_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بدون') }}"></div>
         <div><label class="label" for="st-min">{{ __('أقل قيمة للطلب') }}</label><input id="st-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
         <div><label class="label" for="st-prep">{{ __('مدة التجهيز (دقيقة)') }}</label><input id="st-prep" name="prep_minutes" type="number" min="0" max="1440" class="input" dir="ltr"></div>
-        <div><label class="label" for="st-phone">{{ __('جوال التواصل') }}</label><input id="st-phone" name="phone" class="input" dir="ltr" maxlength="20" placeholder="05xxxxxxxx"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الأسعار والعروض الترويجية هي أسعار الفرع نفسها (شاملة الضريبة). رسوم التوصيل تدخل الفاتورة كخدمة «رسوم التوصيل».') }}</p>
     </x-form-dialog>
 

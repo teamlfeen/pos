@@ -152,7 +152,7 @@ class Product extends Model
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
             ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
-            'bundle_rows' => $this->isBundle() ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
+            'bundle_rows' => $this->isBundle() || $this->isMade() ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
     }
@@ -215,6 +215,18 @@ class Product extends Model
     public function isBundle(): bool
     {
         return $this->type === 'bundle';
+    }
+
+    /** يُحضَّر عند البيع (وجبة، عصير، طباعة…): بلا رصيد خاص ولا فحص كمية، ويخصم وصفته عند البيع إن كانت له وصفة */
+    public function isMade(): bool
+    {
+        return $this->type === 'made';
+    }
+
+    /** البيع يخصم مكونات الصنف بدل الصنف نفسه: الطقم دائمًا، والمحضَّر عند البيع إذا كانت له وصفة */
+    public function deductsComponents(): bool
+    {
+        return $this->isBundle() || ($this->isMade() && $this->components->isNotEmpty());
     }
 
     /** كم طقم ممكن يتجمع من رصيد المكونات [component_id => رصيد] */

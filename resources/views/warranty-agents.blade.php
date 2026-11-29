@@ -53,19 +53,21 @@
     </div>
 
     @if ($canEdit)
-        <x-form-dialog id="dlg-agent" :label="__('وكيل')" :action="route('warranty.agents.store')" wide>
+        <x-form-dialog id="dlg-agent" :label="__('وكيل')" :action="route('warranty.agents.store')" wide :tabs="true">
+            <div class="fd-sec">{{ __('البيانات') }}</div>
             <div><label class="label">{{ __('اسم الوكيل / الشركة') }}</label><input name="name" class="input" required></div>
             <div><label class="label">{{ __('العلامة التجارية') }}</label><input name="brand" class="input" placeholder="{{ __('مثال: سامسونج') }}"></div>
+            <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr" inputmode="numeric" maxlength="10"></div>
+            <div><label class="label">{{ __('الموقع الإلكتروني') }}</label><input name="website" type="url" class="input" dir="ltr" placeholder="https://"></div>
+            <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><textarea name="notes" rows="2" class="input"></textarea></div>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
+            <div class="fd-sec">{{ __('التواصل والعنوان') }}</div>
             <div><label class="label">{{ __('الجوال / الهاتف') }}</label><input name="phone" class="input" dir="ltr" inputmode="tel"></div>
             <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" placeholder="{{ __('إن كان مختلفًا عن الجوال') }}"></div>
             <div><label class="label">{{ __('البريد') }}</label><input name="email" type="email" class="input" dir="ltr"></div>
-            <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr" inputmode="numeric" maxlength="10"></div>
             <div><label class="label">{{ __('المدينة') }}</label><input name="city" class="input"></div>
-            <div><label class="label">{{ __('الموقع الإلكتروني') }}</label><input name="website" type="url" class="input" dir="ltr" placeholder="https://"></div>
             <div class="sm:col-span-2"><label class="label">{{ __('العنوان') }}</label><input name="address" class="input"></div>
             <div class="sm:col-span-2"><label class="label">{{ __('مركز الصيانة (يطبع على الفاتورة)') }}</label><input name="service_center" class="input" placeholder="{{ __('مثال: مركز الصيانة — طريق الملك فهد، الرياض') }}"></div>
-            <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><textarea name="notes" rows="2" class="input"></textarea></div>
-            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
         </x-form-dialog>
     @endif
 </x-layouts.app>

@@ -66,7 +66,8 @@
         @endforelse
     </div>
 
-    <x-form-dialog id="dlg-promo" :label="__('عرض')" :action="route('promotions.store')" wide>
+    <x-form-dialog id="dlg-promo" :label="__('عرض')" :action="route('promotions.store')" wide :tabs="true">
+        <div class="fd-sec">{{ __('العرض') }}</div>
         <div class="sm:col-span-2"><label class="label">{{ __('اسم العرض (يظهر للكاشير وفي الفاتورة)') }}</label><input name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: خصم الشتاء على الإلكترونيات') }}"></div>
         <div><label class="label">{{ __('نوع العرض') }}</label><select name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-t="value"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
@@ -76,6 +77,7 @@
             <div><label class="label">{{ __('خصم Y %') }}</label><input name="get_percent" type="number" min="1" max="100" class="input" dir="ltr" placeholder="{{ __('100 = مجانًا') }}"></div>
         </div>
         <div data-t="value"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
+        <div class="fd-sec">{{ __('الأصناف') }}</div>
         <div><label class="label">{{ __('ينطبق على') }}</label><select name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-s="categories" class="hidden sm:col-span-2"><label class="label">{{ __('التصنيفات') }}</label><div class="flex flex-wrap gap-2">@foreach ($categories as $c)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}"> {{ $c->name }}</label>@endforeach</div></div>
         <div data-s="products" class="sm:col-span-2">
@@ -83,6 +85,7 @@
             <input class="input mb-2 !py-1 text-sm" placeholder="{{ __('بحث…') }}" oninput="this.nextElementSibling.querySelectorAll('label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(this.value.toLowerCase()))">
             <div class="grid max-h-44 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2 dark:border-slate-700">@foreach ($products as $pr)<label class="flex items-center gap-2 rounded px-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><input type="checkbox" name="product_ids[]" value="{{ $pr->id }}"> <span class="truncate">{{ $pr->name }}</span> <span class="ms-auto text-xs tabular-nums text-slate-400">{{ $f($pr->price) }}</span></label>@endforeach</div>
         </div>
+        <div class="fd-sec">{{ __('الموعد والفروع') }}</div>
         <div><label class="label">{{ __('يبدأ') }}</label><input name="starts_at" type="datetime-local" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('ينتهي') }}</label><input name="ends_at" type="datetime-local" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الأيام') }}</label><div class="flex flex-wrap gap-2">@foreach (Promotion::WEEKDAYS as $i => $d)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="weekdays[]" value="{{ $i }}" checked> {{ __($d) }}</label>@endforeach</div></div>

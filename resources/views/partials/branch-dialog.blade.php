@@ -1,12 +1,13 @@
 {{-- نافذة الفرع (يحتاج \$est): openForm('dlg-branch', \$branch->formValues(), route('manage.update', ['branch', \$branch->id])) --}}
-<x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')">
+<x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true">
+    <div class="fd-sec">{{ __('البيانات') }}</div>
     <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true) as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-    <div class="fd-sec">{{ __('عنوان الفرع (اختياري)') }}</div>
-    <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
+    <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
+    <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
     <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>
     <div><label class="label">{{ __('الشارع') }}</label><input name="address[street]" class="input"></div>

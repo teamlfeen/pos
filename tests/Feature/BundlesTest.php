@@ -115,4 +115,34 @@ class BundlesTest extends TestCase
         $this->assertEquals([$this->b->id => 3.0], $kit->fresh()->components->mapWithKeys(fn ($c) => [$c->id => (float) $c->pivot->quantity])->all());
         $this->get(route('products'))->assertOk()->assertSee('id="bundleRows"', false);
     }
+
+    /** «يُحضَّر عند البيع»: بلا رصيد ولا فحص كمية، ويخصم وصفته إن وُجدت، والمرتجع لا يعيد المكونات */
+    public function test_made_to_order_item_sells_without_stock_and_deducts_its_recipe(): void
+    {
+        $base = ['type' => 'made', 'unit' => 'كوب', 'price' => 15, 'is_active' => 1];
+        // بلا وصفة: يُباع بأي كمية دون رصيد ودون حركة مخزون
+        $this->post(route('products.store'), $base + ['name' => 'شاي', 'sku' => 'TEA', 'cost' => 2, 'components' => [['component_id' => '', 'quantity' => 1]]])->assertSessionHasNoErrors();
+        $tea = Product::where('sku', 'TEA')->firstOrFail();
+        $this->assertFalse($tea->isStocked());
+        $this->kit = $tea;
+        $this->sell(50)->assertCreated();
+        $inv = Invoice::where('kind', 'sale')->latest('id')->first();
+        $this->assertSame(0, StockMovement::where(['source_type' => 'invoice', 'source_id' => $inv->id])->count());
+        $this->assertEqualsWithDelta(2, (float) $inv->items->first()->unit_cost, 0.001);
+
+        // بوصفة: يخصم مكوناتها، وتكلفته مجموعها، ولا فحص لرصيده هو
+        $this->post(route('products.store'), $base + ['name' => 'عصير', 'sku' => 'JUICE', 'components' => [['component_id' => $this->b->id, 'quantity' => 2]]])->assertSessionHasNoErrors();
+        $this->kit = Product::where('sku', 'JUICE')->firstOrFail();
+        $this->assertEqualsWithDelta(10, (float) $this->kit->cost, 0.001);
+        $this->sell(2)->assertCreated();
+        $this->assertEqualsWithDelta(3, $this->level($this->b), 0.001);
+        $inv = Invoice::where('kind', 'sale')->latest('id')->first();
+        $item = $inv->items->first();
+        $this->assertNull($item->components);
+
+        // المرتجع: المكونات استُهلكت فلا تعود
+        app(ReturnService::class)->create($inv, $this->register, ['items' => [['invoice_item_id' => $item->id, 'quantity' => 1]], 'refund' => ['method' => 'cash']], $this->owner);
+        $this->assertEqualsWithDelta(3, $this->level($this->b), 0.001);
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('JUICE');
+    }
 }

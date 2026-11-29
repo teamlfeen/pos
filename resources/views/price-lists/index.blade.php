@@ -88,17 +88,19 @@
         </div>
     @endif
 
-    <x-form-dialog id="dlg-list" :label="__('قائمة أسعار')" :action="route('price-lists.store')" wide>
+    <x-form-dialog id="dlg-list" :label="__('قائمة أسعار')" :action="route('price-lists.store')" wide :tabs="true">
+        <div class="fd-sec">{{ __('البيانات') }}</div>
         <div><label class="label">{{ __('اسم القائمة') }}</label><input name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: الجملة، الشركات، VIP') }}"></div>
         <div><label class="label">{{ __('الرمز (اختياري)') }}</label><input name="code" class="input" dir="ltr" maxlength="20" placeholder="WHOLESALE"></div>
-        <div><label class="label">{{ __('النسبة على سعر التجزئة لبقية الأصناف') }}</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="{{ __('−10 = خصم 10%، فارغ = بدون') }}"></div>
-        <div><label class="label">{{ __('تقريب السعر الناتج من النسبة') }}</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون (هللة)', '0.05' => '0.05', '0.1' => '0.10', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال كامل', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('تبدأ') }}</label><input name="starts_on" type="date" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('تنتهي') }}</label><input name="ends_on" type="date" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label><div class="flex flex-wrap gap-2">@foreach ($branches as $b)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}" checked> {{ $b->name }}</label>@endforeach</div></div>
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><input name="notes" class="input" maxlength="500"></div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="with_promotions" value="1"> {{ __('تجتمع مع العروض الترويجية') }}</label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّلة') }}</label>
+        <div class="fd-sec">{{ __('التسعير') }}</div>
+        <div><label class="label">{{ __('النسبة على سعر التجزئة لبقية الأصناف') }}</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="{{ __('−10 = خصم 10%، فارغ = بدون') }}"></div>
+        <div><label class="label">{{ __('تقريب السعر الناتج من النسبة') }}</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون (هللة)', '0.05' => '0.05', '0.1' => '0.10', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال كامل', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="with_promotions" value="1"> {{ __('تجتمع مع العروض الترويجية') }}</label>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الأولوية: السعر الخاص للصنف (أو للصنف الأب لكل متغيراته) ← سعر الوحدة الأساسية × عدد الوحدات ← نسبة التصنيف ← النسبة العامة. السعر المعدّل يدويًا في الصندوق يبقى كما هو.') }}</p>
     </x-form-dialog>
 

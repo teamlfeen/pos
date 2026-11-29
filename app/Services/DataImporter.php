@@ -113,7 +113,7 @@ class DataImporter
     public static function defaultable(string $type, ?int $estId = null): array
     {
         $choices = [
-            'type' => ['مخزني' => 'مخزني', 'خدمة' => 'خدمة'],
+            'type' => ['مخزني' => 'مخزني', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
             'kind' => ['فرد' => 'فرد', 'شركة' => 'شركة'],
             'gender' => \App\Models\Employee::GENDERS,
             'nationality' => \App\Models\Employee::NATIONALITIES,
@@ -645,6 +645,7 @@ class DataImporter
             $t = mb_strtolower($raw['type']);
             $data['type'] = match (true) {
                 in_array($t, ['خدمة', 'خدمه', 'service', 'خدمي'], true) => 'service',
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'محضر', 'made', 'prepared', 'made to order'], true) => 'made',
                 in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory', 'simple', 'standard', 'بسيط'], true) => 'stock',
                 default => null,
             };

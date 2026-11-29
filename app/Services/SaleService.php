@@ -153,8 +153,8 @@ class SaleService
                 }
                 $item = $invoice->items()->create($line);
                 $from = $line['location_id'] ?? $locationId; // سطر يُصرف من مستودع أو فرع آخر (ورقة فسح)
-                if ($product->isBundle()) {
-                    // الطقم يخصم مكوناته (والتكلفة تدخل القيد من حركاتها)
+                if ($product->isBundle() || $product->isMade()) {
+                    // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
                     foreach ($product->components as $c) {
                         $this->stock->move($from, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
                     }
@@ -308,7 +308,7 @@ class SaleService
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
-                'unit_cost' => round(($product->isBundle() ? $product->bundleCost() : (float) $product->cost) * $factor, 4), // تكلفة وحدة البيع
+                'unit_cost' => round(($product->deductsComponents() ? $product->bundleCost() : (float) $product->cost) * $factor, 4), // تكلفة وحدة البيع
                 // الطقم: نسخة المكونات وقت البيع (للمرتجع)
                 'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values()->all() : null,
                 'net' => $calc['net'],

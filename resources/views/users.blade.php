@@ -37,15 +37,17 @@
 
     </div>
 
-    <x-form-dialog id="dlg-user" :label="__('مستخدم')" :action="route('users.store')" wide>
+    <x-form-dialog id="dlg-user" :label="__('مستخدم')" :action="route('users.store')" wide :tabs="true">
+        <div class="fd-sec">{{ __('البيانات') }}</div>
         <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('البريد (اسم الدخول)') }}</label><input name="email" type="email" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('كلمة المرور') }}</label><input name="password" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="{{ __('8 أحرف وأرقام — اتركه فارغًا لعدم التغيير') }}"></div>
+        <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
+        <div class="fd-sec">{{ __('الصلاحيات') }}</div>
         <div><label class="label">{{ __('الدور') }}</label><select name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('حد العهدة النقدية') }}</label><input name="custody_limit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('اتركه فارغًا ليكون بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للمندوب والمحصّل: يُوقَف التحصيل النقدي الميداني حتى يُسلِّم ما لديه إلى الصندوق.') }}</p></div>
         <div><label class="label">{{ __('رمز الموافقة في نقطة البيع') }}</label><input name="pos_pin" type="password" inputmode="numeric" maxlength="6" class="input" dir="ltr" autocomplete="new-password" placeholder="{{ __('4–6 أرقام — اتركه فارغًا لعدم التغيير') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للمدير: يوافق به على خصم الكاشير الذي يتجاوز حد دوره.') }} <label class="inline-flex items-center gap-1"><input type="hidden" name="clear_pin" value="0"><input type="checkbox" name="clear_pin" value="1"> {{ __('حذف الرمز') }}</label></p></div>
-        <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label>
             <div class="flex flex-wrap gap-3">@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
         </div>

@@ -45,8 +45,8 @@ class ProductController extends Controller
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
             [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                $p->type === 'service' ? __('خدمة') : __('مخزني'), Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
-                $p->preferredSupplier?->name, $p->type === 'service' ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
+                match ($p->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), default => __('مخزني') }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                $p->preferredSupplier?->name, in_array($p->type, ['service', 'made'], true) ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
             $format, __('الأصناف'));
@@ -127,8 +127,8 @@ class ProductController extends Controller
                 app(StockService::class)->move($loc->id, $product, $qty, 'manual_fill', null, $request->user(), (float) $product->cost);
             }
 
-            if ($product->isBundle() && array_key_exists('components', $data)) {
-                $this->bundleComponents($product, $data, true);
+            if (($product->isBundle() || $product->isMade()) && array_key_exists('components', $data)) {
+                $this->bundleComponents($product, $data, $product->isBundle());
             }
 
             return $product;
@@ -194,7 +194,7 @@ class ProductController extends Controller
             }
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
-            if ($product->isBundle() && array_key_exists('components', $data)) {
+            if (($product->isBundle() || $product->isMade()) && array_key_exists('components', $data)) {
                 $this->bundleComponents($product, $data, false);
             }
         });
@@ -239,7 +239,7 @@ class ProductController extends Controller
     public function components(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        abort_unless($product->isStocked() || $product->isBundle(), 422);
+        abort_unless($product->isStocked() || $product->isBundle() || $product->isMade(), 422);
         $data = $request->validate([
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -286,7 +286,8 @@ class ProductController extends Controller
             throw ValidationException::withMessages(['components' => __('أحد المكونات يستخدم هذا الصنف في وصفته.')]);
         }
         $product->components()->sync($rows->all());
-        if ($product->isBundle()) {
+        // تكلفة الطقم والمحضَّر بوصفة = مجموع تكلفة مكوناته
+        if ($product->isBundle() || ($product->isMade() && $rows->isNotEmpty())) {
             $product->update(['cost' => $product->load('components')->bundleCost()]);
         }
 
@@ -334,7 +335,7 @@ class ProductController extends Controller
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
-            'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
+            'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made'])],
             // مكونات الطقم من نافذة الصنف نفسها
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],

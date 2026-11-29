@@ -34,22 +34,25 @@
         @endforeach
     </div>
 
-    <x-form-dialog id="dlg-plan" label="باقة" :action="route('admin.plans.store')" wide>
+    <x-form-dialog id="dlg-plan" label="باقة" :action="route('admin.plans.store')" wide :tabs="true">
+        <div class="fd-sec">البيانات</div>
         <div><label class="label">الاسم</label><input name="name" class="input" required maxlength="60"></div>
         <div><label class="label">الرمز</label><input name="code" class="input" dir="ltr" required maxlength="30" pattern="[A-Za-z0-9_-]+" placeholder="pro"></div>
         <div class="sm:col-span-2"><label class="label">الوصف المختصر</label><input name="tagline" class="input" maxlength="160"></div>
         <div><label class="label">الاسم بالإنجليزية</label><input name="name_en" class="input" dir="ltr" maxlength="60" placeholder="Advanced"></div>
         <div><label class="label">الوصف بالإنجليزية</label><input name="tagline_en" class="input" dir="ltr" maxlength="160"></div>
+        <div><label class="label">الترتيب</label><input name="sort" type="number" min="0" class="input"></div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1"> مفعلة (تظهر في صفحة الأسعار)</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_featured" value="1"> مميزة («الأكثر طلبًا»)</label>
+        <div class="fd-sec">الأسعار والحدود</div>
         <div><label class="label">السعر الشهري</label><input name="price_monthly" type="number" step="0.01" min="0" class="input" required></div>
         <div><label class="label">السعر السنوي</label><input name="price_yearly" type="number" step="0.01" min="0" class="input" required></div>
         <div class="sm:col-span-2"><label class="label">سعر السنتين</label><input name="price_biennial" type="number" step="0.01" min="0" class="input"><p class="mt-1 text-xs text-slate-500">يُدفع مرة واحدة لسنتين. 0 أو فارغ = لا تُعرض هذه المدة. اجعل سعر الشهر فيه أقل من السنوي.</p></div>
         <div><label class="label">حد الفروع</label><input name="max_branches" type="number" min="1" class="input" placeholder="بلا حد"></div>
         <div><label class="label">حد المستخدمين النشطين</label><input name="max_users" type="number" min="1" class="input" placeholder="بلا حد"></div>
         <div><label class="label">حد الصناديق</label><input name="max_registers" type="number" min="1" class="input" placeholder="بلا حد"></div>
-        <div><label class="label">الترتيب</label><input name="sort" type="number" min="0" class="input"></div>
+        <div class="fd-sec">المزايا</div>
         <div class="sm:col-span-2"><label class="label">المزايا (ميزة في كل سطر)</label><textarea name="features" rows="6" class="input"></textarea></div>
         <div class="sm:col-span-2"><label class="label">المزايا بالإنجليزية (اختياري، تظهر في الصفحة الإنجليزية)</label><textarea name="features_en" rows="4" class="input" dir="ltr"></textarea></div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1"> مفعلة (تظهر في صفحة الأسعار)</label>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_featured" value="1"> مميزة («الأكثر طلبًا»)</label>
     </x-form-dialog>
 </x-layouts.admin>

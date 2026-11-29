@@ -46,7 +46,8 @@
         <div class="mt-4">{{ $orders->links() }}</div>
     </div>
 
-    <x-form-dialog id="dlg-wo" :label="__('أمر شغل')" :action="route('work-orders.store')" :hint="__('استلام جهاز أو مركبة للصيانة. التقرير والصور والقطع تُضاف من صفحة الأمر.')" wide>
+    <x-form-dialog id="dlg-wo" :label="__('أمر شغل')" :action="route('work-orders.store')" :hint="__('استلام جهاز أو مركبة للصيانة. التقرير والصور والقطع تُضاف من صفحة الأمر.')" wide :tabs="true">
+        <div class="fd-sec">{{ __('العميل') }}</div>
         @if ($branches->count() > 1)
             <div class="sm:col-span-2"><label class="label" for="wo-branch">{{ __('الفرع') }}</label><select id="wo-branch" name="branch_id" class="input">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         @else
@@ -56,6 +57,7 @@
             <select id="wo-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
         <div data-wo-walkin><label class="label" for="wo-cname">{{ __('اسم العميل') }}</label><input id="wo-cname" name="customer_name" class="input" maxlength="120"></div>
         <div data-wo-walkin><label class="label" for="wo-cphone">{{ __('جوال العميل') }}</label><input id="wo-cphone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
+        <div class="fd-sec">{{ __('الجهاز والعطل') }}</div>
         <div><label class="label" for="wo-item">{{ __('الجهاز / المركبة') }}</label><input id="wo-item" name="item" class="input" required maxlength="150" placeholder="{{ __('مثال: آيفون 13، تويوتا كامري 2020') }}"></div>
         <div><label class="label" for="wo-id">{{ __('الرقم التسلسلي / اللوحة') }}</label><input id="wo-id" name="identifier" class="input" dir="auto" maxlength="60"></div>
         <div class="sm:col-span-2"><label class="label" for="wo-problem">{{ __('العطل كما وصفه العميل') }}</label><textarea id="wo-problem" name="problem" rows="3" class="input" required maxlength="2000"></textarea></div>
