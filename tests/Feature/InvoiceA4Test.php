@@ -38,7 +38,7 @@ class InvoiceA4Test extends TestCase
 
     public function test_a4_invoice_is_bilingual_with_seller_buyer_totals_in_words_and_legal_note(): void
     {
-        $company = new Party(['kind' => 'company', 'name' => 'شركة الاختبار للمقاولات', 'code' => 'C-A4', 'is_customer' => true, 'vat_number' => '310000000000003', 'cr_number' => '1010334455']);
+        $company = new Party(['kind' => 'company', 'name' => 'شركة الاختبار للمقاولات', 'address' => ['city' => 'الرياض', 'district' => 'الملز', 'street' => 'شارع الستين', 'building' => '4512', 'postal_code' => '12611'], 'code' => 'C-A4', 'is_customer' => true, 'vat_number' => '310000000000003', 'cr_number' => '1010334455']);
         $invoice = $this->sell($company);
 
         $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()

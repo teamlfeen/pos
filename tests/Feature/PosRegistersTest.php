@@ -41,7 +41,7 @@ class PosRegistersTest extends TestCase
         $open = CashRegister::whereHas('openSession')->firstOrFail();
         $this->actingAs($this->owner)->get(route('pos', ['register' => $open->id]))->assertOk()
             ->assertSee('<input type="hidden" id="type" value="simplified">', false) // لا اختيار للنوع في السلة
-            ->assertSee('id="qType"', false)->assertSee('name="qInvType"', false)
+            ->assertSee('id="qType"', false)->assertSee(__('فاتورة ضريبية (B2B)'))
             ->assertSee('data-kind="company"', false);
     }
 

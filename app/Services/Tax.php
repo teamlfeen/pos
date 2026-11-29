@@ -60,6 +60,34 @@ class Tax
         return self::line('O', 0, 'VATEX-SA-OOS', $reason);
     }
 
+    /** بيانات المشتري التي تشترطها الفاتورة الضريبية (BR-KSA-14 وBR-KSA-63): مفتاح العنوان => التسمية */
+    public const BUYER_ADDRESS = ['city' => 'المدينة', 'district' => 'الحي', 'street' => 'الشارع', 'building' => 'رقم المبنى', 'postal_code' => 'الرمز البريدي'];
+
+    /**
+     * نوع الفاتورة: العميل الشركة أو المؤسسة لمنشأة مسجلة ضريبيًا فاتورته ضريبية قياسية (B2B، ‏0100000) دائمًا،
+     * وغير ذلك ما يطلبه البائع (مبسطة افتراضيًا).
+     */
+    public static function invoiceType(Establishment $est, ?Party $party, ?string $requested): string
+    {
+        return $est->vat_number && $party?->kind === 'company' ? 'standard' : ($requested ?: 'simplified');
+    }
+
+    /** ما ينقص ملف العميل الشركة لإصدار فاتورة ضريبية (تسميات عربية)، وفارغة إن اكتمل */
+    public static function buyerGaps(Party $party): array
+    {
+        $gaps = [];
+        if (! $party->vat_number && ! $party->cr_number) {
+            $gaps[] = __('الرقم الضريبي أو السجل التجاري');
+        }
+        $a = (array) ($party->address ?? []);
+        $missing = array_values(array_map(fn ($l) => __($l), array_filter(self::BUYER_ADDRESS, fn ($l, $k) => blank($a[$k] ?? null), ARRAY_FILTER_USE_BOTH)));
+        if ($missing) {
+            $gaps[] = __('العنوان الوطني (:fields)', ['fields' => implode(__('، '), $missing)]);
+        }
+
+        return $gaps;
+    }
+
     private static function line(string $cat, float $rate, ?string $code = null, ?string $reason = null): array
     {
         return ['vat_rate' => $rate, 'tax_category' => $cat, 'tax_exemption_code' => $cat === 'S' ? null : $code, 'tax_exemption_reason' => $cat === 'S' ? null : $reason];

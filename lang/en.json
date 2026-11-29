@@ -7194,5 +7194,12 @@
     "أُرسل طلب الفاتورة :number": "Invoice request :number sent",
     "صار جاهزًا للتسليم": "Ready for pickup",
     "صدرت الفاتورة :number": "Invoice :number issued",
-    "سُلّم للعميل": "Delivered to the customer"
+    "سُلّم للعميل": "Delivered to the customer",
+    "فاتورة «:name» ضريبية (B2B) لأنه شركة، وينقص ملفه: :gaps.": "The invoice for “:name” is a B2B tax invoice because the customer is a company, and their file is missing: :gaps.",
+    "الرقم الضريبي أو السجل التجاري": "VAT number or commercial registration",
+    "العنوان الوطني (:fields)": "national address (:fields)",
+    "، و": ", and ",
+    "فاتورة ضريبية (B2B)": "Tax invoice (B2B)",
+    "فتح ملف العميل": "Open customer file",
+    "ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.": "To issue the tax invoice, the customer file is missing: :gaps."
 }

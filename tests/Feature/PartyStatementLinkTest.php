@@ -31,7 +31,7 @@ class PartyStatementLinkTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
-        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-STL', 'name' => 'شركة الكشف', 'vat_number' => '311111111100003',
+        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-STL', 'name' => 'شركة الكشف', 'address' => ['city' => 'الرياض', 'district' => 'الملز', 'street' => 'شارع الستين', 'building' => '4512', 'postal_code' => '12611'],  'vat_number' => '311111111100003',
             'phone' => '0551112244', 'is_customer' => true, 'payment_terms_days' => 15]);
     }
 

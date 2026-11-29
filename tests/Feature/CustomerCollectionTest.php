@@ -37,7 +37,7 @@ class CustomerCollectionTest extends TestCase
         $this->collector = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'سامي المحصّل', 'email' => 'collector@test.sa', 'role' => 'employee',
             'role_id' => Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مندوب توصيل')->value('id'), 'password' => 'Pass@1234', 'phone' => '0550002222']);
         $this->collector->branches()->attach($this->register->branch_id);
-        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-COL', 'name' => 'مؤسسة التحصيل',
+        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-COL', 'name' => 'مؤسسة التحصيل', 'cr_number' => '1010556677', 'address' => ['city' => 'الرياض', 'district' => 'الملز', 'street' => 'شارع الستين', 'building' => '4512', 'postal_code' => '12611'], 
             'phone' => '0551113355', 'is_customer' => true, 'balance' => 500]);
     }
 

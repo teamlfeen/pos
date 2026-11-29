@@ -35,7 +35,7 @@ class ReceivablesAgingTest extends TestCase
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
         $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
-        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-AGE', 'name' => 'شركة الأعمار',
+        $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-AGE', 'name' => 'شركة الأعمار', 'address' => ['city' => 'الرياض', 'district' => 'الملز', 'street' => 'شارع الستين', 'building' => '4512', 'postal_code' => '12611'], 
             'vat_number' => '311111111100003', 'phone' => '0551112233', 'is_customer' => true, 'payment_terms_days' => 30]);
     }
 

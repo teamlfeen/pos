@@ -756,5 +756,6 @@
     "انتهت صلاحية رمز الربط. أنشئ رمزًا جديدًا.": "The link code expired. Create a new one.",
     "تعذّر الربط": "Couldn't link",
     "أُلغي ربط الشاشة": "Display unlinked",
-    "نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.": "The invoice PDF was downloaded: attach it in the WhatsApp chat."
+    "نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.": "The invoice PDF was downloaded: attach it in the WhatsApp chat.",
+    "ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.": "To issue the tax invoice, the customer file is missing: :gaps."
 }

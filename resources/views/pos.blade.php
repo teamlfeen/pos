@@ -84,7 +84,7 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
@@ -370,15 +370,10 @@
                 {{-- تجاهل الكسور: خصم على الفاتورة بقدر الهللات فيصير الإجمالي رقمًا صحيحًا --}}
                 <button type="button" id="fracBtn" class="mt-1 hidden text-xs text-slate-500 underline-offset-2 hover:underline" onclick="POS.ignoreFraction()"></button>
             </div>
-            {{-- نوع الفاتورة: يظهر للعميل الشركة فقط (ضريبية B2B افتراضيًا)، ويُخفى للفرد والعميل النقدي (مبسطة) وللمنشأة غير المسجلة ضريبيًا --}}
-            <div id="qType" class="hidden">
-                <div class="mb-1.5 text-xs font-medium text-slate-500">{{ __('نوع الفاتورة') }}</div>
-                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الفاتورة') }}">
-                    @foreach (['standard' => __('ضريبية (B2B)'), 'simplified' => __('مبسطة')] as $k => $l)
-                        <label class="cursor-pointer"><input type="radio" name="qInvType" value="{{ $k }}" class="peer sr-only" onchange="document.getElementById('type').value = this.value"><span class="block rounded-lg px-2 py-1.5 text-center text-slate-600 peer-checked:bg-white peer-checked:font-semibold peer-checked:text-slate-900 peer-checked:shadow-sm peer-disabled:cursor-not-allowed peer-disabled:opacity-40 peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 dark:text-slate-300 dark:peer-checked:bg-slate-950 dark:peer-checked:text-white">{{ $l }}</span></label>
-                    @endforeach
-                </div>
-                <div id="qTypeHint" class="mt-1 hidden text-xs text-amber-600 dark:text-amber-400">{{ __('الفاتورة الضريبية تحتاج الرقم الضريبي للعميل — أضفه في ملفه.') }}</div>
+            {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
+            <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+                <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>
+                <div id="qTypeHint" class="mt-1.5 hidden text-xs text-amber-700 dark:text-amber-400"><span id="qTypeGaps"></span> <a id="qTypeFile" class="font-semibold underline underline-offset-2" target="_blank" rel="noopener">{{ __('فتح ملف العميل') }}</a></div>
             </div>
             <div id="qQuick" class="space-y-4">
             {{-- طرق الدفع كلها في شبكة واحدة. المبلغ الأقل من المطلوب يُسجَّل دفعة، ويكمل الباقي بطريقة أخرى تلقائيًا --}}
@@ -2474,14 +2469,15 @@
             if (f) { const p = pays[+f.dataset.pfill], t = totals().total, paid = pays.reduce((s, x) => s + (+x.amount || 0), 0); p.amount = money((+p.amount || 0) + Math.max(0, t - paid)); p.touched = true; return renderPays(); }
             const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); }
         });
-        // نوع الفاتورة حسب العميل: شركة لها رقم ضريبي ⇒ ضريبية (B2B)، وغير ذلك مبسطة. يُعرض في نافذة الدفع للشركة فقط
-        const autoType = () => { const o = $('party').selectedOptions[0]; return !TAX_FREE && o?.dataset.kind === 'company' && o.dataset.vat ? 'standard' : 'simplified'; };
+        // نوع الفاتورة حسب العميل: الشركة ⇒ ضريبية (B2B) دائمًا، وغيرها مبسطة. ما ينقص ملف الشركة يظهر في نافذة الدفع ويرفضه الخادم برسالة واضحة
+        const autoType = () => { const o = $('party').selectedOptions[0]; return !TAX_FREE && o?.value && o.dataset.kind === 'company' ? 'standard' : 'simplified'; };
+        const buyerGaps = () => { const o = $('party').selectedOptions[0]; return $('type').value === 'standard' ? (o?.dataset.gaps || '') : ''; };
         function syncType() {
-            const o = $('party').selectedOptions[0], company = !TAX_FREE && o?.value && o.dataset.kind === 'company', vat = !!o?.dataset.vat;
-            if (!company || !vat) $('type').value = 'simplified';
+            $('type').value = autoType();
+            const company = $('type').value === 'standard', gaps = buyerGaps();
             $('qType').classList.toggle('hidden', !company);
-            document.querySelectorAll('[name=qInvType]').forEach(r => { r.disabled = r.value === 'standard' && !vat; r.checked = r.value === $('type').value; });
-            $('qTypeHint').classList.toggle('hidden', !company || vat);
+            $('qTypeHint').classList.toggle('hidden', !gaps);
+            if (gaps) { $('qTypeGaps').textContent = __('ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.').replace(':gaps', gaps); $('qTypeFile').href = $('party').selectedOptions[0].dataset.file; }
         }
         $('party').addEventListener('change', () => { $('type').value = autoType(); syncType(); syncDeposit(); render(); renderHits(); loadGoal(); syncPartyPay(); });
         // الآجل يظهر فقط مع عميل محدد

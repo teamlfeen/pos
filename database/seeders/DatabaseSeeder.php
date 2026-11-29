@@ -713,7 +713,8 @@ class DatabaseSeeder extends Seeder
         $traders = CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'تجار الجملة', 'price_list_id' => $wholesale->id]);
         $b2b = CustomerGroup::create(['establishment_id' => $est->id, 'name' => 'شركات', 'price_list_id' => $companies->id]);
         Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'company')->update(['customer_group_id' => $b2b->id]);
-        $trader = Party::create(['establishment_id' => $est->id, 'kind' => 'company', 'code' => 'C-0010', 'name' => 'مؤسسة النخبة التجارية', 'vat_number' => '312345678900003',
+        $trader = Party::create(['establishment_id' => $est->id, 'kind' => 'company', 'code' => 'C-0010', 'name' => 'مؤسسة النخبة التجارية', 'vat_number' => '312345678900003', 'cr_number' => '4030112233',
+            'address' => ['city' => 'جدة', 'district' => 'الروضة', 'street' => 'شارع الأمير سلطان', 'building' => '3580', 'postal_code' => '23435', 'additional_number' => '7712'],
             'is_customer' => true, 'customer_group_id' => $traders->id, 'phone' => '0551234567', 'credit_limit' => 20000]);
 
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();

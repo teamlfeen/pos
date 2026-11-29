@@ -50,8 +50,12 @@ class SaleService
         }
 
         $party = isset($data['party_id']) ? Party::where('establishment_id', $est->id)->findOrFail($data['party_id']) : null;
-        $type = $data['type'] ?? 'simplified';
-        if ($type === 'standard' && ! ($party?->vat_number || ! empty($data['buyer_vat_number']))) {
+        $type = Tax::invoiceType($est, $party, $data['type'] ?? null);
+        if ($type === 'standard' && $party?->kind === 'company') {
+            if ($gaps = Tax::buyerGaps($party)) {
+                throw ValidationException::withMessages(['party_id' => __('فاتورة «:name» ضريبية (B2B) لأنه شركة، وينقص ملفه: :gaps.', ['name' => $party->name, 'gaps' => implode(__('، و'), $gaps)])]);
+            }
+        } elseif ($type === 'standard' && ! ($party?->vat_number || ! empty($data['buyer_vat_number']))) {
             throw ValidationException::withMessages(['party_id' => __('الفاتورة الضريبية تحتاج عميل له رقم ضريبي.')]);
         }
 

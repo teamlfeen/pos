@@ -23,7 +23,7 @@
                         @if ($invoice->buyer_vat_number)<tr><td class="k">الرقم الضريبي <span class="en">VAT No.</span></td><td class="v mono" style="text-align:right">{{ $invoice->buyer_vat_number }}</td></tr>@endif
                         @if ($invoice->party?->cr_number)<tr><td class="k">السجل التجاري <span class="en">CR No.</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->cr_number }}</td></tr>@endif
                         @if ($invoice->party?->phone && $on('buyer_phone'))<tr><td class="k">الجوال <span class="en">Mobile</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->phone }}</td></tr>@endif
-                        @if ($buyerAddressText && $on('buyer_address'))<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $buyerAddressText }}</td></tr>@endif
+                        @if ($buyerAddressText && ($on('buyer_address') || ! $simplified))<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $buyerAddressText }}</td></tr>@endif
                         @if ($dl = $invoice->meta['restaurant']['delivery'] ?? null)
                             @if (! empty($dl['phone']) && $dl['phone'] !== $invoice->party?->phone)<tr><td class="k">{{ empty($dl['address']) ? 'جوال الزبون' : 'جوال التوصيل' }} <span class="en">{{ empty($dl['address']) ? 'Customer mobile' : 'Delivery mobile' }}</span></td><td class="v mono" style="text-align:right">{{ $dl['phone'] }}</td></tr>@endif
                             @if (! empty($dl['address']))<tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">{{ $dl['address'] }}</td></tr>@endif

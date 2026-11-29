@@ -267,7 +267,11 @@
             @endif
             <div class="grid gap-3 sm:grid-cols-2">
                 <div><label class="label" for="iv-reg">{{ __('الصندوق') }}</label><select id="iv-reg" name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession)>{{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select></div>
-                <div><label class="label" for="iv-type">{{ __('نوع الفاتورة') }}</label><select id="iv-type" name="type" class="input"><option value="simplified">{{ __('مبسطة') }}</option><option value="standard" @selected($q->party?->vat_number) @disabled(! $q->party?->vat_number)>{{ __('ضريبية (للمنشآت)') }}</option></select></div>
+                @php($b2b = \App\Services\Tax::invoiceType($q->branch->establishment, $q->party, null) === 'standard')
+                <div><label class="label" for="iv-type">{{ __('نوع الفاتورة') }}</label>@if ($b2b)<input type="hidden" name="type" value="standard"><div id="iv-type" class="input flex items-center font-semibold">{{ __('فاتورة ضريبية (B2B)') }}</div>@else<select id="iv-type" name="type" class="input"><option value="simplified">{{ __('مبسطة') }}</option><option value="standard" @selected($q->party?->vat_number) @disabled(! $q->party?->vat_number)>{{ __('ضريبية (للمنشآت)') }}</option></select>@endif</div>
+                @if ($b2b && ($gaps = \App\Services\Tax::buyerGaps($q->party)))
+                    <div class="sm:col-span-2 text-xs text-amber-700 dark:text-amber-400">{{ __('ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.', ['gaps' => implode(__('، و'), $gaps)]) }} <a href="{{ route('parties.show', $q->party) }}" class="font-semibold underline underline-offset-2">{{ __('فتح ملف العميل') }}</a></div>
+                @endif
                 @if ($depositAvailable > 0)
                     <div class="sm:col-span-2"><label class="label" for="iv-dep">{{ __('من العربون') }} ({{ __('المتاح') }} {{ $f($depositAvailable) }})</label><input id="iv-dep" name="deposit_amount" type="number" step="0.01" min="0" max="{{ min($depositAvailable, $remainingTotal) }}" value="{{ min($orderDeposit > 0 ? $orderDeposit : $depositAvailable, $depositAvailable, $remainingTotal) }}" class="input tabular-nums" dir="ltr">
                         @if ($orderDeposit > 0 && $depositAvailable > $orderDeposit)<div class="mt-1 text-xs text-slate-500">{{ __('عربون هذا الطلب :amount، والباقي عربونات أخرى للعميل.', ['amount' => $f($orderDeposit)]) }}</div>@endif</div>
