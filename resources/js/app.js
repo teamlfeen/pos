@@ -836,3 +836,12 @@ document.addEventListener('submit', (e) => {
     f.target = window.printDialog.open(); // يُرسل النموذج إلى إطار النافذة
     setTimeout(() => { f.target = '_blank'; });
 });
+
+// نموذج يُرسل مرة واحدة (form[data-once]): يتعطّل زره بعد أول ضغطة ويظهر «جارٍ التنفيذ…» حتى تعود الصفحة
+document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || !f.hasAttribute('data-once')) return;
+    if (f.dataset.sent) { e.preventDefault(); return; }
+    f.dataset.sent = '1';
+    setTimeout(() => f.querySelectorAll('button:not([type=button])').forEach((b) => { b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = __('جارٍ التنفيذ…'); }));
+});

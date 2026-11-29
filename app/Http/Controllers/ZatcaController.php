@@ -9,6 +9,8 @@ use App\Zatca\Onboarding;
 use App\Zatca\Reporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -40,7 +42,7 @@ class ZatcaController extends Controller
     {
         $this->own($request, $branch->establishment_id);
         $data = $request->validate(['environment' => ['required', Rule::in(array_keys(ZatcaEgsUnit::environments()))]]);
-        $onboarding->prepare($branch, $data['environment']);
+        $this->once($branch->id, fn () => $onboarding->prepare($branch, $data['environment']));
 
         return back()->with('status', __('تم تجهيز وحدة الفرع «:branch» على :environment. أدخل رمز OTP من بوابة فاتورة.', ['branch' => $branch->name, 'environment' => __(ZatcaEgsUnit::ENVIRONMENTS[$data['environment']])]));
     }
@@ -49,7 +51,7 @@ class ZatcaController extends Controller
     {
         $this->own($request, $egs->establishment_id);
         $data = $request->validate(['otp' => ['required', 'string']]);
-        $onboarding->otp($egs, trim($data['otp']));
+        $this->once($egs->branch_id, fn () => $onboarding->otp($egs->refresh(), trim($data['otp'])));
 
         return back()->with('status', __('تم استلام شهادة الامتثال. شغّل فحوصات الامتثال الآن.'));
     }
@@ -57,7 +59,7 @@ class ZatcaController extends Controller
     public function checks(Request $request, ZatcaEgsUnit $egs, Onboarding $onboarding): RedirectResponse
     {
         $this->own($request, $egs->establishment_id);
-        $results = $onboarding->complianceChecks($egs);
+        $results = $this->once($egs->branch_id, fn () => $onboarding->complianceChecks($egs->refresh()));
         $ok = collect($results)->every('ok');
 
         return back()->with('zatca_checks', ['egs' => $egs->id, 'results' => $results])
@@ -67,7 +69,7 @@ class ZatcaController extends Controller
     public function activate(Request $request, ZatcaEgsUnit $egs, Onboarding $onboarding): RedirectResponse
     {
         $this->own($request, $egs->establishment_id);
-        $onboarding->activate($egs);
+        $this->once($egs->branch_id, fn () => $onboarding->activate($egs->refresh()));
 
         return back()->with('status', __('تم تفعيل الفوترة الإلكترونية للفرع. كل فاتورة جديدة تُوقَّع وتُرسل إلى الهيئة تلقائيًا.'));
     }
@@ -76,13 +78,30 @@ class ZatcaController extends Controller
     public function state(Request $request, ZatcaEgsUnit $egs, string $action, Onboarding $onboarding): RedirectResponse
     {
         $this->own($request, $egs->establishment_id);
-        match ($action) {
-            'deactivate' => $onboarding->deactivate($egs),
-            'reactivate' => $onboarding->reactivate($egs),
-            'reset' => $onboarding->reset($egs),
-        };
+        $this->once($egs->branch_id, fn () => match ($action) {
+            'deactivate' => $onboarding->deactivate($egs->refresh()),
+            'reactivate' => $onboarding->reactivate($egs->refresh()),
+            'reset' => $onboarding->reset($egs->refresh()),
+        });
 
         return back()->with('status', ['deactivate' => __('تم تعطيل الفرع؛ الفواتير الجديدة تعود إلى المرحلة الأولى.'), 'reactivate' => __('تمت إعادة التفعيل.'), 'reset' => __('تمت إعادة ضبط التسجيل؛ ابدأ من جديد.')][$action]);
+    }
+
+    /**
+     * خطوة ربط واحدة لكل فرع في الوقت نفسه: الضغط مرتين (أو من جهازين) لا يرسل الطلب إلى الهيئة مرتين،
+     * والخطوة تقرأ حالة الوحدة من جديد داخل القفل فترفض ما اكتمل.
+     */
+    private function once(int $branchId, callable $step): mixed
+    {
+        $lock = Cache::lock('zatca-onboarding:'.$branchId, 120);
+        if (! $lock->get()) {
+            throw ValidationException::withMessages(['egs' => __('طلب الربط مع الهيئة قيد التنفيذ لهذا الفرع؛ انتظر حتى يكتمل.')]);
+        }
+        try {
+            return $step();
+        } finally {
+            $lock->release();
+        }
     }
 
     /** إرسال كل الفواتير المعلّقة الآن (بدل انتظار الجدولة كل دقيقة) */

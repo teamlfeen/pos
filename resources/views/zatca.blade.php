@@ -80,7 +80,7 @@
 
                 {{-- الإجراء الحالي --}}
                 @if ($step <= 1)
-                    <form method="POST" action="{{ route('zatca.prepare', $branch) }}" class="flex flex-wrap items-end gap-2">
+                    <form data-once method="POST" action="{{ route('zatca.prepare', $branch) }}" class="flex flex-wrap items-end gap-2">
                         @csrf
                         @php $envs = ZatcaEgsUnit::environments(); @endphp
                         @if (count($envs) > 1)
@@ -95,7 +95,7 @@
                     </form>
                 @endif
                 @if ($step === 1)
-                    <form method="POST" action="{{ route('zatca.otp', $egs) }}" class="flex flex-wrap items-end gap-2">
+                    <form data-once method="POST" action="{{ route('zatca.otp', $egs) }}" class="flex flex-wrap items-end gap-2">
                         @csrf
                         <div class="min-w-44 flex-1"><label class="label">{{ __('رمز OTP من بوابة فاتورة') }}</label><input name="otp" inputmode="numeric" maxlength="6" class="input tracking-[0.4em] tabular-nums" dir="ltr" placeholder="123456" required></div>
                         <button class="btn btn-primary">{{ __('إرسال الرمز') }}</button>
@@ -103,11 +103,11 @@
                     <p class="text-xs text-slate-500">{{ __('من بوابة فاتورة (fatoora.zatca.gov.sa) ← «إضافة وحدة» ← أصدر رمز OTP (صالح لمدة ساعة). يُولَّد المفتاح وطلب الشهادة هنا، ولا يُحفظ شيء قبل موافقة الهيئة.') }}</p>
                 @elseif ($step === 2)
                     <div class="flex flex-wrap items-center gap-2">
-                        <form method="POST" action="{{ route('zatca.checks', $egs) }}">@csrf<button class="btn btn-primary">{{ __('تشغيل فحوصات الامتثال (6 عينات)') }}</button></form>
+                        <form data-once method="POST" action="{{ route('zatca.checks', $egs) }}">@csrf<button class="btn btn-primary">{{ __('تشغيل فحوصات الامتثال (6 عينات)') }}</button></form>
                         <span class="text-xs text-slate-500">{{ __('ضريبية ومبسطة × فاتورة ومدين ودائن، بسلسلة منفصلة لا تؤثر في عدّاد الفواتير.') }}</span>
                     </div>
                 @elseif ($step === 3)
-                    <form method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">{{ __('تفعيل الفرع (شهادة الإنتاج)') }}</button><span class="text-xs text-slate-500">{{ __('بعد التفعيل تُوقَّع كل فاتورة من صناديق الفرع وتُرسل.') }}</span></form>
+                    <form data-once method="POST" action="{{ route('zatca.activate', $egs) }}" class="flex flex-wrap items-center gap-2">@csrf<button class="btn btn-primary">{{ __('تفعيل الفرع (شهادة الإنتاج)') }}</button><span class="text-xs text-slate-500">{{ __('بعد التفعيل تُوقَّع كل فاتورة من صناديق الفرع وتُرسل.') }}</span></form>
                 @elseif ($step === 4)
                     <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
                         <div><dt class="text-xs text-slate-500">{{ __('تاريخ التفعيل') }}</dt><dd class="font-medium">{{ $egs->activated_at?->timezone(config('app.display_timezone'))->format('Y-m-d') ?? '—' }}</dd></div>

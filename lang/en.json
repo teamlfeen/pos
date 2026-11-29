@@ -5871,5 +5871,8 @@
     "أكمل بيانات البائع التي تطلبها الهيئة": "Complete the seller details ZATCA requires",
     "بيانات الفرع": "Branch details",
     "بيانات المنشأة": "Establishment details",
-    "يكملها مالك المنشأة.": "The establishment owner completes these."
+    "يكملها مالك المنشأة.": "The establishment owner completes these.",
+    "طلب الربط مع الهيئة قيد التنفيذ لهذا الفرع؛ انتظر حتى يكتمل.": "A ZATCA onboarding request is already running for this branch; wait for it to finish.",
+    "تسجيل هذا الفرع قيد التنفيذ؛ أكمل الخطوة الحالية أو أعد الضبط.": "This branch registration is in progress; finish the current step or reset.",
+    "رمز OTP مقبول مسبقًا؛ شغّل فحوصات الامتثال.": "The OTP was already accepted; run the compliance checks."
 }

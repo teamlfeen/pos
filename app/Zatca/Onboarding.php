@@ -27,6 +27,10 @@ class Onboarding
     {
         $this->requireSellerData($branch);
         $egs = ZatcaEgsUnit::firstOrNew(['branch_id' => $branch->id], ['establishment_id' => $branch->establishment_id]);
+        // لا تجهيز جديد لوحدة تسجيلها قيد التنفيذ أو مكتمل (إعادة التسجيل من «إعادة الضبط» فقط)
+        if ($egs->exists && in_array($egs->status, ['compliance_pending', 'compliance_ready'], true)) {
+            throw ValidationException::withMessages(['egs' => __('تسجيل هذا الفرع قيد التنفيذ؛ أكمل الخطوة الحالية أو أعد الضبط.')]);
+        }
         if ($egs->exists && in_array($egs->status, ['active', 'deactivated'], true) && $egs->environment !== $environment) {
             throw ValidationException::withMessages(['environment' => __('الوحدة مفعّلة على بيئة أخرى؛ عطّلها وسجّلها من جديد.')]);
         }
@@ -46,8 +50,9 @@ class Onboarding
         if (! preg_match('/^\d{6}$/', $otp)) {
             throw ValidationException::withMessages(['otp' => __('رمز OTP من 6 أرقام.')]);
         }
-        if (in_array($egs->status, ['active', 'compliance_ready'], true)) {
-            throw ValidationException::withMessages(['otp' => __('الوحدة مسجّلة بالفعل.')]);
+        // OTP مرة واحدة: بعد قبوله تنتقل الوحدة إلى الفحوصات، وإعادة الطلب من «إعادة الضبط» فقط
+        if (in_array($egs->status, ['compliance_pending', 'compliance_ready', 'active', 'deactivated'], true)) {
+            throw ValidationException::withMessages(['otp' => $egs->status === 'compliance_pending' ? __('رمز OTP مقبول مسبقًا؛ شغّل فحوصات الامتثال.') : __('الوحدة مسجّلة بالفعل.')]);
         }
         $est = $egs->establishment;
         $addr = $egs->branch->sellerAddress(); // عنوان الفرع المسجَّل (أو عنوان المنشأة)

@@ -103,6 +103,28 @@ class ZatcaFlowTest extends TestCase
         $this->assertStringContainsString('simulation/', $otpCall->url());
     }
 
+    /** الضغط مرتين أو من جهازين: طلب الربط يُرسل إلى الهيئة مرة واحدة، والتجهيز يُرفض أثناء التسجيل */
+    public function test_onboarding_request_is_never_sent_twice(): void
+    {
+        $this->fakeZatca();
+        $egs = app(Onboarding::class)->prepare($this->register->branch, 'simulation');
+
+        // طلب آخر قيد التنفيذ لنفس الفرع (القفل مأخوذ): يُرفض دون أي اتصال بالهيئة
+        $lock = \Illuminate\Support\Facades\Cache::lock('zatca-onboarding:'.$egs->branch_id, 120);
+        $this->assertTrue($lock->get());
+        $this->actingAs($this->owner)->post(route('zatca.otp', $egs), ['otp' => '123456'])->assertSessionHasErrors('egs');
+        Http::assertNothingSent();
+        $lock->release();
+
+        $this->post(route('zatca.otp', $egs), ['otp' => '123456'])->assertSessionHasNoErrors();
+        $this->assertSame('compliance_pending', $egs->refresh()->status);
+        // الضغطة الثانية بعد اكتمال الأولى: الحالة تغيّرت فتُرفض، ولا طلب OTP ثانٍ
+        $this->post(route('zatca.otp', $egs), ['otp' => '123456'])->assertSessionHasErrors('otp');
+        $this->post(route('zatca.prepare', $egs->branch), ['environment' => 'simulation'])->assertSessionHasErrors('egs');
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/compliance')));
+        $this->get(route('zatca.index'))->assertOk()->assertSee('data-once', false);
+    }
+
     public function test_rejected_otp_keeps_unit_unchanged(): void
     {
         Http::fake(['*/compliance' => Http::response(['errors' => [['code' => 'Invalid-OTP', 'message' => 'The provided OTP is invalid']]], 400)]);
