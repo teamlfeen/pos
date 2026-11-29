@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
+use App\Http\Controllers\Api\RestaurantController;
 use App\Http\Controllers\Api\TransferRequestController;
 use App\Http\Controllers\StoreIntegrationController;
 use Illuminate\Support\Facades\Route;
@@ -84,6 +85,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/deliveries/{order}/pickup', [DeliveryController::class, 'pickup'])->whereNumber('order');
         Route::post('/deliveries/{order}/arrived', [DeliveryController::class, 'arrived'])->whereNumber('order');
         Route::post('/deliveries/{order}/deliver', [DeliveryController::class, 'deliver'])->whereNumber('order');
+
+        // وضع النادل: الطاولات وطلباتها، والإرسال للمطبخ (الدفع على الصندوق)
+        Route::get('/restaurant', [RestaurantController::class, 'index']);
+        Route::post('/restaurant/orders', [RestaurantController::class, 'store'])->middleware('throttle:60,1');
+        Route::get('/restaurant/orders/{order}', [RestaurantController::class, 'show'])->whereNumber('order');
+        Route::post('/restaurant/orders/{order}', [RestaurantController::class, 'update'])->whereNumber('order')->middleware('throttle:60,1');
+        Route::post('/restaurant/orders/{order}/cancel', [RestaurantController::class, 'cancel'])->whereNumber('order');
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

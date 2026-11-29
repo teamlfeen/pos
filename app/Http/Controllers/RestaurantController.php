@@ -154,7 +154,7 @@ class RestaurantController extends Controller
         return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets), $status);
     }
 
-    private function validated(Request $request): array
+    protected function validated(Request $request): array
     {
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
@@ -194,7 +194,7 @@ class RestaurantController extends Controller
         ], [], ['name' => __('اسم الطاولة'), 'area' => __('المنطقة'), 'seats' => __('عدد المقاعد'), 'count' => __('العدد')]);
     }
 
-    private function register(Request $request, int $id): CashRegister
+    protected function register(Request $request, int $id): CashRegister
     {
         return CashRegister::with('branch.establishment', 'branch.activity')->forUser($request->user())->findOrFail($id);
     }

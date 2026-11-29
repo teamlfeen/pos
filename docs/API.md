@@ -15,11 +15,12 @@
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 
 ## بيانات البيع
-`GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open}`
+`GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open, restaurant}` — `restaurant` = وضع المطعم في فرع الصندوق (تبويب «الطاولات»)
 `GET /categories` ← `{id, name}`
 `GET /products?register_id=&q=&category_id=&per_page=50&page=1`
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
-- كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months}`
+- كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months, modifiers[]}`
+- `modifiers` إضافات الصنف (وضع المطعم): `[{id, name, min, max, options[{id, name, price, default}]}]` — `min` 1 = إجباري، و`max` 1 = خيار واحد وnull = بلا حد، وسعر الخيار يزيد سعر الوحدة.
 - `unit` = الوحدة الأساسية (المخزون بها)، و`units` = علبة/كرتون: `factor` كم وحدة أساسية فيها.
 - المتغيرات (لون/مقاس) أصناف عادية: `parent_id` = الصنف الأب، و`variant` = `{"اللون": "أسود", "المقاس": "42"}` (null للصنف العادي). الصنف الأب نفسه ما يرجع (ما يُباع).
 - `meta: {current_page, last_page, per_page, total}`
@@ -111,3 +112,19 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - الطلب لمندوب ثاني = 404. بدون صلاحية `deliver` = 403.
 - تسليم العهدة للصندوق من الويب: الطلبات ← «عهدة المندوبين» (سند تحويل من حساب العهدة لنقدية الصندوق، يدخل في الوردية المفتوحة).
 - إشعار `kind=delivery` (`ref_type=online_order`) يوصل للمندوب عند تعيينه.
+
+## وضع النادل (المطعم، صلاحية `sell`)
+
+الطلب نفسه الذي تفتحه نقطة البيع من «الطاولات»، والدفع وإصدار الفاتورة على الصندوق. النادل لا يحدد السعر ولا الخصم (يُتجاهلان)، و`total` تقديري بسعر الفرع.
+
+| الطريقة | المسار | الوصف |
+|---|---|---|
+| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة) |
+| POST | `/restaurant/orders` | طلب جديد ويُرسل للمطبخ: `cash_register_id`، `service` (`dine_in`/`takeaway`/`delivery`)، `table_id`، `guests`، `party_id`، `notes`، `items[{product_id, unit_id?, quantity, note?, modifiers[] (أرقام الخيارات)}]` ← `201 {order, ticket_urls}` |
+| GET | `/restaurant/orders/{id}` | `order` بآخر نسخة |
+| POST | `/restaurant/orders/{id}` | تعديل بالجسم نفسه + `revision`: يصل المطبخ الفرق فقط (المضاف، والمحذوف «ملغى»). نسخة قديمة (عدّله جهاز آخر) أو طلب مغلق = 422 |
+| POST | `/restaurant/orders/{id}/cancel` | `revision`. إذا وصل شيء إلى المطبخ يلزم صلاحية `approve` (403) |
+
+- `order`: `{id, number, service, service_label, place, table_id, guests, party, notes, items[{key, product_id, name, unit, quantity, sent, note, modifiers[]}], total, revision, user, minutes}`.
+- الطاولة المشغولة بطلب آخر، أو الإضافة الإجبارية الناقصة = 422 برسالة واضحة.
+

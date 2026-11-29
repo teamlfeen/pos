@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Services\GiftCardService;
 use App\Services\PriceLists;
+use App\Services\RestaurantOrders;
 use App\Services\Tax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class CatalogController extends Controller
 {
     public function registers(Request $request): JsonResponse
     {
-        $registers = CashRegister::with('branch:id,code,name', 'location:id,name', 'openSession')
+        $registers = CashRegister::with('branch.establishment', 'branch.activity', 'location:id,name', 'openSession')
             ->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->orderBy('code')->get();
 
         return response()->json(['data' => $registers->map(fn ($r) => [
@@ -30,6 +31,7 @@ class CatalogController extends Controller
             'branch' => $r->branch->only(['id', 'code', 'name']),
             'location' => $r->location?->only(['id', 'name']),
             'is_open' => (bool) $r->openSession,
+            'restaurant' => RestaurantOrders::on($r), // وضع المطعم: الطاولات وإرسال الطلب للمطبخ من التطبيق
         ])]);
     }
 
@@ -43,7 +45,7 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
-        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path', 'components')
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path', 'components', 'modifierGroups')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
@@ -157,6 +159,11 @@ class CatalogController extends Controller
             'barcodes' => $p->barcodes->pluck('barcode')->values(),
             'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $price($u), 'barcode' => $u->barcode])->values(),
             'warranty_months' => $p->hasWarranty() ? (int) $p->warranty_months : null,
+            // الإضافات (وضع المطعم): min/max لكل مجموعة، وسعر الخيار يزيد سعر الوحدة
+            'modifiers' => $p->relationLoaded('modifierGroups') ? $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
+                'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
+                'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'default' => (bool) $o->is_default])->values(),
+            ])->values() : [],
         ];
     }
 
