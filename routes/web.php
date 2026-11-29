@@ -618,6 +618,14 @@ Route::middleware('auth')->group(function () {
             Route::put('/{table}', 'updateTable')->name('update');
             Route::delete('/{table}', 'destroyTable')->name('destroy');
         });
+        // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/skip', 'skip')->name('skip');
+            Route::put('/{station}', 'update')->name('update');
+            Route::delete('/{station}', 'destroy')->name('destroy');
+        });
         // إضافات الأصناف: مجموعات خيارات بأسعار (الحجم، الإضافات، بدون…)
         Route::middleware('can:settings')->controller(\App\Http\Controllers\ModifierGroupController::class)->prefix('modifiers')->name('restaurant.modifiers.')->group(function () {
             Route::get('/', 'index')->name('index');

@@ -38,9 +38,9 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
-        [$order, $ticket] = $service->save($request->user(), $register, $data);
+        [$order, $tickets] = $service->save($request->user(), $register, $data);
 
-        return $this->saved($order, $ticket, 201);
+        return $this->saved($order, $tickets, 201);
     }
 
     public function update(Request $request, RestaurantOrder $order, RestaurantOrders $service): JsonResponse
@@ -49,9 +49,9 @@ class RestaurantController extends Controller
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
         abort_unless($order->branch_id === $register->branch_id, 404);
-        [$order, $ticket] = $service->save($request->user(), $register, $data, $order);
+        [$order, $tickets] = $service->save($request->user(), $register, $data, $order);
 
-        return $this->saved($order, $ticket);
+        return $this->saved($order, $tickets);
     }
 
     /** إلغاء الطلب: إذا وصل شيء منه إلى المطبخ يلزم صلاحية الموافقة (المدير) */
@@ -61,16 +61,16 @@ class RestaurantController extends Controller
         if ($order->tickets()->exists() && ! $request->user()->can('approve')) {
             return response()->json(['message' => __('وصل الطلب إلى المطبخ، وإلغاؤه يحتاج إلى المدير.')], 403);
         }
-        $ticket = $service->cancel($order, $request->user(), $request->filled('revision') ? $request->integer('revision') : null);
+        $tickets = $service->cancel($order, $request->user(), $request->filled('revision') ? $request->integer('revision') : null);
 
-        return response()->json(['ok' => true, 'ticket_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null]);
+        return response()->json(['ok' => true] + self::ticketUrls($tickets));
     }
 
     /** تذكرة المطبخ للطابعة الحرارية: رقم الطلب كبيرًا، والمكان، والأصناف بملاحظاتها، والملغى مشطوبًا */
     public function ticket(Request $request, KitchenTicket $ticket): View
     {
         abort_unless($request->user()->canAccessBranch($ticket->branch_id), 404);
-        $ticket->load('order.diningTable', 'order.party', 'user:id,name', 'order.branch');
+        $ticket->load('order.diningTable', 'order.party', 'user:id,name', 'order.branch', 'station:id,name');
 
         return view('restaurant.ticket', ['ticket' => $ticket, 'order' => $ticket->order, 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
     }
@@ -139,11 +139,19 @@ class RestaurantController extends Controller
         ];
     }
 
-    private function saved(RestaurantOrder $order, $ticket, int $status = 200): JsonResponse
+    /** روابط طباعة التذاكر (واحدة لكل قسم مطبخ)، وticket_url أولها */
+    public static function ticketUrls(array $tickets): array
+    {
+        $urls = array_map(fn ($t) => route('restaurant.tickets.print', [$t, 'autoprint' => 1]), $tickets);
+
+        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls];
+    }
+
+    private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse
     {
         $order->load('diningTable:id,name', 'user:id,name', 'party:id,name');
 
-        return response()->json(['order' => self::payload($order), 'ticket_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null], $status);
+        return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets), $status);
     }
 
     private function validated(Request $request): array

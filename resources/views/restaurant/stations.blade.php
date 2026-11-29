@@ -1,0 +1,88 @@
+@php $byStation = $categories->whereNotNull('kitchen_station_id'); $general = $categories->whereNull('kitchen_station_id')->where('skip_kitchen', false); @endphp
+<x-layouts.app :title="__('أقسام المطبخ')">
+    <x-slot:subtitle>{{ __('قسّم المطبخ (المشويات، المشروبات، الحلويات…) واربط كل قسم بتصنيفات القائمة: عند الإرسال تُقسم الطلبية تذكرة لكل قسم، فتظهر في شاشته وتُطبع على طابعته.') }}</x-slot:subtitle>
+    <x-slot:actions>
+        <a href="{{ route('kitchen.index') }}" class="btn btn-ghost">{{ __('شاشة المطبخ') }}</a>
+        <button type="button" class="btn btn-primary" onclick="openStation()">+ {{ __('قسم') }}</button>
+    </x-slot:actions>
+
+    <div class="mb-4 rounded-xl border border-slate-200 p-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+        {{ __('لكل قسم جهاز: افتح «شاشة المطبخ» على جهاز القسم واختر القسم منها، وفعّل «الطباعة التلقائية» لتُطبع كل تذكرة جديدة على الطابعة المتصلة بذلك الجهاز.') }}
+    </div>
+
+    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        @foreach ($stations as $s)
+            <div @class(['card !p-4', 'opacity-60' => ! $s->is_active])>
+                <div class="flex items-start justify-between gap-2">
+                    <div class="truncate font-bold">{{ $s->name }}</div>
+                    @if (! $s->is_active)<span class="badge shrink-0">{{ __('موقوف') }}</span>@else<span class="badge shrink-0 tabular-nums">{{ __(':n تصنيف', ['n' => $s->categories->count()]) }}</span>@endif
+                </div>
+                @if ($s->categories->isNotEmpty())
+                    <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">@foreach ($s->categories as $c)<li class="rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700">{{ $c->name }}</li>@endforeach</ul>
+                @else
+                    <p class="mt-3 text-xs text-amber-700 dark:text-amber-400">{{ __('لم تُربط به تصنيفات، فلا تصله طلبات.') }}</p>
+                @endif
+                <div class="mt-3 flex items-center gap-3 text-sm">
+                    <a href="{{ route('kitchen.index', ['station' => $s->id]) }}" class="font-semibold underline-offset-4 hover:underline">{{ __('شاشة القسم') }}</a>
+                    <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openStation({{ json_encode(['name' => $s->name, 'is_active' => $s->is_active ? '1' : '0', 'categories' => $s->categories->pluck('id')->values()]) }}, "{{ route('restaurant.stations.update', $s) }}")'>{{ __('تعديل') }}</button>
+                    <form method="POST" action="{{ route('restaurant.stations.destroy', $s) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ تُرسل تصنيفاته إلى المطبخ العام.', ['name' => $s->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
+                </div>
+            </div>
+        @endforeach
+        <div class="card !p-4">
+            <div class="flex items-start justify-between gap-2">
+                <div class="font-bold">{{ __('المطبخ العام') }}</div>
+                <span class="badge shrink-0 tabular-nums">{{ __(':n تصنيف', ['n' => $general->count()]) }}</span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('التصنيفات غير المربوطة بقسم، والأصناف بلا تصنيف.') }}</p>
+            @if ($general->isNotEmpty())
+                <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">@foreach ($general as $c)<li class="rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700">{{ $c->name }}</li>@endforeach</ul>
+            @endif
+            @if ($stations->isNotEmpty())<div class="mt-3 text-sm"><a href="{{ route('kitchen.index', ['station' => 'main']) }}" class="font-semibold underline-offset-4 hover:underline">{{ __('شاشة المطبخ العام') }}</a></div>@endif
+        </div>
+    </div>
+
+    <form method="POST" action="{{ route('restaurant.stations.skip') }}" class="card mt-6 !p-4">
+        @csrf @method('PUT')
+        <h2 class="font-bold">{{ __('لا تُرسل إلى المطبخ') }}</h2>
+        <p class="mt-1 text-sm text-slate-500">{{ __('أصناف جاهزة تُسلَّم من الكاشير مباشرة (المياه، المشروبات المعلبة…): تُباع وتظهر في الفاتورة، ولا تصل إلى شاشة المطبخ أو تذكرته.') }}</p>
+        @if ($categories->isEmpty())
+            <p class="mt-3 text-sm text-slate-500">{{ __('لا توجد تصنيفات بعد.') }}</p>
+        @else
+            <div class="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($categories as $c)
+                    <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="categories[]" value="{{ $c->id }}" class="rounded" @checked($c->skip_kitchen)><span class="min-w-0 truncate">{{ $c->name }}</span></label>
+                @endforeach
+            </div>
+            <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+        @endif
+    </form>
+
+    <x-form-dialog id="dlg-station" :label="__('قسم مطبخ')" :action="route('restaurant.stations.store')">
+        <div class="sm:col-span-2"><label class="label" for="s-name">{{ __('اسم القسم') }}</label><input id="s-name" name="name" class="input" required maxlength="60" placeholder="{{ __('المشويات، المشروبات، الحلويات…') }}"></div>
+        <div data-edit-only class="hidden sm:col-span-2"><label class="label" for="s-active">{{ __('الحالة') }}</label><select id="s-active" name="is_active" class="input"><option value="1">{{ __('يعمل') }}</option><option value="0">{{ __('موقوف (تذهب تصنيفاته إلى المطبخ العام)') }}</option></select></div>
+        <div class="sm:col-span-2">
+            <span class="label">{{ __('التصنيفات التي تصل هذا القسم') }}</span>
+            @if ($categories->isEmpty())
+                <p class="text-sm text-slate-500">{{ __('لا توجد تصنيفات بعد.') }}</p>
+            @else
+                <div class="grid max-h-72 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                    @foreach ($categories as $c)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100">
+                            <input type="checkbox" name="categories[]" value="{{ $c->id }}" class="rounded" data-station="{{ $c->kitchen_station_id }}">
+                            <span class="min-w-0 flex-1 truncate">{{ $c->name }}</span>
+                            @if ($c->kitchen_station_id)<span class="shrink-0 text-xs text-slate-500" data-in>{{ $stations->firstWhere('id', $c->kitchen_station_id)?->name }}</span>@endif
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('التصنيف في قسم واحد: اختياره هنا ينقله من قسمه الحالي.') }}</p>
+            @endif
+        </div>
+    </x-form-dialog>
+    <script>
+        function openStation(v = null, url = null) {
+            openForm('dlg-station', v ? v : {categories: []}, url);
+            document.querySelectorAll('#dlg-station [data-edit-only]').forEach(el => el.classList.toggle('hidden', !url));
+        }
+    </script>
+</x-layouts.app>

@@ -327,6 +327,11 @@ class DatabaseSeeder extends Seeder
                 $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'made', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
             }
         }
+        // أقسام المطبخ: المشروبات والحلويات لكل منهما تذكرة وشاشة، والباقي للمطبخ العام
+        foreach (['المشروبات' => ['المشروبات الساخنة', 'المشروبات الباردة'], 'الحلويات' => ['الحلويات']] as $n => $cats) {
+            $st = \App\Models\KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
+            Category::where('establishment_id', $est->id)->whereIn('name', $cats)->update(['kitchen_station_id' => $st->id]);
+        }
         // إضافات الأصناف: حجم المشروب الساخن (إجباري)، وإضافات البرجر (اختيارية)
         $mods = [];
         foreach ([

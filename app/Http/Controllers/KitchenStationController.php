@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\KitchenStation;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+/** أقسام المطبخ: كل قسم يأخذ أصناف تصنيفاته في تذكرة خاصة به، والتصنيف الجاهز لا يُرسل للمطبخ */
+class KitchenStationController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+
+        return view('restaurant.stations', [
+            'stations' => KitchenStation::with(['categories' => fn ($q) => $q->orderBy('name')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->get(['id', 'name', 'kitchen_station_id', 'skip_kitchen']),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $est = $request->user()->establishment_id;
+        DB::transaction(function () use ($data, $est) {
+            $station = KitchenStation::create(['establishment_id' => $est, 'name' => trim($data['name']), 'sort' => (int) KitchenStation::query()->where('establishment_id', $est)->max('sort') + 1]);
+            $this->assign($station, $data['categories'] ?? []);
+        });
+
+        return redirect()->route('restaurant.stations.index')->with('status', __('أُضيف القسم «:name».', ['name' => $data['name']]));
+    }
+
+    public function update(Request $request, KitchenStation $station): RedirectResponse
+    {
+        $this->own($request, $station);
+        $data = $this->validated($request);
+        DB::transaction(function () use ($station, $data, $request) {
+            $station->update(['name' => trim($data['name']), 'is_active' => $request->boolean('is_active', true)]);
+            $this->assign($station, $data['categories'] ?? []);
+        });
+
+        return redirect()->route('restaurant.stations.index')->with('status', __('حُفظ القسم «:name».', ['name' => $station->name]));
+    }
+
+    public function destroy(Request $request, KitchenStation $station): RedirectResponse
+    {
+        $this->own($request, $station);
+        $station->delete(); // تصنيفاته تعود إلى المطبخ العام، والتذاكر السابقة تبقى
+
+        return back()->with('status', __('حُذف القسم «:name». تصنيفاته تُرسل الآن إلى المطبخ العام.', ['name' => $station->name]));
+    }
+
+    /** التصنيفات الجاهزة التي لا تُرسل إلى المطبخ (المياه، المعلبات…) */
+    public function skip(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['categories' => ['nullable', 'array'], 'categories.*' => ['integer']]);
+        $est = $request->user()->establishment_id;
+        $ids = array_map('intval', $data['categories'] ?? []);
+        Category::query()->where('establishment_id', $est)->update(['skip_kitchen' => false]);
+        Category::query()->where('establishment_id', $est)->whereIn('id', $ids)->update(['skip_kitchen' => true]);
+
+        return back()->with('status', __('حُفظت التصنيفات التي لا تُرسل إلى المطبخ.'));
+    }
+
+    private function validated(Request $request): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:60'],
+            'is_active' => ['nullable', 'boolean'],
+            'categories' => ['nullable', 'array'],
+            'categories.*' => ['integer'],
+        ], [], ['name' => __('اسم القسم')]);
+    }
+
+    /** التصنيف في قسم واحد: المختار ينتقل إلى هذا القسم، والذي أُلغي اختياره يعود إلى المطبخ العام */
+    private function assign(KitchenStation $station, array $ids): void
+    {
+        $ids = array_map('intval', $ids);
+        Category::query()->where('kitchen_station_id', $station->id)->whereNotIn('id', $ids ?: [0])->update(['kitchen_station_id' => null]);
+        Category::query()->where('establishment_id', $station->establishment_id)->whereIn('id', $ids)->update(['kitchen_station_id' => $station->id]);
+    }
+
+    private function own(Request $request, KitchenStation $station): void
+    {
+        abort_unless($station->establishment_id === $request->user()->establishment_id, 404);
+    }
+}

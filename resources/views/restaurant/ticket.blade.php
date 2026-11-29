@@ -32,6 +32,7 @@
     <a href="?width=58">{{ __('58 ملم') }}</a><a href="?width=80">{{ __('80 ملم') }}</a>
 </div>
 <div class="r">
+    @if ($ticket->station)<div class="c place">{{ $ticket->station->name }}</div>@endif
     <div class="c">{{ __('تذكرة المطبخ') }}@if ($ticket->seq > 1) · {{ __('إضافة :n', ['n' => $ticket->seq - 1]) }}@endif</div>
     <div class="c no">#{{ $order->number }}</div>
     <div class="c place">{{ $order->place() }}@if ($order->service === 'dine_in' && $order->guests) · {{ __(':n أشخاص', ['n' => $order->guests]) }}@endif</div>

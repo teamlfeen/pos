@@ -25,6 +25,12 @@ class KitchenTicket extends Model
         return $this->belongsTo(RestaurantOrder::class, 'restaurant_order_id');
     }
 
+    /** قسم المطبخ (null = المطبخ العام) */
+    public function station(): BelongsTo
+    {
+        return $this->belongsTo(KitchenStation::class, 'kitchen_station_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -28,7 +28,7 @@ class RestaurantOrders
         return Addons::on($branch->establishment, 'restaurant') && $branch->activity?->mode === 'restaurant';
     }
 
-    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ @return array{0: RestaurantOrder, 1: ?KitchenTicket} */
+    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
     public function save(User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
     {
         return DB::transaction(function () use ($user, $register, $data, $order) {
@@ -48,8 +48,8 @@ class RestaurantOrders
         });
     }
 
-    /** بعد إصدار فاتورة البيع: يُغلق الطلب ويُرسل إلى المطبخ ما لم يُرسل (السفري المدفوع مباشرة يصل المطبخ هنا) */
-    public function settle(Invoice $invoice, User $user, CashRegister $register, array $data): ?KitchenTicket
+    /** بعد إصدار فاتورة البيع: يُغلق الطلب ويُرسل إلى المطبخ ما لم يُرسل (السفري المدفوع مباشرة يصل المطبخ هنا) @return list<KitchenTicket> */
+    public function settle(Invoice $invoice, User $user, CashRegister $register, array $data): array
     {
         return DB::transaction(function () use ($invoice, $user, $register, $data) {
             $order = ! empty($data['order_id']) ? RestaurantOrder::query()->lockForUpdate()->findOrFail($data['order_id']) : null;
@@ -70,7 +70,8 @@ class RestaurantOrders
     }
 
     /** إلغاء الطلب المفتوح: ما وصل المطبخ يُلغى بتذكرة، والطاولة تفرغ */
-    public function cancel(RestaurantOrder $order, User $user, ?int $revision = null): ?KitchenTicket
+    /** @return list<KitchenTicket> */
+    public function cancel(RestaurantOrder $order, User $user, ?int $revision = null): array
     {
         return DB::transaction(function () use ($order, $user, $revision) {
             $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
@@ -179,14 +180,14 @@ class RestaurantOrders
         foreach ($items as $key => $i) {
             $d = round($i['quantity'] - ($sent[$key]['qty'] ?? 0), 3);
             if ($d > 0) {
-                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null];
+                $ticket[] = ['pid' => $i['product_id'], 'name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null];
             } elseif ($d < 0) {
-                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null, 'void' => true];
+                $ticket[] = ['pid' => $i['product_id'], 'name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null, 'void' => true];
             }
         }
         foreach ($sent as $key => $s) {
             if (! isset($items[$key]) && $s['qty'] > 0) {
-                $ticket[] = ['name' => $s['line']['name'], 'unit' => $s['line']['unit'] ?? null, 'qty' => $s['qty'], 'note' => $s['line']['note'] ?? null, 'mods' => Modifiers::text($s['line']['modifiers'] ?? null) ?: null, 'void' => true];
+                $ticket[] = ['pid' => $s['line']['product_id'], 'name' => $s['line']['name'], 'unit' => $s['line']['unit'] ?? null, 'qty' => $s['qty'], 'note' => $s['line']['note'] ?? null, 'mods' => Modifiers::text($s['line']['modifiers'] ?? null) ?: null, 'void' => true];
             }
         }
 
@@ -195,15 +196,41 @@ class RestaurantOrders
         return [array_values(array_map(fn ($i) => $i + ['sent' => $i['quantity']], $items)), $ticket];
     }
 
-    private function ticket(RestaurantOrder $order, array $lines, User $user): ?KitchenTicket
+    /**
+     * تذاكر المطبخ: تذكرة لكل قسم حسب تصنيف الصنف (بترتيب الأقسام، والمطبخ العام أخيرًا)،
+     * والتصنيف الجاهز (skip_kitchen) لا يصل المطبخ. بلا أقسام = تذكرة واحدة كما كانت.
+     *
+     * @return list<KitchenTicket>
+     */
+    private function ticket(RestaurantOrder $order, array $lines, User $user): array
     {
         if (! $lines) {
-            return null;
+            return [];
+        }
+        $route = Product::query()->whereIn('products.id', array_unique(array_column($lines, 'pid')))
+            ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+            ->leftJoin('kitchen_stations', fn ($j) => $j->on('kitchen_stations.id', '=', 'categories.kitchen_station_id')->where('kitchen_stations.is_active', true))
+            ->get(['products.id', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
+        $groups = [];
+        foreach ($lines as $l) {
+            $r = $route[$l['pid']] ?? null;
+            if ($r?->skip_kitchen) {
+                continue;
+            }
+            $sid = $r?->station_id ? (int) $r->station_id : 0;
+            $groups[$sid]['sort'] = $sid ? [0, (int) $r->station_sort, $sid] : [1, 0, 0];
+            $groups[$sid]['items'][] = array_diff_key($l, ['pid' => 1]);
+        }
+        uasort($groups, fn ($a, $b) => $a['sort'] <=> $b['sort']);
+        $seq = (int) $order->tickets()->max('seq') + 1; // رقم الإرسال: تذاكر الأقسام من الإرسال نفسه تحمل الرقم نفسه
+        $tickets = [];
+        foreach ($groups as $sid => $g) {
+            $tickets[] = KitchenTicket::create([
+                'establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'restaurant_order_id' => $order->id,
+                'kitchen_station_id' => $sid ?: null, 'seq' => $seq, 'items' => $g['items'], 'user_id' => $user->id,
+            ]);
         }
 
-        return KitchenTicket::create([
-            'establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'restaurant_order_id' => $order->id,
-            'seq' => (int) $order->tickets()->max('seq') + 1, 'items' => $lines, 'user_id' => $user->id,
-        ]);
+        return $tickets;
     }
 }

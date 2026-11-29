@@ -223,12 +223,12 @@ class PosController extends Controller
         if ($food && ! empty($food['order_id'])) {
             abort_unless(RestaurantOrder::query()->where('branch_id', $register->branch_id)->whereKey($food['order_id'])->exists(), 404);
         }
-        $ticket = null;
+        $tickets = [];
         try {
-            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$ticket) {
+            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
                 if ($food) {
-                    $ticket = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
+                    $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
                 }
 
                 return $invoice;
@@ -240,7 +240,9 @@ class PosController extends Controller
             return response()->json(self::invoicePayload($invoice) + ['duplicate' => true]);
         }
 
-        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $ticket ? route('restaurant.tickets.print', [$ticket, 'autoprint' => 1]) : null], 201);
+        $urls = RestaurantController::ticketUrls($tickets);
+
+        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls']], 201);
     }
 
     /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */

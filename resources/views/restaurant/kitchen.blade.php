@@ -9,6 +9,18 @@
                 </select>
             </form>
         @endif
+        @if ($stations->isNotEmpty())
+            <form method="GET" class="flex items-center gap-2">
+                @if ($branches->count() > 1)<input type="hidden" name="branch" value="{{ $branchId }}">@endif
+                <label class="sr-only" for="kStation">{{ __('القسم') }}</label>
+                <select id="kStation" name="station" class="input !py-1.5" onchange="this.form.submit()">
+                    <option value="">{{ __('كل الأقسام') }}</option>
+                    @foreach ($stations as $st)<option value="{{ $st->id }}" @selected($station === $st->id)>{{ $st->name }}</option>@endforeach
+                    <option value="main" @selected($station === 'main')>{{ __('المطبخ العام') }}</option>
+                </select>
+            </form>
+        @endif
+        <button type="button" class="btn btn-ghost" id="kPrint" aria-pressed="false" title="{{ __('طباعة كل تذكرة جديدة على طابعة هذا الجهاز') }}">{{ __('الطباعة التلقائية: متوقفة') }}</button>
         <button type="button" class="btn btn-ghost" id="kSound" aria-pressed="true" title="{{ __('تنبيه صوتي عند وصول طلب جديد') }}">{{ __('الصوت: يعمل') }}</button>
         <button type="button" class="btn btn-ghost" onclick="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()">{{ __('ملء الشاشة') }}</button>
     </x-slot:actions>
@@ -29,7 +41,7 @@
 
     <script>
     (() => {
-        const FEED = @json(route('kitchen.feed', ['branch' => $branchId])), csrf = document.querySelector('meta[name=csrf-token]').content;
+        const FEED = @json(route('kitchen.feed', ['branch' => $branchId, 'station' => $station])), ALL = @json($station === ''), csrf = document.querySelector('meta[name=csrf-token]').content;
         const LABEL = {new: __('بدء التحضير'), preparing: __('جاهز'), ready: __('تم التقديم')}, BACK = {preparing: 'new', ready: 'preparing', served: 'ready'};
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         const qty = n => String(Math.round(n * 1000) / 1000);
@@ -37,6 +49,12 @@
         const sBtn = document.getElementById('kSound');
         const paintSound = () => { sBtn.textContent = sound ? __('الصوت: يعمل') : __('الصوت: متوقف'); sBtn.setAttribute('aria-pressed', sound); };
         sBtn.addEventListener('click', () => { sound = !sound; localStorage.setItem('kitchen.sound', sound ? 'on' : 'off'); paintSound(); }); paintSound();
+        // الطباعة التلقائية لكل جهاز وقسم: جهاز قسم المشويات يطبع تذاكر المشويات على طابعته
+        const PK = 'kitchen.print.' + @json($branchId . ':' . $station), pBtn = document.getElementById('kPrint');
+        let autoPrint = localStorage.getItem(PK) === 'on', queue = [];
+        const paintPrint = () => { pBtn.textContent = autoPrint ? __('الطباعة التلقائية: تعمل') : __('الطباعة التلقائية: متوقفة'); pBtn.setAttribute('aria-pressed', autoPrint); };
+        pBtn.addEventListener('click', () => { autoPrint = !autoPrint; localStorage.setItem(PK, autoPrint ? 'on' : 'off'); paintPrint(); }); paintPrint();
+        const printNext = () => { const u = queue.shift(); if (!u) return; window.printFrame ? printFrame(u) : open(u, '_blank'); if (queue.length) setTimeout(printNext, 2500); };
         function beep() {
             if (!sound) return;
             try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .25].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 988; g.gain.setValueAtTime(.2, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + t + .2); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + .2); }); } catch {}
@@ -47,7 +65,7 @@
             return `<article class="card !p-0 overflow-hidden ${late ? 'ring-2 ring-slate-900 dark:ring-white' : ''}" data-id="${t.id}">
                 <header class="flex items-start justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                     <div class="min-w-0"><div class="text-2xl font-extrabold leading-none tabular-nums">#${t.number}</div>
-                        <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${t.seq > 1 ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.order_status === 'cancelled' ? ` <span class="badge badge-bad">${__('الطلب ملغى')}</span>` : ''}</div></div>
+                        <div class="mt-1 truncate font-semibold">${esc(t.place)}${t.guests ? ` · ${__(':n أشخاص').replace(':n', t.guests)}` : ''}${ALL && t.station ? ` <span class="badge">${esc(t.station)}</span>` : ''}${t.seq > 1 ? ` <span class="badge">${__('إضافة :n').replace(':n', t.seq - 1)}</span>` : ''}${t.order_status === 'cancelled' ? ` <span class="badge badge-bad">${__('الطلب ملغى')}</span>` : ''}</div></div>
                     <div class="shrink-0 text-end"><div class="text-lg font-bold tabular-nums ${late ? 'underline decoration-2 underline-offset-4' : ''}" data-at="${esc(t.at)}">${m} ${__('د')}</div><div class="text-xs text-slate-500">${esc(t.by || '')}</div></div>
                 </header>
                 <ul class="space-y-1.5 px-4 py-3 text-base">${t.items.map(i => `<li class="flex gap-2 ${i.void ? 'text-slate-400 line-through' : ''}"><b class="w-10 shrink-0 tabular-nums" dir="ltr">${qty(i.qty)}×</b><span class="min-w-0"><span class="font-semibold">${esc(i.name)}</span>${i.void ? ` <span class="badge badge-bad no-underline">${__('ملغى')}</span>` : ''}${i.mods ? `<span class="block text-sm font-semibold">+ ${esc(i.mods)}</span>` : ''}${i.note ? `<span class="block text-sm font-medium text-slate-600 dark:text-slate-300">← ${esc(i.note)}</span>` : ''}</span></li>`).join('')}</ul>
@@ -75,6 +93,7 @@
                 const fresh = seen ? d.tickets.filter(t => t.status === 'new' && !seen.has(t.id)) : [];
                 seen = new Set(d.tickets.map(t => t.id)); list = d.tickets; paint();
                 if (fresh.length) beep();
+                if (fresh.length && autoPrint) { const idle = !queue.length; queue.push(...fresh.map(t => t.print_url)); if (idle) printNext(); }
                 document.getElementById('kStatus').textContent = __('آخر تحديث :t').replace(':t', new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}));
             } catch { document.getElementById('kStatus').textContent = __('تعذّر التحديث — نعيد المحاولة تلقائيًا.'); }
         }

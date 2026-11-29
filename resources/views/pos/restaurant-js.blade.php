@@ -14,6 +14,8 @@
                 return Object.keys({...sent, ...now}).some(k => Math.abs((now[k] || 0) - (sent[k] || 0)) > 0.0005);
             }
             const printOn = () => localStorage.getItem(PK) !== 'off';
+            // تذكرة لكل قسم مطبخ: تُطبع واحدة بعد الأخرى (نافذة الطباعة لا تقبل أكثر من مستند في وقت واحد)
+            const printAll = urls => { urls = (urls || []).filter(Boolean); if (!printOn() || !urls.length) return; printFrame(urls[0]); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1)), 2500); };
             $('rPrint').checked = printOn();
             $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
             const ago = m => m < 1 ? __('الآن') : m < 60 ? __(':m د').replace(':m', m) : __(':h س :m د').replace(':h', Math.floor(m / 60)).replace(':m', m % 60);
@@ -117,7 +119,7 @@
                     try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    if (d.ticket_url && printOn()) printFrame(d.ticket_url);
+                    printAll(d.ticket_urls || [d.ticket_url]);
                     const o = d.order;
                     clear(); renderHits();
                     flash(__('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
@@ -131,7 +133,7 @@
                     const r = await post(o.cancel_url, {revision: o.revision});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    if (d.ticket_url && printOn()) printFrame(d.ticket_url);
+                    printAll(d.ticket_urls || [d.ticket_url]);
                     clear(); renderHits(); flash(__('أُلغي الطلب رقم :n.').replace(':n', o.number)); refresh();
                 } catch (e) { flash(e.message); }
             }
@@ -155,7 +157,7 @@
                 reset: () => { st = {service: st.service, table: null, guests: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),
-                afterSale: d => { if (d.kitchen_url && printOn()) printFrame(d.kitchen_url); queueMicrotask(refresh); },
+                afterSale: d => { printAll(d.kitchen_urls || [d.kitchen_url]); queueMicrotask(refresh); },
                 // التعليق وتابات الفواتير: الطلب المحمّل يبقى مربوطًا (والخادم يرفض النسخة القديمة إن عُدّل من جهاز آخر)
                 state: () => ({service: st.service, table: st.table, guests: st.guests, order: st.order}),
                 restore: x => { if (x) st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, order: x.order || null}; paint(); },

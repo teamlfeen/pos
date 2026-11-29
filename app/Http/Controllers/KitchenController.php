@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\KitchenStation;
 use App\Models\KitchenTicket;
 use App\Services\RestaurantOrders;
 use Illuminate\Http\JsonResponse;
@@ -17,23 +18,31 @@ class KitchenController extends Controller
     {
         $branches = $this->branches($request);
 
+        $stations = KitchenStation::query()->where(['establishment_id' => $request->user()->establishment_id, 'is_active' => true])->orderBy('sort')->orderBy('id')->get(['id', 'name']);
+
         return view('restaurant.kitchen', [
             'branches' => $branches,
             'branchId' => $this->branchId($request, $branches),
+            'stations' => $stations,
+            // شاشة قسم: رقم القسم، أو main للمطبخ العام، أو فارغ لكل الأقسام
+            'station' => $request->query('station') === 'main' ? 'main' : ($stations->firstWhere('id', $request->integer('station'))?->id ?? ''),
         ]);
     }
 
     public function feed(Request $request): JsonResponse
     {
         $branchId = $this->branchId($request, $this->branches($request));
-        $tickets = KitchenTicket::with('order.diningTable:id,name', 'order.party:id,name', 'user:id,name')
+        $station = $request->query('station');
+        $tickets = KitchenTicket::with('order.diningTable:id,name', 'order.party:id,name', 'user:id,name', 'station:id,name')
             ->where('branch_id', $branchId)
+            ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
+            ->when($station && $station !== 'main', fn ($q) => $q->where('kitchen_station_id', (int) $station))
             // المقدَّم يبقى ظاهرًا 10 دقائق للتراجع عن لمسة خاطئة
             ->where(fn ($q) => $q->whereIn('status', ['new', 'preparing', 'ready'])->orWhere('served_at', '>=', now()->subMinutes(10)))
             ->orderBy('created_at')->limit(200)->get();
 
         return response()->json(['now' => now()->toIso8601String(), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
-            'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items,
+            'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name,
             'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
             'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
             'order_status' => $t->order->status,
