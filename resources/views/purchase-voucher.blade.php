@@ -9,8 +9,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    @include('partials.print-fonts')
 <meta charset="utf-8">
+    @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} {{ $p->number }}</title>
 <style>

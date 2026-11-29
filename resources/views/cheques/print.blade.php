@@ -8,6 +8,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+    @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('شيك :n', ['n' => $c->number]) }}</title>
 <style>
@@ -43,7 +44,6 @@
         .guide { display: none !important; }
     }
 </style>
-@include('partials.print-fonts')
 </head>
 <body>
 <div class="panel">

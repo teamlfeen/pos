@@ -9,6 +9,7 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
 <meta charset="utf-8">
+    @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('ملصقات باركود') }} — {{ count($labels) }}</title>
 <style>
@@ -41,7 +42,6 @@
         .roll + .roll { margin-top: 0; }
     }
 </style>
-@include('partials.print-fonts')
 </head>
 <body>
     <div class="toolbar">

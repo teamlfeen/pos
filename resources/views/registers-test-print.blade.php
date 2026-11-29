@@ -2,8 +2,8 @@
 <!doctype html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    @include('partials.print-fonts')
     <meta charset="utf-8">
+    @include('partials.print-fonts')
     <title>{{ __('اختبار الطباعة') }} — {{ $register->name }}</title>
     <style>
         @page { size: {{ $w }} auto; margin: 3mm; }

@@ -262,4 +262,38 @@ class GiftCardsTest extends TestCase
             ->assertSeeInOrder(['<img class="logo" src="'.$logo.'"', 'سبيل', $est->name, __(GiftCard::TYPES[$card->type])], false);
         $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_monochrome_logo_is_white_on_the_black_face_and_colored_logo_keeps_its_chip(): void
+    {
+        $card = $this->sell(150);
+        $est = $this->owner->establishment;
+        $png = function (array $rgb) {
+            $img = imagecreatetruecolor(40, 20);
+            imagesavealpha($img, true);
+            imagefill($img, 0, 0, imagecolorallocatealpha($img, 0, 0, 0, 127));
+            imagefilledrectangle($img, 5, 5, 35, 15, imagecolorallocate($img, ...$rgb));
+            ob_start();
+            imagepng($img);
+
+            return ob_get_clean();
+        };
+
+        // أسود على شفاف: يُعكس أبيض على الوجه الأسود بلا شريحة، ويبقى أسود على الظهر
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/mono.png', $png([0, 0, 0]));
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/mono.png']])]);
+        $html = $this->actingAs($this->owner)->get(route('gift-cards.print', $card))->assertOk()
+            ->assertSee('<img class="flogo" src="data:image/png;base64,', false)
+            ->assertDontSee('class="chip"', false)->getContent();
+        preg_match('/class="flogo" src="data:image\/png;base64,([^"]+)"/', $html, $m);
+        $white = imagecreatefromstring(base64_decode($m[1]));
+        $this->assertSame([255, 255, 255], array_values(array_slice(imagecolorsforindex($white, imagecolorat($white, 20, 10)), 0, 3)));
+        $this->assertSame(127, imagecolorsforindex($white, imagecolorat($white, 0, 0))['alpha']);
+
+        // ملوّن: يبقى كما هو على شريحة بيضاء
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/color.png', $png([200, 30, 40]));
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/color.png']])]);
+        $this->get(route('gift-cards.print', $card))->assertOk()
+            ->assertSee('<span class="chip"><img', false)->assertDontSee('class="flogo"', false);
+        $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
 }

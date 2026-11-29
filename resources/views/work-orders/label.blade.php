@@ -3,8 +3,8 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    @include('partials.print-fonts')
     <meta charset="utf-8">
+    @include('partials.print-fonts')
     <title>{{ $order->number }}</title>
     <style>
         @page { size: 58mm 40mm; margin: 0; }

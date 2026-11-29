@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    @include('partials.print-fonts')
     <meta charset="utf-8">
+    @include('partials.print-fonts')
     <title>{{ __('رموز الطاولات') }} — {{ $branch->name }}</title>
     <style>
         @page { size: A4; margin: 10mm; }

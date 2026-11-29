@@ -11,8 +11,8 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    @include('partials.print-fonts')
 <meta charset="utf-8">
+    @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} {{ $number }}</title>
 <style>

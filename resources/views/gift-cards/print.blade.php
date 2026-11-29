@@ -7,14 +7,18 @@
     $brand = $est->brand_name ?: $est->name;
     $legal = $est->brand_name && $est->brand_name !== $est->name ? $est->name : null;
     $logo = $terms['logo'];
+    // على الوجه الأسود: الشعار أحادي اللون يُعكس أبيض بلا خلفية (مثل الظهر بالأسود)، والملوّن يبقى على شريحة بيضاء
+    $logoBytes = $logo ? base64_decode(substr($logo, strpos($logo, ',') + 1)) : null;
+    $logoWhite = $logoBytes && \App\Support\LogoBackground::isMonochrome($logoBytes) && ($inv = \App\Support\LogoBackground::invert($logoBytes))
+        ? 'data:image/png;base64,'.base64_encode($inv) : null;
     // رمز الريال بخطه الرسمي في المتصفح، وSAR في ملف PDF (خط mPDF لا يحويه)
     $sar = $forPdf ? '<span class="cur">SAR</span>' : '<span class="cur sar" aria-label="'.e(__('ريال سعودي')).'">&#x20C1;</span>';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    @include('partials.print-fonts')
 <meta charset="utf-8">
+    @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }}</title>
 <style>
@@ -42,6 +46,7 @@
     .front { background: #000; color: #fff; border: 1px solid #000; }
     .chip { display: inline-block; background: #fff; border-radius: 1.6mm; padding: .8mm 1.2mm; vertical-align: middle; }
     .chip img { display: block; max-height: 6.5mm; max-width: 20mm; }
+    .flogo { max-height: 7.5mm; max-width: 22mm; vertical-align: middle; }
     .brand { font-size: 10.5pt; font-weight: bold; vertical-align: middle; }
     .pill { display: inline-block; border: 1px solid currentColor; border-radius: 10mm; padding: .4mm 2.4mm; font-size: 7pt; font-weight: bold; white-space: nowrap; }
     .front .lbl { font-size: 6pt; opacity: .6; letter-spacing: .3px; }
@@ -122,7 +127,7 @@
                 <td class="face front">
                     {{-- الرأس: الشعار والبراند، ونوع البطاقة في الطرف المقابل --}}
                     <table class="row"><tr>
-                        <td>@if ($logo)<span class="chip"><img src="{{ $logo }}" alt=""></span>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
+                        <td>@if ($logoWhite)<img class="flogo" src="{{ $logoWhite }}" alt="">&nbsp;@elseif ($logo)<span class="chip"><img src="{{ $logo }}" alt=""></span>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
                         <td class="end"><span class="pill">{{ __(GiftCard::TYPES[$c->type]) }}</span></td>
                     </tr></table>
                     <div style="margin-top:5mm;height:17mm">
