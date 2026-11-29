@@ -6,6 +6,15 @@
         <x-stat :label="__('الأدوار')" :value="$stats['roles']" />
     </div>
 
+    @if ($invite = session('invite_link'))
+        <div class="card mb-4 space-y-2" data-invite-link>
+            <div class="text-sm">{{ __('رابط تفعيل «:name» (صالح 7 أيام). إن لم تصله الرسالة فأرسل له الرابط بنفسك:', ['name' => $invite['name']]) }}</div>
+            <div class="flex gap-2">
+                <input id="inviteLink" readonly value="{{ $invite['url'] }}" class="input text-xs" dir="ltr">
+                <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('inviteLink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
+            </div>
+        </div>
+    @endif
     <div>
         <div>
             <div class="card mb-4 flex flex-wrap items-center gap-2">
@@ -25,9 +34,9 @@
                             <td><div class="font-medium">{{ $u->name }}</div><div class="text-xs text-slate-500" dir="ltr">{{ $u->email }}</div>@if ($emp = $employees[$u->id] ?? null)<div class="text-xs text-slate-500">{{ __('الموظف:') }} @can('hr')<a href="{{ route('hr.employees.show', $emp->id) }}" class="underline decoration-dotted">{{ $emp->code }} · {{ $emp->name }}</a>@else{{ $emp->code }} · {{ $emp->name }}@endcan</div>@endif</td>
                             <td><span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ __($u->roleName()) }}</span>@if ($u->pos_pin && $u->hasPermission('approve'))<span class="badge ms-1 border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300" title="{{ __('يوافق برمزه على خصم الكاشير الذي يتجاوز حده') }}">{{ __('🔑 رمز موافقة') }}</span>@endif</td>
                             <td class="text-sm text-slate-500">{{ $u->isOwner() ? __('كل الفروع') : $u->branches->pluck('code')->join('، ') }}</td>
-                            <td>@if ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('نشط') }}</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('موقوف') }}</span>@endif</td>
+                            <td>@if ($u->is_active && $u->isPendingInvite())<span class="badge badge-warn" title="{{ __('دُعي :when', ['when' => $u->invited_at?->diffForHumans() ?? '—']) }}">{{ __('بانتظار التفعيل') }}</span>@elseif ($u->is_active)<span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('نشط') }}</span>@else<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('موقوف') }}</span>@endif</td>
                             <td class="text-sm tabular-nums text-slate-500">{{ $u->last_login_at?->diffForHumans() ?? '—' }}</td>
-                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}", {{ json_encode($u->cash_register_ids ?? []) }})'><x-icon name="edit" class="size-4" /></button>@endif</td>
+                            <td class="text-end">@if (! $u->isOwner() || auth()->user()->isOwner())<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openUser({{ json_encode($u->only(["name", "email", "phone", "role_id", "is_active", "custody_limit"])) }}, {{ json_encode($u->branches->pluck("id")) }}, "{{ route('users.update', $u) }}", {{ json_encode($u->cash_register_ids ?? []) }})'><x-icon name="edit" class="size-4" /></button>@if ($u->is_active)<form method="POST" action="{{ route('users.invite', $u) }}" class="inline">@csrf<button class="act" title="{{ $u->isPendingInvite() ? __('إعادة إرسال الدعوة') : __('إرسال رابط تعيين كلمة المرور') }}" aria-label="{{ $u->isPendingInvite() ? __('إعادة إرسال الدعوة') : __('إرسال رابط تعيين كلمة المرور') }}"><x-icon name="mail" class="size-4" /></button></form>@endif @endif</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -42,7 +51,7 @@
         <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('البريد (اسم الدخول)') }}</label><input name="email" type="email" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('الجوال') }}</label><input name="phone" class="input" dir="ltr"></div>
-        <div><label class="label">{{ __('كلمة المرور') }}</label><input name="password" type="password" class="input" dir="ltr" autocomplete="new-password" placeholder="{{ __('8 أحرف وأرقام — اتركه فارغًا لعدم التغيير') }}"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('لا يُكتب للمستخدم كلمة مرور: تصله دعوة على بريده ليعيّنها بنفسه، ويمكن إعادة إرسالها من القائمة.') }}</p>
         <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
         <div class="fd-sec">{{ __('الصلاحيات') }}</div>
         <div><label class="label">{{ __('الدور') }}</label><select name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>

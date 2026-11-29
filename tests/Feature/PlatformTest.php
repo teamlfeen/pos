@@ -240,6 +240,19 @@ class PlatformTest extends TestCase
         $this->assertSame('active', $est->subscription->fresh()->state());
     }
 
+    public function test_admin_creates_store_without_password_and_owner_is_invited(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->actingAs($this->admin(), 'platform');
+        $this->post('/admin/stores', ['store_name' => 'متجر بالدعوة', 'owner_name' => 'هند', 'email' => 'hind@store.test',
+            'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'trial_days' => 0])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($s) => str_contains($s, 'دعوة'));
+        $owner = \App\Models\User::where('email', 'hind@store.test')->firstOrFail();
+        $this->assertTrue($owner->isOwner());
+        $this->assertTrue($owner->isPendingInvite());
+        \Illuminate\Support\Facades\Notification::assertSentTo($owner, \App\Notifications\UserInvitation::class);
+    }
+
     public function test_admin_creates_store_and_edits_plan(): void
     {
         $this->actingAs($this->admin(), 'platform');

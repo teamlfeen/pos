@@ -46,7 +46,7 @@
         <div><label class="label">اسم المالك</label><input name="owner_name" class="input" required maxlength="120"></div>
         <div><label class="label">الجوال</label><input name="phone" class="input" dir="ltr" placeholder="05XXXXXXXX" maxlength="10"></div>
         <div><label class="label">البريد الإلكتروني</label><input name="email" type="email" class="input" dir="ltr" required></div>
-        <div><label class="label">كلمة المرور</label><input name="password" class="input" dir="ltr" required minlength="8" autocomplete="new-password"></div>
+        <div><label class="label">كلمة المرور (اختياري)</label><input name="password" class="input" dir="ltr" minlength="8" autocomplete="new-password" placeholder="اتركها فارغة لترسل للمالك دعوة بالبريد"></div>
         <div><label class="label">الباقة</label><select name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}" @selected($p->is_featured)>{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">الدورة</label><select name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
         <div><label class="label">مهلة قبل الدفع (أيام)</label><input name="trial_days" type="number" min="0" max="365" value="0" class="input"><p class="mt-1 text-xs text-slate-500">0 = بانتظار الدفع (المهلة الافتراضية {{ config('platform.payment_days') }} أيام).</p></div>

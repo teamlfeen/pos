@@ -77,6 +77,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+    Route::get('/invite/{token}', [PasswordResetController::class, 'showInvite'])->name('invite.show');
+    Route::post('/invite', [PasswordResetController::class, 'acceptInvite'])->middleware('throttle:10,1')->name('invite.accept');
     Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
     Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
     Route::get('/en/signup', [PlatformController::class, 'signupForm'])->defaults('locale', 'en')->name('signup.en');
@@ -646,6 +648,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::post('/users/{user}/invite', [UserController::class, 'invite'])->name('users.invite');
         Route::get('/roles', [UserController::class, 'roles'])->name('roles.index');
         Route::post('/roles', [UserController::class, 'storeRole'])->name('roles.store');
         Route::put('/roles/{role}', [UserController::class, 'updateRole'])->name('roles.update');

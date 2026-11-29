@@ -163,8 +163,11 @@ class HrController extends Controller
 
             return $employee;
         });
+        $invited = $this->inviteAccount($employee, $account, $u);
 
-        return redirect()->route('hr.employees.show', $employee)->with('status', __('تمت إضافة الموظف :name.', ['name' => $employee->name]));
+        return redirect()->route('hr.employees.show', $employee)->with('status', $invited
+            ? __('تمت إضافة الموظف :name، وأُرسلت دعوة الدخول إلى :email.', ['name' => $employee->name, 'email' => $account['email']])
+            : __('تمت إضافة الموظف :name.', ['name' => $employee->name]));
     }
 
     public function update(Request $request, Employee $employee): RedirectResponse
@@ -176,14 +179,15 @@ class HrController extends Controller
             $employee->update($data);
             $this->createAccount($employee, $account);
         });
+        $this->inviteAccount($employee, $account, $request->user());
 
-        return back()->with('status', $account ? __('تم تحديث بيانات الموظف وإنشاء حساب دخول له.') : __('تم تحديث بيانات الموظف.'));
+        return back()->with('status', $account ? __('تم تحديث بيانات الموظف، وأُرسلت دعوة الدخول إلى :email.', ['email' => $account['email']]) : __('تم تحديث بيانات الموظف.'));
     }
 
     /**
      * «إنشاء حساب دخول جديد» في نافذة الموظف (user_id=new): بريد وكلمة مرور ودور، والاسم والجوال والفرع من ملف الموظف.
      *
-     * @return array{email: string, password: string, role_id: int}|null
+     * @return array{email: string, role_id: int}|null
      */
     private function newAccount(Request $request, User $u): ?array
     {
@@ -194,12 +198,21 @@ class HrController extends Controller
         $request->merge(['user_id' => null]);
         $data = $request->validate([
             'account_email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
-            'account_password' => ['required', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
             'account_role_id' => ['required', Rule::exists('roles', 'id')->where('establishment_id', $u->establishment_id)],
-        ], [], ['account_email' => __('بريد الدخول'), 'account_password' => __('كلمة المرور'), 'account_role_id' => __('الدور')]);
+        ], [], ['account_email' => __('بريد الدخول'), 'account_role_id' => __('الدور')]);
         app(\App\Platform\PlanLimits::class)->assertCanAdd($u->establishment_id, 'users', 'account_email');
 
-        return ['email' => mb_strtolower($data['account_email']), 'password' => $data['account_password'], 'role_id' => (int) $data['account_role_id']];
+        return ['email' => mb_strtolower($data['account_email']), 'role_id' => (int) $data['account_role_id']];
+    }
+
+    private function inviteAccount(Employee $employee, ?array $account, User $by): bool
+    {
+        if (! $account || ! ($user = $employee->fresh()->user)) {
+            return false;
+        }
+        \App\Services\UserInvitation::send($user, $by);
+
+        return true;
     }
 
     private function createAccount(Employee $employee, ?array $account): void
@@ -208,7 +221,8 @@ class HrController extends Controller
             return;
         }
         $phone = preg_match('/^(\+?966|0)?5\d{8}$/', (string) $employee->phone) ? $employee->phone : null;
-        $user = User::create($account + ['name' => $employee->name, 'phone' => $phone, 'establishment_id' => $employee->establishment_id, 'role' => 'staff', 'is_active' => true]);
+        // بلا كلمة مرور: تصله دعوة بالبريد بعد الحفظ (inviteAccount)
+        $user = \App\Services\UserInvitation::create($account + ['name' => $employee->name, 'phone' => $phone, 'establishment_id' => $employee->establishment_id, 'role' => 'staff', 'is_active' => true]);
         $user->branches()->sync([$employee->branch_id]);
         $employee->update(['user_id' => $user->id]);
     }

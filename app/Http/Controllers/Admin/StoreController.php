@@ -70,15 +70,20 @@ class StoreController extends Controller
             'owner_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'regex:/^05\d{8}$/'],
-            'password' => ['required', Password::min(8)],
+            'password' => ['nullable', Password::min(8)],
             'plan_id' => ['required', Rule::exists('plans', 'id')],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
             'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
         ], ['phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.']);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
+        $status = 'تم إنشاء المتجر «'.$data['store_name'].'».';
+        if ($owner->isPendingInvite()) {
+            $link = \App\Services\UserInvitation::send($owner);
+            $status .= ' وأُرسلت إلى المالك دعوة على '.$owner->email.' ليعيّن كلمة مروره (الرابط صالح 7 أيام): '.$link;
+        }
 
-        return redirect()->route('admin.stores.show', $owner->establishment_id)->with('status', 'تم إنشاء المتجر «'.$data['store_name'].'».');
+        return redirect()->route('admin.stores.show', $owner->establishment_id)->with('status', $status);
     }
 
     /** تعديل الاشتراك مباشرة (الباقة، والدورة، والحالة، والتواريخ، والملاحظات) */

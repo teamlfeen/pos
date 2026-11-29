@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Platform\PlanLimits;
 use App\Services\PosApprovalService;
+use App\Services\UserInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,16 +64,36 @@ class UserController extends Controller
         if ($data['is_active'] ?? true) {
             app(PlanLimits::class)->assertCanAdd($request->user()->establishment_id, 'users');
         }
-        DB::transaction(function () use ($request, $data) {
-            $user = User::create([
-                ...collect($data)->except('branches')->all(),
+        // بلا كلمة مرور: يصله بريد دعوة يعيّن منه كلمة مروره
+        $user = DB::transaction(function () use ($request, $data) {
+            $user = UserInvitation::create([
+                ...collect($data)->except('branches', 'password')->all(),
                 'establishment_id' => $request->user()->establishment_id,
                 'role' => 'staff',
             ]);
             $user->branches()->sync($data['branches']);
-        });
 
-        return back()->with('status', __('تمت إضافة المستخدم «:name».', ['name' => $data['name']]));
+            return $user;
+        });
+        $link = UserInvitation::send($user, $request->user());
+
+        return back()->with('status', __('تمت إضافة المستخدم «:name»، وأُرسلت إليه دعوة على :email ليعيّن كلمة مروره.', ['name' => $user->name, 'email' => $user->email]))
+            ->with('invite_link', ['name' => $user->name, 'url' => $link]);
+    }
+
+    /** إعادة إرسال الدعوة (أو رابط تعيين كلمة مرور جديدة لحساب مفعّل) */
+    public function invite(Request $request, User $user): RedirectResponse
+    {
+        $me = $request->user();
+        abort_unless($me->can('users') && $user->establishment_id === $me->establishment_id, 403);
+        abort_if($user->isOwner() && ! $me->isOwner(), 403);
+        abort_unless($user->is_active, 422, __('فعّل المستخدم أولًا.'));
+        $link = UserInvitation::send($user, $me);
+
+        return back()->with('status', $user->isPendingInvite()
+            ? __('أُعيد إرسال الدعوة إلى :email.', ['email' => $user->email])
+            : __('أُرسل رابط تعيين كلمة المرور إلى :email.', ['email' => $user->email]))
+            ->with('invite_link', ['name' => $user->name, 'url' => $link]);
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -127,7 +148,7 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
             'phone' => ['nullable', 'regex:/^(\+?966|0)?5\d{8}$/'],
-            'password' => [$user ? 'nullable' : 'required', Password::min(8)->letters()->numbers()],
+            'password' => ['nullable', Password::min(8)->letters()->numbers()],
             'role_id' => [$user?->isOwner() ? 'nullable' : 'required', Rule::exists('roles', 'id')->where('establishment_id', $estId)],
             'branches' => [$user?->isOwner() ? 'nullable' : 'required', 'array', 'min:1'],
             'branches.*' => [Rule::exists('branches', 'id')->where('establishment_id', $estId)],

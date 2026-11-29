@@ -53,7 +53,25 @@ class User extends Authenticatable
             'custody_limit' => 'decimal:2',
             'last_login_at' => 'datetime',
             'cash_register_ids' => 'array',
+            'password_set_at' => 'datetime',
+            'invited_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // من يُنشأ بكلمة مرور (التسجيل، والسيدر) كلمته معيّنة؛ والمدعو يمرّر password_set_at = null صراحة
+        static::creating(function (User $user) {
+            if (! array_key_exists('password_set_at', $user->getAttributes())) {
+                $user->password_set_at = now();
+            }
+        });
+    }
+
+    /** مدعو لم يعيّن كلمة مروره بعد */
+    public function isPendingInvite(): bool
+    {
+        return $this->password_set_at === null;
     }
 
     public function establishment(): BelongsTo

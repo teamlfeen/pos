@@ -28,7 +28,7 @@ class StoreProvisioner
      * المطعم أو المقهى (business_mode = restaurant) يبدأ جاهزًا لوضع المطعم: نشاط «مطاعم» للفرع، والصالة والمخزن،
      * و10 طاولات، وتصنيفات القائمة، ودور «المطبخ»، وإضافة المطعم مفعّلة.
      *
-     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password:string, brand_name?:?string, business_mode?:?string}  $data
+     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password?:?string, brand_name?:?string, business_mode?:?string}  $data
      */
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
@@ -46,14 +46,17 @@ class StoreProvisioner
             TaxRate::seedDefaults($est->id);
             Role::seedDefaults($est->id, $food);
 
-            $owner = User::create([
+            $ownerData = [
                 'establishment_id' => $est->id,
                 'name' => $data['owner_name'],
                 'email' => $data['email'],
                 'phone' => $data['phone'] ?? null,
                 'role' => 'owner',
-                'password' => $data['password'],
-            ]);
+            ];
+            // بلا كلمة مرور (إنشاء المشرف من /admin): المالك يعيّنها من رابط الدعوة
+            $owner = filled($data['password'] ?? null)
+                ? User::create($ownerData + ['password' => $data['password']])
+                : \App\Services\UserInvitation::create($ownerData);
 
             $activity = Activity::create(['establishment_id' => $est->id] + ($food ? ['name' => 'المطعم', 'mode' => 'restaurant'] : ['name' => 'التجزئة', 'mode' => 'retail']));
             $branch = Branch::create([
