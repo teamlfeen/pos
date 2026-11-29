@@ -142,20 +142,23 @@ class RestaurantOrders
     }
 
     /**
-     * سطور الطلب الجديدة مقابل ما أُرسل للمطبخ. السطر يُعرَّف بالصنف والوحدة والملاحظة، فتغيير الملاحظة = إلغاء القديم وإضافة الجديد.
+     * سطور الطلب الجديدة مقابل ما أُرسل للمطبخ. السطر يُعرَّف بالصنف والوحدة والإضافات والملاحظة، فتغيير الملاحظة أو الإضافات = إلغاء القديم وإضافة الجديد.
      *
      * @return array{0: list<array>, 1: list<array>}
      */
     private function diff(int $establishmentId, array $old, array $lines): array
     {
         $ids = array_unique(array_map(fn ($l) => (int) $l['product_id'], $lines));
-        $products = $ids ? Product::with('units')->where('establishment_id', $establishmentId)->whereIn('id', $ids)->get()->keyBy('id') : collect();
+        $products = $ids ? Product::with('units', 'modifierGroups')->where('establishment_id', $establishmentId)->whereIn('id', $ids)->get()->keyBy('id') : collect();
         $items = [];
         foreach ($lines as $l) {
             $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف غير موجود في الطلب.')]);
             $unit = ! empty($l['unit_id']) ? $p->units->firstWhere('id', (int) $l['unit_id']) : null;
             $note = trim((string) ($l['note'] ?? ''));
-            $key = $p->id.'|'.($unit?->id ?? '').'|'.$note;
+            $mods = Modifiers::resolve($p, array_key_exists('modifiers', $l) ? (array) ($l['modifiers'] ?? []) : null);
+            $modIds = array_column($mods, 'id');
+            sort($modIds);
+            $key = $p->id.'|'.($unit?->id ?? '').'|'.$note.($modIds ? '|m'.implode(',', $modIds) : '');
             $qty = round((float) $l['quantity'], 3);
             if (isset($items[$key])) {
                 $items[$key]['quantity'] = round($items[$key]['quantity'] + $qty, 3);
@@ -165,7 +168,7 @@ class RestaurantOrders
             $items[$key] = array_filter([
                 'key' => $key, 'product_id' => $p->id, 'unit_id' => $unit?->id, 'name' => $p->name, 'unit' => $unit?->name ?? Product::unitLabel($p->unit),
                 'quantity' => $qty, 'price' => isset($l['price']) ? round((float) $l['price'], 4) : null, 'discount' => round((float) ($l['discount'] ?? 0), 2) ?: null,
-                'note' => $note ?: null,
+                'note' => $note ?: null, 'modifiers' => $mods ?: null,
             ], fn ($v) => $v !== null);
         }
         $sent = [];
@@ -176,16 +179,18 @@ class RestaurantOrders
         foreach ($items as $key => $i) {
             $d = round($i['quantity'] - ($sent[$key]['qty'] ?? 0), 3);
             if ($d > 0) {
-                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null];
+                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null];
             } elseif ($d < 0) {
-                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'void' => true];
+                $ticket[] = ['name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null, 'void' => true];
             }
         }
         foreach ($sent as $key => $s) {
             if (! isset($items[$key]) && $s['qty'] > 0) {
-                $ticket[] = ['name' => $s['line']['name'], 'unit' => $s['line']['unit'] ?? null, 'qty' => $s['qty'], 'note' => $s['line']['note'] ?? null, 'void' => true];
+                $ticket[] = ['name' => $s['line']['name'], 'unit' => $s['line']['unit'] ?? null, 'qty' => $s['qty'], 'note' => $s['line']['note'] ?? null, 'mods' => Modifiers::text($s['line']['modifiers'] ?? null) ?: null, 'void' => true];
             }
         }
+
+        $ticket = array_map(fn ($t) => $t['mods'] ? $t : array_diff_key($t, ['mods' => 1]), $ticket); // الإضافات في التذكرة متى وُجدت فقط
 
         return [array_values(array_map(fn ($i) => $i + ['sent' => $i['quantity']], $items)), $ticket];
     }

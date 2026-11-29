@@ -164,6 +164,8 @@ class RestaurantController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
+            'items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'items.*.modifiers.*' => ['integer'],
         ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص')]);
         if (! empty($data['party_id']) && ! Party::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($data['party_id'])->exists()) {
             $data['party_id'] = null;

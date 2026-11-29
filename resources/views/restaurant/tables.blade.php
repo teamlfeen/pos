@@ -44,10 +44,10 @@
 
         <x-form-dialog id="dlg-table" :label="__('طاولة')" :action="route('restaurant.tables.store')" :hint="__('لإضافة مجموعة: اكتب الاسم «طاولة» والعدد 10، فتُضاف «طاولة 1» إلى «طاولة 10» (أو تكمل بعد آخر رقم موجود).')">
             <input type="hidden" name="branch_id" value="{{ $branch->id }}">
-            <div><label class="label" for="t-name">{{ __('اسم الطاولة') }} <span class="text-rose-500">*</span></label><input id="t-name" name="name" class="input" required maxlength="50" placeholder="{{ __('طاولة 1') }}"></div>
+            <div><label class="label" for="t-name">{{ __('اسم الطاولة') }}</label><input id="t-name" name="name" class="input" required maxlength="50" placeholder="{{ __('طاولة 1') }}"></div>
             <div><label class="label" for="t-area">{{ __('المنطقة (اختياري)') }}</label><input id="t-area" name="area" class="input" maxlength="60" list="t-areas" placeholder="{{ __('الصالة، الجلسات الخارجية، العائلات…') }}">
                 <datalist id="t-areas">@foreach ($tables->pluck('area')->filter()->unique() as $a)<option value="{{ $a }}"></option>@endforeach</datalist></div>
-            <div><label class="label" for="t-seats">{{ __('عدد المقاعد') }} <span class="text-rose-500">*</span></label><input id="t-seats" name="seats" type="number" min="1" max="100" value="4" class="input" required dir="ltr"></div>
+            <div><label class="label" for="t-seats">{{ __('عدد المقاعد') }}</label><input id="t-seats" name="seats" type="number" min="1" max="100" value="4" class="input" required dir="ltr"></div>
             <div data-new-only><label class="label" for="t-count">{{ __('العدد') }}</label><input id="t-count" name="count" type="number" min="1" max="100" value="1" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('أكثر من 1 = مجموعة مرقّمة بالاسم أعلاه.') }}</p></div>
             <div data-edit-only class="hidden"><label class="label" for="t-sort">{{ __('الترتيب') }}</label><input id="t-sort" name="sort" type="number" min="0" class="input" dir="ltr"></div>
             <div data-edit-only class="hidden"><label class="label" for="t-active">{{ __('الحالة') }}</label><select id="t-active" name="is_active" class="input"><option value="1">{{ __('متاحة') }}</option><option value="0">{{ __('موقوفة (لا تظهر في نقطة البيع)') }}</option></select></div>

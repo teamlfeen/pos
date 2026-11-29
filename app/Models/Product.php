@@ -176,6 +176,14 @@ class Product extends Model
         return $this->belongsToMany(Product::class, 'product_components', 'product_id', 'component_id')->withPivot('quantity');
     }
 
+    /** مجموعات الإضافات المفعّلة للصنف (وضع المطعم) بخياراتها المفعّلة */
+    public function modifierGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group')->where('modifier_groups.is_active', true)
+            ->orderBy('modifier_groups.sort')->orderBy('modifier_groups.id')
+            ->with(['options' => fn ($q) => $q->where('is_active', true)]);
+    }
+
     /** المتغيرات (لصنف أب) بترتيب الخيارات */
     public function variants(): HasMany
     {

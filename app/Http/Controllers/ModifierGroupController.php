@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Category;
+use App\Models\ModifierGroup;
+use App\Models\Product;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/** إضافات الأصناف (وضع المطعم): مجموعات خيارات بأسعار تُربط بالأصناف وتُختار في نقطة البيع */
+class ModifierGroupController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+
+        return view('restaurant.modifiers', [
+            'groups' => ModifierGroup::with('options')->withCount('products')->with('products:id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'name', 'category_id']),
+            'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        DB::transaction(function () use ($request, $data) {
+            $group = ModifierGroup::create(['establishment_id' => $request->user()->establishment_id, 'sort' => (int) ModifierGroup::query()->where('establishment_id', $request->user()->establishment_id)->max('sort') + 1] + $this->fields($data));
+            $this->sync($group, $data);
+        });
+
+        return redirect()->route('restaurant.modifiers.index')->with('status', __('أُضيفت المجموعة «:name».', ['name' => $data['name']]));
+    }
+
+    public function update(Request $request, ModifierGroup $group): RedirectResponse
+    {
+        $this->own($request, $group);
+        $data = $this->validated($request);
+        DB::transaction(function () use ($group, $data) {
+            $group->update($this->fields($data) + ['is_active' => (bool) ($data['is_active'] ?? true)]);
+            $this->sync($group, $data);
+        });
+
+        return redirect()->route('restaurant.modifiers.index')->with('status', __('حُفظت المجموعة «:name».', ['name' => $group->name]));
+    }
+
+    public function destroy(Request $request, ModifierGroup $group): RedirectResponse
+    {
+        $this->own($request, $group);
+        $group->delete(); // الفواتير تحفظ نسخة الخيارات وقت البيع، فلا تتأثر
+
+        return back()->with('status', __('حُذفت المجموعة «:name».', ['name' => $group->name]));
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'required' => ['nullable', 'boolean'],
+            'max_select' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'is_active' => ['nullable', 'boolean'],
+            'options' => ['required', 'array', 'min:1', 'max:50'],
+            'options.*.id' => ['nullable', 'integer'],
+            'options.*.name' => ['nullable', 'string', 'max:80'],
+            'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.is_default' => ['nullable', 'boolean'],
+            'products' => ['nullable', 'array'],
+            'products.*' => ['integer'],
+        ], [], ['name' => __('اسم المجموعة'), 'max_select' => __('أقصى عدد'), 'options' => __('الخيارات')]);
+        // الصفوف الفارغة تُهمل، ويلزم خيار واحد على الأقل
+        $data['options'] = array_values(array_filter($data['options'], fn ($o) => trim((string) ($o['name'] ?? '')) !== ''));
+        if (! $data['options']) {
+            throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل.')]);
+        }
+        $names = array_map(fn ($o) => mb_strtolower(trim($o['name'])), $data['options']);
+        if (count($names) !== count(array_unique($names))) {
+            throw ValidationException::withMessages(['options' => __('اسم الخيار مكرر في المجموعة.')]);
+        }
+        $max = $data['max_select'] ?? null;
+        if ($max && $max > count($data['options'])) {
+            $data['max_select'] = count($data['options']);
+        }
+        if ($max === 1 && count(array_filter($data['options'], fn ($o) => ! empty($o['is_default']))) > 1) {
+            throw ValidationException::withMessages(['options' => __('المجموعة بخيار واحد: اجعل خيارًا واحدًا فقط افتراضيًا.')]);
+        }
+
+        return $data;
+    }
+
+    private function fields(array $data): array
+    {
+        return ['name' => trim($data['name']), 'min_select' => ! empty($data['required']) ? 1 : 0, 'max_select' => $data['max_select'] ?? null];
+    }
+
+    /** الخيارات بترتيبها في النافذة (الموجود يُحدَّث والمحذوف من النافذة يُحذف)، والأصناف المربوطة من المنشأة نفسها */
+    private function sync(ModifierGroup $group, array $data): void
+    {
+        $keep = [];
+        foreach ($data['options'] as $n => $o) {
+            $row = ['name' => trim($o['name']), 'price' => round((float) ($o['price'] ?? 0), 2), 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
+            $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;
+            $opt ? $opt->update($row) : $opt = $group->options()->create($row);
+            $keep[] = $opt->id;
+        }
+        $group->options()->whereNotIn('id', $keep)->delete();
+        $ids = Product::query()->where('establishment_id', $group->establishment_id)->whereIn('id', array_map('intval', $data['products'] ?? []))->pluck('id');
+        $group->products()->sync($ids);
+    }
+
+    private function own(Request $request, ModifierGroup $group): void
+    {
+        abort_unless($group->establishment_id === $request->user()->establishment_id, 404);
+    }
+}

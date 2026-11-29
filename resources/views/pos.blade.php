@@ -489,6 +489,27 @@
         </div>
     </dialog>
 
+    {{-- إضافات الصنف: تُختار عند إضافته (الحجم، الإضافات، بدون…)، وسعر كل خيار يزيد سعر الوحدة --}}
+    <dialog id="modDlg" class="m-auto max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="modTitle">
+        <form id="modForm" class="flex max-h-[90dvh] flex-col">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                <div class="min-w-0">
+                    <h2 id="modTitle" class="truncate text-lg font-bold"></h2>
+                    <p class="text-sm text-slate-500"><span id="modBase" class="tabular-nums"></span></p>
+                </div>
+                <button type="button" class="text-slate-500" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div id="modBody" class="flex-1 space-y-4 overflow-y-auto px-5 py-4"></div>
+            <div class="flex items-center gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+                <p id="modErr" class="hidden min-w-0 flex-1 text-sm font-semibold text-rose-600" role="alert"></p>
+                <div class="ms-auto flex gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                    <button class="btn btn-primary min-w-32"><span id="modOk"></span></button>
+                </div>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="locDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="locTitle">
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -613,7 +634,7 @@
             cart.forEach(l => {
                 if (l.fixed) return;
                 const p = products.find(x => x.id === l.id), u = p?.units.find(x => x.id === l.unit_id) ?? null, lp = L && p ? listPrice(L, p, u, +l.qty || 0, l.base) : null;
-                l.price = lp ?? l.base; l.listed = lp != null;
+                l.price = (lp ?? l.base) + (l.mx || 0); l.listed = lp != null;
             });
             const b = $('plBadge');
             if (b) { b.textContent = L ? __('الأسعار: ') + L.name : ''; b.classList.toggle('hidden', !L); }
@@ -820,16 +841,73 @@
                 ${l.loose ? `<span class="badge">${l.loose} ${__('بدون رقم')}</span>` : ''}
                 ${free.length ? `<select data-snadd="${i}" class="input !w-auto !py-0.5 !ps-2 !pe-7 text-[11px]" aria-label="${__('إضافة قطعة أخرى برقمها')}"><option value="">${__('＋ إضافة قطعة أخرى')}</option>${free.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>` : ''}</div>`;
         };
-        function add(p, qty = 1, price = null, unit = null, serial = null) {
+        // mods: undefined = تُفتح نافذة الإضافات للصنف الذي له إضافات، null = بلا إضافات (فاتورة محمّلة من عرض سعر أو طلب)
+        function add(p, qty = 1, price = null, unit = null, serial = null, mods = undefined) {
             if (p.track) return addSerial(p, serial);
+            if (mods === undefined && p.mods?.length) return pickMods(p, null, m => add(p, qty, price, unit, serial, m));
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
-            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr && !l.kn); // السطر بملاحظة مطبخ يبقى وحده
-            if (found) { found.qty += qty; curLine = found; } else cart.push(curLine = {id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: pr, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: ''});
+            mods = p.mods?.length && mods ? mods : null;
+            const mx = modsExtra(mods), mk = modsKey(mods);
+            const found = cart.find(l => l.id === p.id && l.unit_id === uid && l.base === pr && !l.kn && modsKey(l.mods) === mk); // السطر بملاحظة مطبخ يبقى وحده
+            if (found) { found.qty += qty; curLine = found; } else cart.push(curLine = {id: p.id, name: p.name, unit_id: uid, unit: unit?.name ?? p.unit, factor: unit?.factor ?? 1, price: price !== null ? pr : pr + mx, base: pr, fixed: price !== null, qty, discount: 0, vat: p.vat, warranty: p.warranty, serial: '', mods, mx});
             render();
         }
+        // ===== إضافات الصنف =====
+        const modsExtra = m => Math.round((m || []).reduce((s, o) => s + (+o.price || 0), 0) * 100) / 100;
+        const modsKey = m => (m || []).map(o => o.id).sort((a, b) => a - b).join(',');
+        const modsText = m => (m || []).map(o => o.name).join(__('، '));
+        let modCtx = null;
+        // نافذة الاختيار: خيار واحد = أزرار اختيار، وأكثر = مربعات؛ والإجباري لا يُحفظ قبل اختياره. l = سطر يُعدَّل
+        function pickMods(p, l, done) {
+            const chosen = new Set((l ? l.mods || [] : p.mods.flatMap(g => g.options.filter(o => o.def).map(o => o))).map(o => o.id));
+            modCtx = {p, l, done};
+            $('modTitle').textContent = p.name;
+            $('modBody').innerHTML = p.mods.map(g => {
+                const one = g.max === 1, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('خيار واحد') : g.max ? __('حتى :n').replace(':n', g.max) : ''].filter(Boolean).join(' · ');
+                return `<fieldset data-mg="${g.id}" class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <legend class="px-1 text-sm font-bold">${esc(g.name)} <span class="ms-1 text-xs font-normal ${g.min > 0 ? 'text-rose-600' : 'text-slate-500'}">${rule}</span></legend>
+                    <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-100 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:bg-slate-800">
+                        <input type="${one ? 'radio' : 'checkbox'}" name="mg${g.id}" value="${o.id}" ${chosen.has(o.id) ? 'checked' : ''} class="${one ? '' : 'rounded'}">
+                        <span class="min-w-0 flex-1">${esc(o.name)}</span>${o.price ? `<span class="whitespace-nowrap text-sm tabular-nums text-slate-500" dir="ltr">+${money(o.price)}</span>` : ''}</label>`).join('')}</div></fieldset>`;
+            }).join('');
+            $('modErr').classList.add('hidden');
+            modPaint();
+            $('modDlg').showModal();
+            ($('modBody').querySelector('input:checked') || $('modBody').querySelector('input'))?.focus(); // لوحة المفاتيح: الأسهم والمسافة ثم Enter للإضافة
+        }
+        function modRead() {
+            const out = [];
+            modCtx.p.mods.forEach(g => g.options.forEach(o => { if ($('modBody').querySelector(`[name="mg${g.id}"][value="${o.id}"]`)?.checked) out.push({id: o.id, name: o.name, price: o.price}); }));
+            return out;
+        }
+        function modPaint() {
+            const {p, l} = modCtx, base = l ? l.base : p.price;
+            $('modBase').textContent = money(base) + (modsExtra(modRead()) ? ' + ' + money(modsExtra(modRead())) : '');
+            $('modOk').textContent = (l ? __('حفظ') : __('إضافة')) + ' · ' + money(base + modsExtra(modRead()));
+        }
+        $('modBody').addEventListener('change', e => {
+            // الحد الأعلى للمربعات: لا يزيد الاختيار عن حد المجموعة
+            const fs = e.target.closest('[data-mg]'), g = modCtx.p.mods.find(x => x.id === +fs?.dataset.mg);
+            if (g?.max > 1 && e.target.checked && fs.querySelectorAll(':checked').length > g.max) { e.target.checked = false; $('modErr').textContent = __('«:g»: :n خيارات على الأكثر.').replace(':g', g.name).replace(':n', g.max); $('modErr').classList.remove('hidden'); }
+            modPaint();
+        });
+        $('modForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const m = modRead(), miss = modCtx.p.mods.find(g => m.filter(o => g.options.some(x => x.id === o.id)).length < g.min);
+            if (miss) { $('modErr').textContent = __('اختر «:g».').replace(':g', miss.name); $('modErr').classList.remove('hidden'); return; }
+            const {done} = modCtx; $('modDlg').close(); done(m);
+        });
+        $('modDlg').addEventListener('close', () => { modCtx = null; focusScan(); });
+        // تعديل إضافات سطر في السلة: السعر يتبع الإضافات الجديدة (إلا السعر المعدّل يدويًا)
+        function editMods(i) {
+            const l = cart[i], p = products.find(x => x.id === l?.id);
+            if (!p?.mods?.length) return;
+            pickMods(p, l, m => { const old = l.mx || 0; l.mods = m; l.mx = modsExtra(m); if (!l.manual) l.price = Math.round((l.price - old + l.mx) * 100) / 100; render(); });
+        }
+        $('cart').addEventListener('click', e => { const b = e.target.closest('[data-mod]'); if (b) editMods(+b.dataset.mod); });
         function setUnit(i, uid) {
             const l = cart[i], p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === +uid) ?? null;
-            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: u?.price ?? p.price, base: u?.price ?? p.price, manual: false});
+            Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: (u?.price ?? p.price) + (l.mx || 0), base: u?.price ?? p.price, manual: false});
             render();
         }
         // أقل سعر بيع للصنف (للوحدة الأساسية): السعر بعد الخصم اليدوي لا ينزل تحته — والخادم يتحقق أيضًا
@@ -921,6 +999,7 @@
                     <td class="tabular-nums text-xs text-slate-400 @max-3xl:hidden">${i + 1}</td>
                     <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
+                        ${l.mods ? `<button type="button" data-mod="${i}" class="mt-0.5 block text-start text-xs font-semibold leading-4 text-slate-700 underline-offset-2 hover:underline dark:text-slate-200" title="${__('تعديل الإضافات')}">${l.mods.length ? '+ ' + esc(modsText(l.mods)) + (l.mx ? ` <span class="font-normal tabular-nums text-slate-500">(<bdi dir="ltr">+${money(l.mx)}</bdi>)</span>` : '') : __('+ اختر الإضافات')}</button>` : ''}
                         ${(d => d ? `<div class="mt-0.5 line-clamp-2 max-w-md text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
@@ -933,7 +1012,7 @@
                         ${RST ? RST.noteCell(l, i) : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
-                    <td class="text-end tabular-nums @max-md:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base)}</s>` : ''}</td>
+                    <td class="text-end tabular-nums @max-md:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base + (l.mx || 0) - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base + (l.mx || 0))}</s>` : ''}</td>
                     <td><div class="flex items-stretch overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600">
                         <button type="button" data-step="-1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('إنقاص')}" ${l.track ? 'disabled' : ''}>−</button>
                         <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? `readonly title="${__('الكمية = عدد القطع')}"` : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="${__('الكمية')}" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
@@ -990,9 +1069,9 @@
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
             const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
             screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
-                save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base - l.price) * l.qty) : 0), 0),
+                save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base + (l.mx || 0) - l.price) * l.qty) : 0), 0),
                 points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
-                lines: cart.map(l => { const pr = promoFor(l); return {name: l.name, unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
+                lines: cart.map(l => { const pr = promoFor(l); return {name: l.name + (l.mods?.length ? ' (' + modsText(l.mods) + ')' : ''), unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
         }
         screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
 
@@ -1349,7 +1428,7 @@
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined})),
+                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -1436,7 +1515,7 @@
                 uuid: body.client_uuid, ref: `OFF-${register}-${String(seq).padStart(4, '0')}`, at: new Date().toISOString(),
                 body: {...body, offline_at: new Date().toISOString(), expected_total: Math.round(t.total * 100) / 100},
                 total: t.total, vat: t.vat, change: Math.max(0, paid - t.total), party: $('party').value ? $('party').selectedOptions[0].textContent.split(' · ')[0] : '',
-                lines: cart.map(l => ({n: l.name + (l.unit ? ' — ' + l.unit : ''), q: +l.qty, t: line(l).total})),
+                lines: cart.map(l => ({n: l.name + (l.mods?.length ? ' (' + modsText(l.mods) + ')' : '') + (l.unit ? ' — ' + l.unit : ''), q: +l.qty, t: line(l).total})),
                 pays: pays.filter(p => (+p.amount || 0) > 0).map(p => ({m: p.method, a: +p.amount, r: p.reference || ''})),
                 status: 'pending', error: null,
             };
@@ -1949,7 +2028,7 @@
             clear(); requestId = r.key; acceptUrl = r.accept; hold = r.hold || {};
             $('party').value = r.party_id || '';
             // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
-            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null, null, null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
             $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
             render();
         }

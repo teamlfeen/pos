@@ -16,6 +16,7 @@ class InvoiceItem extends Model
         return [
             'serials' => 'array',
             'components' => 'array',
+            'modifiers' => 'array',
             'quantity' => 'decimal:3',
             'unit_price' => 'decimal:4',
             'discount' => 'decimal:2',
@@ -32,6 +33,12 @@ class InvoiceItem extends Model
     public function unitSuffix(): string
     {
         return $this->product_unit_id && $this->unit_name ? ' '.$this->unit_name : '';
+    }
+
+    /** الإضافات المختارة نصًا تحت اسم الصنف: «كبير، جبن إضافي» */
+    public function modifiersText(): string
+    {
+        return \App\Services\Modifiers::text($this->modifiers);
     }
 
     public function invoice(): BelongsTo

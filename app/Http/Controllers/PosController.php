@@ -76,7 +76,7 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name', 'brand:id,name')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
@@ -95,6 +95,9 @@ class PosController extends Controller
                     'weighed' => (bool) $p->is_weighed, 'plu' => $p->is_weighed ? $p->scale_code : null,
                     'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,
+                    // الإضافات: تُختار في نافذة عند إضافة الصنف، وسعر الخيار يزيد سعر الوحدة
+                    'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'min' => $g->min_select, 'max' => $g->max_select,
+                        'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default])->values()])->values(),
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
                 ]);
         }
@@ -605,6 +608,8 @@ class PosController extends Controller
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],
             'items.*.serials' => ['nullable', 'array', 'max:1000'],
             'items.*.serials.*' => ['string', 'max:60'],
+            'items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'items.*.modifiers.*' => ['integer'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
             'payments.*.method' => ['required', Rule::in(SaleService::METHODS)],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
@@ -626,6 +631,8 @@ class PosController extends Controller
             'restaurant.items.*.unit_id' => ['nullable', 'integer'],
             'restaurant.items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'restaurant.items.*.note' => ['nullable', 'string', 'max:120'],
+            'restaurant.items.*.modifiers' => ['nullable', 'array', 'max:40'],
+            'restaurant.items.*.modifiers.*' => ['integer'],
         ];
     }
 }

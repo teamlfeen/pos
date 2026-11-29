@@ -47,6 +47,7 @@
                 <td class="q">{{ $q($i['qty']) }} ×</td>
                 <td><b>{{ $i['name'] }}</b>@if (! empty($i['unit']) && ! in_array($i['unit'], ['حبة', 'pcs'], true)) <span class="note">({{ $i['unit'] }})</span>@endif
                     @if (! empty($i['void'])) <span class="tag">{{ __('ملغى') }}</span>@endif
+                    @if (! empty($i['mods']))<div>+ {{ $i['mods'] }}</div>@endif
                     @if (! empty($i['note']))<div class="note">← {{ $i['note'] }}</div>@endif</td>
             </tr>
         @endforeach

@@ -195,6 +195,7 @@
                 <td class="muted">{{ $i + 1 }}</td>
                 <td>
                     <b>{{ $item->name }}</b>
+                    @if ($item->modifiers)<div class="sub" style="text-align:right">+ {{ $item->modifiersText() }}</div>@endif
                     @if ($item->description)<div class="sub" style="text-align:right">{!! nl2br(e($item->description)) !!}</div>@endif
                     @if ($item->product?->name_en)<div class="sub mono" style="text-align:right">{{ $item->product->name_en }}</div>@endif
                     @if ($item->product?->sku)<div class="sub">رمز الصنف <span class="mono">{{ $item->product->sku }}</span></div>@endif

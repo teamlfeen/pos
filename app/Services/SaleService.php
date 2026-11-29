@@ -235,7 +235,7 @@ class SaleService
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
         }
-        $products = Product::with('taxRate', 'units', 'branchPrices', 'components')->where('establishment_id', $est->id)->where('is_active', true)
+        $products = Product::with('taxRate', 'units', 'branchPrices', 'components', 'modifierGroups')->where('establishment_id', $est->id)->where('is_active', true)
             ->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
         // استدعاء مفتوح بإيقاف البيع (عيب مصنعي/سلامة)
         if ($blocked = RecallService::blocking($est->id, $products->values())) {
@@ -269,7 +269,10 @@ class SaleService
             $manual = isset($item['price']) && $item['price'] !== null;
             // قائمة الأسعار (جملة/شركات) تغيّر السعر الرسمي؛ السعر اليدوي (أو المثبّت من عرض سعر) يبقى كما هو
             $listed = ! $manual && $list ? $list->priceFor($product, $unit, $qty, $base) : null;
-            $price = $manual ? (float) $item['price'] : ($listed['price'] ?? $base);
+            // الإضافات (الحجم، جبن إضافي…) تزيد سعر الوحدة الرسمي، والسعر اليدوي هو السعر النهائي للسطر
+            $mods = Modifiers::resolve($product, array_key_exists('modifiers', $item) ? (array) ($item['modifiers'] ?? []) : null);
+            $extra = Modifiers::extra($mods);
+            $price = $manual ? (float) $item['price'] : ($listed['price'] ?? $base) + $extra;
             $listId = $listed ? $list->id : ($manual && ! empty($item['price_list_id']) ? (int) $item['price_list_id'] : null);
             $discount = (float) ($item['discount'] ?? 0);
             if ($discount < 0 || $discount > $qty * $price) {
@@ -296,8 +299,9 @@ class SaleService
                 'unit_name' => $unit?->name ?? Product::unitLabel($product->unit),
                 'unit_factor' => $factor,
                 'list_price' => $price,
-                'base_price' => $listId ? (float) ($item['base_price'] ?? $base) : null,
-                'price_list_saving' => $listId ? round(max(0, $qty * ((float) ($item['base_price'] ?? $base) - $price)), 2) : 0,
+                'base_price' => $listId ? (float) ($item['base_price'] ?? $base + $extra) : null,
+                'price_list_saving' => $listId ? round(max(0, $qty * ((float) ($item['base_price'] ?? $base + $extra) - $price)), 2) : 0,
+                'modifiers' => $mods ?: null,
                 'price_list_id' => $listId,
                 'price_locked' => isset($item['price']) && $item['price'] !== null && empty($item['locked_promotion']['id']),
                 'unit_price' => $calc['unit_price'],

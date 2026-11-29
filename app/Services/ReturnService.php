@@ -108,6 +108,7 @@ class ReturnService
                     'location_id' => $back !== (int) $note->location_id ? $back : null,
                     'original_item_id' => $item->id,
                     'name' => $item->name,
+                    'modifiers' => $item->modifiers,
                     'quantity' => $line['quantity'],
                     'product_unit_id' => $item->product_unit_id,
                     'unit_name' => $item->unit_name,

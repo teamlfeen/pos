@@ -618,6 +618,13 @@ Route::middleware('auth')->group(function () {
             Route::put('/{table}', 'updateTable')->name('update');
             Route::delete('/{table}', 'destroyTable')->name('destroy');
         });
+        // إضافات الأصناف: مجموعات خيارات بأسعار (الحجم، الإضافات، بدون…)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\ModifierGroupController::class)->prefix('modifiers')->name('restaurant.modifiers.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{group}', 'update')->name('update');
+            Route::delete('/{group}', 'destroy')->name('destroy');
+        });
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');

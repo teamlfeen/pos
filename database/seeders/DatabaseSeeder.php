@@ -327,11 +327,23 @@ class DatabaseSeeder extends Seeder
                 $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'made', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
             }
         }
+        // إضافات الأصناف: حجم المشروب الساخن (إجباري)، وإضافات البرجر (اختيارية)
+        $mods = [];
+        foreach ([
+            ['حجم المشروب', 1, 1, [['صغير', 0, true], ['وسط', 3], ['كبير', 5]], ['قهوة عربية', 'كابتشينو', 'لاتيه']],
+            ['إضافات البرجر', 0, 3, [['جبن شيدر', 3], ['لحم إضافي', 8], ['صوص حار', 1], ['بدون بصل', 0]], ['برجر لحم', 'برجر دجاج']],
+        ] as $n => [$name, $min, $max, $opts, $for]) {
+            $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
+            foreach ($opts as $k => $o) {
+                $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1])->id;
+            }
+            $g->products()->sync(array_map(fn ($x) => $ids[$x], $for));
+        }
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
         $table = \App\Models\DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
         $orders = app(\App\Services\RestaurantOrders::class);
-        $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 151, 'items' => [
-            ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
+        $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [
+            ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'modifiers' => [$mods['جبن شيدر'], $mods['بدون بصل']]], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
         ]]);
         $orders->save($owner, $register, ['service' => 'takeaway', 'total' => 53, 'items' => [['product_id' => $ids['شاورما عربي'], 'quantity' => 2], ['product_id' => $ids['بطاطس مقلية'], 'quantity' => 1]]]);
     }

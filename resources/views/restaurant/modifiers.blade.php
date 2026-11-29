@@ -1,0 +1,136 @@
+<x-layouts.app :title="__('إضافات الأصناف')">
+    <x-slot:subtitle>{{ __('مجموعات خيارات تُربط بالأصناف: الحجم، والإضافات، و«بدون…». تُختار في نقطة البيع عند إضافة الصنف، ويزيد سعر الخيار سعر الصنف، وتظهر في تذكرة المطبخ والفاتورة.') }}</x-slot:subtitle>
+    <x-slot:actions>
+        <button type="button" class="btn btn-primary" onclick="openMod()">+ {{ __('مجموعة') }}</button>
+    </x-slot:actions>
+
+    @if ($groups->isEmpty())
+        <div class="card py-12 text-center text-slate-500">
+            <p>{{ __('لا توجد مجموعات إضافات بعد.') }}</p>
+            <p class="mt-1 text-sm">{{ __('مثال: «الحجم» (إجباري، خيار واحد: صغير، وسط +3، كبير +5)، أو «الإضافات» (اختياري: جبن +4، صوص +2).') }}</p>
+        </div>
+    @else
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            @foreach ($groups as $g)
+                <div @class(['card !p-4', 'opacity-60' => ! $g->is_active])>
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="truncate font-bold">{{ $g->name }}</div>
+                            <div class="text-xs text-slate-500">{{ $g->ruleLabel() }}</div>
+                        </div>
+                        @if (! $g->is_active)<span class="badge shrink-0">{{ __('موقوفة') }}</span>@else<span class="badge shrink-0 tabular-nums">{{ __(':n صنف', ['n' => $g->products_count]) }}</span>@endif
+                    </div>
+                    <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">
+                        @foreach ($g->options as $o)
+                            <li @class(['rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700', 'opacity-50 line-through' => ! $o->is_active])>{{ $o->name }}@if ((float) $o->price) <span class="tabular-nums text-slate-500">+{{ number_format((float) $o->price, 2) }}</span>@endif @if ($o->is_default)<span class="text-xs text-slate-500">· {{ __('افتراضي') }}</span>@endif</li>
+                        @endforeach
+                    </ul>
+                    @if ($g->products->isNotEmpty())
+                        <p class="mt-2 line-clamp-2 text-xs text-slate-500">{{ $g->products->pluck('name')->join(__('، ')) }}</p>
+                    @else
+                        <p class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ __('غير مربوطة بأي صنف، فلا تظهر في نقطة البيع.') }}</p>
+                    @endif
+                    <div class="mt-3 flex items-center gap-3 text-sm">
+                        <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
+                            'name' => $g->name, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'is_default' => $o->is_default])->values(),
+                            'products' => $g->products->pluck('id')->values(),
+                        ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
+                        <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    <x-form-dialog id="dlg-mod" :label="__('مجموعة إضافات')" :action="route('restaurant.modifiers.store')" :wide="true" :tabs="true">
+        <div class="fd-sec">{{ __('المجموعة والخيارات') }}</div>
+        <div class="sm:col-span-2"><label class="label" for="m-name">{{ __('اسم المجموعة') }}</label><input id="m-name" name="name" class="input" required maxlength="80" placeholder="{{ __('الحجم، الإضافات، بدون…') }}"></div>
+        <div><label class="label" for="m-req">{{ __('الاختيار') }}</label><select id="m-req" name="required" class="input"><option value="0">{{ __('اختياري') }}</option><option value="1">{{ __('إجباري (لا يُضاف الصنف قبل الاختيار)') }}</option></select></div>
+        <div><label class="label" for="m-max">{{ __('أقصى عدد للاختيار') }}</label><select id="m-max" name="max_select" class="input">
+            <option value="1">{{ __('خيار واحد') }}</option>
+            @foreach ([2, 3, 4, 5] as $n)<option value="{{ $n }}">{{ __('حتى :n', ['n' => $n]) }}</option>@endforeach
+            <option value="">{{ __('بلا حد') }}</option>
+        </select></div>
+        <div data-edit-only class="hidden sm:col-span-2"><label class="label" for="m-active">{{ __('الحالة') }}</label><select id="m-active" name="is_active" class="input"><option value="1">{{ __('مفعّلة') }}</option><option value="0">{{ __('موقوفة (لا تظهر في نقطة البيع)') }}</option></select></div>
+        <div class="sm:col-span-2">
+            <div class="mb-1 flex items-center justify-between gap-2">
+                <span class="label !mb-0">{{ __('الخيارات') }} <span class="text-rose-500">*</span></span>
+                <span class="text-xs text-slate-500">{{ __('السعر الإضافي 0 = بلا زيادة') }}</span>
+            </div>
+            <div id="m-opts" class="space-y-2"></div>
+            <button type="button" id="m-add" class="mt-2 text-sm font-semibold underline-offset-4 hover:underline">+ {{ __('خيار') }}</button>
+        </div>
+
+        <div class="fd-sec">{{ __('الأصناف') }}</div>
+        <div class="sm:col-span-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <input id="m-q" type="search" class="input min-w-0 flex-1" placeholder="{{ __('ابحث عن صنف…') }}" aria-label="{{ __('ابحث عن صنف') }}">
+                <span id="m-count" class="badge tabular-nums"></span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('اختر الأصناف التي تظهر لها هذه المجموعة. «الكل» بجانب التصنيف يختار أصنافه كلها.') }}</p>
+            <div id="m-prods" class="mt-3 max-h-80 space-y-3 overflow-y-auto pe-1">
+                @forelse ($products->groupBy('category_id') as $cat => $list)
+                    <div data-cat>
+                        <div class="mb-1 flex items-center justify-between gap-2 text-sm font-semibold text-slate-500">
+                            <span>{{ $categories[$cat] ?? __('بدون تصنيف') }}</span>
+                            <button type="button" data-all class="text-xs font-semibold text-slate-700 underline-offset-2 hover:underline dark:text-slate-200">{{ __('الكل') }}</button>
+                        </div>
+                        <div class="grid gap-1.5 sm:grid-cols-2">
+                            @foreach ($list as $p)
+                                <label data-p="{{ mb_strtolower($p->name) }}" class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="products[]" value="{{ $p->id }}" class="rounded"><span class="min-w-0 truncate">{{ $p->name }}</span></label>
+                            @endforeach
+                        </div>
+                    </div>
+                @empty
+                    <p class="text-sm text-slate-500">{{ __('لا توجد أصناف للبيع بعد.') }}</p>
+                @endforelse
+            </div>
+        </div>
+    </x-form-dialog>
+
+    <script>
+        const mDlg = document.getElementById('dlg-mod'), mOpts = document.getElementById('m-opts');
+        let mRow = 0;
+        function mAddRow(o = {}) {
+            const n = mRow++, div = document.createElement('div');
+            div.className = 'flex items-center gap-2';
+            div.innerHTML = `<input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
+                <input name="options[${n}][name]" class="input min-w-0 flex-1" maxlength="80" placeholder="${__('اسم الخيار')}" aria-label="${__('اسم الخيار')}">
+                <input name="options[${n}][price]" type="number" min="0" step="0.01" class="input w-24 tabular-nums" placeholder="0.00" aria-label="${__('السعر الإضافي')}" dir="ltr">
+                <label class="flex shrink-0 items-center gap-1 text-xs text-slate-600 dark:text-slate-300" title="${__('مختار مسبقًا في نقطة البيع')}"><input type="checkbox" name="options[${n}][is_default]" value="1" class="rounded">${__('افتراضي')}</label>
+                <button type="button" class="shrink-0 px-1 text-rose-600" aria-label="${__('حذف الخيار')}">✕</button>`;
+            div.querySelector('[name$="[name]"]').value = o.name || '';
+            div.querySelector('[name$="[price]"]').value = o.price ? (+o.price).toFixed(2) : '';
+            div.querySelector('[type=checkbox]').checked = !!o.is_default;
+            div.querySelector('button').addEventListener('click', () => { div.remove(); if (!mOpts.children.length) mAddRow(); });
+            mOpts.append(div);
+        }
+        document.getElementById('m-add').addEventListener('click', () => { mAddRow(); mOpts.lastElementChild.querySelector('[name$="[name]"]').focus(); });
+        function mCount() { document.getElementById('m-count').textContent = __(':n صنف').replace(':n', mDlg.querySelectorAll('[name="products[]"]:checked').length); }
+        // فتح النافذة: الخيارات صفوف تُبنى من القيم، والأصناف مربعات products[]
+        function openMod(v = null, url = null) {
+            const opts = v?.options?.length ? v.options : [{}, {}];
+            openForm('dlg-mod', v ? {name: v.name, required: v.required, max_select: v.max_select ?? '', is_active: v.is_active, products: v.products || []} : {max_select: '1', products: []}, url);
+            mOpts.innerHTML = ''; mRow = 0; opts.forEach(mAddRow);
+            mDlg.querySelectorAll('[data-edit-only]').forEach(el => el.classList.toggle('hidden', !url));
+            document.getElementById('m-q').value = ''; mFilter(); mCount();
+        }
+        window.FD_REOPEN = Object.assign(window.FD_REOPEN || {}, {'dlg-mod': (v, url) => openMod({...v, options: Object.values(v.options || {}), products: (v.products || []).map(Number)}, url)});
+        function mFilter() {
+            const q = document.getElementById('m-q').value.trim().toLowerCase();
+            mDlg.querySelectorAll('[data-cat]').forEach(c => {
+                let any = false;
+                c.querySelectorAll('[data-p]').forEach(l => { const ok = !q || l.dataset.p.includes(q); l.classList.toggle('hidden', !ok); any ||= ok; });
+                c.classList.toggle('hidden', !any);
+            });
+        }
+        document.getElementById('m-q').addEventListener('input', mFilter);
+        document.getElementById('m-prods').addEventListener('change', mCount);
+        document.getElementById('m-prods').addEventListener('click', e => {
+            const b = e.target.closest('[data-all]'); if (!b) return;
+            const boxes = [...b.closest('[data-cat]').querySelectorAll('[data-p]:not(.hidden) input')], on = boxes.some(x => !x.checked);
+            boxes.forEach(x => x.checked = on); mCount();
+        });
+    </script>
+</x-layouts.app>
