@@ -113,7 +113,7 @@
             <td style="width:40%;vertical-align:middle">
                 <div class="doc-title">{{ $title }}</div>
                 <div class="doc-en" style="text-align:right">{{ $titleEn }}</div>
-                <div style="margin-top:5px"><span class="pill {{ $status[2] }}">{{ $status[0] }}@if ($status[1]) · {{ $status[1] }}@endif</span></div>
+                <div style="margin-top:5px"><span class="pill {{ $status[2] }}">{{ $status[0] }}@if ($status[1]) · {{ $status[1] }}@endif</span>@isset($copyLabel) <span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span>@endisset</div>
             </td>
             <td style="width:36%;text-align:center;vertical-align:middle">
                 @if ($terms['logo'])<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
@@ -339,6 +339,7 @@
             </td>
         </tr>
     </table>
+    @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => false])@endisset
 </div>
 @if ($terms['terms'] && $terms['position'] === 'back')
     <div class="page back">

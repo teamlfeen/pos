@@ -176,6 +176,7 @@ class ManageController extends Controller
             'remove_logo' => ['boolean'],
             'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
+            'accounting_copy' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
             'terms.*.title' => ['nullable', 'string', 'max:80'],
             'terms.*.text' => ['nullable', 'string', 'max:600'],
@@ -198,6 +199,7 @@ class ManageController extends Controller
             'footer' => trim((string) ($data['footer'] ?? '')) ?: null,
             'logo' => $logo,
             'terms' => $terms, 'position' => $data['position'], 'thermal' => (bool) ($data['thermal'] ?? false),
+            'accounting_copy' => (bool) ($data['accounting_copy'] ?? false),
         ]])]);
 
         return redirect(url()->previous().'#tab-invoice')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));

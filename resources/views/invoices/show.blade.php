@@ -211,6 +211,16 @@
                         <a href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">A4</a>
                     </div>
                 </div>
+                @if (\App\Support\InvoiceTerms::for($invoice->establishment)['accounting_copy'])
+                    <div>
+                        <div class="label">{{ __('نسخة المحاسبة') }}</div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 80') }}</a>
+                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 58') }}</a>
+                            <a href="{{ route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">A4</a>
+                        </div>
+                    </div>
+                @endif
                 <div>
                     <div class="label">{{ __('تنزيل PDF') }}</div>
                     <div class="grid grid-cols-2 gap-2">

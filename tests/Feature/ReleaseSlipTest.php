@@ -167,6 +167,31 @@ class ReleaseSlipTest extends TestCase
         $this->assertNull($slip->fresh()->received_by);
     }
 
+    public function test_accounting_copy_is_off_by_default_and_lists_release_orders_when_enabled(): void
+    {
+        $this->assertNull($this->sell([['product_id' => $this->product->id, 'quantity' => 1, 'location_id' => $this->warehouse->id]])->assertCreated()->json('accounting_url'));
+
+        $this->actingAs($this->owner)->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'accounting_copy' => 1])->assertRedirect();
+        $this->assertTrue($this->owner->establishment->fresh()->settings['invoice']['accounting_copy']);
+
+        $res = $this->sell([
+            ['product_id' => $this->product->id, 'quantity' => 3, 'location_id' => $this->warehouse->id],
+            ['product_id' => $this->other->id, 'quantity' => 2],
+        ])->assertCreated();
+        $invoice = Invoice::latest('id')->first();
+        $this->assertNotNull($res->json('accounting_url'));
+        $this->actingAs($this->owner)->post(route('invoices.release-deliver', $invoice), ['location' => $this->warehouse->id, 'delivered' => 1, 'received_by' => 'سالم']);
+
+        foreach (['thermal', 'a4'] as $format) {
+            $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'copy' => 'accounting', 'format' => $format]))->assertOk()
+                ->assertSee('نسخة المحاسبة')->assertSee('أوامر الفسح')->assertSee('المستودع الرئيسي')->assertSee($this->product->name);
+        }
+        // الطباعة العادية بلا العلامة، ونسخة المحاسبة لا تُحسب طباعة لورقة الفسح
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertDontSee('نسخة المحاسبة');
+        $this->assertSame(0, ReleaseSlip::where('invoice_id', $invoice->id)->value('prints'));
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('copy=accounting', false);
+    }
+
     public function test_invoice_without_release_lines_has_no_slip_page(): void
     {
         $this->sell([['product_id' => $this->product->id, 'quantity' => 1]])->assertCreated();

@@ -91,17 +91,23 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
         $format = $request->query('format', $invoice->cashRegister?->printer_type === 'a4' ? 'a4' : 'thermal');
+        // نسخة المحاسبة: الفاتورة نفسها بعلامتها، وفي آخرها أوامر الفسح، وبلا القسائم (رموزها للعميل فقط)
+        $accounting = $request->query('copy') === 'accounting' ? [
+            'copyLabel' => 'نسخة المحاسبة',
+            'releaseGroups' => ReleaseSlips::for($invoice),
+            'coupons' => [],
+        ] : [];
 
         if ($format === 'a4') {
-            return view('invoices.a4', InvoiceView::data($invoice) + [
+            return view('invoices.a4', $accounting + InvoiceView::data($invoice) + [
                 'pdfUrl' => route('invoices.pdf', $invoice),
-                'thermalUrl' => route('invoices.print', [$invoice, 'format' => 'thermal']),
+                'thermalUrl' => route('invoices.print', [$invoice, 'format' => 'thermal'] + ($accounting ? ['copy' => 'accounting'] : [])),
             ]);
         }
 
         $width = (int) $request->query('width', $invoice->cashRegister?->printer_type === 'thermal58' ? 58 : 80);
 
-        return view('invoices.thermal', InvoiceView::data($invoice) + [
+        return view('invoices.thermal', $accounting + InvoiceView::data($invoice) + [
             'width' => in_array($width, [58, 80], true) ? $width : 80,
             'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width]),
             'backUrl' => route('invoices.show', $invoice),

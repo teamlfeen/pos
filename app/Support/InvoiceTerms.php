@@ -25,7 +25,7 @@ class InvoiceTerms
     /**
      * footer: رسالة اختيارية في آخر الفاتورة (تضامن، إعلان، عرض…)، وlogo: شعار المنشأة data URI (يعمل في المتصفح وmPDF).
      *
-     * @return array{closing: string, footer: ?string, logo: ?string, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool}
+     * @return array{closing: string, footer: ?string, logo: ?string, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool, accounting_copy: bool}
      */
     public static function for(?Establishment $est): array
     {
@@ -38,6 +38,7 @@ class InvoiceTerms
             'terms' => array_values(array_filter($s['terms'] ?? [], fn ($t) => trim((string) ($t['text'] ?? '')) !== '')),
             'position' => in_array($s['position'] ?? 'front', ['front', 'back'], true) ? ($s['position'] ?? 'front') : 'front',
             'thermal' => (bool) ($s['thermal'] ?? true),
+            'accounting_copy' => (bool) ($s['accounting_copy'] ?? false),
         ];
     }
 

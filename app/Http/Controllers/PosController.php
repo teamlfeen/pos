@@ -25,6 +25,7 @@ use App\Services\AdvanceService;
 use App\Services\AccountTransferService;
 use App\Services\Loyalty;
 use App\Services\ReleaseSlips;
+use App\Support\InvoiceTerms;
 use App\Services\OnlineOrderService;
 use App\Services\PosApprovalService;
 use App\Services\PriceLists;
@@ -551,6 +552,7 @@ class PosController extends Controller
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
+            'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,

@@ -6045,5 +6045,7 @@
     "النقدية تتبع فرعًا واحدًا وتُستخدم في صناديقه فقط.": "Cash belongs to one branch and is used by its registers only.",
     "استخدام الحساب": "Account use",
     "خاص بهذا الفرع": "This branch only",
-    "لكل الفروع": "All branches"
+    "لكل الفروع": "All branches",
+    "نسخة المحاسبة": "Accounting copy",
+    "نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.": "A third copy of the invoice marked «Accounting copy», ending with the release orders and their delivery status. Print it from the POS «Done» window or the invoice page."
 }
