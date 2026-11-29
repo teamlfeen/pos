@@ -26,10 +26,12 @@ class ApplePass
     {
         $c = $pass->content();
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
+        // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
         $primary = $c['kind'] === 'gift'
-            ? [['key' => 'balance', 'label' => __('الرصيد'), 'changeMessage' => __('رصيد البطاقة الآن %@'), ...$money($c['balance'])]]
+            ? []
             : ($c['points'] !== null ? [['key' => 'points', 'label' => __('النقاط'), 'value' => $c['points'], 'changeMessage' => __('رصيد نقاطك الآن %@')]] : [['key' => 'code', 'label' => __('رقم العميل'), 'value' => $c['display_code']]]);
         $secondary = array_values(array_filter([
+            ['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']],
             $c['holder'] ? ['key' => 'holder', 'label' => $c['kind'] === 'gift' ? __('المستلم') : __('العميل'), 'value' => $c['holder']] : null,
             $c['points_value'] !== null ? ['key' => 'value', 'label' => __('قيمة النقاط'), ...$money($c['points_value'])] : null,
         ]));
@@ -40,6 +42,7 @@ class ApplePass
             $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
         ]));
         $back = array_values(array_filter([
+            $c['kind'] === 'gift' ? ['key' => 'balance', 'label' => __('الرصيد'), 'changeMessage' => __('رصيد البطاقة الآن %@'), ...$money($c['balance'])] : null,
             $c['message'] ? ['key' => 'message', 'label' => __('الرسالة'), 'value' => $c['message']] : null,
             ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
             ['key' => 'link', 'label' => __('تفاصيل البطاقة'), 'value' => $pass->publicUrl()],
@@ -54,15 +57,15 @@ class ApplePass
             'organizationName' => $c['store'],
             'description' => $c['title'].' — '.$c['store'],
             'logoText' => $c['store'],
-            'backgroundColor' => 'rgb(255,255,255)',
-            'foregroundColor' => 'rgb(0,0,0)',
-            'labelColor' => 'rgb(90,90,90)',
+            'backgroundColor' => 'rgb(9,9,11)',
+            'foregroundColor' => 'rgb(255,255,255)',
+            'labelColor' => 'rgb(161,161,170)',
             'webServiceURL' => url('/api/wallet/apple'),
             'authenticationToken' => $pass->auth_token,
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
             'voided' => $c['voided'] ?: null,
             'barcodes' => [['format' => 'PKBarcodeFormatQR', 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $c['display_code']]],
-            'storeCard' => ['headerFields' => [['key' => 'title', 'label' => '', 'value' => $c['title']]], 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            'storeCard' => ['primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
 
@@ -72,7 +75,7 @@ class ApplePass
         if (! self::enabled()) {
             throw new RuntimeException('Apple Wallet is not configured.');
         }
-        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] + Images::apple($pass->establishment);
+        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] + Images::apple($pass->establishment) + Strip::apple($pass->content());
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);
         $files['manifest.json'] = $manifest;
         $files['signature'] = self::sign($manifest);

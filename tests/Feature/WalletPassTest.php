@@ -93,7 +93,7 @@ class WalletPassTest extends TestCase
 
         $r = $this->get(route('wallet.apple', $pass->serial))->assertOk()->assertHeader('Content-Type', 'application/vnd.apple.pkpass');
         $files = $this->unzip($r->getContent());
-        foreach (['pass.json', 'manifest.json', 'signature', 'icon.png', 'icon@2x.png', 'logo.png'] as $f) {
+        foreach (['pass.json', 'manifest.json', 'signature', 'icon.png', 'icon@2x.png', 'logo.png', 'strip.png', 'strip@2x.png', 'strip@3x.png'] as $f) {
             $this->assertArrayHasKey($f, $files);
         }
         $json = json_decode($files['pass.json'], true);
@@ -202,8 +202,12 @@ class WalletPassTest extends TestCase
         $this->get(route('gift-cards.public', $card->public_token))->assertOk()->assertSee('أضف إلى Apple Wallet');
         $pass = WalletPass::where('gift_card_id', $card->id)->firstOrFail();
         $json = json_decode($this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent())['pass.json'], true);
-        $this->assertSame(75.0, (float) $json['storeCard']['primaryFields'][0]['value']);
-        $this->assertSame('SAR', $json['storeCard']['primaryFields'][0]['currencyCode']);
+        // الرصيد مرسوم في الشريط برمز الريال، ونسخته النصية في ظهر البطاقة (لرسالة التغيّر)
+        $this->assertSame([], $json['storeCard']['primaryFields']);
+        $balance = collect($json['storeCard']['backFields'])->firstWhere('key', 'balance');
+        $this->assertSame([75.0, 'SAR'], [(float) $balance['value'], $balance['currencyCode']]);
+        $this->assertSame('rgb(9,9,11)', $json['backgroundColor']);
+        $this->assertArrayNotHasKey('headerFields', $json['storeCard']);
         $this->assertSame($card->code, $json['barcodes'][0]['message']);
         $this->assertArrayNotHasKey('voided', $json);
         // الآيفون يرفض البطاقة إذا كان حقل التاريخ بلا وقت

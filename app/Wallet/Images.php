@@ -5,7 +5,7 @@ namespace App\Wallet;
 use App\Models\Establishment;
 use Illuminate\Support\Facades\Storage;
 
-/** صور البطاقة من شعار المنشأة (أو شعار المنصة إن لم يُرفع): أيقونة مربعة وشعار عريض، PNG بخلفية بيضاء */
+/** صور البطاقة من شعار المنشأة (أو أيقونة المنصة الداكنة إن لم يُرفع، لأن mark.png أبيض): أيقونة مربعة وشعار عريض، PNG بخلفية بيضاء */
 class Images
 {
     /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG */
@@ -13,7 +13,7 @@ class Images
     {
         return [
             'icon.png' => self::fit($est, 29, 29, true), 'icon@2x.png' => self::fit($est, 58, 58, true), 'icon@3x.png' => self::fit($est, 87, 87, true),
-            'logo.png' => self::fit($est, 160, 50, false), 'logo@2x.png' => self::fit($est, 320, 100, false),
+            'logo.png' => self::tile($est, 50), 'logo@2x.png' => self::tile($est, 100), 'logo@3x.png' => self::tile($est, 150),
         ];
     }
 
@@ -30,13 +30,43 @@ class Images
             return Storage::disk('local')->get($logo);
         }
 
-        return (string) file_get_contents(public_path($square ? 'brand/mark.png' : 'brand/logo.png'));
+        return (string) file_get_contents(public_path($square ? 'brand/apple-touch-icon.png' : 'brand/logo.png'));
+    }
+
+    /** شعار البطاقة الداكنة: الشعار داخل مربع أبيض بزوايا مستديرة، وخارجه شفاف (يظهر أي شعار على الخلفية السوداء) */
+    private static function tile(Establishment $est, int $size): string
+    {
+        $ss = 4;
+        $big = $size * $ss;
+        $canvas = imagecreatetruecolor($big, $big);
+        imagesavealpha($canvas, true);
+        imagealphablending($canvas, false);
+        imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 0, 0, 0, 127));
+        imagealphablending($canvas, true);
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        $r = (int) round($big * 0.22);
+        imagefilledrectangle($canvas, $r, 0, $big - $r - 1, $big - 1, $white);
+        imagefilledrectangle($canvas, 0, $r, $big - 1, $big - $r - 1, $white);
+        foreach ([[$r, $r], [$big - $r - 1, $r], [$r, $big - $r - 1], [$big - $r - 1, $big - $r - 1]] as [$cx, $cy]) {
+            imagefilledellipse($canvas, $cx, $cy, 2 * $r, 2 * $r, $white);
+        }
+        $logo = imagecreatefromstring(self::fit($est, $big, $big, true));
+        $pad = (int) round($big * 0.06);
+        imagecopyresampled($canvas, $logo, $pad, $pad, 0, 0, $big - 2 * $pad, $big - 2 * $pad, $big, $big);
+        $out = imagecreatetruecolor($size, $size);
+        imagesavealpha($out, true);
+        imagealphablending($out, false);
+        imagecopyresampled($out, $canvas, 0, 0, 0, 0, $size, $size, $big, $big);
+        ob_start();
+        imagepng($out);
+
+        return (string) ob_get_clean();
     }
 
     /** يضع الشعار في الوسط بنسبة أبعاده داخل لوحة w×h */
     private static function fit(Establishment $est, int $w, int $h, bool $square): string
     {
-        $src = @imagecreatefromstring(self::source($est, $square)) ?: imagecreatefromstring((string) file_get_contents(public_path('brand/mark.png')));
+        $src = @imagecreatefromstring(self::source($est, $square)) ?: imagecreatefromstring((string) file_get_contents(public_path('brand/apple-touch-icon.png')));
         $canvas = imagecreatetruecolor($w, $h);
         imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
         [$sw, $sh] = [imagesx($src), imagesy($src)];
