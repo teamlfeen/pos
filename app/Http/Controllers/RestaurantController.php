@@ -89,12 +89,16 @@ class RestaurantController extends Controller
     public function qrMode(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('settings'), 403);
-        $mode = $request->validate(['mode' => ['required', Rule::in(['order', 'menu'])]])['mode'];
+        $mode = $request->validate(['mode' => ['required', Rule::in(TableRequests::MODES)]])['mode'];
         $est = $request->user()->establishment;
         $est->settings = ['table_qr' => $mode] + ($est->settings ?? []);
         $est->save();
 
-        return back()->with('status', $mode === 'order' ? __('يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ بعد تأكيده.') : __('رمز الطاولة يعرض القائمة فقط.'));
+        return back()->with('status', match ($mode) {
+            'auto' => __('يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ مباشرة.'),
+            'confirm' => __('يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ بعد تأكيده.'),
+            default => __('رمز الطاولة يعرض القائمة فقط.'),
+        });
     }
 
     /** «نفد» / «متاح» لصنف في فرع الصندوق (حتى نهاية اليوم) — للكاشير والمطبخ */

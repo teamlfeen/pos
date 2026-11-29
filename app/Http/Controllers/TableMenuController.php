@@ -24,7 +24,7 @@ class TableMenuController extends Controller
 
         return view('restaurant.menu', [
             'table' => $table, 'branch' => $table->branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'],
-            'menu' => $this->requests->menu($table->branch), 'ordering' => TableRequests::ordering($table->branch),
+            'menu' => $this->requests->menu($table->branch), 'ordering' => TableRequests::ordering($table->branch), 'direct' => TableRequests::mode($table->branch) === 'auto',
         ]);
     }
 

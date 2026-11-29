@@ -27,10 +27,22 @@ class TableRequests
 
     public function __construct(private readonly RestaurantOrders $orders) {}
 
-    /** الطلب من الطاولة مفعّل ما لم يُختر «القائمة للعرض فقط» */
+    /**
+     * ما يتيحه رمز الطاولة (establishments.settings.table_qr): auto = يصل المطبخ مباشرة (الافتراضي)،
+     * وconfirm = ينتظر تأكيد الكاشير أو النادل، وmenu = القائمة للعرض فقط.
+     */
+    public const MODES = ['auto', 'confirm', 'menu'];
+
+    public static function mode(Branch $branch): string
+    {
+        $m = $branch->establishment->settings['table_qr'] ?? 'auto';
+
+        return in_array($m, self::MODES, true) ? $m : 'confirm'; // «order» القديمة = بتأكيد
+    }
+
     public static function ordering(Branch $branch): bool
     {
-        return ($branch->establishment->settings['table_qr'] ?? 'order') !== 'menu';
+        return self::mode($branch) !== 'menu';
     }
 
     /**
@@ -109,7 +121,16 @@ class TableRequests
             'establishment_id' => $est->id, 'branch_id' => $branch->id, 'dining_table_id' => $table->id, 'kind' => 'order',
             'items' => $items, 'total' => round($total, 2), 'guests' => $data['guests'] ?? null, 'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
         ]);
-        $this->notify($req, __('طلب جديد من «:t»', ['t' => $table->name]), implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : ''));
+        $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
+        // الإرسال المباشر: يُضاف إلى طلب الطاولة ويصل المطبخ دون تدخل، على أول صندوق في الفرع
+        $register = self::mode($branch) === 'auto' ? CashRegister::query()->where('branch_id', $branch->id)->orderBy('id')->first() : null;
+        if ($register) {
+            [$order] = $this->accept($req, null, $register);
+            $this->notify($req->refresh(), __('«:t» طلبت، ووصل الطلب إلى المطبخ (رقم :n)', ['t' => $table->name, 'n' => $order->number]), $what);
+
+            return $req;
+        }
+        $this->notify($req, __('طلب جديد من «:t»', ['t' => $table->name]), $what);
 
         return $req;
     }
@@ -133,7 +154,7 @@ class TableRequests
      *
      * @return array{0: ?RestaurantOrder, 1: list<KitchenTicket>}
      */
-    public function accept(TableRequest $req, User $user, CashRegister $register): array
+    public function accept(TableRequest $req, ?User $user, CashRegister $register): array
     {
         return DB::transaction(function () use ($req, $user, $register) {
             $req = $this->pending($req, $register);
@@ -187,9 +208,9 @@ class TableRequests
         return $req;
     }
 
-    private function close(TableRequest $req, string $status, User $user, ?int $orderId = null): void
+    private function close(TableRequest $req, string $status, ?User $user, ?int $orderId = null): void
     {
-        $req->fill(['status' => $status, 'handled_by' => $user->id, 'handled_at' => now(), 'restaurant_order_id' => $orderId])->save();
+        $req->fill(['status' => $status, 'handled_by' => $user?->id, 'handled_at' => now(), 'restaurant_order_id' => $orderId])->save();
     }
 
     /** إشعار من يبيع في الفرع (جرس الويب وتطبيق النادل) */

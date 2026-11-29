@@ -56,6 +56,13 @@ class TableQrTest extends TestCase
         $this->waiter = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'النادل', 'email' => 'waiter-qr@food.test', 'password' => 'Secret123', 'role' => 'employee',
             'role_id' => Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->value('id')]);
         $this->waiter->branches()->attach($this->register->branch_id);
+        $this->mode('confirm'); // الإرسال المباشر له اختباره، والباقي على التأكيد
+        auth()->logout();
+    }
+
+    private function mode(string $mode): void
+    {
+        $this->actingAs($this->owner)->post(route('restaurant.tables.qr-mode'), ['mode' => $mode])->assertSessionHasNoErrors();
         auth()->logout();
     }
 
@@ -127,6 +134,35 @@ class TableQrTest extends TestCase
             ->assertJsonPath('requests.0.status', 'accepted')->assertJsonPath('order.number', $order->number)->assertJsonCount(2, 'order.items');
         // لا يُؤكد مرتين
         $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $id2), ['register' => $this->register->id])->assertStatus(422);
+    }
+
+    public function test_direct_mode_is_the_default_and_sends_guest_orders_straight_to_the_kitchen(): void
+    {
+        $est = $this->owner->establishment;
+        $est->settings = array_diff_key($est->settings ?? [], ['table_qr' => 1]);
+        $est->save();
+        $t = $this->table(4);
+        $tickets = fn () => KitchenTicket::where('branch_id', $this->register->branch_id)->count();
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('يصل طلبك إلى المطبخ مباشرة');
+
+        $id = $this->guestOrder($t, [['product_id' => $this->juice->id, 'quantity' => 2, 'note' => 'بدون ثلج']], ['guests' => 2])->assertCreated()->json('id');
+        $req = TableRequest::findOrFail($id);
+        $this->assertSame('accepted', $req->status);
+        $this->assertNull($req->handled_by);
+        $order = RestaurantOrder::findOrFail($req->restaurant_order_id);
+        $this->assertSame($t->id, $order->dining_table_id);
+        $this->assertNull($order->user_id);
+        $this->assertSame(2, $order->guests);
+        $this->assertSame(1, $tickets());
+        $this->assertSame('بدون ثلج', KitchenTicket::latest('id')->first()->items[0]['note']);
+        $this->assertStringContainsString('المطبخ', $this->owner->notifications()->latest()->first()->data['title']);
+
+        // الطلب الثاني يُضاف إلى طلب الطاولة نفسه، والمطبخ يصله الجديد فقط
+        $this->guestOrder($t, [['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->option('عادي')]]])->assertCreated();
+        $this->assertSame(1, RestaurantOrder::where(['dining_table_id' => $t->id, 'status' => 'open'])->count());
+        $this->assertSame(2, $tickets());
+        $this->assertCount(2, $order->fresh()->items);
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertOk()->assertJsonCount(0, 'requests');
     }
 
     public function test_guest_order_is_validated(): void

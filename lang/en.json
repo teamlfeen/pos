@@ -6492,7 +6492,6 @@
     "«:t» تطلب الحساب": "“:t” asked for the bill",
     "أضف إلى السلة": "Add to cart",
     "أُرسل طلبك": "Your order was sent",
-    "أُكّد طلبك ويُحضَّر الآن": "Your order is confirmed and being prepared",
     "إجباري": "Required",
     "إذا انتشر الرابط أو تلفت البطاقة": "If the link was shared or the card is damaged",
     "اختر «:g».": "Choose “:g”.",
@@ -6505,7 +6504,6 @@
     "الطلب من الطاولة غير متاح. اطلب النادل.": "Ordering from the table is not available. Please call the waiter.",
     "القائمة غير متاحة الآن.": "The menu is not available right now.",
     "القائمة للعرض فقط": "Menu view only",
-    "القائمة والطلب من الطاولة": "Menu and ordering from the table",
     "الملاحظة": "Note",
     "امسح الرمز لتطلب من القائمة": "Scan to order from the menu",
     "امسح الرمز لعرض القائمة": "Scan to view the menu",
@@ -6542,6 +6540,13 @@
     "وصل طلبك إلى الموظفين": "Staff received your request",
     "يصل طلبك إلى المطبخ بعد أن يؤكده الموظف، والدفع عند الصندوق أو مع النادل.": "Your order reaches the kitchen after staff confirm it. Pay at the counter or with the waiter.",
     "يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ بعد تأكيده.": "Guests order from the table, and the order reaches the kitchen once confirmed.",
-    "يفتح الضيف قائمة الطعام من جواله، ويستدعي النادل أو يطلب الحساب. وطلب الأصناف يظهر في «الطاولات» بنقطة البيع وتطبيق النادل، ولا يصل المطبخ حتى يؤكده الموظف.": "Guests open the menu on their phone, call the waiter or ask for the bill. Their orders appear under “Tables” in the POS and the waiter app, and reach the kitchen only after staff confirm them.",
-    "أُبلغ النادل، وسيأتيك قريبًا": "The waiter has been notified and will be with you shortly"
+    "أُبلغ النادل، وسيأتيك قريبًا": "The waiter has been notified and will be with you shortly",
+    "«:t» طلبت، ووصل الطلب إلى المطبخ (رقم :n)": "“:t” ordered; it reached the kitchen (no. :n)",
+    "يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ مباشرة.": "Guests order from the table, and the order goes straight to the kitchen.",
+    "يمسح الضيف رمز طاولته فيفتح قائمة الطعام على جواله، ويطلب منها ويستدعي النادل أو يطلب الحساب. ويُضاف طلبه إلى طلب الطاولة في «الطاولات» بنقطة البيع وتطبيق النادل.": "Guests scan their table's code to open the menu on their phone, order from it, call the waiter or ask for the bill. Their order is added to the table's order under “Tables” in the POS and the waiter app.",
+    "الطلب يصل المطبخ مباشرة": "Orders go straight to the kitchen",
+    "الطلب ينتظر تأكيد الموظف": "Orders wait for staff confirmation",
+    "يصل طلبك إلى المطبخ مباشرة ويُحضَر إلى طاولتك، والدفع عند الصندوق أو مع النادل.": "Your order goes straight to the kitchen and is served at your table. Pay at the counter or with the waiter.",
+    "وصل طلبك إلى المطبخ ويُحضَّر الآن": "Your order reached the kitchen and is being prepared",
+    "وصل طلبك إلى المطبخ": "Your order reached the kitchen"
 }

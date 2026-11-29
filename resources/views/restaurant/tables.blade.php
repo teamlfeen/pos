@@ -20,17 +20,18 @@
         @if ($branch->activity?->mode !== 'restaurant')
             <div class="mb-4 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700">{{ __('نشاط هذا الفرع ليس «مطاعم»، فلا تظهر الطاولات في نقطة البيع. غيّر نشاط الفرع من «المنشأة والفروع».') }} <a href="{{ route('structure') }}" class="font-semibold underline">{{ __('المنشأة والفروع') }}</a></div>
         @endif
-        @php $tables = $branch->diningTables; $qrMode = $branch->establishment->settings['table_qr'] ?? 'order'; @endphp
+        @php $tables = $branch->diningTables; $qrMode = \App\Services\TableRequests::mode($branch); @endphp
         {{-- رمز QR الطاولة: الضيف يفتح القائمة من جواله، ويطلب أو يستدعي النادل أو يطلب الحساب --}}
         <form method="POST" action="{{ route('restaurant.tables.qr-mode') }}" class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 !p-4">
             @csrf
             <div class="min-w-0 flex-1">
                 <div class="font-semibold">{{ __('رمز QR على الطاولة') }}</div>
-                <p class="text-sm text-slate-500">{{ __('يفتح الضيف قائمة الطعام من جواله، ويستدعي النادل أو يطلب الحساب. وطلب الأصناف يظهر في «الطاولات» بنقطة البيع وتطبيق النادل، ولا يصل المطبخ حتى يؤكده الموظف.') }}</p>
+                <p class="text-sm text-slate-500">{{ __('يمسح الضيف رمز طاولته فيفتح قائمة الطعام على جواله، ويطلب منها ويستدعي النادل أو يطلب الحساب. ويُضاف طلبه إلى طلب الطاولة في «الطاولات» بنقطة البيع وتطبيق النادل.') }}</p>
             </div>
             <label class="sr-only" for="qrMode">{{ __('ما يتيحه الرمز') }}</label>
             <select id="qrMode" name="mode" class="input !w-auto" onchange="this.form.submit()">
-                <option value="order" @selected($qrMode === 'order')>{{ __('القائمة والطلب من الطاولة') }}</option>
+                <option value="auto" @selected($qrMode === 'auto')>{{ __('الطلب يصل المطبخ مباشرة') }}</option>
+                <option value="confirm" @selected($qrMode === 'confirm')>{{ __('الطلب ينتظر تأكيد الموظف') }}</option>
                 <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>
             </select>
         </form>

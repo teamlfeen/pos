@@ -85,8 +85,8 @@ class RestaurantOrders
         }
     }
 
-    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
-    public function save(User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
+    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ. المستخدم null = الضيف من رمز QR الطاولة @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
+    public function save(?User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
     {
         return DB::transaction(function () use ($user, $register, $data, $order) {
             if ($order) {
@@ -234,14 +234,14 @@ class RestaurantOrders
     }
 
     /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم بتوقيت العرض) */
-    private function newOrder(CashRegister $register, User $user): RestaurantOrder
+    private function newOrder(CashRegister $register, ?User $user): RestaurantOrder
     {
         $from = Carbon::now(config('app.display_timezone'))->startOfDay()->utc();
         $last = (int) RestaurantOrder::query()->where('branch_id', $register->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
 
         return new RestaurantOrder([
             'establishment_id' => $register->branch->establishment_id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id,
-            'number' => $last + 1, 'user_id' => $user->id, 'status' => 'open', 'items' => [],
+            'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open', 'items' => [],
         ]);
     }
 
