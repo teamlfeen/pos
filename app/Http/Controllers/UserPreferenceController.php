@@ -41,13 +41,14 @@ class UserPreferenceController extends Controller
     }
 
     /** شعار المنشأة (المرفوع في بيانات المنشأة) لأيقونة التبويب والقائمة الجانبية */
-    public function brandLogo(Request $request): \Symfony\Component\HttpFoundation\Response
+    public function brandLogo(\App\Models\Establishment $establishment): \Symfony\Component\HttpFoundation\Response
     {
-        $path = $request->user()->establishment?->settings['invoice']['logo'] ?? null;
+        $path = $establishment->settings['invoice']['logo'] ?? null;
         abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
 
+        // الرابط فيه بصمة الملف (?v=)، فتغيير الشعار رابط جديد: تخزين سنة في المتصفح وCloudflare
         return response(\Illuminate\Support\Facades\Storage::disk('local')->get($path), 200, [
-            'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'private, max-age=86400',
+            'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
     }
 }

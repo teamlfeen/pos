@@ -206,7 +206,8 @@
         (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {}), bundle_rows: Object.values(v.components || {})}, action);
         // صفوف مكونات الطقم (نفس أصناف الوصفة: المخزنية فقط)
         let bN = 0;
-        function addBundleRow(row = {}) {
+        async function addBundleRow(row = {}) {
+            await rLoad();
             const i = bN++, el = document.createElement('div'), self = pf().dataset.productId;
             el.className = 'flex gap-2';
             el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="bundleCost()" data-picker="product" data-picker-add="0"><option value="">${__('اختر صنفًا')}</option>${rProducts.filter(p => String(p.id) !== self).map(p => `<option value="${p.id}" ${p.id == row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
@@ -332,9 +333,12 @@
         </div>
     </x-form-dialog>
     <script>
-        const rProducts = {{ Illuminate\Support\Js::from($stockProducts) }};
+        // أصناف المخزون للمكونات: تُطلب مرة واحدة عند أول فتح لنافذة الطقم أو الوصفة (لا تُضمَّن في الصفحة)
+        let rProducts = [], rLoading = null;
+        function rLoad() { return rLoading ||= fetch(@js(route('products.stock-options')), { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : []).then(d => rProducts = d).catch(() => { rLoading = null; return rProducts; }); }
         let rN = 0, rSelf = null;
-        function addRecipeRow(row = {}) {
+        async function addRecipeRow(row = {}) {
+            await rLoad();
             const i = rN++, el = document.createElement('div');
             el.className = 'flex gap-2';
             el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`

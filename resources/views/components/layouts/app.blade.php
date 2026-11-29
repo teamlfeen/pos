@@ -3,8 +3,7 @@
 <head>
     {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
     @php
-        $estLogoPath = auth()->user()?->establishment?->settings['invoice']['logo'] ?? null;
-        $estLogo = $estLogoPath ? route('brand.logo', ['v' => substr(md5($estLogoPath), 0, 8)]) : null;
+        $estLogo = auth()->user()?->establishment?->logoUrl();
         $estLogoMono = $estLogo && auth()->user()->establishment->logoMono();
         $estInitial = mb_substr(auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')), 0, 1);
         $letterIcon = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" fill="#fff" text-anchor="middle">'.e($estInitial).'</text></svg>');
@@ -310,7 +309,7 @@
                 <p @class(['text-sm text-slate-500 sm:row-start-2', 'sm:col-span-2' => ! $compactHead, 'sm:col-start-1 sm:self-start text-xs' => $compactHead])>{{ $subtitle ?? __('آخر تحديث: :time', ['time' => now()->timezone(config('app.display_timezone'))->translatedFormat('H:i')]) }}</p>
                 @isset($actions)<div @class(['flex gap-2 max-sm:mt-2 sm:col-start-2 sm:row-start-1 sm:justify-end', 'flex-wrap' => ! $compactHead, 'pos-head-actions flex-wrap items-center gap-y-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none] min-[1400px]:flex-nowrap sm:row-span-2 sm:self-center' => $compactHead])>{{ $actions }}</div>@endisset
             </div>
-            @php $platformSub = \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
+            @php $platformSub = request()->attributes->get('platform_sub') ?? \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
             @if ($platformSub && in_array($platformSub->state(), ['pending', 'trial', 'grace'], true) && ! request()->routeIs('subscription.*'))
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>

@@ -81,7 +81,7 @@ class PosQuickPayTest extends TestCase
         $est = $this->owner->establishment;
         $est->update(['brand_name' => 'في اي بي', 'settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/x.png']])]);
         $this->get(route('pos.display', ['register' => $this->register->id]))->assertOk()
-            ->assertSee('في اي بي')->assertSee(route('brand.logo', ['v' => substr(md5('logos/x.png'), 0, 8)]), false);
+            ->assertSee('في اي بي')->assertSee($est->fresh()->logoUrl(), false);
 
         // صندوق فرع ما يتبع المستخدم = 404
         $cashier = User::where('email', 'cashier@sabeel.test')->first();

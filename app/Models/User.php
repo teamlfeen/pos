@@ -152,9 +152,12 @@ class User extends Authenticatable
     /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */
     public function branchIds(): Collection
     {
-        return $this->isOwner()
+        $load = fn () => $this->isOwner()
             ? Branch::where('establishment_id', $this->establishment_id)->pluck('id')
             : $this->branches()->pluck('branches.id');
+
+        // تُستدعى مرات في الطلب الواحد (القائمة، والتنبيهات، والصفحة): استعلام واحد لكل طلب
+        return \App\Support\RequestMemo::remember('branch_ids:'.$this->getKey(), $load);
     }
 
     /** الصناديق المسموحة له إن حُددت (null = كل صناديق فروعه، والمالك بلا قيد) @return list<int>|null */

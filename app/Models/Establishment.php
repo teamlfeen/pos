@@ -28,6 +28,17 @@ class Establishment extends Model
         ];
     }
 
+    /**
+     * رابط عام لشعار المنشأة (أيقونة التبويب وشاشة العميل): بمعرّفها العام وبصمة الملف، بلا جلسة،
+     * فيُخزَّن طويلًا في المتصفح وCloudflare ولا يُحوَّل طلب بلا كوكي إلى صفحة الدخول.
+     */
+    public function logoUrl(): ?string
+    {
+        $path = $this->settings['invoice']['logo'] ?? null;
+
+        return $path && $this->public_id ? route('brand.logo', ['establishment' => $this->public_id, 'v' => substr(md5($path), 0, 8)]) : null;
+    }
+
     /** الشعار المرفوع بلون واحد؟ (يُعكس أبيض على الخلفيات الداكنة: CSS ‎.logo-mono وبطاقة المحفظة) */
     public function logoMono(): bool
     {

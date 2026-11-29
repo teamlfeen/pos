@@ -108,9 +108,15 @@ class ProductController extends Controller
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'menuOn' => \App\Support\Addons::on($est, 'restaurant') && \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
-            'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'unit', 'cost']),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
+    }
+
+    /** أصناف المخزون لمكونات الطقم والوصفة: تُطلب عند فتح النافذة بدل تضمينها في كل فتح لصفحة الأصناف */
+    public function stockOptions(Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->where('type', 'stock')
+            ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost'])->map(fn ($p) => $p->only(['id', 'name', 'sku', 'unit', 'cost'])));
     }
 
     /** تفاصيل الصنف في نافذة منبثقة (X-Peek)؛ الطلب العادي يفتح قائمة الأصناف مبحوثًا برقمه */

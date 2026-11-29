@@ -212,11 +212,15 @@ Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])
 Route::get('/payments/simulator/widget/{checkoutId}', [BillingController::class, 'simulatorWidget'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.widget');
 Route::post('/payments/simulator/{checkoutId}', [BillingController::class, 'simulatorSubmit'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.submit');
 
+// شعار المنشأة (أيقونة التبويب): عام بمعرّفها العام وبلا جلسة ولا كوكي، فلا يُنشئ طلبُ الأيقونة بلا دخول جلسةً ولا يُحوَّل إلى الدخول
+Route::get('/brand/{establishment}/logo', [UserPreferenceController::class, 'brandLogo'])->where('establishment', '[a-z0-9]{20}')
+    ->withoutMiddleware([\Illuminate\Cookie\Middleware\EncryptCookies::class, \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class, \Illuminate\Session\Middleware\StartSession::class, \Illuminate\View\Middleware\ShareErrorsFromSession::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class])
+    ->middleware('throttle:120,1')->name('brand.logo');
+
 Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware('throttle:30,1')->name('locale');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
-    Route::get('/brand-logo', [UserPreferenceController::class, 'brandLogo'])->name('brand.logo');
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
@@ -237,6 +241,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
+    Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
     Route::get('/products/{product}', [ProductController::class, 'show'])->wherePublicId('product')->name('products.show');

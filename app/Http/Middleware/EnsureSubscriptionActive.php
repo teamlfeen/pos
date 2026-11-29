@@ -22,7 +22,8 @@ class EnsureSubscriptionActive
             return $next($request);
         }
 
-        $sub = Subscription::query()->where('establishment_id', $user->establishment_id)->first();
+        $sub = Subscription::query()->with('plan')->where('establishment_id', $user->establishment_id)->first();
+        $request->attributes->set('platform_sub', $sub ?? false); // يقرؤه شريط الاشتراك في القالب بلا استعلام ثانٍ
         if (! $sub || $sub->allowsAccess()) {
             return $next($request);
         }

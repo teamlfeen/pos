@@ -6,7 +6,7 @@
         $brand = $establishment->brand_name ?: $establishment->name;
         $logoPath = $establishment->settings['invoice']['logo'] ?? null;
         $remote ??= null; // شاشة على جهاز مربوط (CustomerScreenController::screen): بلا دخول، فالشعار من رابطها
-        $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : route('brand.logo', ['v' => substr(md5($logoPath), 0, 8)])) : null;
+        $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : $establishment->logoUrl()) : null;
         $logoMono = $logo && $establishment->logoMono();
     @endphp
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">

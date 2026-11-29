@@ -168,7 +168,8 @@ class Invoice extends Model
         if ($this->kind !== 'sale') {
             return null;
         }
-        $back = (float) ($this->returned_total ?? $this->creditNotes()->sum('total'));
+        // withSum يعطي null لفاتورة بلا إشعار دائن: المفتاح موجود فلا استعلام لكل صف
+        $back = (float) (array_key_exists('returned_total', $this->attributes) ? $this->returned_total : $this->creditNotes()->sum('total'));
 
         return $back < 0.005 ? null : ($back + 0.01 >= (float) $this->total ? 'full' : 'partial');
     }

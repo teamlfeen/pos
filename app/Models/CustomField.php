@@ -28,13 +28,7 @@ class CustomField extends Model
     /** الحقول المفعّلة لكيان، بالترتيب (مخزنة للطلب الواحد) */
     public static function for(int $establishmentId, string $entity): Collection
     {
-        static $cache = [];
-        $key = $establishmentId.':'.$entity;
-        if (app()->runningUnitTests()) {
-            unset($cache[$key]);
-        }
-
-        return $cache[$key] ??= self::where('establishment_id', $establishmentId)->where('entity', $entity)->where('is_active', true)->orderBy('sort')->orderBy('id')->get();
+        return \App\Support\RequestMemo::remember('custom_fields:'.$establishmentId.':'.$entity, fn () => self::where('establishment_id', $establishmentId)->where('entity', $entity)->where('is_active', true)->orderBy('sort')->orderBy('id')->get());
     }
 
     /** قواعد التحقق للحقول: custom.<id> */

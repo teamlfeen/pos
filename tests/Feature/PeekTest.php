@@ -72,12 +72,19 @@ class PeekTest extends TestCase
         $est = $this->owner->establishment;
         $name = $est->brand_name ?: $est->name;
         $this->actingAs($this->owner)->get(route('invoices.index'))->assertSee('<title>'.e($name).'</title>', false)->assertDontSee('brand/favicon.png')->assertSee('data:image/svg+xml', false);
-        $this->actingAs($this->owner)->get(route('brand.logo'))->assertNotFound();
+        $this->get(route('brand.logo', ['establishment' => $est->public_id]))->assertNotFound();
 
         \Illuminate\Support\Facades\Storage::fake('local');
         \Illuminate\Support\Facades\Storage::disk('local')->put('logos/x.png', 'png');
         $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/x.png']])]);
-        $this->actingAs($this->owner->fresh())->get(route('invoices.index'))->assertSee(route('brand.logo'), false);
-        $this->actingAs($this->owner->fresh())->get(route('brand.logo'))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $url = $est->fresh()->logoUrl();
+        $this->actingAs($this->owner->fresh())->get(route('invoices.index'))->assertSee($url, false);
+
+        // الأيقونة عامة بمعرّف المنشأة العام وبلا جلسة: طلب بلا دخول لا يُحوَّل إلى الدخول ولا يضع كوكي، ويُخزَّن طويلًا
+        \Illuminate\Support\Facades\Auth::logout();
+        $res = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertStringContainsString('immutable', $res->headers->get('Cache-Control'));
+        $this->assertSame([], $res->headers->getCookies());
+        $this->get('/brand/'.str_repeat('a', 20).'/logo')->assertNotFound();
     }
 }
