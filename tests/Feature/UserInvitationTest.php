@@ -64,7 +64,9 @@ class UserInvitationTest extends TestCase
 
         auth()->logout();
         $token = basename(parse_url($url, PHP_URL_PATH));
-        $this->get($url)->assertOk()->assertSee('تفعيل حسابك')->assertSee('مرحبًا ليان');
+        // TAS-2684: البريد من الرابط في حقل مخفي، بلا خانة ظاهرة
+        $this->get($url)->assertOk()->assertSee('تفعيل حسابك')->assertSee('مرحبًا ليان')
+            ->assertSee('<input type="hidden" name="email"', false)->assertDontSee('id="email"', false);
         $this->post(route('invite.accept'), ['token' => $token, 'email' => $user->email, 'password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
         $this->post(route('invite.accept'), ['token' => $token, 'email' => $user->email, 'password' => 'Layan12345', 'password_confirmation' => 'Layan12345'])
             ->assertRedirect(route('dashboard'));

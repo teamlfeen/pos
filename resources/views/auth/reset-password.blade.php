@@ -33,11 +33,18 @@
         <form method="POST" action="{{ $invite ? route('invite.accept') : route('password.update') }}" class="card space-y-4">
             @csrf
             <input type="hidden" name="token" value="{{ $token }}">
+            @if ($invite || $email !== '')
+                {{-- البريد يأتي من الرابط نفسه (والرمز مرتبط به)، فلا حقل له --}}
+                <input type="hidden" name="email" value="{{ old('email', $email) }}">
+                @unless ($invite)<p class="text-sm text-slate-500">{{ __('الحساب:') }} <span dir="ltr" class="font-medium text-slate-700 dark:text-slate-200">{{ $email }}</span></p>@endunless
+                @error('email')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+            @else
             <div>
                 <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
-                <input id="email" name="email" type="email" value="{{ old('email', $email) }}" class="input" required dir="ltr" @readonly($invite)>
+                <input id="email" name="email" type="email" value="{{ old('email', $email) }}" class="input" required dir="ltr">
                 @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
+            @endif
             <div>
                 <label class="label" for="password">{{ $invite ? __('كلمة المرور') : __('كلمة المرور الجديدة') }}</label>
                 <input id="password" name="password" type="password" class="input" required autofocus autocomplete="new-password" dir="ltr">

@@ -37,7 +37,8 @@ class PasswordResetTest extends TestCase
         });
 
         $user->createToken('app');
-        $this->get('/reset-password/'.$token.'?email=trial@sabeel.test')->assertOk()->assertSee('trial@sabeel.test');
+        $this->get('/reset-password/'.$token.'?email=trial@sabeel.test')->assertOk()->assertSee('trial@sabeel.test')->assertDontSee('id="email"', false);
+        $this->get('/reset-password/'.$token)->assertOk()->assertSee('id="email"', false); // رابط بلا بريد: الخانة تظهر
         $this->post('/reset-password', ['token' => $token, 'email' => 'trial@sabeel.test', 'password' => 'NewPass123', 'password_confirmation' => 'NewPass123'])
             ->assertRedirect('/login')->assertSessionHas('status');
         $this->assertTrue(Hash::check('NewPass123', $user->fresh()->password));
