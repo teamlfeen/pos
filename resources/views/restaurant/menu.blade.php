@@ -1,4 +1,4 @@
-@php $f = fn ($v) => number_format((float) $v, 2); @endphp
+@php $f = fn ($v) => number_format((float) $v, 2); $brand = $est->brand_name ?: $est->name; @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
-    <title>{{ $est->name }} — {{ __('قائمة الطعام') }}</title>
+    <title>{{ $brand }} — {{ __('قائمة الطعام') }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -20,13 +20,17 @@
             @if ($logo)
                 <img src="{{ $logo }}" alt="" class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
             @else
-                <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr($est->name, 0, 1) }}</div>
+                <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr($brand, 0, 1) }}</div>
             @endif
             <div class="min-w-0 flex-1">
-                <h1 class="truncate text-lg font-bold leading-6">{{ $est->name }}</h1>
+                <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
                 <div class="truncate text-xs text-slate-500">{{ $table->name }}@if ($table->area) · {{ $table->area }}@endif</div>
             </div>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
+        </div>
+        <div class="mx-auto max-w-3xl px-4 pb-2">
+            <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
+            <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
         </div>
         @if (count($menu) > 1)
             <nav class="mx-auto flex max-w-3xl gap-2 overflow-x-auto px-4 pb-3" aria-label="{{ __('التصنيفات') }}" id="mCats">
@@ -39,6 +43,21 @@
 
     <main class="mx-auto max-w-3xl px-4 py-4">
         <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
+        <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>
+
+        @if ($popular)
+            <section id="mTop" class="mb-6">
+                <h2 class="mb-2 text-lg font-bold">{{ __('الأكثر طلبًا') }}</h2>
+                <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+                    @foreach ($popular as $p)
+                        <button type="button" data-p="{{ $p['id'] }}" @disabled(! $ordering) class="w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-white text-start dark:bg-slate-900">
+                            @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                            <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $f($p['price']) }} ⃁</b></div>
+                        </button>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         @forelse ($menu as $i => $c)
             <section id="c{{ $i }}" class="mb-6 scroll-mt-32">
@@ -82,6 +101,7 @@
     {{-- الصنف: الإضافات والكمية والملاحظة --}}
     <dialog id="mItem" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
         <form method="dialog" id="mItemForm">
+            <img id="mItemImg" alt="" class="hidden h-52 w-full object-cover">
             <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><p id="mItemDesc" class="text-sm text-slate-500"></p></div>
                 <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
@@ -171,7 +191,8 @@
             // نافذة الصنف: كل مجموعة إضافات بخياراتها (واحد فقط = اختيار واحد، وإلا مربعات)
             function openItem(id) {
                 cur = MENU[id]; qty = 1;
-                $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || ''; $('mNote').value = ''; $('mItemErr').classList.add('hidden');
+                $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
+                $('mItemImg').classList.toggle('hidden', !cur.img); if (cur.img) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
                     return `<fieldset data-g="${g.id}"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
@@ -251,6 +272,19 @@
                 });
             }), {rootMargin: '-140px 0px -60% 0px'}) : null;
             document.querySelectorAll('main section[id^=c]').forEach(s => io?.observe(s));
+            // البحث: يطابق الكلمات بأي ترتيب في الاسم والوصف (بتوحيد الهمزات والتاء المربوطة والألف المقصورة)
+            const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
+            $('mQ').addEventListener('input', () => {
+                const words = norm($('mQ').value).split(' ').filter(Boolean);
+                let any = false;
+                document.querySelectorAll('main section[id^=c]').forEach(sec => {
+                    let shown = 0;
+                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '')), ok = words.every(w => hay.includes(w)); b.classList.toggle('hidden', !ok); b.classList.toggle('flex', ok); shown += ok; });
+                    sec.classList.toggle('hidden', !shown); any ||= shown > 0;
+                });
+                $('mTop')?.classList.toggle('hidden', words.length > 0);
+                $('mNone').classList.toggle('hidden', any);
+            });
             paintCart(); status();
             setInterval(() => { if (!document.hidden) status(); }, 15000);
             return {cart: () => { paintCart(); $('mCart').showModal(); }};

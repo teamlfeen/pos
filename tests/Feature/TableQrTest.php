@@ -178,6 +178,20 @@ class TableQrTest extends TestCase
         $this->get('/t/'.$t->qr_token)->assertSee('يصل المطبخ بعد الدفع', false);
     }
 
+    public function test_menu_shows_the_most_ordered_items_of_the_branch(): void
+    {
+        $t = $this->table();
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertDontSee('الأكثر طلبًا')->assertSee('ابحث في القائمة');
+        app(\App\Services\RegisterSessionService::class)->open($this->register, 0, $this->owner);
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->juice->id, 'quantity' => 3]], 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['service' => 'dine_in', 'items' => [['product_id' => $this->juice->id, 'quantity' => 3]]],
+        ])->assertCreated();
+        auth()->logout();
+        \Illuminate\Support\Facades\Cache::forget('menu.popular.'.$this->register->branch_id);
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSeeInOrder(['الأكثر طلبًا', 'عصير برتقال', 'برجر لحم']);
+    }
+
     public function test_guest_order_is_validated(): void
     {
         $t = $this->table();

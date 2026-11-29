@@ -21,10 +21,13 @@ class TableMenuController extends Controller
     {
         $table = $this->table($token);
         $est = $table->branch->establishment;
+        $menu = $this->requests->menu($table->branch);
+        $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
 
         return view('restaurant.menu', [
+            'popular' => collect(TableRequests::popular($table->branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
             'table' => $table, 'branch' => $table->branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'],
-            'menu' => $this->requests->menu($table->branch), 'ordering' => TableRequests::ordering($table->branch), 'direct' => TableRequests::mode($table->branch) === 'auto',
+            'menu' => $menu, 'ordering' => TableRequests::ordering($table->branch), 'direct' => TableRequests::mode($table->branch) === 'auto',
         ]);
     }
 

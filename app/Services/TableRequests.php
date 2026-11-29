@@ -90,6 +90,17 @@ class TableRequests
         return $menu;
     }
 
+    /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات) */
+    public static function popular(Branch $branch, int $limit = 8): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember('menu.popular.'.$branch->id, 600, fn () => DB::table('invoice_items')
+            ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where('invoices.branch_id', $branch->id)->where('invoices.status', 'issued')->whereNull('invoices.original_invoice_id')
+            ->where('invoices.issued_at', '>=', now()->subDays(30))
+            ->groupBy('invoice_items.product_id')->orderByRaw('SUM(invoice_items.quantity) DESC')->limit($limit)
+            ->pluck('invoice_items.product_id')->map(fn ($id) => (int) $id)->all());
+    }
+
     /** طلب أصناف من الضيف: يُتحقق من الأصناف والإضافات والنفاد، ويُحفظ بانتظار التأكيد */
     public function order(DiningTable $table, array $data): TableRequest
     {
