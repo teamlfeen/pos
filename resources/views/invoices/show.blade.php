@@ -6,18 +6,32 @@
         @if ($canReturn)<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-return').showModal()">{{ __('مرتجع (إشعار دائن)') }}</button>@endif
         <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary">{{ __('طباعة') }}</a>
     </x-slot:actions>
+    @php
+        $tz = config('app.display_timezone');
+        $onCredit = (float) $invoice->payments->where('method', 'credit')->sum('amount');
+        $paidNow = (float) $invoice->payments->where('method', '!=', 'credit')->sum('amount');
+        // أصناف الفاتورة حسب مكان الصرف (0 = تُسلَّم من نقطة البيع مباشرة)، بترتيب أوامر الفسح
+        $ownWh = $invoice->location?->type === 'warehouse';
+        $byPlace = $invoice->items->groupBy(fn ($i) => $i->product_id && ($i->location_id || $ownWh) ? (int) ($i->location_id ?: $invoice->location_id) : 0);
+        $grouped = $isSale && $byPlace->keys()->contains(fn ($k) => $k > 0);
+        $order = $releaseGroups->map(fn ($g) => $g['location']->id)->merge($byPlace->keys()->filter()->sort())->unique()->push(0);
+        $cols = 5 + ($taxFree ? 0 : 1) + ($isSale ? 1 : 0);
+        $deliveredCount = $invoice->releaseSlips->whereNotNull('delivered_at')->whereIn('location_id', $releaseGroups->map(fn ($g) => $g['location']->id))->count();
+    @endphp
     <div class="grid gap-6 xl:grid-cols-3">
         <div class="min-w-0 space-y-4 xl:col-span-2">
-            <div class="card">
+            <div class="card space-y-4">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-sm text-slate-500">{{ __($view['title']) }}</div>
                         <div class="text-2xl font-bold" dir="ltr">{{ $invoice->number }}</div>
-                        <div class="mt-1 text-sm text-slate-500">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@if ($due = $invoice->dueBadge()) · <span @class(['badge', 'badge-'.$due[0] => $due[0]])>{{ $due[1] }}</span>@endif · {{ $invoice->branch->name }} · {{ $invoice->cashRegister?->name }} · {{ $invoice->user->name }}@if ($invoice->discount_approved_by) · <span title="{{ __('الخصم فوق حد الكاشير') }}">🔑 {{ __('خصم بموافقة :name', ['name' => $invoice->discountApprover?->name]) }}</span>@endif</div>
-                        @if ($invoice->notes)<div class="mt-2 whitespace-pre-line rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span class="text-slate-500">{{ __('ملاحظة:') }}</span> {{ $invoice->notes }}</div>@endif
-                        @if ($invoice->offline_at)<div class="mt-1"><span class="badge whitespace-nowrap" title="{{ __('بِيعت والجهاز غير متصل، وصدر رقمها عند المزامنة') }}">{{ __('بدون اتصال') }} · {{ __('تزامنت') }} <bdi dir="ltr">{{ $invoice->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi></span></div>@endif
-                        @if ($deposit)<div class="mt-1 text-sm">{{ __('العربون') }} <a class="text-brand-600" dir="ltr" href="{{ route('deposits.voucher', $deposit) }}">{{ $deposit->number }}</a> · {{ __('المتبقي') }} {{ V::money($deposit->remaining()) }}</div>@endif
-                        @if ($invoice->originalInvoice)<div class="mt-1 text-sm">{{ __($view['originalLabel']) }} <a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></div>@endif
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            @if ($due = $invoice->dueBadge())<span @class(['badge', 'badge-'.$due[0] => $due[0]])>{{ $due[1] }}</span>@endif
+                            @if ($creditNotes->isNotEmpty())<span class="badge badge-warn">{{ __('عليها مرتجع') }}</span>@endif
+                            @if ($releaseGroups->isNotEmpty())<span @class(['badge', 'badge-good' => $deliveredCount === $releaseGroups->count(), 'badge-warn' => $deliveredCount < $releaseGroups->count()])>{{ $deliveredCount === $releaseGroups->count() ? __('سُلّمت كل الأصناف') : __('الفسح: سُلّم :d من :n', ['d' => $deliveredCount, 'n' => $releaseGroups->count()]) }}</span>@endif
+                            @if ($invoice->offline_at)<span class="badge whitespace-nowrap" title="{{ __('بِيعت والجهاز غير متصل، وصدر رقمها عند المزامنة') }}">{{ __('بدون اتصال') }} · {{ __('تزامنت') }} <bdi dir="ltr">{{ $invoice->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></span>@endif
+                            @if ($invoice->discount_approved_by)<span class="badge" title="{{ __('الخصم فوق حد الكاشير') }}">🔑 {{ __('خصم بموافقة :name', ['name' => $invoice->discountApprover?->name]) }}</span>@endif
+                        </div>
                     </div>
                     <div class="text-end">
                         <div class="text-sm text-slate-500">{{ __('الإجمالي') }}</div>
@@ -25,7 +39,24 @@
                         @unless ($taxFree)<div class="text-sm text-slate-500">{{ __('ضريبة') }} {{ V::money($invoice->vat) }}</div>@endunless
                     </div>
                 </div>
-                <div class="mt-4 text-sm">{{ __('العميل:') }} <b>{{ $invoice->buyer_name ?? __('عميل نقدي') }}</b> @if ($invoice->buyer_vat_number)<span class="text-slate-500">· {{ __('ض') }} {{ $invoice->buyer_vat_number }}</span>@endif</div>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3 dark:border-slate-800">
+                    <div><dt class="text-xs text-slate-500">{{ __('العميل') }}</dt><dd class="font-semibold">@if ($invoice->party)<button type="button" class="text-start hover:underline" data-peek="{{ route('parties.show', [$invoice->party, 'as' => 'customer']) }}">{{ $invoice->buyer_name ?? $invoice->party->name }}</button>@else{{ $invoice->buyer_name ?? __('عميل نقدي') }}@endif @if ($invoice->party?->phone)<div class="text-xs font-normal text-slate-500" dir="ltr">{{ $invoice->party->phone }}</div>@endif</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('التاريخ') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->issued_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('الفرع') }}</dt><dd>{{ $invoice->branch->name }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('الصندوق') }}</dt><dd>{{ $invoice->cashRegister?->name ?? '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('البائع') }}</dt><dd>{{ $invoice->user->name }}</dd></div>
+                    @if ($invoice->buyer_vat_number)<div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي للعميل') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->buyer_vat_number }}</dd></div>@endif
+                    @if ($invoice->due_date)<div><dt class="text-xs text-slate-500">{{ __('تاريخ الاستحقاق') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->due_date->format('Y-m-d') }}</dd></div>@endif
+                    @if ($deposit)<div><dt class="text-xs text-slate-500">{{ __('العربون') }}</dt><dd><a class="text-brand-600" dir="ltr" href="{{ route('deposits.voucher', $deposit) }}">{{ $deposit->number }}</a> · {{ __('المتبقي') }} {{ V::money($deposit->remaining()) }}</dd></div>@endif
+                    @if ($invoice->originalInvoice)<div><dt class="text-xs text-slate-500">{{ __($view['originalLabel']) }}</dt><dd><a class="text-brand-600" dir="ltr" href="{{ route('invoices.show', $invoice->originalInvoice) }}">{{ $invoice->originalInvoice->number }}</a></dd></div>@endif
+                </dl>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    @if ((float) $invoice->discount > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('الخصم') }}</div><div class="font-bold tabular-nums">{{ V::money($invoice->discount) }}</div></div>@endif
+                    <div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('المدفوع') }}</div><div class="font-bold tabular-nums">{{ V::money($paidNow) }}</div></div>
+                    @if ($onCredit > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('آجل على العميل') }}</div><div class="font-bold tabular-nums">{{ V::money($onCredit) }}</div></div>@endif
+                    @if ((float) $invoice->change_due > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('الباقي للعميل') }}</div><div class="font-bold tabular-nums">{{ V::money($invoice->change_due) }}</div></div>@endif
+                </div>
+                @if ($invoice->notes)<div class="whitespace-pre-line rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span class="text-slate-500">{{ __('ملاحظة:') }}</span> {{ $invoice->notes }}</div>@endif
             </div>
 
             <div class="card min-w-0 !pt-2" data-tabs="invoice">
@@ -38,12 +69,60 @@
                 </div>
 
                 <section data-panel="items" role="tabpanel" class="overflow-x-auto">
+                @if ($grouped)
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2" id="release-slips">
+                        <p class="text-xs text-slate-500">{{ __('الأصناف مجمّعة حسب مكان صرفها. لكل مكان أمر فسح يستلم به العميل أصنافه، ويُسجَّل تسليمه هنا.') }}</p>
+                        @if ($releaseGroups->count() > 1)<a href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('طباعة كل أوامر الفسح (A4)') }}</a>@endif
+                    </div>
+                @endif
                 <table class="table">
                     <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الكمية') }}</th><th>{{ $taxFree ? __('السعر') : __('السعر قبل الضريبة') }}</th><th>{{ __('الخصم') }}</th>@unless ($taxFree)<th>{{ __('الضريبة') }}</th>@endunless<th class="text-end">{{ __('الإجمالي') }}</th>@if ($isSale)<th>{{ __('مُرتجع') }}</th>@endif</tr></thead>
+                    @foreach ($grouped ? $order : [null] as $placeId)
+                    @php $rows = $placeId === null ? $invoice->items : ($byPlace[$placeId] ?? collect()); @endphp
+                    @continue($rows->isEmpty())
                     <tbody>
-                    @foreach ($invoice->items as $item)
+                    @if ($grouped)
+                        @php
+                            $g = $releaseGroups->first(fn ($g) => $g['location']->id === $placeId);
+                            $place = $g['location'] ?? $rows->first()->location;
+                            $slip = $placeId ? $invoice->releaseSlips->firstWhere('location_id', $placeId) : null;
+                        @endphp
+                        <tr class="bg-slate-50 dark:bg-slate-800/50" data-release="{{ $placeId }}">
+                            <td colspan="{{ $cols }}" class="!py-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        @if ($placeId)
+                                            <div class="font-semibold">📦 {{ $place?->name ?? __('مكان صرف') }} @if ($place?->branch)<span class="text-xs font-normal text-slate-500">· {{ $place->branch->name }}</span>@endif</div>
+                                            <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                                @if ($slip)<span>{{ __('أمر الفسح') }} <bdi dir="ltr" class="font-semibold text-slate-700 dark:text-slate-300">{{ $slip->number }}</bdi></span>@if ($slip->prints)<span title="{{ __('آخر طباعة') }} {{ $slip->last_printed_at?->timezone($tz)->format('Y-m-d H:i') }}">· {{ __('طُبع :n', ['n' => $slip->prints]) }}</span>@endif @else<span>{{ __('لم يُطبع أمر الفسح بعد') }}</span>@endif
+                                                @if (! $g)<span class="badge">{{ __('أُرجعت كل أصنافه') }}</span>
+                                                @elseif ($slip?->delivered_at)<span class="badge badge-good" title="{{ $slip->deliverer?->name }}">✓ {{ __('سُلّم') }}&nbsp;·&nbsp;<bdi dir="ltr">{{ $slip->delivered_at->timezone($tz)->format('m-d H:i') }}</bdi>@if ($slip->received_by) · {{ __('استلمه :name', ['name' => $slip->received_by]) }}@endif</span>
+                                                @else<span class="badge badge-warn">{{ __('بانتظار التسليم') }}</span>@endif
+                                            </div>
+                                        @else
+                                            <div class="font-semibold">{{ __('تُسلَّم من نقطة البيع') }}</div>
+                                            <div class="text-xs text-slate-500">{{ __('بلا أمر فسح') }}</div>
+                                        @endif
+                                    </div>
+                                    @if ($g)
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $placeId, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('حرارية 80') }}</a>
+                                            <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $placeId, 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('حرارية 58') }}</a>
+                                            <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $placeId, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a>
+                                            @if (! $slip?->delivered_at)
+                                                <button type="button" class="btn btn-primary !px-3 !py-1 text-xs" onclick="deliverRelease({{ $placeId }}, @js($place->name))">{{ __('تسليم') }}</button>
+                                            @elsecan('approve')
+                                                <form method="POST" action="{{ route('invoices.release-deliver', $invoice) }}">@csrf<input type="hidden" name="location" value="{{ $placeId }}"><input type="hidden" name="delivered" value="0"><button class="btn btn-ghost !px-3 !py-1 text-xs" onclick="return confirm(@js(__('إلغاء تسليم أصناف هذا المكان؟')))">{{ __('إلغاء التسليم') }}</button></form>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @endif
+                    @foreach ($rows as $item)
                         <tr>
-                            <td>{{ $item->name }}@if ($item->description)<div class="max-w-md whitespace-pre-line text-xs text-slate-500">{{ $item->description }}</div>@endif @if ($item->location)<div class="text-xs text-slate-500">📦 {{ __('يُصرف من :place', ['place' => $item->location->name.($item->location->branch?->name ? ' · '.$item->location->branch->name : '')]) }}</div>@endif @if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
+                            <td class="min-w-56">{{ $item->name }}@if ($item->description)<div class="max-w-md whitespace-pre-line text-xs text-slate-500">{{ $item->description }}</div>@endif @if ($item->location && ! $grouped)<div class="text-xs text-slate-500">📦 {{ __('يُصرف من :place', ['place' => $item->location->name.($item->location->branch?->name ? ' · '.$item->location->branch->name : '')]) }}</div>@endif @if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
                             <td class="tabular-nums whitespace-nowrap">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>
@@ -53,6 +132,7 @@
                         </tr>
                     @endforeach
                     </tbody>
+                    @endforeach
                 </table>
                 </section>
 
@@ -121,35 +201,24 @@
         </div>
 
         <div class="space-y-4">
-            @if ($releaseGroups->isNotEmpty())
-                <div class="card space-y-3" id="release-slips">
-                    <div>
-                        <div class="font-bold">{{ __('أوراق الفسح') }}</div>
-                        <p class="text-xs text-slate-500">{{ __('يستلم بها العميل الأصناف من مكان صرفها، ورقة لكل مكان.') }}</p>
-                    </div>
-                    @foreach ($releaseGroups as $g)
-                        @php $slip = $invoice->releaseSlips->firstWhere('location_id', $g['location']->id); @endphp
-                        <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                            <div class="font-semibold">{{ $g['location']->name }}</div>
-                            <div class="text-xs text-slate-500">{{ $g['location']->branch?->name }} · {{ __('عدد الأصناف :n', ['n' => $g['items']->count()]) }}</div>
-                            @if ($slip)<div class="mt-1 text-xs text-slate-500" title="{{ __('آخر طباعة') }} {{ $slip->last_printed_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}"><bdi dir="ltr" class="font-semibold text-slate-700 dark:text-slate-300">{{ $slip->number }}</bdi> · {{ __('طُبعت :n', ['n' => $slip->prints]) }}</div>@endif
-                            <div class="mt-2 grid grid-cols-2 gap-2">
-                                <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $g['location']->id, 'format' => 'thermal']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('حرارية') }}</a>
-                                <a href="{{ route('invoices.release-slip', [$invoice, 'location' => $g['location']->id, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">A4</a>
-                            </div>
-                        </div>
-                    @endforeach
-                    @if ($releaseGroups->count() > 1)<a href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost w-full text-sm">{{ __('طباعة كل الأوراق (A4)') }}</a>@endif
-                </div>
-            @endif
-            <div class="card space-y-2">
+            <div class="card space-y-3">
                 <div class="font-bold">{{ __('إخراج الفاتورة') }}</div>
-                <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary w-full">{{ __('طباعة حرارية 80 ملم') }}</a>
-                <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost w-full">{{ __('طباعة حرارية 58 ملم') }}</a>
-                <a href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost w-full">{{ __('طباعة A4') }}</a>
-                <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" class="btn btn-ghost w-full">PDF (A4)</a>
-                <a href="{{ route('invoices.pdf', [$invoice, 'format' => '80']) }}" target="_blank" class="btn btn-ghost w-full">{{ __('PDF حراري') }}</a>
-                <div class="pt-2">
+                <div>
+                    <div class="label">{{ __('طباعة') }}</div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank" class="btn btn-primary !px-2 text-sm">{{ __('حرارية 80') }}</a>
+                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">{{ __('حرارية 58') }}</a>
+                        <a href="{{ route('invoices.print', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !px-2 text-sm">A4</a>
+                    </div>
+                </div>
+                <div>
+                    <div class="label">{{ __('تنزيل PDF') }}</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" class="btn btn-ghost text-sm">A4</a>
+                        <a href="{{ route('invoices.pdf', [$invoice, 'format' => '80']) }}" target="_blank" class="btn btn-ghost text-sm">{{ __('حراري') }}</a>
+                    </div>
+                </div>
+                <div class="border-t border-slate-100 pt-3 dark:border-slate-800">
                     <label class="label">{{ __('الرابط العام للعميل') }}</label>
                     <div class="flex gap-2">
                         <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
@@ -165,6 +234,27 @@
             </div>
         </div>
     </div>
+
+    @if ($releaseGroups->isNotEmpty())
+        <dialog id="dlg-deliver" class="{{ $dlgClass }}">
+            <form method="POST" action="{{ route('invoices.release-deliver', $invoice) }}" class="space-y-3 p-6">
+                @csrf
+                <input type="hidden" name="location"><input type="hidden" name="delivered" value="1">
+                <div class="flex items-center justify-between gap-3"><h3 class="text-lg font-bold">{{ __('تسليم الأصناف') }} — <span data-place></span></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <p class="text-sm text-slate-500">{{ __('يُسجَّل أن العميل استلم أصناف هذا المكان، مع وقت التسليم واسم من سلّمها.') }}</p>
+                <div><label class="label">{{ __('اسم المستلم (اختياري)') }}</label><input name="received_by" class="input" maxlength="120" value="{{ $invoice->buyer_name }}"></div>
+                <button class="btn btn-primary w-full">{{ __('تأكيد التسليم') }}</button>
+            </form>
+        </dialog>
+        <script>
+            function deliverRelease(id, name) {
+                const d = document.getElementById('dlg-deliver');
+                d.querySelector('[name=location]').value = id;
+                d.querySelector('[data-place]').textContent = name;
+                d.showModal();
+            }
+        </script>
+    @endif
 
     @if ($canReturn)
         <dialog id="dlg-return" class="{{ $dlgClass }}">

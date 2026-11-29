@@ -279,6 +279,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('/invoices/{invoice}/release-slip', [InvoiceController::class, 'releaseSlip'])->name('invoices.release-slip');
+    Route::post('/invoices/{invoice}/release-slip/deliver', [InvoiceController::class, 'deliverRelease'])->name('invoices.release-deliver');
     Route::get('/invoices/{invoice}/zatca.xml', [ZatcaController::class, 'xml'])->name('invoices.zatca-xml');
     Route::post('/invoices/{invoice}/zatca/resubmit', [ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
     Route::post('/invoices/{invoice}/returns', [InvoiceController::class, 'storeReturn'])->name('invoices.returns');

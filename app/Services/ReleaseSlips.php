@@ -50,19 +50,38 @@ class ReleaseSlips
     public static function printed(Invoice $invoice, Location $location, User $user): ReleaseSlip
     {
         return DB::transaction(function () use ($invoice, $location, $user) {
-            $slip = ReleaseSlip::where(['invoice_id' => $invoice->id, 'location_id' => $location->id])->lockForUpdate()->first()
-                ?? ReleaseSlip::create([
-                    'establishment_id' => $invoice->establishment_id,
-                    'invoice_id' => $invoice->id,
-                    'location_id' => $location->id,
-                    'number' => DocumentNumber::next($invoice->establishment_id, $location->branch_id, 'release_slip', $location->branch?->code),
-                ]);
+            $slip = self::slip($invoice, $location);
             $slip->forceFill([
                 'prints' => $slip->prints + 1,
                 'first_printed_at' => $slip->first_printed_at ?? now(),
                 'last_printed_at' => now(),
                 'printed_by' => $user->id,
             ])->save();
+
+            return $slip;
+        });
+    }
+
+    /** الورقة برقمها الثابت (تُنشأ أول مرة تُطبع أو تُسلَّم) — داخل معاملة */
+    private static function slip(Invoice $invoice, Location $location): ReleaseSlip
+    {
+        return ReleaseSlip::where(['invoice_id' => $invoice->id, 'location_id' => $location->id])->lockForUpdate()->first()
+            ?? ReleaseSlip::create([
+                'establishment_id' => $invoice->establishment_id,
+                'invoice_id' => $invoice->id,
+                'location_id' => $location->id,
+                'number' => DocumentNumber::next($invoice->establishment_id, $location->branch_id, 'release_slip', $location->branch?->code),
+            ]);
+    }
+
+    /** تسليم أصناف المكان للعميل (أو التراجع عنه بـ $delivered = false) */
+    public static function deliver(Invoice $invoice, Location $location, User $user, bool $delivered = true, ?string $receivedBy = null): ReleaseSlip
+    {
+        return DB::transaction(function () use ($invoice, $location, $user, $delivered, $receivedBy) {
+            $slip = self::slip($invoice, $location);
+            $slip->forceFill($delivered
+                ? ['delivered_at' => now(), 'delivered_by' => $user->id, 'received_by' => $receivedBy ?: null]
+                : ['delivered_at' => null, 'delivered_by' => null, 'received_by' => null])->save();
 
             return $slip;
         });

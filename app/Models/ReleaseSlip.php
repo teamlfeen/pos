@@ -12,7 +12,7 @@ class ReleaseSlip extends Model
 
     protected function casts(): array
     {
-        return ['first_printed_at' => 'datetime', 'last_printed_at' => 'datetime'];
+        return ['first_printed_at' => 'datetime', 'last_printed_at' => 'datetime', 'delivered_at' => 'datetime'];
     }
 
     public function invoice(): BelongsTo
@@ -23,6 +23,11 @@ class ReleaseSlip extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    public function deliverer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivered_by');
     }
 
     public function printer(): BelongsTo

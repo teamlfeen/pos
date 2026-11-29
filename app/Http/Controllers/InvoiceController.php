@@ -108,6 +108,25 @@ class InvoiceController extends Controller
         ]);
     }
 
+    /** تسليم أصناف مكان صرف للعميل؛ التراجع عن التسليم لصاحب صلاحية الموافقة */
+    public function deliverRelease(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $data = $request->validate([
+            'location' => ['required', 'integer'],
+            'delivered' => ['required', 'boolean'],
+            'received_by' => ['nullable', 'string', 'max:120'],
+        ]);
+        $group = ReleaseSlips::for($invoice)->firstWhere('location.id', (int) $data['location']);
+        abort_unless($group, 404);
+        $delivered = (bool) $data['delivered'];
+        abort_if(! $delivered && ! $request->user()->can('approve'), 403);
+        ReleaseSlips::deliver($invoice, $group['location'], $request->user(), $delivered, $data['received_by'] ?? null);
+
+        return redirect()->to(route('invoices.show', $invoice).'#tab-items')
+            ->with('status', $delivered ? __('سُلّمت أصناف :place.', ['place' => $group['location']->name]) : __('أُلغي تسليم أصناف :place.', ['place' => $group['location']->name]));
+    }
+
     /** ورقة الفسح: ?location= لمكان واحد (بدونه كل الأماكن)، وformat=a4|thermal و width=58|80 */
     public function releaseSlip(Request $request, Invoice $invoice): View
     {

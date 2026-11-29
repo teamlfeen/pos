@@ -134,7 +134,37 @@ class ReleaseSlipTest extends TestCase
 
         // الفاتورة تعرض الورقة ومكان الصرف
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
-            ->assertSee('أوراق الفسح')->assertSee('يُصرف من')->assertSee($slip->number);
+            ->assertSee('مجمّعة حسب مكان صرفها')->assertSee('تُسلَّم من نقطة البيع')->assertSee($slip->number)->assertSee('بانتظار التسليم');
+    }
+
+    public function test_release_group_is_delivered_and_only_approvers_undo_it(): void
+    {
+        $this->sell([
+            ['product_id' => $this->product->id, 'quantity' => 3, 'location_id' => $this->warehouse->id],
+            ['product_id' => $this->other->id, 'quantity' => 2],
+        ])->assertCreated();
+        $invoice = Invoice::latest('id')->first();
+        $url = route('invoices.release-deliver', $invoice);
+
+        // التسليم بلا طباعة سابقة ينشئ الورقة برقمها دون أن يُحسب طباعة
+        $this->actingAs($this->owner)->post($url, ['location' => $this->warehouse->id, 'delivered' => 1, 'received_by' => 'سالم'])->assertRedirect();
+        $slip = ReleaseSlip::where('invoice_id', $invoice->id)->firstOrFail();
+        $this->assertNotNull($slip->delivered_at);
+        $this->assertSame($this->owner->id, $slip->delivered_by);
+        $this->assertSame('سالم', $slip->received_by);
+        $this->assertSame(0, $slip->prints);
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
+            ->assertSee('سُلّمت كل الأصناف')->assertSee('استلمه سالم')->assertSee('إلغاء التسليم');
+
+        // مكان بلا أصناف للفسح (موقع الصندوق) مرفوض
+        $this->actingAs($this->owner)->post($url, ['location' => $this->register->location_id, 'delivered' => 1])->assertNotFound();
+
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->actingAs($cashier)->post($url, ['location' => $this->warehouse->id, 'delivered' => 0])->assertForbidden();
+
+        $this->actingAs($this->owner)->post($url, ['location' => $this->warehouse->id, 'delivered' => 0])->assertRedirect();
+        $this->assertNull($slip->fresh()->delivered_at);
+        $this->assertNull($slip->fresh()->received_by);
     }
 
     public function test_invoice_without_release_lines_has_no_slip_page(): void
