@@ -3,6 +3,7 @@
 namespace App\Wallet;
 
 use App\Models\Establishment;
+use App\Support\LogoBackground;
 use Illuminate\Support\Facades\Storage;
 
 /** صور البطاقة من شعار المنشأة (أو أيقونة المنصة الداكنة إن لم يُرفع، لأن mark.png أبيض): أيقونة مربعة وشعار عريض، PNG بخلفية بيضاء */
@@ -54,9 +55,15 @@ class Images
         return (string) file_get_contents(public_path($square ? 'brand/apple-touch-icon.png' : 'brand/logo.png'));
     }
 
-    /** شعار البطاقة الداكنة: الشعار داخل مربع أبيض بزوايا مستديرة، وخارجه شفاف (يظهر أي شعار على الخلفية السوداء) */
+    /**
+     * شعار البطاقة الداكنة: الشعار أحادي اللون يظهر أبيض بلا خلفية ولا إطار (طلب حسن)،
+     * والملوّن داخل مربع أبيض بزوايا مستديرة وخارجه شفاف (حتى لا يضيع على الخلفية السوداء).
+     */
     private static function tile(Establishment $est, int $size): string
     {
+        if ($est->logoMono() && ($white = LogoBackground::invert(self::source($est, true)))) {
+            return self::transparentFit($white, $size);
+        }
         $ss = 4;
         $big = $size * $ss;
         $canvas = imagecreatetruecolor($big, $big);
@@ -80,6 +87,24 @@ class Images
         imagecopyresampled($out, $canvas, 0, 0, 0, 0, $size, $size, $big, $big);
         ob_start();
         imagepng($out);
+
+        return (string) ob_get_clean();
+    }
+
+    /** الشعار في وسط مربع شفاف بنسبة أبعاده */
+    private static function transparentFit(string $bytes, int $size): string
+    {
+        $src = imagecreatefromstring($bytes);
+        $canvas = imagecreatetruecolor($size, $size);
+        imagesavealpha($canvas, true);
+        imagealphablending($canvas, false);
+        imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 0, 0, 0, 127));
+        [$sw, $sh] = [imagesx($src), imagesy($src)];
+        $scale = min($size * 0.96 / $sw, $size * 0.96 / $sh);
+        [$dw, $dh] = [max(1, (int) round($sw * $scale)), max(1, (int) round($sh * $scale))];
+        imagecopyresampled($canvas, $src, intdiv($size - $dw, 2), intdiv($size - $dh, 2), 0, 0, $dw, $dh, $sw, $sh);
+        ob_start();
+        imagepng($canvas);
 
         return (string) ob_get_clean();
     }

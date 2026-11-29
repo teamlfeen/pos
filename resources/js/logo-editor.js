@@ -61,7 +61,7 @@ function build() {
                     </figure>
                     <figure>
                         <div class="flex h-14 items-center gap-2 rounded-xl bg-black px-3 text-white" dir="rtl">
-                            <span class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-white p-0.5"><img data-pv="wallet" alt="" class="max-h-full max-w-full object-contain"></span>
+                            <span data-pv-tile class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-white p-0.5"><img data-pv="wallet" alt="" class="max-h-full max-w-full object-contain"></span>
                             <span class="truncate text-xs font-bold" data-pv-name></span>
                         </div>
                         <figcaption class="mt-1 text-xs text-slate-500">${t('بطاقة المحفظة')}</figcaption>
@@ -204,6 +204,22 @@ function cropped(clear, white = false) {
     return cv;
 }
 
+/** أقل من 3% من البكسلات الظاهرة ملوّنة = شعار بلون واحد (LogoBackground::isMonochrome) */
+function isMono(cv) {
+    const step = Math.max(1, Math.floor(Math.max(cv.width, cv.height) / 120));
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let visible = 0, colored = 0;
+    for (let y = 0; y < cv.height; y += step) {
+        for (let x = 0; x < cv.width; x += step) {
+            const i = (y * cv.width + x) * 4;
+            if (d[i + 3] < 54) continue;
+            visible++;
+            if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40) colored++;
+        }
+    }
+    return visible > 0 && colored / visible < 0.03;
+}
+
 let frame = 0;
 function render() {
     cancelAnimationFrame(frame);
@@ -211,6 +227,11 @@ function render() {
         const cv = cropped(dlg.querySelector('[data-clear]').checked);
         const url = cv.toDataURL('image/png');
         previews.forEach((p) => { p.src = url; });
+        // الشعار بلون واحد يظهر أبيض على الداكن وعلى البطاقة بلا مربع (مثل Establishment::logoMono وWallet\Images)
+        const mono = isMono(cv);
+        dlg.querySelector('[data-pv="dark"]').classList.toggle('logo-mono', mono);
+        dlg.querySelector('[data-pv="wallet"]').classList.toggle('invert', mono);
+        dlg.querySelector('[data-pv-tile]').classList.toggle('bg-white', !mono);
         dlg.querySelector('[data-info]').textContent = `${t('المقاس الناتج')}: ${cv.width} × ${cv.height}`;
     });
 }

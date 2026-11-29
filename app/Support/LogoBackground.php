@@ -91,4 +91,52 @@ class LogoBackground
 
         return (string) ob_get_clean();
     }
+
+    /**
+     * شعار بلون واحد (أسود أو رمادي على خلفية شفافة أو بيضاء)؟ يُعكس أبيض في الوضع الداكن وعلى البطاقة السوداء،
+     * والشعار الملوّن يبقى كما هو.
+     */
+    public static function isMonochrome(string $bytes): bool
+    {
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return false;
+        }
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $step = max(1, (int) floor(max($w, $h) / 120));
+        $visible = $colored = 0;
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $c = imagecolorat($img, $x, $y);
+                $a = imageistruecolor($img) ? ($c >> 24) & 0x7F : imagecolorsforindex($img, $c)['alpha'];
+                if ($a > 100) {
+                    continue;
+                }
+                [$r, $g, $b] = imageistruecolor($img) ? [($c >> 16) & 0xFF, ($c >> 8) & 0xFF, $c & 0xFF] : array_values(array_slice(imagecolorsforindex($img, $c), 0, 3));
+                $visible++;
+                if (max($r, $g, $b) - min($r, $g, $b) > 40) {
+                    $colored++;
+                }
+            }
+        }
+
+        return $visible > 0 && $colored / $visible < 0.03;
+    }
+
+    /** نسخة معكوسة (الأسود أبيض) مع إبقاء الشفافية، للشعار أحادي اللون على خلفية داكنة */
+    public static function invert(string $bytes): ?string
+    {
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return null;
+        }
+        imagepalettetotruecolor($img);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        imagefilter($img, IMG_FILTER_NEGATE);
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
+    }
 }

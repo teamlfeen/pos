@@ -200,3 +200,5 @@ div:has(> .label + .relative > [required]) > .label::after { content: ' *'; colo
 
 /* شعار المنشأة بخلفية شفافة: في الوضع الداكن هالة فاتحة رفيعة حتى لا يختفي الشعار الداكن */
 .dark .logo-img, .logo-img:where(.dark *) { filter: drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35)); }
+/* الشعار بلون واحد (Establishment::logoMono): أبيض على الداكن بلا هالة ولا خلفية */
+.dark .logo-img.logo-mono, .logo-img.logo-mono:where(.dark *) { filter: invert(1); }

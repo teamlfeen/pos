@@ -6,6 +6,7 @@
         $brand = $establishment->brand_name ?: $establishment->name;
         $logoPath = $establishment->settings['invoice']['logo'] ?? null;
         $logo = $logoPath ? route('brand.logo', ['v' => substr(md5($logoPath), 0, 8)]) : null;
+        $logoMono = $logo && $establishment->logoMono();
     @endphp
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ $logo ?? asset('brand/apple-touch-icon.png') }}">
@@ -24,7 +25,7 @@
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex min-w-0 items-center gap-3">
-            @if ($logo)<img src="{{ $logo }}" alt="" class="h-11 max-w-28 shrink-0 rounded-lg bg-white object-contain p-1">@endif
+            @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoMono ? 'logo-mono' : '' }} h-11 max-w-28 shrink-0 object-contain">@endif
             <div class="min-w-0">
                 <div class="truncate text-lg font-bold leading-6">{{ $brand }}</div>
                 <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>
@@ -38,15 +39,17 @@
 
     {{-- الانتظار: ترحيب + العروض السارية --}}
     <main id="idle" class="flex flex-1 flex-col items-center justify-center gap-8 p-8 text-center">
-        {{-- الترحيب: الشعار كبيرًا على لوح أبيض (يظهر الشعار الداكن أو بخلفية بيضاء في الوضعين)، ثم اسم البراند --}}
+        {{-- الترحيب: الشعار بلا لوح ولا إطار بجوار اسم البراند وبينهما فاصل (طلب حسن) --}}
         <div class="flex flex-col items-center">
-            @if ($logo)<img src="{{ $logo }}" alt="{{ $brand }}" class="mb-6 h-36 max-w-md rounded-3xl bg-white object-contain p-5 shadow-lg shadow-slate-900/5 ring-1 ring-slate-200 lg:h-44 dark:ring-0">@endif
             <div class="text-xl font-medium tracking-wide text-slate-500">{{ __('أهلًا بك في') }}</div>
-            <div class="mt-2 text-5xl font-black leading-tight lg:text-6xl">{{ $brand }}</div>
-            <div class="mx-auto mt-5 h-1 w-16 rounded-full bg-slate-900 dark:bg-white"></div>
+            <div class="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+                @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoMono ? 'logo-mono' : '' }} h-28 max-w-72 object-contain lg:h-36">
+                    <span class="h-20 w-0.5 rounded-full bg-slate-300 lg:h-24 dark:bg-slate-600" aria-hidden="true"></span>@endif
+                <div class="text-5xl font-black leading-tight lg:text-6xl">{{ $brand }}</div>
+            </div>
         </div>
         {{-- رمز التسجيل: يمسحه العميل بجواله فيسجّل اسمه وجواله، ونقطة البيع تختاره في الفاتورة --}}
-        <div class="flex items-center gap-5 rounded-3xl border border-slate-200 bg-white p-5 text-start dark:border-slate-800 dark:bg-slate-900">
+        <div class="flex items-center gap-5 rounded-3xl bg-white p-5 text-start dark:bg-slate-900">
             <div class="rounded-2xl bg-white p-2" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-40"></div>
             <div class="max-w-xs">
                 <div class="text-2xl font-bold">{{ __('سجّل بجوالك') }}</div>

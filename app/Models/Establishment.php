@@ -26,6 +26,18 @@ class Establishment extends Model
         ];
     }
 
+    /** الشعار المرفوع بلون واحد؟ (يُعكس أبيض على الخلفيات الداكنة: CSS ‎.logo-mono وبطاقة المحفظة) */
+    public function logoMono(): bool
+    {
+        $path = $this->settings['invoice']['logo'] ?? null;
+        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+            return false;
+        }
+
+        return \Illuminate\Support\Facades\Cache::rememberForever('logo-mono:'.md5($path),
+            fn () => \App\Support\LogoBackground::isMonochrome(\Illuminate\Support\Facades\Storage::disk('local')->get($path)));
+    }
+
     public function activities(): HasMany
     {
         return $this->hasMany(Activity::class);

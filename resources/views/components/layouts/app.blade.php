@@ -5,6 +5,7 @@
     @php
         $estLogoPath = auth()->user()?->establishment?->settings['invoice']['logo'] ?? null;
         $estLogo = $estLogoPath ? route('brand.logo', ['v' => substr(md5($estLogoPath), 0, 8)]) : null;
+        $estLogoMono = $estLogo && auth()->user()->establishment->logoMono();
         $estInitial = mb_substr(auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')), 0, 1);
         $letterIcon = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" fill="#fff" text-anchor="middle">'.e($estInitial).'</text></svg>');
     @endphp
@@ -157,7 +158,7 @@
     <div class="side-rail shrink-0 print:hidden">
     <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
-            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img h-12 w-14 shrink-0 object-contain">@endif
+            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
                 @if ($u->establishment?->brand_name && $u->establishment->brand_name !== $u->establishment->name)<div class="truncate text-xs text-slate-500">{{ $u->establishment->name }}</div>@endif
