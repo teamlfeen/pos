@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Attendance extends Model
 {
@@ -25,6 +26,33 @@ class Attendance extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** فترات اليوم مرتبة (الموظف قد يدخل ويخرج أكثر من مرة) */
+    public function punches(): HasMany
+    {
+        return $this->hasMany(AttendancePunch::class)->orderBy('in_at');
+    }
+
+    /** الفترات بصيغة «09:02–13:00 · 17:05–…» بتوقيت العرض */
+    public function periodsLabel(): string
+    {
+        $tz = config('app.display_timezone');
+
+        return $this->punches->map(fn ($p) => $p->in_at->timezone($tz)->format('H:i').'–'.($p->out_at?->timezone($tz)->format('H:i') ?? '…'))->implode(' · ');
+    }
+
+    /** قيم نافذة «دوام يوم» (periods[i][in|out]) */
+    public static function dayForm(string $date, ?self $row): array
+    {
+        $tz = config('app.display_timezone');
+        $v = ['date' => $date, 'note' => $row?->note];
+        foreach ($row?->punches ?? [] as $i => $p) {
+            $v["periods[$i][in]"] = $p->in_at->timezone($tz)->format('H:i');
+            $v["periods[$i][out]"] = $p->out_at?->timezone($tz)->format('H:i');
+        }
+
+        return $v;
     }
 
     public static function minutesLabel(int $m): string

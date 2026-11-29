@@ -24,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -132,7 +133,7 @@ class HrController extends Controller
         }
         $month = $this->month($request->query('month'));
         [$start, $end] = $this->hr->monthRange($month);
-        $rows = $employee->attendances()->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()->keyBy(fn ($a) => $a->date->toDateString());
+        $rows = $employee->attendances()->with('punches')->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()->keyBy(fn ($a) => $a->date->toDateString());
         $leaves = $employee->leaves()->latest('starts_on')->get();
 
         return view('hr.employee', [
@@ -279,6 +280,8 @@ class HrController extends Controller
             'annual_leave_days' => ['required', 'integer', 'min:21', 'max:60'],
             'shift_start' => ['required', 'date_format:H:i'],
             'shift_end' => ['required', 'date_format:H:i', 'different:shift_start'],
+            'shift2_start' => ['nullable', 'date_format:H:i', 'required_with:shift2_end'],
+            'shift2_end' => ['nullable', 'date_format:H:i', 'required_with:shift2_start', 'different:shift2_start'],
             'weekly_off' => ['nullable', 'array'],
             'weekly_off.*' => ['integer', 'between:1,7'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -289,7 +292,15 @@ class HrController extends Controller
             'birth_date.before' => __('عمر الموظف أقل من 15 سنة.'),
             'end_date.required_if' => __('اكتب تاريخ انتهاء الخدمة.'),
             'annual_leave_days.min' => __('الإجازة السنوية 21 يومًا على الأقل (نظام العمل).'),
+            'shift2_start.required_with' => __('اكتب بداية الفترة الثانية.'),
+            'shift2_end.required_with' => __('اكتب نهاية الفترة الثانية.'),
         ]);
+        if (! empty($data['shift2_start'])) {
+            $periods = (new Employee(['shift_start' => $data['shift_start'], 'shift_end' => $data['shift_end'], 'shift2_start' => $data['shift2_start'], 'shift2_end' => $data['shift2_end']]))->shiftPeriods(now());
+            if ($periods[0][0]->diffInMinutes($periods[1][1]) > 24 * 60) {
+                throw ValidationException::withMessages(['shift2_start' => __('الفترة الثانية تتداخل مع الأولى؛ تبدأ بعد نهايتها.')]);
+            }
+        }
         if (! empty($data['department_id'])) {
             $deptBranch = Department::whereKey($data['department_id'])->value('branch_id');
             abort_if($deptBranch && (int) $deptBranch !== (int) $data['branch_id'], 422, __('القسم من فرع آخر.'));
@@ -319,7 +330,7 @@ class HrController extends Controller
         $branch = $request->integer('branch') ?: null;
         $employees = $this->scope($u)->where('status', 'active')->where('hire_date', '<=', $date)
             ->when($branch, fn ($w) => $w->where('branch_id', $branch))->with('branch', 'department')->orderBy('code')->get();
-        $rows = Attendance::whereIn('employee_id', $employees->pluck('id'))->where('date', $date)->get()->keyBy('employee_id');
+        $rows = Attendance::with('punches')->whereIn('employee_id', $employees->pluck('id'))->where('date', $date)->get()->keyBy('employee_id');
         $leaves = EmployeeLeave::whereIn('employee_id', $employees->pluck('id'))->where('status', 'approved')
             ->where('starts_on', '<=', $date)->where('ends_on', '>=', $date)->get()->keyBy('employee_id');
         $day = Carbon::parse($date, $this->tz());
@@ -352,11 +363,15 @@ class HrController extends Controller
         $this->own($request, $employee);
         $data = $request->validate([
             'date' => ['required', 'date', 'before_or_equal:today'],
-            'in' => ['nullable', 'date_format:H:i'],
+            'periods' => ['nullable', 'array', 'max:'.HrService::MAX_PERIODS],
+            'periods.*.in' => ['nullable', 'date_format:H:i'],
+            'periods.*.out' => ['nullable', 'date_format:H:i'],
+            'in' => ['nullable', 'date_format:H:i'], // الصيغة القديمة: فترة واحدة
             'out' => ['nullable', 'date_format:H:i'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
-        $this->hr->saveDay($employee, Carbon::parse($data['date'])->toDateString(), $data['in'] ?? null, $data['out'] ?? null, $data['note'] ?? null, $request->user());
+        $periods = $data['periods'] ?? [['in' => $data['in'] ?? null, 'out' => $data['out'] ?? null]];
+        $this->hr->saveDay($employee, Carbon::parse($data['date'])->toDateString(), $periods, $data['note'] ?? null, $request->user());
 
         return back()->with('status', __('تم حفظ دوام :name.', ['name' => $employee->name]));
     }

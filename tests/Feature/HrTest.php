@@ -112,7 +112,7 @@ class HrTest extends TestCase
         $this->assertSame(525, $row->worked_minutes);
 
         // تأخير داخل السماح (10 دقائق) ما يُحسب، والإضافي أقل من 15 دقيقة ما يُحسب
-        $hr->saveDay($e, '2026-11-24', '09:08', '17:10', null, $this->owner);
+        $hr->saveDay($e, '2026-11-24', [['in' => '09:08', 'out' => '17:10']], null, $this->owner);
         $day = Attendance::where(['employee_id' => $e->id, 'date' => '2026-11-24'])->first();
         $this->assertSame(0, $day->late_minutes);
         $this->assertSame(0, $day->overtime_minutes);
@@ -149,9 +149,9 @@ class HrTest extends TestCase
         $hr = app(HrService::class);
         // من 16 نوفمبر لليوم (الأربعاء 25): أيام العمل بدون الجمعة والسبت = 16،17،18،19،22،23،24،25
         foreach (['2026-11-16', '2026-11-17', '2026-11-22', '2026-11-23', '2026-11-25'] as $d) {
-            $hr->saveDay($e, $d, '09:00', '17:00', null, $this->owner);
+            $hr->saveDay($e, $d, [['in' => '09:00', 'out' => '17:00']], null, $this->owner);
         }
-        $hr->saveDay($e, '2026-11-24', '09:30', '17:00', null, $this->owner); // تأخير 30 دقيقة
+        $hr->saveDay($e, '2026-11-24', [['in' => '09:30', 'out' => '17:00']], null, $this->owner); // تأخير 30 دقيقة
         $hr->requestLeave($e, ['type' => 'unpaid', 'starts_on' => '2026-11-18', 'ends_on' => '2026-11-18', 'approve' => true], $this->owner);
         // 19 نوفمبر غياب بدون عذر
 

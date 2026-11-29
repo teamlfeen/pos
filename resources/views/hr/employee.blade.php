@@ -48,7 +48,7 @@
                 <dt class="text-slate-500">{{ __('البريد') }}</dt><dd dir="ltr" class="truncate text-end">{{ $e->email ?? '—' }}</dd>
                 <dt class="text-slate-500">{{ __('حساب الدخول') }}</dt><dd class="truncate">@if ($e->user)@can('users')<a href="{{ route('users.index', ['q' => $e->user->email]) }}" class="underline decoration-dotted" dir="ltr">{{ $e->user->email }}</a>@else<span dir="ltr">{{ $e->user->email }}</span>@endcan · {{ __($e->user->roleName()) }}@unless ($e->user->is_active) · {{ __('موقوف') }}@endunless @else{{ __('بدون') }}@endif</dd>
                 <dt class="text-slate-500">{{ __('الأقسام') }}</dt><dd>@forelse ($e->departments as $d)<span class="me-1 inline-block">{{ $d->name }}@if ($d->pivot->role === 'manager') <span class="badge !px-1.5 !text-[11px]">{{ __('مدير') }}</span>@endif{{ $loop->last ? '' : '،' }}</span>@empty — @endforelse</dd>
-                <dt class="text-slate-500">{{ __('الدوام') }}</dt><dd dir="ltr" class="text-end">{{ substr($e->shift_start, 0, 5) }} – {{ substr($e->shift_end, 0, 5) }}</dd>
+                <dt class="text-slate-500">{{ __('الدوام') }}</dt><dd dir="ltr" class="text-end">{{ $e->shiftLabel() }}</dd>
                 <dt class="text-slate-500">{{ __('الإجازة الأسبوعية') }}</dt><dd>{{ collect($e->weeklyOff())->map(fn ($d) => __(Employee::DAYS[$d] ?? $d))->join(app()->getLocale() === 'en' ? ', ' : '، ') }}</dd>
                 @if ($e->end_date)<dt class="text-slate-500">{{ __('انتهاء الخدمة') }}</dt><dd><span dir="ltr">{{ $e->end_date->format('Y-m-d') }}</span> — {{ $e->end_reason }}</dd>@endif
             </dl>
@@ -107,7 +107,7 @@
                 <div class="rounded-xl bg-slate-50 p-2 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('إضافي') }}</div><b>{{ Attendance::minutesLabel($summary['overtime_minutes']) }}</b></div>
             </div>
             <table class="table">
-                <thead><tr><th>{{ __('اليوم') }}</th><th>{{ __('الحضور') }}</th><th>{{ __('الانصراف') }}</th><th>{{ __('العمل') }}</th><th>{{ __('تأخير') }}</th><th>{{ __('إضافي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
+                <thead><tr><th>{{ __('اليوم') }}</th><th>{{ __('الحضور والانصراف') }}</th><th>{{ __('العمل') }}</th><th>{{ __('تأخير') }}</th><th>{{ __('إضافي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
                 <tbody>
                 @foreach ($days as [$d, $row, $leave])
                     @php
@@ -118,13 +118,12 @@
                     @endphp
                     <tr @class(['opacity-50' => $off && ! $row, 'bg-slate-50 dark:bg-slate-800/30' => $ds === $today])>
                         <td class="whitespace-nowrap tabular-nums">{{ $d->format('m-d') }} <span class="text-xs text-slate-500">{{ __(Employee::DAYS[$d->isoWeekday()]) }}</span></td>
-                        <td class="tabular-nums">{{ $row?->check_in_at?->timezone($tz)->format('H:i') ?? '—' }}</td>
-                        <td class="tabular-nums">{{ $row?->check_out_at?->timezone($tz)->format('H:i') ?? '—' }}</td>
+                        <td class="whitespace-nowrap tabular-nums">@include('hr._periods', ['row' => $row])</td>
                         <td class="whitespace-nowrap">{{ $row?->worked_minutes ? Attendance::minutesLabel($row->worked_minutes) : '—' }}</td>
                         <td class="whitespace-nowrap">@if ($row?->late_minutes)<span class="badge badge-warn">{{ Attendance::minutesLabel($row->late_minutes) }}</span>@else — @endif</td>
                         <td class="whitespace-nowrap">{{ $row?->overtime_minutes ? Attendance::minutesLabel($row->overtime_minutes) : '—' }}</td>
                         <td class="whitespace-nowrap"><span class="badge {{ $status[1] }}">{{ $status[0] }}</span>@if ($row?->source === 'app') <span class="text-xs text-slate-500">· {{ __('التطبيق') }}</span>@endif</td>
-                        <td>@if ($ds <= $today && ! $before)<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-day", {{ json_encode(['date' => $ds, 'in' => $row?->check_in_at?->timezone($tz)->format('H:i'), 'out' => $row?->check_out_at?->timezone($tz)->format('H:i'), 'note' => $row?->note]) }}, "{{ route('hr.attendance.save', $e) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
+                        <td>@if ($ds <= $today && ! $before)<button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-day", {{ json_encode(Attendance::dayForm($ds, $row)) }}, "{{ route('hr.attendance.save', $e) }}")'><x-icon name="edit" class="size-4" /></button>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>
@@ -199,11 +198,5 @@
     @include('hr._form')
     @include('hr._leave', ['fixed' => $e])
     @include('hr._advance', ['employee' => $e])
-    <x-form-dialog id="dlg-day" :label="__('دوام يوم')" :action="route('hr.attendance.save', $e)">
-        <div class="sm:col-span-2"><label class="label">{{ __('التاريخ') }}</label><input name="date" type="date" class="input" readonly></div>
-        <div><label class="label">{{ __('الحضور') }}</label><input name="in" type="time" class="input"></div>
-        <div><label class="label">{{ __('الانصراف') }}</label><input name="out" type="time" class="input"></div>
-        <div class="sm:col-span-2"><label class="label">{{ __('ملاحظة') }}</label><input name="note" class="input" placeholder="{{ __('سبب التعديل') }}"></div>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('امسح الوقتين واحفظ لحذف تسجيل اليوم.') }}</p>
-    </x-form-dialog>
+    @include('hr._day-dialog', ['action' => route('hr.attendance.save', $e)])
 </x-layouts.app>

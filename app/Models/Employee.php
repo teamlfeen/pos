@@ -160,16 +160,47 @@ class Employee extends Model
             : [0.0, round($base * self::GOSI['foreign_employer'] / 100, 2)];
     }
 
-    /** دقائق الدوام اليومي */
+    /** دقائق الدوام اليومي (مجموع الفترتين إن كان الدوام مقسومًا) */
     public function shiftMinutes(): int
     {
-        $start = Carbon::createFromTimeString($this->shift_start);
-        $end = Carbon::createFromTimeString($this->shift_end);
-        if ($end->lte($start)) {
-            $end->addDay(); // دوام ليلي
+        $minutes = collect($this->shiftPeriods(Carbon::today()))->sum(fn ($p) => (int) $p[0]->diffInMinutes($p[1]));
+
+        return max(60, (int) $minutes);
+    }
+
+    /**
+     * فترات الدوام في يوم معين بتوقيت العرض: [[بداية، نهاية]، …]. النهاية قبل البداية = بعد منتصف الليل،
+     * والفترة الثانية التي تبدأ قبل نهاية الأولى تُحسب في اليوم التالي.
+     *
+     * @return list<array{0: Carbon, 1: Carbon}>
+     */
+    public function shiftPeriods(CarbonInterface $day): array
+    {
+        $date = Carbon::parse($day->toDateString(), config('app.display_timezone'));
+        $periods = [];
+        foreach ([[$this->shift_start, $this->shift_end], [$this->shift2_start, $this->shift2_end]] as [$from, $to]) {
+            if (! $from || ! $to) {
+                continue;
+            }
+            $start = $date->copy()->setTimeFromTimeString($from);
+            if ($periods && $start->lt(end($periods)[1])) {
+                $start->addDay();
+            }
+            $end = $start->copy()->setTimeFromTimeString($to);
+            if ($end->lte($start)) {
+                $end->addDay();
+            }
+            $periods[] = [$start, $end];
         }
 
-        return max(60, (int) $start->diffInMinutes($end));
+        return $periods;
+    }
+
+    /** الدوام للعرض: «09:00–13:00 · 17:00–21:00» */
+    public function shiftLabel(): string
+    {
+        return collect([[$this->shift_start, $this->shift_end], [$this->shift2_start, $this->shift2_end]])
+            ->filter(fn ($p) => $p[0] && $p[1])->map(fn ($p) => substr((string) $p[0], 0, 5).'–'.substr((string) $p[1], 0, 5))->implode(' · ');
     }
 
     public function serviceDays(?CarbonInterface $asOf = null): int
@@ -278,7 +309,8 @@ class Employee extends Model
             $v[$d] = $this->{$d}?->format('Y-m-d');
         }
 
-        return $v + ['shift_start' => substr((string) $this->shift_start, 0, 5), 'shift_end' => substr((string) $this->shift_end, 0, 5), 'weekly_off' => $this->weeklyOff()];
+        return $v + ['shift_start' => substr((string) $this->shift_start, 0, 5), 'shift_end' => substr((string) $this->shift_end, 0, 5),
+            'shift2_start' => $this->shift2_start ? substr((string) $this->shift2_start, 0, 5) : null, 'shift2_end' => $this->shift2_end ? substr((string) $this->shift2_end, 0, 5) : null, 'weekly_off' => $this->weeklyOff()];
     }
 
     public static function nextCode(int $establishmentId): string

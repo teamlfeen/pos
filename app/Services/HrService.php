@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\AttendancePunch;
 use App\Models\CashMovement;
 use App\Models\Employee;
 use App\Models\EmployeeLeave;
@@ -35,7 +36,13 @@ class HrService
 
     // ── الحضور ──
 
-    /** تسجيل حضور أو انصراف لحظي (من الويب أو التطبيق) */
+    /** أقصى عدد فترات (دخول وخروج) في اليوم */
+    public const MAX_PERIODS = 6;
+
+    /**
+     * تسجيل حضور أو انصراف لحظي (من الويب أو التطبيق). يمكن الدخول والخروج أكثر من مرة في اليوم
+     * (دوام مقسوم أو استراحة)، والانصراف يُغلق الفترة المفتوحة ولو بدأت أمس (دوام ليلي).
+     */
     public function punch(Employee $employee, string $action, ?User $by, string $source = 'web', ?int $branchId = null): Attendance
     {
         if (! $employee->isActive()) {
@@ -43,71 +50,181 @@ class HrService
         }
 
         return DB::transaction(function () use ($employee, $action, $by, $source, $branchId) {
+            Employee::whereKey($employee->id)->lockForUpdate()->value('id'); // تسجيلان متزامنان للموظف نفسه يُنفذان بالتتابع
             $now = now($this->tz());
-            $row = Attendance::where(['employee_id' => $employee->id, 'date' => $now->toDateString()])->lockForUpdate()->first();
+            $open = $this->openPunch($employee, $now);
             if ($action === 'in') {
-                if ($row?->check_in_at) {
-                    throw ValidationException::withMessages(['attendance' => __('تم تسجيل الحضور اليوم الساعة :time.', ['time' => $row->check_in_at->timezone($this->tz())->format('H:i')])]);
+                if ($open) {
+                    throw ValidationException::withMessages(['attendance' => __('الحضور مسجل منذ الساعة :time، سجّل الانصراف أولًا.', ['time' => $open->in_at->timezone($this->tz())->format('H:i')])]);
                 }
-                $row ??= new Attendance(['establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'date' => $now->toDateString()]);
-                $row->fill(['branch_id' => $branchId ?? $employee->branch_id, 'check_in_at' => $now, 'source' => $source, 'recorded_by' => $by?->id]);
+                $row = Attendance::where(['employee_id' => $employee->id, 'date' => $now->toDateString()])->lockForUpdate()->first()
+                    ?? new Attendance(['establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'date' => $now->toDateString()]);
+                if ($row->exists && $row->punches()->count() >= self::MAX_PERIODS) {
+                    throw ValidationException::withMessages(['attendance' => __('وصل تسجيل اليوم إلى :max فترات، وما زاد يُعدَّل يدويًا.', ['max' => self::MAX_PERIODS])]);
+                }
+                $row->fill(['branch_id' => $branchId ?? $row->branch_id ?? $employee->branch_id, 'source' => $source, 'recorded_by' => $by?->id])->save();
+                $row->punches()->create(['branch_id' => $branchId ?? $employee->branch_id, 'in_at' => $now, 'source' => $source, 'recorded_by' => $by?->id]);
             } else {
-                if (! $row?->check_in_at) {
-                    throw ValidationException::withMessages(['attendance' => __('سجّل الحضور أولًا.')]);
+                if (! $open) {
+                    $last = Attendance::where(['employee_id' => $employee->id, 'date' => $now->toDateString()])->value('check_out_at');
+                    throw ValidationException::withMessages(['attendance' => $last
+                        ? __('تم تسجيل الانصراف الساعة :time، سجّل الحضور أولًا لفترة جديدة.', ['time' => Carbon::parse($last)->timezone($this->tz())->format('H:i')])
+                        : __('سجّل الحضور أولًا.')]);
                 }
-                if ($row->check_out_at) {
-                    throw ValidationException::withMessages(['attendance' => __('تم تسجيل الانصراف اليوم الساعة :time.', ['time' => $row->check_out_at->timezone($this->tz())->format('H:i')])]);
-                }
-                $row->check_out_at = $now;
+                $open->update(['out_at' => $now]);
+                $row = $open->attendance;
             }
-            $this->measure($row, $employee);
+            $this->summarize($row->setRelation('punches', $row->punches()->get()), $employee);
             $row->save();
 
             return $row;
         });
     }
 
-    /** إدخال/تعديل يدوي ليوم (أوقات بصيغة HH:MM بتوقيت المنشأة) */
-    public function saveDay(Employee $employee, string $date, ?string $in, ?string $out, ?string $note, User $by): ?Attendance
+    /** الفترة المفتوحة (حضور بلا انصراف) لليوم أو أمس */
+    public function openPunch(Employee $employee, ?Carbon $now = null): ?AttendancePunch
     {
+        $now ??= now($this->tz());
+
+        return AttendancePunch::whereNull('out_at')
+            ->whereHas('attendance', fn ($q) => $q->where('employee_id', $employee->id)->whereIn('date', [$now->toDateString(), $now->copy()->subDay()->toDateString()]))
+            ->with('attendance')->latest('in_at')->first();
+    }
+
+    /**
+     * إدخال/تعديل يدوي ليوم: الفترات [[in, out], …] بصيغة HH:MM بتوقيت المنشأة، وتُستبدل فترات اليوم كلها.
+     * الانصراف الفارغ مسموح للفترة الأخيرة فقط (حاضر الآن)، ومسح كل الفترات يحذف تسجيل اليوم.
+     */
+    public function saveDay(Employee $employee, string $date, array $periods, ?string $note, User $by): ?Attendance
+    {
+        $periods = array_values(array_filter($periods, fn ($p) => ($p['in'] ?? null) || ($p['out'] ?? null)));
         $row = Attendance::firstOrNew(['employee_id' => $employee->id, 'date' => $date], ['establishment_id' => $employee->establishment_id, 'branch_id' => $employee->branch_id]);
-        if (! $in && ! $out) {
+        if (! $periods) {
             $row->exists && $row->delete();
 
             return null;
         }
-        $at = fn (?string $t) => $t ? Carbon::parse($date.' '.$t, $this->tz()) : null;
-        $checkIn = $at($in);
-        $checkOut = $at($out);
-        if ($checkIn && $checkOut && $checkOut->lte($checkIn)) {
-            $checkOut->addDay(); // انصراف بعد منتصف الليل
+        if (count($periods) > self::MAX_PERIODS) {
+            throw ValidationException::withMessages(['periods' => __('الحد :max فترات في اليوم.', ['max' => self::MAX_PERIODS])]);
         }
-        if (! $checkIn && $checkOut) {
-            throw ValidationException::withMessages(['in' => __('اكتب وقت الحضور.')]);
-        }
-        $row->fill(['check_in_at' => $checkIn, 'check_out_at' => $checkOut, 'note' => $note, 'source' => 'manual', 'recorded_by' => $by->id]);
-        $this->measure($row, $employee);
-        $row->save();
 
-        return $row;
+        $times = [];
+        $prev = null;
+        foreach ($periods as $i => $p) {
+            if (! ($p['in'] ?? null)) {
+                throw ValidationException::withMessages(["periods.$i.in" => __('اكتب وقت الحضور.')]);
+            }
+            if (! ($p['out'] ?? null) && $i < count($periods) - 1) {
+                throw ValidationException::withMessages(["periods.$i.out" => __('اكتب وقت الانصراف، فبعد هذه الفترة فترة أخرى.')]);
+            }
+            $in = Carbon::parse(($prev ?? Carbon::parse($date, $this->tz()))->toDateString().' '.$p['in'], $this->tz());
+            if ($prev && $in->lt($prev)) {
+                $in->addDay(); // فترة بعد منتصف الليل، ولا تبعد أكثر من 12 ساعة عن سابقتها وإلا فالترتيب خطأ
+                if ($in->diffInMinutes($prev, true) > 12 * 60) {
+                    throw ValidationException::withMessages(["periods.$i.in" => __('رتّب الفترات من الأقدم إلى الأحدث بلا تداخل.')]);
+                }
+            }
+            $out = ($p['out'] ?? null) ? Carbon::parse($in->toDateString().' '.$p['out'], $this->tz()) : null;
+            if ($out && $out->lte($in)) {
+                $out->addDay();
+            }
+            $times[] = [$in, $out];
+            $prev = $out ?? $in;
+        }
+
+        return DB::transaction(function () use ($row, $times, $note, $by, $employee) {
+            $row->fill(['note' => $note, 'source' => 'manual', 'recorded_by' => $by->id])->save();
+            $row->punches()->delete();
+            foreach ($times as [$in, $out]) {
+                $row->punches()->create(['branch_id' => $row->branch_id, 'in_at' => $in, 'out_at' => $out, 'source' => 'manual', 'recorded_by' => $by->id]);
+            }
+            $this->summarize($row->setRelation('punches', $row->punches()->get()), $employee);
+            $row->save();
+
+            return $row;
+        });
     }
 
-    /** التأخير والخروج المبكر والإضافي حسب دوام الموظف (أيام الإجازة الأسبوعية كلها إضافي) */
+    /** ملخص اليوم من فتراته: أول حضور، وآخر انصراف (فارغ ما دامت فترة مفتوحة)، ثم الحساب */
+    public function summarize(Attendance $row, Employee $employee): void
+    {
+        $punches = $row->punches->sortBy('in_at')->values();
+        $open = $punches->contains(fn ($p) => ! $p->out_at);
+        $row->check_in_at = $punches->first()?->in_at;
+        $row->check_out_at = $open ? null : $punches->last()?->out_at;
+        $this->measure($row, $employee);
+    }
+
+    /**
+     * التأخير والخروج المبكر والإضافي حسب فترات دوام الموظف وفترات حضوره (أيام الإجازة الأسبوعية كلها إضافي):
+     * التأخير = ما فات من بداية كل فترة دوام (بعد السماح)، والخروج المبكر = ما بقي من الفترة بعد الخروج وما غاب فيه داخلها،
+     * والإضافي = العمل خارج فترات الدوام بعد بداية أولها.
+     */
     public function measure(Attendance $row, Employee $employee): void
     {
         $date = Carbon::parse($row->date->toDateString(), $this->tz());
-        $start = $date->copy()->setTimeFromTimeString($employee->shift_start);
-        $end = $start->copy()->addMinutes($employee->shiftMinutes());
-        $in = $row->check_in_at?->copy()->timezone($this->tz());
-        $out = $row->check_out_at?->copy()->timezone($this->tz());
         $off = $employee->isOffDay($date);
+        $tz = $this->tz();
+        $sessions = ($row->relationLoaded('punches') ? $row->punches : collect())
+            ->map(fn ($p) => [$p->in_at->copy()->timezone($tz), $p->out_at?->copy()->timezone($tz)])->sortBy(fn ($s) => $s[0])->values();
+        if ($sessions->isEmpty() && $row->check_in_at) { // سطر قديم بلا فترات
+            $sessions = collect([[$row->check_in_at->copy()->timezone($tz), $row->check_out_at?->copy()->timezone($tz)]]);
+        }
+        $closed = $sessions->filter(fn ($s) => $s[1]);
+        $row->worked_minutes = (int) $closed->sum(fn ($s) => $s[0]->diffInMinutes($s[1]));
+        $overlap = fn (Carbon $a, Carbon $b, Carbon $c, Carbon $d) => intdiv((int) max(0, min($b->getTimestamp(), $d->getTimestamp()) - max($a->getTimestamp(), $c->getTimestamp())), 60);
 
-        $late = $in && ! $off ? (int) max(0, $start->diffInMinutes($in, false)) : 0;
-        $row->late_minutes = $late > self::GRACE_MINUTES ? $late : 0;
-        $row->worked_minutes = $in && $out ? (int) $in->diffInMinutes($out) : 0;
-        $row->early_leave_minutes = $out && ! $off ? (int) max(0, $out->diffInMinutes($end, false)) : 0;
-        $extra = $off ? $row->worked_minutes : ($out ? (int) max(0, $end->diffInMinutes($out, false)) : 0);
+        if ($off) {
+            $row->late_minutes = $row->early_leave_minutes = 0;
+            $row->overtime_minutes = $row->worked_minutes >= self::MIN_OVERTIME ? $row->worked_minutes : 0;
+
+            return;
+        }
+
+        $periods = $employee->shiftPeriods($date);
+        $inside = fn (Carbon $a, Carbon $b) => (int) collect($periods)->sum(fn ($p) => $overlap($a, $b, $p[0], $p[1]));
+        $late = $early = 0;
+        foreach ($periods as [$start, $end]) {
+            // أول فترة حضور تمس فترة الدوام (المفتوحة تُعد ممتدة إلى نهايتها حتى ينصرف)
+            $first = $sessions->first(fn ($s) => ($s[1] ?? $end)->gt($start) && $s[0]->lt($end));
+            if (! $first) {
+                continue; // فترة لم يحضرها: تظهر في شاشة الحضور، والغياب يومي
+            }
+            $periodLate = (int) max(0, $start->diffInMinutes($first[0], false));
+            $late += $periodLate > self::GRACE_MINUTES ? $periodLate : 0;
+            $covered = (int) $sessions->sum(fn ($s) => $overlap($s[0], $s[1] ?? $end, $start, $end));
+            $early += max(0, (int) $start->diffInMinutes($end) - $covered - $periodLate);
+        }
+        $row->late_minutes = $late;
+        $row->early_leave_minutes = $early;
+
+        // الإضافي: العمل خارج فترات الدوام، بلا الحضور المبكر قبل بداية الفترة
+        $extra = 0;
+        foreach ($closed as [$in, $out]) {
+            $next = collect($periods)->first(fn ($p) => $p[1]->gt($in));
+            $from = $next && $in->lt($next[0]) && $out->gt($next[0]) ? $next[0] : $in;
+            if ($periods && $from->lt($periods[0][0])) {
+                $from = $periods[0][0]->copy()->min($out);
+            }
+            $extra += max(0, (int) $from->diffInMinutes($out) - $inside($from, $out));
+        }
         $row->overtime_minutes = $extra >= self::MIN_OVERTIME ? $extra : 0;
+    }
+
+    /** فترات الدوام التي بدأت ولم يحضر منها شيئًا (للعرض: «لم يحضر الفترة الثانية») */
+    public function missedPeriods(Attendance $row, Employee $employee): array
+    {
+        $date = Carbon::parse($row->date->toDateString(), $this->tz());
+        if ($employee->isOffDay($date)) {
+            return [];
+        }
+        $now = now($this->tz());
+
+        return collect($employee->shiftPeriods($date))->keys()->filter(function ($i) use ($employee, $date, $row, $now) {
+            [$start, $end] = $employee->shiftPeriods($date)[$i];
+
+            return $start->lt($now) && ! $row->punches->contains(fn ($p) => ($p->out_at ?? $now)->gt($start) && $p->in_at->lt($end));
+        })->values()->all();
     }
 
     // ── الإجازات ──

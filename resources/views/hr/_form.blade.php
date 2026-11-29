@@ -76,6 +76,11 @@
         <div><label class="label">{{ __('بداية الدوام') }}</label><input name="shift_start" type="time" class="input" value="09:00" required></div>
         <div><label class="label">{{ __('نهاية الدوام') }}</label><input name="shift_end" type="time" class="input" value="17:00" required></div>
     </div>
+    <div class="grid grid-cols-2 gap-2">
+        <div><label class="label">{{ __('بداية الفترة الثانية') }}</label><input name="shift2_start" type="time" class="input"></div>
+        <div><label class="label">{{ __('نهاية الفترة الثانية') }}</label><input name="shift2_end" type="time" class="input"></div>
+        <p class="col-span-2 -mt-1 text-xs text-slate-500">{{ __('اختيارية للدوام المقسوم (صباحي ومسائي)، ويُحسب التأخير والإضافي لكل فترة.') }}</p>
+    </div>
     <div><label class="label">{{ __('الإجازة السنوية (يوم)') }}</label><input name="annual_leave_days" type="number" min="21" max="60" class="input" value="21" required></div>
     <div class="sm:col-span-2"><label class="label">{{ __('أيام الإجازة الأسبوعية') }}</label>
         <div class="flex flex-wrap gap-2">@foreach (Employee::DAYS as $n => $l)<label class="flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="weekly_off[]" value="{{ $n }}" @checked($n === 5)> {{ __($l) }}</label>@endforeach</div>

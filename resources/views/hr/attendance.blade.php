@@ -2,6 +2,7 @@
     use App\Models\Attendance;
     use App\Models\Employee;
     $tz = config('app.display_timezone');
+    $hr = app(\App\Services\HrService::class);
     $iso = fn ($t) => "\u{2066}{$t}\u{2069}"; // تاريخ داخل نص عربي
 @endphp
 <x-layouts.app :title="__('الحضور والانصراف')" :subtitle="__(Employee::DAYS[$day->isoWeekday()]).' '.$iso($date).($isToday ? ' — '.__('اليوم') : '')">
@@ -22,32 +23,34 @@
 
     <div class="card overflow-x-auto !p-0">
         <table class="table">
-            <thead><tr><th>{{ __('الموظف') }}</th><th>{{ __('الدوام') }}</th><th>{{ __('الحضور') }}</th><th>{{ __('الانصراف') }}</th><th>{{ __('تأخير') }}</th><th>{{ __('إضافي') }}</th><th>{{ __('الحالة') }}</th><th class="text-end">{{ __('إجراء') }}</th></tr></thead>
+            <thead><tr><th>{{ __('الموظف') }}</th><th>{{ __('الدوام') }}</th><th>{{ __('الحضور والانصراف') }}</th><th>{{ __('العمل') }}</th><th>{{ __('تأخير') }}</th><th>{{ __('إضافي') }}</th><th>{{ __('الحالة') }}</th><th class="text-end">{{ __('إجراء') }}</th></tr></thead>
             <tbody>
             @forelse ($employees as $e)
                 @php
                     $row = $rows[$e->id] ?? null;
                     $leave = $leaves[$e->id] ?? null;
                     $off = $e->isOffDay($day);
-                    $status = $row ? ($row->check_out_at ? [__('انصرف'), 'badge-good'] : [__('حاضر'), 'badge-good']) : ($leave ? [__('إجازة :type', ['type' => __($leave->typeLabel())]), 'badge-warn'] : ($off ? [__('راحة'), ''] : [$isToday ? __('لم يحضر') : __('غائب'), 'badge-bad']));
+                    $open = $row && $row->punches->contains(fn ($p) => ! $p->out_at);
+                    $missed = $row ? $hr->missedPeriods($row, $e) : [];
+                    $status = $row ? ($open ? [__('حاضر'), 'badge-good'] : [__('انصرف'), 'badge-good']) : ($leave ? [__('إجازة :type', ['type' => __($leave->typeLabel())]), 'badge-warn'] : ($off ? [__('راحة'), ''] : [$isToday ? __('لم يحضر') : __('غائب'), 'badge-bad']));
                 @endphp
                 <tr @class(['opacity-60' => $off && ! $row])>
                     <td class="min-w-40"><a href="{{ route('hr.employees.show', $e) }}" class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->job_title }} · {{ $e->branch->name }}</div></td>
-                    <td class="whitespace-nowrap tabular-nums text-sm text-slate-500" dir="ltr">{{ substr($e->shift_start, 0, 5) }}–{{ substr($e->shift_end, 0, 5) }}</td>
-                    <td class="tabular-nums">{{ $row?->check_in_at?->timezone($tz)->format('H:i') ?? '—' }}@if ($row?->source === 'app') <span class="text-xs text-slate-500">{{ __('التطبيق') }}</span>@endif</td>
-                    <td class="tabular-nums">{{ $row?->check_out_at?->timezone($tz)->format('H:i') ?? '—' }}</td>
+                    <td class="whitespace-nowrap tabular-nums text-sm text-slate-500" dir="ltr">{{ $e->shiftLabel() }}</td>
+                    <td class="whitespace-nowrap tabular-nums">@include('hr._periods', ['row' => $row])@if ($row?->source === 'app') <span class="text-xs text-slate-500">{{ __('التطبيق') }}</span>@endif</td>
+                    <td class="whitespace-nowrap">{{ $row?->worked_minutes ? Attendance::minutesLabel($row->worked_minutes) : '—' }}</td>
                     <td class="whitespace-nowrap">@if ($row?->late_minutes)<span class="badge badge-warn">{{ Attendance::minutesLabel($row->late_minutes) }}</span>@else — @endif</td>
                     <td class="whitespace-nowrap">{{ $row?->overtime_minutes ? Attendance::minutesLabel($row->overtime_minutes) : '—' }}</td>
-                    <td class="whitespace-nowrap"><span class="badge {{ $status[1] }}">{{ $status[0] }}</span></td>
+                    <td class="whitespace-nowrap"><span class="badge {{ $status[1] }}">{{ $status[0] }}</span>@foreach ($missed as $i)<span class="badge badge-bad ms-1">{{ __('لم يحضر الفترة :n', ['n' => $i + 1]) }}</span>@endforeach</td>
                     <td class="whitespace-nowrap text-end">
                         @if ($isToday && ! $leave)
-                            @if (! $row)
-                                <form method="POST" action="{{ route('hr.attendance.punch', $e) }}" class="inline">@csrf<input type="hidden" name="action" value="in"><button class="btn btn-primary !px-3 !py-1 text-sm">{{ __('تسجيل حضور') }}</button></form>
-                            @elseif (! $row->check_out_at)
+                            @if (! $open && $row?->punches->count() < \App\Services\HrService::MAX_PERIODS)
+                                <form method="POST" action="{{ route('hr.attendance.punch', $e) }}" class="inline">@csrf<input type="hidden" name="action" value="in"><button class="btn btn-primary !px-3 !py-1 text-sm">{{ $row ? __('حضور فترة جديدة') : __('تسجيل حضور') }}</button></form>
+                            @elseif ($open)
                                 <form method="POST" action="{{ route('hr.attendance.punch', $e) }}" class="inline">@csrf<input type="hidden" name="action" value="out"><button class="btn btn-ghost border border-slate-200 !px-3 !py-1 text-sm dark:border-slate-700">{{ __('تسجيل انصراف') }}</button></form>
                             @endif
                         @endif
-                        <button type="button" class="ms-1 text-sm text-slate-500 hover:underline" onclick='openForm("dlg-day", {{ json_encode(['date' => $date, 'in' => $row?->check_in_at?->timezone($tz)->format('H:i'), 'out' => $row?->check_out_at?->timezone($tz)->format('H:i'), 'note' => $row?->note]) }}, "{{ route('hr.attendance.save', $e) }}")'>{{ __('تعديل') }}</button>
+                        <button type="button" class="ms-1 text-sm text-slate-500 hover:underline" onclick='openForm("dlg-day", {{ json_encode(Attendance::dayForm($date, $row)) }}, "{{ route('hr.attendance.save', $e) }}")'>{{ __('تعديل') }}</button>
                     </td>
                 </tr>
             @empty
@@ -56,13 +59,7 @@
             </tbody>
         </table>
     </div>
-    <p class="mt-3 text-xs text-slate-500">{{ __('التأخير يُحسب بعد :grace دقائق سماح من بداية دوام الموظف، والإضافي من :overtime دقيقة بعد نهاية الدوام (أيام الراحة كلها إضافي). ويمكن للموظف تسجيل حضوره من التطبيق.', ['grace' => \App\Services\HrService::GRACE_MINUTES, 'overtime' => \App\Services\HrService::MIN_OVERTIME]) }}</p>
+    <p class="mt-3 text-xs text-slate-500">{{ __('التأخير يُحسب بعد :grace دقائق سماح من بداية دوام الموظف، والإضافي من :overtime دقيقة خارج فترات الدوام (أيام الراحة كلها إضافي). ويمكن الحضور والانصراف أكثر من مرة في اليوم، ومن التطبيق أيضًا.', ['grace' => \App\Services\HrService::GRACE_MINUTES, 'overtime' => \App\Services\HrService::MIN_OVERTIME]) }}</p>
 
-    <x-form-dialog id="dlg-day" :label="__('دوام يوم')" action="#">
-        <div class="sm:col-span-2"><label class="label">{{ __('التاريخ') }}</label><input name="date" type="date" class="input" readonly></div>
-        <div><label class="label">{{ __('الحضور') }}</label><input name="in" type="time" class="input"></div>
-        <div><label class="label">{{ __('الانصراف') }}</label><input name="out" type="time" class="input"></div>
-        <div class="sm:col-span-2"><label class="label">{{ __('ملاحظة') }}</label><input name="note" class="input" placeholder="{{ __('سبب التعديل') }}"></div>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('امسح الوقتين واحفظ لحذف تسجيل اليوم.') }}</p>
-    </x-form-dialog>
+    @include('hr._day-dialog', ['action' => '#'])
 </x-layouts.app>

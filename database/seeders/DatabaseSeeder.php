@@ -861,6 +861,7 @@ class DatabaseSeeder extends Seeder
                 'basic_salary' => $basic, 'housing_allowance' => $housing, 'transport_allowance' => $transport,
                 'bank_name' => 'مصرف الراجحي', 'iban' => 'SA'.sprintf('%02d', 10 + $n).'80000000608010'.sprintf('%06d', 167500 + $n),
                 'annual_leave_days' => $saudi ? 30 : 21, 'shift_start' => $n % 3 === 2 ? '14:00' : '09:00', 'shift_end' => $n % 3 === 2 ? '22:00' : '17:00',
+                ...($n === 4 ? ['shift_start' => '08:30', 'shift_end' => '12:30', 'shift2_start' => '16:30', 'shift2_end' => '20:30'] : []), // دوام مقسوم
                 'weekly_off' => [5],
             ]);
         }
@@ -901,13 +902,21 @@ class DatabaseSeeder extends Seeder
                 if ($e->isOffDay($day) || ($n === 6 && $back === 4) || ($n === 5 && $back <= 1)) {
                     continue;
                 }
-                $start = Carbon::parse($day->toDateString().' '.$e->shift_start, $tz);
-                $in = $start->copy()->addMinutes(mt_rand(0, 9) < 7 ? mt_rand(-12, 8) : mt_rand(15, 45));
-                $out = $start->copy()->addMinutes($e->shiftMinutes() + (mt_rand(0, 9) < 3 ? mt_rand(30, 120) : mt_rand(-5, 10)));
-                if ($in->gt($now)) {
-                    continue;
+                $periods = [];
+                foreach ($e->shiftPeriods($day) as [$start, $end]) { // فترة لكل فترة دوام
+                    $in = $start->copy()->addMinutes(mt_rand(0, 9) < 7 ? mt_rand(-12, 8) : mt_rand(15, 45));
+                    $out = $end->copy()->addMinutes(mt_rand(0, 9) < 3 ? mt_rand(30, 120) : mt_rand(-5, 10));
+                    if ($in->gt($now)) {
+                        break;
+                    }
+                    $periods[] = ['in' => $in->format('H:i'), 'out' => $out->gt($now) ? null : $out->format('H:i')];
+                    if (! $periods[array_key_last($periods)]['out']) {
+                        break;
+                    }
                 }
-                $hr->saveDay($e, $day->toDateString(), $in->format('H:i'), $out->gt($now) ? null : $out->format('H:i'), null, $owner);
+                if ($periods) {
+                    $hr->saveDay($e, $day->toDateString(), $periods, null, $owner);
+                }
             }
         }
 
