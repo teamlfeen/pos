@@ -9,6 +9,7 @@ use App\Models\KitchenTicket;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\User;
+use App\Notifications\StaffUpdate;
 use App\Support\Addons;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -84,8 +85,9 @@ class RestaurantOrders
     }
 
     /** الخطوة التالية في شاشة المطبخ: جديد ← قيد التحضير ← جاهز ← قُدّم (أو حالة محددة للتراجع خطوة) */
-    public function advance(KitchenTicket $ticket, ?string $to = null): KitchenTicket
+    public function advance(KitchenTicket $ticket, ?string $to = null, ?User $actor = null): KitchenTicket
     {
+        $was = $ticket->status;
         $to ??= KitchenTicket::NEXT[$ticket->status] ?? null;
         if (! $to || ! isset(KitchenTicket::STATUSES[$to])) {
             throw ValidationException::withMessages(['status' => __('حالة غير صحيحة.')]);
@@ -96,8 +98,25 @@ class RestaurantOrders
             $ticket->{$stamp} = now();
         }
         $ticket->save();
+        if ($to === 'ready' && $was !== 'ready') {
+            $this->notifyReady($ticket, $actor);
+        }
 
         return $ticket;
+    }
+
+    /** «جاهز» في المطبخ: إشعار لمن أرسل التذكرة (النادل في التطبيق أو الكاشير في جرس الويب)، إلا تذكرة الإلغاء */
+    private function notifyReady(KitchenTicket $ticket, ?User $actor): void
+    {
+        $items = array_filter($ticket->items ?? [], fn ($i) => empty($i['void']));
+        $order = $ticket->order;
+        if (! $items || ! $order) {
+            return;
+        }
+        $what = implode('، ', array_map(fn ($i) => rtrim(rtrim(number_format((float) $i['qty'], 3, '.', ''), '0'), '.').' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
+        StaffUpdate::send($ticket->user, $actor, new StaffUpdate('kitchen.ready',
+            __('الطلب #:n جاهز: :place', ['n' => $order->number, 'place' => $order->place()]),
+            ($ticket->station ? $ticket->station->name.' — ' : '').$what, 'restaurant_order', $order->id, 'good'));
     }
 
     /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم بتوقيت العرض) */

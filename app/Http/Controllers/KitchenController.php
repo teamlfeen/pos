@@ -55,7 +55,7 @@ class KitchenController extends Controller
     {
         abort_unless($request->user()->can('kitchen') && $request->user()->canAccessBranch($ticket->branch_id), 404);
         $data = $request->validate(['status' => ['nullable', Rule::in(array_keys(KitchenTicket::STATUSES))]]);
-        $ticket = $service->advance($ticket, $data['status'] ?? null);
+        $ticket = $service->advance($ticket, $data['status'] ?? null, $request->user());
 
         return response()->json(['id' => $ticket->id, 'status' => $ticket->status]);
     }

@@ -125,4 +125,23 @@ class WaiterApiTest extends TestCase
         Sanctum::actingAs($employee);
         $this->getJson('/api/v1/restaurant/orders/'.RestaurantOrder::latest('id')->value('id'))->assertNotFound();
     }
+
+    public function test_waiter_is_notified_when_the_kitchen_marks_the_order_ready(): void
+    {
+        Sanctum::actingAs($this->waiter);
+        $order = $this->postJson('/api/v1/restaurant/orders', ['cash_register_id' => $this->register->id, 'service' => 'dine_in', 'table_id' => $this->table(2)->id,
+            'items' => [['product_id' => $this->juice->id, 'quantity' => 2]]])->assertCreated()->json('order');
+        $ticket = KitchenTicket::where('restaurant_order_id', $order['id'])->firstOrFail();
+
+        $this->actingAs($this->owner)->postJson(route('kitchen.tickets.update', $ticket))->assertJsonPath('status', 'preparing');
+        $this->assertSame(0, $this->waiter->notifications()->count());
+        $this->actingAs($this->owner)->postJson(route('kitchen.tickets.update', $ticket))->assertJsonPath('status', 'ready');
+        $this->actingAs($this->owner)->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'preparing'])->assertOk();
+        $this->actingAs($this->owner)->postJson(route('kitchen.tickets.update', $ticket), ['status' => 'ready'])->assertOk();
+        $this->assertSame(2, $this->waiter->notifications()->count()); // كل مرة يصير فيها «جاهز»
+
+        Sanctum::actingAs($this->waiter);
+        $this->getJson('/api/v1/notifications')->assertOk()
+            ->assertJsonPath('data.0.title', 'الطلب #1 جاهز: طاولة 2')->assertJsonPath('data.0.body', '2 × عصير برتقال')->assertJsonPath('data.0.ref_type', 'restaurant_order');
+    }
 }
