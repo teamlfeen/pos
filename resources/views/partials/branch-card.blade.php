@@ -29,21 +29,18 @@
     <div>
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
             <span>{{ __('الأقسام') }}</span>
-            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, is_active: 1}); filterDept({{ $branch->id }})'>+ {{ __('إضافة') }}</button>
+            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @forelse ($branch->departments as $department)
-                <button type="button" onclick='openForm("dlg-department", {{ json_encode($department->only(["branch_id", "location_id", "manager_id", "code", "name", "is_active"])) }}, "{{ route('manage.update', ['department', $department->id]) }}"); filterDept({{ $branch->id }})' class="badge border border-slate-200 px-3 py-1 hover:ring-1 hover:ring-slate-400 dark:border-slate-700">{{ $department->name }} <span class="ms-1 text-slate-400">← {{ $department->location?->name }}</span></button>
+                @php($mgr = $department->managerEmployee())
+                <button type="button" onclick='openForm("dlg-department", {{ json_encode($department->only(["branch_id", "location_id", "type", "description", "code", "name", "is_active"]) + ["manager_employee_id" => $mgr?->id, "members" => $department->members->where("pivot.role", "member")->pluck("id")->values()]) }}, "{{ route('manage.update', ['department', $department->id]) }}")' class="flex min-w-0 flex-col items-start rounded-xl border border-slate-200 px-3 py-1.5 text-start text-sm hover:ring-1 hover:ring-slate-400 dark:border-slate-700 {{ $department->is_active ? '' : 'opacity-60' }}">
+                    <span class="font-medium">{{ $department->name }} <span class="ms-1 text-xs font-normal text-slate-500">{{ $department->typeLabel() }}</span></span>
+                    <span class="text-xs text-slate-500">{{ collect([$department->location?->name, $mgr ? __('المدير: :name', ['name' => $mgr->name]) : null, $department->members->count() ? __(':n موظف', ['n' => $department->members->count()]) : null])->filter()->join(' · ') ?: __('بلا مكان ولا فريق بعد') }}</span>
+                </button>
             @empty
                 <span class="text-sm text-slate-400">{{ __('لا توجد أقسام') }}</span>
             @endforelse
         </div>
     </div>
 </div>
-@once
-<script>
-    function filterDept(branchId) {
-        document.querySelectorAll('#dlg-department option[data-branch]').forEach(o => o.hidden = o.dataset.branch != branchId);
-    }
-</script>
-@endonce

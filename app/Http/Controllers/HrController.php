@@ -159,6 +159,7 @@ class HrController extends Controller
         $data = $this->validated($request, $u);
         $employee = DB::transaction(function () use ($data, $u, $account) {
             $employee = Employee::create($data + ['establishment_id' => $u->establishment_id, 'code' => $data['code'] ?? Employee::nextCode($u->establishment_id)]);
+            $employee->joinPrimaryDepartment();
             $this->createAccount($employee, $account);
 
             return $employee;
@@ -177,6 +178,7 @@ class HrController extends Controller
         $data = $this->validated($request, $request->user(), $employee);
         DB::transaction(function () use ($employee, $data, $account) {
             $employee->update($data);
+            $employee->joinPrimaryDepartment();
             $this->createAccount($employee, $account);
         });
         $this->inviteAccount($employee, $account, $request->user());

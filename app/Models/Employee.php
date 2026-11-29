@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** موظف المنشأة: بياناته ووثائقه (هوية/إقامة/جواز/تأمين) وراتبه ودوامه */
@@ -85,6 +86,20 @@ class Employee extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    /** كل الأقسام التي يعمل فيها (عضوًا أو مديرًا)، والقسم الأساسي department_id منها */
+    public function departments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'department_members')->withPivot('role')->withTimestamps();
+    }
+
+    /** القسم الأساسي من ملف الموظف يُضاف إلى أقسامه (عضوًا، ولا يغيّر دوره إن كان فيه) */
+    public function joinPrimaryDepartment(): void
+    {
+        if ($this->department_id && ! $this->departments()->whereKey($this->department_id)->exists()) {
+            $this->departments()->attach($this->department_id, ['role' => 'member']);
+        }
     }
 
     public function user(): BelongsTo

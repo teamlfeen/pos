@@ -841,6 +841,19 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
+        // فريق الأقسام: كل موظف عضو في قسمه، والمشرف/المدير مدير قسمه، وفني الصيانة يخدم قسمي الفرع الرئيسي
+        foreach ($employees as $e) {
+            $e->joinPrimaryDepartment();
+            if ($e->department_id && preg_match('/مشرف|مدير/u', (string) $e->job_title)) {
+                $e->departments()->updateExistingPivot($e->department_id, ['role' => 'manager']);
+                \App\Models\Department::whereKey($e->department_id)->update(['manager_id' => $e->user_id]);
+            }
+        }
+        $tech = collect($employees)->firstWhere('job_title', 'فني صيانة');
+        if ($tech && ($other = $dept($main, 1)) && $other !== $tech->department_id) {
+            $tech->departments()->syncWithoutDetaching([$other => ['role' => 'member']]);
+        }
+
         // إجازات السنوات السابقة (حتى يكون الرصيد واقعي)
         foreach ($employees as $e) {
             for ($y = $e->hire_date->year + 1; $y < $today->year; $y++) {

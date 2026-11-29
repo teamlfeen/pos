@@ -45,8 +45,10 @@ class ManageController extends Controller
         if (in_array($type, ['branch', 'register'], true)) {
             app(PlanLimits::class)->assertCanAdd($request->user()->establishment_id, $type === 'branch' ? 'branches' : 'registers');
         }
+        $team = $this->pullTeam($type, $data);
         $model = new (self::MODELS[$type]);
         $model->fill($data + $this->ownerColumns($request, $type))->save();
+        $team && $model->syncTeam(...$team);
 
         return back()->with('status', __('تمت إضافة :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
@@ -64,7 +66,9 @@ class ManageController extends Controller
             }
             $data['connection'] = array_filter($connection) ?: null;
         }
+        $team = $this->pullTeam($type, $data);
         $model->fill($data)->save();
+        $team && $model->syncTeam(...$team);
 
         return back()->with('status', __('تم تحديث :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
@@ -216,6 +220,18 @@ class ManageController extends Controller
         }
     }
 
+    /** فريق القسم يُحفظ في department_members لا في أعمدة الجدول: [مدير، أعضاء] أو null لغير القسم */
+    private function pullTeam(string $type, array &$data): ?array
+    {
+        if ($type !== 'department') {
+            return null;
+        }
+        $team = [isset($data['manager_employee_id']) ? (int) $data['manager_employee_id'] : null, array_map('intval', $data['members'] ?? [])];
+        unset($data['manager_employee_id'], $data['members']);
+
+        return $team;
+    }
+
     private function find(Request $request, string $type, int $id): Model
     {
         $estId = $request->user()->establishment_id;
@@ -276,9 +292,14 @@ class ManageController extends Controller
             'department' => [
                 'branch_id' => ['required', $branch],
                 'location_id' => ['nullable', $locationInBranch],
-                'manager_id' => ['nullable', Rule::exists('users', 'id')->where('establishment_id', $estId)],
+                'type' => ['required', Rule::in(array_keys(Department::TYPES))],
+                'description' => ['nullable', 'string', 'max:500'],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('departments', 'code')],
                 'name' => ['required', 'string', 'max:255'],
+                // الفريق: موظفو المنشأة النشطون (من أي فرع)، والموظف يكون في أكثر من قسم
+                'manager_employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('establishment_id', $estId)],
+                'members' => ['nullable', 'array', 'max:500'],
+                'members.*' => ['integer', Rule::exists('employees', 'id')->where('establishment_id', $estId)],
             ],
             'register' => [
                 'branch_id' => ['required', $branch],

@@ -19,14 +19,17 @@ class StructureController extends Controller
         $est = $request->user()->establishment->load([
             'activities.branches.locations',
             'activities.branches.departments.location',
+            'activities.branches.departments.members:id,name',
             'activities.branches.cashRegisters',
         ]);
 
         return view('structure', [
             'establishment' => $est,
             'users' => $est->users()->orderBy('name')->get(['id', 'name']),
+            // فريق القسم من الموظفين النشطين (من أي فرع)
+            'employees' => \App\Models\Employee::with('branch:id,name')->where('establishment_id', $est->id)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code', 'job_title', 'branch_id']),
             // فروع بدون نشاط (لو انحذف النشاط)
-            'orphanBranches' => $est->branches()->whereNull('activity_id')->with('locations', 'departments.location', 'cashRegisters')->get(),
+            'orphanBranches' => $est->branches()->whereNull('activity_id')->with('locations', 'departments.location', 'departments.members:id,name', 'cashRegisters')->get(),
         ]);
     }
 }
