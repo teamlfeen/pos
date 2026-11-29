@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Middleware\SetLocale;
+use App\Support\Locales;
 use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineStore;
@@ -81,7 +81,7 @@ class TableMenuController extends Controller
     /** زر اللغة يحفظ الاختيار في الجلسة ثم يعود إلى الرابط النظيف (فلا يتغير رابط QR) */
     private function switchLang(Request $request, string $clean): ?RedirectResponse
     {
-        if (! in_array($request->query('lang'), SetLocale::LOCALES, true)) {
+        if (! in_array($request->query('lang'), Locales::BASE, true)) {
             return null;
         }
         $request->session()->put('menu_lang', $request->query('lang'));
@@ -162,7 +162,7 @@ class TableMenuController extends Controller
     public static function locale(Request $request): string
     {
         $lang = $request->hasSession() ? $request->session()->get('menu_lang') : null;
-        $lang = in_array($lang, SetLocale::LOCALES, true) ? $lang : ($request->getPreferredLanguage(SetLocale::LOCALES) ?: 'ar');
+        $lang = in_array($lang, Locales::BASE, true) ? $lang : ($request->getPreferredLanguage(Locales::BASE) ?: 'ar');
         app()->setLocale($lang);
 
         return $lang;

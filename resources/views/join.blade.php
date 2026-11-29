@@ -1,6 +1,6 @@
 {{-- صفحة عامة من رمز QR على شاشة العميل: الاسم والجوال (وتاريخ الميلاد اختياريًا) فيصير عميلًا للمتجر ويُربط بفاتورته الحالية --}}
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

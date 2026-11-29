@@ -1,6 +1,6 @@
 @php $w = ['thermal58' => '58mm', 'thermal80' => '80mm', 'a4' => '210mm'][$register->printer_type] ?? '80mm'; @endphp
 <!doctype html>
-<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <title>{{ __('اختبار الطباعة') }} — {{ $register->name }}</title>

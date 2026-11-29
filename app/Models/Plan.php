@@ -41,7 +41,7 @@ class Plan extends Model
     /** النص حسب لغة الصفحة: الإنجليزي إن وُجد، وإلا العربي */
     public function label(string $field = 'name')
     {
-        $en = app()->getLocale() === 'en' ? $this->{$field.'_en'} : null;
+        $en = app()->getLocale() !== 'ar' ? $this->{$field.'_en'} : null;
 
         return filled($en) ? $en : $this->{$field};
     }

@@ -27,7 +27,7 @@ class GiftCards extends Report
     public function columns(ReportContext $ctx): array
     {
         return ['code' => [__('البطاقة'), 'code'], 'type' => [__('النوع'), 'text'], 'holder' => [__('الحامل'), 'text'], 'issued' => [__('تاريخ الإصدار'), 'date'],
-            'opening' => [__('رصيد أول المدة'), 'money'], 'in' => [__('إصدار وشحن'), 'money'], 'used' => [app()->getLocale() === 'en' ? 'Used' : 'المستخدم', 'money'], 'back' => [__('مرتجع للبطاقة'), 'money'],
+            'opening' => [__('رصيد أول المدة'), 'money'], 'in' => [__('إصدار وشحن'), 'money'], 'used' => [app()->getLocale() === 'ar' ? 'المستخدم' : 'Used', 'money'], 'back' => [__('مرتجع للبطاقة'), 'money'],
             'lapsed' => [__('منتهي / ملغى'), 'money'], 'closing' => [__('رصيد آخر المدة'), 'money'], 'expires' => [__('الصلاحية'), 'date'], 'status' => [__('الحالة'), 'text']];
     }
 

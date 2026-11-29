@@ -1,5 +1,5 @@
 @php
-    // صفحة خطأ موحدة بالعربية؛ نص الاستثناء يظهر فقط إذا كان عربيًا (كتبه التطبيق للمستخدم)
+    // صفحة خطأ موحدة بلغة الواجهة؛ نص الاستثناء يظهر فقط إذا كان عربيًا (كتبه التطبيق للمستخدم) وله ترجمة في غير العربية
     $code = isset($exception) && method_exists($exception, 'getStatusCode') ? $exception->getStatusCode() : 500;
     $pages = [
         401 => ['سجّل الدخول للمتابعة', 'هذه الصفحة تحتاج إلى تسجيل الدخول.'],
@@ -11,12 +11,13 @@
     ];
     [$title, $text] = $pages[$code] ?? ($code >= 500 ? ['حدث خطأ', 'حدث خطأ غير متوقع. أعد المحاولة بعد قليل.'] : ['تعذّر فتح الصفحة', 'تحقق من الرابط ثم أعد المحاولة.']);
     $message = isset($exception) ? $exception->getMessage() : '';
-    if (preg_match('/\p{Arabic}/u', $message)) {
-        $text = $message;
+    [$title, $text] = [__($title), __($text)];
+    if (preg_match('/\p{Arabic}/u', $message) && (app()->getLocale() === 'ar' || __($message) !== $message)) {
+        $text = __($message);
     }
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
@@ -37,11 +38,11 @@
     <p class="mt-2 text-slate-600 dark:text-slate-400">{{ $text }}</p>
     <div class="mt-8 flex flex-wrap justify-center gap-3">
         @if ($code === 419 || $code === 429)
-            <a href="{{ url()->current() }}" class="btn btn-primary">إعادة المحاولة</a>
+            <a href="{{ url()->current() }}" class="btn btn-primary">{{ __('إعادة المحاولة') }}</a>
         @elseif ($code === 401)
-            <a href="{{ route('login') }}" class="btn btn-primary">تسجيل الدخول</a>
+            <a href="{{ route('login') }}" class="btn btn-primary">{{ __('تسجيل الدخول') }}</a>
         @endif
-        <a href="{{ url('/') }}" @class(['btn', 'btn-primary' => ! in_array($code, [401, 419, 429]), 'btn-ghost border border-slate-300 dark:border-slate-700' => in_array($code, [401, 419, 429])])>الصفحة الرئيسية</a>
+        <a href="{{ url('/') }}" @class(['btn', 'btn-primary' => ! in_array($code, [401, 419, 429]), 'btn-ghost border border-slate-300 dark:border-slate-700' => in_array($code, [401, 419, 429])])>{{ __('الصفحة الرئيسية') }}</a>
     </div>
 </main>
 </body>

@@ -5,7 +5,7 @@
     $kindItem = match ($center->service_kind) { 'vehicle' => __('المركبة'), 'device' => __('الجهاز'), default => __('الجهاز / المركبة') };
 @endphp
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

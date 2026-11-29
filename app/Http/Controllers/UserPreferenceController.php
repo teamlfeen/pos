@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Middleware\SetLocale;
+use App\Support\Locales;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -31,7 +31,7 @@ class UserPreferenceController extends Controller
     /** لغة الواجهة (عربي/إنجليزي): تُحفظ في الجلسة، وعلى حساب المستخدم إن كان مسجلًا */
     public function locale(Request $request): RedirectResponse
     {
-        $locale = $request->validate(['locale' => ['required', Rule::in(SetLocale::LOCALES)]])['locale'];
+        $locale = $request->validate(['locale' => ['required', Rule::in(Locales::for($request->user()))]])['locale'];
         $request->session()->put('locale', $locale);
         if ($user = $request->user()) {
             $user->forceFill(['ui_prefs' => ['locale' => $locale] + ($user->ui_prefs ?? [])])->save();

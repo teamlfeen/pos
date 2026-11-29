@@ -3,7 +3,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
     $today = now(config('app.display_timezone'))->toDateString();
-    $rtl = app()->getLocale() !== 'en';
+    $rtl = app()->getLocale() === 'ar';
     [$start, $end] = $rtl ? ['right', 'left'] : ['left', 'right'];
 @endphp
 <!DOCTYPE html>

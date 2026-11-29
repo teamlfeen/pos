@@ -4,11 +4,17 @@
 // النافذة popover في الطبقة العليا حتى تظهر فوق النوافذ (dialog).
 
 const t = (s) => (window.__ ? window.__(s) : s);
-const EN = document.documentElement.lang === 'en';
-const MONTHS = EN
-    ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-    : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const DAYS = EN ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] : ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س']; // الأسبوع يبدأ الأحد
+const LANG = document.documentElement.lang;
+// الهندية والبنغالية: أسماء الشهور والأيام من المتصفح (Intl) بأرقام لاتينية
+const intl = (opts, d) => new Intl.DateTimeFormat(`${LANG}-u-nu-latn`, opts).format(d);
+const MONTHS = LANG === 'ar'
+    ? ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+    : LANG === 'en'
+        ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+        : Array.from({ length: 12 }, (_, m) => intl({ month: 'long' }, new Date(2026, m, 1)));
+const DAYS = LANG === 'ar'
+    ? ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'] // الأسبوع يبدأ الأحد
+    : LANG === 'en' ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] : Array.from({ length: 7 }, (_, d) => intl({ weekday: 'narrow' }, new Date(2026, 10, 1 + d)));
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const digits = (s) => String(s).replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));

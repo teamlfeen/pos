@@ -79,6 +79,12 @@ class User extends Authenticatable
         return $this->belongsTo(Establishment::class);
     }
 
+    /** ملف الموظف المرتبط بالحساب (جنسيته تحدد لغة الواجهة الإضافية) */
+    public function employee(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Employee::class);
+    }
+
     public function branches(): BelongsToMany
     {
         return $this->belongsToMany(Branch::class)->withPivot('role');
