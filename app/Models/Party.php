@@ -35,6 +35,12 @@ class Party extends Model
                 }
             }
         });
+        // بطاقة ولاء لكل عميل يُضاف (من النافذة، ونقطة البيع، والاستيراد، و/join، والمتجر) ما دام برنامج الولاء مفعّلًا
+        static::saved(function (Party $p) {
+            if ($p->is_customer && ($p->wasRecentlyCreated || $p->wasChanged('is_customer')) && $p->establishment && \App\Services\Loyalty::enabled($p->establishment)) {
+                WalletPass::for($p);
+            }
+        });
     }
 
     /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */

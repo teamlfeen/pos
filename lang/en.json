@@ -6959,5 +6959,8 @@
     "لا توجد فروع تطابق الفلتر.": "No branches match the filter.",
     "عنوان المنشأة": "Establishment address",
     "تعديل «:name»": "Edit “:name”",
-    "تعديل اسم النشاط": "Rename activity"
+    "تعديل اسم النشاط": "Rename activity",
+    "بطاقة الولاء": "Loyalty card",
+    "يعرضها العميل عند الدفع، وتتحدث نقاطها تلقائيًا في محفظة جواله.": "The customer shows it at checkout; its points update automatically in their phone wallet.",
+    "فتح البطاقة": "Open card"
 }

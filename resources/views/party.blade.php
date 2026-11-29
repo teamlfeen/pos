@@ -191,6 +191,23 @@
                     </div>
                     @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-points", {direction: "add"})'>{{ __('تعديل النقاط') }}</button>@endcan
                 </div>
+                {{-- بطاقة الولاء: تُنشأ لكل عميل مع تفعيل البرنامج، وتُفتح أو تُرسل ليضيفها إلى محفظة جواله --}}
+                @if ($memberPass = \App\Models\WalletPass::where('party_id', $party->id)->first())
+                    <div class="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 p-3 dark:border-slate-800" data-member-card>
+                        <div class="flex h-24 w-40 shrink-0 flex-col justify-between rounded-xl bg-slate-950 p-2.5 text-white ring-1 ring-white/10">
+                            <div class="line-clamp-2 text-[11px] font-bold leading-snug">{{ $party->establishment->brand_name ?: $party->establishment->name }}</div>
+                            <div><div class="text-[9px] opacity-60">{{ __('بطاقة العميل') }}</div><div class="font-mono text-xs tracking-wider" dir="ltr" style="text-align:start">{{ $party->code }}</div></div>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="font-semibold">{{ __('بطاقة الولاء') }}</div>
+                            <p class="text-xs text-slate-500">{{ __('يعرضها العميل عند الدفع، وتتحدث نقاطها تلقائيًا في محفظة جواله.') }}</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <a href="{{ route('parties.wallet-card', $party) }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5 text-sm">{{ __('فتح البطاقة') }}</a>
+                            @if ($party->phone)<a href="{{ route('parties.wallet-card', [$party, 'via' => 'whatsapp']) }}" target="_blank" rel="noopener" class="btn btn-primary !py-1.5 text-sm">{{ __('إرسال عبر واتساب') }}</a>@endif
+                        </div>
+                    </div>
+                @endif
                 @foreach (\App\Services\CustomerGoals::progressAll($party) as $goalP)
                     <div class="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">

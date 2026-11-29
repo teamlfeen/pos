@@ -7,6 +7,7 @@ use App\Models\CustomerGoalReward;
 use App\Models\LoyaltyTransaction;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\WalletPass;
 use App\Services\CustomerGoals;
 use App\Services\Loyalty;
 use Illuminate\Http\RedirectResponse;
@@ -85,6 +86,10 @@ class LoyaltyController extends Controller
         }
         unset($data['goal_amount'], $data['goal_period'], $data['goal_reward_type'], $data['goal_reward'], $loyalty['goal_amount'], $loyalty['goal_period'], $loyalty['goal_reward_type'], $loyalty['goal_reward']);
         $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => array_merge($loyalty, $data)])]);
+        // مع التفعيل يحصل كل عميل حالي على بطاقة ولائه (والجدد تلقائيًا عند إضافتهم)
+        if (Loyalty::enabled($est)) {
+            WalletPass::issueMembers($est->id);
+        }
 
         return back()->with('status', $data['enabled'] ? __('تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.') : __('تم حفظ برنامج الولاء (موقوف).'));
     }

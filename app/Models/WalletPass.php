@@ -56,6 +56,22 @@ class WalletPass extends Model
         ]);
     }
 
+    /** عند تفعيل برنامج الولاء: بطاقة لكل عميل حالي ليس له بطاقة (دفعات، بلا أحداث نموذج) — يُرجع عدد ما أُنشئ */
+    public static function issueMembers(int $establishmentId): int
+    {
+        $n = 0;
+        Party::where('establishment_id', $establishmentId)->where('is_customer', true)
+            ->whereNotIn('id', static::where('establishment_id', $establishmentId)->whereNotNull('party_id')->select('party_id'))
+            ->select('id')->chunkById(500, function ($parties) use ($establishmentId, &$n) {
+                $now = now();
+                static::insert($parties->map(fn ($p) => ['establishment_id' => $establishmentId, 'party_id' => $p->id, 'kind' => 'member',
+                    'serial' => Str::random(32), 'auth_token' => Str::random(40), 'created_at' => $now, 'updated_at' => $now])->all());
+                $n += $parties->count();
+            });
+
+        return $n;
+    }
+
     /** الرابط العام: صفحة بطاقة الهدية الموجودة، أو صفحة بطاقة العميل */
     public function publicUrl(): string
     {
