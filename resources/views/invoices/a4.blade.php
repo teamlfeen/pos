@@ -208,7 +208,7 @@
                     @if ($item->modifiers)<div class="sub" style="text-align:right">+ {{ $item->modifiersText() }}</div>@endif
                     @if ($item->description)<div class="sub" style="text-align:right">{!! nl2br(e($item->description)) !!}</div>@endif
                     @if ($item->product?->name_en)<div class="sub mono" style="text-align:right">{{ $item->product->name_en }}</div>@endif
-                    @if ($item->product?->sku)<div class="sub">رمز الصنف <span class="mono">{{ $item->product->sku }}</span></div>@endif
+                    @if ($item->product?->sku && ($tpl['show_sku'] ?? true))<div class="sub">رمز الصنف <span class="mono">{{ $item->product->sku }}</span></div>@endif
                     @if ($item->promotion_name)<div class="sub">عرض: {{ $item->promotion_name }} (−{{ V::money($item->promotion_discount) }})</div>@endif
                     @if ($item->serials)<div class="sub mono" style="word-break:break-all;text-align:right">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif
                 </td>
@@ -336,7 +336,7 @@
                 <div>{{ $simplified ? 'صدرت هذه الفاتورة الضريبية المبسطة وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' : 'صدرت هذه الفاتورة الضريبية وفقًا للمادة 53 من اللائحة التنفيذية لنظام ضريبة القيمة المضافة في المملكة العربية السعودية.' }}</div>
                 <div class="en" style="text-align:right">{{ $simplified ? 'This simplified tax invoice' : 'This tax invoice' }} is issued in accordance with Article 53 of the KSA VAT Implementing Regulations. The QR code follows ZATCA e-invoicing requirements.</div>
                 @endunless
-                <div style="margin-top:6px"><img src="{{ $barcode }}" style="height:30px;width:190px" alt="{{ $invoice->number }}"></div>
+                @if ($tpl['show_barcode'] ?? true)<div style="margin-top:6px"><img src="{{ $barcode }}" style="height:30px;width:190px" alt="{{ $invoice->number }}"></div>@endif
             </td>
             <td style="width:38%;text-align:left">
                 <table><tr>

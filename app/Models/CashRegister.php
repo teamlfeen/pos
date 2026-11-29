@@ -44,6 +44,18 @@ class CashRegister extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    /** قالب طباعة الجهاز (لنوع طابعته)، وإلا الافتراضي للمنشأة */
+    public function printTemplate(): BelongsTo
+    {
+        return $this->belongsTo(PrintTemplate::class);
+    }
+
+    /** نوع طباعة الجهاز: a4 أو 80 أو 58 */
+    public function printFormat(): string
+    {
+        return ['a4' => 'a4', 'thermal58' => '58'][$this->printer_type] ?? '80';
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

@@ -680,6 +680,16 @@ Route::middleware('auth')->group(function () {
             Route::put('/{group}', 'update')->name('update');
             Route::delete('/{group}', 'destroy')->name('destroy');
         });
+        // الطباعة والقوالب: محتوى الفاتورة المطبوعة، وقوالب لكل نوع، والافتراضي للمنشأة ولكل جهاز
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\PrintTemplateController::class)->prefix('print')->name('print-templates.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/standard/{format}', 'updateStandard')->whereIn('format', ['a4', '80', '58'])->name('standard');
+            Route::put('/defaults', 'makeDefault')->name('default');
+            Route::put('/registers', 'registers')->name('registers');
+            Route::put('/{template}', 'update')->wherePublicId('template')->name('update');
+            Route::delete('/{template}', 'destroy')->wherePublicId('template')->name('destroy');
+        });
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');

@@ -71,15 +71,18 @@ class InvoiceBrandingTest extends TestCase
     public function test_logo_size_is_set_per_print_format(): void
     {
         $this->actingAs($this->owner);
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'logo_size' => ['a4' => 99]])->assertSessionHasErrors('logo_size.a4');
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'logo_size' => ['a4' => 40, '80' => 25, '58' => 12]])->assertRedirect();
+        // حجم الشعار من القالب القياسي لكل نوع (الطباعة والقوالب)، والقيمة خارج الحدود تُقصر عليها
+        $this->put(route('print-templates.standard', 'a4'), ['logo_size' => 99])->assertSessionHasErrors('logo_size');
+        foreach (['a4' => 40, '80' => 25, '58' => 12] as $f => $mm) {
+            $this->put(route('print-templates.standard', $f), ['logo_size' => $mm])->assertRedirect();
+        }
         $this->assertSame(['a4' => 40, '80' => 25, '58' => 12], \App\Support\InvoiceTerms::for($this->owner->establishment->fresh())['logo_size']);
 
         $invoice = Invoice::findOrFail($this->sell()->json('id'));
         $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertSee('max-height: 40mm', false);
         $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertSee('max-height: 25mm', false);
         $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertSee('max-height: 12mm', false);
-        $this->get(route('structure'))->assertOk()->assertSee('name="logo_size[58]"', false);
+        $this->get(route('print-templates.index'))->assertOk()->assertSee('name="logo_size"', false);
     }
 
     public function test_print_pages_offer_formats_and_pdf_download(): void
@@ -165,12 +168,15 @@ class InvoiceBrandingTest extends TestCase
     public function test_logo_and_footer_place_per_print_format(): void
     {
         $this->actingAs($this->owner);
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'logo_place' => ['a4' => 'top']])->assertSessionHasErrors('logo_place.a4');
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'footer' => 'رسالة التذييل للاختبار',
-            'logo_place' => ['a4' => 'start', '80' => 'none', '58' => 'bottom'], 'footer_place' => ['a4' => 'top', '80' => 'none', '58' => 'bottom']])->assertRedirect();
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'footer' => 'رسالة التذييل للاختبار'])->assertRedirect();
+        $places = ['a4' => ['start', 'top'], '80' => ['none', 'none'], '58' => ['bottom', 'bottom']];
+        foreach ($places as $f => [$logo, $footer]) {
+            $this->put(route('print-templates.standard', $f), ['logo_place' => $logo, 'footer_place' => $footer])->assertRedirect();
+        }
         $terms = \App\Support\InvoiceTerms::for($this->owner->establishment->fresh());
         $this->assertSame(['a4' => 'start', '80' => 'none', '58' => 'bottom'], $terms['logo_place']);
         $this->assertSame(['a4' => 'top', '80' => 'none', '58' => 'bottom'], $terms['footer_place']);
+        $this->assertSame('رسالة التذييل للاختبار', $terms['footer'], 'حفظ المحتوى لا يمسح شكل القوالب ولا العكس');
 
         $invoice = Invoice::findOrFail($this->sell()->json('id'));
         // A4: التذييل أعلى الفاتورة قبل شريط البيانات
@@ -180,6 +186,5 @@ class InvoiceBrandingTest extends TestCase
         $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()->assertDontSee('رسالة التذييل للاختبار');
         $t58 = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
         $this->assertGreaterThan(strpos($t58, 'الرقم الضريبي'), strpos($t58, 'رسالة التذييل للاختبار'));
-        $this->get(route('structure'))->assertOk()->assertSee('name="footer_place[58]"', false);
     }
 }

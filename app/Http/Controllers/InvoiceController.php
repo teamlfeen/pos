@@ -98,9 +98,13 @@ class InvoiceController extends Controller
             'coupons' => [],
         ] : [];
 
+        // قالب الطباعة: ?tpl لقالب بعينه، وpreview خيارات غير محفوظة للمعاينة الحية (لصاحب إعدادات الطباعة)
+        $tplKey = $request->filled('tpl') ? (string) $request->query('tpl') : null;
+        $preview = $request->user()->isOwner() ? (array) $request->query('preview', []) : [];
+
         if ($format === 'a4') {
-            return view('invoices.a4', $accounting + InvoiceView::data($invoice) + [
-                'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1]),
+            return view('invoices.a4', $accounting + InvoiceView::printable($invoice, 'a4', false, $tplKey, $preview) + [
+                'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1, 'tpl' => $tplKey]),
                 'formats' => $this->printFormats($invoice, 'a4', (bool) $accounting),
             ]);
         }
@@ -109,9 +113,9 @@ class InvoiceController extends Controller
 
         $width = in_array($width, [58, 80], true) ? $width : 80;
 
-        return view('invoices.thermal', $accounting + InvoiceView::data($invoice) + [
+        return view('invoices.thermal', $accounting + InvoiceView::printable($invoice, (string) $width, false, $tplKey, $preview) + [
             'width' => $width,
-            'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1]),
+            'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1, 'tpl' => $tplKey]),
             'backUrl' => route('invoices.show', $invoice),
             'formats' => $this->printFormats($invoice, (string) $width, (bool) $accounting),
         ]);
@@ -184,7 +188,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
 
-        return $this->pdfResponse($invoice, (string) $request->query('format', 'a4'), $request->boolean('download'));
+        return $this->pdfResponse($invoice, (string) $request->query('format', 'a4'), $request->boolean('download'), $request->filled('tpl') ? (string) $request->query('tpl') : null);
     }
 
     /** رابط عام برمز 40 حرف (للعميل عبر واتساب/SMS) */
@@ -192,7 +196,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
 
-        return view('invoices.a4', InvoiceView::data($invoice) + ['pdfUrl' => route('invoices.public.pdf', $token)]);
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => route('invoices.public.pdf', $token)]);
     }
 
     public function publicPdf(string $token): Response
@@ -233,11 +237,11 @@ class InvoiceController extends Controller
             : __('تم إصدار إشعار دائن :number.', ['number' => $note->number]));
     }
 
-    private function pdfResponse(Invoice $invoice, string $format, bool $download = false): Response
+    private function pdfResponse(Invoice $invoice, string $format, bool $download = false, ?string $template = null): Response
     {
         $format = in_array($format, ['a4', '58', '80'], true) ? $format : 'a4';
 
-        return response(InvoicePdf::render($invoice, $format), 200, [
+        return response(InvoicePdf::render($invoice, $format, $template), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.$invoice->number.'.pdf"',
         ]);

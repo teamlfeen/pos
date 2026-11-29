@@ -18,7 +18,7 @@
     @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
     body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
-    .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ $w == 58 ? 10.5 : 12 }}px; }
+    .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ round(($w == 58 ? 10.5 : 12) * ($tpl['scale'] ?? 1), 1) }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }
@@ -60,7 +60,7 @@
     <hr>
     <div class="c b">{{ $title }}</div>
     @isset($copyLabel)<div class="c" style="margin-top:3px"><span style="display:inline-block;border:1.5px solid #000;border-radius:4px;padding:1px 8px;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
-    <div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $invoice->number }}"></div>
+    @if ($tpl['show_barcode'] ?? true)<div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $invoice->number }}"></div>@endif
     <table>
         <tr><td>رقم</td><td class="n">{{ $invoice->number }}</td></tr>
         <tr><td>التاريخ</td><td class="n">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>

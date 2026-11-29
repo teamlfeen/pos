@@ -8,9 +8,9 @@ use Mpdf\Mpdf;
 /** PDF بخط عربي سليم (mPDF يشبك الحروف ويدعم RTL) */
 class InvoicePdf
 {
-    public static function render(Invoice $invoice, string $format = 'a4'): string
+    public static function render(Invoice $invoice, string $format = 'a4', ?string $template = null): string
     {
-        $data = InvoiceView::data($invoice, true);
+        $data = InvoiceView::printable($invoice, in_array($format, ['58', '80'], true) ? $format : 'a4', true, $template);
         $width = in_array($format, ['58', '80'], true) ? (int) $format : null;
 
         $config = [

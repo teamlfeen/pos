@@ -28,6 +28,8 @@ class SettingsController extends Controller
                     [[count(\App\Support\Addons::enabled($u->establishment)), 'مفعّلة'], [count(\App\Support\Addons::ALL), 'متاحة']]],
                 ['structure', 'المنشأة والفروع', 'بيانات المنشأة والعنوان الوطني، الفروع ومعارضها ومستودعاتها، الأقسام والأنشطة.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
+                ['print-templates.index', 'الطباعة والقوالب', 'شكل الفاتورة المطبوعة لكل نوع (A4 والحراري): الشعار والتذييل والشروط، وقوالبك الخاصة، والقالب الافتراضي لكل جهاز، مع معاينة حية.', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings'),
+                    [[$count('print_templates') + 3, 'قالب']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
                     [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
                 ['accounts', 'الحسابات المالية', 'النقدية والبنوك والمحافظ: كل حركة واردة أو صادرة تُسجَّل على حساب.', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $u->can('settings'),

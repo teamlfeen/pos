@@ -15,7 +15,6 @@
     $scaleForm = collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all() + ['scale[enabled]' => (bool) ($est->settings['scale']['enabled'] ?? false)];
     $yes = fn ($on) => $on ? __('مفعّل') : __('غير مفعّل');
     $invoiceTerms = \App\Support\InvoiceTerms::for($est);
-    $lastInvoice = \App\Models\Invoice::where('establishment_id', $est->id)->where('status', 'issued')->where('kind', 'sale')->latest('id')->first();
 @endphp
 <x-layouts.app :title="__('المنشأة والفروع')">
     <div class="card mb-6">
@@ -81,7 +80,6 @@
             @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">{{ __('فروع بدون نشاط') }} <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
             @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
-            <button type="button" role="tab" class="tab" data-tab="invoice">{{ __('الفاتورة المطبوعة') }} <span class="tab-count">{{ count($invoiceTerms['terms']) }}</span></button>
         </div>
 
         @foreach ($est->activities->filter(fn ($a) => $a->is_active || $a->branches->isNotEmpty()) as $activity)
@@ -134,82 +132,6 @@
         </section>
         @endif
 
-        {{-- الرسالة الختامية وشروط الفاتورة: بنود متعددة، تُطبع في الوجه أو الظهر --}}
-        <section data-panel="invoice" role="tabpanel" hidden>
-            <form method="POST" action="{{ route('manage.invoice-settings') }}" class="space-y-4" id="invoiceTermsForm">
-                @csrf @method('PUT')
-                <fieldset @disabled(! $isOwner) class="space-y-4">
-                <div class="grid gap-4 md:grid-cols-2">
-                    <div><label class="label">{{ __('الرسالة الختامية') }}</label><input name="closing" class="input" maxlength="300" value="{{ $est->settings['invoice']['closing'] ?? '' }}" placeholder="{{ __(\App\Support\InvoiceTerms::DEFAULT_CLOSING) }}"><p class="mt-1 text-xs text-slate-500">{{ __('تظهر في آخر الفاتورة قبل الشروط.') }}</p></div>
-                    <div><label class="label">{{ __('رسالة التذييل (اختيارية)') }}</label><textarea name="footer" class="input" rows="2" maxlength="500" placeholder="{{ __('مثل: رسالة تضامن، أو إعلان عن عرض أو فرع جديد') }}">{{ $invoiceTerms['footer'] }}</textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع أعلى الفاتورة أو أسفلها حسب اختيارك لكل نوع طباعة في «الشعار والتذييل» تحت.') }}</p></div>
-                    <div><label class="label">{{ __('مكان طباعة الشروط في فاتورة A4') }}</label>
-                        <div class="flex flex-wrap gap-2">
-                            @foreach (\App\Support\InvoiceTerms::POSITIONS as $k => $l)
-                                <label class="chip cursor-pointer"><input type="radio" name="position" value="{{ $k }}" class="sr-only" @checked($invoiceTerms['position'] === $k)> {{ __($l) }}</label>
-                            @endforeach
-                        </div>
-                        <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="thermal" value="0"><input type="checkbox" name="thermal" value="1" @checked($invoiceTerms['thermal'])> {{ __('اطبعها أيضًا في آخر الإيصال الحراري') }}</label>
-                    </div>
-                    {{-- لكل نوع طباعة: ارتفاع الشعار بالملم (LOGO_SIZES، والمعاينة تتغير مع السحب) ومكانه (LOGO_PLACES) ومكان رسالة التذييل (FOOTER_PLACES) --}}
-                    <div class="md:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-logo-sizes>
-                        <div class="text-sm font-bold">{{ __('الشعار والتذييل في الطباعة') }}</div>
-                        <p class="mt-0.5 text-xs text-slate-500">{{ $invoiceTerms['logo'] ? __('لكل نوع طباعة: ارتفاع الشعار ومكانه، ومكان رسالة التذييل.') : __('ارفع الشعار أولًا من «تعديل المنشأة».') }}</p>
-                        <div class="mt-3 grid gap-4 sm:grid-cols-3">
-                            @foreach (\App\Support\InvoiceTerms::FORMATS as $k => $l)
-                                @php([$def, $min, $max] = \App\Support\InvoiceTerms::LOGO_SIZES[$k])
-                                <div class="space-y-2">
-                                <label class="block">
-                                    <span class="flex items-center justify-between text-sm"><span>{{ __($l) }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output>{{ $invoiceTerms['logo_size'][$k] }}</output> mm</span></span>
-                                    <input type="range" name="logo_size[{{ $k }}]" min="{{ $min }}" max="{{ $max }}" step="1" value="{{ $invoiceTerms['logo_size'][$k] }}" class="mt-2 w-full accent-black dark:accent-white"
-                                           oninput="this.closest('label').querySelector('output').value = this.value; const i = this.closest('label').querySelector('img'); if (i) i.style.height = (this.value * {{ $k === 'a4' ? 1.6 : 2.2 }}) + 'px'">
-                                    @if ($invoiceTerms['logo'])
-                                        <span class="mt-2 grid h-24 place-items-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-white p-2 dark:border-slate-600">
-                                            {{-- عرض المساحة بالمقياس نفسه: عمود الشعار في A4 نحو 48 ملم، والحراري 72 أو 48 ملم --}}
-                                            <img src="{{ $invoiceTerms['logo'] }}" alt="" class="object-contain" style="max-width: {{ ['a4' => 77, '80' => 158, '58' => 106][$k] }}px; height: {{ $invoiceTerms['logo_size'][$k] * ($k === 'a4' ? 1.6 : 2.2) }}px">
-                                        </span>
-                                    @endif
-                                </label>
-                                <label class="block text-sm"><span class="text-slate-500">{{ __('مكان الشعار') }}</span>
-                                    <select name="logo_place[{{ $k }}]" class="input mt-1">@foreach (\App\Support\InvoiceTerms::LOGO_PLACES[$k === 'a4' ? 'a4' : 'thermal'] as $v => $vl)<option value="{{ $v }}" @selected($invoiceTerms['logo_place'][$k] === $v)>{{ __($vl) }}</option>@endforeach</select></label>
-                                <label class="block text-sm"><span class="text-slate-500">{{ __('مكان رسالة التذييل') }}</span>
-                                    <select name="footer_place[{{ $k }}]" class="input mt-1">@foreach (\App\Support\InvoiceTerms::FOOTER_PLACES as $v => $vl)<option value="{{ $v }}" @selected($invoiceTerms['footer_place'][$k] === $v)>{{ __($vl) }}</option>@endforeach</select></label>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                    <div class="md:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                        <label class="flex items-center gap-2 text-sm font-bold"><input type="hidden" name="accounting_copy" value="0"><input type="checkbox" name="accounting_copy" value="1" @checked($invoiceTerms['accounting_copy'])> {{ __('نسخة المحاسبة') }}</label>
-                        <p class="mt-1 text-xs text-slate-500">{{ __('نسخة ثالثة من الفاتورة تحمل علامة «نسخة المحاسبة» وفي آخرها أوامر الفسح وحالة تسليمها، تُطبع من نافذة «تم» في نقطة البيع ومن صفحة الفاتورة.') }}</p>
-                    </div>
-                </div>
-                <div>
-                    <div class="mb-2 flex items-center justify-between gap-2"><span class="font-bold">{{ __('بنود الشروط') }}</span><span class="text-xs text-slate-500">{{ __('مثل شروط الاستبدال والاسترجاع والضمان. تُرقَّم بالترتيب.') }}</span></div>
-                    <ol class="space-y-2" data-terms>
-                        @foreach ($invoiceTerms['terms'] ?: ($isOwner ? \App\Support\InvoiceTerms::SUGGESTED : []) as $i => $t)
-                            <li class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[12rem_1fr_auto] dark:border-slate-800" data-term>
-                                <input name="terms[{{ $i }}][title]" class="input" maxlength="80" value="{{ $t['title'] ?? '' }}" placeholder="{{ __('العنوان (اختياري)') }}">
-                                <textarea name="terms[{{ $i }}][text]" class="input" rows="2" maxlength="600" placeholder="{{ __('نص البند') }}">{{ $t['text'] }}</textarea>
-                                <button type="button" class="act act-danger self-start" title="{{ __('حذف البند') }}" aria-label="{{ __('حذف البند') }}" onclick="this.closest('[data-term]').remove()"><x-icon name="trash" class="size-4" /></button>
-                            </li>
-                        @endforeach
-                    </ol>
-                    @if (! $invoiceTerms['terms'] && $isOwner)<p class="mt-2 text-xs text-amber-600 dark:text-amber-400">{{ __('هذه بنود مقترحة ولم تُحفظ بعد: عدّلها أو احذفها ثم احفظ.') }}</p>@endif
-                    <template data-term-tpl>
-                        <li class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[12rem_1fr_auto] dark:border-slate-800" data-term>
-                            <input name="terms[__i__][title]" class="input" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}">
-                            <textarea name="terms[__i__][text]" class="input" rows="2" maxlength="600" placeholder="{{ __('نص البند') }}"></textarea>
-                            <button type="button" class="act act-danger self-start" title="{{ __('حذف البند') }}" aria-label="{{ __('حذف البند') }}" onclick="this.closest('[data-term]').remove()"><x-icon name="trash" class="size-4" /></button>
-                        </li>
-                    </template>
-                    @if ($isOwner)<button type="button" class="btn btn-ghost mt-2" onclick="const f = this.closest('form'), tpl = f.querySelector('[data-term-tpl]'); f.querySelector('[data-terms]').insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', Date.now())); f.querySelector('[data-terms] [data-term]:last-child textarea').focus()">+ {{ __('بند جديد') }}</button>@endif
-                </div>
-                </fieldset>
-                <div class="flex flex-wrap justify-end gap-2">
-                    @if ($lastInvoice)<a href="{{ route('invoices.print', [$lastInvoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost">{{ __('معاينة على آخر فاتورة') }}</a>@endif
-                    @if ($isOwner)<button class="btn btn-primary">{{ __('حفظ إعدادات الفاتورة') }}</button>@endif
-                </div>
-            </form>
-        </section>
     </div>
 
     @include('partials.est-dialog')

@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Invoice;
+use App\Models\PrintTemplate;
+use App\Models\Product;
+use App\Models\User;
+use App\Support\PrintTemplates;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** الطباعة والقوالب: قوالب العميل لكل نوع، والافتراضي للمنشأة ولكل جهاز، والمعاينة الحية */
+class PrintTemplatesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->register = CashRegister::whereHas('openSession')->first();
+    }
+
+    private function invoice(): Invoice
+    {
+        $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->whereNotNull('sku')->first();
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);
+        $id = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 1000]],
+        ])->assertCreated()->json('id');
+
+        return Invoice::findOrFail($id);
+    }
+
+    public function test_owner_creates_a_template_and_the_page_lists_it_with_the_standard_ones(): void
+    {
+        $this->actingAs($this->owner)->get(route('print-templates.index'))->assertOk()
+            ->assertSee('القياسي')->assertSee('حراري 58 ملم')->assertSee('محتوى الفاتورة');
+
+        $this->post(route('print-templates.store'), ['format' => '80'])->assertSessionHasErrors('name');
+        $this->post(route('print-templates.store'), ['name' => 'إيصال مختصر', 'format' => '80', 'logo_place' => 'center'])->assertSessionHasNoErrors();
+        $tpl = PrintTemplate::where('name', 'إيصال مختصر')->firstOrFail();
+        // مكان A4 لا يصلح للحراري فيرجع لأول خيار، والمعرّف عشوائي
+        $this->assertSame('top', $tpl->options['logo_place']);
+        $this->assertMatchesRegularExpression('/^[a-z0-9]{20}$/', $tpl->public_id);
+        $this->get(route('print-templates.index'))->assertSee('إيصال مختصر');
+
+        // صاحب صلاحية الإعدادات غير المالك يرى ولا يعدّل
+        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $this->actingAs($manager)->post(route('print-templates.store'), ['name' => 'x', 'format' => 'a4'])->assertForbidden();
+    }
+
+    public function test_template_flags_shape_the_printed_invoice(): void
+    {
+        $invoice = $this->invoice();
+        $sku = $invoice->items->first()->product->sku;
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertSee('رمز الصنف')->assertSee($sku);
+
+        $this->post(route('print-templates.store'), ['name' => 'A4 بلا رموز', 'format' => 'a4', 'show_sku' => 0, 'show_barcode' => 0, 'closing' => 'نراكم قريبًا'])->assertSessionHasNoErrors();
+        $tpl = PrintTemplate::where('name', 'A4 بلا رموز')->firstOrFail();
+        $html = $this->get(route('invoices.print', [$invoice, 'format' => 'a4', 'tpl' => $tpl->public_id]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('رمز الصنف', $html);
+        $this->assertStringContainsString('نراكم قريبًا', $html);
+        $this->assertStringContainsString('tpl='.$tpl->public_id, $html, 'تحميل PDF بالقالب نفسه');
+
+        // المعاينة الحية: خيارات غير محفوظة فوق القالب، للمالك فقط
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80, 'preview' => ['font' => 'lg']]))->assertSee('font-size: 13.8px', false);
+        $this->get(route('invoices.pdf', [$invoice, 'tpl' => $tpl->public_id]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_default_per_format_and_per_register_template(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('print-templates.store'), ['name' => 'افتراضي 80', 'format' => '80', 'closing' => 'رسالة الافتراضي'])->assertSessionHasNoErrors();
+        $this->post(route('print-templates.store'), ['name' => 'قالب الصندوق', 'format' => '80', 'closing' => 'رسالة الصندوق'])->assertSessionHasNoErrors();
+        $this->post(route('print-templates.store'), ['name' => 'قالب A4', 'format' => 'a4'])->assertSessionHasNoErrors();
+        [$def, $own, $a4] = PrintTemplate::orderBy('id')->get()->all();
+
+        $thermal = fn () => $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk();
+        $this->put(route('print-templates.default'), ['format' => '80', 'key' => $def->public_id])->assertSessionHasNoErrors();
+        $this->put(route('print-templates.default'), ['format' => '80', 'key' => $a4->public_id])->assertNotFound(); // قالب نوع آخر
+        $thermal()->assertSee('رسالة الافتراضي');
+
+        // قالب الجهاز يسبق افتراضي المنشأة، وقالب نوع آخر لا يُربط بالجهاز
+        $this->register->update(['printer_type' => 'thermal80']);
+        $this->put(route('print-templates.registers'), ['registers' => [$this->register->id => $a4->public_id]])->assertSessionHasNoErrors();
+        $this->assertNull($this->register->fresh()->print_template_id);
+        $this->put(route('print-templates.registers'), ['registers' => [$this->register->id => $own->public_id]])->assertSessionHasNoErrors();
+        $this->assertSame($own->id, $this->register->fresh()->print_template_id);
+        $thermal()->assertSee('رسالة الصندوق');
+        $this->assertSame('رسالة الصندوق', PrintTemplates::resolve($this->owner->establishment, '80', $this->register->fresh())['options']['closing']);
+        // ?tpl=standard يطبع بالقياسي مهما كان الافتراضي
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80, 'tpl' => 'standard']))->assertDontSee('رسالة الصندوق')->assertDontSee('رسالة الافتراضي');
+
+        // حذف القالب: الجهاز والافتراضي يرجعان للقياسي، وحفظ المحتوى لا يمسح الافتراضي
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'closing' => 'شكرًا'])->assertRedirect(route('print-templates.index').'#tab-content');
+        $this->assertSame($def->public_id, PrintTemplates::defaultKey($this->owner->establishment->fresh(), '80'));
+        $this->delete(route('print-templates.destroy', $own))->assertSessionHasNoErrors();
+        $this->delete(route('print-templates.destroy', $def))->assertSessionHasNoErrors();
+        $this->assertNull($this->register->fresh()->print_template_id);
+        $this->assertSame(PrintTemplates::STANDARD, PrintTemplates::defaultKey($this->owner->establishment->fresh(), '80'));
+    }
+
+    public function test_standard_template_options_are_kept_in_the_establishment_settings(): void
+    {
+        $this->actingAs($this->owner)->put(route('print-templates.standard', '58'), ['logo_place' => 'bottom', 'logo_size' => 20, 'footer_place' => 'top', 'show_terms' => 0, 'show_barcode' => 0, 'font' => 'sm'])->assertSessionHasNoErrors();
+        $o = PrintTemplates::standard($this->owner->establishment->fresh(), '58');
+        $this->assertSame(['bottom', 20, 'top', false, false, 'sm'], [$o['logo_place'], $o['logo_size'], $o['footer_place'], $o['show_terms'], $o['show_barcode'], $o['font']]);
+        // A4 والحراري 80 كما كانا
+        $this->assertTrue(PrintTemplates::standard($this->owner->establishment->fresh(), '80')['show_barcode']);
+
+        $invoice = $this->invoice();
+        $html = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('alt="'.$invoice->number.'"', $html, 'بلا باركود رقم الفاتورة');
+    }
+}

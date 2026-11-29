@@ -94,7 +94,8 @@ class InvoiceA4Test extends TestCase
         $this->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertSee('خلال 7 أيام بالفاتورة');
 
         $this->put(route('manage.invoice-settings'), ['position' => 'side'])->assertSessionHasErrors('position');
-        $this->get(route('structure'))->assertOk()->assertSee('الفاتورة المطبوعة')->assertSee('خلال 7 أيام بالفاتورة');
+        $this->get(route('print-templates.index'))->assertOk()->assertSee('محتوى الفاتورة')->assertSee('خلال 7 أيام بالفاتورة');
+        $this->get(route('structure'))->assertOk()->assertDontSee('data-tab="invoice"', false);
     }
 
     public function test_only_owner_can_change_invoice_terms(): void

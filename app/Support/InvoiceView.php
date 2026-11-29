@@ -9,6 +9,19 @@ use App\Models\LoyaltyTransaction;
 /** بيانات العرض المشتركة بين A4 والحراري وPDF والرابط العام */
 class InvoiceView
 {
+    /**
+     * بيانات الطباعة بقالب النوع (PrintTemplates::resolve): المطلوب بمفتاحه، وإلا قالب الجهاز، وإلا افتراضي المنشأة.
+     * $preview: خيارات غير محفوظة فوق القالب (المعاينة الحية في صفحة القوالب).
+     */
+    public static function printable(Invoice $invoice, string $format, bool $forPdf = false, ?string $template = null, array $preview = []): array
+    {
+        $data = self::data($invoice, $forPdf);
+        $tpl = PrintTemplates::resolve($invoice->establishment, $format, $invoice->cashRegister, $template);
+        $options = $preview ? PrintTemplates::normalize($preview + $tpl['options'], $format) : $tpl['options'];
+
+        return PrintTemplates::apply($data, $format, $options) + ['templateKey' => $tpl['key']];
+    }
+
     public static function data(Invoice $invoice, bool $forPdf = false): array
     {
         $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party.addresses', 'user', 'items.warrantyAgent', 'items.product:id,public_id,warranty_terms,name_en,sku', 'payments.terminal', 'payments.financialAccount', 'originalInvoice', 'depositUses.deposit.invoice');

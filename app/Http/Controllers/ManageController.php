@@ -205,12 +205,6 @@ class ManageController extends Controller
             'closing' => ['nullable', 'string', 'max:300'],
             'footer' => ['nullable', 'string', 'max:500'],
             'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
-            'logo_size' => ['nullable', 'array'],
-            ...collect(\App\Support\InvoiceTerms::LOGO_SIZES)->mapWithKeys(fn ($r, $k) => ["logo_size.$k" => ['nullable', 'integer', 'between:'.$r[1].','.$r[2]]])->all(),
-            ...collect(\App\Support\InvoiceTerms::FORMATS)->mapWithKeys(fn ($l, $k) => [
-                "logo_place.$k" => ['nullable', Rule::in(array_keys(\App\Support\InvoiceTerms::LOGO_PLACES[$k === 'a4' ? 'a4' : 'thermal']))],
-                "footer_place.$k" => ['nullable', Rule::in(array_keys(\App\Support\InvoiceTerms::FOOTER_PLACES))],
-            ])->all(),
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
@@ -221,20 +215,17 @@ class ManageController extends Controller
             ->map(fn ($t) => ['title' => trim((string) ($t['title'] ?? '')) ?: null, 'text' => trim((string) ($t['text'] ?? ''))])
             ->filter(fn ($t) => $t['text'] !== '')->values()->all();
         $est = $request->user()->establishment;
-        // الشعار يُرفع من نافذة بيانات المنشأة، فيبقى كما هو هنا
-        $logo = $est->settings['invoice']['logo'] ?? null;
-        $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => [
+        // المحتوى فقط: الشعار (نافذة المنشأة) وشكل كل نوع وقوالبه (الطباعة والقوالب) تبقى كما هي
+        $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => array_merge($est->settings['invoice'] ?? [], [
             'closing' => trim((string) ($data['closing'] ?? '')) ?: null,
             'footer' => trim((string) ($data['footer'] ?? '')) ?: null,
-            'logo' => $logo,
-            'logo_size' => collect(\App\Support\InvoiceTerms::LOGO_SIZES)->map(fn ($r, $k) => (int) ($data['logo_size'][$k] ?? $r[0]))->all(),
-            'logo_place' => array_filter($data['logo_place'] ?? []),
-            'footer_place' => array_filter($data['footer_place'] ?? []),
-            'terms' => $terms, 'position' => $data['position'], 'thermal' => (bool) ($data['thermal'] ?? false),
+            'terms' => $terms, 'position' => $data['position'],
+            // ظهور الشروط في الحراري صار خيارًا في كل قالب؛ القيمة القديمة تبقى للقالب القياسي
+            'thermal' => array_key_exists('thermal', $data) ? (bool) $data['thermal'] : (bool) ($est->settings['invoice']['thermal'] ?? true),
             'accounting_copy' => (bool) ($data['accounting_copy'] ?? false),
-        ]])]);
+        ])])]);
 
-        return redirect(url()->previous().'#tab-invoice')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));
+        return redirect(route('print-templates.index').'#tab-content')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));
     }
 
     private function guard(Request $request, string $type): void
