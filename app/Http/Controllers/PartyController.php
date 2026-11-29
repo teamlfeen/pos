@@ -23,6 +23,7 @@ use App\Services\PartyVoucherService;
 use App\Support\Alerts;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
+use App\Support\NationalAddress;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -460,12 +461,6 @@ class PartyController extends Controller
             'vat_number' => ['nullable', 'digits:15'], // اختياري حتى للشركة؛ الفاتورة الضريبية (B2B) تشترطه عند البيع
             'cr_number' => ['nullable', 'string', 'max:20'],
             'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
-            'address.city' => ['nullable', 'string', 'max:100'],
-            'address.district' => ['nullable', 'string', 'max:100'],
-            'address.street' => ['nullable', 'string', 'max:150'],
-            'address.building' => ['nullable', 'string', 'max:20'],
-            'address.postal_code' => ['nullable', 'digits:5'],
-            'address.additional_number' => ['nullable', 'digits:4'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'national_id' => ['nullable', 'regex:/^[12]\d{9}$/'],
             'opening_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -476,7 +471,7 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:5000'], // يزيد بسجل نقل الجوال
-        ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
+        ] + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
             'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
@@ -492,6 +487,9 @@ class PartyController extends Controller
             $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
         } else {
             $data['birth_date'] = $data['national_id'] = null;
+            if (array_key_exists('address', $data)) {
+                $data['address'] = NationalAddress::clean($data['address']);
+            }
         }
         // الرصيد الافتتاحي: المبلغ + الجهة (عليه لنا = موجب، له علينا = سالب)
         if ($request->has('opening_amount')) {

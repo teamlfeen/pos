@@ -57,8 +57,9 @@
                 @php $mainPm = $party->paymentMethods->first(); @endphp
                 @if ($mainPm)<div class="truncate text-slate-500" title="{{ $mainPm->typeLabel() }} {{ $mainPm->line() }}">{{ $mainPm->typeLabel() }}@if ($mainPm->line()): <span dir="ltr" class="tabular-nums">{{ $mainPm->line() }}</span>@endif</div>@endif
                 @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
-                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>
-                @elseif ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
+                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>@endif
+                @php $natLine = \App\Support\NationalAddress::line($party->address); $geo = $party->address['lat'] ?? null ? $party->address['lat'].','.$party->address['lng'] : null; @endphp
+                @if ($natLine !== '')<div class="truncate text-slate-500" title="{{ __('العنوان الوطني') }}: {{ $natLine }}">{{ __('العنوان الوطني') }}: {{ $natLine }}@if ($geo) · <a href="https://www.google.com/maps?q={{ $geo }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
                 @php $cfShown = collect(['customer' => $party->is_customer, 'supplier' => $party->is_supplier])->filter()->keys()->flatMap(fn ($e) => \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $e), $party->custom_fields))->all(); @endphp
                 @foreach ($cfShown as $cfLabel => $cfValue)<div class="truncate text-slate-500">{{ $cfLabel }}: <span class="font-medium text-slate-700 dark:text-slate-200">{{ $cfValue }}</span></div>@endforeach
             </div>

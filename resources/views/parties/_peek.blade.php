@@ -61,7 +61,7 @@
                 @if ($party->email)<dt>{{ __('البريد') }}</dt><dd dir="ltr">{{ $party->email }}</dd>@endif
                 <dt>{{ __('الرقم الضريبي') }}</dt><dd dir="ltr">{{ $party->vat_number ?? '—' }}</dd>
                 @if ($mainAddr && $mainAddr->line())<dt>{{ __('العنوان') }}</dt><dd>{{ $mainAddr->line() }}</dd>
-                @elseif ($party->address)<dt>{{ __('العنوان') }}</dt><dd>{{ collect($party->address)->filter()->implode('، ') }}</dd>@endif
+                @elseif ($party->address)<dt>{{ __('العنوان') }}</dt><dd>{{ \App\Support\NationalAddress::line($party->address) }}</dd>@endif
                 @foreach ($party->paymentMethods->take(2) as $pm)<dt>{{ $pm->typeLabel() }}</dt><dd dir="ltr">{{ $pm->line() ?: '—' }}</dd>@endforeach
             </dl>
         </div>

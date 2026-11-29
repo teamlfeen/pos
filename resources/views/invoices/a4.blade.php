@@ -9,7 +9,7 @@
     $estAddress = \App\Models\Branch::addressLine($sellerAddr);
     $buyerAddress = $invoice->party?->addresses?->firstWhere('is_default', true) ?? $invoice->party?->addresses?->first();
     // الفاتورة الضريبية تعرض العنوان الوطني للمشتري (المطلوب في زاتكا)، والمبسطة عنوان التوصيل الافتراضي
-    $national = collect(['building', 'street', 'district', 'city', 'postal_code', 'additional_number'])->map(fn ($k) => ($invoice->party?->address ?? [])[$k] ?? null)->filter()->implode('، ');
+    $national = \App\Support\NationalAddress::line($invoice->party?->address);
     $buyerAddressText = ! $simplified && $national !== '' ? $national : ($buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : $national);
     $status = ['paid' => ['مدفوعة', 'Paid', 'ok'], 'partial' => ['مدفوعة جزئيًا', 'Partially paid', 'warn'], 'unpaid' => ['غير مدفوعة', 'Unpaid', 'warn']][$invoice->payment_status] ?? [$invoice->payment_status, '', ''];
     $due = round((float) $invoice->total - $prepaidTotal, 2);

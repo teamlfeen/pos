@@ -221,3 +221,7 @@ div:has(> .label + .relative > [required]) > .label::after { content: ' *'; colo
 .dark .logo-img, .logo-img:where(.dark *) { filter: drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35)); }
 /* الشعار بلون واحد (Establishment::logoMono): أبيض على الداكن بلا هالة ولا خلفية */
 .dark .logo-img.logo-mono, .logo-img.logo-mono:where(.dark *) { filter: invert(1); }
+
+/* خريطة العنوان (address-map.js): البلاطات بألوان خافتة في الوضع الداكن، والخلفية بلون البطاقة */
+.dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+.dark .leaflet-container { background: #0f172a; }

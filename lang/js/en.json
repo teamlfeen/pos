@@ -757,5 +757,15 @@
     "تعذّر الربط": "Couldn't link",
     "أُلغي ربط الشاشة": "Display unlinked",
     "نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.": "The invoice PDF was downloaded: attach it in the WhatsApp chat.",
-    "ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.": "To issue the tax invoice, the customer file is missing: :gaps."
+    "ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.": "To issue the tax invoice, the customer file is missing: :gaps.",
+    "جارٍ جلب العنوان…": "Fetching the address…",
+    "عُبّئت الحقول من الموقع المختار. أكمل ما ينقص (العنوان المختصر، ورقم المبنى، والرقم الإضافي) من شهادة العنوان الوطني.": "Fields were filled from the chosen location. Complete what is missing (short address, building number, additional number) from the national address certificate.",
+    "تعذّر جلب العنوان. حُفظ الموقع، فأكمل الحقول يدويًا.": "Couldn't fetch the address. The location is saved; complete the fields manually.",
+    "موقع العميل": "Customer location",
+    "جارٍ البحث…": "Searching…",
+    "لم يُعثر على المكان. جرّب اسم الحي أو الشارع مع المدينة.": "Place not found. Try the district or street with the city.",
+    "تعذّر البحث الآن.": "Search is unavailable right now.",
+    "المتصفح لا يدعم تحديد الموقع.": "This browser can't detect location.",
+    "جارٍ تحديد موقعك…": "Detecting your location…",
+    "لم يُسمح بتحديد الموقع.": "Location permission was denied."
 }
