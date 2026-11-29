@@ -331,6 +331,28 @@ class DatabaseSeeder extends Seeder
                 $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'made', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
             }
         }
+        // قائمة الطعام: الأسماء بالإنجليزية، ووصف وشارات وسعرات لبعض الأصناف
+        foreach (['الأطباق الرئيسية' => 'Main dishes', 'المقبلات والسلطات' => 'Starters & salads', 'المشروبات الساخنة' => 'Hot drinks', 'المشروبات الباردة' => 'Cold drinks', 'الحلويات' => 'Desserts'] as $ar => $en) {
+            Category::where(['establishment_id' => $est->id, 'name' => $ar])->update(['name_en' => $en]);
+        }
+        $menuEn = [
+            'برجر لحم' => ['Beef burger', ['chef'], 720, 'لحم بقري مشوي مع خس وطماطم وصوص البيت', 'Grilled beef with lettuce, tomato and house sauce'],
+            'برجر دجاج' => ['Chicken burger', ['new'], 610, 'صدر دجاج مقرمش مع مايونيز وخيار مخلل', 'Crispy chicken breast with mayo and pickles'],
+            'مندي لحم' => ['Lamb mandi', ['chef'], 1150, 'لحم ضأن مطهو ببطء على أرز مندي مدخّن', 'Slow-cooked lamb on smoked mandi rice'],
+            'كبسة دجاج' => ['Chicken kabsa', [], 890, 'أرز بالبهارات مع نصف دجاجة ومكسرات', 'Spiced rice with half a chicken and nuts'],
+            'شاورما عربي' => ['Arabic shawarma', ['spicy'], 540, null, null],
+            'بطاطس مقلية' => ['French fries', ['vegetarian'], 320, null, null],
+            'حمص' => ['Hummus', ['vegan', 'healthy'], 250, null, null],
+            'سلطة فتوش' => ['Fattoush salad', ['vegan', 'healthy'], 180, null, null],
+            'سمبوسة (6 حبات)' => ['Sambousa (6 pcs)', [], 420, null, null],
+            'شاي' => ['Tea', [], 5, null, null], 'قهوة عربية' => ['Arabic coffee', [], 10, null, null], 'كابتشينو' => ['Cappuccino', [], 130, null, null], 'لاتيه' => ['Latte', [], 190, null, null],
+            'عصير برتقال' => ['Orange juice', ['healthy'], 110, 'برتقال طازج يُعصر عند الطلب', 'Fresh oranges squeezed to order'],
+            'ليمون بالنعناع' => ['Mint lemonade', ['new'], 120, null, null], 'مياه' => ['Water', [], 0, null, null], 'مشروب غازي' => ['Soft drink', [], 140, null, null],
+            'كنافة' => ['Kunafa', ['chef'], 480, null, null], 'أم علي' => ['Om Ali', [], 430, null, null], 'تشيز كيك' => ['Cheesecake', ['new'], 400, null, null],
+        ];
+        foreach ($menuEn as $name => [$en, $tags, $cal, $desc, $descEn]) {
+            Product::whereKey($ids[$name])->update(['name_en' => $en, 'menu_tags' => $tags ? json_encode($tags) : null, 'calories' => $cal ?: null, 'description' => $desc, 'description_en' => $descEn]);
+        }
         // أقسام المطبخ: المشروبات والحلويات لكل منهما تذكرة وشاشة، والباقي للمطبخ العام
         foreach (['المشروبات' => ['المشروبات الساخنة', 'المشروبات الباردة'], 'الحلويات' => ['الحلويات']] as $n => $cats) {
             $st = \App\Models\KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
@@ -344,12 +366,12 @@ class DatabaseSeeder extends Seeder
         // إضافات الأصناف: حجم المشروب الساخن (إجباري)، وإضافات البرجر (اختيارية)
         $mods = [];
         foreach ([
-            ['حجم المشروب', 1, 1, [['صغير', 0, true], ['وسط', 3], ['كبير', 5]], ['قهوة عربية', 'كابتشينو', 'لاتيه']],
-            ['إضافات البرجر', 0, 3, [['جبن شيدر', 3], ['لحم إضافي', 8], ['صوص حار', 1], ['بدون بصل', 0]], ['برجر لحم', 'برجر دجاج']],
-        ] as $n => [$name, $min, $max, $opts, $for]) {
-            $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
+            ['حجم المشروب', 1, 1, [['صغير', 0, true, 'Small'], ['وسط', 3, false, 'Medium'], ['كبير', 5, false, 'Large']], ['قهوة عربية', 'كابتشينو', 'لاتيه'], 'Drink size'],
+            ['إضافات البرجر', 0, 3, [['جبن شيدر', 3, false, 'Cheddar cheese'], ['لحم إضافي', 8, false, 'Extra patty'], ['صوص حار', 1, false, 'Hot sauce'], ['بدون بصل', 0, false, 'No onion']], ['برجر لحم', 'برجر دجاج'], 'Burger extras'],
+        ] as $n => [$name, $min, $max, $opts, $for, $nameEn]) {
+            $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
             foreach ($opts as $k => $o) {
-                $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1,
+                $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'name_en' => $o[3] ?? null, 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1,
                     'product_id' => ($parts[$o[0]] ?? null)?->id, 'quantity' => isset($parts[$o[0]]) ? 1 : null])->id;
             }
             $g->products()->sync(array_map(fn ($x) => $ids[$x], $for));

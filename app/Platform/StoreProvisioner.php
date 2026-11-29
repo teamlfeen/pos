@@ -100,8 +100,8 @@ class StoreProvisioner
         foreach (range(1, 10) as $n) {
             DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);
         }
-        foreach (self::MENU_CATEGORIES as $name) {
-            Category::create(['establishment_id' => $est->id, 'name' => $name]);
+        foreach (array_values(self::MENU_CATEGORIES) as $i => $name) {
+            Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]); // بترتيب الوجبة في القائمة
         }
     }
 
