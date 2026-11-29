@@ -888,6 +888,7 @@
         };
         // mods: undefined = تُفتح نافذة الإضافات للصنف الذي له إضافات، null = بلا إضافات (فاتورة محمّلة من عرض سعر أو طلب)
         function add(p, qty = 1, price = null, unit = null, serial = null, mods = undefined) {
+            if (p.out) return flash(__('«:x» نفد اليوم.').replace(':x', p.name));
             const so = soCur();
             if (so && !so.items.some(i => i.product_id === p.id)) return flash(__('«:x» ليس من بنود أمر البيع :n — أقفل الأمر أولًا ثم أضفه في فاتورة جديدة.').replace(':x', p.name).replace(':n', so.number));
             if (p.track) return addSerial(p, serial);
@@ -2308,10 +2309,10 @@
             $('tileCats').innerHTML = ['', ...cats].map(c => `<button type="button" role="tab" aria-selected="${c === tileCat}" data-cat="${esc(c)}" class="tile-cat${c === tileCat ? ' tile-cat-on' : ''}">${c ? esc(c) : __('الكل')}</button>`).join('');
             tileList = groupList(all.filter(p => !tileCat || p.category === tileCat || (p.group && !p.category && !tileCat)));
             $('tiles').innerHTML = tileList.map((p, i) => `
-                <button type="button" data-tile="${i}" class="tile${p.stocked && p.stock <= 0 ? ' opacity-60' : ''}">
+                <button type="button" data-tile="${i}" class="tile${(p.stocked && p.stock <= 0) || p.out ? ' opacity-60' : ''}">
                     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="h-14 w-full rounded-lg bg-white object-contain">` : ''}
                     <span class="tile-name">${esc(p.name)}${p.group ? ` <span class="badge !text-[10px]">${p.count}</span>` : ''}</span>
-                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${p.stocked && p.stock <= 0 ? 'text-rose-600' : ''}">${p.stocked ? (p.stock > 0 ? __('متوفر ') + p.stock : __('نفد')) : ''}</span></span>
+                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${(p.stocked && p.stock <= 0) || p.out ? 'text-rose-600' : ''}">${p.out ? __('نفد اليوم') : p.stocked ? (p.stock > 0 ? __('متوفر ') + p.stock : __('نفد')) : ''}</span></span>
                 </button>`).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
         }
         $('tileCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
@@ -2533,7 +2534,7 @@
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
         });
-        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

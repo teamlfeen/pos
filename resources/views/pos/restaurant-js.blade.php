@@ -42,6 +42,7 @@
                     const r = await fetch(CFG.orders, {headers: {Accept: 'application/json'}, cache: 'no-store'});
                     if (r.ok) data = await r.json();
                 } catch {}
+                markOut();
                 paint();
                 if ($('rTablesDlg').open) paintTables();
             }
@@ -186,6 +187,35 @@
                 $('rSplitN').value = Math.max(1, +localStorage.getItem(SK(o.id)) || o.guests || 2);
                 splitPaint(); $('rSplitDlg').showModal();
             }
+            // «نفد»: الصنف معطّل في الشاشة حتى نهاية اليوم، والخادم يرفض طلبه من جديد
+            function markOut() {
+                const out = new Set(data.sold_out || []); let ch = false;
+                products.forEach(p => { const o = out.has(p.id); if (!!p.out !== o) { p.out = o; ch = true; } });
+                if (ch) { renderTiles(); renderHits(); }
+                document.querySelectorAll('[data-out-count]').forEach(b => { b.textContent = out.size; b.classList.toggle('hidden', !out.size); });
+                if ($('rOutDlg').open) paintOut();
+            }
+            const menu = () => products.filter(p => p.sku !== 'DELIVERY');
+            function paintOut() {
+                const q = fold($('rOutQ').value.trim()), list = menu().filter(p => !q || fold(p.name).includes(q)).sort((a, b) => (b.out ? 1 : 0) - (a.out ? 1 : 0) || a.name.localeCompare(b.name, 'ar')).slice(0, 80);
+                $('rOutList').innerHTML = list.map(p => `<li class="flex items-center justify-between gap-3 py-2">
+                        <span class="min-w-0"><span class="block truncate font-semibold">${esc(p.name)}</span>${p.category ? `<span class="block text-xs text-slate-500">${esc(p.category)}</span>` : ''}</span>
+                        <button type="button" data-out="${p.id}" aria-pressed="${!!p.out}" class="btn shrink-0 !px-3 !py-1 text-xs ${p.out ? 'btn-primary' : 'btn-ghost'}">${p.out ? __('نفد — أعده متاحًا') : __('نفد')}</button></li>`).join('')
+                    || `<li class="py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</li>`;
+            }
+            function outDlg() { $('rOutQ').value = ''; paintOut(); $('rOutDlg').showModal(); $('rOutQ').focus(); }
+            $('rOutQ').addEventListener('input', paintOut);
+            $('rOutList').addEventListener('click', async e => {
+                const b = e.target.closest('[data-out]'); if (!b) return;
+                const p = products.find(x => x.id === +b.dataset.out); b.disabled = true;
+                try {
+                    const r = await post(CFG.sold_out, {register, product_id: p.id, sold_out: !p.out});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(errText(d));
+                    data.sold_out = d.sold_out; markOut(); paintOut();
+                } catch (err) { flash(err.message); b.disabled = false; }
+            });
+
             // الحساب قبل الدفع: من آخر نسخة محفوظة، فما لم يُرسل يُرسل أولًا
             function bill() {
                 const o = st.order; if (!o) return;
@@ -215,7 +245,7 @@
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, noteCell, bill, split: splitOpen, splitOff,
+                send, tables, cancel, noteCell, bill, outDlg, split: splitOpen, splitOff,
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),

@@ -6475,5 +6475,9 @@
     "دُفع من الطلب سابقًا": "Already paid on this order",
     "نصيب الشخص (:n)": "Per person (:n)",
     "تُصدر الفاتورة الضريبية عند الدفع.": "The tax invoice is issued on payment.",
-    "تُصدر الفاتورة عند الدفع.": "The invoice is issued on payment."
+    "تُصدر الفاتورة عند الدفع.": "The invoice is issued on payment.",
+    "الأصناف النافدة": "Sold-out items",
+    "ابحث عن صنف…": "Search for an item…",
+    "الصنف النافد لا يُضاف إلى الطلبات في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.": "A sold-out item cannot be added to orders in this branch until the end of the day, then it becomes available again automatically.",
+    "«:name» نفد اليوم. احذفه من الطلب أو ألغِ «نفد» من نافذة الطاولات.": "“:name” is sold out today. Remove it from the order or clear “Sold out” in the Tables window."
 }

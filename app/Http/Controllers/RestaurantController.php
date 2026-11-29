@@ -7,7 +7,9 @@ use App\Models\CashRegister;
 use App\Models\DiningTable;
 use App\Models\KitchenTicket;
 use App\Models\Party;
+use App\Models\Product;
 use App\Models\RestaurantOrder;
+use App\Models\SoldOutItem;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +33,20 @@ class RestaurantController extends Controller
             'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')
                 ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => $orders->firstWhere('dining_table_id', $t->id)?->id]),
             'orders' => $orders->map(fn ($o) => self::payload($o)),
+            'sold_out' => SoldOutItem::ids($register->branch_id),
         ]);
+    }
+
+    /** «نفد» / «متاح» لصنف في فرع الصندوق (حتى نهاية اليوم) — للكاشير والمطبخ */
+    public function soldOut(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') || $request->user()->can('kitchen'), 403);
+        $data = $request->validate(['register' => ['required', 'integer'], 'product_id' => ['required', 'integer'], 'sold_out' => ['required', 'boolean']]);
+        $register = $this->register($request, (int) $data['register']);
+        abort_unless(Product::query()->where('establishment_id', $register->branch->establishment_id)->whereKey($data['product_id'])->exists(), 404);
+        SoldOutItem::mark($register->branch, (int) $data['product_id'], (bool) $data['sold_out'], $request->user());
+
+        return response()->json(['sold_out' => SoldOutItem::ids($register->branch_id)]);
     }
 
     public function store(Request $request, RestaurantOrders $service): JsonResponse

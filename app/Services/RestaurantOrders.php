@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\KitchenTicket;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
+use App\Models\SoldOutItem;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Support\Addons;
@@ -40,6 +41,7 @@ class RestaurantOrders
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data);
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items']);
+            $this->assertAvailable($register->branch_id, $ticketLines);
             $order->items = $items;
             $order->total = round((float) ($data['total'] ?? 0), 2);
             $order->revision = $order->exists ? $order->revision + 1 : 1;
@@ -65,6 +67,7 @@ class RestaurantOrders
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data + ['party_id' => $invoice->party_id]);
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items'] ?? []);
+            $this->assertAvailable($register->branch_id, $ticketLines);
             $order->fill(['items' => $items, 'total' => round((float) $order->paid + (float) $invoice->total, 2), 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
             $order->save();
             $this->stamp($invoice, $order);
@@ -203,6 +206,17 @@ class RestaurantOrders
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
         ]);
+    }
+
+    /** ما يُرسل للمطبخ من جديد لا يكون صنفًا نفد في الفرع (الملغى والمطلوب قبل نفاده يمرّان) */
+    private function assertAvailable(int $branchId, array $ticketLines): void
+    {
+        $out = SoldOutItem::ids($branchId);
+        foreach ($ticketLines as $l) {
+            if (empty($l['void']) && in_array((int) $l['pid'], $out, true)) {
+                throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من الطلب أو ألغِ «نفد» من نافذة الطاولات.', ['name' => $l['name']])]);
+            }
+        }
     }
 
     private function assertOpen(RestaurantOrder $order, ?int $revision): void

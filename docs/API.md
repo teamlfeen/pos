@@ -119,7 +119,7 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطريقة | المسار | الوصف |
 |---|---|---|
-| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة) |
+| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[], sold_out[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة). `sold_out` أرقام الأصناف النافدة في الفرع حتى نهاية اليوم: إرسال صنف منها من جديد = 422 |
 | POST | `/restaurant/orders` | طلب جديد ويُرسل للمطبخ: `cash_register_id`، `service` (`dine_in`/`takeaway`/`delivery`)، `table_id`، `guests`، `party_id`، `notes`، `items[{product_id, unit_id?, quantity, note?, modifiers[] (أرقام الخيارات)}]` ← `201 {order, ticket_urls}` |
 | GET | `/restaurant/orders/{id}` | `order` بآخر نسخة |
 | POST | `/restaurant/orders/{id}` | تعديل بالجسم نفسه + `revision`: يصل المطبخ الفرق فقط (المضاف، والمحذوف «ملغى»). نسخة قديمة (عدّله جهاز آخر) أو طلب مغلق = 422 |

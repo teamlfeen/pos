@@ -1,9 +1,10 @@
 {{-- الطاولات والطلبات المفتوحة: الطاولة المتاحة تُختار للطلب الحالي، والمشغولة تفتح طلبها --}}
 <dialog id="rTablesDlg" class="m-auto w-full max-w-4xl rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
-    <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
         <h3 id="rTitle" class="min-w-0 text-lg font-bold leading-6">{{ __('الطاولات والطلبات المفتوحة') }}</h3>
-        <div class="flex items-center gap-2">
+        <div class="ms-auto flex items-center gap-2">
             @if ($restaurant['tables'])<a href="{{ $restaurant['tables'] }}" class="btn btn-ghost whitespace-nowrap !py-1.5 text-sm max-sm:hidden">{{ __('إدارة الطاولات') }}</a>@endif
+            <button type="button" class="btn btn-ghost whitespace-nowrap !py-1.5 text-sm" onclick="POS.rOut()">{{ __('الأصناف النافدة') }} <span class="badge badge-warn hidden !px-1.5 tabular-nums" data-out-count>0</span></button>
             <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="POS.tables(true)">{{ __('تحديث') }}</button>
             <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
         </div>
@@ -50,4 +51,17 @@
             <button type="submit" id="rSplitGo" class="btn btn-primary">{{ __('متابعة الدفع') }}</button>
         </div>
     </form>
+</dialog>
+{{-- «نفد»: الصنف غير متاح في الفرع حتى نهاية اليوم --}}
+<dialog id="rOutDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rOutTitle">
+    <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+        <h3 id="rOutTitle" class="text-lg font-bold">{{ __('الأصناف النافدة') }}</h3>
+        <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+    </div>
+    <div class="px-5 py-4">
+        <label class="sr-only" for="rOutQ">{{ __('بحث') }}</label>
+        <input id="rOutQ" type="search" class="input w-full" placeholder="{{ __('ابحث عن صنف…') }}" autocomplete="off">
+        <p class="mt-2 text-xs text-slate-500">{{ __('الصنف النافد لا يُضاف إلى الطلبات في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.') }}</p>
+        <ul id="rOutList" class="mt-2 max-h-[55vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></ul>
+    </div>
 </dialog>

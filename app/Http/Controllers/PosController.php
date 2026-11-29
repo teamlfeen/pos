@@ -174,6 +174,7 @@ class PosController extends Controller
             'restaurant' => $register && RestaurantOrders::on($register) ? [
                 'orders' => route('restaurant.orders', ['register' => $register->id]),
                 'store' => route('restaurant.orders.store'),
+                'sold_out' => route('restaurant.sold-out'),
                 'services' => array_map(fn ($s) => __($s), RestaurantOrder::SERVICES),
                 'canCancel' => $user->can('approve'),
                 'tables' => $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,

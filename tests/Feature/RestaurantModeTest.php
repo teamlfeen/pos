@@ -438,4 +438,37 @@ class RestaurantModeTest extends TestCase
         $order->refresh()->update(['status' => 'paid']);
         $this->actingAs($this->owner)->get($url)->assertNotFound();
     }
+
+    public function test_a_sold_out_item_cannot_be_ordered_until_tomorrow(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();
+        $order = $this->lastOrder();
+        $mark = fn (bool $out) => $this->actingAs($this->owner)->postJson(route('restaurant.sold-out'), ['register' => $this->register->id, 'product_id' => $this->burger->id, 'sold_out' => $out]);
+        $mark(true)->assertOk()->assertJsonPath('sold_out', [$this->burger->id]);
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonPath('sold_out', [$this->burger->id]);
+
+        // لا يُطلب من جديد (حفظًا أو بيعًا مباشرًا)، وما طُلب قبل نفاده يُدفع ويُلغى عاديًا
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2]], [], $order)->assertStatus(422)->assertJsonValidationErrors('items');
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1], ['product_id' => $this->juice->id, 'quantity' => 1]], [], $order)->assertOk();
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['service' => 'takeaway', 'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]],
+        ])->assertStatus(422);
+        $order->refresh();
+        $items = [['product_id' => $this->burger->id, 'quantity' => 1], ['product_id' => $this->juice->id, 'quantity' => 1]];
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => $items],
+        ])->assertCreated();
+
+        // يعود متاحًا في اليوم التالي، أو بإلغاء «نفد»
+        $this->travel(1)->days();
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonPath('sold_out', []);
+        $this->travelBack();
+        $mark(false)->assertOk()->assertJsonPath('sold_out', []);
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]], ['table_id' => $this->table(2)->id])->assertCreated();
+
+        // صنف منشأة أخرى = 404
+        $this->actingAs($this->owner)->postJson(route('restaurant.sold-out'), ['register' => $this->register->id, 'product_id' => Product::where('establishment_id', '!=', $this->owner->establishment_id)->value('id'), 'sold_out' => true])->assertNotFound();
+    }
 }
