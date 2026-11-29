@@ -282,6 +282,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
+    Route::get('/pos/promo-code', [PosController::class, 'promoCode'])->middleware('throttle:30,1')->name('pos.promo-code');
     Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
     Route::get('/pos/goal', [PosController::class, 'goal'])->name('pos.goal');
     Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');

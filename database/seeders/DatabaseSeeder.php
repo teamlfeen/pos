@@ -730,6 +730,8 @@ class DatabaseSeeder extends Seeder
             'weekdays' => [4, 5], 'time_from' => '16:00', 'time_to' => '18:00', 'starts_at' => now()->addDays(1)->startOfDay()]);
         Promotion::create($base + ['name' => 'اليوم الوطني', 'type' => 'fixed_price', 'value' => 99, 'scope' => 'products', 'product_ids' => [$prod('غلاية كهربائية')],
             'starts_at' => now()->subMonths(2)->startOfMonth(), 'ends_at' => now()->subMonths(2)->startOfMonth()->addDays(3)]);
+        // عرض بكود خصم: لا يُطبَّق إلا إذا أدخل الكاشير أو العميل الكود، وله حد استخدام
+        Promotion::create($base + ['name' => 'كود العملاء الجدد', 'code' => 'WELCOME10', 'max_uses' => 100, 'type' => 'percent', 'value' => 10, 'scope' => 'all']);
 
         $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
         if ($register) {

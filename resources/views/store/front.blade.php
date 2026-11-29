@@ -88,6 +88,12 @@
                             </div>
                         </div>
                         <div><label class="label" for="c-notes">ملاحظات (اختياري)</label><input id="c-notes" name="notes" class="input" maxlength="500" placeholder="مثال: تغليف هدية"></div>
+                        @if ($hasCodes ?? false)
+                        <div><label class="label" for="c-code">كود الخصم (اختياري)</label>
+                            <div class="flex gap-2"><input id="c-code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" autocomplete="off" placeholder="WINTER25"><button type="button" id="codeBtn" class="btn btn-ghost shrink-0">تطبيق</button></div>
+                            <p id="codeMsg" class="mt-1 hidden text-xs" role="status" aria-live="polite"></p>
+                        </div>
+                        @endif
                         <input name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
                         <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" value="1" class="mt-1" required> <span>أوافق على أن يستخدم {{ $store->name }} اسمي وجوالي وعنواني لتنفيذ الطلب والتواصل بشأنه فقط. <a class="underline" href="{{ route('privacy') }}" target="_blank">سياسة الخصوصية</a></span></label>
 
@@ -142,7 +148,7 @@
         const money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
         const csrf = () => document.querySelector('meta[name=csrf-token]').content;
-        let cart = {}, cat = '', quote = null, timer = null;
+        let cart = {}, cat = '', quote = null, timer = null, promo = null; // promo = كود الخصم المُدخل
         try { cart = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
         // أصناف انحذفت أو نفدت من آخر زيارة
         Object.keys(cart).forEach(id => { const p = products.find(x => x.id === +id); if (!p) delete cart[id]; else if (p.stock !== null) cart[id] = Math.min(cart[id], p.stock); if (cart[id] <= 0) delete cart[id]; });
@@ -231,8 +237,8 @@
             if (!count()) { quote = null; return renderCart(); }
             timer = setTimeout(async () => {
                 const res = await fetch(`{{ route('store.quote', $store->slug) }}`, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()},
-                    body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, items: Object.entries(cart).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
-                if (res?.ok) { quote = await res.json(); renderCart(); }
+                    body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, promo_code: promo, items: Object.entries(cart).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
+                if (res?.ok) { quote = await res.json(); renderCart(); codeMsg(); }
             }, 250);
             renderCart();
         }
@@ -263,6 +269,14 @@
         }
         document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
         $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
+        function codeMsg() {
+            const m = $('codeMsg'), c = quote?.code;
+            if (!m) return;
+            m.classList.toggle('hidden', !c); if (!c) return;
+            m.textContent = c.message; m.className = 'mt-1 text-xs ' + (c.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600');
+        }
+        $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; refresh(); });
+        $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
 
         // بيانات العميل تنحفظ على جهازه للطلب الجاي
         try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id', 'lat', 'lng'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && me[k]) el.value = me[k]; }); } catch {}
@@ -295,6 +309,7 @@
             const body = Object.fromEntries(fd.entries());
             if (body.fulfilment !== 'delivery' || !body.lat) { delete body.lat; delete body.lng; }
             body.items = Object.entries(cart).map(([id, q]) => ({product_id: +id, quantity: q}));
+            if (quote?.code?.ok) body.promo_code = promo; // الكود غير الصالح لا يُرسل (رسالته ظاهرة تحت الخانة)
             btn.disabled = true; btn.textContent = 'جارٍ الإرسال…'; $('err').classList.add('hidden');
             try {
                 const res = await fetch(`{{ route('store.order', $store->slug) }}`, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});

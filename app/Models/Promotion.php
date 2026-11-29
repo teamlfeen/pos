@@ -19,13 +19,25 @@ class Promotion extends Model
     protected function casts(): array
     {
         return [
-            'value' => 'float', 'get_percent' => 'float', 'min_qty' => 'float', 'is_active' => 'boolean',
+            'value' => 'float', 'max_uses' => 'integer', 'uses_count' => 'integer', 'get_percent' => 'float', 'min_qty' => 'float', 'is_active' => 'boolean',
             'product_ids' => 'array', 'category_ids' => 'array', 'branch_ids' => 'array', 'weekdays' => 'array',
             'starts_at' => 'datetime', 'ends_at' => 'datetime',
         ];
     }
 
-    /** الحالة الآن: active | scheduled | expired | paused */
+    /** وصل حد الاستخدام */
+    public function exhausted(): bool
+    {
+        return $this->max_uses !== null && $this->uses_count >= $this->max_uses;
+    }
+
+    /** المتبقي من مرات الاستخدام (null = بلا حد) */
+    public function remainingUses(): ?int
+    {
+        return $this->max_uses === null ? null : max(0, $this->max_uses - $this->uses_count);
+    }
+
+    /** الحالة الآن: active | scheduled | expired | exhausted | paused */
     public function state(?CarbonInterface $at = null): string
     {
         $at ??= now();
@@ -34,6 +46,9 @@ class Promotion extends Model
         }
         if ($this->ends_at && $this->ends_at->lt($at)) {
             return 'expired';
+        }
+        if ($this->exhausted()) {
+            return 'exhausted';
         }
         if ($this->starts_at && $this->starts_at->gt($at)) {
             return 'scheduled';
@@ -59,6 +74,7 @@ class Promotion extends Model
             $t = $local->format('H:i:s');
             $from = strlen($this->time_from) === 5 ? $this->time_from.':00' : $this->time_from;
             $to = strlen($this->time_to) === 5 ? $this->time_to.':59' : $this->time_to;
+
             // نافذة تعدّي منتصف الليل (مثلًا 22:00 → 02:00)
             return $from <= $to ? ($t >= $from && $t <= $to) : ($t >= $from || $t <= $to);
         }
@@ -112,7 +128,7 @@ class Promotion extends Model
     public function forPos(): array
     {
         return [
-            'id' => $this->id, 'name' => $this->name, 'type' => $this->type, 'value' => $this->value,
+            'id' => $this->id, 'name' => $this->name, 'code' => $this->code, 'type' => $this->type, 'value' => $this->value,
             'buy' => $this->buy_qty, 'get' => $this->get_qty, 'get_pct' => $this->get_percent, 'min_qty' => $this->min_qty,
             'scope' => $this->scope, 'products' => array_map('intval', $this->product_ids ?? []), 'categories' => array_map('intval', $this->category_ids ?? []),
             'summary' => $this->summary(),

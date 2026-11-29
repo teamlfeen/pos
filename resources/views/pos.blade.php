@@ -113,6 +113,13 @@
                         <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">{{ __('+ خصم على الفاتورة') }}</button>
                         <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="{{ __('إزالة خصم الفاتورة') }}" title="{{ __('إزالة الخصم') }}">✕</button></span>
                     </div>
+                    @if ($promoCodes ?? false)
+                    {{-- كود خصم لعرض ترويجي لا يُطبَّق تلقائيًا: يُتحقق منه على الخادم ويُرسل مع البيع --}}
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" id="codeBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.promoCode()">{{ __('+ كود خصم') }}</button>
+                        <span id="codeTag" class="hidden min-w-0 items-center gap-1.5 text-xs"><span class="truncate text-slate-500" id="codeName"></span><b id="codeVal" class="rounded border border-dashed border-slate-400 px-1.5 py-0.5 font-mono tracking-wider dark:border-slate-500" dir="ltr"></b><button type="button" class="text-slate-400 hover:text-rose-600" onclick="POS.promoCodeClear()" aria-label="{{ __('إزالة كود الخصم') }}" title="{{ __('إزالة الكود') }}">✕</button></span>
+                    </div>
+                    @endif
                     <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
@@ -228,6 +235,15 @@
         </form>
     </dialog>
 
+    <dialog id="codeDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="codeTitle">
+        <form id="codeForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="codeTitle" class="text-lg font-bold">{{ __('كود الخصم') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <input id="codeInput" class="input text-center font-mono text-lg uppercase tracking-widest" dir="ltr" maxlength="40" autocomplete="off" required placeholder="WINTER25">
+            <p id="codeErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
+            <p class="text-xs text-slate-500">{{ __('يُطبَّق العرض على الأصناف المشمولة في السلة، ويُتحقق من صلاحيته وحد استخدامه عند الدفع.') }}</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" id="codeOk">{{ __('تطبيق') }}</button></div>
+        </form>
+    </dialog>
     <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
         <form id="clrForm" class="space-y-3">
             <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">{{ __('مسح الفاتورة الحالية') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
@@ -665,7 +681,7 @@
             if (l.listed && !activeList()?.promos) return null; // قائمة الأسعار ما تجتمع مع العروض إلا لو مسموح
             const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
             let best = null;
-            for (const p of promos) {
+            for (const p of codePromo ? [...promos, codePromo] : promos) {
                 if (!(p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(prod?.category_id) : p.products.includes(l.id))) || !promoRuns(p)) continue;
                 if (p.type !== 'bxgy' && p.min_qty && baseQty + 0.0005 < p.min_qty) continue;
                 let d = {percent: gross * Math.min(100, p.value) / 100, amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
@@ -689,7 +705,7 @@
 
         // خصم الفاتورة: invDisc = {type: 'pct'|'amt', value}. النسبة على صافي كل بند، والمبلغ من الإجمالي يتوزع بنسبة إجمالي البنود
         // (بأساس السعر: شامل أو قبل الضريبة)، والفرق من التقريب على أكبر بند. idisc يضاف لخصم السطر عند الإصدار.
-        let invDisc = null;
+        let invDisc = null, codePromo = null; // codePromo = عرض الكود المُدخل (شكل forPos)
         const r2 = n => Math.round(n * 100) / 100;
         function applyInvDisc() {
             cart.forEach(l => l.idisc = 0);
@@ -710,6 +726,10 @@
             $('discBtn').innerHTML = on ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم على الفاتورة');
             $('tDisc').innerHTML = sarHtml(off, '−');
             $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
+            if ($('codeTag')) {
+                $('codeTag').classList.toggle('hidden', !codePromo); $('codeTag').classList.toggle('flex', !!codePromo); $('codeBtn').textContent = codePromo ? __('كود الخصم') : __('+ كود خصم');
+                if (codePromo) { $('codeVal').textContent = codePromo.code; $('codeName').textContent = codePromo.name; $('codeTag').title = codePromo.summary; }
+            }
         }
         function discountDlg() {
             if (!cart.length) return flash(__('أضف أصنافًا أولًا'));
@@ -1382,7 +1402,7 @@
             render();
         }
 
-        function clear() { invDisc = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { invDisc = null; codePromo = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -1491,6 +1511,7 @@
                 notes: $('note').value.trim() || null,
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
+                promo_code: codePromo?.code || null,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
                 items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
@@ -1880,12 +1901,12 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state()};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state()};
         }
         function restoreSnap(x) {
             clear(); RST?.restore(x.rest);
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
-            approval = x.approval || null; invDisc = x.invDisc || null; $('note').value = x.note || '';
+            approval = x.approval || null; invDisc = x.invDisc || null; codePromo = x.codePromo || null; $('note').value = x.note || '';
             // القطع المباعة بعد التعليق ما ترجع
             const lost = [];
             cart = x.cart.filter(l => products.some(p => p.id === l.id)).map(l => {
@@ -2478,7 +2499,26 @@
         @endif
         setMode(TOUCH ? 'touch' : 'keys');
         addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
-        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        function promoCodeDlg() {
+            $('codeInput').value = ''; $('codeErr').classList.add('hidden'); $('codeDlg').showModal(); $('codeInput').focus();
+        }
+        $('codeForm')?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const code = $('codeInput').value.replace(/\s+/g, '').toUpperCase(), err = m => { $('codeErr').textContent = m; $('codeErr').classList.remove('hidden'); };
+            if (!code) return;
+            $('codeOk').disabled = true;
+            try {
+                const res = await fetch(`{{ route('pos.promo-code') }}?register=${register}&code=${encodeURIComponent(code)}`, {headers: {Accept: 'application/json'}});
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok) return err(j.message || __('تعذّر التحقق من الكود.'));
+                codePromo = j.promotion; $('codeDlg').close(); render();
+                const p = codePromo, inScope = l => p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(products.find(x => x.id === l.id)?.category_id) : p.products.includes(l.id));
+                if (cart.some(l => promoFor(l)?.name === p.name)) flash(__('تم تطبيق «:name».').replace(':name', p.name), 'success');
+                else if (cart.some(inScope)) flash(__('الكود محفوظ، وعلى أصناف السلة عرض أفضل للعميل.'));
+                else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
+            } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
+        });
+        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

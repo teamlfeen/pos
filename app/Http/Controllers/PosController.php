@@ -6,7 +6,9 @@ use App\Accounting\Budgets;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\CustomerDeposit;
+use App\Models\CustomerGoalReward;
 use App\Models\CustomerGroup;
+use App\Models\DisplaySignup;
 use App\Models\Employee;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
@@ -17,47 +19,52 @@ use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PosVoid;
 use App\Models\Product;
-use App\Models\RestaurantOrder;
 use App\Models\Promotion;
+use App\Models\Quotation;
+use App\Models\RestaurantOrder;
 use App\Models\SerialNumber;
 use App\Models\User;
-use App\Services\AdvanceService;
 use App\Services\AccountTransferService;
+use App\Services\AdvanceService;
+use App\Services\CustomerGoals;
 use App\Services\Loyalty;
-use App\Services\ReleaseSlips;
-use App\Support\InvoiceTerms;
 use App\Services\OnlineOrderService;
 use App\Services\PosApprovalService;
 use App\Services\PriceLists;
+use App\Services\Promotions;
 use App\Services\RegisterSessionService;
+use App\Services\ReleaseSlips;
 use App\Services\Reservations;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\Tax;
 use App\Support\Barcode;
+use App\Support\InvoiceTerms;
 use App\Support\ScaleBarcode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PosController extends Controller
 {
-    public function index(Request $request): View|\Illuminate\Http\RedirectResponse
+    public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();
         $registers = CashRegister::with('branch', 'location', 'openSession')
             ->forUser($user)->where('is_active', true)->get();
         // الدخول إلى نقطة البيع يبدأ باختيار الصندوق (المفتوح يدخل مباشرة، والمغلق يُفتح بجرد الدرج)
         // ?order=<id> من صفحة أمر البيع: يفتح صندوقًا من فرع الأمر (المفتوح أولًا) ويحمّل الأمر
-        $order = $request->filled('order') ? \App\Models\Quotation::where('establishment_id', $user->establishment_id)->whereKey($request->integer('order'))->first() : null;
+        $order = $request->filled('order') ? Quotation::where('establishment_id', $user->establishment_id)->whereKey($request->integer('order'))->first() : null;
         if ($order && ! $request->filled('register')) {
             $pick = $registers->where('branch_id', $order->branch_id)->sortByDesc(fn ($r) => (bool) $r->openSession)->first();
             if ($pick) {
@@ -90,7 +97,7 @@ class PosController extends Controller
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
                     'nod' => (bool) $p->no_discount, // سعر نهائي: بلا زر خصم ولا نصيب من خصم الفاتورة
-                    'desc' => $p->description ? \Illuminate\Support\Str::limit($p->description, 160) : null,
+                    'desc' => $p->description ? Str::limit($p->description, 160) : null,
                     'en' => $p->name_en, 'brand' => $p->brand?->name, // يُبحث بهما في نقطة البيع
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
@@ -131,9 +138,10 @@ class PosController extends Controller
             'salesOrders' => $register ? PosOrderController::forRegister($register, $user) : collect(),
             'autoOrder' => $order && $register && $order->branch_id === $register->branch_id ? $order->id : null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
-            'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+            'promoCodes' => $register && Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+            'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('code')
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
-                ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
+                ->filter(fn ($p) => ! $p->exhausted() && (! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true)))
                 ->map->forPos()->values() : collect(),
             // قوائم الأسعار السارية للفرع (الشاشة تحسب بنفس خوارزمية الخادم)
             'priceLists' => $register ? PriceLists::available($user->establishment_id, (int) $register->branch_id)->load('items')->map->forPos()->values() : collect(),
@@ -155,7 +163,7 @@ class PosController extends Controller
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
-            'goalOn' => (bool) \App\Services\CustomerGoals::settings($user->establishment),
+            'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             'restaurant' => $register && RestaurantOrders::on($register) ? [
                 'orders' => route('restaurant.orders', ['register' => $register->id]),
@@ -167,12 +175,22 @@ class PosController extends Controller
         ]);
     }
 
+    // كود الخصم: يُتحقق منه على الخادم ثم يدخل العرض في حساب السلة (والبيع يتحقق مرة أخرى)
+    public function promoCode(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $register = CashRegister::forUser($user)->where('is_active', true)->findOrFail($request->integer('register'));
+        [$promo, $error] = Promotions::byCode($user->establishment_id, (int) $register->branch_id, (string) $request->query('code'));
+
+        return $promo ? response()->json(['promotion' => $promo->forPos()]) : response()->json(['message' => $error], 422);
+    }
+
     // شاشة العميل: نافذة ثانية (شاشة مقابل العميل) تتبع نقطة البيع على نفس الجهاز عبر BroadcastChannel
     public function display(Request $request): View
     {
         $user = $request->user();
         $register = CashRegister::with('branch')->forUser($user)->where('is_active', true)->findOrFail((int) $request->query('register'));
-        $promotions = Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
+        $promotions = Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('code')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
             ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
@@ -181,7 +199,7 @@ class PosController extends Controller
         $join = CustomerJoinController::url($register);
 
         return view('pos-display', ['register' => $register, 'establishment' => $user->establishment, 'promotions' => $promotions,
-            'joinUrl' => $join, 'joinQr' => \App\Support\Barcode::qrDataUri($join, 220),
+            'joinUrl' => $join, 'joinQr' => Barcode::qrDataUri($join, 220),
             // الرابط على localhost لا يفتح من جوال العميل: افتح الشاشة بعنوان الشبكة أو النطاق
             'joinLocal' => in_array($request->getHost(), ['localhost', '127.0.0.1', '::1'], true),
             'loyaltyOn' => Loyalty::enabled($user->establishment)]);
@@ -193,10 +211,10 @@ class PosController extends Controller
         $user = $request->user();
         abort_unless($user->can('sell'), 403);
         $register = CashRegister::forUser($user)->findOrFail((int) $request->query('register'));
-        $rows = \App\Models\DisplaySignup::with('party')->where('cash_register_id', $register->id)->whereNull('picked_at')
+        $rows = DisplaySignup::with('party')->where('cash_register_id', $register->id)->whereNull('picked_at')
             ->where('created_at', '>=', now()->subMinutes(15))->orderBy('id')->get();
         if ($rows->isNotEmpty()) {
-            \App\Models\DisplaySignup::whereKey($rows->pluck('id'))->update(['picked_at' => now()]);
+            DisplaySignup::whereKey($rows->pluck('id'))->update(['picked_at' => now()]);
         }
 
         return response()->json(['signups' => $rows->map(fn ($s) => [
@@ -580,7 +598,7 @@ class PosController extends Controller
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
-            'goal_rewards' => \App\Models\CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get()
+            'goal_rewards' => CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get()
                 ->map(fn ($r) => $r->reward_type === 'voucher'
                     ? __('🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)', ['x' => number_format((float) $r->amount, 2), 'code' => $r->giftCard?->code])
                     : __('🎉 بلغ العميل هدف الشراء: :x نقطة', ['x' => number_format($r->points)]))->values(),
@@ -594,7 +612,7 @@ class PosController extends Controller
         abort_unless($user->can('sell'), 403);
         $party = Party::where('establishment_id', $user->establishment_id)->findOrFail($request->integer('party'));
 
-        return response()->json(['goal' => \App\Services\CustomerGoals::progress($party, $user->establishment)]);
+        return response()->json(['goal' => CustomerGoals::progress($party, $user->establishment)]);
     }
 
     public static function saleRules(): array
@@ -608,6 +626,7 @@ class PosController extends Controller
             'expected_total' => ['nullable', 'numeric', 'min:0'],
             'party_id' => ['nullable', 'integer'],
             'price_list_id' => ['nullable', 'integer'],
+            'promo_code' => ['nullable', 'string', 'max:40'],
             'type' => ['nullable', Rule::in(['simplified', 'standard'])],
             'buyer_name' => ['nullable', 'string', 'max:255'],
             'buyer_vat_number' => ['nullable', 'digits:15'],

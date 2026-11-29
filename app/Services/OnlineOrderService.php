@@ -76,7 +76,11 @@ class OnlineOrderService
         }
 
         $party = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
-        $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id));
+        $code = Promotions::normalize($data['promo_code'] ?? null);
+        if ($code && ($err = Promotions::byCode($est->id, (int) $store->branch_id, $code)[1])) {
+            throw ValidationException::withMessages(['promo_code' => $err]);
+        }
+        $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
         $this->assertStock($store->location_id, $lines);
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
@@ -87,7 +91,9 @@ class OnlineOrderService
         $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
+            // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
+            Promotions::consume(array_column($lines, 'promotion_id'));
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => trim($data['name']), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
@@ -109,6 +115,7 @@ class OnlineOrderService
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
+                'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => round($subtotal + $feeTotal, 2),
@@ -117,7 +124,7 @@ class OnlineOrderService
                 $order->items()->create([
                     'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
                     'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
-                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'line_total' => $l['line_total'],
+                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
                 ]);
             }
 
@@ -294,6 +301,7 @@ class OnlineOrderService
         $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new'];
 
         return $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
+            Promotions::release($o->items()->pluck('promotion_id')->all());
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();

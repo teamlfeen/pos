@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Services\Promotions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,7 +49,7 @@ class PromotionController extends Controller
     public function update(Request $request, Promotion $promotion): RedirectResponse
     {
         abort_unless($promotion->establishment_id === $request->user()->establishment_id, 403);
-        $promotion->update($this->validated($request));
+        $promotion->update($this->validated($request, $promotion));
 
         return back()->with('status', __('تم تحديث العرض «:name».', ['name' => $promotion->name]));
     }
@@ -61,11 +62,15 @@ class PromotionController extends Controller
         return back()->with('status', __($promotion->is_active ? 'تم تفعيل العرض «:name».' : 'تم إيقاف العرض «:name».', ['name' => $promotion->name]));
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Promotion $promotion = null): array
     {
         $estId = $request->user()->establishment_id;
+        $request->merge(['code' => $request->input('apply') === 'code' ? Promotions::normalize($request->input('code')) : null]);
         $d = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'apply' => ['nullable', Rule::in(['auto', 'code'])],
+            'code' => ['nullable', 'required_if:apply,code', 'string', 'max:40', 'regex:/^[A-Z0-9_\-]+$/', Rule::unique('promotions', 'code')->where('establishment_id', $estId)->ignore($promotion?->id)],
+            'max_uses' => ['nullable', 'integer', 'min:1', 'max:10000000'],
             'type' => ['required', Rule::in(array_keys(Promotion::TYPES))],
             'value' => ['nullable', 'required_unless:type,bxgy', 'numeric', 'min:0', 'max:9999999'],
             'buy_qty' => ['nullable', 'required_if:type,bxgy', 'integer', 'min:1', 'max:1000'],
@@ -90,6 +95,9 @@ class PromotionController extends Controller
             'product_ids.required_if' => __('اختر صنفًا واحدًا على الأقل.'),
             'category_ids.required_if' => __('اختر تصنيفًا واحدًا على الأقل.'),
             'ends_at.after' => __('يجب أن تكون نهاية العرض بعد بدايته.'),
+            'code.required_if' => __('اكتب كود الخصم أو اضغط «توليد».'),
+            'code.regex' => __('الكود حروف إنجليزية وأرقام و - و _ فقط.'),
+            'code.unique' => __('هذا الكود مستخدم في عرض آخر.'),
         ]);
         if ($d['type'] === 'percent' && (float) $d['value'] > 100) {
             throw ValidationException::withMessages(['value' => __('النسبة لا تتجاوز 100%.')]);
@@ -101,6 +109,8 @@ class PromotionController extends Controller
 
         return [
             'name' => $d['name'],
+            'code' => $d['code'] ?? null,
+            'max_uses' => $d['max_uses'] ?? null,
             'type' => $d['type'],
             'value' => $d['type'] === 'bxgy' ? 0 : (float) $d['value'],
             'buy_qty' => $d['type'] === 'bxgy' ? $d['buy_qty'] : null,

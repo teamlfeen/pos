@@ -2,13 +2,13 @@
     use App\Models\Promotion;
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
-    $states = ['active' => ['ساري', 'badge-good'], 'scheduled' => ['مجدول', 'badge-warn'], 'expired' => ['منتهي', ''], 'paused' => ['موقوف', 'badge-bad']];
+    $states = ['active' => ['ساري', 'badge-good'], 'scheduled' => ['مجدول', 'badge-warn'], 'expired' => ['منتهي', ''], 'exhausted' => ['استُنفد', ''], 'paused' => ['موقوف', 'badge-bad']];
     $dt = fn ($v) => $v?->timezone($tz)->format('Y-m-d\TH:i');
 @endphp
 <x-layouts.app :title="__('العروض الترويجية')">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-promo', {is_active: 1, scope: 'products', type: 'percent', get_percent: 100})">+ {{ __('عرض جديد') }}</button></x-slot:actions>
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <x-stat :label="__('سارية الآن')" :value="$counts['active'] ?? 0" tone="good" :hint="__('تنطبق تلقائيًا في نقطة البيع')" />
+        <x-stat :label="__('سارية الآن')" :value="$counts['active'] ?? 0" tone="good" :hint="__('تلقائية أو بكود في نقطة البيع والمتجر')" />
         <x-stat :label="__('مجدولة')" :value="$counts['scheduled'] ?? 0" :hint="__('تبدأ لاحقًا')" />
         <x-stat :label="__('خصومات العروض')" :value="$usage->sum('discount')" money :hint="__(':count فاتورة', ['count' => $usage->sum('invoices')])" />
         <x-stat :label="__('مبيعات بعروض')" :value="$usage->sum('sales')" money :hint="__('صافي السطور بعد الخصم')" />
@@ -29,7 +29,7 @@
                     default => $products->whereIn('id', $p->product_ids ?? [])->pluck('name')->join('، '),
                 };
                 $values = [
-                    'name' => $p->name, 'type' => $p->type, 'value' => $p->type === 'bxgy' ? null : $p->value, 'buy_qty' => $p->buy_qty, 'get_qty' => $p->get_qty,
+                    'name' => $p->name, 'apply' => $p->code ? 'code' : 'auto', 'code' => $p->code, 'max_uses' => $p->max_uses, 'type' => $p->type, 'value' => $p->type === 'bxgy' ? null : $p->value, 'buy_qty' => $p->buy_qty, 'get_qty' => $p->get_qty,
                     'get_percent' => $p->get_percent, 'min_qty' => $p->min_qty, 'scope' => $p->scope,
                     'product_ids[]' => array_map('strval', $p->product_ids ?? []), 'category_ids[]' => array_map('strval', $p->category_ids ?? []),
                     'branch_ids[]' => array_map('strval', $p->branch_ids ?? $branches->pluck('id')->all()), 'weekdays[]' => array_map('strval', $p->weekdays ?? range(0, 6)),
@@ -42,6 +42,7 @@
                     <div class="min-w-0">
                         <div class="font-bold">{{ $p->name }}</div>
                         <div class="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{{ $p->summary() }}</div>
+                        @if ($p->code)<div class="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-dashed border-slate-400 px-2 py-0.5 text-xs dark:border-slate-500"><span class="text-slate-500">{{ __('الكود') }}</span> <b class="font-mono tracking-wider" dir="ltr">{{ $p->code }}</b></div>@endif
                     </div>
                     <span class="badge {{ $cls }} shrink-0">{{ __($label) }}</span>
                 </div>
@@ -50,6 +51,9 @@
                     <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $p->starts_at?->timezone($tz)->format('Y-m-d H:i') ?? __('من الآن') }} {{ app()->isLocale('en') ? '→' : '←' }} {{ $p->ends_at?->timezone($tz)->format('Y-m-d H:i') ?? __('مفتوح') }}</dd></div>
                     @if ($p->weekdays || $p->time_from)
                         <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('التوقيت') }}</dt><dd>{{ $p->weekdays ? collect($p->weekdays)->sort()->map(fn ($d) => __(Promotion::WEEKDAYS[$d]))->join(app()->isLocale('en') ? ', ' : '، ') : __('كل الأيام') }}@if ($p->time_from) · <span class="tabular-nums" dir="ltr">{{ substr($p->time_from, 0, 5) }}–{{ substr($p->time_to, 0, 5) }}</span>@endif</dd></div>
+                    @endif
+                    @if ($p->max_uses !== null)
+                        <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الاستخدام') }}</dt><dd class="tabular-nums">{{ __(':used من :max (المتبقي :left)', ['used' => $p->uses_count, 'max' => $p->max_uses, 'left' => $p->remainingUses()]) }}</dd></div>
                     @endif
                     <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفروع') }}</dt><dd>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</dd></div>
                 </dl>
@@ -62,13 +66,16 @@
                 </div>
             </div>
         @empty
-            <div class="card col-span-full py-10 text-center text-slate-500">{{ request('state') ? __('لا توجد عروض بهذه الحالة.') : __('لا توجد عروض.') }} {{ __('أضف عرضًا ويُطبَّق تلقائيًا في نقطة البيع.') }}</div>
+            <div class="card col-span-full py-10 text-center text-slate-500">{{ request('state') ? __('لا توجد عروض بهذه الحالة.') : __('لا توجد عروض.') }} {{ __('أضف عرضًا تلقائيًا أو بكود خصم.') }}</div>
         @endforelse
     </div>
 
     <x-form-dialog id="dlg-promo" :label="__('عرض')" :action="route('promotions.store')" wide :tabs="true">
         <div class="fd-sec">{{ __('العرض') }}</div>
         <div class="sm:col-span-2"><label class="label">{{ __('اسم العرض (يظهر للكاشير وفي الفاتورة)') }}</label><input name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: خصم الشتاء على الإلكترونيات') }}"></div>
+        <div><label class="label">{{ __('طريقة التطبيق') }}</label><select name="apply" class="input" data-on-open onchange="promoApply(this.value)"><option value="auto">{{ __('تلقائي على كل بيع') }}</option><option value="code">{{ __('بكود خصم يُدخله الكاشير أو العميل') }}</option></select></div>
+        <div data-a="code" class="hidden"><label class="label">{{ __('كود الخصم') }}</label><div class="flex gap-2"><input name="code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="WINTER25" title="{{ __('حروف إنجليزية وأرقام و - و _ فقط') }}"><button type="button" class="btn btn-ghost shrink-0" onclick="promoCodeGen()">{{ __('توليد') }}</button></div></div>
+        <div><label class="label">{{ __('حد الاستخدام (اختياري)') }}</label><input name="max_uses" type="number" min="1" step="1" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('عدد الفواتير والطلبات التي يُطبَّق عليها العرض، ثم يتوقف.') }}</p></div>
         <div><label class="label">{{ __('نوع العرض') }}</label><select name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-t="value"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-t="bxgy" class="hidden grid grid-cols-3 gap-2 sm:col-span-2">
@@ -93,14 +100,19 @@
         <div><label class="label">{{ __('إلى الساعة') }}</label><input name="time_to" type="time" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label><div class="flex flex-wrap gap-2">@foreach ($branches as $b)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="branch_ids[]" value="{{ $b->id }}" checked> {{ $b->name }}</label>@endforeach</div></div>
         <label class="sm:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('يطبق تلقائيًا على كل سطر في نقطة البيع وطلبات الفواتير؛ إذا انطبق أكثر من عرض يُختار الأفضل للعميل بدون تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.') }}</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('العرض التلقائي يُطبَّق على كل سطر في نقطة البيع والمتجر الإلكتروني وطلبات الفواتير، وعرض الكود لا يُطبَّق إلا بعد إدخال كوده. إذا انطبق أكثر من عرض يُختار الأفضل للعميل بلا تراكم. السعر المعدّل يدويًا لا يأخذ عرضًا.') }}</p>
     </x-form-dialog>
     <script>
         function promoType(t) {
             document.querySelectorAll('#dlg-promo [data-t]').forEach(el => el.classList.toggle('hidden', (el.dataset.t === 'bxgy') !== (t === 'bxgy')));
             document.getElementById('valLabel').textContent = {percent: __('النسبة %'), amount: __('الخصم لكل وحدة') + ' (⃁)', fixed_price: __('سعر الوحدة في العرض') + ' (⃁)'}[t] || __('القيمة');
         }
+        function promoApply(a) { document.querySelectorAll('#dlg-promo [data-a]').forEach(el => el.classList.toggle('hidden', el.dataset.a !== a)); document.querySelector('#dlg-promo [name=code]').required = a === 'code'; }
+        function promoCodeGen() {
+            const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(8));
+            document.querySelector('#dlg-promo [name=code]').value = Array.from(r, n => abc[n % abc.length]).join('');
+        }
         function promoScope(s) { document.querySelectorAll('#dlg-promo [data-s]').forEach(el => el.classList.toggle('hidden', el.dataset.s !== s)); }
     </script>
-    @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => { document.getElementById('dlg-promo').showModal(); promoType(document.querySelector('#dlg-promo [name=type]').value); promoScope(document.querySelector('#dlg-promo [name=scope]').value); })</script>@endif
+    @if ($errors->any())<script>addEventListener('DOMContentLoaded', () => { document.getElementById('dlg-promo').showModal(); promoType(document.querySelector('#dlg-promo [name=type]').value); promoScope(document.querySelector('#dlg-promo [name=scope]').value); promoApply(document.querySelector('#dlg-promo [name=apply]').value); })</script>@endif
 </x-layouts.app>

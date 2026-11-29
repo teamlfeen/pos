@@ -9,12 +9,12 @@ use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PaymentTerminal;
 use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\TerminalTransaction;
 use App\Models\User;
-use App\Models\PaymentTerminal;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Support\DocumentNumber;
@@ -56,7 +56,12 @@ class SaleService
 
         $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
         // فاتورة بدون اتصال: العروض تُحسب بوقت البيع على الجهاز، والإجمالي لازم يطابق اللي دفعه العميل
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null);
+        // كود الخصم: يُرفض الكود الخطأ أو المنتهي بدل تجاهله (بيع بدون اتصال يُحسب بوقت البيع)
+        $code = Promotions::normalize($data['promo_code'] ?? null);
+        if ($code && ($err = Promotions::byCode($est->id, (int) $register->branch_id, $code, $extra['offline_at'] ?? null)[1])) {
+            throw ValidationException::withMessages(['promo_code' => $err]);
+        }
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code);
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
             throw ValidationException::withMessages(['expected_total' => __('الإجمالي تغيّر عند المزامنة (:device على الجهاز، :now الآن).', ['device' => number_format((float) $data['expected_total'], 2), 'now' => number_format($total, 2)])]);
@@ -120,6 +125,8 @@ class SaleService
         }
 
         return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval) {
+            // حد استخدام العروض: يُحجز داخل المعاملة نفسها فلا يتجاوزه بيعان متزامنان
+            Promotions::consume(array_column($lines, 'promotion_id'), array_column(array_filter($lines, fn ($l) => $l['promotion_locked']), 'promotion_id'));
             $invoice = Invoice::create([
                 'establishment_id' => $est->id,
                 'branch_id' => $register->branch_id,
@@ -150,7 +157,7 @@ class SaleService
 
             foreach ($lines as $line) {
                 $product = $line['product'];
-                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked']);
+                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked']);
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
@@ -249,13 +256,13 @@ class SaleService
         }
     }
 
-    public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
+    public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null): array
     {
-        return $this->lines($est, $items, $branchId, $list, $at);
+        return $this->lines($est, $items, $branchId, $list, $at, $code);
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null): array
+    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
@@ -267,7 +274,7 @@ class SaleService
             $p = $products[array_key_first($blocked)];
             throw ValidationException::withMessages(['items' => __('«:name» عليه استدعاء مفتوح (:recall) — البيع موقوف حتى يُغلق الاستدعاء.', ['name' => $p->name, 'recall' => $blocked[$p->id]])]);
         }
-        $running = Promotions::running($est->id, $branchId, $at);
+        $running = Promotions::running($est->id, $branchId, $at, $code);
 
         $lines = [];
         foreach ($items as $item) {
@@ -334,6 +341,7 @@ class SaleService
                 'promotion_id' => $promoDiscount > 0 ? $promo['promotion']->id : null,
                 'promotion_name' => $promoDiscount > 0 ? $promo['promotion']->name : null,
                 'promotion_discount' => $promoDiscount,
+                'promotion_locked' => $promoDiscount > 0 && ! empty($item['locked_promotion']['id']),
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
