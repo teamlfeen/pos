@@ -32,4 +32,5 @@ $RUN php artisan optimize
 $RUN sh -c 'chown -R www-data:www-data storage bootstrap/cache && chgrp www-data .env'
 docker compose up -d
 docker compose restart queue scheduler
+docker compose exec -T web nginx -s reload # إعداد nginx ملف مربوط: التعديل يحتاج إعادة تحميل
 docker compose ps --format '{{.Service}} {{.State}}'
