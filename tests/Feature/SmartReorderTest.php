@@ -90,7 +90,7 @@ class SmartReorderTest extends TestCase
         $this->assertSame(['تحت حد الطلب (10)'], $line['reasons']);
         $this->assertSame(null, $this->proposals()->last()['supplier']); // بدون مورد آخر القائمة
 
-        $this->actingAs($this->owner)->get(route('smart-reorder.index'))->assertOk()->assertSee($this->s1->name)->assertSee('أصناف بدون مورد')->assertSee($c->name);
+        $this->actingAs($this->owner)->get(route('smart-reorder.index'))->assertOk()->assertSee($this->s1->name)->assertSee('أصناف بلا مورد')->assertSee($c->name);
         // تحديد مورد للصنف اليتيم ينقله لمجموعة المورد
         $this->post(route('smart-reorder.assign'), ['product_id' => $c->id, 'supplier_id' => $this->s1->id])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame($this->s1->id, $c->fresh()->preferred_supplier_id);
@@ -170,6 +170,62 @@ class SmartReorderTest extends TestCase
         $wa = session('wa')['url'];
         $this->assertStringStartsWith('https://wa.me/966551234567?text=', $wa);
         $this->assertStringContainsString(rawurlencode(route('purchase-orders.public', $po->fresh()->public_token)), $wa);
+    }
+
+    public function test_review_creates_one_draft_per_supplier_with_edits_exclusions_and_a_chosen_supplier(): void
+    {
+        [$a, $b, $c] = $this->p;
+        foreach ($this->p as $p) {
+            $this->low($p);
+        }
+        $this->boughtFrom($a, $this->s1, 5);
+        $b->update(['preferred_supplier_id' => $this->s2->id]);
+        $stock = DB::table('stock_levels')->where('location_id', $this->loc->id)->whereIn('product_id', [$a->id, $b->id, $c->id])->pluck('quantity', 'product_id');
+        $k = fn ($p) => $this->loc->id.':'.$p->id;
+
+        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('smart-reorder.drafts'), ['lines' => [$k($a) => ['pick' => 1, 'qty' => 1]]])->assertForbidden();
+
+        $this->actingAs($this->owner)->post(route('smart-reorder.drafts'), ['save_preferred' => 1, 'lines' => [
+            $k($a) => ['pick' => 1, 'qty' => 5, 'supplier_id' => $this->s1->id],
+            $k($b) => ['qty' => 9, 'supplier_id' => $this->s2->id],          // مستبعد (غير محدد)
+            $k($c) => ['pick' => 1, 'qty' => 4, 'supplier_id' => $this->s2->id], // كان بلا مورد
+        ]])->assertRedirect(route('smart-reorder.index'))->assertSessionHasNoErrors();
+
+        $pos = PurchaseOrder::with('items')->where('source', 'smart')->get()->keyBy('party_id');
+        $this->assertCount(2, $pos);
+        $this->assertSame('draft', $pos[$this->s1->id]->status);
+        $this->assertSame([[$a->id, 5.0, 5.0]], $pos[$this->s1->id]->items->map(fn ($i) => [$i->product_id, (float) $i->quantity, (float) $i->unit_cost])->all());
+        $this->assertSame([$c->id], $pos[$this->s2->id]->items->pluck('product_id')->all());
+        $this->assertSame($this->loc->id, $pos[$this->s2->id]->location_id);
+        $this->assertSame($this->s2->id, $c->fresh()->preferred_supplier_id);
+        // المسودة لا تمس المخزون، والصنف المطلوب لا يُقترح مرة ثانية
+        $this->assertEquals($stock->all(), DB::table('stock_levels')->where('location_id', $this->loc->id)->whereIn('product_id', [$a->id, $b->id, $c->id])->pluck('quantity', 'product_id')->all());
+        $this->assertSame([$b->id], $this->proposals()->flatMap(fn ($g) => array_column($g['lines'], 'product_id'))->all());
+
+        // صنف بلا مورد ولا اختيار ← لا ينشأ شيء ورسالة واضحة
+        $this->post(route('smart-reorder.drafts'), ['lines' => [$k($b) => ['pick' => 1, 'qty' => 2]]])->assertSessionHas('status');
+        $this->assertSame(3, PurchaseOrder::where('source', 'smart')->count()); // b له مورد مفضل s2
+        $this->post(route('smart-reorder.drafts'), ['lines' => [$k($b) => ['pick' => 1, 'qty' => 2]]])->assertSessionHasErrors('smart');
+    }
+
+    public function test_review_button_for_one_supplier_only_and_links_from_dashboard_and_report(): void
+    {
+        [$a, $b] = $this->p;
+        $this->low($a);
+        $this->low($b);
+        $this->boughtFrom($a, $this->s1, 5);
+        $b->update(['preferred_supplier_id' => $this->s2->id]);
+        $k = fn ($p) => $this->loc->id.':'.$p->id;
+
+        $this->actingAs($this->owner)->get(route('smart-reorder.index'))->assertOk()->assertSee(route('smart-reorder.drafts'), false)->assertSee('إنشاء المسودات');
+        $this->post(route('smart-reorder.drafts'), ['only' => $this->s2->id.':'.$this->loc->id, 'lines' => [
+            $k($a) => ['pick' => 1, 'qty' => 3, 'supplier_id' => $this->s1->id],
+            $k($b) => ['pick' => 1, 'qty' => 2, 'supplier_id' => $this->s2->id],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame([$this->s2->id], PurchaseOrder::where('source', 'smart')->pluck('party_id')->all());
+
+        $this->get(route('dashboard'))->assertOk()->assertSee(route('smart-reorder.index'), false);
+        $this->get(route('reports.show', ['key' => 'stock-planning', 'plan_view' => 'buy']))->assertOk()->assertSee(route('smart-reorder.index', ['target' => 30]), false);
     }
 
     public function test_daily_command_notifies_or_drafts_without_duplicates(): void

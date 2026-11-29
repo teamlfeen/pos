@@ -103,16 +103,17 @@ class StockPlanning extends Report
     public function actions(ReportContext $ctx): array
     {
         $loc = $ctx->int('location');
-        if ($this->view($ctx) !== 'buy' || ! $loc) {
+        if ($this->view($ctx) !== 'buy') {
             return [];
         }
         $out = [];
-        if ($ctx->user->can('stock')) {
+        if ($loc && $ctx->user->can('stock')) {
             $out[] = [__('اضبط حدود الطلب من سرعة البيع'), route('stock-planning.reorder-levels', ['location' => $loc, 'days' => $this->days($ctx)]), 'post',
                 __('يصبح حد الطلب لكل صنف بِيع في الفترة = مبيعات 10 أيام (7 توريد + 3 أمان). الأصناف التي لم تُبع لن تتغير. هل أنت متأكد؟')];
         }
         if ($ctx->user->can('purchase')) {
-            $out[] = [__('أمر شراء بالمقترح لهذا الموقع'), route('purchase-orders.create', ['plan' => $loc, 'days' => $this->days($ctx), 'target' => $this->target($ctx)])];
+            // مراجعة المقترح مجمّعًا حسب المورد ← مسودة أمر شراء لكل مورد
+            $out[] = [__('أمر شراء بالمقترح'), route('smart-reorder.index', array_filter(['location' => $loc, 'target' => $this->target($ctx)]))];
         }
 
         return $out;

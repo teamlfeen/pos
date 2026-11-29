@@ -21,11 +21,8 @@
 @endphp
 <x-layouts.app :title="__('الطلبيات الذكية')">
     <x-slot:actions>
-        @if ($withSupplier->count())
-            <form method="POST" action="{{ route('smart-reorder.store-all') }}" onsubmit="return confirm(@js(__('سيُنشأ أمر شراء مسودة لكل مورد (:n). هل تريد المتابعة؟', ['n' => $withSupplier->count()])))">@csrf
-                <input type="hidden" name="location" value="{{ $location?->id }}"><input type="hidden" name="target" value="{{ $target }}">
-                <button class="btn btn-primary">{{ __('إنشاء كل الأوامر (:n)', ['n' => $withSupplier->count()]) }}</button>
-            </form>
+        @if ($groups->count())
+            <button form="srForm" class="btn btn-primary" data-sr-submit>{{ __('إنشاء المسودات') }}<span class="badge !bg-white/20 !text-current tabular-nums" data-sr-count>{{ $withSupplier->count() }}</span></button>
         @endif
     </x-slot:actions>
 
@@ -82,87 +79,101 @@
         </div>
     @endif
 
-    <div class="space-y-4">
-        @forelse ($groups as $g)
-            @php $sid = $g['supplier']?->id; @endphp
-            <div class="card !p-0" id="g-{{ $g['key'] }}">
+    @if ($groups->count())
+    <form method="POST" action="{{ route('smart-reorder.drafts') }}" id="srForm" class="space-y-4">@csrf
+        <input type="hidden" name="location" value="{{ $location?->id }}"><input type="hidden" name="target" value="{{ $target }}">
+        @foreach ($groups as $g)
+            @php $sid = $g['supplier']?->id; $gk = ($sid ?? 0).':'.$g['location']->id; @endphp
+            <div class="card !p-0 sr-group" id="g-{{ $g['key'] }}" @unless ($sid) data-orphan @endunless>
                 <div class="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
                     <div class="min-w-0">
                         @if ($sid)
                             <a href="{{ route('parties.show', $g['supplier']) }}" class="font-semibold hover:underline">{{ $g['supplier']->name }}</a>
                             @if ($g['phone'])<span class="ms-2 text-xs tabular-nums text-slate-500" dir="ltr">{{ $g['phone'] }}</span>@endif
                         @else
-                            <span class="font-semibold">{{ __('أصناف بدون مورد') }}</span> <span class="text-xs text-slate-500">— {{ __('حدد المورد لكل صنف (يُحفظ موردًا مفضلًا)') }}</span>
+                            <span class="font-semibold">{{ __('أصناف بلا مورد') }}</span> <span class="text-xs text-slate-500">— {{ __('اختر المورد لكل صنف ليدخل في مسودته') }}</span>
                         @endif
                         <div class="text-xs text-slate-500">{{ $g['location']->branch->name }} · {{ $g['location']->name }} — {{ __(':n صنف', ['n' => count($g['lines'])]) }} @if ($g['request_ids'])· {{ __('يشمل :n طلب داخلي', ['n' => count($g['request_ids'])]) }} @endif</div>
                     </div>
-                    @if ($sid)<div class="text-end"><div class="text-xs text-slate-500">{{ __('الإجمالي قبل الضريبة') }}</div><div class="text-lg font-bold tabular-nums" data-total>{{ $money($g['total']) }}</div></div>@endif
+                    <div class="text-end"><div class="text-xs text-slate-500">{{ __('الإجمالي قبل الضريبة') }}</div><div class="text-lg font-bold tabular-nums" data-total>{{ $money($sid ? $g['total'] : 0) }}</div></div>
                 </div>
-
-                @if ($sid)
-                    <form method="POST" action="{{ route('smart-reorder.store') }}" class="sr-form">@csrf
-                        <input type="hidden" name="supplier_id" value="{{ $sid }}"><input type="hidden" name="location_id" value="{{ $g['location']->id }}">
-                        <input type="hidden" name="location" value="{{ $location?->id }}"><input type="hidden" name="target" value="{{ $target }}">
-                @endif
                 <div class="overflow-x-auto">
                     <table class="table">
-                        <thead><tr>@if ($sid)<th class="w-8"></th>@endif<th>{{ __('الصنف') }}</th><th class="hidden md:table-cell">{{ __('السبب') }}</th><th class="hidden text-end sm:table-cell">{{ __('المتوفر') }}</th><th class="w-36">{{ __('الكمية') }}</th>@if ($sid)<th class="hidden text-end sm:table-cell">{{ __('التكلفة') }}</th><th class="text-end">{{ __('الإجمالي') }}</th>@else<th>{{ __('المورد') }}</th>@endif</tr></thead>
+                        <thead><tr><th class="w-8"></th><th>{{ __('الصنف') }}</th><th class="hidden md:table-cell">{{ __('السبب') }}</th><th class="hidden text-end sm:table-cell">{{ __('المتوفر') }}</th>@unless ($sid)<th>{{ __('المورد') }}</th>@endunless<th class="w-36">{{ __('الكمية') }}</th><th class="hidden text-end sm:table-cell">{{ __('التكلفة') }}</th><th class="text-end">{{ __('الإجمالي') }}</th></tr></thead>
                         <tbody>
                             @foreach ($g['lines'] as $l)
+                                @php $k = $g['location']->id.':'.$l['product_id']; @endphp
                                 <tr>
-                                    @if ($sid)<td><input type="checkbox" name="pick[]" value="{{ $l['product_id'] }}" checked class="size-4 sr-pick" aria-label="{{ __('تضمين :name', ['name' => $l['name']]) }}"></td>@endif
+                                    <td><input type="checkbox" name="lines[{{ $k }}][pick]" value="1" checked class="size-4 sr-pick" aria-label="{{ __('تضمين :name', ['name' => $l['name']]) }}">@if ($sid)<input type="hidden" name="lines[{{ $k }}][supplier_id]" value="{{ $sid }}" class="sr-sid">@endif</td>
                                     <td class="min-w-32"><div class="font-medium">{{ $l['name'] }}</div><div class="text-xs text-slate-400"><span dir="ltr">{{ $l['sku'] }}</span><span class="sm:hidden"> · {{ __('متوفر') }} {{ $l['stock'] !== null ? $qty($l['stock']) : '—' }}</span></div>
                                         <div class="mt-1 md:hidden">@foreach ($l['reasons'] as $r)<span class="badge me-1 whitespace-nowrap text-[11px]">{{ $reasonText($r) }}</span>@endforeach</div></td>
                                     <td class="hidden text-sm md:table-cell">@foreach ($l['reasons'] as $r)<span @class(['badge me-1 whitespace-nowrap', 'badge-bad' => str_starts_with($r, 'نفد'), 'badge-warn' => str_contains($r, 'خلال')])>{{ $reasonText($r) }}</span>@endforeach</td>
                                     <td class="hidden whitespace-nowrap text-end tabular-nums text-sm sm:table-cell">{{ $l['stock'] !== null ? $qty($l['stock']) : '—' }}@if ($l['cover'] !== null)<div class="text-xs text-slate-400">{{ __(':n يوم', ['n' => $qty($l['cover'])]) }}</div>@endif</td>
-                                    <td>@if ($sid)<div class="flex items-center gap-1"><input name="qty[{{ $l['product_id'] }}]" type="number" step="any" min="0" value="{{ $qty($l['quantity']) }}" data-cost="{{ $l['unit_cost'] }}" class="input !w-16 sm:!w-20 !py-1 tabular-nums sr-qty" dir="ltr"><span class="hidden text-xs text-slate-500 sm:inline">{{ $l['unit_name'] }}</span></div>
-                                        @if ($l['factor'] != 1)<div class="text-xs text-slate-400">= {{ __(':n بالأساسية', ['n' => $qty($l['quantity'] * $l['factor'])]) }}</div>@endif
-                                        @else<span class="tabular-nums">{{ $qty($l['quantity']) }}</span> <span class="text-xs text-slate-500">{{ $l['unit_name'] }}</span>@endif</td>
-                                    @if ($sid)
-                                        <td class="hidden whitespace-nowrap text-end tabular-nums text-sm sm:table-cell">{{ $money($l['unit_cost']) }}</td>
-                                        <td class="whitespace-nowrap text-end tabular-nums font-medium" data-line>{{ $money($l['total']) }}</td>
-                                    @else
-                                        <td><form method="POST" action="{{ route('smart-reorder.assign') }}" class="flex gap-1">@csrf<input type="hidden" name="product_id" value="{{ $l['product_id'] }}">
-                                            <select name="supplier_id" class="input !w-44 !py-1 text-sm" data-picker="supplier" required><option value="">{{ __('اختر المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select>
-                                            <button class="btn btn-ghost !py-1">{{ __('حفظ') }}</button></form></td>
-                                    @endif
+                                    @unless ($sid)
+                                        <td><select name="lines[{{ $k }}][supplier_id]" class="input !w-44 !py-1 text-sm sr-sup" data-picker="supplier"><option value="">{{ __('اختر المورد…') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select></td>
+                                    @endunless
+                                    <td><div class="flex items-center gap-1"><input name="lines[{{ $k }}][qty]" type="number" step="any" min="0" value="{{ $qty($l['quantity']) }}" data-cost="{{ $l['unit_cost'] }}" class="input !w-16 sm:!w-20 !py-1 tabular-nums sr-qty" dir="ltr"><span class="hidden text-xs text-slate-500 sm:inline">{{ $l['unit_name'] }}</span></div>
+                                        @if ($l['factor'] != 1)<div class="text-xs text-slate-400">= {{ __(':n بالأساسية', ['n' => $qty($l['quantity'] * $l['factor'])]) }}</div>@endif</td>
+                                    <td class="hidden whitespace-nowrap text-end tabular-nums text-sm sm:table-cell">{{ $money($l['unit_cost']) }}</td>
+                                    <td class="whitespace-nowrap text-end tabular-nums font-medium" data-line>{{ $money($l['quantity'] * $l['unit_cost']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
-                @if ($sid)
-                        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700">
-                            <span class="me-auto text-xs text-slate-500">{{ __('عدّل الكمية أو أزل تحديد الصنف. يُحفظ الأمر مسودةً يمكنك تعديلها قبل الإرسال.') }}</span>
-                            <button class="btn btn-ghost">{{ __('إنشاء أمر شراء') }}</button>
-                            <button name="then" value="send" class="btn btn-primary" @disabled(! $g['phone']) @unless ($g['phone']) data-nophone @endunless title="{{ $g['phone'] ? __('ينشئ الأمر ويرسله للمورد على واتساب') : __('لا يوجد جوال للمورد') }}">{{ __('إنشاء وإرسال واتساب') }}</button>
-                        </div>
-                    </form>
-                @endif
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700">
+                    @if ($sid)
+                        <span class="me-auto text-xs text-slate-500">{{ __('عدّل الكمية أو أزل تحديد الصنف. يُحفظ الأمر مسودةً يمكنك تعديلها قبل الإرسال.') }}</span>
+                        <button name="only" value="{{ $gk }}" class="btn btn-ghost sr-one">{{ __('مسودة لهذا المورد فقط') }}</button>
+                        <button name="send" value="{{ $gk }}" class="btn btn-ghost sr-one" @unless ($g['phone']) data-nophone @endunless title="{{ $g['phone'] ? __('ينشئ الأمر ويرسله للمورد على واتساب') : __('لا يوجد جوال للمورد') }}">{{ __('إنشاء وإرسال واتساب') }}</button>
+                    @else
+                        <label class="me-auto flex items-center gap-2 text-sm"><input type="checkbox" name="save_preferred" value="1" checked class="size-4"> {{ __('احفظ المورد المختار موردًا مفضلًا للصنف') }}</label>
+                        <span class="text-xs text-slate-500">{{ __('تدخل الأصناف في مسودة المورد المختار مع «إنشاء المسودات».') }}</span>
+                    @endif
+                </div>
             </div>
-        @empty
-            <div class="card py-12 text-center">
-                <div class="text-lg font-semibold">{{ __('المخزون مغطّى ✓') }}</div>
-                <p class="mt-1 text-sm text-slate-500">{{ __('لا يوجد صنف ناقص أو طلب داخلي معتمد ينتظر الطلب') }}{{ $drafted ? ' — '.__('ويوجد :n صنف في مسودات بانتظار الإرسال', ['n' => $drafted]) : '' }}.<br>{{ __('الصفحة تقترح الكمية من سرعة البيع في آخر 30 يومًا وحد الطلب، وتقسّمها حسب مورد كل صنف.') }}</p>
-            </div>
-        @endforelse
-    </div>
+        @endforeach
+        <div class="card sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 !py-3 shadow-lg">
+            <div class="text-sm"><b data-sr-count>{{ $withSupplier->count() }}</b> {{ __('مسودة') }} · <b data-sr-lines>{{ $lines - $orphanCount }}</b> {{ __('صنف') }} · <span class="text-slate-500">{{ __('الإجمالي قبل الضريبة') }}</span> <b class="tabular-nums" data-sr-sum>{{ $money($withSupplier->sum('total')) }}</b></div>
+            <div class="flex items-center gap-2"><span class="hidden text-xs text-slate-500 sm:inline">{{ __('لا يتغير المخزون قبل الاستلام.') }}</span><button class="btn btn-primary" data-sr-submit>{{ __('إنشاء المسودات') }}</button></div>
+        </div>
+    </form>
+    @else
+        <div class="card py-12 text-center">
+            <div class="text-lg font-semibold">{{ __('المخزون مغطّى ✓') }}</div>
+            <p class="mt-1 text-sm text-slate-500">{{ __('لا يوجد صنف ناقص أو طلب داخلي معتمد ينتظر الطلب') }}{{ $drafted ? ' — '.__('ويوجد :n صنف في مسودات بانتظار الإرسال', ['n' => $drafted]) : '' }}.<br>{{ __('الصفحة تقترح الكمية من سرعة البيع في آخر 30 يومًا وحد الطلب، وتقسّمها حسب مورد كل صنف.') }}</p>
+        </div>
+    @endif
 
     <script>
-        document.querySelectorAll('.sr-form').forEach(f => {
-            const card = f.closest('.card'), fmt = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        (() => {
+            const f = document.getElementById('srForm');
+            if (!f) return;
+            const fmt = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
             const sync = () => {
-                let sum = 0, n = 0;
-                f.querySelectorAll('tbody tr').forEach(tr => {
-                    const on = tr.querySelector('.sr-pick').checked, q = tr.querySelector('.sr-qty'), line = (parseFloat(q.value) || 0) * parseFloat(q.dataset.cost);
-                    q.disabled = !on; tr.classList.toggle('opacity-50', !on);
-                    tr.querySelector('[data-line]').textContent = fmt(line);
-                    if (on && line >= 0 && (parseFloat(q.value) || 0) > 0) { sum += line; n++; }
+                const orders = new Set();
+                let all = 0, count = 0;
+                f.querySelectorAll('.sr-group').forEach(card => {
+                    let sum = 0, n = 0;
+                    card.querySelectorAll('tbody tr').forEach(tr => {
+                        const on = tr.querySelector('.sr-pick').checked, q = tr.querySelector('.sr-qty'), sup = tr.querySelector('.sr-sup'),
+                            qty = parseFloat(q.value) || 0, line = qty * parseFloat(q.dataset.cost);
+                        q.disabled = !on; if (sup) sup.disabled = !on;
+                        tr.classList.toggle('opacity-50', !on);
+                        tr.querySelector('[data-line]').textContent = fmt(line);
+                        const sid = (sup || tr.querySelector('.sr-sid')).value;
+                        if (on && qty > 0 && sid) { sum += line; n++; orders.add(sid + '@' + q.name.split(':')[0]); }
+                    });
+                    card.querySelector('[data-total]').textContent = fmt(sum);
+                    card.querySelectorAll('.sr-one').forEach(b => b.disabled = !n || b.hasAttribute('data-nophone'));
+                    all += sum; count += n;
                 });
-                card.querySelector('[data-total]').textContent = fmt(sum);
-                f.querySelectorAll('button').forEach(b => b.disabled = !n || (b.value === 'send' && b.hasAttribute('data-nophone')));
+                document.querySelectorAll('[data-sr-count]').forEach(e => e.textContent = orders.size);
+                f.querySelector('[data-sr-lines]').textContent = count;
+                f.querySelector('[data-sr-sum]').textContent = fmt(all);
+                document.querySelectorAll('[data-sr-submit]').forEach(b => b.disabled = !count);
             };
-            f.addEventListener('input', sync); f.addEventListener('change', sync);
-        });
+            f.addEventListener('input', sync); f.addEventListener('change', sync); sync();
+        })();
     </script>
 </x-layouts.app>

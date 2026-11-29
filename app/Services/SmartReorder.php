@@ -151,24 +151,102 @@ class SmartReorder
         if (! $items) {
             throw ValidationException::withMessages(['smart' => __('اختر صنفًا واحدًا على الأقل بكمية أكبر من صفر.')]);
         }
-        $supplier = $group['supplier'];
-        $days = $supplier->payment_terms_days ?? null;
 
-        return DB::transaction(function () use ($user, $locationId, $supplier, $items, $group, $source, $days) {
-            $po = $this->orders->save(null, [
-                'location_id' => $locationId, 'party_id' => $supplier->id, 'items' => $items, 'source' => $source,
-                'supplier_branch_id' => $supplier->branches->firstWhere('is_default', true)?->id,
-                'payment_terms' => $days ? "آجل {$days} يوم" : null,
-                'terms' => $user->establishment->settings['po_terms'] ?? null,
-                'notes' => $source === 'auto' ? 'أنشأه النظام من الطلبيات الذكية' : null,
-            ], $user);
-            $done = $this->fullyOrdered($group['request_ids'], $locationId);
-            if ($done) {
-                $this->requests->markOrdered($done, $po, $user);
+        return DB::transaction(fn () => $this->draft($user, $group['supplier'], $locationId, $items, $group['request_ids'], $source));
+    }
+
+    /**
+     * مراجعة الشراء المقترح ← مسودة لكل (مورد، موقع) في خطوة واحدة.
+     * $lines ["<location_id>:<product_id>" => ['qty' => بوحدة الشراء، 'supplier_id' => ?int]] — المستبعد لا يُرسل أو كميته صفر.
+     * المورد المرسل يتقدّم على المقترح (للأصناف بلا مورد أو لتغيير المورد)، و$savePreferred يحفظه موردًا مفضلًا للصنف.
+     * الصنف الذي لم يعد مقترحًا (طُلب قبل قليل) أو بلا مورد يُتخطّى ويُعدّ في skipped.
+     *
+     * @return array{orders: Collection<int, PurchaseOrder>, skipped: int}
+     */
+    public function createDrafts(User $user, array $lines, bool $savePreferred = false, string $source = 'smart'): array
+    {
+        $estId = $user->establishment_id;
+        $allowed = Location::whereIn('branch_id', $user->branchIds())->pluck('id');
+        $locIds = collect(array_keys($lines))->map(fn ($k) => (int) explode(':', (string) $k)[0])->unique()->intersect($allowed)->values();
+        $proposed = [];
+        foreach ($locIds->isEmpty() ? [] : $this->proposals($estId, $locIds)['groups'] as $g) {
+            foreach ($g['lines'] as $l) {
+                $proposed[$g['location']->id.':'.$l['product_id']] = $l + ['supplier_id' => $g['supplier']?->id];
+            }
+        }
+        $supplierIds = collect($lines)->pluck('supplier_id')->merge(array_column($proposed, 'supplier_id'))->filter()->map(fn ($v) => (int) $v)->unique();
+        $suppliers = Party::with('branches')->where('establishment_id', $estId)->where('is_supplier', true)->whereIn('id', $supplierIds)->get()->keyBy('id');
+
+        $groups = [];
+        $skipped = 0;
+        $prefer = [];
+        foreach ($lines as $k => $in) {
+            $q = round((float) ($in['qty'] ?? 0), 3);
+            if ($q <= 0) {
+                continue;
+            }
+            $l = $proposed[$k] ?? null;
+            $sid = (int) ($in['supplier_id'] ?? 0) ?: ($l['supplier_id'] ?? null);
+            if (! $l || ! $sid || ! isset($suppliers[$sid])) {
+                $skipped++;
+
+                continue;
+            }
+            if ($savePreferred && $sid !== $l['supplier_id']) {
+                $prefer[$l['product_id']] = $sid;
+            }
+            $loc = (int) explode(':', (string) $k)[0];
+            $groups[$sid.':'.$loc] ??= ['supplier' => $suppliers[$sid], 'location_id' => $loc, 'lines' => []];
+            $groups[$sid.':'.$loc]['lines'][] = ['line' => $l, 'qty' => $q, 'changed' => $sid !== $l['supplier_id']];
+        }
+        if (! $groups) {
+            throw ValidationException::withMessages(['smart' => $skipped
+                ? __('الأصناف المحددة بلا مورد أو طُلبت قبل قليل — اختر المورد ثم أعد المحاولة.')
+                : __('اختر صنفًا واحدًا على الأقل بكمية أكبر من صفر.')]);
+        }
+
+        $orders = DB::transaction(function () use ($user, $estId, $groups, $prefer, $source) {
+            foreach ($prefer as $pid => $sid) {
+                Product::whereKey($pid)->where('establishment_id', $estId)->update(['preferred_supplier_id' => $sid]);
+            }
+            $out = collect();
+            foreach ($groups as $g) {
+                // المورد المختار يدويًا: آخر سعر عنده إن وُجد، وإلا التكلفة المقترحة
+                $costs = collect($g['lines'])->contains('changed', true) ? $this->orders->lastCosts($estId, $g['supplier']->id) : [];
+                $items = [];
+                $requests = [];
+                foreach ($g['lines'] as ['line' => $l, 'qty' => $q, 'changed' => $changed]) {
+                    $cost = $changed && ($costs[$l['product_id']]['cost'] ?? null) !== null ? round($costs[$l['product_id']]['cost'] * $l['factor'], 2) : $l['unit_cost'];
+                    $items[] = ['product_id' => $l['product_id'], 'unit_id' => $l['unit_id'], 'quantity' => $q, 'unit_cost' => $cost,
+                        'description' => $l['request_ids'] ? implode(' · ', array_filter($l['reasons'], fn ($r) => str_starts_with($r, 'طلب داخلي'))) : null];
+                    $requests = [...$requests, ...$l['request_ids']];
+                }
+                $out->push($this->draft($user, $g['supplier'], $g['location_id'], $items, array_values(array_unique($requests)), $source));
             }
 
-            return $po;
+            return $out;
         });
+
+        return ['orders' => $orders, 'skipped' => $skipped];
+    }
+
+    /** يحفظ المسودة ويربط الطلبات الداخلية التي صارت كل أصنافها في أوامر مفتوحة */
+    private function draft(User $user, Party $supplier, int $locationId, array $items, array $requestIds, string $source): PurchaseOrder
+    {
+        $days = $supplier->payment_terms_days ?? null;
+        $po = $this->orders->save(null, [
+            'location_id' => $locationId, 'party_id' => $supplier->id, 'items' => $items, 'source' => $source,
+            'supplier_branch_id' => $supplier->branches->firstWhere('is_default', true)?->id,
+            'payment_terms' => $days ? "آجل {$days} يوم" : null,
+            'terms' => $user->establishment->settings['po_terms'] ?? null,
+            'notes' => $source === 'auto' ? 'أنشأه النظام من الطلبيات الذكية' : null,
+        ], $user);
+        $done = $this->fullyOrdered($requestIds, $locationId);
+        if ($done) {
+            $this->requests->markOrdered($done, $po, $user);
+        }
+
+        return $po;
     }
 
     /** أمر لكل مورد في المواقع المحددة (المجموعة بدون مورد تنتظر تحديد المورد) */

@@ -459,6 +459,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/all', 'storeAll')->name('store-all');
+        Route::post('/drafts', 'drafts')->name('drafts');
         Route::post('/assign', 'assign')->name('assign');
         Route::post('/settings', 'settings')->name('settings');
         Route::post('/{purchaseOrder}/send', 'send')->wherePublicId('purchaseOrder')->name('send');

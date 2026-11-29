@@ -51,6 +51,32 @@ class SmartReorderController extends Controller
         return $this->after($request, collect([$po]));
     }
 
+    /**
+     * «إنشاء المسودات» من المراجعة: lines[<location>:<product>][pick|qty|supplier_id]، وonly=<supplier>:<location> لمورد واحد.
+     * الكميات المعدلة والمستبعد والمورد المختار للأصناف بلا مورد تُطبّق كلها في خطوة واحدة.
+     */
+    public function drafts(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'lines' => ['required', 'array', 'max:2000'], 'lines.*.pick' => ['nullable', 'boolean'],
+            'lines.*.qty' => ['nullable', 'numeric', 'min:0', 'max:9999999'], 'lines.*.supplier_id' => ['nullable', 'integer'],
+            'only' => ['nullable', 'regex:/^\d+:\d+$/'], 'send' => ['nullable', 'regex:/^\d+:\d+$/'], 'save_preferred' => ['nullable', 'boolean'],
+        ]);
+        $only = $data['send'] ?? $data['only'] ?? null;
+        if (isset($data['send'])) {
+            $request->merge(['then' => 'send']);
+        }
+        $lines = collect($data['lines'])
+            ->filter(fn ($l, $k) => preg_match('/^\d+:\d+$/', (string) $k) && ! empty($l['pick']))
+            ->filter(fn ($l, $k) => ! $only || ((int) ($l['supplier_id'] ?? 0)).':'.explode(':', (string) $k)[0] === $only)
+            ->all();
+        $result = $this->service->createDrafts($request->user(), $lines, (bool) ($data['save_preferred'] ?? false));
+
+        $back = $this->after($request, $result['orders']);
+
+        return $result['skipped'] ? $back->with('warning', __('تُرك :n صنف بلا مورد أو طُلب قبل قليل.', ['n' => $result['skipped']])) : $back;
+    }
+
     public function storeAll(Request $request): RedirectResponse
     {
         $locations = Location::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->pluck('id');

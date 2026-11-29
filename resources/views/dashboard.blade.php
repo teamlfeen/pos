@@ -298,7 +298,7 @@
             @empty
                 <div class="py-2 text-sm text-slate-500">{{ __('لا يوجد صنف قريب من النفاد حسب مبيعات آخر 30 يومًا.') }}</div>
             @endforelse
-            @if ($h['runout'] && $repOk && auth()->user()->can('purchase'))<a href="{{ $rep('buy') }}" class="btn btn-ghost mt-3 w-full text-sm">{{ __('أمر شراء بالمقترح ←') }}</a>@endif
+            @if (($h['runout'] || $h['below']) && auth()->user()->can('purchase'))<a href="{{ route('smart-reorder.index') }}" class="btn btn-ghost mt-3 w-full text-sm">{{ __('أمر شراء بالمقترح ←') }}</a>@endif
         </div>
         </div>
     </div>

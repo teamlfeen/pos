@@ -7103,5 +7103,15 @@
     "السجل صحيح ويشير إلى :target، لكن المنصة لم تُجهَّز بعد لاستقبال النطاقات الخاصة. تواصل مع الدعم، ثم أعد التحقق.": "The record is correct and points to :target, but the platform is not ready to receive custom domains yet. Contact support, then check again.",
     "أغلب المزوّدين لا يقبلون CNAME على النطاق الأساسي: استخدم نطاقًا فرعيًا مثل :example، أو مزوّدًا يدعمه مثل Cloudflare.": "Most DNS providers do not accept a CNAME on the root domain: use a subdomain such as :example, or a provider that supports it, such as Cloudflare.",
     "الآيبان / الرقم": "IBAN / number",
-    "لا توجد حسابات بعد.": "No accounts yet."
+    "لا توجد حسابات بعد.": "No accounts yet.",
+    "إنشاء المسودات": "Create drafts",
+    "أصناف بلا مورد": "Items without a supplier",
+    "اختر المورد لكل صنف ليدخل في مسودته": "choose a supplier for each item to add it to that supplier's draft",
+    "مسودة لهذا المورد فقط": "Draft for this supplier only",
+    "احفظ المورد المختار موردًا مفضلًا للصنف": "Save the chosen supplier as the item's preferred supplier",
+    "تدخل الأصناف في مسودة المورد المختار مع «إنشاء المسودات».": "Items join the chosen supplier's draft when you press “Create drafts”.",
+    "لا يتغير المخزون قبل الاستلام.": "Stock does not change until goods are received.",
+    "تُرك :n صنف بلا مورد أو طُلب قبل قليل.": ":n item(s) were skipped: no supplier, or already ordered moments ago.",
+    "الأصناف المحددة بلا مورد أو طُلبت قبل قليل — اختر المورد ثم أعد المحاولة.": "The selected items have no supplier or were just ordered — choose a supplier and try again.",
+    "أمر شراء بالمقترح": "Purchase order from suggestions"
 }

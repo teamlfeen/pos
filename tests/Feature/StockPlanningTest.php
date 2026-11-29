@@ -85,9 +85,9 @@ class StockPlanningTest extends TestCase
     public function test_report_views_and_purchase_order_prefill(): void
     {
         $this->actingAs($this->owner)->get(route('reports.show', ['stock-planning', 'location' => $this->loc->id]))->assertOk()
-            ->assertSee($this->a->name)->assertSee('أمر شراء بالمقترح لهذا الموقع')->assertSee('80.00'); // 20 × 4
+            ->assertSee($this->a->name)->assertSee('أمر شراء بالمقترح')->assertSee(route('smart-reorder.index', ['location' => $this->loc->id, 'target' => 30]))->assertSee('80.00'); // 20 × 4
         $this->get(route('reports.show', ['stock-planning', 'plan_view' => 'abc']))->assertOk()->assertSee('فئة A');
-        $this->get(route('reports.show', ['stock-planning']))->assertOk()->assertDontSee('أمر شراء بالمقترح'); // بدون موقع
+        $this->get(route('reports.show', ['stock-planning']))->assertOk()->assertSee('أمر شراء بالمقترح')->assertDontSee('اضبط حدود الطلب'); // بدون موقع: المراجعة لكل المواقع، وحد الطلب لموقع واحد فقط
 
         $this->get(route('purchase-orders.create', ['plan' => $this->loc->id, 'days' => 30, 'target' => 30]))->assertOk()
             ->assertSee('الكميات مقترحة حسب بيع آخر 30 يوم')->assertSee('"product_id":'.$this->a->id, false);
