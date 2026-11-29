@@ -20,7 +20,7 @@
             <div class="mb-3 flex items-center justify-between"><h2 class="font-bold">{{ __('تنبيهات الوثائق') }}</h2><a href="{{ route('hr.index', ['docs' => 'expiring']) }}" class="text-sm text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 @foreach ($alerts as [$e, $docs])
-                    <a href="{{ route('hr.employees.show', $e) }}" class="rounded-xl border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40">
+                    <a href="{{ route('hr.employees.show', $e) }}" data-peek="{{ route('hr.employees.show', $e) }}" class="rounded-xl border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40">
                         <div class="mb-1 font-semibold">{{ $e->name }}</div>
                         @foreach ($docs as [$label, $date, $left])
                             <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __($label) }}</span><span @class(['badge', 'badge-bad' => $left < 0, 'badge-warn' => $left >= 0])>{{ $left < 0 ? __('منتهية منذ :count يوم', ['count' => abs($left)]) : __('بعد :count يوم', ['count' => $left]) }}</span></div>
@@ -47,11 +47,11 @@
                 <tbody>
                 @forelse ($employees as $e)
                     @php $docAlerts = $e->documentAlerts(); @endphp
-                    <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" onclick="location.href='{{ route('hr.employees.show', $e) }}'">
+                    <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-peek="{{ route('hr.employees.show', $e) }}">
                         <td class="min-w-44">
                             <div class="flex items-center gap-3">
                                 <div class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold dark:bg-slate-800">{{ mb_substr($e->name, 0, 1) }}</div>
-                                <div><a href="{{ route('hr.employees.show', $e) }}" class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500"><span dir="ltr">{{ $e->code }}</span> · {{ $e->job_title ?? '—' }}</div></div>
+                                <div><a href="{{ route('hr.employees.show', $e) }}" data-peek-link class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500"><span dir="ltr">{{ $e->code }}</span> · {{ $e->job_title ?? '—' }}</div></div>
                             </div>
                         </td>
                         <td class="whitespace-nowrap">{{ $e->branch->name }}<div class="text-xs text-slate-500">{{ $e->department?->name ?? '—' }}</div></td>

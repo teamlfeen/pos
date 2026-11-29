@@ -215,6 +215,31 @@ class Employee extends Model
         return $out;
     }
 
+    /** كل الوثائق بحالتها: [label, number, date|null, left|null, tone (bad|warn|good|null), status] — منتهية / تنتهي خلال 60 يومًا / سارية */
+    public function documents(): array
+    {
+        $today = now(config('app.display_timezone'))->startOfDay();
+        $numbers = ['id_expiry' => $this->id_number, 'passport_expiry' => $this->passport_number, 'work_permit_expiry' => null, 'insurance_expiry' => $this->insurance_number];
+        $out = [];
+        foreach (self::DOCUMENTS as $field => $label) {
+            if ($field === 'id_expiry' && $this->id_type) {
+                $label = self::ID_TYPES[$this->id_type] ?? $label;
+            }
+            $date = $this->{$field};
+            $left = $date ? (int) $today->diffInDays($date, false) : null;
+            [$tone, $status] = match (true) {
+                $left === null => [null, __('بلا تاريخ انتهاء')],
+                $left < 0 => ['bad', __('منتهية منذ :count يوم', ['count' => -$left])],
+                $left === 0 => ['bad', __('تنتهي اليوم')],
+                $left <= 60 => ['warn', __('تنتهي بعد :count يوم', ['count' => $left])],
+                default => ['good', __('سارية · :count يوم', ['count' => $left])],
+            };
+            $out[$field] = ['label' => __($label), 'number' => $numbers[$field], 'date' => $date, 'left' => $left, 'tone' => $tone, 'status' => $status];
+        }
+
+        return $out;
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';

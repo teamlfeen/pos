@@ -112,6 +112,10 @@ class HrController extends Controller
     public function show(Request $request, Employee $employee): View
     {
         $this->own($request, $employee);
+        if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
+            return view('hr._peek', ['e' => $employee->load('branch', 'department', 'user'), 'balance' => $employee->leaveBalance(),
+                'advance' => (float) EmployeeAdvance::where('employee_id', $employee->id)->get()->sum(fn ($a) => $a->remaining())]);
+        }
         $month = $this->month($request->query('month'));
         [$start, $end] = $this->hr->monthRange($month);
         $rows = $employee->attendances()->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()->keyBy(fn ($a) => $a->date->toDateString());

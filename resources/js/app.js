@@ -837,6 +837,40 @@ document.addEventListener('submit', (e) => {
     setTimeout(() => { f.target = '_blank'; });
 });
 
+// نافذة التفاصيل المنبثقة: عنصر [data-peek="رابط"] (صف أو رابط) يفتح تفاصيله في نافذة بدل صفحة جديدة.
+// الخادم يعيد جزء <x-peek> عند هيدر X-Peek. Ctrl/⌘ أو الضغط على رابط آخر داخل الصف يبقى كما هو.
+window.peek = (() => {
+    let dlg, seq = 0;
+    const build = () => {
+        dlg = document.createElement('dialog');
+        dlg.className = 'pv-dlg';
+        document.body.append(dlg);
+        dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-peek-close]')) dlg.close(); });
+    };
+    const open = async (url) => {
+        if (!dlg) build();
+        const n = ++seq;
+        dlg.innerHTML = `<div class="grid h-48 place-items-center text-sm text-slate-500">${__('جارٍ التحميل…')}</div>`;
+        if (!dlg.open) dlg.showModal();
+        try {
+            const r = await fetch(url, { headers: { 'X-Peek': '1', Accept: 'text/html' }, credentials: 'same-origin' });
+            if (!r.ok || r.redirected) throw new Error(r.status);
+            const html = await r.text();
+            if (n !== seq) return;
+            dlg.innerHTML = html;
+        } catch { if (n === seq) location.href = url; }
+    };
+    return { open };
+})();
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-peek]');
+    if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    const inner = e.target.closest('a, button, input, select, label');
+    if (inner && inner !== el && el.contains(inner) && !inner.hasAttribute('data-peek-link')) return;
+    e.preventDefault();
+    window.peek.open(el.dataset.peek);
+});
+
 // نموذج يُرسل مرة واحدة (form[data-once]): يتعطّل زره بعد أول ضغطة ويظهر «جارٍ التنفيذ…» حتى تعود الصفحة
 document.addEventListener('submit', (e) => {
     const f = e.target;

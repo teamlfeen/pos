@@ -71,6 +71,24 @@ class HrTest extends TestCase
         $this->actingAs($this->owner)->get(route('hr.employees.show', $e))->assertOk()->assertSee('1098765432')->assertSee('data-tabs="employee"', false)->assertSee('#tab-attendance', false);
     }
 
+    public function test_employee_peek_window_shows_documents_with_expiry_badges(): void
+    {
+        $e = $this->employee(['id_type' => 'iqama', 'id_number' => '2412345678', 'id_expiry' => '2026-11-20', 'passport_number' => 'P1234567',
+            'passport_expiry' => '2026-12-15', 'insurance_expiry' => '2027-06-01']);
+
+        $docs = $e->documents();
+        $this->assertSame(['bad', -5], [$docs['id_expiry']['tone'], $docs['id_expiry']['left']]);
+        $this->assertSame('warn', $docs['passport_expiry']['tone']);
+        $this->assertSame('good', $docs['insurance_expiry']['tone']);
+        $this->assertNull($docs['work_permit_expiry']['tone']);
+
+        $this->actingAs($this->owner)->get(route('hr.employees.show', $e), ['X-Peek' => '1'])->assertOk()
+            ->assertDontSee('data-tabs="employee"', false)->assertSee('data-peek-title', false)
+            ->assertSee('إقامة')->assertSee('منتهية منذ 5 يوم')->assertSee('تنتهي بعد 20 يوم')->assertSee('P1234567')->assertSee('وثائق منتهية')
+            ->assertSee(route('hr.employees.show', $e));
+        $this->actingAs($this->owner)->get(route('hr.index'))->assertSee('data-peek="'.route('hr.employees.show', $e).'"', false);
+    }
+
     public function test_staff_without_hr_permission_is_blocked(): void
     {
         $cashier = User::where('email', 'cashier@sabeel.test')->first();

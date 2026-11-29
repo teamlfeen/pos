@@ -5897,5 +5897,16 @@
     "يُحضَّر عند البيع (بلا رصيد، ويخصم وصفته إن وُجدت)": "Made to order (no stock; deducts its recipe if any)",
     "يُحضَّر عند البيع": "Made to order",
     "الوصفة (اختيارية)": "Recipe (optional)",
-    "صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.": "An item with no stock, sold without a quantity check (a meal, a juice, a printing service…). With a recipe, each sale deducts its ingredients and its cost is their total; returns do not restore the ingredients because they were used."
+    "صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.": "An item with no stock, sold without a quantity check (a meal, a juice, a printing service…). With a recipe, each sale deducts its ingredients and its cost is their total; returns do not restore the ingredients because they were used.",
+    "بلا تاريخ انتهاء": "No expiry date",
+    "تنتهي بعد :count يوم": "Expires in :count days",
+    "سارية · :count يوم": "Valid · :count days",
+    "الملف الكامل": "Full profile",
+    "الوثائق": "Documents",
+    "وثائق منتهية": "Expired documents",
+    "وثائق تنتهي قريبًا": "Documents expiring soon",
+    "كل الوثائق سارية": "All documents valid",
+    "نوع الدوام": "Employment type",
+    "رصيد الإجازة": "Leave balance",
+    "السلف المتبقية": "Outstanding advances"
 }

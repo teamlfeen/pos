@@ -64,11 +64,10 @@
                 <dt class="text-slate-500">{{ __('التأمينات الاجتماعية') }}</dt><dd>{{ $e->gosi_registered ? __('مسجّل') : __('غير مسجّل') }}@if ($e->gosi_number) · <span dir="ltr">{{ $e->gosi_number }}</span>@endif</dd>
             </dl>
             <div class="mt-4 space-y-2">
-                @foreach (Employee::DOCUMENTS as $field => $label)
-                    @continue(! $e->{$field})
-                    @php $left = (int) now($tz)->startOfDay()->diffInDays($e->{$field}, false); @endphp
-                    <div class="flex items-center justify-between text-sm"><span>{{ __($field === 'id_expiry' ? (Employee::ID_TYPES[$e->id_type] ?? $label) : $label) }} <span class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $e->{$field}->format('Y-m-d') }}</span></span>
-                        <span @class(['badge', 'badge-bad' => $left < 0, 'badge-warn' => $left >= 0 && $left <= 60, 'badge-good' => $left > 60])>{{ $left < 0 ? __('منتهية') : ($left <= 60 ? __('بعد :count يوم', ['count' => $left]) : __('سارية')) }}</span></div>
+                @foreach ($e->documents() as $d)
+                    @continue(! $d['date'])
+                    <div class="flex items-center justify-between gap-2 text-sm"><span>{{ $d['label'] }} <span class="text-xs text-slate-500 tabular-nums" dir="ltr">{{ $d['date']->format('Y-m-d') }}</span></span>
+                        <span @class(['badge shrink-0', 'badge-'.$d['tone'] => $d['tone']])>{{ $d['status'] }}</span></div>
                 @endforeach
             </div>
             </div>
