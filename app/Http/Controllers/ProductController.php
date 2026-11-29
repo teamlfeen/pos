@@ -236,7 +236,7 @@ class ProductController extends Controller
     /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */
     public function adjust(Request $request, Product $product, StockService $stock): RedirectResponse
     {
-        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        abort_unless($request->user()->can('stock-count') && $product->establishment_id === $request->user()->establishment_id, 403);
         abort_if($product->has_variants, 422, __('الرصيد على المتغيرات.'));
         $data = $request->validate([
             'location_id' => ['required', Rule::in($request->user()->branchIds()->isEmpty() ? [] : Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],

@@ -12,7 +12,7 @@ class DataImport extends Model
     public const TYPES = ['products' => 'الأصناف', 'customers' => 'العملاء', 'suppliers' => 'الموردين', 'employees' => 'الموظفين'];
 
     /** الصلاحية المطلوبة لكل نوع */
-    public const PERMISSIONS = ['products' => 'stock', 'customers' => 'sell', 'suppliers' => 'purchase', 'employees' => 'hr'];
+    public const PERMISSIONS = ['products' => 'stock', 'customers' => 'sell', 'suppliers' => 'purchase', 'employees' => 'hr-employees-manage'];
 
     public const MODES = ['create' => 'إضافة الجديد فقط (الموجود يتجاهل)', 'upsert' => 'إضافة الجديد وتحديث الموجود'];
 

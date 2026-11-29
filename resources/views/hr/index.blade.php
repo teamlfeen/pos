@@ -2,8 +2,10 @@
 <x-layouts.app :title="__('الموظفين')" :subtitle="__('ملفات الموظفين ووثائقهم ورواتبهم في كل الفروع')">
     <x-slot:actions>
         <a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>
+        @can('hr-employees-manage')
         <a href="{{ route('imports.index', ['type' => 'employees']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-employee')">{{ __('+ موظف') }}</button>
+        @endcan
     </x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -12,7 +14,7 @@
         <x-stat :label="__('حضور اليوم')" :value="$stats['present'].' / '.$stats['active']" />
         <x-stat :label="__('في إجازة اليوم')" :value="$stats['on_leave']" />
         <x-stat :label="__('وثائق تنتهي خلال 60 يومًا')" :value="$stats['alerts']" :tone="$stats['alerts'] ? 'warn' : null" />
-        <x-stat :label="__('الرواتب الشهرية')" :value="$stats['payroll']" money :hint="__('إجمالي الأساسي والبدلات')" />
+        @can('hr-salaries')<x-stat :label="__('الرواتب الشهرية')" :value="$stats['payroll']" money :hint="__('إجمالي الأساسي والبدلات')" />@endcan
     </div>
 
     @if ($alerts->isNotEmpty())
@@ -43,7 +45,7 @@
 
         <div class="card overflow-x-auto !p-0">
             <table class="table" data-cols="hr-employees">
-                <thead><tr><th>{{ __('الموظف') }}</th><th>{{ __('الفرع / القسم') }}</th><th>{{ __('الجنسية والهوية') }}</th><th>{{ __('أقرب انتهاء') }}</th>@foreach (Employee::DOCUMENTS as $label)<th data-col-hidden>{{ __('انتهاء :doc', ['doc' => __($label)]) }}</th>@endforeach<th data-col-hidden>{{ __('المباشرة') }}</th><th class="text-end">{{ __('الراتب') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                <thead><tr><th>{{ __('الموظف') }}</th><th>{{ __('الفرع / القسم') }}</th><th>{{ __('الجنسية والهوية') }}</th><th>{{ __('أقرب انتهاء') }}</th>@foreach (Employee::DOCUMENTS as $label)<th data-col-hidden>{{ __('انتهاء :doc', ['doc' => __($label)]) }}</th>@endforeach<th data-col-hidden>{{ __('المباشرة') }}</th>@can('hr-salaries')<th class="text-end">{{ __('الراتب') }}</th>@endcan<th>{{ __('الحالة') }}</th></tr></thead>
                 <tbody>
                 @forelse ($employees as $e)
                     <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-peek="{{ route('hr.employees.show', $e) }}">
@@ -60,7 +62,7 @@
                         <td class="whitespace-nowrap">@if ($near)<span class="tabular-nums" dir="ltr">{{ $near['date']->format('Y-m-d') }}</span><div class="mt-0.5 text-xs"><span class="text-slate-500">{{ $near['label'] }}</span> <span @class(['badge !px-1.5 !py-0', 'badge-'.$near['tone'] => $near['tone']])>{{ $near['status'] }}</span></div>@else<span class="text-slate-400">—</span>@endif</td>
                         @foreach ($docs as $d)<td class="whitespace-nowrap">@if ($d['date'])<span class="tabular-nums" dir="ltr">{{ $d['date']->format('Y-m-d') }}</span> <span @class(['badge !px-1.5 !py-0', 'badge-'.$d['tone'] => $d['tone']])>{{ $d['left'] < 0 ? __('منتهية') : __(':count يوم', ['count' => $d['left']]) }}</span>@else<span class="text-slate-400">—</span>@endif</td>@endforeach
                         <td class="whitespace-nowrap tabular-nums">{{ $e->hire_date->format('Y-m-d') }}<div class="text-xs text-slate-500">{{ __(Employee::EMPLOYMENT_TYPES[$e->employment_type] ?? '') }}</div></td>
-                        <td class="whitespace-nowrap text-end tabular-nums font-semibold">{{ number_format($e->gross(), 2) }}</td>
+                        @can('hr-salaries')<td class="whitespace-nowrap text-end tabular-nums font-semibold">{{ number_format($e->gross(), 2) }}</td>@endcan
                         <td class="whitespace-nowrap"><span class="badge {{ $e->statusBadge() }}">{{ $onLeave->contains($e->id) ? __('في إجازة') : __(Employee::STATUSES[$e->status]) }}</span></td>
                     </tr>
                 @empty

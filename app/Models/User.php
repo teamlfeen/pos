@@ -88,11 +88,16 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($this->isOwner()) {
+            return true;
+        }
         // مستخدم قديم بدون دور مخصص: صلاحيات الدور الجاهز المقابل
         $permissions = $this->roleModel?->permissions
-            ?? Role::DEFAULTS[self::LEGACY_ROLES[$this->role] ?? ''] ?? [];
+            ?? Role::expand(Role::DEFAULTS[self::LEGACY_ROLES[$this->role] ?? ''] ?? []);
+        // الصلاحية الفرعية تحتاج صلاحية قسمها أيضًا
+        $parent = Role::parentOf($permission);
 
-        return $this->isOwner() || in_array($permission, $permissions, true);
+        return in_array($permission, $permissions, true) && ($parent === null || in_array($parent, $permissions, true));
     }
 
     /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */

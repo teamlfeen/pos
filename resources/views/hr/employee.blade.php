@@ -15,25 +15,25 @@
 <x-layouts.app :title="$e->name" :subtitle="$e->code.' · '.($e->job_title ?? __('بدون مسمى')).' · '.$e->branch->name.($e->department ? ' / '.$e->department->name : '')">
     <x-slot:actions>
         <a href="{{ route('hr.index') }}" class="btn btn-ghost">{{ __('→ الموظفين') }}</a>
-        <button type="button" class="btn btn-ghost border border-slate-200 dark:border-slate-700" onclick="openForm('dlg-leave')">{{ __('+ إجازة') }}</button>
-        <button type="button" class="btn btn-primary" onclick='openForm("dlg-employee", {{ json_encode($e->formValues()) }}, "{{ route('hr.employees.update', $e) }}")'>{{ __('تعديل البيانات') }}</button>
+        @can('hr-leaves')<button type="button" class="btn btn-ghost border border-slate-200 dark:border-slate-700" onclick="openForm('dlg-leave')">{{ __('+ إجازة') }}</button>@endcan
+        @can('hr-employees-manage')<button type="button" class="btn btn-primary" onclick='openForm("dlg-employee", {{ json_encode($e->formValues()) }}, "{{ route('hr.employees.update', $e) }}")'>{{ __('تعديل البيانات') }}</button>@endcan
     </x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat :label="__('الحالة')" :value="__(Employee::STATUSES[$e->status])" :tone="$e->isActive() ? 'good' : 'bad'" :hint="__(Employee::EMPLOYMENT_TYPES[$e->employment_type] ?? '')" />
-        <x-stat :label="__('الراتب الشهري')" :value="$e->gross()" money :hint="__('الأساسي :amount', ['amount' => number_format((float) $e->basic_salary, 2)])" />
+        @can('hr-salaries')<x-stat :label="__('الراتب الشهري')" :value="$e->gross()" money :hint="__('الأساسي :amount', ['amount' => number_format((float) $e->basic_salary, 2)])" />@endcan
         <x-stat :label="__('رصيد الإجازة السنوية')" :value="__(':count يوم', ['count' => $balance['balance']])" :hint="__('مستحق :accrued · مأخوذ :taken (:rate يوم/سنة)', ['accrued' => $balance['accrued'], 'taken' => $balance['taken'], 'rate' => $balance['rate']])" />
         <x-stat :label="__('مدة الخدمة')" :value="__(':years سنة :months شهر', ['years' => $years, 'months' => $months])" :hint="__('منذ :date', ['date' => $ltr($e->hire_date)])" />
-        <x-stat :label="__('مكافأة نهاية الخدمة')" :value="$eos[0]['amount']" money :hint="__('بالاستقالة :resign · المخصص :provision', ['resign' => number_format($eos[1]['amount'], 2), 'provision' => number_format($eosBalance, 2)])" :href="route('hr.eos')" />
+        @can('hr-salaries')<x-stat :label="__('مكافأة نهاية الخدمة')" :value="$eos[0]['amount']" money :hint="__('بالاستقالة :resign · المخصص :provision', ['resign' => number_format($eos[1]['amount'], 2), 'provision' => number_format($eosBalance, 2)])" :href="route('hr.eos')" />@endcan
     </div>
 
     <div class="card min-w-0 !p-0" data-tabs="employee">
         <div class="tabs px-4 pt-2" role="tablist" aria-label="{{ __('ملف الموظف') }}">
             <button type="button" role="tab" class="tab" data-tab="info">{{ __('البيانات والوثائق') }}</button>
             <button type="button" role="tab" class="tab" data-tab="attendance">{{ __('الحضور والراتب') }}</button>
-            <button type="button" role="tab" class="tab" data-tab="advances">{{ __('السلف') }} @if ($advances->isNotEmpty())<span class="tab-count">{{ $advances->count() }}</span>@endif</button>
+            @can('hr-advances')<button type="button" role="tab" class="tab" data-tab="advances">{{ __('السلف') }} @if ($advances->isNotEmpty())<span class="tab-count">{{ $advances->count() }}</span>@endif</button>@endcan
             <button type="button" role="tab" class="tab" data-tab="leaves">{{ __('الإجازات') }} @if ($leaves->isNotEmpty())<span class="tab-count">{{ $leaves->count() }}</span>@endif</button>
-            <button type="button" role="tab" class="tab" data-tab="slips">{{ __('قسائم الرواتب') }} @if ($slips->isNotEmpty())<span class="tab-count">{{ $slips->count() }}</span>@endif</button>
+            @can('hr-payroll')<button type="button" role="tab" class="tab" data-tab="slips">{{ __('قسائم الرواتب') }} @if ($slips->isNotEmpty())<span class="tab-count">{{ $slips->count() }}</span>@endif</button>@endcan
         </div>
 
         <section data-panel="info" role="tabpanel" class="grid gap-6 p-4 sm:p-6 xl:grid-cols-3">
@@ -71,6 +71,7 @@
                 @endforeach
             </div>
             </div>
+            @can('hr-salaries')
             <div>
             <h2 class="mb-3 font-bold">{{ __('الراتب والتأمينات') }}</h2>
             <dl class="space-y-1.5 text-sm">
@@ -84,6 +85,7 @@
                 @if ($e->iban)<div class="flex justify-between pt-1"><dt class="text-slate-500">{{ $e->bank_name ?? __('الآيبان') }}</dt><dd dir="ltr" class="text-xs tabular-nums">{{ $e->iban }}</dd></div>@endif
             </dl>
             </div>
+            @endcan
         </section>
 
         <section data-panel="attendance" role="tabpanel" hidden class="grid gap-6 xl:grid-cols-3">

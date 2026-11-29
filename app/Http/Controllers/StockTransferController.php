@@ -17,7 +17,7 @@ class StockTransferController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403);
+        abort_unless($user->can('stock-transfer'), 403);
         $locations = Location::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
 
         $range = DateRange::fromRequest($request);
@@ -57,7 +57,7 @@ class StockTransferController extends Controller
     public function store(Request $request, StockTransferService $service): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403);
+        abort_unless($user->can('stock-transfer'), 403);
         $data = $request->validate([
             'from_location_id' => ['required', 'integer'],
             'to_location_id' => ['required', 'integer'],

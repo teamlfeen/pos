@@ -56,13 +56,13 @@
         </div>
     </section>
 
-    <section class="grid grid-cols-3 gap-2 text-center">
-        <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('الراتب الشهري') }}</div><b class="tabular-nums">{{ number_format($e->gross(), 2) }}</b></div>
+    <section class="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
+        @can('hr-salaries')<div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('الراتب الشهري') }}</div><b class="tabular-nums">{{ number_format($e->gross(), 2) }}</b></div>@endcan
         <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('رصيد الإجازة') }}</div><b class="tabular-nums">{{ __(':count يوم', ['count' => $balance['balance']]) }}</b></div>
         <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('السلف المتبقية') }}</div><b @class(['tabular-nums', 'text-amber-600 dark:text-amber-400' => $advance > 0])>{{ number_format($advance, 2) }}</b></div>
     </section>
 
     <x-slot:actions>
-        <button type="button" class="btn btn-ghost border border-slate-200 dark:border-slate-700" data-peek-close onclick='openForm("dlg-employee", {{ json_encode($e->formValues()) }}, "{{ route('hr.employees.update', $e) }}")'>{{ __('تعديل البيانات') }}</button>
+        @can('hr-employees-manage')<button type="button" class="btn btn-ghost border border-slate-200 dark:border-slate-700" data-peek-close onclick='openForm("dlg-employee", {{ json_encode($e->formValues()) }}, "{{ route('hr.employees.update', $e) }}")'>{{ __('تعديل البيانات') }}</button>@endcan
     </x-slot:actions>
 </x-peek>

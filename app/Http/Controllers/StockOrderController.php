@@ -17,7 +17,7 @@ class StockOrderController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403);
+        abort_unless($user->can('stock-orders'), 403);
         $estId = $user->establishment_id;
         $type = array_key_exists((string) $request->query('type'), StockOrder::TYPES) ? $request->query('type') : null;
         $range = DateRange::fromRequest($request);
@@ -42,7 +42,7 @@ class StockOrderController extends Controller
 
     public function store(Request $request, StockOrderService $service): RedirectResponse
     {
-        abort_unless($request->user()->can('stock'), 403);
+        abort_unless($request->user()->can('stock-orders'), 403);
         $data = $request->validate([
             'type' => ['required', Rule::in(array_keys(StockOrder::TYPES))],
             'location_id' => ['required', 'integer'],

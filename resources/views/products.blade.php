@@ -1,9 +1,9 @@
-@php $canStock = auth()->user()->can('stock'); @endphp
+@php $canStock = auth()->user()->can('stock'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
     <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">{{ __('ملصقات') }}</a><button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ {{ __('تصنيف') }}</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif</x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat :label="__('الأصناف')" :value="$summary['products']" :hint="__(':a غير مفعّل · :b خدمة', ['a' => $summary['inactive'], 'b' => $summary['services']])" />
-        <x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />
+        @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
         <x-stat :label="__('قيمة المخزون (بسعر البيع)')" :value="$summary['stock_retail']" money tone="good" :hint="__('ربح متوقع :n', ['n' => number_format($summary['stock_retail'] - $summary['stock_cost'], 2)])" />
         <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('صنف × موقع — اضغط للتصفية')" :href="route('products', ['low' => 1])" />
         <x-stat :label="__('أصناف مصنّعة')" :value="$summary['manufactured']" :hint="__('لها وصفة مكونات')" />
@@ -26,7 +26,7 @@
         <table class="table" data-cols="products">
             <thead>
             <tr>
-                <th>{{ __('الصنف') }}</th><th>{{ __('التصنيف') }}</th><th>{{ __('الباركود') }}</th><th class="text-end">{{ __('السعر') }}</th><th class="text-end">{{ __('التكلفة') }}</th>
+                <th>{{ __('الصنف') }}</th><th>{{ __('التصنيف') }}</th><th>{{ __('الباركود') }}</th><th class="text-end">{{ __('السعر') }}</th>@if ($canCost)<th class="text-end">{{ __('التكلفة') }}</th>@endif
                 @foreach ($locations as $location)
                     <th class="whitespace-nowrap text-center">{{ $location->branch->code }}<div class="text-xs font-normal">{{ $location->name }}</div></th>
                 @endforeach
@@ -53,13 +53,13 @@
                     <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
                         @foreach ($product->units as $u)<div class="text-xs text-slate-500" title="{{ $u->barcode }}">{{ number_format($product->salePrice($u), 2) }} / {{ $u->name }} ({{ (float) $u->factor }})</div>@endforeach
                         @if ($product->branch_pricing)<span class="badge mt-1" title="{{ __(':n سعر خاص', ['n' => $product->branchPrices->count()]) }}">{{ __('يختلف حسب الفرع') }}</span>@endif</td>
-                    <td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>
+                    @if ($canCost)<td class="text-end tabular-nums text-slate-500">{{ number_format((float) $product->cost, 2) }}</td>@endif
                     @foreach ($locations as $location)
                         @php $level = $stock[$location->id]->pivot ?? null; @endphp
                         <td class="text-center">
                             @if ($isParent)
                                 <a href="{{ route('products.variants', [$product, 'location' => $location->id]) }}" class="tabular-nums rounded px-2 hover:bg-slate-100 dark:hover:bg-slate-800">{{ isset($vStock[$location->id]) ? (float) $vStock[$location->id] : '—' }}</a>
-                            @elseif ($product->type === 'stock' && $canStock)
+                            @elseif ($product->type === 'stock' && $canCount)
                                 <button type="button" title="{{ __('جرد / تعديل الرصيد') }}" onclick='openForm("dlg-adjust", {location_id: {{ $location->id }}, counted: {{ $level ? (float) $level->quantity : 0 }}, reorder_level: {{ $level ? (float) $level->reorder_level : 0 }}}, "{{ route('products.adjust', $product) }}"); document.getElementById("adjName").textContent = {{ json_encode($product->name . ' — ' . $location->branch->code . ' · ' . $location->name) }}' @class(['tabular-nums rounded px-2 hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold text-amber-600' => $level && $level->quantity <= $level->reorder_level])>{{ $level ? (float) $level->quantity : '—' }}</button>
                             @else
                                 <span class="tabular-nums">{{ $level ? (float) $level->quantity : '—' }}</span>

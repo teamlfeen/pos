@@ -18,7 +18,7 @@ class StockCountController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403);
+        abort_unless($user->can('stock-count'), 403);
         $locations = Location::with('branch')->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
         $range = DateRange::fromRequest($request, 'month');
 
@@ -48,7 +48,7 @@ class StockCountController extends Controller
     public function store(Request $request, StockCountService $service): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->can('stock'), 403);
+        abort_unless($user->can('stock-count'), 403);
         $data = $request->validate([
             'location_id' => ['required', 'integer'],
             'scope' => ['required', 'in:full,category'],
@@ -140,6 +140,6 @@ class StockCountController extends Controller
     private function authorizeCount(Request $request, StockCount $count): void
     {
         $user = $request->user();
-        abort_unless($user->can('stock') && $count->establishment_id === $user->establishment_id && $user->branchIds()->contains($count->branch_id), 403);
+        abort_unless($user->can('stock-count') && $count->establishment_id === $user->establishment_id && $user->branchIds()->contains($count->branch_id), 403);
     }
 }

@@ -52,12 +52,20 @@ class ReportController extends Controller
         Reports\Parties\PartyBalances::class, Reports\Parties\ReceivablesAging::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
     ];
 
+    /** الصلاحية الفرعية للتقرير من مجلده: Sales وStock وPurchases وParties، وFinance وTax معًا */
+    public static function permission(string $class): string
+    {
+        $folder = explode('\\', $class)[2] ?? '';
+
+        return match ($folder) { 'Sales' => 'reports-sales', 'Stock' => 'reports-stock', 'Purchases' => 'reports-purchases', 'Parties' => 'reports-parties', default => 'reports-finance' };
+    }
+
     public function index(Request $request): View
     {
         abort_unless($request->user()->can('reports'), 403);
 
         return view('reports.index', [
-            'groups' => collect(self::REPORTS)->groupBy(fn ($c) => $c::group()),
+            'groups' => collect(self::REPORTS)->filter(fn ($c) => $request->user()->can(self::permission($c)))->groupBy(fn ($c) => $c::group()),
         ]);
     }
 
@@ -146,6 +154,7 @@ class ReportController extends Controller
     {
         abort_unless($request->user()->can('reports'), 403);
         $class = collect(self::REPORTS)->first(fn ($c) => $c::key() === $key) ?? abort(404);
+        abort_unless($request->user()->can(self::permission($class)), 403, __('هذا التقرير يحتاج صلاحية «:p».', ['p' => __(\App\Models\Role::CHILDREN['reports'][self::permission($class)])]));
         $report = new $class;
         $ctx = new ReportContext($request, $request->user(), DateRange::fromRequest($request));
         $rows = $report->rows($ctx)->values();

@@ -37,11 +37,24 @@ class HrController extends Controller
         return config('app.display_timezone');
     }
 
+    /** الصلاحية الفرعية لكل مجموعة مسارات (مع صلاحية القسم hr) */
+    private const ROUTE_PERMISSIONS = [
+        'hr.employees.store' => 'hr-employees-manage', 'hr.employees.update' => 'hr-employees-manage',
+        'hr.attendance*' => 'hr-attendance', 'hr.leaves*' => 'hr-leaves', 'hr.advance*' => 'hr-advances', 'hr.payroll*' => 'hr-payroll',
+    ];
+
     private function guard(Request $request): User
     {
-        abort_unless($request->user()->can('hr'), 403);
+        $u = $request->user();
+        abort_unless($u->can('hr'), 403);
+        $route = (string) $request->route()?->getName();
+        foreach (self::ROUTE_PERMISSIONS as $pattern => $permission) {
+            if (\Illuminate\Support\Str::is($pattern, $route)) {
+                abort_unless($u->can($permission), 403, __('هذا الجزء يحتاج صلاحية «:p».', ['p' => __(\App\Models\Role::CHILDREN['hr'][$permission])]));
+            }
+        }
 
-        return $request->user();
+        return $u;
     }
 
     private function own(Request $request, Employee $employee): void

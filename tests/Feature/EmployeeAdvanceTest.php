@@ -108,7 +108,7 @@ class EmployeeAdvanceTest extends TestCase
         $types = \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->keyBy('name');
         $this->assertCount(3, $types);
         [$monthEnd, $inst, $special] = [$types['سلفة آخر الشهر'], $types['سلفة بالأقساط'], $types['سلفة استثنائية']];
-        $role = \App\Models\Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موارد بشرية', 'permissions' => ['hr']]);
+        $role = \App\Models\Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موارد بشرية', 'permissions' => \App\Models\Role::expand(['hr'])]);
         $hr = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف الموارد', 'email' => 'hr-adv@test.local', 'role' => 'staff', 'role_id' => $role->id, 'password' => 'x']);
         $hr->branches()->attach($this->employee->branch_id);
         $base = ['employee_id' => $this->employee->id, 'start_month' => $this->month(), 'financial_account_id' => $this->bank->id];

@@ -35,11 +35,43 @@ class Role extends Model
             'reports' => 'التقارير والإحصائيات',
             'accounting' => 'المحاسبة: دليل الحسابات والقيود والقوائم المالية',
             'hr' => 'الموظفين والحضور والإجازات والرواتب',
-            'advance-special' => 'السلف الاستثنائية: الأنواع الخاصة بالمدير، وتجاوز حدود النوع، والصرف بتاريخ سابق، وإدارة أنواع السلف',
             'settings' => 'إعدادات الفروع والصناديق والأجهزة',
             'users' => 'المستخدمين والأدوار',
         ],
     ];
+
+    /**
+     * صلاحيات فرعية داخل كل قسم: لا تعمل إلا مع صلاحية القسم نفسها، وتُمنح مع القسم افتراضيًا
+     * إلا ما في RESTRICTED (يُختار صراحة).
+     */
+    public const CHILDREN = [
+        'hr' => [
+            'hr-employees-manage' => 'إضافة الموظفين وتعديلهم واستيرادهم',
+            'hr-salaries' => 'رؤية الرواتب والبدلات',
+            'hr-attendance' => 'الحضور والانصراف',
+            'hr-leaves' => 'الإجازات واعتمادها',
+            'hr-advances' => 'صرف السلف وسدادها',
+            'advance-special' => 'السلف الاستثنائية: الأنواع الخاصة بالمدير، وتجاوز حدود النوع، والصرف بتاريخ سابق، وإدارة أنواع السلف',
+            'hr-payroll' => 'مسيرات الرواتب واعتمادها',
+            'hr-eos' => 'نهاية الخدمة والمخصص',
+        ],
+        'stock' => [
+            'stock-cost' => 'رؤية التكلفة والهامش',
+            'stock-count' => 'جرد المخزون وتعديل الرصيد',
+            'stock-transfer' => 'تحويل المخزون بين المواقع',
+            'stock-orders' => 'التعبئة والإنتاج والإتلاف',
+        ],
+        'reports' => [
+            'reports-sales' => 'تقارير المبيعات',
+            'reports-stock' => 'تقارير المخزون',
+            'reports-purchases' => 'تقارير المشتريات',
+            'reports-parties' => 'تقارير العملاء والموردين',
+            'reports-finance' => 'التقارير المالية والضريبية',
+        ],
+    ];
+
+    /** صلاحيات فرعية لا تُمنح تلقائيًا مع القسم */
+    public const RESTRICTED = ['advance-special'];
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
@@ -67,7 +99,31 @@ class Role extends Model
 
     public static function keys(): array
     {
-        return array_merge(...array_map('array_keys', array_values(self::PERMISSIONS)));
+        return array_merge(...array_map('array_keys', array_values(self::PERMISSIONS)), ...array_map('array_keys', array_values(self::CHILDREN)));
+    }
+
+    /** القسم الذي تتبعه الصلاحية الفرعية (null للصلاحية الرئيسية) */
+    public static function parentOf(string $permission): ?string
+    {
+        foreach (self::CHILDREN as $parent => $children) {
+            if (isset($children[$permission])) {
+                return $parent;
+            }
+        }
+
+        return null;
+    }
+
+    /** يضيف لكل قسم صلاحياته الفرعية الافتراضية (للأدوار الجاهزة والقديمة) */
+    public static function expand(array $permissions): array
+    {
+        foreach (self::CHILDREN as $parent => $children) {
+            if (in_array($parent, $permissions, true)) {
+                $permissions = [...$permissions, ...array_diff(array_keys($children), self::RESTRICTED)];
+            }
+        }
+
+        return array_values(array_unique($permissions));
     }
 
     public function users(): HasMany
@@ -81,7 +137,7 @@ class Role extends Model
         foreach ($restaurant ? self::DEFAULTS + self::RESTAURANT_DEFAULTS : self::DEFAULTS as $name => $permissions) {
             $out[$name] = self::firstOrCreate(
                 ['establishment_id' => $establishmentId, 'name' => $name],
-                ['permissions' => $permissions, 'is_system' => true, 'max_discount_percent' => self::DEFAULT_DISCOUNT_LIMITS[$name] ?? null],
+                ['permissions' => self::expand($permissions), 'is_system' => true, 'max_discount_percent' => self::DEFAULT_DISCOUNT_LIMITS[$name] ?? null],
             );
         }
 

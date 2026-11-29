@@ -26,7 +26,7 @@ class EndOfServiceController extends Controller
 
     private function guard(Request $request): User
     {
-        abort_unless($request->user()->can('hr'), 403);
+        abort_unless($request->user()->can('hr-eos'), 403);
 
         return $request->user();
     }
