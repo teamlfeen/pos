@@ -105,6 +105,8 @@ class ProductController extends Controller
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
+            // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
+            'defaultType' => \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
         ]);

@@ -207,6 +207,7 @@
         }
         function syncBundle(f) { if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow(); }
         function openProduct(values, action = null) {
+            if (!action && !values.type) values = {...values, type: @js($defaultType)};
             openForm('dlg-product', values, action);
             const f = pf();
             f.has_units[1].checked = !!values.has_units; f.branch_pricing[1].checked = !!values.branch_pricing;

@@ -324,7 +324,7 @@ class DatabaseSeeder extends Seeder
         foreach ($menu as $cat => $items) {
             $category = Category::where(['establishment_id' => $est->id, 'name' => $cat])->first();
             foreach ($items as [$name, $price]) {
-                $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'service', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
+                $ids[$name] = Product::create(['establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'made', 'price' => $price, 'cost' => round($price * 0.35, 2)])->id;
             }
         }
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
