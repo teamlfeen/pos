@@ -1,7 +1,7 @@
 {{-- أوامر الشغل: تابات بالحالة (المفتوحة افتراضيًا)، وبحث بالرقم أو الجهاز أو العميل، وأمر جديد من نافذة --}}
 @php $st = \App\Models\WorkOrder::STATUSES; $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
 <x-layouts.app :title="__('أوامر الشغل')">
-    <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
+    <x-slot:actions>@can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-terms", {terms: @json(implode("\n", \App\Models\WorkOrder::terms(auth()->user()->establishment)))}, "{{ route('work-orders.terms') }}")'>{{ __('شروط المركز') }}</button>@endcan<button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="__('جديد')" :value="(int) ($counts['new'] ?? 0)" :tone="($counts['new'] ?? 0) ? 'warn' : null" />
@@ -60,12 +60,19 @@
         <div class="fd-sec">{{ __('الجهاز والعطل') }}</div>
         <div><label class="label" for="wo-item">{{ __('الجهاز / المركبة') }}</label><input id="wo-item" name="item" class="input" required maxlength="150" placeholder="{{ __('مثال: آيفون 13، تويوتا كامري 2020') }}"></div>
         <div><label class="label" for="wo-id">{{ __('الرقم التسلسلي / اللوحة') }}</label><input id="wo-id" name="identifier" class="input" dir="auto" maxlength="60"></div>
+        <div><label class="label" for="wo-type">{{ __('نوع العمل') }}</label><select id="wo-type" name="tasks[0][type]" class="input">@foreach (\App\Models\WorkOrder::TASK_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div class="max-sm:hidden"></div>
         <div class="sm:col-span-2"><label class="label" for="wo-problem">{{ __('العطل كما وصفه العميل') }}</label><textarea id="wo-problem" name="problem" rows="3" class="input" required maxlength="2000"></textarea></div>
         <div><label class="label" for="wo-tech">{{ __('الفني') }}</label><select id="wo-tech" name="technician_id" class="input"><option value="">{{ __('— لاحقًا —') }}</option>@foreach ($technicians as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select></div>
         <div><label class="label" for="wo-date">{{ __('موعد التسليم المتوقع') }}</label><input id="wo-date" name="promised_on" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}"></div>
         <div><label class="label" for="wo-est">{{ __('التكلفة التقديرية') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
         <div><label class="label" for="wo-notes">{{ __('ملاحظات الاستلام') }}</label><input id="wo-notes" name="notes" class="input" maxlength="2000" placeholder="{{ __('ملحقات، خدوش، رمز القفل…') }}"></div>
     </x-form-dialog>
+    @can('settings')
+        <x-form-dialog id="dlg-terms" :label="__('شروط المركز')" :action="route('work-orders.terms')" :hint="__('تُطبع في ورقة موافقة العميل. كل سطر بند.')" wide>
+            <div class="sm:col-span-2"><textarea name="terms" rows="8" class="input" maxlength="5000"></textarea></div>
+        </x-form-dialog>
+    @endcan
     <script>
         (() => {
             const p = document.getElementById('wo-party'), sync = () => document.querySelectorAll('[data-wo-walkin]').forEach((d) => d.hidden = !!p.value);

@@ -90,4 +90,52 @@ class WorkOrderTest extends TestCase
         }
         $this->actingAs($owner)->get(route('work-orders.show', $wo))->assertOk();
     }
+
+    public function test_tasks_phone_upload_and_customer_approval(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $branch = $owner->branchIds()->first();
+
+        // نوع العمل في نافذة الإضافة يصير أول بند، وشرحه وصف العميل
+        $this->actingAs($owner)->post(route('work-orders.store'), [
+            'branch_id' => $branch, 'customer_name' => 'سالم', 'item' => 'لابتوب', 'problem' => 'لا يشحن', 'tasks' => [['type' => 'fault']],
+        ])->assertRedirect();
+        $wo = WorkOrder::latest('id')->firstOrFail();
+        $this->assertEquals([['type' => 'fault', 'text' => 'لا يشحن']], $wo->tasks); // MySQL يعيد ترتيب مفاتيح JSON
+
+        // البنود: عدة أنواع، والفارغ يُحذف، والنوع المجهول مرفوض
+        $this->put(route('work-orders.update', $wo), ['task_rows' => 1, 'tasks' => [
+            ['type' => 'repair', 'text' => 'تغيير منفذ الشحن'], ['type' => 'addition', 'text' => 'ذاكرة 16GB'], ['type' => 'other', 'text' => ''],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame(['repair', 'addition'], array_column($wo->fresh()->tasks, 'type'));
+        $this->put(route('work-orders.update', $wo), ['task_rows' => 1, 'tasks' => [['type' => 'xx', 'text' => 'س']]])->assertSessionHasErrors('tasks.0.type');
+
+        // رفع الصور من الهاتف برمز مؤقت بلا دخول
+        $this->post(route('work-orders.upload-link', $wo))->assertRedirect();
+        $token = $wo->fresh()->upload_token;
+        $this->assertSame(40, strlen($token));
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('ارفع من الهاتف')->assertSee('data:image/', false);
+        auth()->logout();
+        $this->get(route('work-orders.upload', $token))->assertOk()->assertSee($wo->number);
+        $this->post(route('work-orders.upload.store', $token), ['photos' => [UploadedFile::fake()->image('a.jpg', 800, 600), UploadedFile::fake()->image('b.jpg', 800, 600)]])
+            ->assertRedirect(route('work-orders.upload', $token));
+        $this->assertSame(2, $wo->photos()->count());
+        $this->assertSame($owner->id, $wo->photos()->first()->user_id);
+        $this->get(route('work-orders.upload', str_repeat('a', 40)))->assertNotFound();
+        $wo->forceFill(['upload_expires_at' => now()->subMinute()])->save();
+        $this->get(route('work-orders.upload', $token))->assertNotFound();
+
+        // ورقة الموافقة بشروط المركز، وتسجيل التوقيع وإلغاؤه
+        $this->actingAs($owner)->put(route('work-orders.terms'), ['terms' => "1. الضمان 30 يومًا على القطعة\n- لا ضمان على الكسر"])->assertRedirect();
+        $this->assertSame(['الضمان 30 يومًا على القطعة', 'لا ضمان على الكسر'], WorkOrder::terms($owner->establishment->fresh()));
+        $this->get(route('work-orders.approval', $wo))->assertOk()->assertSee('ورقة موافقة على العمل')->assertSee('تغيير منفذ الشحن')->assertSee('لا ضمان على الكسر');
+        $this->post(route('work-orders.approve', $wo), ['name' => ''])->assertSessionHasErrors('name');
+        $this->post(route('work-orders.approve', $wo), ['name' => 'سالم'])->assertSessionHasNoErrors();
+        $this->assertSame('سالم', $wo->fresh()->approved_name);
+        $this->get(route('work-orders.show', $wo))->assertSee('وقّع سالم');
+        $this->post(route('work-orders.approve', $wo), ['undo' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($wo->fresh()->approved_at);
+    }
 }

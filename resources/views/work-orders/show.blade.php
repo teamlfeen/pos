@@ -14,6 +14,7 @@
 <x-layouts.app :title="__('أمر شغل :number', ['number' => $order->number])">
     <x-slot:actions>
         <a href="{{ route('work-orders.print', $order) }}" target="_blank" class="btn btn-ghost">{{ __('إيصال الاستلام') }}</a>
+        <a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ورقة الموافقة') }}</a>
         @if ($wa)
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($order->status === 'ready'
                 ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->name, 'number' => $order->number])
@@ -61,6 +62,18 @@
                 <div class="text-sm text-slate-500 sm:col-span-2">{{ __('استلمه :user في :date · :branch', ['user' => $order->user->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}</div>
             </div>
 
+            {{-- بنود العمل: لكل بند نوع وشرح --}}
+            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="tasks">
+                @csrf @method('PUT') <input type="hidden" name="task_rows" value="1">
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('البنود') }}</div><span class="text-xs text-slate-500">{{ __('عطل، أو إضافة، أو إصلاح، أو غيره، ولكل بند شرحه.') }}</span></div>
+                @error('tasks')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                <div id="woTasks" class="space-y-2"></div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="woTask()">+ {{ __('بند') }}</button>
+                    <button class="btn btn-primary">{{ __('حفظ البنود') }}</button>
+                </div>
+            </form>
+
             {{-- تقرير الفني --}}
             <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3">
                 @csrf @method('PUT')
@@ -89,7 +102,22 @@
             </form>
 
             {{-- الصور --}}
-            <div class="card space-y-3">
+            <div class="card space-y-3" id="photos">
+                @if ($order->isOpen() && $order->photos->count() < \App\Services\WorkOrderService::MAX_PHOTOS)
+                    <div class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        @if ($order->uploadOpen())
+                            <img src="{{ \App\Support\Barcode::qrDataUri(route('work-orders.upload', $order->upload_token), 160) }}" alt="{{ __('رمز رفع الصور') }}" class="size-28 rounded-lg bg-white p-1">
+                            <div class="min-w-0 flex-1 text-sm">
+                                <div class="font-semibold">{{ __('ارفع من الهاتف') }}</div>
+                                <p class="text-slate-500">{{ __('امسح الرمز بكاميرا الهاتف، وصوّر، وارفع. تظهر الصور هنا بعد تحديث الصفحة. الرابط صالح حتى :time.', ['time' => $order->upload_expires_at->timezone($tz)->format('H:i')]) }}</p>
+                                <button type="button" class="mt-1 text-xs text-slate-500 underline" onclick="navigator.clipboard?.writeText(@js(route('work-orders.upload', $order->upload_token))); this.textContent = @js(__('نُسخ الرابط'))">{{ __('نسخ الرابط') }}</button>
+                            </div>
+                        @else
+                            <div class="min-w-0 flex-1 text-sm"><div class="font-semibold">{{ __('ارفع من الهاتف') }}</div><p class="text-slate-500">{{ __('رمز QR يمسحه الهاتف ليرفع الصور مباشرة إلى هذا الأمر بلا دخول (صالح ساعتين).') }}</p></div>
+                        @endif
+                        <form method="POST" action="{{ route('work-orders.upload-link', $order) }}">@csrf<button class="btn btn-ghost">{{ $order->uploadOpen() ? __('رمز جديد') : __('إظهار الرمز') }}</button></form>
+                    </div>
+                @endif
                 <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('الصور') }} <span class="text-sm font-normal text-slate-500 tabular-nums">{{ $order->photos->count() }}/{{ \App\Services\WorkOrderService::MAX_PHOTOS }}</span></div></div>
                 @if ($order->photos->count() < \App\Services\WorkOrderService::MAX_PHOTOS)
                     <form method="POST" action="{{ route('work-orders.photos.store', $order) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-2">
@@ -116,8 +144,25 @@
             </div>
         </div>
 
-        {{-- الفاتورة --}}
+        {{-- الفاتورة والموافقة --}}
         <aside class="space-y-4">
+            <div class="card space-y-3">
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('موافقة العميل') }}</div><a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="text-sm text-slate-500 hover:underline">{{ __('طباعة الورقة') }}</a></div>
+                @if ($order->approved_at)
+                    <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        {{ __('وقّع :name في :date', ['name' => $order->approved_name, 'date' => $order->approved_at->timezone($tz)->format('Y-m-d H:i')]) }}
+                    </div>
+                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" onsubmit="return confirm('{{ __('إلغاء تسجيل الموافقة؟') }}')">@csrf<input type="hidden" name="undo" value="1"><button class="text-xs text-slate-500 hover:text-rose-600">{{ __('إلغاء التسجيل') }}</button></form>
+                @else
+                    <p class="text-sm text-slate-500">{{ __('اختياري: اطبع الورقة بالبنود وشروط المركز ليوقّعها العميل، ثم سجّل اسمه هنا.') }}</p>
+                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" class="flex gap-2">
+                        @csrf
+                        <input name="name" class="input min-w-0 flex-1" maxlength="120" value="{{ old('name', $order->customerLabel()) }}" aria-label="{{ __('اسم من وقّع') }}" required>
+                        <button class="btn btn-primary shrink-0">{{ __('وقّع') }}</button>
+                    </form>
+                    @error('name')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                @endif
+            </div>
             <div class="card space-y-3 xl:sticky xl:top-[calc(var(--stick2,0px)+1rem)]">
                 <div class="font-bold">{{ __('الفاتورة') }}</div>
                 @if ($invoice)
@@ -171,6 +216,18 @@
             window.picker?.enhance(ps);
         }
         woLines.forEach((l) => woAdd(l));
+        const woTypes = @json(collect(\App\Models\WorkOrder::TASK_TYPES)->map(fn ($l) => __($l))), woTaskRows = @json($order->tasks ?? []);
+        let woT = 0;
+        function woTask(t = null) {
+            const i = woT++, row = document.createElement('div');
+            row.className = 'grid grid-cols-[7rem_minmax(0,1fr)_2rem] items-start gap-2';
+            row.innerHTML = `<select name="tasks[${i}][type]" class="input" aria-label="${__('النوع')}">${Object.entries(woTypes).map(([k, l]) => `<option value="${k}" ${t?.type === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                <textarea name="tasks[${i}][text]" rows="1" maxlength="500" class="input" placeholder="${__('الشرح')}" aria-label="${__('الشرح')}">${esc(t?.text ?? '')}</textarea>
+                <button type="button" class="mt-2 text-slate-400 hover:text-rose-600" aria-label="${__('حذف')}" onclick="this.parentElement.remove()">✕</button>`;
+            document.getElementById('woTasks').append(row);
+        }
+        woTaskRows.forEach((t) => woTask(t));
+        if (!woTaskRows.length) woTask();
         if (!woLines.length && !woLocked && woProducts.length) document.getElementById('woTotal').textContent = '0.00';
     </script>
 </x-layouts.app>

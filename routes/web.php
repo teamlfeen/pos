@@ -143,6 +143,9 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/st/{token}', [PartyController::class, 'publicStatement'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement');
     Route::get('/st/{token}/pdf', [PartyController::class, 'publicStatementPdf'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement.pdf');
     Route::get('/v/{token}', [PartyVoucherController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('vouchers.public');
+    // رفع صور أمر الشغل من الهاتف (رمز QR مؤقت يظهر في صفحة الأمر)
+    Route::get('/wo/{token}', [WorkOrderController::class, 'uploadPage'])->where('token', '[A-Za-z0-9]{40}')->name('work-orders.upload');
+    Route::post('/wo/{token}', [WorkOrderController::class, 'uploadStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('work-orders.upload.store');
     Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
@@ -325,6 +328,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/{order}/photos/{photo}', 'photoFile')->whereNumber(['order', 'photo'])->name('photos.show');
         Route::delete('/{order}/photos/{photo}', 'photoDelete')->whereNumber(['order', 'photo'])->name('photos.destroy');
         Route::get('/{order}/print', 'print')->whereNumber('order')->name('print');
+        Route::post('/{order}/upload-link', 'uploadLink')->whereNumber('order')->name('upload-link');
+        Route::get('/{order}/approval', 'approval')->whereNumber('order')->name('approval');
+        Route::post('/{order}/approval', 'approve')->whereNumber('order')->name('approve');
+        Route::put('/terms', 'terms')->name('terms');
     });
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');

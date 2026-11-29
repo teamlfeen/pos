@@ -33,7 +33,7 @@ class WorkOrderService
             'party_id' => $party?->id,
             'customer_name' => $party ? null : ($data['customer_name'] ?? null),
             'customer_phone' => $party ? null : (isset($data['customer_phone']) ? preg_replace('/^(\+?966)/', '0', $data['customer_phone']) : null),
-            'item' => $data['item'], 'identifier' => $data['identifier'] ?? null, 'problem' => $data['problem'],
+            'item' => $data['item'], 'identifier' => $data['identifier'] ?? null, 'problem' => $data['problem'], 'tasks' => self::tasks($data['tasks'] ?? []) ?: null,
             'notes' => $data['notes'] ?? null, 'estimate' => $data['estimate'] ?? null, 'promised_on' => $data['promised_on'] ?? null,
             'technician_id' => $this->technician($user, $data['technician_id'] ?? null),
             'status' => 'new', 'user_id' => $user->id,
@@ -44,6 +44,9 @@ class WorkOrderService
     public function update(WorkOrder $order, array $data, User $user): WorkOrder
     {
         $fields = collect($data)->only(['report', 'notes', 'estimate', 'promised_on', 'item', 'identifier', 'problem'])->all();
+        if (array_key_exists('tasks', $data)) {
+            $fields['tasks'] = self::tasks($data['tasks'] ?? []);
+        }
         if (array_key_exists('technician_id', $data)) {
             $fields['technician_id'] = $this->technician($user, $data['technician_id']);
         }
@@ -125,6 +128,29 @@ class WorkOrderService
         Storage::disk('local')->put($path, $bytes);
 
         return $order->photos()->create(['path' => $path, 'caption' => $caption ? mb_substr($caption, 0, 120) : null, 'user_id' => $user->id]);
+    }
+
+    /** بنود العمل بأنواعها (الفارغة تُحذف) */
+    public static function tasks(array $rows): array
+    {
+        return collect($rows)->map(fn ($r) => ['type' => isset(WorkOrder::TASK_TYPES[$r['type'] ?? '']) ? $r['type'] : 'other', 'text' => trim((string) ($r['text'] ?? ''))])
+            ->filter(fn ($r) => $r['text'] !== '')->values()->all();
+    }
+
+    /** رابط رفع الصور من الهاتف: رمز جديد صالح ساعتين */
+    public function uploadLink(WorkOrder $order): string
+    {
+        $order->forceFill(['upload_token' => Str::random(40), 'upload_expires_at' => now()->addHours(2)])->save();
+
+        return route('work-orders.upload', $order->upload_token);
+    }
+
+    /** توقيع العميل على ورقة الموافقة (أو التراجع عنه) */
+    public function approve(WorkOrder $order, ?string $name, User $user): void
+    {
+        $order->forceFill($name !== null
+            ? ['approved_at' => now(), 'approved_name' => mb_substr($name, 0, 120), 'approved_by' => $user->id]
+            : ['approved_at' => null, 'approved_name' => null, 'approved_by' => null])->save();
     }
 
     public function deletePhoto(WorkOrderPhoto $photo): void

@@ -20,6 +20,7 @@
         <tr><td>العميل</td><td>{{ $order->customerLabel() }}@if ($order->phone()) · <span dir="ltr">{{ $order->phone() }}</span>@endif</td></tr>
         <tr><td>الجهاز / المركبة</td><td>{{ $order->item }}@if ($order->identifier) — <span dir="auto">{{ $order->identifier }}</span>@endif</td></tr>
         <tr><td>العطل</td><td class="whitespace-pre-line">{{ $order->problem }}</td></tr>
+        @foreach ($order->tasks ?? [] as $i => $t)<tr><td>{{ $i === 0 ? 'البنود' : '' }}</td><td><b>{{ \App\Models\WorkOrder::TASK_TYPES[$t['type']] ?? '' }}:</b> {{ $t['text'] }}</td></tr>@endforeach
         @if ($order->notes)<tr><td>ملاحظات الاستلام</td><td class="whitespace-pre-line">{{ $order->notes }}</td></tr>@endif
         @if ($order->estimate)<tr><td>التكلفة التقديرية</td><td>{{ number_format((float) $order->estimate, 2) }} ر.س</td></tr>@endif
         @if ($order->promised_on)<tr><td>موعد التسليم</td><td>{{ $order->promised_on->format('Y-m-d') }}</td></tr>@endif

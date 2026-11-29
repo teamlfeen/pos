@@ -75,7 +75,14 @@ class WorkOrderController extends Controller
             'estimate' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'promised_on' => ['nullable', 'date'],
             'technician_id' => ['nullable', 'integer'],
+            'tasks' => ['nullable', 'array', 'max:30'],
+            'tasks.*.type' => ['nullable', Rule::in(array_keys(WorkOrder::TASK_TYPES))],
+            'tasks.*.text' => ['nullable', 'string', 'max:500'],
         ], ['customer_phone.regex' => __('يجب أن يكون الجوال رقمًا سعوديًا (05xxxxxxxx).')]);
+        // نوع العمل في نافذة الإضافة: أول بند وشرحه وصف العميل
+        if (! empty($data['tasks'][0]['type']) && blank($data['tasks'][0]['text'] ?? null)) {
+            $data['tasks'][0]['text'] = $data['problem'];
+        }
         $order = $this->service->create($data, $u);
 
         return redirect()->route('work-orders.show', $order)->with('status', __('أُنشئ أمر الشغل :number.', ['number' => $order->number]));
@@ -105,6 +112,9 @@ class WorkOrderController extends Controller
             'estimate' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'promised_on' => ['nullable', 'date'],
             'technician_id' => ['nullable', 'integer'],
+            'tasks' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'tasks.*.type' => ['nullable', Rule::in(array_keys(WorkOrder::TASK_TYPES))],
+            'tasks.*.text' => ['nullable', 'string', 'max:500'],
             'items' => ['sometimes', 'nullable', 'array', 'max:50'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -113,6 +123,9 @@ class WorkOrderController extends Controller
         ]);
         if ($request->has('lines')) {
             $data['items'] ??= [];
+        }
+        if ($request->has('task_rows')) {
+            $data['tasks'] ??= [];
         }
         $this->service->update($order, $data, $u);
 
@@ -165,6 +178,77 @@ class WorkOrderController extends Controller
         $this->service->deletePhoto($photo);
 
         return back()->with('status', __('حُذفت الصورة.'));
+    }
+
+    /** رابط رفع الصور من الهاتف (QR في صفحة الأمر، صالح ساعتين) */
+    public function uploadLink(Request $request, WorkOrder $order): RedirectResponse
+    {
+        $this->own($request, $order);
+        $this->service->uploadLink($order);
+
+        return redirect()->to(route('work-orders.show', $order).'#photos')->with('status', __('امسح الرمز بكاميرا الهاتف لرفع الصور مباشرة إلى هذا الأمر.'));
+    }
+
+    private function byToken(string $token): WorkOrder
+    {
+        $order = WorkOrder::with('establishment:id,name', 'photos')->where('upload_token', $token)->first();
+        abort_unless($order && $order->uploadOpen() && $order->isOpen(), 404);
+
+        return $order;
+    }
+
+    /** صفحة الهاتف: تصوير ورفع بلا دخول، بالرمز المؤقت */
+    public function uploadPage(string $token): View
+    {
+        return view('work-orders.upload', ['order' => $this->byToken($token), 'token' => $token]);
+    }
+
+    public function uploadStore(Request $request, string $token): RedirectResponse
+    {
+        $order = $this->byToken($token);
+        $request->validate(['photos' => ['required', 'array', 'max:'.WorkOrderService::MAX_PHOTOS], 'photos.*' => ['image', 'max:8192'], 'caption' => ['nullable', 'string', 'max:120']],
+            ['photos.*.image' => __('الملف ليس صورة صالحة (JPG أو PNG أو WebP).'), 'photos.*.max' => __('حجم الصورة أكبر من 8 ميجابايت.')]);
+        // الهاتف يرفع بلا دخول: تُنسب الصورة لمستلم الأمر
+        $user = User::findOrFail($order->user_id);
+        foreach ($request->file('photos') as $f) {
+            $this->service->addPhoto($order, $f, $request->input('caption') ?: __('من الهاتف'), $user);
+        }
+
+        return redirect()->route('work-orders.upload', $token)->with('status', __('رُفعت :n صورة.', ['n' => count($request->file('photos'))]));
+    }
+
+    /** ورقة الموافقة: بيانات الأمر وبنوده وشروط المركز وخانة توقيع العميل */
+    public function approval(Request $request, WorkOrder $order): View
+    {
+        $this->own($request, $order);
+        $order->load('party', 'branch', 'technician:id,name', 'user:id,name');
+        $est = $request->user()->establishment;
+
+        return view('work-orders.approval', ['order' => $order, 'est' => $est, 'terms' => WorkOrder::terms($est)]);
+    }
+
+    /** تسجيل توقيع العميل على الموافقة (name) أو إلغاؤه (undo) */
+    public function approve(Request $request, WorkOrder $order): RedirectResponse
+    {
+        $u = $this->own($request, $order);
+        $data = $request->validate(['name' => ['nullable', 'required_unless:undo,1', 'string', 'max:120'], 'undo' => ['nullable', 'boolean']],
+            ['name.required_unless' => __('اكتب اسم من وقّع.')]);
+        $this->service->approve($order, $request->boolean('undo') ? null : $data['name'], $u);
+
+        return back()->with('status', $request->boolean('undo') ? __('أُلغي تسجيل الموافقة.') : __('سُجّلت موافقة العميل.'));
+    }
+
+    /** شروط المركز في ورقة الموافقة */
+    public function terms(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('settings'), 403);
+        $data = $request->validate(['terms' => ['nullable', 'string', 'max:5000']]);
+        $terms = collect(preg_split('/\R/u', (string) ($data['terms'] ?? '')))->map(fn ($l) => trim(ltrim(trim($l), '-•·0123456789.) ')))->filter()->values()->all();
+        $est = $u->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['work_orders' => array_merge($est->settings['work_orders'] ?? [], ['terms' => $terms ?: null])])]);
+
+        return back()->with('status', __('حُفظت شروط المركز.'));
     }
 
     /** إيصال استلام للعميل (A5/حراري) */
