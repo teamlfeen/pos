@@ -26,7 +26,7 @@ class DashboardTest extends TestCase
     public function test_dashboard_compares_with_previous_period_and_shows_stock_value(): void
     {
         $stockCost = (float) DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
-            ->where('products.type', 'stock')->whereNull('products.deleted_at')->where('stock_levels.quantity', '>', 0)
+            ->where('products.type', 'stock')->where('products.establishment_id', $this->owner->establishment_id)->whereNull('products.deleted_at')->where('stock_levels.quantity', '>', 0)
             ->selectRaw('SUM(stock_levels.quantity * products.cost) v')->value('v');
 
         $view = $this->actingAs($this->owner)->get(route('dashboard', ['range' => '7d']))->assertOk()

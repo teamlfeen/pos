@@ -19,8 +19,10 @@ class ModifierGroupController extends Controller
         $est = $request->user()->establishment_id;
 
         return view('restaurant.modifiers', [
-            'groups' => ModifierGroup::with('options')->withCount('products')->with('products:id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            'groups' => ModifierGroup::with('options.product:id,name,unit')->withCount('products')->with('products:id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
             'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'name', 'category_id']),
+            // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
+            'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'name', 'unit']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
         ]);
     }
@@ -68,6 +70,8 @@ class ModifierGroupController extends Controller
             'options.*.name' => ['nullable', 'string', 'max:80'],
             'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'options.*.is_default' => ['nullable', 'boolean'],
+            'options.*.product_id' => ['nullable', 'integer'],
+            'options.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'products' => ['nullable', 'array'],
             'products.*' => ['integer'],
         ], [], ['name' => __('اسم المجموعة'), 'max_select' => __('أقصى عدد'), 'options' => __('الخيارات')]);
@@ -75,6 +79,17 @@ class ModifierGroupController extends Controller
         $data['options'] = array_values(array_filter($data['options'], fn ($o) => trim((string) ($o['name'] ?? '')) !== ''));
         if (! $data['options']) {
             throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل.')]);
+        }
+        // مكوّن الخيار: صنف مخزني من المنشأة نفسها، وكميته أكبر من صفر
+        $parts = array_filter(array_map(fn ($o) => (int) ($o['product_id'] ?? 0), $data['options']));
+        $stocked = $parts ? Product::query()->where(['establishment_id' => $request->user()->establishment_id, 'type' => 'stock'])->whereIn('id', $parts)->pluck('id')->all() : [];
+        foreach ($data['options'] as $o) {
+            if (! empty($o['product_id']) && ! in_array((int) $o['product_id'], $stocked, true)) {
+                throw ValidationException::withMessages(['options' => __('مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.', ['name' => trim($o['name'])])]);
+            }
+            if (! empty($o['product_id']) && (float) ($o['quantity'] ?? 0) <= 0) {
+                throw ValidationException::withMessages(['options' => __('أدخل الكمية التي يخصمها «:name» من المخزون.', ['name' => trim($o['name'])])]);
+            }
         }
         $names = array_map(fn ($o) => mb_strtolower(trim($o['name'])), $data['options']);
         if (count($names) !== count(array_unique($names))) {
@@ -101,7 +116,9 @@ class ModifierGroupController extends Controller
     {
         $keep = [];
         foreach ($data['options'] as $n => $o) {
-            $row = ['name' => trim($o['name']), 'price' => round((float) ($o['price'] ?? 0), 2), 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
+            $part = (int) ($o['product_id'] ?? 0) ?: null;
+            $row = ['name' => trim($o['name']), 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
+                'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;
             $opt ? $opt->update($row) : $opt = $group->options()->create($row);
             $keep[] = $opt->id;

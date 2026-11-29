@@ -49,7 +49,7 @@ class StockCountTest extends TestCase
         $count = $this->start(['notes' => 'جرد نهاية الشهر']);
         $this->assertSame('open', $count->status);
         $this->assertStringStartsWith('SC-', $count->number);
-        $this->assertSame(Product::where('type', 'stock')->where('is_active', true)->count(), $count->items()->count());
+        $this->assertSame(Product::where(['type' => 'stock', 'is_active' => true, 'establishment_id' => $this->owner->establishment_id])->count(), $count->items()->count());
         $item = fn (Product $p) => $count->items()->where('product_id', $p->id)->first();
         $this->assertEquals(10, $item($a)->system_quantity);
 

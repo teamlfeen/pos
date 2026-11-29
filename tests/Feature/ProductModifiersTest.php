@@ -173,4 +173,51 @@ class ProductModifiersTest extends TestCase
         // الطلب لا يُحفظ بخيار غير صحيح
         $this->actingAs($this->owner)->putJson(route('restaurant.orders.update', $order->refresh()), $body([['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => []]], ['revision' => $order->revision]))->assertStatus(422);
     }
+
+    private function level(Product $p): float
+    {
+        return (float) \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->value('quantity');
+    }
+
+    public function test_an_option_deducts_its_ingredient_from_stock_and_returns_it(): void
+    {
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'شريحة جبن', 'sku' => 'R1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 0, 'cost' => 0.5, 'is_active' => 1, 'is_sellable' => 0])->assertSessionHasNoErrors();
+        $cheese = $this->product('R1');
+        app(\App\Services\StockService::class)->move($this->register->location_id, $cheese, 50, 'manual_fill', null, $this->owner, 0.5);
+
+        // الخيار «جبن» يخصم شريحتين عن كل برجر
+        $this->actingAs($this->owner)->put(route('restaurant.modifiers.update', $this->extras), [
+            'name' => 'الإضافات', 'required' => '0', 'max_select' => '2', 'is_active' => '1',
+            'options' => [['id' => $this->opt('جبن'), 'name' => 'جبن', 'price' => '4', 'product_id' => $cheese->id, 'quantity' => '2'], ['id' => $this->opt('صوص'), 'name' => 'صوص', 'price' => '2']],
+            'products' => [$this->burger->id],
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->get(route('restaurant.modifiers.index'))->assertOk()->assertSee('شريحة جبن');
+
+        $r = $this->sell([
+            ['product_id' => $this->burger->id, 'quantity' => 3, 'modifiers' => [$this->opt('عادي'), $this->opt('جبن')]],
+            ['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->opt('عادي'), $this->opt('صوص')]],
+        ])->assertCreated();
+        $this->assertEquals(44, $this->level($cheese)); // 3 × 2
+        $invoice = Invoice::with('items')->findOrFail($r->json('id'));
+        $line = $invoice->items[0];
+        $this->assertSame($cheese->id, $line->modifiers[1]['product_id']);
+        $this->assertEquals(1.0, (float) $line->unit_cost - (float) $invoice->items[1]->unit_cost); // تكلفة الشريحتين
+
+        // المرتجع يعيد الخامة حسب نسخة البيع حتى لو تغيّر الإعداد بعدها
+        ModifierOption::whereKey($this->opt('جبن'))->update(['quantity' => 5]);
+        $this->actingAs($this->owner)->post(route('invoices.returns', $invoice), ['items' => [['invoice_item_id' => $line->id, 'quantity' => 2]], 'refund' => ['method' => 'cash'], 'reason' => 'خطأ', 'cash_register_id' => $this->register->id])->assertSessionHasNoErrors();
+        $this->assertEquals(48, $this->level($cheese));
+    }
+
+    public function test_an_option_ingredient_must_be_a_stock_item_with_a_quantity(): void
+    {
+        $body = fn (array $opt) => ['name' => 'x', 'options' => [['name' => 'جبن', 'price' => '1'] + $opt]];
+        $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $this->juice->id, 'quantity' => '1']))->assertSessionHasErrors('options'); // خدمة لا مخزون لها
+        $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'خبز', 'sku' => 'R2', 'type' => 'stock', 'unit' => 'حبة', 'price' => 0, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $this->product('R2')->id, 'quantity' => '']))->assertSessionHasErrors('options');
+        $other = Product::where('establishment_id', '!=', $this->owner->establishment_id)->where('type', 'stock')->firstOrFail();
+        $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $other->id, 'quantity' => '1']))->assertSessionHasErrors('options'); // من منشأة أخرى
+        $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $this->product('R2')->id, 'quantity' => '0.5']))->assertSessionHasNoErrors();
+        $this->assertEquals(0.5, (float) ModifierOption::where('product_id', $this->product('R2')->id)->value('quantity'));
+    }
 }

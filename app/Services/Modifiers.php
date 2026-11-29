@@ -8,12 +8,14 @@ use Illuminate\Validation\ValidationException;
 /**
  * إضافات الصنف: تتحقق من الخيارات المختارة لسطر (تتبع مجموعات الصنف، والحد الأدنى والأعلى لكل مجموعة)
  * وتُرجع نسخة السطر {id, group, name, price} وسعرها الإضافي. يحتاج الصنف علاقة modifierGroups محمّلة.
+ * والخيار المربوط بمكوّن مخزني يحمل في النسخة {product_id, quantity, cost}: الكمية والتكلفة لكل وحدة مبيعة،
+ * فيُخصم المكوّن عند البيع ويرجع بالمرتجع حسب النسخة لا حسب الإعداد الحالي.
  */
 class Modifiers
 {
     /**
      * @param  array<int|string>|null  $ids  null = لم تُرسل خيارات (فاتورة من خارج نقطة البيع)، فلا يُفرض الحد الأدنى
-     * @return list<array{id: int, group: string, name: string, price: float}>
+     * @return list<array{id: int, group: string, name: string, price: float, product_id?: int, quantity?: float, cost?: float}>
      */
     public static function resolve(Product $product, ?array $ids): array
     {
@@ -42,7 +44,11 @@ class Modifiers
                 throw ValidationException::withMessages(['items' => __('اختر «:group» لـ«:name».', ['group' => $g->name, 'name' => $product->name])]);
             }
             foreach ($chosen as $o) {
-                $picked[] = ['id' => $o->id, 'group' => $g->name, 'name' => $o->name, 'price' => round((float) $o->price, 2)];
+                $row = ['id' => $o->id, 'group' => $g->name, 'name' => $o->name, 'price' => round((float) $o->price, 2)];
+                if ($o->product_id && (float) $o->quantity > 0 && $o->product?->isStocked()) {
+                    $row += ['product_id' => $o->product_id, 'quantity' => (float) $o->quantity, 'cost' => round((float) $o->product->cost * (float) $o->quantity, 4)];
+                }
+                $picked[] = $row;
             }
         }
         if (array_diff($ids, $known)) {
@@ -56,6 +62,29 @@ class Modifiers
     public static function extra(array $picked): float
     {
         return round(array_sum(array_column($picked, 'price')), 2);
+    }
+
+    /** تكلفة مكونات الخيارات لكل وحدة مبيعة (تُضاف إلى تكلفة السطر) */
+    public static function cost(?array $picked): float
+    {
+        return round(array_sum(array_map(fn ($m) => (float) ($m['cost'] ?? 0), $picked ?? [])), 4);
+    }
+
+    /**
+     * المكونات المخزنية للخيارات: [product_id => الكمية لكل وحدة مبيعة] (الخياران على المكوّن نفسه يُجمعان)
+     *
+     * @return array<int, float>
+     */
+    public static function parts(?array $picked): array
+    {
+        $parts = [];
+        foreach ($picked ?? [] as $m) {
+            if (! empty($m['product_id']) && (float) ($m['quantity'] ?? 0) > 0) {
+                $parts[(int) $m['product_id']] = ($parts[(int) $m['product_id']] ?? 0) + (float) $m['quantity'];
+            }
+        }
+
+        return $parts;
     }
 
     /** نص الخيارات تحت اسم الصنف: «كبير، + جبن إضافي» */

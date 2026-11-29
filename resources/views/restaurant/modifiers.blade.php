@@ -22,7 +22,7 @@
                     </div>
                     <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">
                         @foreach ($g->options as $o)
-                            <li @class(['rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700', 'opacity-50 line-through' => ! $o->is_active])>{{ $o->name }}@if ((float) $o->price) <span class="tabular-nums text-slate-500">+{{ number_format((float) $o->price, 2) }}</span>@endif @if ($o->is_default)<span class="text-xs text-slate-500">· {{ __('افتراضي') }}</span>@endif</li>
+                            <li @class(['rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700', 'opacity-50 line-through' => ! $o->is_active])>{{ $o->name }}@if ((float) $o->price) <span class="tabular-nums text-slate-500">+{{ number_format((float) $o->price, 2) }}</span>@endif @if ($o->is_default)<span class="text-xs text-slate-500">· {{ __('افتراضي') }}</span>@endif @if ($o->product)<span class="text-xs text-slate-500" title="{{ __('يُخصم من المخزون عن كل وحدة مبيعة') }}">· {{ $o->product->name }} × <bdi class="tabular-nums">{{ rtrim(rtrim(number_format((float) $o->quantity, 4, '.', ''), '0'), '.') }}</bdi></span>@endif</li>
                         @endforeach
                     </ul>
                     @if ($g->products->isNotEmpty())
@@ -33,7 +33,7 @@
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
                             'name' => $g->name, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'is_default' => $o->is_default])->values(),
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -58,6 +58,7 @@
                 <span class="label !mb-0">{{ __('الخيارات') }} <span class="text-rose-500">*</span></span>
                 <span class="text-xs text-slate-500">{{ __('السعر الإضافي 0 = بلا زيادة') }}</span>
             </div>
+            <p class="mb-2 text-xs text-slate-500">{{ __('«يخصم من المخزون» اختياري: صنف مخزني (خامة) يُخصم بالكمية المحددة عن كل وحدة مبيعة، ويرجع مع المرتجع، وتدخل تكلفته في تكلفة البيع.') }}</p>
             <div id="m-opts" class="space-y-2"></div>
             <button type="button" id="m-add" class="mt-2 text-sm font-semibold underline-offset-4 hover:underline">+ {{ __('خيار') }}</button>
         </div>
@@ -91,19 +92,35 @@
 
     <script>
         const mDlg = document.getElementById('dlg-mod'), mOpts = document.getElementById('m-opts');
+        // الخامات المخزنية التي يمكن أن يخصمها الخيار
+        const mParts = {{ \Illuminate\Support\Js::from($parts->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => \App\Models\Product::unitLabel($p->unit)])->values()) }};
+        const mEsc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
         let mRow = 0;
         function mAddRow(o = {}) {
             const n = mRow++, div = document.createElement('div');
-            div.className = 'flex items-center gap-2';
-            div.innerHTML = `<input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
+            div.className = 'rounded-lg border border-slate-200 p-2 dark:border-slate-700';
+            div.innerHTML = `<div class="flex items-center gap-2"><input type="hidden" name="options[${n}][id]" value="${o.id || ''}">
                 <input name="options[${n}][name]" class="input min-w-0 flex-1" maxlength="80" placeholder="${__('اسم الخيار')}" aria-label="${__('اسم الخيار')}">
                 <input name="options[${n}][price]" type="number" min="0" step="0.01" class="input w-24 tabular-nums" placeholder="0.00" aria-label="${__('السعر الإضافي')}" dir="ltr">
                 <label class="flex shrink-0 items-center gap-1 text-xs text-slate-600 dark:text-slate-300" title="${__('مختار مسبقًا في نقطة البيع')}"><input type="checkbox" name="options[${n}][is_default]" value="1" class="rounded">${__('افتراضي')}</label>
-                <button type="button" class="shrink-0 px-1 text-rose-600" aria-label="${__('حذف الخيار')}">✕</button>`;
+                <button type="button" data-del class="shrink-0 px-1 text-rose-600" aria-label="${__('حذف الخيار')}">✕</button></div>
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span class="w-full shrink-0 text-xs text-slate-500 sm:w-auto">${__('يخصم من المخزون')}</span>
+                    <select name="options[${n}][product_id]" class="input min-w-0 flex-1 !py-1 text-sm" aria-label="${__('يخصم من المخزون')}">
+                        <option value="">${mParts.length ? __('— لا يخصم —') : __('لا توجد أصناف مخزنية')}</option>
+                        ${mParts.map(p => `<option value="${p.id}" data-unit="${mEsc(p.unit)}">${mEsc(p.name)}</option>`).join('')}
+                    </select>
+                    <input name="options[${n}][quantity]" type="number" min="0" step="0.001" class="input w-24 !py-1 text-sm tabular-nums" placeholder="${__('الكمية')}" aria-label="${__('الكمية لكل وحدة مبيعة')}" dir="ltr">
+                    <span data-unit-label class="shrink-0 text-xs text-slate-500"></span>
+                </div>`;
             div.querySelector('[name$="[name]"]').value = o.name || '';
             div.querySelector('[name$="[price]"]').value = o.price ? (+o.price).toFixed(2) : '';
             div.querySelector('[type=checkbox]').checked = !!o.is_default;
-            div.querySelector('button').addEventListener('click', () => { div.remove(); if (!mOpts.children.length) mAddRow(); });
+            const part = div.querySelector('[name$="[product_id]"]'), qty = div.querySelector('[name$="[quantity]"]');
+            part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : '';
+            const sync = () => { qty.disabled = !part.value; qty.required = !!part.value; if (part.value && !qty.value) qty.value = 1; if (!part.value) qty.value = ''; div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || ''; };
+            part.addEventListener('change', sync); sync();
+            div.querySelector('[data-del]').addEventListener('click', () => { div.remove(); if (!mOpts.children.length) mAddRow(); });
             mOpts.append(div);
         }
         document.getElementById('m-add').addEventListener('click', () => { mAddRow(); mOpts.lastElementChild.querySelector('[name$="[name]"]').focus(); });

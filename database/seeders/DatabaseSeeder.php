@@ -332,6 +332,11 @@ class DatabaseSeeder extends Seeder
             $st = \App\Models\KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
             Category::where('establishment_id', $est->id)->whereIn('name', $cats)->update(['kitchen_station_id' => $st->id]);
         }
+        // خامات مخزنية لا تُباع وحدها، يخصمها خيارا «جبن شيدر» و«لحم إضافي» عن كل برجر
+        $parts = [];
+        foreach ([['شريحة جبن شيدر', 0.8, 'جبن شيدر'], ['قطعة لحم برجر', 6, 'لحم إضافي']] as [$name, $cost, $opt]) {
+            $parts[$opt] = Product::create(['establishment_id' => $est->id, 'sku' => (string) ++$sku, 'name' => $name, 'type' => 'stock', 'price' => 0, 'cost' => $cost, 'is_sellable' => false]);
+        }
         // إضافات الأصناف: حجم المشروب الساخن (إجباري)، وإضافات البرجر (اختيارية)
         $mods = [];
         foreach ([
@@ -340,11 +345,15 @@ class DatabaseSeeder extends Seeder
         ] as $n => [$name, $min, $max, $opts, $for]) {
             $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
             foreach ($opts as $k => $o) {
-                $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1])->id;
+                $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1,
+                    'product_id' => ($parts[$o[0]] ?? null)?->id, 'quantity' => isset($parts[$o[0]]) ? 1 : null])->id;
             }
             $g->products()->sync(array_map(fn ($x) => $ids[$x], $for));
         }
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
+        foreach ($parts as $part) {
+            app(\App\Services\StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
+        }
         $table = \App\Models\DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
         $orders = app(\App\Services\RestaurantOrders::class);
         $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [

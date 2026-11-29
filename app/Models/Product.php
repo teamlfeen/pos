@@ -181,7 +181,7 @@ class Product extends Model
     {
         return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group')->where('modifier_groups.is_active', true)
             ->orderBy('modifier_groups.sort')->orderBy('modifier_groups.id')
-            ->with(['options' => fn ($q) => $q->where('is_active', true)]);
+            ->with(['options' => fn ($q) => $q->where('is_active', true), 'options.product:id,name,type,cost,unit']);
     }
 
     /** المتغيرات (لصنف أب) بترتيب الخيارات */

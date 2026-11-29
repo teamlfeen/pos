@@ -634,5 +634,15 @@
     "فتح في صفحة": "Open in a page",
     "الأعمدة الافتراضية": "Default columns",
     "نسخة المحاسبة": "Accounting copy",
-    "الشرح": "Explanation"
+    "الشرح": "Explanation",
+    "اسم الخيار": "Option name",
+    "السعر الإضافي": "Extra price",
+    "مختار مسبقًا في نقطة البيع": "Preselected at the POS",
+    "افتراضي": "Default",
+    "حذف الخيار": "Remove option",
+    "يخصم من المخزون": "Deducts from stock",
+    "— لا يخصم —": "— No deduction —",
+    "لا توجد أصناف مخزنية": "No stock items",
+    "الكمية لكل وحدة مبيعة": "Quantity per unit sold",
+    ":n صنف": ":n items"
 }

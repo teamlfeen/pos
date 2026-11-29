@@ -6165,5 +6165,9 @@
     "الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة (15%)، ولا رسوم تأسيس أو رسوم أخرى على الاشتراك.": "Prices are in Saudi riyals and exclude VAT (15%). There are no setup or other fees on the subscription.",
     "اكتب اسم متجرك في وصف التحويل.": "Write your store name in the transfer description.",
     "للاستفسار:": "Questions:",
-    "للاشتراك تواصل مع الدعم": "Contact support to subscribe"
+    "للاشتراك تواصل مع الدعم": "Contact support to subscribe",
+    "يُخصم من المخزون عن كل وحدة مبيعة": "Deducted from stock for each unit sold",
+    "«يخصم من المخزون» اختياري: صنف مخزني (خامة) يُخصم بالكمية المحددة عن كل وحدة مبيعة، ويرجع مع المرتجع، وتدخل تكلفته في تكلفة البيع.": "\"Deducts from stock\" is optional: a stock item (ingredient) deducted by the set quantity for each unit sold, restored on returns, and included in the cost of sale.",
+    "مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.": "The ingredient of \":name\" must be a stock item.",
+    "أدخل الكمية التي يخصمها «:name» من المخزون.": "Enter the quantity \":name\" deducts from stock."
 }

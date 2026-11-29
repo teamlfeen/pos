@@ -123,6 +123,12 @@ class ReturnService
                     'line_total' => $line['line_total'],
                     'unit_cost' => $item->unit_cost,
                 ]);
+                // مكونات الإضافات (جبن إضافي…) ترجع حسب نسخة السطر وقت البيع
+                if ($parts = Modifiers::parts($item->modifiers)) {
+                    foreach (Product::whereIn('id', array_keys($parts))->get() as $part) {
+                        $this->stock->move($back, $part, $line['quantity'] * $parts[$part->id], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
+                    }
+                }
                 if ($item->components) {
                     // الطقم: ترجع مكوناته حسب نسختها وقت البيع
                     $factor = (float) $item->unit_factor ?: 1;
@@ -135,7 +141,7 @@ class ReturnService
                     $noteItem->update(['components' => $item->components]);
                 } elseif ($item->product) {
                     $factor = (float) $item->unit_factor ?: 1;
-                    $movement = $this->stock->move($back, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, (float) $item->unit_cost / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
+                    $movement = $this->stock->move($back, $item->product, $line['quantity'] * $factor, 'sale_return', $note, $user, max(0, (float) $item->unit_cost - Modifiers::cost($item->modifiers)) / $factor, batch: ['restore_from' => $original, 'serials' => $line['serials']]);
                     if ($item->product->track_serials && ($back = SerialService::forMovement($movement))) {
                         $noteItem->update(['serials' => $back, 'serial_number' => mb_substr(implode(', ', $back), 0, 100)]);
                     }

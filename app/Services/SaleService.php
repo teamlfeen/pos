@@ -153,6 +153,7 @@ class SaleService
                 }
                 $item = $invoice->items()->create($line);
                 $from = $line['location_id'] ?? $locationId; // سطر يُصرف من مستودع أو فرع آخر (ورقة فسح)
+                $this->deductModifierParts($from, $line['modifiers'] ?? null, (float) $line['quantity'], $invoice, $user, $allowNegative);
                 if ($product->isBundle() || $product->isMade()) {
                     // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
                     foreach ($product->components as $c) {
@@ -179,6 +180,17 @@ class SaleService
 
             return $invoice->load('items', 'payments');
         });
+    }
+
+    /** مكونات الإضافات المخزنية (جبن إضافي ← شريحة جبن): تُخصم بكميتها عن كل وحدة مبيعة وبتكلفتها في نسخة السطر */
+    private function deductModifierParts(int $locationId, ?array $mods, float $quantity, Invoice $invoice, User $user, bool $allowNegative): void
+    {
+        if (! $parts = Modifiers::parts($mods)) {
+            return;
+        }
+        foreach (Product::whereIn('id', array_keys($parts))->get() as $part) {
+            $this->stock->move($locationId, $part, -$quantity * $parts[$part->id], 'sale', $invoice, $user, (float) $part->cost, $allowNegative);
+        }
     }
 
     /**
@@ -312,7 +324,7 @@ class SaleService
                 ...$tax,
                 'vat' => $calc['vat'],
                 'line_total' => $calc['line_total'],
-                'unit_cost' => round(($product->deductsComponents() ? $product->bundleCost() : (float) $product->cost) * $factor, 4), // تكلفة وحدة البيع
+                'unit_cost' => round(($product->deductsComponents() ? $product->bundleCost() : (float) $product->cost) * $factor + Modifiers::cost($mods), 4), // تكلفة وحدة البيع مع مكونات الإضافات
                 // الطقم: نسخة المكونات وقت البيع (للمرتجع)
                 'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values()->all() : null,
                 'net' => $calc['net'],
