@@ -10,6 +10,14 @@
         <label class="sr-only" for="rGuests">{{ __('عدد الأشخاص') }}</label>
         <input id="rGuests" type="number" min="1" max="500" inputmode="numeric" class="input w-24 !py-1.5 text-center tabular-nums" placeholder="{{ __('الأشخاص') }}" title="{{ __('عدد الأشخاص') }}">
     </div>
+    <div id="rDel" class="hidden grid-cols-2 gap-1.5">
+        <label class="sr-only" for="rDelPhone">{{ __('جوال العميل') }}</label>
+        <input id="rDelPhone" type="tel" dir="ltr" maxlength="30" autocomplete="off" inputmode="tel" class="input !py-1.5 text-end tabular-nums" placeholder="{{ __('جوال العميل') }}">
+        <label class="sr-only" for="rDelName">{{ __('اسم المستلم') }}</label>
+        <input id="rDelName" type="text" maxlength="120" autocomplete="off" class="input !py-1.5" placeholder="{{ __('اسم المستلم') }}">
+        <label class="sr-only" for="rDelAddr">{{ __('عنوان التوصيل') }}</label>
+        <input id="rDelAddr" type="text" maxlength="300" autocomplete="off" class="input col-span-2 !py-1.5" placeholder="{{ __('عنوان التوصيل (الحي، الشارع، علامة مميزة)') }}" title="{{ __('إذا تُرك فارغًا يُؤخذ عنوان التوصيل الافتراضي من ملف العميل') }}">
+    </div>
     <div id="rOrder" class="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600">
         <span class="min-w-0"><b id="rOrderNo" class="block"></b><span id="rOrderMeta" class="block truncate text-xs text-slate-500"></span></span>
         <span class="grid w-full grid-cols-2 justify-items-start gap-x-3 gap-y-1 border-t border-slate-200 pt-1.5 dark:border-slate-700">

@@ -9,6 +9,8 @@ use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
@@ -437,6 +439,37 @@ class RestaurantModeTest extends TestCase
         // الطلب المغلق لا حساب له
         $order->refresh()->update(['status' => 'paid']);
         $this->actingAs($this->owner)->get($url)->assertNotFound();
+    }
+
+    public function test_delivery_orders_carry_the_customer_phone_and_address_to_the_ticket_bill_and_invoice(): void
+    {
+        $items = [['product_id' => $this->burger->id, 'quantity' => 1]];
+        $this->send($items, ['service' => 'delivery', 'table_id' => null, 'delivery' => ['phone' => ' 0559876543 ', 'name' => 'أبو فهد', 'address' => 'حي النرجس، شارع 12، بجوار المسجد']])->assertCreated()
+            ->assertJsonPath('order.delivery.phone', '0559876543');
+        $order = $this->lastOrder();
+        $ticket = $this->tickets()->latest('id')->first();
+        $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $ticket))->assertOk()->assertSee('0559876543')->assertSee('حي النرجس، شارع 12، بجوار المسجد')->assertSee('أبو فهد');
+        $this->actingAs($this->owner)->get(route('restaurant.orders.bill', $order))->assertOk()->assertSee('0559876543')->assertSee('بجوار المسجد');
+
+        // تعديل بلا بيانات التوصيل (تطبيق النادل) يحتفظ بها، والدفع ينسخها إلى الفاتورة
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 2]], ['service' => 'delivery', 'table_id' => null], $order)->assertOk()->assertJsonPath('order.delivery.address', 'حي النرجس، شارع 12، بجوار المسجد');
+        $order->refresh();
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]], 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'delivery', 'delivery' => $order->delivery, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2]]],
+        ])->assertCreated();
+        $invoice = Invoice::findOrFail($order->refresh()->invoice_id);
+        $this->assertSame('0559876543', $invoice->meta['restaurant']['delivery']['phone']);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertSee('0559876543')->assertSee('بجوار المسجد');
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('بجوار المسجد');
+
+        // ما يُترك فارغًا يُكمل من ملف العميل (الجوال وعنوان التوصيل الافتراضي)، والسفري لا يحمل بيانات توصيل
+        $party = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'منيرة', 'phone' => '0501231234', 'is_customer' => true]);
+        PartyAddress::create(['party_id' => $party->id, 'kind' => 'address', 'label' => 'البيت', 'city' => 'الرياض', 'district' => 'الملقا', 'is_default' => true]);
+        $this->send($items, ['service' => 'delivery', 'table_id' => null, 'party_id' => $party->id, 'delivery' => ['phone' => null]])->assertCreated()
+            ->assertJsonPath('order.delivery', ['name' => 'منيرة', 'phone' => '0501231234', 'address' => 'البيت — الرياض، الملقا']);
+        $this->send($items, ['service' => 'takeaway', 'table_id' => null, 'delivery' => ['phone' => '0500000000']])->assertCreated()->assertJsonPath('order.delivery', null);
+        $this->assertNull($this->lastOrder()->delivery);
     }
 
     public function test_a_sold_out_item_cannot_be_ordered_until_tomorrow(): void

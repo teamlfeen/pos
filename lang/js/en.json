@@ -705,5 +705,6 @@
     "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الحساب.": "Send the order changes to the kitchen first, then print the bill.",
     "«:x» نفد اليوم.": "“:x” is sold out today.",
     "نفد اليوم": "Sold out today",
-    "نفد — أعده متاحًا": "Sold out — make available"
+    "نفد — أعده متاحًا": "Sold out — make available",
+    "العميل: :name": "Customer: :name"
 }

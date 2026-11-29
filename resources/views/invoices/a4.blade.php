@@ -165,6 +165,10 @@
                         @if ($invoice->party?->cr_number)<tr><td class="k">السجل التجاري <span class="en">CR No.</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->cr_number }}</td></tr>@endif
                         @if ($invoice->party?->phone)<tr><td class="k">الجوال <span class="en">Mobile</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->phone }}</td></tr>@endif
                         @if ($buyerAddressText)<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $buyerAddressText }}</td></tr>@endif
+                        @if ($dl = $invoice->meta['restaurant']['delivery'] ?? null)
+                            @if (! empty($dl['phone']) && $dl['phone'] !== $invoice->party?->phone)<tr><td class="k">جوال التوصيل <span class="en">Delivery mobile</span></td><td class="v mono" style="text-align:right">{{ $dl['phone'] }}</td></tr>@endif
+                            @if (! empty($dl['address']))<tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">{{ $dl['address'] }}</td></tr>@endif
+                        @endif
                         @if ($invoice->quotation?->order_number)<tr><td class="k">أمر البيع <span class="en">Sales order</span></td><td class="v mono" style="text-align:right">{{ $invoice->quotation->order_number }}</td></tr>@endif
                         @if ($invoice->originalInvoice)<tr><td class="k">{{ $originalLabel }} <span class="en">Original invoice</span></td><td class="v mono" style="text-align:right">{{ $invoice->originalInvoice->number }}</td></tr>@endif
                     </table>

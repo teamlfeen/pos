@@ -18,7 +18,7 @@ class RestaurantOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime'];
+        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime'];
     }
 
     public function branch(): BelongsTo
@@ -60,5 +60,16 @@ class RestaurantOrder extends Model
     public function place(): string
     {
         return $this->service === 'dine_in' && $this->diningTable ? $this->diningTable->name : $this->serviceLabel();
+    }
+
+    /** سطر التوصيل المقروء: الاسم — الجوال — العنوان */
+    public function deliveryLine(): ?string
+    {
+        return self::deliveryText($this->service === 'delivery' ? $this->delivery : null);
+    }
+
+    public static function deliveryText(?array $d): ?string
+    {
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['address'] ?? null])->filter()->implode(' — ') ?: null;
     }
 }

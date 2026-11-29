@@ -64,6 +64,8 @@
         @if ($invoice->due_date && (float) $invoice->total - (float) $invoice->paid > 0.004)<tr><td>الاستحقاق</td><td class="n">{{ $invoice->due_date->format('Y-m-d') }}</td></tr>@endif
         @if ($food = $invoice->meta['restaurant'] ?? null)
             <tr><td>الطلب</td><td style="text-align:left"><b>#{{ $food['number'] }}</b> · {{ $food['table'] ?? \App\Models\RestaurantOrder::SERVICES[$food['service']] ?? '' }}@if (! empty($food['guests'])) · {{ $food['guests'] }} أشخاص@endif @if (! empty($food['part'])) · جزء من الحساب @endif</td></tr>
+            @if (! empty($food['delivery']['phone']))<tr><td>الجوال</td><td class="n">{{ $food['delivery']['phone'] }}</td></tr>@endif
+            @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ $food['delivery']['address'] }}</td></tr>@endif
         @endif
         <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
         @if ($invoice->buyer_name)<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif

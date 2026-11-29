@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\Party;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
@@ -123,7 +124,7 @@ class RestaurantOrders
     {
         $invoice->forceFill(['restaurant_order_id' => $order->id, 'meta' => array_merge($invoice->meta ?? [], ['restaurant' => array_filter([
             'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
-            'part' => $part ?: null,
+            'delivery' => $order->service === 'delivery' ? $order->delivery : null, 'part' => $part ?: null,
         ], fn ($v) => $v !== null)])])->save();
     }
 
@@ -206,6 +207,26 @@ class RestaurantOrders
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
         ]);
+        $order->delivery = $service === 'delivery' ? $this->delivery($order, $data) : null;
+    }
+
+    /**
+     * بيانات التوصيل: ما كتبه الكاشير، وما تُرك فارغًا يُكمل من ملف العميل (جواله وعنوان التوصيل الافتراضي).
+     * الطلب المحفوظ يحتفظ ببياناته إذا لم تُرسل من جديد (تطبيق النادل لا يرسلها).
+     */
+    private function delivery(RestaurantOrder $order, array $data): ?array
+    {
+        $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
+        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, ['name' => 'name', 'phone' => 'phone', 'address' => 'address']);
+        $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
+        if ($party) {
+            $addr = $party->deliveryAddresses->first();
+            $d['name'] ??= $addr?->contact_name ?: $party->name;
+            $d['phone'] ??= $addr?->phone ?: $party->phone;
+            $d['address'] ??= $addr ? (collect([$addr->label, $addr->line()])->filter()->implode(' — ') ?: null) : null;
+        }
+
+        return array_filter($d) ?: null;
     }
 
     /** ما يُرسل للمطبخ من جديد لا يكون صنفًا نفد في الفرع (الملغى والمطلوب قبل نفاده يمرّان) */

@@ -172,6 +172,7 @@ class RestaurantController extends Controller
         return [
             'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
+            'delivery' => $o->service === 'delivery' ? $o->delivery : null,
             'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
@@ -203,6 +204,10 @@ class RestaurantController extends Controller
             'guests' => ['nullable', 'integer', 'min:1', 'max:500'],
             'party_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'delivery' => ['nullable', 'array'],
+            'delivery.name' => ['nullable', 'string', 'max:120'],
+            'delivery.phone' => ['nullable', 'string', 'max:30'],
+            'delivery.address' => ['nullable', 'string', 'max:300'],
             'total' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'revision' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
@@ -214,7 +219,7 @@ class RestaurantController extends Controller
             'items.*.note' => ['nullable', 'string', 'max:120'],
             'items.*.modifiers' => ['nullable', 'array', 'max:40'],
             'items.*.modifiers.*' => ['integer'],
-        ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص')]);
+        ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص'), 'delivery.name' => __('اسم المستلم'), 'delivery.phone' => __('جوال العميل'), 'delivery.address' => __('عنوان التوصيل')]);
         if (! empty($data['party_id']) && ! Party::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($data['party_id'])->exists()) {
             $data['party_id'] = null;
         }

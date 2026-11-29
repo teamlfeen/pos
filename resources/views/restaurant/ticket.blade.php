@@ -21,6 +21,8 @@
     .void td { text-decoration: line-through; }
     .tag { display: inline-block; border: 1.5px solid #000; padding: 0 6px; border-radius: 4px; font-weight: 700; font-size: .8em; text-decoration: none; }
     .meta { display: flex; justify-content: space-between; gap: 6px; font-size: .9em; }
+    .dl { font-size: 1.05em; line-height: 1.45; }
+    .dl .ph { font-weight: 800; font-size: 1.2em; text-align: right; }
     .toolbar { text-align: center; padding: 10px; }
     .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
@@ -40,7 +42,15 @@
     @if ($order->status === 'cancelled')<div class="c" style="margin-top:4px"><span class="tag">{{ __('الطلب ملغى') }}</span></div>@endif
     <hr>
     <div class="meta"><span>{{ $ticket->created_at->timezone($tz)->format('H:i') }}</span><span>{{ $ticket->user?->name }}</span></div>
-    @if ($order->party)<div class="meta"><span>{{ __('العميل') }}</span><span>{{ $order->party->name }}</span></div>@endif
+    @if ($order->party && empty($order->delivery['name']))<div class="meta"><span>{{ __('العميل') }}</span><span>{{ $order->party->name }}</span></div>@endif
+    @if ($order->service === 'delivery' && $order->delivery)
+        <hr>
+        <div class="dl">
+            @if (! empty($order->delivery['name']))<div><b>{{ $order->delivery['name'] }}</b></div>@endif
+            @if (! empty($order->delivery['phone']))<div class="ph" dir="ltr">{{ $order->delivery['phone'] }}</div>@endif
+            @if (! empty($order->delivery['address']))<div>{{ $order->delivery['address'] }}</div>@endif
+        </div>
+    @endif
     <hr>
     <table>
         @foreach ($ticket->items as $i)

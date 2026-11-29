@@ -2,7 +2,7 @@
         RST = (() => {
             const CFG = {{ \Illuminate\Support\Js::from($restaurant) }};
             const PK = 'pos.rest.print.' + register;
-            let st = {service: 'dine_in', table: null, guests: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
+            let st = {service: 'dine_in', table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
             let data = {tables: [], orders: []};
             const keyOf = l => `${l.id}|${l.unit_id ?? ''}|${(l.kn || '').trim()}${l.mods?.length ? '|m' + modsKey(l.mods) : ''}`; // مثل مفتاح الخادم
             const sentOf = () => Object.fromEntries((st.order?.items || []).map(i => [i.key, +i.sent || 0]));
@@ -25,6 +25,8 @@
                 $('rDine').classList.toggle('hidden', st.service !== 'dine_in');
                 $('rTableTxt').textContent = st.table ? st.table.name : __('اختر الطاولة');
                 $('rGuests').value = st.guests || '';
+                $('rDel').classList.toggle('hidden', st.service !== 'delivery'); $('rDel').classList.toggle('grid', st.service === 'delivery');
+                $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || '';
                 const o = st.order;
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
                 if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : ''].filter(Boolean).join(' · '); }
@@ -34,8 +36,27 @@
                 document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0); });
                 if (typeof reqTotal === 'function') reqTotal();
             }
-            document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => { st.service = b.dataset.svc; if (st.service !== 'dine_in') st.table = null; paint(); }));
+            document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => {
+                st.service = b.dataset.svc; if (st.service !== 'dine_in') st.table = null;
+                if (st.service === 'delivery' && !st.delivery?.phone) { const ph = $('party').selectedOptions[0]?.dataset.phone; if (ph) st.delivery = {...(st.delivery || {}), phone: ph}; }
+                paint(); if (st.service === 'delivery' && !st.delivery?.phone) $('rDelPhone').focus();
+            }));
             $('rGuests').addEventListener('input', e => st.guests = +e.target.value || null);
+            // بيانات التوصيل: الجوال من ملف العميل المختار، وجوال معروف يختار عميله (ما يُترك فارغًا يكمله الخادم من ملف العميل)
+            const delOf = () => { const d = {phone: $('rDelPhone').value.trim() || null, name: $('rDelName').value.trim() || null, address: $('rDelAddr').value.trim() || null}; return d.phone || d.name || d.address ? d : null; };
+            ['rDelPhone', 'rDelName', 'rDelAddr'].forEach(id => $(id).addEventListener('input', () => st.delivery = delOf()));
+            const digits = v => (v || '').replace(/\D/g, '').replace(/^(00966|966|0)/, '');
+            $('rDelPhone').addEventListener('change', () => {
+                const n = digits($('rDelPhone').value);
+                if (n.length < 9 || $('party').value) return;
+                const opt = [...$('party').options].find(o => o.value && digits(o.dataset.phone) === n);
+                if (opt) { $('party').value = opt.value; $('party').dispatchEvent(new Event('change')); flash(__('العميل: :name').replace(':name', opt.textContent.trim())); }
+            });
+            $('party').addEventListener('change', () => {
+                if (st.service !== 'delivery' || $('rDelPhone').value.trim()) return;
+                const ph = $('party').selectedOptions[0]?.dataset.phone;
+                if (ph) { $('rDelPhone').value = ph; st.delivery = delOf(); }
+            });
 
             async function refresh() {
                 try {
@@ -62,7 +83,7 @@
                     : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
                 $('rOthers').innerHTML = others.length ? others.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
-                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}</span><span class="block truncate text-xs text-slate-500">${esc(o.party || __('بدون عميل'))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
                         <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
             }
@@ -102,7 +123,7 @@
                     const mods = p.mods?.length ? (i.modifiers || []).map(m => ({id: m.id, name: m.name, price: +m.price})) : null, mx = modsExtra(mods);
                     return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base + mx, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined, mods, mx};
                 }).filter(Boolean);
-                st = {service: o.service, table: data.tables.find(t => t.id === o.table_id) || null, guests: o.guests, order: o};
+                st = {service: o.service, table: data.tables.find(t => t.id === o.table_id) || null, guests: o.guests, delivery: o.delivery || null, order: o};
                 $('party').value = o.party_id || ''; $('party').dispatchEvent(new Event('change'));
                 $('note').value = o.notes || '';
                 render(); paint(); $('rTablesDlg').close(); focusScan();
@@ -116,10 +137,10 @@
                 if (split) return flash(__('ألغِ التقسيم أولًا لتعديل الطلب أو إرساله.'));
                 if (!cart.length) return flash(__('أضف أصنافًا للطلب أولًا.'));
                 if (st.service === 'dine_in' && !st.table && data.tables.length) return tables(false, __('اختر طاولة الطلب، ثم اضغط «إرسال للمطبخ» مرة أخرى.'));
-                const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null);
+                const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null) && JSON.stringify(st.delivery || null) === JSON.stringify(st.order.delivery || null);
                 if (same && !dirty()) return flash(__('لا جديد للإرسال: كل أصناف الطلب في المطبخ.'));
                 sending = true; $('rSend').disabled = true;
-                const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
+                const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, delivery: st.service === 'delivery' ? (st.delivery || {}) : undefined, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
                 try {
                     let r;
                     try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
@@ -246,9 +267,9 @@
             queueMicrotask(refresh);
             return {
                 send, tables, cancel, noteCell, bill, outDlg, split: splitOpen, splitOff,
-                reset: () => { split = null; st = {service: st.service, table: null, guests: null, order: null}; paint(); },
+                reset: () => { split = null; st = {service: st.service, table: null, guests: null, delivery: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
-                payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),
+                payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: st.service === 'delivery' ? (st.delivery || {}) : undefined, items: lines()}),
                 afterSale: d => {
                     printAll(d.kitchen_urls || [d.kitchen_url]);
                     if (split && st.order) { // بعد دفع جزء يعود باقي الطلب إلى الشاشة
@@ -264,7 +285,7 @@
                     });
                 },
                 // التعليق وتابات الفواتير: الطلب المحمّل يبقى مربوطًا (والخادم يرفض النسخة القديمة إن عُدّل من جهاز آخر)
-                state: () => ({service: st.service, table: st.table, guests: st.guests, order: st.order, split}),
-                restore: x => { if (x) { st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, order: x.order || null}; split = x.split || null; } paint(); },
+                state: () => ({service: st.service, table: st.table, guests: st.guests, delivery: st.delivery, order: st.order, split}),
+                restore: x => { if (x) { st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, delivery: x.delivery || null, order: x.order || null}; split = x.split || null; } paint(); },
             };
         })();
