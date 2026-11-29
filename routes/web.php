@@ -731,6 +731,10 @@ Route::middleware('auth')->group(function () {
             Route::delete('/{document}/files/{file}', 'destroyFile')->wherePublicId('document')->whereNumber('file')->name('file.destroy');
         });
         Route::get('/', StructureController::class)->name('structure');
+        Route::middleware('can:settings')->group(function () {
+            Route::get('/branches', [\App\Http\Controllers\BranchController::class, 'index'])->name('branches.index');
+            Route::get('/branches/{branch}', [\App\Http\Controllers\BranchController::class, 'show'])->wherePublicId('branch')->name('branches.show');
+        });
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/establishment/domain', [ManageController::class, 'domain'])->name('manage.domain');
         Route::post('/establishment/domain/verify', [ManageController::class, 'verifyDomain'])->name('manage.domain.verify');

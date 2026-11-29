@@ -57,7 +57,7 @@
                             ? __('القالب يحدد شكل الفاتورة المطبوعة: مكان الشعار وحجمه، ومكان رسالة التذييل، وما يظهر فيها. كل صندوق يطبع بقالبه في تبويب «الأجهزة»، وإلا بالقالب الافتراضي لنوع طابعته.')
                             : __('القالب يحدد مكان الشعار وحجمه، ومكان رسالة التذييل، وملاحظة تُطبع في آخر المستند. يُطبع المستند بالقالب الافتراضي لنوعه.') }}</p>
                     </div>
-                    @unless ($terms['logo'])<p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('لا يوجد شعار للمنشأة بعد. ارفعه من «تعديل المنشأة» في') }} <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة والفروع') }}</a>.</p>@endunless
+                    @unless ($terms['logo'])<p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('لا يوجد شعار للمنشأة بعد. ارفعه من «تعديل المنشأة» في') }} <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة') }}</a>.</p>@endunless
                     @foreach ($formats as $f => $label)
                         <div>
                             <div class="mb-2 flex items-center justify-between gap-2">

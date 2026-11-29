@@ -28,17 +28,21 @@ class StoreProvisioner
      * المطعم أو المقهى (business_mode = restaurant) يبدأ جاهزًا لوضع المطعم: نشاط «مطاعم» للفرع، والصالة والمخزن،
      * و10 طاولات، وتصنيفات القائمة، ودور «المطبخ»، وإضافة المطعم مفعّلة.
      *
-     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password?:?string, brand_name?:?string, business_mode?:?string}  $data
+     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password?:?string, brand_name?:?string, business_mode?:?string, business_kind?:?string}  $data
      */
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
         $food = ($data['business_mode'] ?? 'retail') === 'restaurant';
+        $mode = $food ? 'restaurant' : 'retail';
+        // النشاط الفعلي من أنواع فئته، وإلا النوع الافتراضي للفئة
+        $kind = isset(Activity::KINDS[$mode][$data['business_kind'] ?? '']) ? $data['business_kind'] : Activity::defaultKind($mode);
 
-        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food) {
+        return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food, $mode, $kind) {
             $est = Establishment::create([
                 'name' => $data['store_name'],
                 'brand_name' => filled($data['brand_name'] ?? null) ? trim($data['brand_name']) : null,
-                'business_mode' => $food ? 'restaurant' : 'retail',
+                'business_mode' => $mode,
+                'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
                 'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT : \App\Support\Addons::STARTER,
             ]);
@@ -58,7 +62,7 @@ class StoreProvisioner
                 ? User::create($ownerData + ['password' => $data['password']])
                 : \App\Services\UserInvitation::create($ownerData);
 
-            $activity = Activity::create(['establishment_id' => $est->id] + ($food ? ['name' => 'المطعم', 'mode' => 'restaurant'] : ['name' => 'التجزئة', 'mode' => 'retail']));
+            $activity = Activity::create(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
             $branch = Branch::create([
                 'establishment_id' => $est->id, 'activity_id' => $activity->id,
                 'code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'phone' => $data['phone'] ?? null,
@@ -70,6 +74,10 @@ class StoreProvisioner
             $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : 'عام', 'location_id' => $showroom->id]);
             if ($food) {
                 self::restaurant($est, $branch);
+            }
+            // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
+            foreach (Activity::STARTER_CATEGORIES[$kind] ?? ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
+                Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]);
             }
 
             $cash = FinancialAccount::create([
@@ -94,14 +102,11 @@ class StoreProvisioner
         });
     }
 
-    /** تجهيز المطعم: الطاولات وتصنيفات القائمة (يعدّلها المالك لاحقًا) */
+    /** تجهيز المطعم: الطاولات (والتصنيفات من قالب النشاط) */
     private static function restaurant(Establishment $est, Branch $branch): void
     {
         foreach (range(1, 10) as $n) {
             DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);
-        }
-        foreach (array_values(self::MENU_CATEGORIES) as $i => $name) {
-            Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]); // بترتيب الوجبة في القائمة
         }
     }
 

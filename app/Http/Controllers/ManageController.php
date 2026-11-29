@@ -43,6 +43,7 @@ class ManageController extends Controller
     {
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
+        $type === 'activity' && $data = $this->activityData($data);
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -62,6 +63,7 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
+        $type === 'activity' && $data = $this->activityData($data, $model);
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -93,13 +95,14 @@ class ManageController extends Controller
         $list = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->withCount('branches')->orderBy('id')->get();
         $name = __(Activity::MODES[$mode]);
         if ($on) {
-            $activity = $list->first() ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'name' => $mode === 'restaurant' ? 'المطعم' : 'التجزئة']);
+            $kind = Activity::defaultKind($mode);
+            $activity = $list->first() ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
             $activity->fill(['is_active' => true])->save();
             if ($mode === 'restaurant' && $est->addons !== null && ! in_array('restaurant', $est->addons, true)) {
                 $est->update(['addons' => [...$est->addons, 'restaurant']]);
             }
 
-            return redirect()->to(route('structure').'#tab-branches')->with('status', __('فُعّل نشاط «:name». أضف إليه فروعه أو انقلها إليه من «تعديل الفرع».', ['name' => $name]));
+            return redirect()->route('structure')->with('status', __('فُعّلت فئة «:name». اختر نشاطها الفعلي من «تعديل»، ثم أضف إليها فروعها أو انقلها إليها من صفحة الفروع.', ['name' => $name]));
         }
         if ($list->sum('branches_count') > 0) {
             return back()->with('error', __('لا يمكن إيقاف «:name» وعليه فروع. انقل فروعه إلى نشاط آخر من «تعديل الفرع» أولًا.', ['name' => $name]));
@@ -282,6 +285,19 @@ class ManageController extends Controller
         return redirect(route('print-templates.index').'#tab-content')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));
     }
 
+    /** النشاط: الفئة ثابتة بعد الإنشاء، والاسم الفارغ يأخذ تسمية النوع، والإضافة تكون لفئة فعّالة */
+    private function activityData(array $data, ?Model $model = null): array
+    {
+        if ($model) {
+            $data['mode'] = $model->mode;
+        } else {
+            $data['is_active'] = true;
+        }
+        $data['name'] = filled($data['name'] ?? null) ? trim($data['name']) : Activity::kindLabel($data['kind']);
+
+        return $data;
+    }
+
     private function guard(Request $request, string $type): void
     {
         abort_unless(isset(self::MODELS[$type]), 404);
@@ -335,9 +351,11 @@ class ManageController extends Controller
         $active = ['is_active' => ['boolean']];
 
         $rules = match ($type) {
+            // الفئة لا تتغير بعد الإنشاء (تحدد السلوك)، والنوع من أنواع فئته
             'activity' => [
-                'name' => ['required', 'string', 'max:100'],
+                'name' => ['nullable', 'string', 'max:100'],
                 'mode' => ['required', Rule::in(array_keys(Activity::MODES))],
+                'kind' => ['required', Rule::in(array_keys(Activity::KINDS[$model?->mode ?? $request->input('mode')] ?? []))],
             ],
             'branch' => [
                 'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId)],

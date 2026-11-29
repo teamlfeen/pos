@@ -42,7 +42,8 @@
 
     <x-form-dialog id="dlg-store" label="متجر" :action="route('admin.stores.store')" hint="ينشأ المتجر بفرع رئيسي وصندوق ومستخدم مالك.">
         <div class="sm:col-span-2"><label class="label">اسم المتجر</label><input name="store_name" class="input" required maxlength="120"></div>
-        <div class="sm:col-span-2"><label class="label">نوع النشاط</label><select name="business_mode" class="input"><option value="retail">تجزئة (محل، سوبرماركت، صيدلية…)</option><option value="restaurant">مطعم أو مقهى (طاولات، مطبخ، سفري وتوصيل)</option></select></div>
+        <div><label class="label">فئة النشاط</label><select name="business_mode" class="input"><option value="retail">التجزئة</option><option value="restaurant">المطاعم والمقاهي (طاولات ومطبخ)</option></select></div>
+        <div><label class="label">النشاط</label>@include('partials.business-kind', ['mode' => 'retail'])</div>
         <div><label class="label">اسم المالك</label><input name="owner_name" class="input" required maxlength="120"></div>
         <div><label class="label">الجوال</label><input name="phone" class="input" dir="ltr" placeholder="05XXXXXXXX" maxlength="10"></div>
         <div><label class="label">البريد الإلكتروني</label><input name="email" type="email" class="input" dir="ltr" required></div>

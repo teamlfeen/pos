@@ -22,7 +22,7 @@
         <div class="card py-12 text-center">
             <div class="text-lg font-bold">{{ __('لا يوجد مركز صيانة بعد') }}</div>
             <p class="mx-auto mt-1 max-w-md text-sm text-slate-500">{{ __('أضف موقعًا من نوع «مركز صيانة» في الفرع (سيارات أو أجهزة)، ليكون له طابور وحجز مواعيد.') }}</p>
-            @can('settings')<a href="{{ route('structure') }}" class="btn btn-primary mt-4">{{ __('إضافة مركز صيانة') }}</a>@endcan
+            @can('settings')<a href="{{ route('branches.index') }}" class="btn btn-primary mt-4">{{ __('إضافة مركز صيانة') }}</a>@endcan
         </div>
     @else
         <div class="mb-4 flex flex-wrap items-center gap-2">

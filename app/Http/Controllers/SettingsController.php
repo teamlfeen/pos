@@ -26,7 +26,9 @@ class SettingsController extends Controller
             'المنشأة' => [
                 ['addons.index', 'الإضافات', 'فعّل ما تحتاجه من المزايا (المتجر الإلكتروني، والموارد البشرية، والضمانات، والولاء…) لتظهر في القائمة، وأوقف ما لا تستخدمه.', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $u->can('settings'),
                     [[count(\App\Support\Addons::enabled($u->establishment)), 'مفعّلة'], [count(\App\Support\Addons::ALL), 'متاحة']]],
-                ['structure', 'المنشأة والفروع', 'بيانات المنشأة والعنوان الوطني، الفروع ومعارضها ومستودعاتها، الأقسام والأنشطة.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
+                ['structure', 'بيانات المنشأة', 'بيانات المنشأة والعنوان الوطني، وفئة النشاط وأنشطتها، والوثائق، وإعدادات البيع.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
+                    [[\App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'is_active' => true])->count(), 'نشاط']]],
+                ['branches.index', 'الفروع', 'الفروع وأقسامها ووثائقها وصناديقها ومواقعها وموظفوها، في معاينة واحدة لكل فرع.', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings'),
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
                 ['print-templates.index', 'الطباعة والقوالب', 'شكل الفاتورة المطبوعة لكل نوع (A4 والحراري): الشعار والتذييل والشروط، وقوالبك الخاصة، والقالب الافتراضي لكل جهاز، مع معاينة حية.', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings'),
                     [[$count('print_templates') + 3, 'قالب']]],

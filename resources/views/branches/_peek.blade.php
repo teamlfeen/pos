@@ -1,0 +1,157 @@
+@php
+    use App\Models\Location;
+    $isOwner = auth()->user()->isOwner();
+    $act = $branch->activity;
+    $tabs = [
+        'basic' => [__('البيانات الأساسية'), null],
+        'departments' => [__('الأقسام'), $branch->departments->count()],
+        'documents' => [__('الوثائق'), $documents->count()],
+        'registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()],
+        'locations' => [__('المواقع والمخازن'), $branch->locations->count()],
+        'staff' => [__('الموظفون'), $staff->count()],
+    ];
+    $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count();
+    $row = fn ($label, $value) => '<div class="flex justify-between gap-3 py-1.5"><dt class="text-slate-500">'.e($label).'</dt><dd class="text-end font-medium">'.$value.'</dd></div>';
+    $empty = fn ($text) => '<p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">'.e($text).'</p>';
+@endphp
+<x-peek :title="$branch->name" :subtitle="collect([$branch->code, $act ? $act->categoryLabel().' › '.$act->name : __('بدون نشاط')])->join(' · ')"
+        :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
+    <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}">
+        <div class="tabs -mx-5 -mt-4 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
+            @foreach ($tabs as $key => [$label, $count])
+                <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@endif</button>
+            @endforeach
+        </div>
+
+        <section data-bpanel="basic" role="tabpanel">
+            <dl class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                {!! $row(__('اسم الفرع'), e($branch->name)) !!}
+                {!! $row(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
+                {!! $row(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
+                {!! $row(__('النشاط'), e($act ? $act->name : __('بدون نشاط'))) !!}
+                {!! $row(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '—') !!}
+                {!! $row(__('العنوان الوطني'), e($branch->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $branch->address) : __('عنوان المنشأة'))) !!}
+                @if (filled($branch->address['note'] ?? null)){!! $row(__('وصف العنوان'), e($branch->address['note'])) !!}@endif
+                {!! $row(__('الحالة'), e($branch->is_active ? __('يعمل') : __('موقوف'))) !!}
+            </dl>
+        </section>
+
+        <section data-bpanel="departments" role="tabpanel" hidden>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <p class="text-xs text-slate-500">{{ __('كل قسم يبيع من مكانه، وله مدير وفريق من الموظفين.') }}</p>
+                <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('قسم') }}</button>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2">
+                @forelse ($branch->departments as $department)
+                    @php($mgr = $department->managerEmployee())
+                    <button type="button" onclick='openForm("dlg-department", {{ json_encode($department->only(["branch_id", "location_id", "type", "description", "code", "name", "is_active"]) + ["manager_employee_id" => $mgr?->id, "members" => $department->members->where("pivot.role", "member")->pluck("id")->values()]) }}, "{{ route('manage.update', ['department', $department->id]) }}")' class="flex min-w-0 flex-col items-start rounded-xl border border-slate-200 px-3 py-2 text-start text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                        <span class="flex w-full items-center gap-2"><span class="min-w-0 flex-1 truncate font-semibold">{{ $department->name }}</span>@unless ($department->is_active)<span class="badge badge-bad">{{ __('موقوف') }}</span>@endunless</span>
+                        <span class="text-xs text-slate-500">{{ $department->typeLabel() }} · <span class="font-mono" dir="ltr">{{ $department->code }}</span></span>
+                        <span class="mt-0.5 text-xs text-slate-500">{{ collect([$department->location?->name, $mgr ? __('المدير: :name', ['name' => $mgr->name]) : null, $department->members->count() ? __(':n موظف', ['n' => $department->members->count()]) : null])->filter()->join(' · ') ?: __('بلا مكان ولا فريق بعد') }}</span>
+                    </button>
+                @empty
+                    <div class="sm:col-span-2">{!! $empty(__('لا توجد أقسام في هذا الفرع بعد.')) !!}</div>
+                @endforelse
+            </div>
+        </section>
+
+        <section data-bpanel="documents" role="tabpanel" hidden>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <p class="text-xs text-slate-500">{{ __('السجل التجاري الفرعي، ورخصة البلدية، والدفاع المدني… مع تنبيه قبل الانتهاء.') }}</p>
+                <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#tab-documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
+            </div>
+            @if ($documents->isEmpty())
+                {!! $empty(__('لا توجد وثائق لهذا الفرع بعد.')) !!}
+            @else
+                <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($documents as $doc)
+                        @php([$k, $tone, $stateText] = $doc->state())
+                        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                            <span class="min-w-0 flex-1"><span class="font-semibold">{{ $doc->label() }}</span>@if ($doc->number)<span class="ms-1 font-mono text-xs text-slate-500" dir="ltr">{{ $doc->number }}</span>@endif
+                                @if ($doc->expires_on)<span class="block text-xs text-slate-500">{{ __('تنتهي :date', ['date' => $doc->expires_on->format('Y-m-d')]) }}</span>@endif</span>
+                            <span @class(['badge', 'badge-'.$tone => $tone])>{{ $stateText }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section data-bpanel="registers" role="tabpanel" hidden>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold">{{ __('الصناديق') }}</span>
+                <a href="{{ route('registers') }}" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الصناديق والأجهزة') }}</a>
+            </div>
+            @if ($branch->cashRegisters->isEmpty())
+                {!! $empty(__('لا توجد صناديق في هذا الفرع بعد.')) !!}
+            @else
+                <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($branch->cashRegisters as $reg)
+                        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                            <span class="min-w-0 flex-1"><span class="font-semibold">{{ $reg->name }}</span> <span class="font-mono text-xs text-slate-500" dir="ltr">{{ $reg->code }}</span>
+                                <span class="block text-xs text-slate-500">{{ collect([$reg->location?->name, $reg->department?->name])->filter()->join(' · ') ?: '—' }}</span></span>
+                            <span @class(['badge', 'badge-good' => $reg->is_active, 'badge-bad' => ! $reg->is_active])>{{ $reg->is_active ? __('يعمل') : __('موقوف') }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            <div class="mb-3 mt-5 text-sm font-semibold">{{ __('أجهزة الشبكة') }}</div>
+            @if ($branch->paymentTerminals->isEmpty())
+                {!! $empty(__('لا توجد أجهزة شبكة في هذا الفرع.')) !!}
+            @else
+                <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($branch->paymentTerminals as $t)
+                        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                            <span class="min-w-0 flex-1"><span class="font-semibold">{{ $t->name }}</span>@if ($t->provider)<span class="text-xs text-slate-500"> · {{ $t->provider }}</span>@endif
+                                <span class="block text-xs text-slate-500">TID <span class="font-mono" dir="ltr">{{ $t->terminal_id }}</span>@if ($t->cashRegister) · {{ $t->cashRegister->name }}@endif</span></span>
+                            <span @class(['badge', 'badge-good' => $t->is_active, 'badge-bad' => ! $t->is_active])>{{ $t->is_active ? __('يعمل') : __('موقوف') }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section data-bpanel="locations" role="tabpanel" hidden>
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <p class="text-xs text-slate-500">{{ __('المعرض يُباع منه، والمستودع للتخزين، ومركز الصيانة يستقبل أوامر الشغل.') }}</p>
+                <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('موقع') }}</button>
+            </div>
+            @if ($branch->locations->isEmpty())
+                {!! $empty(__('لا توجد مواقع في هذا الفرع بعد.')) !!}
+            @else
+                <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($branch->locations->sortBy('type') as $location)
+                        <li>
+                            <button type="button" class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800/50" onclick='openForm("dlg-location", {{ json_encode($location->only(["branch_id", "type", "service_kind", "code", "name", "is_sellable", "is_active"])) }}, "{{ route('manage.update', ['location', $location->id]) }}")'>
+                                <span class="min-w-0 flex-1"><span class="font-semibold">{{ $location->name }}</span> <span class="font-mono text-xs text-slate-500" dir="ltr">{{ $location->code }}</span>
+                                    <span class="block text-xs text-slate-500">{{ __(Location::TYPES[$location->type] ?? $location->type) }}@if ($location->service_kind) ({{ __(\App\Models\WorkOrder::KINDS[$location->service_kind] ?? '') }})@endif · {{ $location->is_sellable ? __('يُباع منه') : __('لا يُباع منه') }}</span></span>
+                                <span @class(['badge', 'badge-good' => $location->is_active, 'badge-bad' => ! $location->is_active])>{{ $location->is_active ? __('يعمل') : __('موقوف') }}</span>
+                            </button>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section data-bpanel="staff" role="tabpanel" hidden>
+            @if ($staff->isEmpty())
+                {!! $empty(__('لا يوجد موظفون نشطون في هذا الفرع.')) !!}
+            @else
+                <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($staff as $e)
+                        <li class="flex items-center gap-3 px-3 py-2">
+                            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-bold dark:bg-slate-800">{{ mb_substr($e->name, 0, 1) }}</span>
+                            <span class="min-w-0 flex-1"><span class="block truncate font-semibold">@if (auth()->user()->canRoute('hr.employees.show'))<a href="{{ route('hr.employees.show', $e) }}" class="hover:underline">{{ $e->name }}</a>@else{{ $e->name }}@endif</span>
+                                <span class="block truncate text-xs text-slate-500">{{ collect([$e->job_title, $e->department?->name])->filter()->join(' · ') ?: '—' }}</span></span>
+                            <span class="shrink-0 font-mono text-xs text-slate-500" dir="ltr">{{ $e->code }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
+    @if ($isOwner)
+        <x-slot:actions>
+            <button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {{ json_encode($branch->formValues()) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>{{ __('تعديل الفرع') }}</button>
+        </x-slot:actions>
+    @endif
+</x-peek>

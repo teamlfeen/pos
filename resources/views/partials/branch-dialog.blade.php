@@ -1,7 +1,7 @@
 {{-- نافذة الفرع (يحتاج \$est): openForm('dlg-branch', \$branch->formValues(), route('manage.update', ['branch', \$branch->id])) --}}
 <x-form-dialog id="dlg-branch" :label="__('فرع')" :action="route('manage.store', 'branch')" wide :tabs="true">
     <div class="fd-sec">{{ __('البيانات') }}</div>
-    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true) as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>

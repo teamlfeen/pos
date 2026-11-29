@@ -75,6 +75,7 @@ class DatabaseSeeder extends Seeder
         $est = Establishment::create([
             'name' => 'مؤسسة سبيل التجارية',
             'name_en' => 'Sabeel Trading Est.',
+            'business_kind' => 'supermarket',
             'vat_number' => '300000000000003',
             'cr_number' => '1010000000',
             'address' => ['city' => 'الرياض', 'district' => 'العليا', 'street' => 'طريق الملك فهد', 'building_number' => '2322',
@@ -142,8 +143,8 @@ class DatabaseSeeder extends Seeder
             'password' => 'Driver@123',
         ]);
 
-        $retail = Activity::create(['establishment_id' => $est->id, 'name' => 'التجزئة', 'mode' => 'retail']);
-        Activity::create(['establishment_id' => $est->id, 'name' => 'المطعم', 'mode' => 'restaurant', 'is_active' => false]);
+        $retail = Activity::create(['establishment_id' => $est->id, 'name' => 'سوبر ماركت', 'mode' => 'retail', 'kind' => 'supermarket']);
+        Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant', 'kind' => 'cafe', 'is_active' => false]);
 
         $bank = FinancialAccount::create([
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'مصرف الراجحي - الحساب الجاري',

@@ -51,7 +51,10 @@ class WebPagesTest extends TestCase
         $this->actingAs($this->owner());
 
         $this->get('/')->assertOk()->assertSee('صافي المبيعات');
-        $this->get('/settings')->assertOk()->assertSee('الفرع الرئيسي - العليا')->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
+        $this->get('/settings')->assertOk()->assertSee('التجزئة')->assertSee('data-tab="documents"', false);
+        $this->get('/settings/branches')->assertOk()->assertSee('الفرع الرئيسي - العليا');
+        $main = \App\Models\Branch::where('name', 'الفرع الرئيسي - العليا')->firstOrFail();
+        $this->get('/settings/branches/'.$main->public_id, ['X-Peek' => '1'])->assertOk()->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
         $this->get('/settings/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');
         $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');

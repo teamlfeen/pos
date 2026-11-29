@@ -81,15 +81,17 @@ class PlatformController extends Controller
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
             'business_mode' => ['required', Rule::in(['retail', 'restaurant'])],
+            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::KINDS[$request->input('business_mode')] ?? []))],
             'terms' => ['accepted'],
         ], [
-            'business_mode.required' => __('اختر نوع النشاط: تجزئة أو مطعم.'),
+            'business_mode.required' => __('اختر فئة النشاط: التجزئة أو المطاعم والمقاهي.'),
+            'business_kind.in' => __('اختر نشاطًا من أنواع الفئة المختارة.'),
             'email.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
             'phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
             'terms.accepted' => __('وافق على شروط الاستخدام للمتابعة.'),
         ], [
             'store_name' => __('اسم المنشأة'), 'brand_name' => __('اسم العلامة التجارية'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
-            'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'), 'business_mode' => __('نوع النشاط'),
+            'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'), 'business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'),
         ]);
 
         $plan = Plan::query()->where('code', $data['plan'])->firstOrFail();
@@ -97,7 +99,7 @@ class PlatformController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['cycle' => __('هذه المدة غير متاحة لهذا الاشتراك.')]);
         }
         $owner = $provisioner->create($data, $plan, $data['cycle']);
-        app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.\App\Models\Subscription::CYCLES[$data['cycle']].' ('.number_format($plan->price($data['cycle']), 2).' ريال) · '.($data['business_mode'] === 'restaurant' ? 'مطعم أو مقهى' : 'تجزئة'));
+        app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.\App\Models\Subscription::CYCLES[$data['cycle']].' ('.number_format($plan->price($data['cycle']), 2).' ريال) · '.\App\Models\Activity::MODES[$data['business_mode']].' › '.$owner->establishment->activities()->value('name'));
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية

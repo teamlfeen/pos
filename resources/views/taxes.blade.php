@@ -8,7 +8,7 @@
     @unless ($registered)
         <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
             {{ __('لا يوجد رقم ضريبي للمنشأة، لذا تصدر كل المبيعات') }} <b>{{ __('بدون ضريبة') }}</b> {{ __('(خارج النطاق) مهما كان نوع الصنف. أضف الرقم الضريبي من') }}
-            <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة والفروع') }}</a> {{ __('لتبدأ تحصيل الضريبة.') }}
+            <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة') }}</a> {{ __('لتبدأ تحصيل الضريبة.') }}
         </div>
     @endunless
 

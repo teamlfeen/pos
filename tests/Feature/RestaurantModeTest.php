@@ -319,11 +319,12 @@ class RestaurantModeTest extends TestCase
         $this->assertTrue(Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'restaurant'])->exists());
     }
 
-    public function test_activities_are_switched_on_and_off_not_added_and_deleted(): void
+    public function test_activity_categories_are_switched_on_and_off(): void
     {
         $retail = User::where('email', 'admin@sabeel.test')->first();
         $est = $retail->establishment;
-        $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)->assertDontSee('+ نشاط');
+        $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)
+            ->assertSee('+ نشاط في التجزئة')->assertDontSee('+ نشاط في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط
 
         // تفعيل المطعم يعيد النشاط الموجود (لا ينشئ نسخة ثانية)
         $before = Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->count();

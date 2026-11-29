@@ -18,7 +18,7 @@
         <div class="card text-center text-slate-500">{{ __('لا يوجد فرع متاح لك.') }}</div>
     @else
         @if ($branch->activity?->mode !== 'restaurant')
-            <div class="mb-4 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700">{{ __('نشاط هذا الفرع ليس «مطاعم»، فلا تظهر الطاولات في نقطة البيع. غيّر نشاط الفرع من «المنشأة والفروع».') }} <a href="{{ route('structure') }}" class="font-semibold underline">{{ __('المنشأة والفروع') }}</a></div>
+            <div class="mb-4 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700">{{ __('نشاط هذا الفرع ليس من فئة «المطاعم والمقاهي»، فلا تظهر الطاولات في نقطة البيع. غيّر نشاط الفرع من صفحة الفروع.') }} <a href="{{ route('branches.index') }}" class="font-semibold underline">{{ __('الفروع') }}</a></div>
         @endif
         @php $tables = $branch->diningTables; $qrMode = \App\Services\TableRequests::mode($branch); @endphp
         {{-- رمز QR الطاولة: الضيف يفتح القائمة من جواله، ويطلب أو يستدعي النادل أو يطلب الحساب --}}

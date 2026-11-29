@@ -32,6 +32,18 @@ class PlatformTest extends TestCase
         ]);
     }
 
+    /** التسجيل: الفئة ثم النشاط تحتها، والنشاط يحدد اسم النشاط وتصنيفات البداية */
+    public function test_signup_picks_an_activity_kind_under_the_category(): void
+    {
+        $this->get('/signup?type=restaurant')->assertOk()->assertSee('name="business_kind"', false)->assertSee('سوبر ماركت')->assertSee('مخبز');
+        $this->signup(['business_kind' => 'cafe'])->assertSessionHasErrors('business_kind'); // نوع من فئة أخرى
+        $this->signup(['business_kind' => 'auto_parts'])->assertSessionHasNoErrors();
+        $est = User::where('email', 'new@store.test')->firstOrFail()->establishment;
+        $this->assertSame(['retail', 'auto_parts'], [$est->business_mode, $est->business_kind]);
+        $this->assertSame(['mode' => 'retail', 'kind' => 'auto_parts', 'name' => 'قطع غيار'], $est->activities()->first()->only(['mode', 'kind', 'name']));
+        $this->assertContains('زيوت وفلاتر', \App\Models\Category::where('establishment_id', $est->id)->pluck('name')->all());
+    }
+
     private function admin(): PlatformAdmin
     {
         return PlatformAdmin::where('email', 'platform@sabeel.test')->first();

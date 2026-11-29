@@ -65,7 +65,7 @@ class DepartmentTeamTest extends TestCase
         $this->assertSame($emps[1]->id, $d->managerEmployee()?->id);
         $this->assertEqualsCanonicalizing([$emps[1]->id, $emps[2]->id], $d->members->pluck('id')->all());
 
-        $this->get(route('structure'))->assertOk()->assertSee('خدمة العملاء')->assertSee(__('المدير: :name', ['name' => $emps[1]->name]));
+        $this->get(route('branches.show', $this->branch), ['X-Peek' => '1'])->assertOk()->assertSee('خدمة العملاء')->assertSee(__('المدير: :name', ['name' => $emps[1]->name]));
     }
 
     public function test_place_must_belong_to_the_branch_and_employees_to_the_establishment(): void

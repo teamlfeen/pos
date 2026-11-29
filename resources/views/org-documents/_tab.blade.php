@@ -14,7 +14,8 @@
         <div><label class="label !text-xs">{{ __('الحالة') }}</label><select name="doc_state" class="input !w-40"><option value="">{{ __('الكل') }}</option>@foreach ($docStates as $k => $l)<option value="{{ $k }}" @selected($docState === $k)>{{ __($l) }}</option>@endforeach</select></div>
         <button class="btn btn-primary">{{ __('تطبيق') }}</button>
         @if ($docOwner !== '' || $docState !== '')<a href="{{ route('structure') }}#tab-documents" class="btn btn-ghost">{{ __('مسح') }}</a>@endif
-        <div class="ms-auto flex gap-2">
+        <div class="ms-auto flex flex-wrap gap-2">
+            <div data-cols-slot="structure-documents"></div>
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="{{ route('org-documents.print-list', array_filter(['doc_owner' => $docOwner, 'doc_state' => $docState])) }}">{{ __('طباعة القائمة') }}</a>
             <button type="button" class="btn btn-primary" onclick='openForm("dlg-doc", {branch_id: "{{ ctype_digit($docOwner) ? $docOwner : '' }}", type: "{{ ctype_digit($docOwner) ? 'municipal' : 'cr' }}", alert_days: 30})'>+ {{ __('وثيقة') }}</button>
         </div>

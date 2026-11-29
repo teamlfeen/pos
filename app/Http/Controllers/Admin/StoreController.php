@@ -75,6 +75,7 @@ class StoreController extends Controller
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
             'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
+            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::KINDS[$request->input('business_mode') ?: 'retail'] ?? []))],
         ], ['phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.']);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
         $status = 'تم إنشاء المتجر «'.$data['store_name'].'».';
