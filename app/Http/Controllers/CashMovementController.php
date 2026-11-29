@@ -58,7 +58,7 @@ class CashMovementController extends Controller
             'filters' => $filters,
             'registers' => $this->registers($estId),
             'departments' => Department::with('branch')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->get(),
-            'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->visibleTo($request->user())->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $this->branchIds($estId))->where('is_active', true)->get(),
         ]);
     }

@@ -281,7 +281,7 @@ class ManageController extends Controller
                 'branch_id' => ['required', $branch],
                 'department_id' => ['nullable', Rule::exists('departments', 'id')->where('branch_id', $branchId)],
                 'location_id' => ['required', $locationInBranch],
-                'cash_account_id' => ['required', $account->where('type', 'cash')],
+                'cash_account_id' => ['required', (clone $account)->where('type', 'cash')->where('branch_id', $branchId)],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('cash_registers', 'code')],
                 'name' => ['required', 'string', 'max:255'],
                 'printer_type' => ['required', Rule::in(['thermal58', 'thermal80', 'a4'])],
@@ -306,7 +306,9 @@ class ManageController extends Controller
                 'connection.api_key' => ['nullable', 'string', 'max:255'],
             ],
             'account' => [
-                'branch_id' => ['nullable', $branch],
+                // النقدية خاصة بفرع دائمًا، وغيرها الفرع اختياري ومعه «خاص بهذا الفرع / لكل الفروع»
+                'branch_id' => ['nullable', 'required_if:type,cash', $branch],
+                'all_branches' => ['sometimes', 'boolean'],
                 'type' => ['required', Rule::in(array_keys(FinancialAccount::TYPES))],
                 'name' => ['required', 'string', 'max:255'],
                 // البنك يطلب اسم البنك والآيبان، والمحفظة مزودها ورقمها، والنقدية بلا بيانات بنكية
@@ -325,9 +327,11 @@ class ManageController extends Controller
             'iban.required_if' => __('اكتب الآيبان للحساب البنكي.'),
             'bank_name.required_if' => __('اكتب اسم البنك.'),
             'driver.required_if' => __('اختر مزود الربط.'),
+            'branch_id.required_if' => __('الحساب النقدي خاص بفرع: اختر الفرع.'),
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
         ]);
         if ($type === 'account') {
+            $data['all_branches'] = empty($data['branch_id']) || ($data['type'] !== 'cash' && $request->boolean('all_branches'));
             if ($data['type'] === 'cash') {
                 $data['bank_name'] = $data['iban'] = $data['account_number'] = null;
             } elseif ($data['type'] === 'wallet') {

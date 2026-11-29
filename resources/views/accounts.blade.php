@@ -21,10 +21,10 @@
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <div class="font-bold">{{ $a->name }}</div>
-                            <div class="text-xs text-slate-500">{{ __(\App\Models\FinancialAccount::LABELS[$a->type]) }}@if ($a->branch) · {{ $a->branch->name }}@endif @unless ($a->is_active)· {{ __('موقوف') }}@endunless</div>
+                            <div class="text-xs text-slate-500">{{ __(\App\Models\FinancialAccount::LABELS[$a->type]) }}@unless ($a->isCheque() || $a->custodian_id) · {{ $a->branchScopeLabel() }}@endunless @unless ($a->is_active)· {{ __('موقوف') }}@endunless</div>
                         </div>
                         @if ($a->isCheque())<a href="{{ route('cheques.index', ['dir' => $a->type === 'cheque_in' ? 'in' : 'out']) }}" class="text-sm text-slate-500 hover:underline">{{ __('الشيكات') }}</a>
-                        @elseif ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"])) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>{{ __('تعديل') }}</button>@endif
+                        @elseif ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"]) + ["all_branches" => (int) $a->all_branches]) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>{{ __('تعديل') }}</button>@endif
                     </div>
                     <div class="mt-3 text-2xl font-bold tabular-nums">{{ number_format((float) $a->balance, 2) }}</div>
                     @if ($a->iban)<div class="mt-1 text-xs text-slate-500" dir="ltr">{{ $a->iban }}</div>@endif
@@ -36,7 +36,19 @@
 
     <x-form-dialog id="dlg-account" :label="__('حساب مالي')" :action="route('manage.store', 'account')">
         <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('الفرع (اختياري)') }}</label><select name="branch_id" class="input"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        {{-- النقدية خاصة بفرع (إجباري)، وغيرها الفرع اختياري ومعه «خاص بهذا الفرع / لكل الفروع» --}}
+        <div>
+            <label class="label">{{ __('الفرع') }} <span class="text-rose-500 hidden [form:has(select[name=type]_option[value=cash]:checked)_&]:inline">*</span><span class="text-xs font-normal text-slate-400 [form:has(select[name=type]_option[value=cash]:checked)_&]:hidden">({{ __('اختياري') }})</span></label>
+            <select name="branch_id" class="input"><option value="">{{ __('بلا فرع (للمنشأة كلها)') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select>
+            <p class="mt-1 hidden text-xs text-slate-500 [form:has(select[name=type]_option[value=cash]:checked)_&]:block">{{ __('النقدية تتبع فرعًا واحدًا وتُستخدم في صناديقه فقط.') }}</p>
+        </div>
+        <div class="hidden sm:col-span-2 [form:has(select[name=branch\_id]_option:not(:first-child):checked)_&]:block [form:has(select[name=type]_option[value=cash]:checked)_&]:!hidden">
+            <span class="label">{{ __('استخدام الحساب') }}</span>
+            <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('استخدام الحساب') }}">
+                <label class="pk-seg"><input type="radio" name="all_branches" value="0" class="sr-only" checked><span>{{ __('خاص بهذا الفرع') }}</span></label>
+                <label class="pk-seg"><input type="radio" name="all_branches" value="1" class="sr-only"><span>{{ __('لكل الفروع') }}</span></label>
+            </div>
+        </div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('بنك الرياض - المبيعات') }}"></div>
         {{-- الحقول حسب النوع: البنك (اسمه ورقم الحساب والآيبان)، والمحفظة (مزودها ورقمها)، والنقدية بلا شيء --}}
         <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input name="bank_name" class="input" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>

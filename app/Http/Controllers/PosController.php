@@ -361,7 +361,7 @@ class PosController extends Controller
     {
         $drawers = CashRegister::whereNotNull('cash_account_id')->pluck('cash_account_id')->flip();
 
-        return FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->whereNull('custodian_id')
+        return FinancialAccount::where('establishment_id', $estId)->selectable()->forBranches([$register->branch_id])->where('is_active', true)->whereNull('custodian_id')
             ->when($register->cash_account_id, fn ($q, $id) => $q->whereKeyNot($id))->orderBy('name')->get(['id', 'name', 'type'])
             ->sortBy(fn ($a) => $a->type === 'cash' ? (isset($drawers[$a->id]) ? 3 : 0) : ($a->type === 'bank' ? 1 : 2))->values();
     }

@@ -29,6 +29,40 @@ class ManagementTest extends TestCase
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
     }
 
+    public function test_cash_account_belongs_to_a_branch_and_others_are_private_or_shared(): void
+    {
+        $this->actingAs($this->owner);
+        [$main, $jed] = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->take(2)->get()->all();
+
+        // النقدية بلا فرع مرفوضة، ولا تكون «لكل الفروع» حتى لو أُرسل ذلك
+        $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية عامة', 'is_active' => 1])->assertSessionHasErrors('branch_id');
+        $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية جدة 2', 'branch_id' => $jed->id, 'all_branches' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse(FinancialAccount::where('name', 'نقدية جدة 2')->first()->all_branches);
+
+        // البنك: بلا فرع = للكل، وبفرع خاص به أو لكل الفروع
+        $bank = ['type' => 'bank', 'bank_name' => 'الراجحي', 'iban' => 'SA0380000000608010167519', 'is_active' => 1];
+        $this->post(route('manage.store', 'account'), $bank + ['name' => 'بنك عام'])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'account'), $bank + ['name' => 'بنك جدة', 'branch_id' => $jed->id, 'all_branches' => 0])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'account'), $bank + ['name' => 'بنك جدة المشترك', 'branch_id' => $jed->id, 'all_branches' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue(FinancialAccount::where('name', 'بنك عام')->first()->all_branches);
+        $this->assertFalse(FinancialAccount::where('name', 'بنك جدة')->first()->all_branches);
+
+        // حسابات الفرع الرئيسي: العامة والمشتركة، لا الخاصة بجدة
+        $names = FinancialAccount::where('establishment_id', $main->establishment_id)->forBranches([$main->id])->pluck('name');
+        $this->assertContains('بنك عام', $names);
+        $this->assertContains('بنك جدة المشترك', $names);
+        $this->assertNotContains('بنك جدة', $names);
+        $this->assertNotContains('نقدية جدة 2', $names);
+
+        // صندوق الفرع الرئيسي لا يأخذ نقدية فرع جدة
+        $this->post(route('manage.store', 'register'), [
+            'branch_id' => $main->id, 'location_id' => $main->locations()->where('type', 'showroom')->value('id'),
+            'cash_account_id' => FinancialAccount::where('name', 'نقدية جدة 2')->value('id'), 'code' => 'POSX', 'name' => 'صندوق', 'printer_type' => 'thermal80', 'is_active' => 1,
+        ])->assertSessionHasErrors('cash_account_id');
+
+        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('مشترك مع كل الفروع');
+    }
+
     public function test_owner_builds_branch_with_locations_register_terminal_and_account(): void
     {
         $this->actingAs($this->owner);
@@ -44,7 +78,7 @@ class ManagementTest extends TestCase
         // البنك يطلب اسمه والآيبان، والنقدية تُحفظ بلا بيانات بنكية
         $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'is_active' => 1])->assertSessionHasErrors(['iban', 'bank_name']);
         $this->post(route('manage.store', 'account'), ['type' => 'bank', 'name' => 'بنك الرياض', 'bank_name' => 'بنك الرياض', 'iban' => 'SA03 8000 0000 6080 1016 7519', 'is_active' => 1])->assertSessionHasNoErrors();
-        $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية جدة', 'bank_name' => 'أي شيء', 'iban' => 'SA0380000000608010167519', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'account'), ['type' => 'cash', 'name' => 'نقدية جدة', 'branch_id' => $branch->id, 'bank_name' => 'أي شيء', 'iban' => 'SA0380000000608010167519', 'is_active' => 1])->assertSessionHasNoErrors();
         $this->assertNull(FinancialAccount::where('name', 'نقدية جدة')->value('iban'));
         $cash = FinancialAccount::where('name', 'نقدية الدمام')->first();
         $bank = FinancialAccount::where('name', 'بنك الرياض')->first();

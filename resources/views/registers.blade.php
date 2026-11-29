@@ -109,7 +109,7 @@
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
         <div class="fd-sec">{{ __('البيع والطباعة') }}</div>
         <div><label class="label">{{ __('يبيع من (معرض)') }}</label><select name="location_id" class="input" required>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }}</option>@endforeach @endforeach</select></div>
-        <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}" data-branch="{{ $a->branch_id }}">{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الطابعة') }}</label><select name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('شاشة البيع') }}</label><select name="pos_mode" class="input"><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_print" value="0"><input type="checkbox" name="auto_print" value="1"> {{ __('طباعة فورية بعد إصدار الفاتورة (بدون معاينة)') }}</label>
@@ -125,7 +125,7 @@
         <div><label class="label">{{ __('الرقم التسلسلي') }}</label><input name="serial_number" class="input" dir="ltr"></div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
         <div class="fd-sec">{{ __('التسوية') }}</div>
-        <div><label class="label">{{ __('الحساب التابع له (التسوية)') }}</label><select name="settlement_account_id" class="input" required>@foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الحساب التابع له (التسوية)') }}</label><select name="settlement_account_id" class="input" required>@foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}" @if ($a->branch_id && ! $a->all_branches) data-branch="{{ $a->branch_id }}" @endif>{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('مربوط بصندوق') }}</label><select name="cash_register_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->cashRegisters as $r)<option value="{{ $r->id }}" data-branch="{{ $b->id }}">{{ $r->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('عمولة البنك %') }}</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
         <div class="fd-sec">{{ __('الربط') }}</div>

@@ -26,7 +26,7 @@ class FinancialAccount extends Model
 
     protected function casts(): array
     {
-        return ['balance' => 'decimal:2', 'is_active' => 'boolean'];
+        return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean'];
     }
 
     /** حساب الشيكات الوسيط للمنشأة (مستلمة in / صادرة out) */
@@ -41,6 +41,28 @@ class FinancialAccount extends Model
     public function scopeSelectable($q)
     {
         return $q->whereNotIn('type', array_keys(self::CHEQUE_TYPES));
+    }
+
+    /** حسابات فروع معيّنة: بلا فرع، أو متاحة لكل الفروع، أو مرتبطة بأحد هذه الفروع */
+    public function scopeForBranches($q, iterable $branchIds)
+    {
+        return $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('all_branches', true)->orWhereIn('branch_id', collect($branchIds)->all()));
+    }
+
+    /** الحسابات التي يراها المستخدم: المالك كلها، والباقي حسابات فروعه والمشتركة */
+    public function scopeVisibleTo($q, User $user)
+    {
+        return $user->isOwner() ? $q : $q->forBranches($user->branchIds());
+    }
+
+    /** نطاق الحساب للعرض: خاص بفرع، أو فرع ومتاح للكل، أو للمنشأة كلها */
+    public function branchScopeLabel(): string
+    {
+        if (! $this->branch) {
+            return __('كل الفروع');
+        }
+
+        return $this->all_branches ? __(':branch · مشترك مع كل الفروع', ['branch' => $this->branch->name]) : $this->branch->name;
     }
 
     public function isCheque(): bool

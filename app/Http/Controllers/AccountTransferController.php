@@ -76,7 +76,7 @@ class AccountTransferController extends Controller
         $u = $request->user();
 
         return FinancialAccount::with('branch')->where('establishment_id', $u->establishment_id)
-            ->when(! $u->isOwner(), fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $u->branchIds())))
+            ->visibleTo($u)
             ->orderBy('type')->orderBy('name')->get();
     }
 }
