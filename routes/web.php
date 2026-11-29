@@ -3,6 +3,7 @@
 use App\Http\Controllers\AddonController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\CustomerJoinController;
+use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
@@ -140,9 +141,19 @@ Route::get('/staff', function () {
 })->name('staff-app');
 Route::redirect('/app', '/staff/');
 
+// شاشة العميل على جهاز مربوط: تستطلع الحالة كل ثانية ونصف، فلها حد مستقل
+Route::middleware('throttle:150,1')->group(function () {
+    Route::get('/d/{token}/status', [CustomerScreenController::class, 'pairStatus'])->where('token', '[A-Za-z0-9]{40}')->name('screens.pair.status');
+    Route::get('/screen/{secret}', [CustomerScreenController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.show');
+    Route::get('/screen/{secret}/logo', [CustomerScreenController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.logo');
+    Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
+});
+
 // رابط الفاتورة العام (من غير دخول)
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
+    // الجهاز الآخر يمسح رمز الربط من نقطة البيع، فيظهر عليه رقم يختاره الكاشير
+    Route::get('/d/{token}', [CustomerScreenController::class, 'pair'])->where('token', '[A-Za-z0-9]{40}')->name('screens.pair');
     // تسجيل العميل نفسه من رمز QR على شاشة العميل (رابط موقّع لكل صندوق)
     Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereAlphaNumeric('register')->middleware('signed')->name('join');
     Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereAlphaNumeric('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
@@ -297,6 +308,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');
+    // ربط شاشة عميل على جهاز آخر برمز QR ورقم يختاره الكاشير
+    Route::get('/pos/screens', [CustomerScreenController::class, 'index'])->name('pos.screens');
+    Route::post('/pos/screens', [CustomerScreenController::class, 'create'])->middleware('throttle:20,1')->name('pos.screens.create');
+    Route::get('/pos/screens/{pairing}', [CustomerScreenController::class, 'show'])->name('pos.screens.show');
+    Route::post('/pos/screens/{pairing}/confirm', [CustomerScreenController::class, 'confirm'])->middleware('throttle:20,1')->name('pos.screens.confirm');
+    Route::delete('/pos/screens/{pairing}', [CustomerScreenController::class, 'destroy'])->name('pos.screens.destroy');
+    Route::post('/pos/screens-push', [CustomerScreenController::class, 'push'])->middleware('throttle:240,1')->name('pos.screens.push');
     Route::get('/pos/promo-code', [PosController::class, 'promoCode'])->middleware('throttle:30,1')->name('pos.promo-code');
     Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
     Route::get('/pos/goal', [PosController::class, 'goal'])->name('pos.goal');

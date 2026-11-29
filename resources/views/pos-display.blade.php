@@ -5,7 +5,8 @@
     @php
         $brand = $establishment->brand_name ?: $establishment->name;
         $logoPath = $establishment->settings['invoice']['logo'] ?? null;
-        $logo = $logoPath ? route('brand.logo', ['v' => substr(md5($logoPath), 0, 8)]) : null;
+        $remote ??= null; // شاشة على جهاز مربوط (CustomerScreenController::screen): بلا دخول، فالشعار من رابطها
+        $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : route('brand.logo', ['v' => substr(md5($logoPath), 0, 8)])) : null;
         $logoMono = $logo && $establishment->logoMono();
     @endphp
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
@@ -20,7 +21,7 @@
     </script>
     @vite(['resources/css/app.css'])
 </head>
-{{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، بدون أي بيانات من الخادم بعد التحميل --}}
+{{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، أو على جهاز مربوط برمز QR بقراءة حالتها من الخادم --}}
 <body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
@@ -50,7 +51,7 @@
         </div>
         {{-- رمز التسجيل: يمسحه العميل بجواله فيسجّل اسمه وجواله، ونقطة البيع تختاره في الفاتورة --}}
         <div class="flex items-center gap-5 rounded-3xl bg-white p-5 text-start dark:bg-slate-900">
-            <div class="rounded-2xl bg-white p-2" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-40"></div>
+            <div class="shrink-0 rounded-2xl bg-white p-2" data-join-url="{{ $joinUrl }}"><img src="{{ $joinQr }}" alt="{{ __('رمز التسجيل') }}" class="size-28 sm:size-40"></div>
             <div class="max-w-xs">
                 <div class="text-2xl font-bold">{{ __('سجّل بجوالك') }}</div>
                 <div class="mt-1 text-slate-500">{{ $loyaltyOn ? __('امسح الرمز وسجّل اسمك وجوالك، واكسب نقاطًا على هذه الفاتورة.') : __('امسح الرمز وسجّل اسمك وجوالك لتُحفظ فاتورتك باسمك.') }}</div>
@@ -73,8 +74,8 @@
     {{-- السلة --}}
     <main id="sale" class="hidden min-h-0 flex-1 gap-6 p-6 lg:grid-cols-5">
         <section class="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
-            <div class="grid grid-cols-[1fr_auto_auto] gap-4 border-b border-slate-200 px-5 py-3 text-sm font-semibold text-slate-500 dark:border-slate-800">
-                <span>{{ __('الصنف') }}</span><span class="w-28 text-center">{{ __('الكمية') }}</span><span class="w-28 text-end">{{ __('الإجمالي') }}</span>
+            <div class="grid grid-cols-[1fr_auto_auto] gap-2 border-b border-slate-200 px-4 sm:gap-4 sm:px-5 py-3 text-sm font-semibold text-slate-500 dark:border-slate-800">
+                <span>{{ __('الصنف') }}</span><span class="w-14 text-center sm:w-28">{{ __('الكمية') }}</span><span class="w-20 text-end sm:w-28">{{ __('الإجمالي') }}</span>
             </div>
             <div id="lines" class="min-h-0 flex-1 overflow-y-auto"></div>
         </section>
@@ -148,13 +149,13 @@
         $('joinBox').classList.toggle('hidden', !!s.party);
         $('goalBox').textContent = s.goal || ''; $('goalBox').classList.toggle('hidden', !s.goal);
         $('lines').innerHTML = s.lines.map(l => `
-            <div class="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800/70">
+            <div class="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-slate-100 px-4 sm:gap-4 sm:px-5 py-3 last:border-0 dark:border-slate-800/70">
                 <div class="min-w-0">
-                    <div class="truncate text-lg font-semibold">${esc(l.name)}</div>
+                    <div class="text-lg font-semibold break-words sm:truncate">${esc(l.name)}</div>
                     <div class="text-sm text-slate-500"><span class="tabular-nums">${money(l.price)}</span> / ${esc(l.unit)}${l.promo ? ` · <span class="font-semibold text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.save)}</span>` : l.save > 0 ? ` · <span class="text-emerald-700 dark:text-emerald-400">${ {{ Js::from(__('خصم')) }} } −${money(l.save)}</span>` : ''}</div>
                 </div>
-                <div class="w-28 text-center text-lg tabular-nums">× ${qty(l.qty)}</div>
-                <div class="w-28 text-end text-lg font-bold tabular-nums">${money(l.total)}</div>
+                <div class="w-14 text-center text-lg tabular-nums sm:w-28">× ${qty(l.qty)}</div>
+                <div class="w-20 text-end text-lg font-bold tabular-nums sm:w-28">${money(l.total)}</div>
             </div>`).join('');
         $('lines').scrollTop = $('lines').scrollHeight; // آخر صنف ممسوح ظاهر
         $('net').textContent = money(s.net); $('vat').textContent = money(s.vat); $('total').textContent = money(s.total);
@@ -180,9 +181,35 @@
         clearTimeout(doneTimer); doneTimer = setTimeout(() => show('idle'), 45000);
     }
 
-    const ch = new BroadcastChannel('pos-display-{{ $register->id }}');
-    ch.onmessage = e => { const m = e.data || {}; if (m.type === 'cart') cart(m); else if (m.type === 'done') done(m); };
-    ch.postMessage({type: 'hello'}); // نقطة البيع ترد بالسلة الحالية
+    const take = m => { if (m?.type === 'cart') cart(m); else if (m?.type === 'done') done(m); };
+    const REMOTE = @json($remote);
+    if (!REMOTE) {
+        const ch = new BroadcastChannel('pos-display-{{ $register->id }}');
+        ch.onmessage = e => take(e.data || {});
+        ch.postMessage({type: 'hello'}); // نقطة البيع ترد بالسلة الحالية
+    } else {
+        // جهاز مربوط: آخر حالة من الخادم (204 = لم تتغير، و410 = فُك الربط فتظهر صفحة الربط)
+        let v = 0, first = true;
+        const poll = async () => {
+            try {
+                const r = await fetch(REMOTE.state + '?v=' + v, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                if (r.status === 410) return location.reload();
+                if (r.status === 200) {
+                    const s = await r.json();
+                    v = s.v;
+                    // «شكرًا» قديمة عند فتح الشاشة لا تُعرض
+                    if (!(first && s.state?.type === 'done')) take(s.state);
+                }
+                first = false;
+            } catch {}
+            setTimeout(poll, document.hidden ? 5000 : REMOTE.interval);
+        };
+        poll();
+        // الشاشة تبقى مضاءة، واللمس الأول يملأ الشاشة
+        const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
+        awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+        document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, {once: true});
+    }
     window.addEventListener('storage', e => { if (e.key === 'theme') document.documentElement.classList.toggle('dark', e.newValue === 'dark'); });
 })();
 </script>

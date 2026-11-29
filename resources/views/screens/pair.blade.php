@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<head>
+    @php
+        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : config('app.name');
+    @endphp
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
+    <title>{{ __('ربط شاشة العميل') }} — {{ $brand }}</title>
+    <script>
+        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+    @vite(['resources/css/app.css'])
+</head>
+{{-- الجهاز الآخر بعد مسح رمز الربط: يعرض الرقم الذي يختاره الكاشير من ثلاثة أرقام في نقطة البيع --}}
+<body class="flex min-h-dvh items-center justify-center bg-slate-50 p-6 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+<main class="w-full max-w-md text-center">
+    <div class="text-lg font-bold">{{ $brand }}</div>
+    <div class="text-sm text-slate-500">{{ __('ربط شاشة العميل') }}</div>
+
+    @if ($p)
+        <div id="wait" class="mt-8 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div class="text-slate-500">{{ __('اختر هذا الرقم على جهاز الكاشير') }}</div>
+            <div class="my-4 text-8xl font-black tabular-nums tracking-wider" dir="ltr" data-code>{{ $p->code }}</div>
+            <div class="flex items-center justify-center gap-2 text-sm text-slate-500">
+                <span class="size-2 animate-pulse rounded-full bg-slate-400"></span>{{ __('بانتظار اختيار الكاشير…') }}
+            </div>
+        </div>
+        <div id="fail" class="mt-8 hidden rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div class="text-xl font-bold">{{ __('لم يكتمل الربط') }}</div>
+            <p class="mt-2 text-slate-500">{{ __('اختير رقم آخر أو انتهت صلاحية الرمز. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+        </div>
+        <script>
+        (() => {
+            const status = @json(route('screens.pair.status', $p->token)), screen = @json(route('screens.show', $p->secret));
+            const poll = async () => {
+                try {
+                    const r = await fetch(status, {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                    const {status: s} = await r.json();
+                    if (s === 'paired') return location.replace(screen);
+                    if (s !== 'scanned') { document.getElementById('wait').classList.add('hidden'); return document.getElementById('fail').classList.remove('hidden'); }
+                } catch {}
+                setTimeout(poll, 1500);
+            };
+            setTimeout(poll, 1500);
+        })();
+        </script>
+    @else
+        <div class="mt-8 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+            @if (! empty($unlinked))
+                <div class="text-xl font-bold">{{ __('أُلغي ربط هذه الشاشة') }}</div>
+                <p class="mt-2 text-slate-500">{{ __('لربطها مرة أخرى: في نقطة البيع اضغط «شاشة العميل» ثم «ربط جهاز آخر»، وامسح الرمز من هذا الجهاز.') }}</p>
+            @else
+                <div class="text-xl font-bold">{{ __('رمز الربط غير صالح') }}</div>
+                <p class="mt-2 text-slate-500">{{ __('انتهت صلاحية الرمز أو استُخدم من جهاز آخر. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+            @endif
+        </div>
+    @endif
+</main>
+</body>
+</html>

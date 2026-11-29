@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CashRegister;
+use App\Models\DisplayPairing;
+use App\Services\CustomerScreens;
+use App\Support\Barcode;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response as BaseResponse;
+
+/** ربط شاشة العميل بجهاز آخر (App\Services\CustomerScreens) */
+class CustomerScreenController extends Controller
+{
+    // ===== نقطة البيع =====
+
+    /** رمز ربط جديد لصندوق، مع الشاشات المربوطة به */
+    public function create(Request $request): JsonResponse
+    {
+        $register = $this->register($request, (int) $request->input('register'));
+        $p = CustomerScreens::create($register, $request->user());
+        $url = route('screens.pair', $p->token);
+
+        return response()->json(['key' => $p->public_id, 'url' => $url, 'qr' => Barcode::qrDataUri($url, 260),
+            'expires_in' => DisplayPairing::TTL_MINUTES * 60, 'screens' => $this->list($register)]);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return response()->json(['screens' => $this->list($this->register($request, (int) $request->query('register')))]);
+    }
+
+    /** حالة الرمز: بعد المسح تظهر الأرقام الثلاثة */
+    public function show(Request $request, DisplayPairing $pairing): JsonResponse
+    {
+        $this->own($request, $pairing);
+        $status = $pairing->status === 'paired' || $pairing->isOpen() ? $pairing->status : 'expired';
+
+        return response()->json(['status' => $status, 'choices' => $status === 'scanned' ? $pairing->choices : null]);
+    }
+
+    public function confirm(Request $request, DisplayPairing $pairing): JsonResponse
+    {
+        $register = $this->own($request, $pairing);
+        $data = $request->validate(['code' => ['required', 'integer', 'between:10,99']]);
+        CustomerScreens::confirm($pairing, (int) $data['code']);
+
+        return response()->json(['message' => __('رُبطت الشاشة بهذا الصندوق.'), 'screens' => $this->list($register)]);
+    }
+
+    /** إلغاء رمز لم يكتمل أو فك ربط شاشة */
+    public function destroy(Request $request, DisplayPairing $pairing): JsonResponse
+    {
+        $register = $this->own($request, $pairing);
+        $pairing->update(['status' => 'revoked']);
+
+        return response()->json(['screens' => $this->list($register)]);
+    }
+
+    /** نقطة البيع ترسل السلة أو «شكرًا» للشاشات المربوطة */
+    public function push(Request $request): JsonResponse
+    {
+        $register = $this->register($request, (int) $request->input('register'));
+        $data = $request->validate(['state' => ['required', 'array'], 'state.type' => ['required', 'in:cart,done']]);
+        abort_if(strlen(json_encode($data['state'])) > 200_000, 413);
+        if (! CustomerScreens::hasScreens($register)) {
+            return response()->json(['screens' => 0]);
+        }
+        CustomerScreens::push($register, $request->input('state'));
+
+        return response()->json(['screens' => 1]);
+    }
+
+    // ===== الجهاز الآخر (بلا دخول) =====
+
+    /** صفحة المسح: تعرض الرقم الذي يختاره الكاشير، ثم تنتقل إلى الشاشة بعد الربط */
+    public function pair(Request $request, string $token): View|BaseResponse
+    {
+        $cookie = 'screen_'.substr($token, 0, 12);
+        $p = DisplayPairing::with('register.branch.establishment')->where('token', $token)->first();
+        $mine = $p && $p->secret && hash_equals($p->secret, (string) $request->cookie($cookie));
+
+        if ($p && $mine && $p->status === 'paired') {
+            return redirect()->route('screens.show', $p->secret);
+        }
+        if ($p && ! $mine) {
+            $p = CustomerScreens::scan($token, $request->userAgent()) ?? $p;
+            $mine = (bool) $p->secret && $p->wasChanged('secret');
+        }
+        if (! $p || ! $mine || ! $p->isOpen()) {
+            return response()->view('screens.pair', ['p' => null, 'establishment' => $p?->register->branch->establishment], $p ? 410 : 404);
+        }
+
+        return response()->view('screens.pair', ['p' => $p, 'establishment' => $p->register->branch->establishment])
+            ->withCookie(Cookie::make($cookie, $p->secret, DisplayPairing::TTL_MINUTES + 1, null, null, null, true, false, 'lax'));
+    }
+
+    /** الجهاز الآخر ينتظر اختيار الكاشير */
+    public function pairStatus(string $token): JsonResponse
+    {
+        $p = DisplayPairing::where('token', $token)->first();
+        $status = ! $p ? 'expired' : ($p->status === 'paired' || $p->isOpen() ? $p->status : 'expired');
+
+        return response()->json(['status' => $status]);
+    }
+
+    /** شاشة العميل على الجهاز المربوط */
+    public function screen(Request $request, string $secret): View|Response
+    {
+        $p = $this->paired($secret);
+        if (! $p) {
+            return response()->view('screens.pair', ['p' => null, 'establishment' => null, 'unlinked' => true], 410);
+        }
+        CustomerScreens::seen($p);
+
+        return view('pos-display', ['remote' => ['state' => route('screens.state', $secret), 'logo' => route('screens.logo', $secret), 'interval' => 1500]]
+            + array_diff_key(CustomerScreens::viewData($p->register, $request->getHost()), ['remote' => 1]));
+    }
+
+    /** آخر حالة: 204 إن لم تتغير منذ النسخة v، و410 إن فُك الربط */
+    public function state(Request $request, string $secret): JsonResponse|Response
+    {
+        $p = $this->paired($secret);
+        if (! $p) {
+            return response()->json(['status' => 'unlinked'], 410);
+        }
+        CustomerScreens::seen($p);
+        $s = CustomerScreens::state($p->cash_register_id);
+        if (! $s || (int) $request->query('v') === $s['v']) {
+            return response()->noContent();
+        }
+
+        return response()->json($s);
+    }
+
+    /** شعار المنشأة للشاشة المربوطة (مسار brand.logo يحتاج دخولًا) */
+    public function logo(string $secret): BaseResponse
+    {
+        $path = $this->paired($secret)?->register->branch->establishment->settings['invoice']['logo'] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, [
+            'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
+
+    private function paired(string $secret): ?DisplayPairing
+    {
+        return DisplayPairing::with('register.branch.establishment')->where('secret', $secret)->where('status', 'paired')
+            ->whereHas('register', fn ($q) => $q->where('is_active', true))->first();
+    }
+
+    private function register(Request $request, int $id): CashRegister
+    {
+        abort_unless($request->user()->can('sell'), 403);
+
+        return CashRegister::forUser($request->user())->where('is_active', true)->findOrFail($id);
+    }
+
+    private function own(Request $request, DisplayPairing $pairing): CashRegister
+    {
+        return $this->register($request, $pairing->cash_register_id);
+    }
+
+    private function list(CashRegister $register): array
+    {
+        return CustomerScreens::screens($register)->map(fn (DisplayPairing $p) => [
+            'key' => $p->public_id, 'device' => self::deviceName($p->device),
+            'paired_at' => $p->paired_at?->toIso8601String(), 'last_seen_at' => $p->last_seen_at?->toIso8601String(),
+        ])->all();
+    }
+
+    /** اسم مختصر للجهاز من متصفحه */
+    public static function deviceName(?string $ua): string
+    {
+        $ua = (string) $ua;
+        $os = match (true) {
+            str_contains($ua, 'iPad') => 'iPad', str_contains($ua, 'iPhone') => 'iPhone',
+            str_contains($ua, 'Android') => 'Android', str_contains($ua, 'Windows') => 'Windows',
+            str_contains($ua, 'Mac OS') => 'Mac', str_contains($ua, 'CrOS') => 'ChromeOS', str_contains($ua, 'Linux') => 'Linux',
+            default => null,
+        };
+
+        return $os ?? __('جهاز');
+    }
+}

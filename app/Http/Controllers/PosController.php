@@ -28,6 +28,7 @@ use App\Models\User;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
 use App\Services\CustomerGoals;
+use App\Services\CustomerScreens;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
 use App\Services\PosApprovalService;
@@ -144,6 +145,7 @@ class PosController extends Controller
             'salesOrders' => $register ? PosOrderController::forRegister($register, $user) : collect(),
             'autoOrder' => $order && $register && $order->branch_id === $register->branch_id ? $order->id : null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
+            'remoteScreens' => $register && CustomerScreens::hasScreens($register), // شاشات عميل مربوطة على أجهزة أخرى
             'promoCodes' => $register && Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
             'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('code')
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
@@ -198,19 +200,8 @@ class PosController extends Controller
     {
         $user = $request->user();
         $register = CashRegister::with('branch')->forUser($user)->where('is_active', true)->findOrFail((int) $request->query('register'));
-        $promotions = Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('code')
-            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
-            ->filter(fn ($p) => ! $p->branch_ids || in_array((int) $register->branch_id, array_map('intval', $p->branch_ids), true))
-            ->map(fn ($p) => ['name' => $p->name, 'summary' => $p->summary()])->take(6)->values();
 
-        $join = CustomerJoinController::url($register);
-
-        return view('pos-display', ['register' => $register, 'establishment' => $user->establishment, 'promotions' => $promotions,
-            'joinUrl' => $join, 'joinQr' => Barcode::qrDataUri($join, 220),
-            // الرابط على localhost لا يفتح من جوال العميل: افتح الشاشة بعنوان الشبكة أو النطاق
-            'joinLocal' => in_array($request->getHost(), ['localhost', '127.0.0.1', '::1'], true),
-            'loyaltyOn' => Loyalty::enabled($user->establishment)]);
+        return view('pos-display', CustomerScreens::viewData($register, $request->getHost()));
     }
 
     /** تسجيلات العملاء من رمز شاشة العميل على هذا الصندوق (آخر 15 دقيقة، لم تُلتقط بعد): نقطة البيع تختار العميل في الفاتورة الحالية */

@@ -13,7 +13,7 @@
             <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
             @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="{{ __('امسح باركود الإيصال') }}">{{ __('مرتجع / استبدال') }} <kbd class="kbd">F10</kbd></button>@endcan
             @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="{{ __('سحب أو إيداع نقدي أو مصروف من الدرج') }}">{{ __('حركة نقدية') }} <kbd class="kbd">F12</kbd></button>@endcan
-            <button type="button" class="btn btn-ghost" onclick="POS.display()" title="{{ __('تفتح نافذة لسحبها إلى شاشة العميل') }}">{{ __('شاشة العميل') }}</button>
+            <button type="button" class="btn btn-ghost" onclick="POS.screens()" title="{{ __('اعرضها على شاشة ثانية موصولة بالجهاز أو اربط جهازًا آخر') }}">{{ __('شاشة العميل') }} <span id="scrBadge" class="{{ $remoteScreens ? '' : 'hidden' }} size-2 rounded-full bg-emerald-500" title="{{ __('شاشة مربوطة') }}"></span></button>
             <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">{{ __('الوردية / الإغلاق') }}</a>
         @else
             @if ($register->is_locked)
@@ -174,6 +174,39 @@
         @endif
         <button type="button" id="mPayBtn" class="btn btn-primary min-w-32 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }}</button>
     </div>
+
+    {{-- شاشة العميل: نافذة على هذا الجهاز، أو ربط جهاز آخر برمز QR ثم اختيار الرقم الظاهر عليه من ثلاثة أرقام --}}
+    <dialog id="scrDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="scrTitle">
+        <div class="flex items-center justify-between"><h3 id="scrTitle" class="text-lg font-bold">{{ __('شاشة العميل') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <div id="scrHome" class="mt-4 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" id="scrLocal" class="rounded-2xl border border-slate-200 p-4 text-start hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500">
+                    <div class="font-bold">{{ __('على هذا الجهاز') }}</div>
+                    <div class="mt-1 text-xs text-slate-500">{{ __('نافذة تسحبها إلى شاشة ثانية موصولة بالجهاز') }}</div>
+                </button>
+                <button type="button" id="scrLink" class="rounded-2xl border border-slate-200 p-4 text-start hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500">
+                    <div class="font-bold">{{ __('ربط جهاز آخر') }}</div>
+                    <div class="mt-1 text-xs text-slate-500">{{ __('جوال أو جهاز لوحي أو تلفاز بمتصفح: امسح الرمز منه') }}</div>
+                </button>
+            </div>
+            <div>
+                <div class="mb-2 text-sm font-semibold">{{ __('الشاشات المربوطة') }}</div>
+                <div id="scrList" class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700"></div>
+            </div>
+        </div>
+        <div id="scrQr" class="mt-4 hidden text-center">
+            <div class="mx-auto w-fit rounded-2xl bg-white p-3"><img id="scrQrImg" alt="{{ __('رمز الربط') }}" class="size-56"></div>
+            <p class="mt-3 font-semibold">{{ __('امسح الرمز بكاميرا الجهاز الآخر') }}</p>
+            <p class="mt-1 text-sm text-slate-500">{{ __('سيظهر عليه رقم تختاره هنا. الرمز صالح :m دقائق.', ['m' => \App\Models\DisplayPairing::TTL_MINUTES]) }}</p>
+            <button type="button" class="btn btn-ghost mt-4" data-scr-back>{{ __('رجوع') }}</button>
+        </div>
+        <div id="scrPick" class="mt-4 hidden text-center">
+            <p class="font-semibold">{{ __('اختر الرقم الظاهر على الجهاز الآخر') }}</p>
+            <p class="mt-1 text-sm text-slate-500">{{ __('الاختيار الخطأ يلغي الربط حمايةً من ربط جهاز غريب.') }}</p>
+            <div id="scrChoices" class="mt-4 grid grid-cols-3 gap-3"></div>
+            <button type="button" class="btn btn-ghost mt-4" data-scr-back>{{ __('إلغاء') }}</button>
+        </div>
+    </dialog>
 
     <dialog id="apDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="apTitle">
         <form id="apForm" class="space-y-3">
@@ -1150,13 +1183,25 @@
             cast();
         }
 
-        // شاشة العميل (نافذة ثانية على نفس الجهاز)
+        // شاشة العميل: نافذة ثانية على نفس الجهاز (BroadcastChannel)، وشاشات مربوطة على أجهزة أخرى عبر الخادم
         const screen2 = 'BroadcastChannel' in window ? new BroadcastChannel('pos-display-' + register) : null;
+        let REMOTE = @json((bool) $remoteScreens), pushT = null, pushMsg = null;
+        function send(m) {
+            screen2?.postMessage(m);
+            if (!REMOTE) return;
+            pushMsg = m; clearTimeout(pushT);
+            pushT = setTimeout(async () => {
+                try {
+                    const r = await post(`{{ route('pos.screens.push') }}`, {register, state: pushMsg}, 8000);
+                    if (r.ok && !(await r.json()).screens) { REMOTE = false; $('scrBadge').classList.add('hidden'); }
+                } catch {}
+            }, m.type === 'done' ? 0 : 250);
+        }
         function cast() {
-            if (!screen2) return;
+            if (!screen2 && !REMOTE) return;
             const t = totals(), opt = $('party').selectedOptions[0], methods = castPays(), paid = methods.reduce((s, p) => s + p.amount, 0);
             const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
-            screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
+            send({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
                 paying: $('payDlg').open, methods,
                 save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base + (l.mx || 0) - l.price) * l.qty) : 0), 0),
                 points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
@@ -1237,6 +1282,72 @@
         }
         setInterval(pollSignups, 6000);
         const display = () => window.open(`{{ route('pos.display') }}?register=${register}`, 'pos-display-' + register, 'popup,width=1280,height=800');
+
+        // ربط جهاز آخر: رمز QR ← الجهاز يعرض رقمًا ← الكاشير يختاره من ثلاثة أرقام (pos.screens.*)
+        const scrUrl = (name, key) => name.replace('__K__', key);
+        const SCR = {create: `{{ route('pos.screens.create') }}`, list: `{{ route('pos.screens') }}?register=${register}`,
+            show: `{{ route('pos.screens.show', '__K__') }}`, confirm: `{{ route('pos.screens.confirm', '__K__') }}`, destroy: `{{ route('pos.screens.destroy', '__K__') }}`};
+        let scrKey = null, scrPoll = null;
+        const scrStep = id => ['scrHome', 'scrQr', 'scrPick'].forEach(x => $(x).classList.toggle('hidden', x !== id));
+        const scrTime = iso => iso ? new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(iso)) : '—';
+        function scrRender(list) {
+            REMOTE = list.length > 0; $('scrBadge').classList.toggle('hidden', !REMOTE);
+            $('scrList').innerHTML = list.length ? list.map(x => `<div class="flex items-center justify-between gap-3 px-3 py-2">
+                <div><div class="font-semibold">${esc(x.device)}</div><div class="text-xs text-slate-500">${__('آخر ظهور')} <span dir="ltr">${scrTime(x.last_seen_at)}</span></div></div>
+                <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" data-scr-del="${esc(x.key)}">${__('إلغاء الربط')}</button></div>`).join('')
+                : `<div class="px-3 py-4 text-center text-slate-500">${__('لا توجد شاشات مربوطة')}</div>`;
+        }
+        const scrStop = () => { clearTimeout(scrPoll); scrPoll = null; };
+        const scrCancel = () => { scrStop(); if (scrKey) fetch(scrUrl(SCR.destroy, scrKey), {method: 'DELETE', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}}).catch(() => {}); scrKey = null; scrStep('scrHome'); };
+        async function screens() {
+            scrStop(); scrKey = null; scrStep('scrHome'); $('scrDlg').showModal();
+            try { const r = await fetch(SCR.list, {headers: {Accept: 'application/json'}}); if (r.ok) scrRender((await r.json()).screens); } catch {}
+        }
+        async function scrLink() {
+            try {
+                const r = await post(SCR.create, {register});
+                if (!r.ok) return flash(__('تعذّر إنشاء رمز الربط'), 'error');
+                const d = await r.json();
+                scrKey = d.key; $('scrQrImg').src = d.qr; scrStep('scrQr'); scrRender(d.screens);
+                const until = Date.now() + d.expires_in * 1000;
+                const tick = async () => {
+                    if (!$('scrDlg').open || !scrKey) return;
+                    if (Date.now() > until) { scrKey = null; scrStep('scrHome'); return flash(__('انتهت صلاحية رمز الربط. أنشئ رمزًا جديدًا.'), 'warning'); }
+                    try {
+                        const s = await (await fetch(scrUrl(SCR.show, scrKey), {headers: {Accept: 'application/json'}, cache: 'no-store'})).json();
+                        if (s.status === 'scanned') {
+                            $('scrChoices').innerHTML = s.choices.map(n => `<button type="button" class="rounded-2xl border border-slate-300 py-5 text-4xl font-black tabular-nums hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" data-scr-code="${n}">${n}</button>`).join('');
+                            return scrStep('scrPick');
+                        }
+                        if (s.status !== 'pending') { scrKey = null; scrStep('scrHome'); return flash(__('انتهت صلاحية رمز الربط. أنشئ رمزًا جديدًا.'), 'warning'); }
+                    } catch {}
+                    scrPoll = setTimeout(tick, 1500);
+                };
+                scrPoll = setTimeout(tick, 1500);
+            } catch { flash(__('تعذّر إنشاء رمز الربط'), 'error'); }
+        }
+        async function scrPick(code) {
+            const key = scrKey; scrKey = null;
+            try {
+                const r = await post(scrUrl(SCR.confirm, key), {code});
+                const d = await r.json();
+                scrStep('scrHome');
+                if (!r.ok) return flash(d.errors?.code?.[0] || d.message || __('تعذّر الربط'), 'error');
+                scrRender(d.screens); flash(d.message, 'success');
+                cast(); // الشاشة الجديدة تبدأ بالسلة الحالية
+            } catch { scrStep('scrHome'); flash(__('تعذّر الربط'), 'error'); }
+        }
+        $('scrLocal').addEventListener('click', () => { $('scrDlg').close(); display(); });
+        $('scrLink').addEventListener('click', scrLink);
+        $('scrDlg').addEventListener('click', async e => {
+            const b = e.target.closest('[data-scr-back],[data-scr-code],[data-scr-del]');
+            if (!b) return;
+            if (b.dataset.scrCode) return scrPick(+b.dataset.scrCode);
+            if (b.hasAttribute('data-scr-back')) return scrCancel();
+            const r = await fetch(scrUrl(SCR.destroy, b.dataset.scrDel), {method: 'DELETE', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}});
+            if (r.ok) { scrRender((await r.json()).screens); flash(__('أُلغي ربط الشاشة'), 'success'); }
+        });
+        $('scrDlg').addEventListener('close', () => { if (scrKey) scrCancel(); scrStop(); });
 
         // رصيد عربون العميل المختار
         const depositOf = () => +($('party').selectedOptions[0]?.dataset.deposit || 0);
@@ -1485,7 +1596,7 @@
             RST?.afterSale(data);
             const done = {type: 'done', methods: pays.filter(p => +p.amount > 0).map(payName).filter((v, i, a) => a.indexOf(v) === i), number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
             clear(); renderHits();
-            screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكرًا» لين يبدأ صنف جديد
+            send(done); // بعد clear عشان الشاشة تبقى على «شكرًا» لين يبدأ صنف جديد
             if ($('payDlg').open) $('payDlg').close();
         }
 
@@ -2551,7 +2662,7 @@
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
         });
-        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

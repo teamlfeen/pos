@@ -748,5 +748,12 @@
     "هجري": "Hijri",
     "يوافق": "Corresponds to",
     "خلفية شفافة": "Transparent background",
-    "رأس النظام: الوضع الفاتح والداكن": "App header: light and dark mode"
+    "رأس النظام: الوضع الفاتح والداكن": "App header: light and dark mode",
+    "آخر ظهور": "Last seen",
+    "إلغاء الربط": "Unlink",
+    "لا توجد شاشات مربوطة": "No linked displays",
+    "تعذّر إنشاء رمز الربط": "Couldn't create a link code",
+    "انتهت صلاحية رمز الربط. أنشئ رمزًا جديدًا.": "The link code expired. Create a new one.",
+    "تعذّر الربط": "Couldn't link",
+    "أُلغي ربط الشاشة": "Display unlinked"
 }
