@@ -50,12 +50,20 @@ use Illuminate\View\View;
 
 class PosController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|\Illuminate\Http\RedirectResponse
     {
         $user = $request->user();
         $registers = CashRegister::with('branch', 'location', 'openSession')
             ->forUser($user)->where('is_active', true)->get();
         // الدخول إلى نقطة البيع يبدأ باختيار الصندوق (المفتوح يدخل مباشرة، والمغلق يُفتح بجرد الدرج)
+        // ?order=<id> من صفحة أمر البيع: يفتح صندوقًا من فرع الأمر (المفتوح أولًا) ويحمّل الأمر
+        $order = $request->filled('order') ? \App\Models\Quotation::where('establishment_id', $user->establishment_id)->whereKey($request->integer('order'))->first() : null;
+        if ($order && ! $request->filled('register')) {
+            $pick = $registers->where('branch_id', $order->branch_id)->sortByDesc(fn ($r) => (bool) $r->openSession)->first();
+            if ($pick) {
+                return redirect()->route('pos', ['register' => $pick->id, 'order' => $order->id]);
+            }
+        }
         if (! $request->filled('register') && ! $request->filled('online')) {
             $registers->load('openSession.opener:id,name', 'locker:id,name');
 
@@ -118,6 +126,9 @@ class PosController extends Controller
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
             'autoOnline' => $request->integer('online') ?: null,
+            // أوامر البيع المؤكدة لفرع الصندوق: تُستدعى إلى السلة وتُقفل كلها أو ببعض بنودها
+            'salesOrders' => $register ? PosOrderController::forRegister($register, $user) : collect(),
+            'autoOrder' => $order && $register && $order->branch_id === $register->branch_id ? $order->id : null,
             // العروض المفعّلة لهذا الفرع وما انتهت؛ الشاشة تتحقق من اليوم والساعة لحظة الحساب
             'promotions' => $register ? Promotion::where('establishment_id', $user->establishment_id)->where('is_active', true)
                 ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->get()
@@ -529,7 +540,7 @@ class PosController extends Controller
         // طلبات المتجر الإلكتروني المفتوحة لفرع الصندوق (الشاشة تنبّه على الجديد بدون إعادة تحميل)
         $register = $request->integer('register') && $user->can('sell') ? CashRegister::forUser($user)->find($request->integer('register')) : null;
 
-        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()] + ($register ? ['online' => self::onlineFor($register)] : []))
+        return response()->json(['ok' => true, 'csrf' => csrf_token(), 'time' => now()->toIso8601String()] + ($register ? ['online' => self::onlineFor($register), 'orders' => PosOrderController::forRegister($register, $user)] : []))
             ->header('Cache-Control', 'no-store');
     }
 

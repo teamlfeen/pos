@@ -35,7 +35,8 @@
             <form method="POST" action="{{ route('quotations.to-order', $q) }}">@csrf<button class="btn {{ $q->isExpired() ? 'btn-primary' : 'btn-ghost' }}" title="{{ __('يأخذ رقم أمر بيع ويبقى قابلًا للتعديل — الحجز عند التأكيد') }}">{{ __('تحويل لأمر بيع مسودة') }}</button></form>
         @endif
         @if (($isOpen && ! $q->isExpired()) || $isDraftOrder)<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-confirm').showModal()">{{ $isDraftOrder ? __('تأكيد الأمر وحجز الكميات') : __('تأكيد كأمر بيع') }}</button>@endif
-        @if (in_array($q->status, ['accepted', 'ordered'], true) && $u->can('sell'))<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-invoice').showModal()">{{ __('إصدار الفاتورة') }}</button>@endif
+        @if ($q->status === 'ordered' && $u->can('sell'))<a href="{{ route('pos', ['order' => $q->id]) }}" class="btn btn-primary">{{ __('إقفال في نقطة البيع') }}</a>@endif
+        @if (in_array($q->status, ['accepted', 'ordered'], true) && $u->can('sell'))<button type="button" class="btn {{ $q->status === 'ordered' ? 'btn-ghost' : 'btn-primary' }}" onclick="document.getElementById('dlg-invoice').showModal()">{{ __('إصدار الفاتورة') }}</button>@endif
     </x-slot:actions>
 
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

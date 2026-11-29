@@ -644,5 +644,20 @@
     "— لا يخصم —": "— No deduction —",
     "لا توجد أصناف مخزنية": "No stock items",
     "الكمية لكل وحدة مبيعة": "Quantity per unit sold",
-    ":n صنف": ":n items"
+    ":n صنف": ":n items",
+    "أوامر البيع": "Sales orders",
+    "إقفال أمر البيع": "Closing a sales order",
+    "إقفال أمر البيع ": "Closing sales order ",
+    "بند": "lines",
+    "التسليم": "Delivery",
+    "تسليم جزئي": "Partly delivered",
+    "لا توجد أوامر بيع مؤكدة لهذا الفرع.": "No confirmed sales orders for this branch.",
+    "أمر البيع ": "Sales order ",
+    "كل البنود": "All lines",
+    "يُسلَّم الآن": "Deliver now",
+    "الأسعار والخصومات مثبتة من الأمر. البنود غير المحددة تبقى محجوزة على الأمر حتى تسليمها.": "Prices and discounts are locked from the order. Unselected lines stay reserved on the order until delivered.",
+    "تحميل إلى الفاتورة": "Load into the invoice",
+    "صفحة الأمر": "Order page",
+    "«:x» ليس من بنود أمر البيع :n — أقفل الأمر أولًا ثم أضفه في فاتورة جديدة.": "“:x” is not on sales order :n — close the order first, then add it to a new invoice.",
+    "الكمية الباقية من «:x» في أمر البيع: :n": "Quantity of “:x” remaining on the sales order: :n"
 }

@@ -32,6 +32,7 @@ use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
@@ -273,6 +274,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    Route::post('/pos/orders/{quotation}/invoice', [PosOrderController::class, 'invoice'])->middleware('throttle:60,1')->name('pos.orders.invoice');
     Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');

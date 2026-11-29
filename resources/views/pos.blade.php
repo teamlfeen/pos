@@ -31,6 +31,7 @@
             ['onclick' => 'POS.parked()', 'title' => 'F7', 'label' => __('الفواتير المعلقة'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-park-count>0</span>'],
             ['onclick' => 'POS.staffRequests()', 'title' => '', 'label' => __('طلبات الموظفين'), 'badge' => '<span class="badge !px-1.5 tabular-nums'.($requests->isNotEmpty() ? ' badge-warn' : '').'">'.$requests->count().'</span>'],
         ];
+        if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.salesOrders()', 'title' => '', 'label' => __('أوامر البيع'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-so-count>0</span>'];
         if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.onlineOrders()', 'title' => '', 'label' => __('طلبات المتجر الإلكتروني'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-online-count>0</span>'];
     @endphp
     <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
@@ -414,6 +415,16 @@
         <div id="onlineCard" class="hidden"></div>
     </dialog>
 
+    {{-- أوامر البيع المؤكدة لفرع الصندوق: الأمر يُقفل هنا بكل بنوده أو بالبنود المختارة، والفاتورة تتبع الأمر --}}
+    <dialog id="soDlg" class="m-auto w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="soTitle">
+        <div class="mb-3 flex items-center justify-between gap-2">
+            <h3 id="soTitle" class="text-lg font-bold">{{ __('أوامر البيع') }}</h3>
+            <div class="flex items-center gap-3">@can('quote')<a href="{{ route('quotations.index', ['tab' => 'orders']) }}" class="text-sm text-slate-500 hover:underline">{{ __('كل أوامر البيع') }}</a>@endcan<button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        </div>
+        <div id="soList" class="max-h-[65vh] space-y-2 overflow-y-auto"></div>
+        <div id="soCard" class="hidden"></div>
+    </dialog>
+
     <dialog id="priceDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pcTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">{{ __('فحص السعر') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p class="mb-2 text-xs text-slate-500">{{ __('امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.') }}</p>
@@ -595,6 +606,8 @@
         const HAS_IMG = products.some(p => p.img);
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let RST = null; // وضع المطعم (pos/restaurant-js)، وnull في التجزئة
+        let soNow = []; // أوامر البيع المؤكدة لفرع الصندوق (requestId = q<id> عند إقفال أحدها)
+        const soCur = () => requestId?.startsWith('q') ? soNow.find(o => o.key === requestId) || null : null;
         let cart = [], pays = [], requestId = null, acceptUrl = null, hold = {}; // requestId = مفتاح الطلب المحمّل (r = موظف، w = أونلاين)، hold = المحجوز له
         const $ = id => document.getElementById(id);
         const money = n => (Math.round(n * 100) / 100).toFixed(2);
@@ -843,6 +856,8 @@
         };
         // mods: undefined = تُفتح نافذة الإضافات للصنف الذي له إضافات، null = بلا إضافات (فاتورة محمّلة من عرض سعر أو طلب)
         function add(p, qty = 1, price = null, unit = null, serial = null, mods = undefined) {
+            const so = soCur();
+            if (so && !so.items.some(i => i.product_id === p.id)) return flash(__('«:x» ليس من بنود أمر البيع :n — أقفل الأمر أولًا ثم أضفه في فاتورة جديدة.').replace(':x', p.name).replace(':n', so.number));
             if (p.track) return addSerial(p, serial);
             if (mods === undefined && p.mods?.length) return pickMods(p, null, m => add(p, qty, price, unit, serial, m));
             const uid = unit?.id ?? null, pr = price ?? unit?.price ?? p.price;
@@ -990,7 +1005,7 @@
         $('noteForm').addEventListener('submit', (e) => { e.preventDefault(); $('note').value = $('noteInput').value.trim(); $('noteDlg').close(); syncNote(); });
 
         function render() {
-            syncNote(); reprice(); renderApproval(); renderGoal();
+            soApply(); syncNote(); reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
             const compact = $('cartBox').clientWidth < 768; // عرض الصفّين (@max-3xl): بلا عناوين أعمدة، فالخصم يُكتب في خانته
@@ -1365,6 +1380,7 @@
             if (usedDep && opt) opt.dataset.deposit = Math.max(0, depositOf() - usedDep).toFixed(2);
             if (opt && data.points_balance != null) opt.dataset.points = data.points_balance;
             if (requestId) document.querySelector(`[data-req="${requestId}"]`)?.remove();
+            if (requestId?.startsWith('q')) { renderOrders(soNow.filter(o => o.key !== requestId)); setTimeout(pollOnline, 300); }
             if (exCredit && pays.some(p => p.method === 'gift_card' && p.gift_card === exCredit.code)) exCredit = null;
             RST?.afterSale(data);
             const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
@@ -1428,7 +1444,7 @@
                 price_list_id: $('plSel')?.value || null,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
-                items: cart.map(l => ({product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
+                items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -1490,7 +1506,7 @@
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
         function offlineBlock() {
             const lead = __('لا يوجد اتصال بالخادم. ');
-            if (requestId) return lead + (requestId.startsWith('w') ? __('تسليم الطلب الإلكتروني') : __('طلب الفاتورة من الموظف')) + __(' يحتاج إلى اتصال — علّقه وأكمله لاحقًا.');
+            if (requestId) return lead + (requestId.startsWith('w') ? __('تسليم الطلب الإلكتروني') : requestId.startsWith('q') ? __('إقفال أمر البيع') : __('طلب الفاتورة من الموظف')) + __(' يحتاج إلى اتصال — علّقه وأكمله لاحقًا.');
             const bad = pays.filter(p => (+p.amount || 0) > 0 && !OFFLINE_OK.includes(p.method));
             if (bad.length) return lead + __('العربون والنقاط وبطاقات الهدايا تحتاج إلى اتصال. ادفع نقدًا أو بالشبكة.');
             if (pays.some(p => p.method === 'card' && (+p.amount || 0) > 0 && integrated(p.payment_terminal_id))) return lead + __('جهاز الشبكة المربوط يحتاج إلى اتصال — اختر جهازًا يدويًا واكتب رقم الموافقة.');
@@ -1798,7 +1814,7 @@
                 lost.push(...l.serials.filter(s => !sn.includes(s)));
                 return {...l, serials: keep, qty: keep.length + l.loose};
             }).filter(l => l.qty > 0);
-            if (x.requestId && x.acceptUrl && document.querySelector(`[data-req="${x.requestId}"]`)) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
+            if (x.requestId && x.acceptUrl && (document.querySelector(`[data-req="${x.requestId}"]`) || soNow.some(o => o.key === x.requestId))) { requestId = x.requestId; acceptUrl = x.acceptUrl; hold = x.hold || {}; $('reqBadge').textContent = x.requestNo; $('reqBadge').classList.remove('hidden'); }
             syncDeposit(); render(); renderHits();
             if (lost.length) flash(__('قطع بِيعت بعد التعليق وحُذفت: ') + lost.join(__('، ')));
         }
@@ -2029,7 +2045,7 @@
             $('party').value = r.party_id || '';
             // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
             r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null, null, null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
-            $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
+            $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : r.key?.startsWith('q') ? __('إقفال أمر البيع ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
             render();
         }
 
@@ -2322,8 +2338,54 @@
         }
         async function pollOnline() {
             if (!online || document.hidden) return;
-            try { const r = await fetch(`{{ route('pos.ping') }}?register=${register}`, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) { const d = await r.json(); csrf = d.csrf; if (d.online) renderOnline(d.online); } } catch {}
+            try { const r = await fetch(`{{ route('pos.ping') }}?register=${register}`, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) { const d = await r.json(); csrf = d.csrf; if (d.online) renderOnline(d.online); if (d.orders) renderOrders(d.orders); } } catch {}
         }
+        // ===== أوامر البيع: القائمة، ثم بطاقة الأمر لاختيار البنود وكمياتها، ثم السلة بأسعار الأمر المثبتة =====
+        function renderOrders(list) {
+            soNow = list;
+            document.querySelectorAll('[data-so-count]').forEach(b => b.textContent = list.length); reqTotal();
+            $('soList').innerHTML = list.length ? list.map((o, i) => `<button type="button" data-so="${i}" class="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${requestId === o.key ? 'ring-2 ring-brand-500' : ''}">
+                <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${o.items.length} ${__('بند')}${o.delivery_on ? ' · ' + __('التسليم') + ' <span dir="ltr">' + esc(o.delivery_on) + '</span>' : ''}</span></span>
+                <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span>${o.partial ? `<span class="badge">${__('تسليم جزئي')}</span>` : ''}</span></button>`).join('')
+                : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد أوامر بيع مؤكدة لهذا الفرع.')}</p>`;
+        }
+        function salesOrders() { $('soCard').classList.add('hidden'); $('soList').classList.remove('hidden'); $('soTitle').textContent = __('أوامر البيع'); $('soDlg').open || $('soDlg').showModal(); }
+        // بطاقة الأمر: كل البنود محددة بالكمية الباقية؛ يلغي الكاشير ما لن يُسلَّم الآن أو ينقص كميته
+        function soCard(o) {
+            $('soTitle').textContent = __('أمر البيع ') + o.number;
+            $('soCard').innerHTML = `
+                <p class="mb-2 text-sm text-slate-500">${esc(o.customer)}${o.delivery_on ? ' · ' + __('التسليم') + ' <span dir="ltr">' + esc(o.delivery_on) + '</span>' : ''}</p>
+                <div class="max-h-[45vh] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700"><table class="table text-sm">
+                    <thead><tr><th class="w-8"><input type="checkbox" checked data-so-all class="rounded" aria-label="${__('كل البنود')}"></th><th>${__('البند')}</th><th class="text-end">${__('الباقي')}</th><th class="w-28 text-end">${__('يُسلَّم الآن')}</th></tr></thead>
+                    <tbody>${o.items.map((i, k) => `<tr><td><input type="checkbox" checked data-so-on="${k}" class="rounded" aria-label="${esc(i.name)}"></td><td>${esc(i.name)}<span class="block text-xs text-slate-500 tabular-nums">${money(i.price)}</span></td><td class="text-end tabular-nums">${+i.quantity}</td>
+                        <td><input type="number" min="0.001" max="${+i.quantity}" step="any" value="${+i.quantity}" data-so-q="${k}" class="input !py-1 text-end tabular-nums" aria-label="${__('الكمية')}"></td></tr>`).join('')}</tbody></table></div>
+                <div class="mt-3 flex items-center justify-between font-bold"><span>${__('الإجمالي')}</span><span class="tabular-nums" data-so-total></span></div>
+                <p class="mt-2 text-xs text-slate-500">${__('الأسعار والخصومات مثبتة من الأمر. البنود غير المحددة تبقى محجوزة على الأمر حتى تسليمها.')}</p>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary" data-so-load>${__('تحميل إلى الفاتورة')}</button>
+                    <a href="${o.show_url}" class="btn btn-ghost">${__('صفحة الأمر')}</a>
+                    <button type="button" class="btn btn-ghost" data-back>${__('رجوع للقائمة')}</button>
+                </div>`;
+            const box = $('soCard'), pick = () => o.items.map((i, k) => ({...i, quantity: box.querySelector(`[data-so-on="${k}"]`).checked ? Math.min(+i.quantity, Math.max(0, +box.querySelector(`[data-so-q="${k}"]`).value || 0)) : 0})).filter(i => i.quantity > 0);
+            const sum = () => { box.querySelector('[data-so-total]').textContent = money(pick().reduce((s, i) => s + i.quantity * i.price - i.discount * i.quantity / (+o.items.find(x => x.qid === i.qid).quantity), 0)); box.querySelector('[data-so-load]').disabled = !pick().length; };
+            box.addEventListener('input', e => { const all = box.querySelector('[data-so-all]'), on = [...box.querySelectorAll('[data-so-on]')]; if (e.target === all) on.forEach(c => c.checked = all.checked); else { all.checked = on.every(c => c.checked); all.indeterminate = !all.checked && on.some(c => c.checked); } sum(); });
+            box.querySelector('[data-so-load]').addEventListener('click', () => { const items = pick(); if (!items.length) return; $('soDlg').close(); loadRequest({...o, items: items.map(i => ({...i, discount: Math.round(i.discount * i.quantity / (+o.items.find(x => x.qid === i.qid).quantity) * 100) / 100}))}); });
+            box.querySelector('[data-back]').addEventListener('click', salesOrders);
+            sum(); $('soList').classList.add('hidden'); box.classList.remove('hidden');
+        }
+        $('soList').addEventListener('click', e => { const b = e.target.closest('[data-so]'); if (b) soCard(soNow[+b.dataset.so]); });
+        // سطر السلة من الأمر: سعر الأمر ونصيب الكمية من خصمه، ولا يتجاوز الباقي (يُطبَّق مع كل عرض فيصمد للتعليق والاسترجاع)
+        function soApply() {
+            const o = soCur(); if (!o) return;
+            cart.forEach(l => {
+                const m = o.items.filter(i => i.product_id === l.id && (i.unit_id ?? null) === (l.unit_id ?? null)); if (!m.length) return;
+                const max = m.reduce((s, i) => s + +i.quantity, 0), d = m.reduce((s, i) => s + +i.discount, 0);
+                l.so = {qid: m[0].qid, max};
+                if (!l.track && l.qty > max + 0.0005) { l.qty = max; flash(__('الكمية الباقية من «:x» في أمر البيع: :n').replace(':x', l.name).replace(':n', +max)); }
+                Object.assign(l, {price: +m[0].price, base: +m[0].price, fixed: true, locked: true, discount: Math.round(d * l.qty / max * 100) / 100});
+            });
+        }
+        renderOrders({{ Illuminate\Support\Js::from($salesOrders) }});
         renderOnline({{ Illuminate\Support\Js::from($onlineOrders) }});
         setInterval(pollOnline, 20000);
         setInterval(flushVoids, 30000); window.addEventListener('online', flushVoids);
@@ -2332,9 +2394,13 @@
         @if ($autoOnline)
             (o => o && loadRequest(o))(onlineNow.find(o => o.key === 'w{{ (int) $autoOnline }}'));
         @endif
+        // من صفحة أمر البيع: ?order=<id> يفتح بطاقة الأمر لاختيار البنود
+        @if ($autoOrder)
+            (o => o && (salesOrders(), soCard(o)))(soNow.find(o => o.key === 'q{{ (int) $autoOrder }}'));
+        @endif
         setMode(TOUCH ? 'touch' : 'keys');
         addEventListener('load', () => { if (TOUCH && document.activeElement === $('scan')) $('scan').blur(); }); // autofocus المتصفح
-        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

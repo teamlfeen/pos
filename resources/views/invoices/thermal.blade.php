@@ -68,6 +68,7 @@
         <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
         @if ($invoice->buyer_name)<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
         @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif
+        @if ($invoice->quotation?->order_number)<tr><td>أمر البيع</td><td class="n">{{ $invoice->quotation->order_number }}</td></tr>@endif
         @if ($invoice->originalInvoice)<tr><td>{{ $invoice->kind === 'prepayment_refund' ? 'عن دفعة مقدمة' : 'عن فاتورة' }}</td><td class="n">{{ $invoice->originalInvoice->number }}</td></tr>@endif
     </table>
     <hr>

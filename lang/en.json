@@ -6187,5 +6187,11 @@
     "إرسال بطاقة العميل عبر واتساب": "Send the customer card via WhatsApp",
     "إرسال البطاقة": "Send card",
     "مرحبًا :name، هذه بطاقتك لدى :store، أضفها إلى محفظة جوالك: :url": "Hello :name, here is your :store card. Add it to your phone wallet: :url",
-    "أضف بطاقتك إلى محفظة جوالك لتعرضها عند الدفع:": "Add your card to your phone wallet to show it at checkout:"
+    "أضف بطاقتك إلى محفظة جوالك لتعرضها عند الدفع:": "Add your card to your phone wallet to show it at checkout:",
+    "أوامر البيع": "Sales orders",
+    "كل أوامر البيع": "All sales orders",
+    "إقفال في نقطة البيع": "Close at the POS",
+    "أمر البيع :number لم يعد مفتوحًا للإقفال.": "Sales order :number is no longer open to close.",
+    "الصنف ليس من بنود أمر البيع :number. أقفل الأمر وحده ثم أضف الصنف في فاتورة أخرى.": "This item is not on sales order :number. Close the order on its own, then add the item to another invoice.",
+    "كمية «:name» أكبر من الباقي في أمر البيع (:remaining).": "The quantity of “:name” is more than what remains on the sales order (:remaining)."
 }
