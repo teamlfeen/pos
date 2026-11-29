@@ -38,7 +38,7 @@ class RestaurantOrders
     }
 
     /**
-     * طلب المتجر الإلكتروني (أو تطبيق توصيل) يُقبل في فرع مطعم: طلب مطعم مربوط به (سفري أو توصيل ببيانات العميل)
+     * طلب المتجر الإلكتروني (أو تطبيق توصيل) يُقبل في فرع مطعم: طلب مطعم مربوط به (استلام أو توصيل ببيانات العميل)
      * وتذكرة مطبخ بكل أصنافه. لا يظهر في «الطاولات» لأن تحصيله من شاشة الطلبات الإلكترونية.
      */
     public function fromOnline(OnlineOrder $online, ?User $user): ?RestaurantOrder
@@ -52,9 +52,11 @@ class RestaurantOrders
         $source = $online->source ? (StoreIntegration::PROVIDERS[$online->source] ?? $online->source).' '.$online->external_number : null;
         $order = new RestaurantOrder([
             'establishment_id' => $online->establishment_id, 'branch_id' => $online->branch_id, 'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open',
-            'service' => $online->fulfilment === 'delivery' ? 'delivery' : 'takeaway', 'party_id' => $online->party_id, 'online_order_id' => $online->id,
-            'delivery' => $online->fulfilment === 'delivery' ? array_filter(['name' => $online->customer_name, 'phone' => $online->customer_phone !== '-' ? $online->customer_phone : null, 'address' => $online->address]) ?: null : null,
-            'notes' => mb_substr(implode(' — ', array_filter([__('طلب إلكتروني :n', ['n' => $online->number]), $source, $online->fulfilment === 'pickup' ? __('استلام من الفرع') : null, $online->notes])), 0, 500),
+            'service' => $service = match ($online->fulfilment) { 'delivery' => 'delivery', 'pickup' => 'pickup', default => 'takeaway' },
+            'party_id' => $online->party_id, 'online_order_id' => $online->id,
+            'delivery' => in_array($service, RestaurantOrder::CONTACT, true) ? array_filter(['name' => $online->customer_name, 'phone' => $online->customer_phone !== '-' ? $online->customer_phone : null,
+                'address' => $service === 'delivery' ? $online->address : null]) ?: null : null,
+            'notes' => mb_substr(implode(' — ', array_filter([__('طلب إلكتروني :n', ['n' => $online->number]), $source, $online->notes])), 0, 500),
             'total' => (float) $online->total, 'revision' => 1,
         ]);
         [$items, $ticketLines] = $this->diff($online->establishment_id, [], $online->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => (float) $i->quantity])->all());

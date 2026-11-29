@@ -589,7 +589,8 @@ class RestaurantModeTest extends TestCase
         // الإلغاء بعد القبول يُلغي ما في المطبخ بتذكرة
         $pickup = $place('pickup');
         $this->actingAs($this->owner)->post(route('online-orders.action', [$pickup, 'accept']))->assertRedirect();
-        $this->assertSame('takeaway', RestaurantOrder::where('online_order_id', $pickup->id)->value('service'));
+        $linked = RestaurantOrder::where('online_order_id', $pickup->id)->first();
+        $this->assertSame(['pickup', ['name' => 'سارة', 'phone' => '0551112233']], [$linked->service, $linked->delivery]); // الاستلام ببيانات الزبون بلا عنوان
         $this->actingAs($this->owner)->post(route('online-orders.action', [$pickup, 'cancel']), ['reason' => 'نفدت الكمية'])->assertRedirect();
         $this->assertSame('cancelled', RestaurantOrder::where('online_order_id', $pickup->id)->value('status'));
         $this->assertTrue((bool) ($this->ticketItems()[0]['void'] ?? false));
