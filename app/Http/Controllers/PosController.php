@@ -601,15 +601,15 @@ class PosController extends Controller
             'pdf_url' => route('invoices.pdf', $invoice),
             'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
             'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
-            'public_url' => route('invoices.public', $invoice->public_token),
+            'public_url' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
             // نص الرسالة باسم البراند والفرع (وآخر سطر رابط PDF احتياطًا لنسخه)، والملف نفسه يُرفق من الجهاز
-            'share_text' => self::shareText($invoice)."\n".route('invoices.public.pdf', $invoice->public_token),
+            'share_text' => self::shareText($invoice)."\n".\App\Support\StoreDomain::route('invoices.public.pdf', $invoice->public_token),
             // ملف PDF يشاركه الجهاز مباشرة (navigator.share)، أو يُنزَّل ليُرفق في محادثة واتساب
             'share_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4']),
             'download_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]),
-            'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
+            'public_qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة

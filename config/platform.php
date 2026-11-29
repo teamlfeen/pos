@@ -20,6 +20,12 @@ return [
         'vat' => env('PLATFORM_COMPANY_VAT'),
         'address' => env('PLATFORM_COMPANY_ADDRESS'),
     ],
+    // النطاق الخاص للمتجر: سجل A إلى عنوان الخادم (domain_ip، أكثر من عنوان بفواصل)، أو CNAME إلى domain_cname
+    // (مضيف بلا وكيل Cloudflare). main_hosts نطاقات المنصة نفسها (إضافة إلى مضيف APP_URL)، ولا تُقبل نطاقًا لمتجر.
+    'domain_ip' => env('POS_DOMAIN_IP'),
+    'domain_cname' => env('POS_DOMAIN_CNAME'),
+    'main_hosts' => env('POS_MAIN_HOSTS', ''),
+    'reserved_suffix' => env('POS_RESERVED_SUFFIX', 'roydigi.com'),
     'bank' => [
         'name' => env('PLATFORM_BANK_NAME', 'مصرف الراجحي'),
         'holder' => env('PLATFORM_BANK_HOLDER', 'RoyDigi'),

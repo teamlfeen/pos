@@ -66,7 +66,7 @@
         </div>
 
         @if ($order->invoice)
-            <a href="{{ route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary w-full">عرض الفاتورة الضريبية</a>
+            <a href="{{ \App\Support\StoreDomain::route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary w-full">عرض الفاتورة الضريبية</a>
         @endif
         @if ($order->status === 'new')
             <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm('إلغاء الطلب؟')">@csrf

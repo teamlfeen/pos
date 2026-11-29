@@ -187,7 +187,7 @@ class PurchaseOrderController extends Controller
         return view('purchase-orders.show', [
             'po' => $po,
             'advance' => ['balance' => $po->advanceBalance(), 'paid' => $po->advancePaid(), 'applied' => round((float) $po->purchases->sum('advance_applied'), 2), 'limit' => $this->service->advanceLimit($po)],
-            'link' => $po->public_token ? route('purchase-orders.public', $po->public_token) : null,
+            'link' => $po->public_token ? \App\Support\StoreDomain::route('purchase-orders.public', $po->public_token) : null,
             'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $po->branch_id)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $po->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
         ]);
@@ -288,7 +288,7 @@ class PurchaseOrderController extends Controller
             $po->forceFill(['supplier_seen_at' => now()])->save();
         }
 
-        return view('purchase-orders.a4', $this->docData($po) + ['pdfUrl' => route('purchase-orders.public.pdf', $token)]);
+        return view('purchase-orders.a4', $this->docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token)]);
     }
 
     public function publicPdf(string $token): Response
@@ -302,7 +302,7 @@ class PurchaseOrderController extends Controller
 
         return [
             'po' => $po, 'est' => $po->branch->establishment, 'forPdf' => $forPdf,
-            'linkQr' => $po->public_token ? Barcode::qrDataUri(route('purchase-orders.public', $po->public_token)) : null,
+            'linkQr' => $po->public_token ? Barcode::qrDataUri(\App\Support\StoreDomain::route('purchase-orders.public', $po->public_token)) : null,
         ];
     }
 

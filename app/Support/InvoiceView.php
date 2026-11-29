@@ -55,9 +55,9 @@ class InvoiceView
             'originalLabel' => $invoice->kind === 'prepayment_refund' ? 'عن فاتورة الدفعة المقدمة' : 'مرتجع للفاتورة',
             'prepaid' => $prepaid,
             'prepaidTotal' => round((float) $prepaid->sum('amount'), 2),
-            'publicUrl' => route('invoices.public', $invoice->public_token),
+            'publicUrl' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
-            'linkQr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160),
+            'linkQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
             'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
@@ -90,7 +90,7 @@ class InvoiceView
             'pin' => $c->pin,
             'expires' => $c->expires_on?->format('Y-m-d'),
             'barcode' => Barcode::code128DataUri($c->code, 40),
-            'qr' => Barcode::qrDataUri(route('gift-cards.public', $c->public_token), 140),
+            'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('gift-cards.public', $c->public_token), 140),
         ])->values()->all();
     }
 

@@ -98,7 +98,7 @@ class Party extends Model
     /** رابط كشف الحساب العام، أو null لو ما انشارك */
     public function statementUrl(): ?string
     {
-        return $this->statement_token ? route('parties.public-statement', $this->statement_token) : null;
+        return $this->statement_token ? \App\Support\StoreDomain::route('parties.public-statement', $this->statement_token) : null;
     }
 
     /** ينشئ رابط الكشف (أو يبدّله برمز جديد فيبطل القديم) */

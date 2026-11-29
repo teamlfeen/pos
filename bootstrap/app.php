@@ -13,7 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [\App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureRoutePermission::class]);
+        // نطاق المتجر الخاص يُحدَّد قبل أي ربط للنماذج، والجلسة تُفحص بعد بدئها
+        $middleware->web(prepend: [\App\Http\Middleware\ResolveStoreDomain::class]);
+        $middleware->web(append: [\App\Http\Middleware\EnsureDomainUser::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureRoutePermission::class]);
         // خلف Caddy داخل شبكة Docker الخاصة (deploy/): الثقة بترويسات X-Forwarded-*
         $middleware->trustProxies(at: '*');
         $middleware->validateCsrfTokens(except: ['payments/hyperpay/webhook']);

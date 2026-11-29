@@ -214,7 +214,7 @@ class QuotationController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'depositAvailable' => app(PrepaymentService::class)->available($q->party),
             'orderDeposit' => round((float) $q->deposits->where('status', 'open')->sum(fn ($d) => $d->remaining()), 2),
-            'publicUrl' => route('quotations.public', $q->public_token),
+            'publicUrl' => \App\Support\StoreDomain::route('quotations.public', $q->public_token),
             'locations' => Location::where('branch_id', $q->branch_id)->where('is_active', true)->get(),
         ]);
     }
@@ -328,7 +328,7 @@ class QuotationController extends Controller
     {
         $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
 
-        return view('quotations.a4', $this->docData($q) + ['pdfUrl' => route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
+        return view('quotations.a4', $this->docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
     }
 
     public function publicPdf(string $token): Response
@@ -352,7 +352,7 @@ class QuotationController extends Controller
     private function docData(Quotation $q, bool $forPdf = false): array
     {
         $q->loadMissing('items.product:id,public_id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
-        $url = route('quotations.public', $q->public_token);
+        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
         $isOrder = (bool) $q->order_number;
 
         return [

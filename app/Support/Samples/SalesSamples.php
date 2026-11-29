@@ -103,7 +103,7 @@ class SalesSamples
         $q->public_id = Str::lower(Str::random(20));
         $q->setRelation('items', $items)->setRelation('party', self::party($est))->setRelation('branch', self::branch($est))
             ->setRelation('establishment', $est)->setRelation('user', $user)->setRelation('salesperson', null)->setRelation('deposits', collect());
-        $url = route('quotations.public', $q->public_token);
+        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
 
         return view('quotations.a4', [
             'q' => $q, 'est' => $est, 'title' => __('عرض سعر'), 'titleEn' => 'Quotation', 'publicUrl' => $url,

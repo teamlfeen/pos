@@ -18,7 +18,7 @@ class CustomerJoinController extends Controller
     /** الرابط الموقّع للصندوق (بلا انتهاء؛ التوقيع يمنع تخمين صناديق أخرى) */
     public static function url(CashRegister $register): string
     {
-        return URL::signedRoute('join', ['register' => $register->public_id]);
+        return \App\Support\StoreDomain::signedRoute('join', ['register' => $register->public_id], $register->branch?->establishment);
     }
 
     private function register(string $id): CashRegister

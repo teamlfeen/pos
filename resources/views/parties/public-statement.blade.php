@@ -4,7 +4,7 @@
     $bal = (float) $party->balance;
     $periods = ['' => 'كل الحركات', now($tz)->startOfYear()->toDateString() => 'هذه السنة', now($tz)->subDays(90)->toDateString() => 'آخر 90 يومًا', now($tz)->startOfMonth()->toDateString() => 'هذا الشهر'];
     $cur = $from?->toDateString() ?? '';
-    $pdf = route('parties.public-statement.pdf', array_filter(['token' => $token, 'from' => $cur]));
+    $pdf = \App\Support\StoreDomain::route('parties.public-statement.pdf', array_filter(['token' => $token, 'from' => $cur]));
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">

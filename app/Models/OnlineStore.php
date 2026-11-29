@@ -89,6 +89,6 @@ class OnlineStore extends Model
 
     public function url(): string
     {
-        return route('store.show', $this->slug);
+        return \App\Support\StoreDomain::route('store.show', $this->slug);
     }
 }

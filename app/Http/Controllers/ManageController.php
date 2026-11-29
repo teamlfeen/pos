@@ -12,6 +12,7 @@ use App\Models\PaymentTerminal;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
 use App\Support\ScaleBarcode;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,6 +110,59 @@ class ManageController extends Controller
         Activity::query()->whereKey($list->modelKeys())->update(['is_active' => false]);
 
         return redirect()->route('structure')->with('status', __('أُوقف نشاط «:name». بياناته محفوظة ويعود بالتفعيل.', ['name' => $name]));
+    }
+
+    /** ربط نطاق خاص بالمتجر: يُحفظ ويُتحقق من إشارته فورًا، ويُفعَّل حين يشير إلى الخادم */
+    public function domain(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        $domain = StoreDomain::normalize($request->input('custom_domain'));
+        $request->merge(['custom_domain' => $domain]);
+        $request->validate(['custom_domain' => ['required', 'string', 'max:190', Rule::unique('establishments', 'custom_domain')->ignore($est->id)]], [
+            'custom_domain.unique' => __('هذا النطاق مربوط بمتجر آخر.'),
+        ]);
+        if ($reason = StoreDomain::invalidReason($domain)) {
+            return back()->withErrors(['custom_domain' => $reason])->withInput();
+        }
+        if ($domain !== $est->custom_domain) {
+            $est->forceFill(['custom_domain' => $domain, 'domain_verified_at' => null, 'domain_error' => null])->save();
+        }
+
+        return $this->runDomainCheck($est);
+    }
+
+    public function verifyDomain(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        abort_unless($est->custom_domain, 404);
+
+        return $this->runDomainCheck($est);
+    }
+
+    public function removeDomain(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $request->user()->establishment->forceFill(['custom_domain' => null, 'domain_verified_at' => null, 'domain_checked_at' => null, 'domain_error' => null])->save();
+
+        return redirect(route('structure').'#tab-domain')->with('status', __('أُزيل النطاق الخاص، وصارت الروابط بنطاق المنصة.'));
+    }
+
+    private function runDomainCheck(\App\Models\Establishment $est): RedirectResponse
+    {
+        $result = StoreDomain::check($est->custom_domain);
+        // النطاق المفعّل يبقى مفعّلًا إن تعذّر التحقق مرة (انقطاع DNS مؤقت)، ويُسجَّل الخطأ للعرض
+        $est->forceFill([
+            'domain_checked_at' => now(),
+            'domain_error' => $result['error'],
+            'domain_verified_at' => $result['ok'] ? ($est->domain_verified_at ?? now()) : $est->domain_verified_at,
+        ])->save();
+        $back = redirect(route('structure').'#tab-domain');
+
+        return $result['ok']
+            ? $back->with('status', __('النطاق :domain يشير إلى خادمنا وصار مفعّلًا. تصدر شهادة الأمان (HTTPS) تلقائيًا عند أول زيارة.', ['domain' => $est->custom_domain]))
+            : $back->with('warning', $result['error']);
     }
 
     public function establishment(Request $request): RedirectResponse

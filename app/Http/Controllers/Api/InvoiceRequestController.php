@@ -105,8 +105,8 @@ class InvoiceRequestController extends Controller
             'created_at' => $r->created_at?->toIso8601String(), 'processed_at' => $r->processed_at?->toIso8601String(),
             'invoice' => $inv ? [
                 'id' => $inv->id, 'number' => $inv->number, 'total' => (float) $inv->total, 'vat' => (float) $inv->vat,
-                'public_url' => route('invoices.public', $inv->public_token),
-                'pdf_url' => route('invoices.public.pdf', $inv->public_token),
+                'public_url' => \App\Support\StoreDomain::route('invoices.public', $inv->public_token),
+                'pdf_url' => \App\Support\StoreDomain::route('invoices.public.pdf', $inv->public_token),
             ] : null,
         ];
     }

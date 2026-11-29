@@ -93,14 +93,14 @@ class StorefrontController extends Controller
         unset($data['consent']);
         $order = $this->orders->place($store, $data);
 
-        return response()->json(['number' => $order->number, 'url' => route('store.track', $order->public_token)], 201);
+        return response()->json(['number' => $order->number, 'url' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
     }
 
     public function track(string $token): View
     {
         $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
-        return view('store.track', ['order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(route('store.track', $token), 160)]);
+        return view('store.track', ['order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $token), 160)]);
     }
 
     public function cancel(Request $request, string $token): RedirectResponse

@@ -2,7 +2,7 @@
     use App\Models\OnlineOrder;
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
-    $track = route('store.track', $order->public_token);
+    $track = \App\Support\StoreDomain::route('store.track', $order->public_token);
     $wa = '966'.substr($order->customer_phone, 1);
     $waText = __('مرحبًا :name، طلبك :number من :store — :status. تتبّع الطلب: :url', ['name' => $order->customer_name, 'number' => $order->number, 'store' => $order->store->name, 'status' => __(OnlineOrder::STATUSES[$order->status]), 'url' => $track]);
     $reached = array_search($order->status, array_column($order->timeline(), 0), true);

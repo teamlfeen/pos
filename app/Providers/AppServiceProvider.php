@@ -76,6 +76,17 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card));
         \App\Models\GiftCard::updated(fn ($c) => $c->wasChanged(['status', 'expires_on', 'recipient_name']) ? \App\Models\WalletPass::refreshFor($c) : null);
 
+        // على نطاق متجر خاص لا يُحمَّل سجل من منشأة أخرى (المستخدم يُفحص في EnsureDomainUser لتسجيل خروجه برسالة)
+        \Illuminate\Support\Facades\Event::listen('eloquent.retrieved: *', function (string $event, array $models) {
+            $est = \App\Support\StoreDomain::current();
+            $m = $models[0] ?? null;
+            if (! $est || ! $m instanceof \Illuminate\Database\Eloquent\Model || $m instanceof User) {
+                return;
+            }
+            $owner = $m instanceof \App\Models\Establishment ? $m->getKey() : $m->getAttribute('establishment_id');
+            abort_if($owner !== null && (int) $owner !== $est->id, 404);
+        });
+
         // كل صلاحية = Gate باسمها، والقرار من دور المستخدم
         foreach (Role::keys() as $permission) {
             Gate::define($permission, fn (User $user) => $user->hasPermission($permission));

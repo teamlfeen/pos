@@ -29,7 +29,7 @@ class Branch extends Model
             $this->renewMenuToken();
         }
 
-        return route('branch.menu', $this->menu_token);
+        return \App\Support\StoreDomain::route('branch.menu', $this->menu_token);
     }
 
     public function renewMenuToken(): void

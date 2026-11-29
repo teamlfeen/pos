@@ -121,11 +121,11 @@
                 @if ($order->isOpen() && $order->photos->count() < \App\Services\WorkOrderService::MAX_PHOTOS)
                     <div class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                         @if ($order->uploadOpen())
-                            <img src="{{ \App\Support\Barcode::qrDataUri(route('work-orders.upload', $order->upload_token), 160) }}" alt="{{ __('رمز رفع الصور') }}" class="size-28 rounded-lg bg-white p-1">
+                            <img src="{{ \App\Support\Barcode::qrDataUri(\App\Support\StoreDomain::route('work-orders.upload', $order->upload_token), 160) }}" alt="{{ __('رمز رفع الصور') }}" class="size-28 rounded-lg bg-white p-1">
                             <div class="min-w-0 flex-1 text-sm">
                                 <div class="font-semibold">{{ __('ارفع من الهاتف') }}</div>
                                 <p class="text-slate-500">{{ __('امسح الرمز بكاميرا الهاتف، وصوّر، وارفع. تظهر الصور هنا بعد تحديث الصفحة. الرابط صالح حتى :time.', ['time' => $order->upload_expires_at->timezone($tz)->format('H:i')]) }}</p>
-                                <button type="button" class="mt-1 text-xs text-slate-500 underline" onclick="navigator.clipboard?.writeText(@js(route('work-orders.upload', $order->upload_token))); this.textContent = @js(__('نُسخ الرابط'))">{{ __('نسخ الرابط') }}</button>
+                                <button type="button" class="mt-1 text-xs text-slate-500 underline" onclick="navigator.clipboard?.writeText(@js(\App\Support\StoreDomain::route('work-orders.upload', $order->upload_token))); this.textContent = @js(__('نُسخ الرابط'))">{{ __('نسخ الرابط') }}</button>
                             </div>
                         @else
                             <div class="min-w-0 flex-1 text-sm"><div class="font-semibold">{{ __('ارفع من الهاتف') }}</div><p class="text-slate-500">{{ __('رمز QR يمسحه الهاتف ليرفع الصور مباشرة إلى هذا الأمر بلا دخول (صالح ساعتين).') }}</p></div>

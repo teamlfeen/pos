@@ -75,7 +75,7 @@ class WalletPass extends Model
     /** الرابط العام: صفحة بطاقة الهدية الموجودة، أو صفحة بطاقة العميل */
     public function publicUrl(): string
     {
-        return $this->kind === 'gift' ? route('gift-cards.public', $this->giftCard->public_token) : route('wallet.member', $this->serial);
+        return $this->kind === 'gift' ? \App\Support\StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment) : \App\Support\StoreDomain::route('wallet.member', $this->serial, true, $this->establishment);
     }
 
     /**

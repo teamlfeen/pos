@@ -161,7 +161,7 @@ class CashMovement extends Model
     /** رابط السند العام (للعميل/المورد بدون دخول) */
     public function voucherPublicUrl(): ?string
     {
-        return $this->voucher_token ? route('vouchers.public', $this->voucher_token) : null;
+        return $this->voucher_token ? \App\Support\StoreDomain::route('vouchers.public', $this->voucher_token) : null;
     }
 
     /** السندات الفعّالة فقط (بدون الملغية وحركاتها العكسية) */

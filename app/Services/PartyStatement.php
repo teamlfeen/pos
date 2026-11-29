@@ -25,7 +25,7 @@ class PartyStatement
         $rows = collect()
             ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->whereIn('kind', Invoice::SALES_KINDS)->get()->map(fn ($i) => [
                 'date' => $i->issued_at, 'doc' => $i->number, 'branch' => $branches[$i->branch_id] ?? null,
-                'url' => $public ? ($i->public_token ? route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
+                'url' => $public ? ($i->public_token ? \App\Support\StoreDomain::route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
                 'desc' => $i->kind === 'sale' ? __('فاتورة بيع') : __('إشعار دائن'),
                 'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
             ]))

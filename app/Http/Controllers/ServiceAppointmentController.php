@@ -21,7 +21,7 @@ class ServiceAppointmentController extends Controller
     /** الرابط العام الموقّع لكل مركز (بلا انتهاء؛ التوقيع يمنع تخمين مراكز أخرى) */
     public static function url(Location $center): string
     {
-        return URL::signedRoute('book.show', ['location' => $center->public_id]);
+        return \App\Support\StoreDomain::signedRoute('book.show', ['location' => $center->public_id], $center->branch?->establishment);
     }
 
     private function guard(Request $request): User

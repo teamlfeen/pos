@@ -189,7 +189,7 @@ class WorkOrderService
     {
         $order->forceFill(['upload_token' => Str::random(40), 'upload_expires_at' => now()->addHours(2)])->save();
 
-        return route('work-orders.upload', $order->upload_token);
+        return \App\Support\StoreDomain::route('work-orders.upload', $order->upload_token);
     }
 
     /** توقيع العميل على ورقة الموافقة (أو التراجع عنه) */

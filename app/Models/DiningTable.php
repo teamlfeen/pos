@@ -29,7 +29,7 @@ class DiningTable extends Model
     /** رابط قائمة الطعام الذي يحمله رمز QR الطاولة */
     public function menuUrl(): string
     {
-        return route('table.menu', $this->qr_token);
+        return \App\Support\StoreDomain::route('table.menu', $this->qr_token);
     }
 
     /** تجديد الرمز: الرمز المطبوع القديم يتوقف عن العمل */

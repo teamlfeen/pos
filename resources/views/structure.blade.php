@@ -103,6 +103,7 @@
             <button type="button" role="tab" class="tab" data-tab="branches">{{ __('الفروع') }} <span class="tab-count">{{ $branchesAll->count() }}</span></button>
             @php $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count(); @endphp
             <button type="button" role="tab" class="tab" data-tab="documents">{{ __('الوثائق') }} <span @class(['tab-count', '!bg-rose-600 !text-white' => $docAlerts])>{{ $docAlerts ?: $documents->count() }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="domain">{{ __('النطاق') }}@if ($est->custom_domain) <span @class(['tab-count', '!bg-amber-500 !text-white' => ! $est->domain_verified_at])>{{ $est->domain_verified_at ? '✓' : '!' }}</span>@endif</button>
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
             @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
         </div>
@@ -172,6 +173,7 @@
         </section>
 
         @include('org-documents._tab')
+        @include('structure._domain')
 
         <section data-panel="sales" role="tabpanel" hidden>
             <div class="grid gap-4 md:grid-cols-2">

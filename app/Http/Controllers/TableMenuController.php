@@ -26,7 +26,7 @@ class TableMenuController extends Controller
     public function show(Request $request, string $token): View|RedirectResponse
     {
         $table = $this->table($token);
-        if ($back = $this->switchLang($request, route('table.menu', $token))) {
+        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('table.menu', $token))) {
             return $back;
         }
 
@@ -39,7 +39,7 @@ class TableMenuController extends Controller
         self::locale($request);
         $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
         abort_unless(RestaurantOrders::branchOn($branch), 404);
-        if ($back = $this->switchLang($request, route('branch.menu', $token))) {
+        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $token))) {
             return $back;
         }
 

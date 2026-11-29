@@ -190,7 +190,7 @@ class SmartReorder
             return null;
         }
         $text = "السلام عليكم، مرفق أمر الشراء {$po->number} من {$po->branch->establishment->name}"
-            .($po->expected_on ? ' — التسليم المطلوب '.$po->expected_on->toDateString() : '').":\n".route('purchase-orders.public', $po->public_token);
+            .($po->expected_on ? ' — التسليم المطلوب '.$po->expected_on->toDateString() : '').":\n".\App\Support\StoreDomain::route('purchase-orders.public', $po->public_token);
 
         return 'https://wa.me/'.preg_replace('/^0/', '966', $phone).'?text='.rawurlencode($text);
     }

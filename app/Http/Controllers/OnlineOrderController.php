@@ -65,7 +65,7 @@ class OnlineOrderController extends Controller
             'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
-            'trackQr' => Barcode::qrDataUri(route('store.track', $order->public_token), 140),
+            'trackQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $order->public_token), 140),
         ]);
     }
 

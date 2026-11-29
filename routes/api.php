@@ -15,6 +15,10 @@ use App\Http\Controllers\StoreIntegrationController;
 use Illuminate\Support\Facades\Route;
 
 // إشعارات المتاجر الخارجية (زد، سلة): الرمز السري في الرابط
+// Caddy (on_demand_tls ask) يسأل قبل إصدار شهادة: 200 لنطاق مفعّل لمتجر، وإلا 404 فلا تُصدر شهادة لنطاق غريب
+Route::get('/caddy/ask', fn (\Illuminate\Http\Request $request) => \App\Support\StoreDomain::establishmentFor(\App\Support\StoreDomain::normalize($request->query('domain')))
+    ? response('ok') : response('unknown', 404))->middleware('throttle:120,1')->name('caddy.ask');
+
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 

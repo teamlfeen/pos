@@ -196,7 +196,7 @@ class Quotation extends Model
             $phone = '966'.substr($phone, 1);
         }
         $title = $this->order_number ? __('أمر البيع') : __('عرض السعر');
-        $text = __("مرحبًا :customer،\n:title :number بمبلغ :amount ر.س\n:url", ['customer' => $this->customerName(), 'title' => $title, 'number' => $this->displayNumber(), 'amount' => number_format((float) $this->total, 2), 'url' => route('quotations.public', $this->public_token)]);
+        $text = __("مرحبًا :customer،\n:title :number بمبلغ :amount ر.س\n:url", ['customer' => $this->customerName(), 'title' => $title, 'number' => $this->displayNumber(), 'amount' => number_format((float) $this->total, 2), 'url' => \App\Support\StoreDomain::route('quotations.public', $this->public_token)]);
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

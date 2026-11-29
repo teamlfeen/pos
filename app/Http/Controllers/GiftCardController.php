@@ -133,7 +133,7 @@ class GiftCardController extends Controller
         return view('gift-cards.show', [
             'card' => $giftCard->load('party', 'branch', 'user', 'invoice'),
             'transactions' => $giftCard->transactions()->with('invoice:id,public_id,number,kind', 'movement.financialAccount', 'movement.terminal', 'user:id,public_id,name', 'branch:id,public_id,code')->get(),
-            'publicUrl' => route('gift-cards.public', $giftCard->public_token),
+            'publicUrl' => \App\Support\StoreDomain::route('gift-cards.public', $giftCard->public_token),
             ...$this->payOptions($request),
         ]);
     }
@@ -219,7 +219,7 @@ class GiftCardController extends Controller
             'cards' => $cards->map(fn (GiftCard $c) => [
                 'card' => $c,
                 'barcode' => Barcode::code128DataUri($c->code, 46),
-                'qr' => Barcode::qrDataUri(route('gift-cards.public', $c->public_token), 150),
+                'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('gift-cards.public', $c->public_token), 150),
             ]),
             'est' => $est, 'format' => $format, 'forPdf' => $pdf, 'title' => $title,
             // الشعار وحجمه من إعدادات الفاتورة المطبوعة، فتحمل البطاقة هوية المنشأة نفسها

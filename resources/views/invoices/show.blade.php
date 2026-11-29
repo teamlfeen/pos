@@ -226,7 +226,7 @@
                 <div>
                     <label class="label">{{ __('الرابط العام للعميل') }}</label>
                     <div class="flex gap-2">
-                        <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
+                        <input id="plink" readonly value="{{ \App\Support\StoreDomain::route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
                         <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
                     </div>
                     <button type="button" class="mt-2 inline-block text-sm text-emerald-600" data-wa-pdf="{{ json_encode(['phone' => preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)), 'text' => \App\Http\Controllers\PosController::shareText($invoice), 'file' => route('invoices.pdf', [$invoice, 'format' => 'a4']), 'download' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]), 'name' => $invoice->number.'.pdf'], JSON_UNESCAPED_UNICODE) }}">{{ __('إرسال PDF عبر واتساب') }}</button>
@@ -251,7 +251,7 @@
                 </div>
                 <div @class(['grid gap-3 pt-3', 'grid-cols-2' => ! $taxFree])>
                     @unless ($taxFree)<div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR الزكاة والضريبة') }}</div></div>@endunless
-                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR رابط الفاتورة') }}</div></div>
+                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR رابط الفاتورة') }}</div></div>
                 </div>
                 <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
             </div>

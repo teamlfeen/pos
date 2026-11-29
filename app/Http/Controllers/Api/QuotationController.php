@@ -95,8 +95,8 @@ class QuotationController extends Controller
             'subtotal' => (float) $q->subtotal, 'discount' => (float) $q->discount, 'vat' => (float) $q->vat, 'total' => (float) $q->total,
             'notes' => $q->notes,
             'accepted_at' => $q->accepted_at?->toIso8601String(), 'accepted_via' => $q->accepted_via,
-            'public_url' => $public ? route('quotations.public', $q->public_token) : null,
-            'pdf_url' => $public ? route('quotations.public.pdf', $q->public_token) : null,
+            'public_url' => $public ? \App\Support\StoreDomain::route('quotations.public', $q->public_token) : null,
+            'pdf_url' => $public ? \App\Support\StoreDomain::route('quotations.public.pdf', $q->public_token) : null,
             'whatsapp_url' => $public ? $q->whatsappUrl() : null,
             'items' => $items ? $q->items->map(fn ($i) => [
                 'product_id' => $i->product_id, 'name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity,

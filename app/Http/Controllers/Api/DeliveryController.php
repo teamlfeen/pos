@@ -109,7 +109,7 @@ class DeliveryController extends Controller
             'in_custody' => $o->inCustody(), 'settled' => (bool) $o->driver_settlement_id,
             'can_pickup' => in_array($o->status, ['accepted', 'ready'], true),
             'can_deliver' => $o->status === 'out_for_delivery',
-            'invoice' => $o->invoice ? ['number' => $o->invoice->number, 'url' => route('invoices.public', $o->invoice->public_token)] : null,
+            'invoice' => $o->invoice ? ['number' => $o->invoice->number, 'url' => \App\Support\StoreDomain::route('invoices.public', $o->invoice->public_token)] : null,
         ];
     }
 }

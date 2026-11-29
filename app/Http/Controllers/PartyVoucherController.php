@@ -127,7 +127,7 @@ class PartyVoucherController extends Controller
             'v' => $voucher, 'party' => $voucher->party, 'est' => $voucher->party->establishment, 'public' => $public,
             'width' => (int) $request->query('width') === 58 ? 58 : 80,
             'links' => $public
-                ? ['a4' => route('vouchers.public', $voucher->voucher_token), 'thermal' => route('vouchers.public', [$voucher->voucher_token, 'format' => 'thermal']), 'pdf' => route('vouchers.public', [$voucher->voucher_token, 'format' => 'pdf'])]
+                ? ['a4' => \App\Support\StoreDomain::route('vouchers.public', $voucher->voucher_token), 'thermal' => \App\Support\StoreDomain::route('vouchers.public', [$voucher->voucher_token, 'format' => 'thermal']), 'pdf' => \App\Support\StoreDomain::route('vouchers.public', [$voucher->voucher_token, 'format' => 'pdf'])]
                 : ['a4' => route('vouchers.show', $voucher), 'thermal' => route('vouchers.show', [$voucher, 'format' => 'thermal']), 'pdf' => route('vouchers.show', [$voucher, 'format' => 'pdf'])],
         ];
         if ($format === 'thermal') {

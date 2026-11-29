@@ -23,6 +23,8 @@ class Establishment extends Model
             'addons' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
+            'domain_verified_at' => 'datetime',
+            'domain_checked_at' => 'datetime',
         ];
     }
 

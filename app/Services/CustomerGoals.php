@@ -247,7 +247,7 @@ class CustomerGoals
                     : __('مبروك! اكتملت بطاقة أختامك (:goal)، وهذه هديتك.', ['goal' => self::amountLabel($g)])], $user)->first();
             CustomerGoalReward::create($row + ['amount' => $g['reward'], 'gift_card_id' => $card->id]);
 
-            return ['type' => 'voucher', 'amount' => $g['reward'], 'code' => $card->code, 'url' => route('gift-cards.public', $card->public_token)];
+            return ['type' => 'voucher', 'amount' => $g['reward'], 'code' => $card->code, 'url' => \App\Support\StoreDomain::route('gift-cards.public', $card->public_token)];
         }
         app(Loyalty::class)->goalPoints($party, (int) $g['reward'], $note, $user);
         CustomerGoalReward::create($row + ['points' => (int) $g['reward']]);
