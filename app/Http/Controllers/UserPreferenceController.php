@@ -40,7 +40,7 @@ class UserPreferenceController extends Controller
         return back();
     }
 
-    /** شعار المنشأة (المرفوع في إعدادات الفاتورة) لأيقونة التبويب والقائمة الجانبية */
+    /** شعار المنشأة (المرفوع في بيانات المنشأة) لأيقونة التبويب والقائمة الجانبية */
     public function brandLogo(Request $request): \Symfony\Component\HttpFoundation\Response
     {
         $path = $request->user()->establishment?->settings['invoice']['logo'] ?? null;

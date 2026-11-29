@@ -21,7 +21,7 @@ class Images
         ];
     }
 
-    /** شعار المنشأة المرفوع (إعدادات الفاتورة) إن وُجد */
+    /** شعار المنشأة المرفوع (نافذة بيانات المنشأة) إن وُجد */
     private static function storeLogo(Establishment $est): ?string
     {
         $logo = $est->settings['invoice']['logo'] ?? null;

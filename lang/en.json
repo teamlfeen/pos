@@ -5782,7 +5782,7 @@
     "شعار المنشأة": "Business logo",
     "الشعار": "Logo",
     "حذف الشعار": "Remove logo",
-    "PNG أو JPG حتى 1 ميجابايت. يظهر في وسط رأس فاتورة A4 وأعلى الإيصال الحراري، والأفضل خلفية بيضاء.": "PNG or JPG up to 1 MB. Shown in the centre of the A4 invoice header and at the top of the thermal receipt; a white background works best.",
+    "PNG أو JPG حتى 1 ميجابايت، والأفضل خلفية بيضاء أو شفافة. يظهر في الفاتورة وبطاقة المحفظة وأيقونة النظام.": "PNG or JPG up to 1 MB; a white or transparent background works best. Shown on invoices, the wallet card and the app icon.",
     "مشاركة PDF": "Share PDF",
     "إنشاء حساب دخول جديد": "Create a new login account",
     "بريد الدخول": "Login email",

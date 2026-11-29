@@ -1,5 +1,6 @@
+@php($estLogo = \App\Support\InvoiceTerms::logoUri(auth()->user()->establishment->settings['invoice']['logo'] ?? null))
 {{-- نافذة بيانات المنشأة: openForm('dlg-est', $est->formValues(), route('manage.establishment')) — في الهيكل وصفحة الربط الضريبي --}}
-<x-form-dialog id="dlg-est" :label="__('المنشأة')" :action="route('manage.establishment')" wide :tabs="true">
+<x-form-dialog id="dlg-est" :label="__('المنشأة')" :action="route('manage.establishment')" wide :tabs="true" multipart>
     <div class="fd-sec">{{ __('البيانات') }}</div>
     <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
@@ -7,6 +8,14 @@
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
     <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('شعار المنشأة') }}</label>
+        <div class="flex items-center gap-3">
+            @if ($estLogo)<img src="{{ $estLogo }}" alt="{{ __('الشعار') }}" class="h-14 max-w-40 rounded-lg border border-slate-200 bg-white object-contain p-1 dark:border-slate-700">@endif
+            <input type="file" name="logo" accept="image/png,image/jpeg" class="input">
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('PNG أو JPG حتى 1 ميجابايت، والأفضل خلفية بيضاء أو شفافة. يظهر في الفاتورة وبطاقة المحفظة وأيقونة النظام.') }}</p>
+        @if ($estLogo)<label class="mt-1 flex items-center gap-2 text-sm"><input type="hidden" name="remove_logo" value="0"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار') }}</label>@endif
+    </div>
     <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
     <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>

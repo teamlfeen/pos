@@ -43,10 +43,10 @@ class InvoiceBrandingTest extends TestCase
 
     public function test_owner_uploads_logo_and_footer_printed_on_thermal_and_a4(): void
     {
-        $this->actingAs($this->owner)->put(route('manage.invoice-settings'), [
-            'position' => 'front', 'thermal' => 1, 'footer' => 'تضامنًا مع أهلنا — عرض الجمعة 20%',
-            'logo' => UploadedFile::fake()->image('logo.png', 300, 120),
+        $this->actingAs($this->owner)->put(route('manage.establishment'), [
+            'name' => $this->owner->establishment->name, 'logo' => UploadedFile::fake()->image('logo.png', 300, 120),
         ])->assertRedirect();
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'footer' => 'تضامنًا مع أهلنا — عرض الجمعة 20%'])->assertRedirect();
         $path = $this->owner->establishment->fresh()->settings['invoice']['logo'];
         Storage::disk('local')->assertExists($path);
 
@@ -57,10 +57,13 @@ class InvoiceBrandingTest extends TestCase
         }
         $this->assertStringStartsWith('%PDF', $this->get(route('invoices.pdf', [$invoice, 'format' => '80']))->getContent());
 
-        // حفظ الإعدادات بلا ملف يُبقي الشعار، وخيار الحذف يزيله
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1])->assertRedirect();
+        // حفظ بيانات المنشأة بلا ملف يُبقي الشعار وإعدادات الفاتورة، وخيار الحذف يزيله
+        $name = $this->owner->establishment->name;
+        $this->put(route('manage.establishment'), ['name' => $name])->assertRedirect();
         Storage::disk('local')->assertExists($path);
-        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'thermal' => 1, 'remove_logo' => 1])->assertRedirect();
+        $this->assertSame('تضامنًا مع أهلنا — عرض الجمعة 20%', $this->owner->establishment->fresh()->settings['invoice']['footer']);
+        $this->get(route('structure'))->assertOk()->assertSee('name="logo"', false)->assertSee('enctype="multipart/form-data"', false);
+        $this->put(route('manage.establishment'), ['name' => $name, 'remove_logo' => 1])->assertRedirect();
         Storage::disk('local')->assertMissing($path);
         $this->assertNull($this->owner->establishment->fresh()->settings['invoice']['logo']);
     }

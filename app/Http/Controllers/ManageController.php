@@ -130,6 +130,8 @@ class ManageController extends Controller
             'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
             'address.business_category_en' => ['nullable', 'string', 'max:60', 'regex:/^[\x20-\x7E]+$/'],
             'address.note' => ['nullable', 'string', 'max:200'],
+            'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:1024'],
+            'remove_logo' => ['boolean'],
         ], [
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
             'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
@@ -139,9 +141,28 @@ class ManageController extends Controller
         if (! empty($address['short_address'])) {
             $address['short_address'] = strtoupper($address['short_address']);
         }
-        $est->update(['address' => $address] + $data);
+        unset($data['logo'], $data['remove_logo']);
+        $est->update(['address' => $address, 'settings' => $this->withLogo($request, $est)] + $data);
 
         return back()->with('status', __('تم حفظ بيانات المنشأة.'));
+    }
+
+    /** شعار المنشأة (settings.invoice.logo): ملف جديد يستبدل القديم، وremove_logo يحذفه */
+    private function withLogo(Request $request, \App\Models\Establishment $est): array
+    {
+        $settings = $est->settings ?? [];
+        $logo = $settings['invoice']['logo'] ?? null;
+        if ($logo && ($request->boolean('remove_logo') || $request->hasFile('logo'))) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($logo);
+            $logo = null;
+        }
+        if ($request->hasFile('logo')) {
+            $file = $request->file('logo');
+            $logo = $file->storeAs('logos', 'est-'.$est->id.'-'.time().'.'.($file->extension() === 'png' ? 'png' : 'jpg'), 'local');
+        }
+        $settings['invoice'] = array_merge($settings['invoice'] ?? [], ['logo' => $logo]);
+
+        return $settings;
     }
 
     /** إعدادات البيع والميزان (منفصلة عن بيانات المنشأة) */
@@ -183,8 +204,6 @@ class ManageController extends Controller
         $data = $request->validate([
             'closing' => ['nullable', 'string', 'max:300'],
             'footer' => ['nullable', 'string', 'max:500'],
-            'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:1024'],
-            'remove_logo' => ['boolean'],
             'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
@@ -196,15 +215,8 @@ class ManageController extends Controller
             ->map(fn ($t) => ['title' => trim((string) ($t['title'] ?? '')) ?: null, 'text' => trim((string) ($t['text'] ?? ''))])
             ->filter(fn ($t) => $t['text'] !== '')->values()->all();
         $est = $request->user()->establishment;
+        // الشعار يُرفع من نافذة بيانات المنشأة، فيبقى كما هو هنا
         $logo = $est->settings['invoice']['logo'] ?? null;
-        if ($logo && ($request->boolean('remove_logo') || $request->hasFile('logo'))) {
-            \Illuminate\Support\Facades\Storage::disk('local')->delete($logo);
-            $logo = null;
-        }
-        if ($request->hasFile('logo')) {
-            $file = $request->file('logo');
-            $logo = $file->storeAs('logos', 'est-'.$est->id.'-'.time().'.'.($file->extension() === 'png' ? 'png' : 'jpg'), 'local');
-        }
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => [
             'closing' => trim((string) ($data['closing'] ?? '')) ?: null,
             'footer' => trim((string) ($data['footer'] ?? '')) ?: null,

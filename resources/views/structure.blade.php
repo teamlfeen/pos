@@ -20,9 +20,12 @@
 <x-layouts.app :title="__('المنشأة والفروع')">
     <div class="card mb-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold">{{ $est->name }}</h2>
-                <div class="text-sm text-slate-500">{{ $est->name_en }}</div>
+            <div class="flex items-center gap-3">
+                @if ($invoiceTerms['logo'])<img src="{{ $invoiceTerms['logo'] }}" alt="{{ __('الشعار') }}" class="h-12 max-w-32 rounded-lg border border-slate-200 bg-white object-contain p-1 dark:border-slate-700">@endif
+                <div>
+                    <h2 class="text-xl font-bold">{{ $est->name }}</h2>
+                    <div class="text-sm text-slate-500">{{ $est->name_en }}</div>
+                </div>
             </div>
             <dl class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
                 <dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd class="tabular-nums">{{ $est->vat_number }}</dd>
@@ -133,20 +136,12 @@
 
         {{-- الرسالة الختامية وشروط الفاتورة: بنود متعددة، تُطبع في الوجه أو الظهر --}}
         <section data-panel="invoice" role="tabpanel" hidden>
-            <form method="POST" action="{{ route('manage.invoice-settings') }}" class="space-y-4" id="invoiceTermsForm" enctype="multipart/form-data">
+            <form method="POST" action="{{ route('manage.invoice-settings') }}" class="space-y-4" id="invoiceTermsForm">
                 @csrf @method('PUT')
                 <fieldset @disabled(! $isOwner) class="space-y-4">
                 <div class="grid gap-4 md:grid-cols-2">
                     <div><label class="label">{{ __('الرسالة الختامية') }}</label><input name="closing" class="input" maxlength="300" value="{{ $est->settings['invoice']['closing'] ?? '' }}" placeholder="{{ __(\App\Support\InvoiceTerms::DEFAULT_CLOSING) }}"><p class="mt-1 text-xs text-slate-500">{{ __('تظهر في آخر الفاتورة قبل الشروط.') }}</p></div>
                     <div><label class="label">{{ __('رسالة التذييل (اختيارية)') }}</label><textarea name="footer" class="input" rows="2" maxlength="500" placeholder="{{ __('مثل: رسالة تضامن، أو إعلان عن عرض أو فرع جديد') }}">{{ $invoiceTerms['footer'] }}</textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في آخر الفاتورة الحرارية وA4 تحت الرسالة الختامية.') }}</p></div>
-                    <div><label class="label">{{ __('شعار المنشأة') }}</label>
-                        <div class="flex items-center gap-3">
-                            @if ($invoiceTerms['logo'])<img src="{{ $invoiceTerms['logo'] }}" alt="{{ __('الشعار') }}" class="h-14 max-w-40 rounded-lg border border-slate-200 bg-white object-contain p-1 dark:border-slate-700">@endif
-                            <input type="file" name="logo" accept="image/png,image/jpeg" class="input">
-                        </div>
-                        <p class="mt-1 text-xs text-slate-500">{{ __('PNG أو JPG حتى 1 ميجابايت. يظهر في وسط رأس فاتورة A4 وأعلى الإيصال الحراري، والأفضل خلفية بيضاء.') }}</p>
-                        @if ($invoiceTerms['logo'])<label class="mt-1 flex items-center gap-2 text-sm"><input type="hidden" name="remove_logo" value="0"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار') }}</label>@endif
-                    </div>
                     <div><label class="label">{{ __('مكان طباعة الشروط في فاتورة A4') }}</label>
                         <div class="flex flex-wrap gap-2">
                             @foreach (\App\Support\InvoiceTerms::POSITIONS as $k => $l)
