@@ -57,7 +57,7 @@ class WebPagesTest extends TestCase
         $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');
         $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
         $this->get('/customers?tab=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
-        $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات');
+        $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('data-cols="accounts"', false)->assertSee('الآيبان / الرقم'); // جدول لا بطاقات
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
         $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
     }

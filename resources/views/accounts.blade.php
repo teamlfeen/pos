@@ -15,21 +15,30 @@
         <div class="mb-3 flex items-center justify-between">
             <p class="text-sm text-slate-500">{{ __('تُسجَّل كل حركة واردة أو صادرة على حساب: النقد على حساب نقدية الصندوق، والشبكة على حساب الجهاز، والتحويل على الحساب المختار.') }}</p>
         </div>
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ($accounts as $a)
-                <div class="card">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="font-bold">{{ $a->name }}</div>
-                            <div class="text-xs text-slate-500">{{ __(\App\Models\FinancialAccount::LABELS[$a->type]) }}@unless ($a->isCheque() || $a->custodian_id) · {{ $a->branchScopeLabel() }}@endunless @unless ($a->is_active)· {{ __('موقوف') }}@endunless</div>
-                        </div>
-                        @if ($a->isCheque())<a href="{{ route('cheques.index', ['dir' => $a->type === 'cheque_in' ? 'in' : 'out']) }}" class="text-sm text-slate-500 hover:underline">{{ __('الشيكات') }}</a>
-                        @elseif ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"]) + ["all_branches" => (int) $a->all_branches]) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>{{ __('تعديل') }}</button>@endif
-                    </div>
-                    <div class="mt-3 text-2xl font-bold tabular-nums">{{ number_format((float) $a->balance, 2) }}</div>
-                    @if ($a->iban)<div class="mt-1 text-xs text-slate-500" dir="ltr">{{ $a->iban }}</div>@endif
-                </div>
-            @endforeach
+        {{-- جدول (طلب حسن: جدول بدل البطاقات) --}}
+        <div class="card overflow-x-auto">
+            <table class="table" data-cols="accounts">
+                <thead><tr><th>{{ __('الحساب') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الآيبان / الرقم') }}</th><th>{{ __('الحالة') }}</th><th class="text-end">{{ __('الرصيد') }}</th><th></th></tr></thead>
+                <tbody>
+                    @forelse ($accounts as $a)
+                        <tr>
+                            <td class="whitespace-nowrap font-semibold">{{ $a->name }}</td>
+                            <td class="whitespace-nowrap text-slate-500">{{ __(\App\Models\FinancialAccount::LABELS[$a->type]) }}</td>
+                            <td class="whitespace-nowrap text-slate-500">@unless ($a->isCheque() || $a->custodian_id){{ $a->branchScopeLabel() }}@else — @endunless</td>
+                            <td class="whitespace-nowrap text-xs text-slate-500" dir="ltr">{{ $a->iban ?: ($a->account_number ?: '—') }}</td>
+                            <td>@if ($a->is_active)<span class="badge badge-ok">{{ __('مفعّل') }}</span>@else<span class="badge badge-warn">{{ __('موقوف') }}</span>@endif</td>
+                            <td class="whitespace-nowrap text-end font-bold tabular-nums {{ (float) $a->balance < 0 ? 'text-rose-600' : '' }}"><span dir="ltr">{{ number_format((float) $a->balance, 2) }}</span></td>
+                            <td class="whitespace-nowrap text-end">
+                                @if ($a->isCheque())<a href="{{ route('cheques.index', ['dir' => $a->type === 'cheque_in' ? 'in' : 'out']) }}" class="text-sm text-slate-500 hover:underline">{{ __('الشيكات') }}</a>
+                                @elseif ($canOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-account", {{ json_encode($a->only(["type", "name", "bank_name", "iban", "account_number", "branch_id", "is_active"]) + ["all_branches" => (int) $a->all_branches]) }}, "{{ route('manage.update', ['account', $a->id]) }}")'>{{ __('تعديل') }}</button>@endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="py-8 text-center text-slate-500">{{ __('لا توجد حسابات بعد.') }}</td></tr>
+                    @endforelse
+                </tbody>
+                <tfoot><tr class="font-bold"><td colspan="5">{{ __('الإجمالي') }}</td><td class="text-end tabular-nums"><span dir="ltr">{{ number_format($accounts->sum(fn ($a) => (float) $a->balance), 2) }}</span></td><td></td></tr></tfoot>
+            </table>
         </div>
     </section>
 
