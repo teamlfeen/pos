@@ -6,7 +6,7 @@
 {{-- صلاحية البطاقة: مدد جاهزة، وآخرها «تاريخ محدد» يُظهر الحقل ويفتح التقويم (datepicker.js يفتحه بالنقر) — $px بادئة المعرّفات --}}
 <div data-validity>
     <label class="label" for="{{ $px }}-validity">{{ __('الصلاحية') }}</label>
-    <select id="{{ $px }}-validity" name="validity" class="input" data-on-open onchange="const box = this.closest('[data-validity]'), d = box.querySelector('[name=expires_on]'), custom = this.value === 'custom'; box.querySelector('[data-custom]').hidden = !custom; d.required = custom; if (custom) setTimeout(() => { d.focus(); d.click() }); else d.value = ''"">
+    <select id="{{ $px }}-validity" name="validity" class="input" data-on-open onchange="const box = this.closest('[data-validity]'), d = box.querySelector('[name=expires_on]'), custom = this.value === 'custom'; box.querySelector('[data-custom]').hidden = !custom; d.required = custom; if (custom) setTimeout(() => { d.focus(); d.click() }); else d.value = ''">
         <option value="">{{ $months ? __('الافتراضي (:months شهرًا)', ['months' => $months]) : __('الافتراضي (بدون انتهاء)') }}</option>
         @foreach (GiftCardService::VALIDITY_MONTHS as $m)@continue($m === $months)<option value="{{ $m }}" @selected(old('validity') === (string) $m)>{{ __($labels[$m] ?? $m) }}</option>@endforeach
         @if ($months)<option value="none" @selected(old('validity') === 'none')>{{ __('بدون انتهاء') }}</option>@endif
