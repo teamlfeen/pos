@@ -6452,5 +6452,20 @@
     "مبيعات كل طاولة في الصالة: عدد الطلبات والأشخاص ومتوسط الشخص.": "Sales of each dining table: orders, guests and average per guest.",
     "الطاولة": "Table",
     "سفري وتوصيل وبيع مباشر": "Takeaway, delivery and direct sales",
-    "متوسط الشخص": "Avg per guest"
+    "متوسط الشخص": "Avg per guest",
+    "تقسيم الحساب": "Split bill",
+    "دفع جزء من الطلب بفاتورة مستقلة": "Pay part of the order with a separate invoice",
+    "إلغاء التقسيم": "Cancel split",
+    "طريقة التقسيم": "Split method",
+    "حسب الأصناف": "By items",
+    "بالتساوي": "Equally",
+    "اختر ما يدفعه هذا الشخص الآن، ويبقى الباقي مفتوحًا على الطلب.": "Choose what this person pays now. The rest stays open on the order.",
+    "عدد الحصص المتبقية": "Remaining shares",
+    "إنقاص": "Decrease",
+    "تُدفع حصة واحدة الآن، وكل صنف يُقسم على عدد الحصص. والحصة الأخيرة تدفع ما بقي كاملًا.": "One share is paid now, and each item is divided by the number of shares. The last share pays everything left.",
+    "المبلغ الآن": "Amount now",
+    "متابعة الدفع": "Continue to payment",
+    "تقسيم الحساب يكون لطلب محفوظ. أرسله إلى المطبخ أولًا.": "Only a saved order can be split. Send it to the kitchen first.",
+    "أصناف الدفع لا تطابق أصناف الطلب. افتح الطلب من «الطاولات» مرة أخرى.": "The paid items do not match the order items. Open the order from “Tables” again.",
+    "«:name» ليس في الطلب رقم :n بهذه الكمية. افتح الطلب من «الطاولات» مرة أخرى.": "“:name” is not in order #:n with this quantity. Open the order from “Tables” again."
 }

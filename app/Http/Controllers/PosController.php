@@ -666,6 +666,7 @@ class PosController extends Controller
             'restaurant' => ['nullable', 'array'],
             'restaurant.order_id' => ['nullable', 'integer'],
             'restaurant.revision' => ['nullable', 'integer'],
+            'restaurant.split' => ['nullable', 'boolean'],
             'restaurant.service' => ['required_with:restaurant', Rule::in(array_keys(RestaurantOrder::SERVICES))],
             'restaurant.table_id' => ['nullable', 'integer'],
             'restaurant.guests' => ['nullable', 'integer', 'min:1', 'max:500'],

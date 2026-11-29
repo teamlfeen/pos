@@ -2533,7 +2533,7 @@
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
         });
-        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

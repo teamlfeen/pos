@@ -57,17 +57,71 @@ class RestaurantOrders
             if ($order) {
                 $this->assertOpen($order, $data['revision'] ?? null);
             }
+            if (! empty($data['split'])) {
+                $order ?? throw ValidationException::withMessages(['order' => __('تقسيم الحساب يكون لطلب محفوظ. أرسله إلى المطبخ أولًا.')]);
+
+                return $this->settlePart($invoice, $order, $data['items'] ?? []);
+            }
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data + ['party_id' => $invoice->party_id]);
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items'] ?? []);
-            $order->fill(['items' => $items, 'total' => $invoice->total, 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
+            $order->fill(['items' => $items, 'total' => round((float) $order->paid + (float) $invoice->total, 2), 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
             $order->save();
-            $invoice->forceFill(['meta' => array_merge($invoice->meta ?? [], ['restaurant' => [
-                'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
-            ]])])->save();
+            $this->stamp($invoice, $order);
 
             return $this->ticket($order, $ticketLines, $user);
         });
+    }
+
+    /**
+     * دفع جزء من الطلب (تقسيم الحساب): سطور الفاتورة تُطرح من الطلب بمفتاحها، والباقي يبقى مفتوحًا على طاولته.
+     * ما دُفع وصل المطبخ مسبقًا فلا تذكرة، والفاتورة التي تدفع آخر ما في الطلب تغلقه.
+     *
+     * @return list<KitchenTicket>
+     */
+    private function settlePart(Invoice $invoice, RestaurantOrder $order, array $lines): array
+    {
+        // سطور الطلب المدفوعة هي سطور الفاتورة نفسها (بملاحظة المطبخ التي لا تحملها الفاتورة)
+        $sum = fn ($rows, $pid, $qty) => collect($rows)->groupBy($pid)->map(fn ($g) => round($g->sum($qty), 3))->sortKeys()->all();
+        if (! $lines || $sum($lines, fn ($l) => (int) $l['product_id'], fn ($l) => (float) $l['quantity']) != $sum($invoice->items()->get(), 'product_id', fn ($i) => (float) $i->quantity)) {
+            throw ValidationException::withMessages(['items' => __('أصناف الدفع لا تطابق أصناف الطلب. افتح الطلب من «الطاولات» مرة أخرى.')]);
+        }
+        $left = collect($order->items)->keyBy('key')->all();
+        foreach ($this->diff($order->establishment_id, [], $lines)[0] as $p) {
+            $have = (float) ($left[$p['key']]['quantity'] ?? 0);
+            if ($p['quantity'] - $have > 0.0005) {
+                throw ValidationException::withMessages(['items' => __('«:name» ليس في الطلب رقم :n بهذه الكمية. افتح الطلب من «الطاولات» مرة أخرى.', ['name' => $p['name'], 'n' => $order->number])]);
+            }
+            $q = round($have - $p['quantity'], 3);
+            if ($q < 0.0005) {
+                unset($left[$p['key']]);
+
+                continue;
+            }
+            if (! empty($left[$p['key']]['discount'])) { // خصم السطر مبلغ على كميته كلها، فيبقى منه نصيب الباقي
+                $left[$p['key']]['discount'] = round($left[$p['key']]['discount'] * $q / $have, 2);
+            }
+            $left[$p['key']]['quantity'] = $q;
+            $left[$p['key']]['sent'] = round(min($q, (float) ($left[$p['key']]['sent'] ?? $q)), 3);
+        }
+        $paid = round((float) $order->paid + (float) $invoice->total, 2);
+        $order->fill($left
+            ? ['items' => array_values($left), 'paid' => $paid, 'total' => max(0, round((float) $order->total - (float) $invoice->total, 2))]
+            : ['items' => [], 'paid' => $paid, 'total' => $paid, 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now()]);
+        $order->revision++;
+        $order->save();
+        $this->stamp($invoice, $order, true);
+
+        return [];
+    }
+
+    /** الفاتورة تحمل طلبها (للتقارير والطباعة)، وفواتير الحساب المقسّم تُعلَّم «جزء من الحساب» */
+    private function stamp(Invoice $invoice, RestaurantOrder $order, bool $part = false): void
+    {
+        $invoice->forceFill(['restaurant_order_id' => $order->id, 'meta' => array_merge($invoice->meta ?? [], ['restaurant' => array_filter([
+            'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
+            'part' => $part ?: null,
+        ], fn ($v) => $v !== null)])])->save();
     }
 
     /** إلغاء الطلب المفتوح: ما وصل المطبخ يُلغى بتذكرة، والطاولة تفرغ */

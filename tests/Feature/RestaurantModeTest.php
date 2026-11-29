@@ -341,4 +341,75 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($retail)->get(route('reports.index'))->assertDontSee('المبيعات حسب نوع الطلب');
         $this->actingAs($retail)->get(route('reports.show', 'sales-by-service'))->assertNotFound();
     }
+
+    public function test_splitting_the_bill_pays_part_and_keeps_the_rest_open(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 3, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 2]], ['guests' => 3])->assertCreated();
+        $order = $this->lastOrder();
+        $sent = $this->tickets()->count();
+        $pay = fn (array $items, RestaurantOrder $o, array $over = []) => $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => array_map(fn ($i) => array_diff_key($i, ['note' => 1]), $items), 'payments' => [['method' => 'cash', 'amount' => 500]],
+            'restaurant' => $over + ['split' => true, 'order_id' => $o->id, 'revision' => $o->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'guests' => 3, 'items' => $items],
+        ]);
+
+        // الشخص الأول: برجر وعصير، والباقي يبقى مفتوحًا على الطاولة ولا يصل المطبخ شيء
+        $first = $pay([['product_id' => $this->burger->id, 'quantity' => 1, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 1]], $order)->assertCreated();
+        $order->refresh();
+        $inv1 = Invoice::where('number', $first->json('number'))->firstOrFail();
+        $this->assertSame('open', $order->status);
+        $this->assertSame($sent, $this->tickets()->count());
+        $this->assertEquals([2, 1], array_column($order->items, 'quantity'));
+        $this->assertEquals([2, 1], array_column($order->items, 'sent'));
+        $this->assertEquals((float) $inv1->total, (float) $order->paid);
+        $this->assertSame($order->id, $inv1->restaurant_order_id);
+        $this->assertTrue($inv1->meta['restaurant']['part']);
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonPath('tables.0.order_id', $order->id)->assertJsonPath('orders.0.paid', fn ($v) => abs($v - $inv1->total) < 0.001);
+        $this->actingAs($this->owner)->get(route('invoices.print', $inv1))->assertOk()->assertSee('جزء من الحساب');
+
+        // لا يُدفع أكثر مما بقي، ولا صنف ليس في الطلب، ولا أصناف تخالف الفاتورة
+        $before = Invoice::count();
+        $pay([['product_id' => $this->juice->id, 'quantity' => 2]], $order)->assertStatus(422)->assertJsonValidationErrors('items');
+        $pay([['product_id' => $this->burger->id, 'quantity' => 1]], $order)->assertStatus(422); // بلا الملاحظة = سطر آخر
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->juice->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 500]],
+            'restaurant' => ['split' => true, 'order_id' => $order->id, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل']]],
+        ])->assertStatus(422);
+        $this->assertSame($before, Invoice::count());
+
+        // الشخص الثاني يدفع كل الباقي فيُغلق الطلب وتفرغ الطاولة
+        $last = $pay([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 1]], $order)->assertCreated();
+        $order->refresh();
+        $inv2 = Invoice::where('number', $last->json('number'))->firstOrFail();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame($inv2->id, $order->invoice_id);
+        $this->assertEquals(round((float) $inv1->total + (float) $inv2->total, 2), (float) $order->total);
+        $this->assertSame($sent, $this->tickets()->count());
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonCount(0, 'orders');
+
+        // التقرير: فاتورتان لطلب واحد، والأشخاص يُحسبون مرة واحدة
+        $this->actingAs($this->owner);
+        $svc = (new \App\Reports\Sales\SalesByService)->rows(new \App\Reports\ReportContext(request(), $this->owner, \App\Support\DateRange::fromRequest(request())))->keyBy('name');
+        $this->assertEquals([2, 3], [$svc['محلي']['count'], $svc['محلي']['guests']]);
+        $this->assertEquals(round(((float) $inv1->total + (float) $inv2->total) / 3, 2), $svc['محلي']['per_guest']);
+    }
+
+    public function test_splitting_equally_pays_a_share_of_every_line(): void
+    {
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1], ['product_id' => $this->juice->id, 'quantity' => 2]])->assertCreated();
+        $order = $this->lastOrder();
+        $share = [['product_id' => $this->burger->id, 'quantity' => 0.5], ['product_id' => $this->juice->id, 'quantity' => 1]];
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $share, 'payments' => [['method' => 'cash', 'amount' => 500]],
+            'restaurant' => ['split' => true, 'order_id' => $order->id, 'revision' => $order->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => $share],
+        ])->assertCreated();
+        $order->refresh();
+        $this->assertSame('open', $order->status);
+        $this->assertEquals([0.5, 1], array_column($order->items, 'quantity'));
+
+        // الإصدار القديم من جهاز آخر يُرفض
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $share, 'payments' => [['method' => 'cash', 'amount' => 500]],
+            'restaurant' => ['split' => true, 'order_id' => $order->id, 'revision' => $order->revision - 1, 'service' => 'dine_in', 'items' => $share],
+        ])->assertStatus(422)->assertJsonValidationErrors('order');
+    }
 }

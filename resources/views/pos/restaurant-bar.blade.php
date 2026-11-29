@@ -13,8 +13,13 @@
     <div id="rOrder" class="hidden flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600">
         <span class="min-w-0"><b id="rOrderNo" class="block"></b><span id="rOrderMeta" class="block truncate text-xs text-slate-500"></span></span>
         <span class="flex shrink-0 items-center gap-3">
+            <button type="button" id="rSplitBtn" class="text-xs font-semibold underline-offset-4 hover:underline" onclick="POS.rSplit()" title="{{ __('دفع جزء من الطلب بفاتورة مستقلة') }}">{{ __('تقسيم الحساب') }}</button>
             <button type="button" class="text-xs text-slate-500 underline-offset-4 hover:underline" onclick="POS.rDetach()" title="{{ __('يبقى الطلب مفتوحًا على طاولته') }}">{{ __('طلب جديد') }}</button>
             <button type="button" class="text-xs text-rose-600 underline-offset-4 hover:underline" onclick="POS.rCancel()">{{ __('إلغاء الطلب') }}</button>
         </span>
+    </div>
+    <div id="rSplitBar" class="hidden items-center justify-between gap-3 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white dark:bg-white dark:text-slate-900" role="status">
+        <span id="rSplitTxt" class="min-w-0"></span>
+        <button type="button" class="shrink-0 text-xs font-semibold underline underline-offset-4" onclick="POS.rSplitOff()">{{ __('إلغاء التقسيم') }}</button>
     </div>
 </div>

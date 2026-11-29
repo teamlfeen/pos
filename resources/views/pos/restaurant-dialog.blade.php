@@ -19,3 +19,35 @@
         <span class="text-xs text-slate-500">{{ __('الطاولة المتاحة: تختارها للطلب الحالي · المشغولة: تفتح طلبها لتضيف إليه أو تدفعه') }}</span>
     </div>
 </dialog>
+{{-- تقسيم الحساب: دفع أصناف مختارة أو حصة متساوية بفاتورة مستقلة، ويبقى باقي الطلب مفتوحًا --}}
+<dialog id="rSplitDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rSplitTitle">
+    <form method="dialog" id="rSplitForm">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <h3 id="rSplitTitle" class="text-lg font-bold">{{ __('تقسيم الحساب') }}</h3>
+            <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="px-5 py-4">
+            <div class="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700" role="radiogroup" aria-label="{{ __('طريقة التقسيم') }}">
+                <button type="button" role="radio" data-sm="items" aria-checked="true" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 aria-checked:bg-brand-600 aria-checked:text-on-brand dark:text-slate-300">{{ __('حسب الأصناف') }}</button>
+                <button type="button" role="radio" data-sm="equal" aria-checked="false" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-600 aria-checked:bg-brand-600 aria-checked:text-on-brand dark:text-slate-300">{{ __('بالتساوي') }}</button>
+            </div>
+            <div id="rSplitItems">
+                <p class="mb-2 text-xs text-slate-500">{{ __('اختر ما يدفعه هذا الشخص الآن، ويبقى الباقي مفتوحًا على الطلب.') }}</p>
+                <ul id="rSplitList" class="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></ul>
+            </div>
+            <div id="rSplitEqual" class="hidden space-y-3">
+                <label class="block text-sm font-semibold" for="rSplitN">{{ __('عدد الحصص المتبقية') }}</label>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn btn-ghost size-10 !p-0 text-lg" data-sn="-1" aria-label="{{ __('إنقاص') }}">−</button>
+                    <input id="rSplitN" type="number" min="1" max="50" inputmode="numeric" class="input w-20 text-center tabular-nums">
+                    <button type="button" class="btn btn-ghost size-10 !p-0 text-lg" data-sn="1" aria-label="{{ __('زيادة') }}">+</button>
+                </div>
+                <p class="text-xs text-slate-500">{{ __('تُدفع حصة واحدة الآن، وكل صنف يُقسم على عدد الحصص. والحصة الأخيرة تدفع ما بقي كاملًا.') }}</p>
+            </div>
+        </div>
+        <div class="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+            <span class="text-sm">{{ __('المبلغ الآن') }} <b id="rSplitSum" class="tabular-nums"></b></span>
+            <button type="submit" id="rSplitGo" class="btn btn-primary">{{ __('متابعة الدفع') }}</button>
+        </div>
+    </form>
+</dialog>

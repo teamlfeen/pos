@@ -133,7 +133,7 @@ class RestaurantController extends Controller
         return [
             'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
-            'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'revision' => (int) $o->revision,
+            'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
         ];

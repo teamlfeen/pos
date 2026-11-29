@@ -27,7 +27,10 @@
                 $('rGuests').value = st.guests || '';
                 const o = st.order;
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
-                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes)].filter(Boolean).join(' · '); }
+                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : ''].filter(Boolean).join(' · '); }
+                $('rSplitBtn').classList.toggle('hidden', !o || !!split);
+                $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
+                if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
                 document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0); });
                 if (typeof reqTotal === 'function') reqTotal();
             }
@@ -83,6 +86,7 @@
             // فتح طلب مفتوح في السلة: الفاتورة الحالية (إن كان فيها ما لم يُرسل) تُعلَّق على الجهاز أولًا
             function open(o) {
                 if (!o) return;
+                splitOff();
                 if (st.order?.id === o.id) { $('rTablesDlg').close(); return; }
                 if (cart.length && (st.order ? dirty() : true)) {
                     if (!confirm(__('في الفاتورة الحالية أصناف لم تُرسل إلى المطبخ. تُعلَّق على هذا الجهاز وتفتح الطلب رقم :n؟').replace(':n', o.number))) return;
@@ -108,6 +112,7 @@
             let sending = false;
             async function send() {
                 if (sending) return;
+                if (split) return flash(__('ألغِ التقسيم أولًا لتعديل الطلب أو إرساله.'));
                 if (!cart.length) return flash(__('أضف أصنافًا للطلب أولًا.'));
                 if (st.service === 'dine_in' && !st.table && data.tables.length) return tables(false, __('اختر طاولة الطلب، ثم اضغط «إرسال للمطبخ» مرة أخرى.'));
                 const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null);
@@ -150,16 +155,80 @@
             $('cart').addEventListener('input', e => { const f = e.target.closest('[data-kn]'); if (f) cart[+f.dataset.kn].kn = f.value; });
             $('cart').addEventListener('change', e => { if (e.target.closest('[data-kn]')) render(); });
 
+            // ===== تقسيم الحساب: الدفع لجزء من الطلب بفاتورة مستقلة، والخادم يطرحه من الطلب ويبقيه مفتوحًا =====
+            let split = null, pick = {}, sm = 'items', reopen = null; // split = {full: السلة كاملة, mode, n}
+            const SK = id => 'pos.rest.shares.' + id;
+            const fq = x => (+x).toLocaleString('en', {maximumFractionDigits: 3});
+            const share = (l, x) => ({...l, qty: x, idisc: 0, discount: l.qty ? r2((+l.discount || 0) * x / l.qty) : 0});
+            function splitLines() {
+                if (sm === 'equal') {
+                    const n = Math.max(1, Math.round(+$('rSplitN').value || 1));
+                    return cart.map(l => share(l, n === 1 ? +l.qty : Math.round(l.qty / n * 1000) / 1000)).filter(l => l.qty > 0);
+                }
+                return cart.map((l, i) => pick[i] > 0 ? share(l, pick[i]) : null).filter(Boolean);
+            }
+            function splitPaint() {
+                document.querySelectorAll('[data-sm]').forEach(b => b.setAttribute('aria-checked', b.dataset.sm === sm));
+                $('rSplitItems').classList.toggle('hidden', sm !== 'items'); $('rSplitEqual').classList.toggle('hidden', sm !== 'equal');
+                $('rSplitList').innerHTML = cart.map((l, i) => `<li class="flex items-center justify-between gap-3 py-2">
+                        <span class="min-w-0"><span class="block truncate font-semibold">${esc(l.name)}${l.mods?.length ? ` <span class="text-xs font-normal text-slate-500">${esc(l.mods.map(m => m.name).join(__('، ')))}</span>` : ''}</span><span class="block text-xs tabular-nums text-slate-500">${__('في الطلب :q').replace(':q', fq(l.qty))} · ${money(line(l, false).total)}</span></span>
+                        <span class="flex shrink-0 items-center gap-1"><button type="button" class="btn btn-ghost size-8 !p-0" data-sq="${i}" data-d="-1" aria-label="${__('إنقاص')}">−</button><b class="w-10 text-center tabular-nums">${fq(pick[i] || 0)}</b><button type="button" class="btn btn-ghost size-8 !p-0" data-sq="${i}" data-d="1" aria-label="${__('زيادة')}">+</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-sq="${i}" data-d="all">${__('الكل')}</button></span>
+                    </li>`).join('');
+                const ls = splitLines();
+                $('rSplitSum').innerHTML = sarHtml(ls.reduce((s, l) => s + line(l, false).total, 0));
+                $('rSplitGo').disabled = !ls.length;
+            }
+            function splitOpen() {
+                const o = st.order;
+                if (!o || split) return;
+                if (dirty()) return flash(__('أرسل تعديلات الطلب إلى المطبخ أولًا، ثم قسّم الحساب.'));
+                pick = {}; sm = 'items';
+                $('rSplitN').value = Math.max(1, +localStorage.getItem(SK(o.id)) || o.guests || 2);
+                splitPaint(); $('rSplitDlg').showModal();
+            }
+            function splitOff() { if (!split) return; cart = split.full; split = null; render(); paint(); }
+            document.querySelectorAll('[data-sm]').forEach(b => b.addEventListener('click', () => { sm = b.dataset.sm; splitPaint(); }));
+            $('rSplitList').addEventListener('click', e => {
+                const b = e.target.closest('[data-sq]'); if (!b) return;
+                const i = +b.dataset.sq, q = +cart[i].qty, x = pick[i] || 0;
+                pick[i] = b.dataset.d === 'all' ? (x >= q ? 0 : q) : Math.max(0, Math.min(q, Math.round((x + +b.dataset.d) * 1000) / 1000));
+                splitPaint();
+            });
+            $('rSplitEqual').addEventListener('click', e => { const b = e.target.closest('[data-sn]'); if (!b) return; $('rSplitN').value = Math.max(1, Math.min(50, (+$('rSplitN').value || 1) + +b.dataset.sn)); splitPaint(); });
+            $('rSplitN').addEventListener('input', splitPaint);
+            $('rSplitForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const ls = splitLines(), n = Math.max(1, Math.round(+$('rSplitN').value || 1));
+                if (!ls.length) return;
+                $('rSplitDlg').close();
+                const whole = sm === 'equal' ? n === 1 : cart.every((l, i) => Math.abs((pick[i] || 0) - l.qty) < 0.0005);
+                if (!whole) { split = {full: cart, mode: sm, n}; cart = ls; render(); paint(); }
+                quickPay();
+            });
+
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, noteCell,
-                reset: () => { st = {service: st.service, table: null, guests: null, order: null}; paint(); },
+                send, tables, cancel, noteCell, split: splitOpen, splitOff,
+                reset: () => { split = null; st = {service: st.service, table: null, guests: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
-                payload: () => ({order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),
-                afterSale: d => { printAll(d.kitchen_urls || [d.kitchen_url]); queueMicrotask(refresh); },
+                payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, items: lines()}),
+                afterSale: d => {
+                    printAll(d.kitchen_urls || [d.kitchen_url]);
+                    if (split && st.order) { // بعد دفع جزء يعود باقي الطلب إلى الشاشة
+                        reopen = st.order.id;
+                        if (split.mode === 'equal') localStorage.setItem(SK(reopen), Math.max(1, split.n - 1));
+                    }
+                    queueMicrotask(async () => {
+                        await refresh();
+                        const o = reopen && data.orders.find(x => x.id === reopen);
+                        if (reopen && !o) localStorage.removeItem(SK(reopen));
+                        reopen = null;
+                        if (o && !cart.length) open(o);
+                    });
+                },
                 // التعليق وتابات الفواتير: الطلب المحمّل يبقى مربوطًا (والخادم يرفض النسخة القديمة إن عُدّل من جهاز آخر)
-                state: () => ({service: st.service, table: st.table, guests: st.guests, order: st.order}),
-                restore: x => { if (x) st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, order: x.order || null}; paint(); },
+                state: () => ({service: st.service, table: st.table, guests: st.guests, order: st.order, split}),
+                restore: x => { if (x) { st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, order: x.order || null}; split = x.split || null; } paint(); },
             };
         })();

@@ -7,7 +7,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** مبيعات وضع المطعم: الفاتورة تُنسب إلى طلبها (والمرتجع إلى طلب فاتورته الأصلية)، مع عدد الأشخاص ومتوسط الشخص */
+/** مبيعات وضع المطعم: الفاتورة تُنسب إلى طلبها (والمرتجع إلى طلب فاتورته الأصلية)، مع عدد الأشخاص (مرة لكل طلب، على فاتورة إغلاقه) ومتوسط الشخص */
 abstract class RestaurantBreakdown extends SalesBreakdown
 {
     /** يظهر في الكتالوج فقط لمنشأة فعّلت إضافة المطعم */
@@ -17,7 +17,9 @@ abstract class RestaurantBreakdown extends SalesBreakdown
 
     protected function joinOrder(Builder $q): void
     {
-        $q->leftJoin('restaurant_orders as ro', 'ro.invoice_id', '=', DB::raw('COALESCE(invoices.original_invoice_id, invoices.id)'));
+        // الطلب من الفاتورة الأصلية (المرتجع يُنسب إلى طلب أصله)، والطلب المقسّم له أكثر من فاتورة
+        $q->leftJoin('invoices as oi', 'oi.id', '=', DB::raw('COALESCE(invoices.original_invoice_id, invoices.id)'))
+            ->leftJoin('restaurant_orders as ro', 'ro.id', '=', 'oi.restaurant_order_id');
     }
 
     public function columns(ReportContext $ctx): array
@@ -31,7 +33,7 @@ abstract class RestaurantBreakdown extends SalesBreakdown
     {
         $q = $ctx->invoices(DB::table('invoices'))->where('invoices.kind', 'sale');
         [$key] = $this->dimension($q);
-        $guests = $q->groupBy(DB::raw($key))->selectRaw("$key k, SUM(COALESCE(ro.guests, 0)) g, SUM(CASE WHEN ro.guests > 0 THEN invoices.total ELSE 0 END) s")->get()->keyBy('k');
+        $guests = $q->groupBy(DB::raw($key))->selectRaw("$key k, SUM(CASE WHEN ro.invoice_id = invoices.id THEN COALESCE(ro.guests, 0) ELSE 0 END) g, SUM(CASE WHEN ro.guests > 0 THEN invoices.total ELSE 0 END) s")->get()->keyBy('k');
 
         return parent::rows($ctx)->map(function ($r) use ($guests) {
             $g = $guests[$r['_k']] ?? null;
