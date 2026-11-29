@@ -755,5 +755,6 @@
     "تعذّر إنشاء رمز الربط": "Couldn't create a link code",
     "انتهت صلاحية رمز الربط. أنشئ رمزًا جديدًا.": "The link code expired. Create a new one.",
     "تعذّر الربط": "Couldn't link",
-    "أُلغي ربط الشاشة": "Display unlinked"
+    "أُلغي ربط الشاشة": "Display unlinked",
+    "نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.": "The invoice PDF was downloaded: attach it in the WhatsApp chat."
 }

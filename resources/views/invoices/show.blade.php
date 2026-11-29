@@ -229,7 +229,25 @@
                         <input id="plink" readonly value="{{ route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
                         <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
                     </div>
-                    <a class="mt-2 inline-block text-sm text-emerald-600" target="_blank" href="https://wa.me/{{ preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)) }}?text={{ rawurlencode(__('فاتورتك رقم :number: :url', ['number' => $invoice->number, 'url' => route('invoices.public.pdf', $invoice->public_token)])) }}">{{ __('إرسال عبر واتساب') }}</a>
+                    <button type="button" class="mt-2 inline-block text-sm text-emerald-600" data-wa-pdf="{{ json_encode(['phone' => preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)), 'text' => \App\Http\Controllers\PosController::shareText($invoice), 'file' => route('invoices.pdf', [$invoice, 'format' => 'a4']), 'download' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]), 'name' => $invoice->number.'.pdf'], JSON_UNESCAPED_UNICODE) }}">{{ __('إرسال PDF عبر واتساب') }}</button>
+                    <script>
+                        // ملف PDF مرفق لا رابط: قائمة المشاركة في الجهاز إن كانت تشارك الملفات، وإلا محادثة واتساب بالرسالة مع تنزيل الملف ليُرفق
+                        document.querySelector('[data-wa-pdf]').addEventListener('click', async (e) => {
+                            const d = JSON.parse(e.currentTarget.dataset.waPdf);
+                            try {
+                                const probe = new File([''], 'x.pdf', {type: 'application/pdf'});
+                                if (navigator.canShare?.({files: [probe]})) {
+                                    const blob = await fetch(d.file, {credentials: 'same-origin'}).then((r) => r.blob());
+                                    await navigator.share({files: [new File([blob], d.name, {type: 'application/pdf'})], text: d.text});
+                                    return;
+                                }
+                            } catch (err) { if (err?.name === 'AbortError') return; }
+                            window.open(`https://wa.me/${d.phone}?text=${encodeURIComponent(d.text)}`, '_blank', 'noopener');
+                            const a = Object.assign(document.createElement('a'), {href: d.download, download: d.name});
+                            document.body.append(a); a.click(); a.remove();
+                            window.toast?.(@js(__('نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.')), 'success');
+                        });
+                    </script>
                 </div>
                 <div @class(['grid gap-3 pt-3', 'grid-cols-2' => ! $taxFree])>
                     @unless ($taxFree)<div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR الزكاة والضريبة') }}</div></div>@endunless

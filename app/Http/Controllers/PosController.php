@@ -575,6 +575,20 @@ class PosController extends Controller
         return $uuid === '' ? null : Invoice::where('establishment_id', $establishmentId)->where('client_uuid', $uuid)->first();
     }
 
+    /** رسالة الفاتورة للعميل: اسم البراند (أو المنشأة) والفرع، ورقم الفاتورة ومبلغها */
+    public static function shareText(Invoice $invoice): string
+    {
+        $est = $invoice->establishment;
+        $store = trim(($est?->brand_name ?: $est?->name).($invoice->branch?->name ? ' – '.$invoice->branch->name : ''));
+        $name = $invoice->party?->name;
+
+        return implode("\n", array_filter([
+            $name ? __('مرحبًا :name،', ['name' => $name]) : null,
+            __('شكرًا لتسوقك من :store.', ['store' => $store]),
+            __('مرفق فاتورتك رقم :number بمبلغ :amount ر.س.', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)]),
+        ]));
+    }
+
     public static function invoicePayload(Invoice $invoice): array
     {
         return [
@@ -590,9 +604,11 @@ class PosController extends Controller
             'public_url' => route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
-            'share_text' => __('شكرًا لتسوقك من :store', ['store' => $invoice->establishment?->name])."\n".__('فاتورتك رقم :number بمبلغ :amount ر.س', ['number' => $invoice->number, 'amount' => number_format((float) $invoice->total, 2)])."\n".route('invoices.public.pdf', $invoice->public_token),
-            // ملف PDF يشاركه الجهاز مباشرة (navigator.share) بدل الرابط
+            // نص الرسالة باسم البراند والفرع (وآخر سطر رابط PDF احتياطًا لنسخه)، والملف نفسه يُرفق من الجهاز
+            'share_text' => self::shareText($invoice)."\n".route('invoices.public.pdf', $invoice->public_token),
+            // ملف PDF يشاركه الجهاز مباشرة (navigator.share)، أو يُنزَّل ليُرفق في محادثة واتساب
             'share_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4']),
+            'download_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]),
             'public_qr' => Barcode::qrDataUri(route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,

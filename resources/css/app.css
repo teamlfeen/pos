@@ -193,6 +193,17 @@ div:has(> .label + .relative > [required]) > .label::after { content: ' *'; colo
     .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
 }
 
+/* السايد بار المطوي بالاختيار (html.nav-rail، وتلقائيًا في نقطة البيع): مثل التابلت، أيقونات فقط وتتوسع فوق المحتوى بالماوس أو التركيز */
+@media (min-width: 1280px) {
+    html.nav-rail .side-rail { width: 5rem; }
+    html.nav-rail .side-rail > aside { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 40; width: 5rem; padding: .75rem; transition: width .15s ease, box-shadow .15s ease; }
+    html.nav-rail .side-rail > aside:hover, html.nav-rail .side-rail > aside:focus-within { width: 18rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .rail-text { display: none; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
+}
+
 /* رمز الريال السعودي الرسمي (U+20C1) — خط صغير بيغطي الرمز بس (unicode-range) فباقي النص بخطه العادي. الترخيص: public/fonts/sar/OFL-LICENSE.txt */
 @font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/regular.woff2') format('woff2'), url('/fonts/sar/regular.woff') format('woff'); font-weight: 100 600; font-display: block; unicode-range: U+20C1, U+E900; }
 @font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/bold.woff2') format('woff2'), url('/fonts/sar/bold.woff') format('woff'); font-weight: 700 900; font-display: block; unicode-range: U+20C1, U+E900; }

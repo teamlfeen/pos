@@ -6771,5 +6771,11 @@
     "تقرير الوردية": "Shift report",
     "سند السلفة": "Advance voucher",
     "مخالصة نهاية الخدمة": "End-of-service settlement",
-    "أمر الشغل": "Work order"
+    "أمر الشغل": "Work order",
+    "طيّ القائمة الجانبية أو فتحها": "Collapse or expand the side menu",
+    "مرحبًا :name،": "Hello :name,",
+    "شكرًا لتسوقك من :store.": "Thank you for shopping at :store.",
+    "مرفق فاتورتك رقم :number بمبلغ :amount ر.س.": "Attached is your invoice :number for SAR :amount.",
+    "إرسال PDF عبر واتساب": "Send PDF via WhatsApp",
+    "نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.": "The invoice PDF was downloaded: attach it in the WhatsApp chat."
 }

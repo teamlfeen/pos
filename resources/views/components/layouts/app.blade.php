@@ -23,6 +23,8 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    {{-- السايد بار المطوي (أيقونات فقط): يُطوى تلقائيًا في نقطة البيع، وفي غيرها حسب اختيار المستخدم (زر القائمة في الرأس) --}}
+    <script>if ({{ request()->routeIs('pos') ? 'true' : 'false' }} || localStorage.navRail === '1') document.documentElement.classList.add('nav-rail');</script>
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -198,6 +200,11 @@
         {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
         <div id="topBar" class="print:hidden sticky top-0 z-30">
         <header class="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+            {{-- طيّ السايد بار وفتحه (الشاشات الكبيرة) --}}
+            <button type="button" id="navRailToggle" class="hidden size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 xl:grid dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('طيّ القائمة الجانبية أو فتحها') }}" aria-label="{{ __('طيّ القائمة الجانبية أو فتحها') }}"
+                onclick="const on = document.documentElement.classList.toggle('nav-rail'); if (document.body.dataset.route !== 'pos') localStorage.navRail = on ? '1' : '0'; this.setAttribute('aria-pressed', on)">
+                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
             {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
             <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->name }}">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
             <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="{{ __('الشاشات المفتوحة') }}">

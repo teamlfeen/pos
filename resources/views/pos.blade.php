@@ -1671,7 +1671,7 @@
                 $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
                 $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printFrame(data.print_url); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 sharePdf(data);
-                $('waPhone').value = data.phone || ''; share = data.share_text;
+                $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
                 $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
                 if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
                 $('dPts').classList.toggle('hidden', !(data.points_earned > 0 || data.goal_rewards?.length));
@@ -2498,20 +2498,29 @@
             }
             btn.textContent = __('مشاركة PDF');
             // يُجهَّز الملف مسبقًا حتى تبقى المشاركة ضمن ضغطة المستخدم
-            const file = fetch(data.share_pdf_url, {credentials: 'same-origin'}).then(r => r.ok ? r.blob() : Promise.reject()).then(b => new File([b], data.number + '.pdf', {type: 'application/pdf'}));
+            const file = shareFile = fetch(data.share_pdf_url, {credentials: 'same-origin'}).then(r => r.ok ? r.blob() : Promise.reject()).then(b => new File([b], data.number + '.pdf', {type: 'application/pdf'}));
             btn.onclick = async () => {
                 try { await navigator.share({files: [await file], title: data.number, text: data.share_text.split('\n').slice(0, -1).join('\n')}); }
                 catch (e) { if (e?.name !== 'AbortError') window.open(link, '_blank', 'noopener'); }
             };
         }
-        // واتساب: 05xxxxxxxx أو 5xxxxxxxx ← 966…، وبدون رقم يفتح اختيار المحادثة
-        let share = '';
-        $('waForm').addEventListener('submit', e => {
+        // واتساب بملف PDF مرفق لا برابط: الجهاز الذي يشارك الملفات يفتح قائمة المشاركة (يُختار واتساب والمحادثة)،
+        // وإلا تُفتح محادثة العميل بالرسالة ويُنزَّل الملف ليُرفق فيها. الجوال 05xxxxxxxx أو 5xxxxxxxx ← 966…، وبدونه يفتح اختيار المحادثة
+        let share = '', shareFile = null, sharePdfDownload = '', shareNumber = '';
+        $('waForm').addEventListener('submit', async e => {
             e.preventDefault();
             let n = $('waPhone').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^00/, '');
             if (/^05\d{8}$/.test(n)) n = '966' + n.slice(1); else if (/^5\d{8}$/.test(n)) n = '966' + n;
             if (n && n.length < 9) { $('waPhone').setCustomValidity(__('رقم غير صحيح')); return $('waPhone').reportValidity(); }
-            window.open(`https://wa.me/${n}?text=${encodeURIComponent(share)}`, '_blank', 'noopener');
+            const msg = share.split('\n').slice(0, -1).join('\n');
+            if (canShareFiles && shareFile) {
+                try { await navigator.share({files: [await shareFile], title: shareNumber, text: msg}); return; }
+                catch (err) { if (err?.name === 'AbortError') return; }
+            }
+            window.open(`https://wa.me/${n}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+            const a = Object.assign(document.createElement('a'), {href: sharePdfDownload, download: shareNumber + '.pdf'});
+            document.body.append(a); a.click(); a.remove();
+            flash(__('نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.'), 'success');
         });
         $('waPhone').addEventListener('input', e => e.target.setCustomValidity(''));
 
