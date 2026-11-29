@@ -14,6 +14,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
 {{-- الجهاز الآخر بعد مسح رمز الربط: يعرض الرقم الذي يختاره الكاشير من ثلاثة أرقام في نقطة البيع --}}

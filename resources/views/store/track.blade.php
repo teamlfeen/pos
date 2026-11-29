@@ -17,6 +17,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">

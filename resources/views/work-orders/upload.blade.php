@@ -7,6 +7,7 @@
     <meta name="robots" content="noindex">
     <title>{{ __('صور أمر الشغل :number', ['number' => $order->number]) }}</title>
     <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">

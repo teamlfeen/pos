@@ -13,13 +13,14 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.print-fonts')
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $invoice->number }}</title>
 <style>
     @unless ($forPdf) @page { size: {{ $w }}mm auto; margin: 0; } @endunless
     * { box-sizing: border-box; }
-    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
+    body { margin: 0; background: {{ $forPdf ? '#fff' : '#e4e4e7' }}; font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #000; }
     .r { width: {{ $forPdf ? $w - 4 : $printable }}mm; margin: 0 auto; background: #fff; padding: 3mm {{ $forPdf ? '1mm 3mm 3mm' : '1.5mm 3mm 3.5mm' }}; font-size: {{ round(($w == 58 ? 10.5 : 12) * ($tpl['scale'] ?? 1), 1) }}px; }
     .c { text-align: center; }
     .b { font-weight: bold; }

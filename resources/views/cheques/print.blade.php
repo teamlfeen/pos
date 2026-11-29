@@ -13,7 +13,7 @@
 <style>
     @page { size: 178mm 82mm; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .panel { max-width: 178mm; margin: 16px auto; background: #fff; border: 1px solid #d4d4d8; border-radius: 12px; padding: 12px 14px; font-size: 13px; }
     .panel h1 { margin: 0 0 4px; font-size: 16px; }
     .panel .muted { color: #52525b; font-size: 12px; }
@@ -43,7 +43,7 @@
         .guide { display: none !important; }
     }
 </style>
-@include('partials.sar-font')
+@include('partials.print-fonts')
 </head>
 <body>
 <div class="panel">

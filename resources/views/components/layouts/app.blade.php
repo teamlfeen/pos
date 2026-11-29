@@ -26,6 +26,7 @@
     <script>if ({{ request()->routeIs('pos') ? 'true' : 'false' }} || localStorage.navRail === '1') document.documentElement.classList.add('nav-rail');</script>
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body data-home="{{ route('dashboard', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">

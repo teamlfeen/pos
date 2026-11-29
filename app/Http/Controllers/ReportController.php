@@ -143,8 +143,7 @@ class ReportController extends Controller
         is_dir($dir) || mkdir($dir, 0775, true);
         $level = error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
         try {
-            $mpdf = new Mpdf(['mode' => 'utf-8', 'tempDir' => $dir, 'default_font' => 'xbriyaz', 'autoScriptToLang' => true, 'autoLangToFont' => true,
-                'directionality' => 'rtl', 'format' => count($columns) > 7 ? 'A4-L' : 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 12]);
+            $mpdf = new Mpdf(['tempDir' => $dir, 'format' => count($columns) > 7 ? 'A4-L' : 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 12] + \App\Support\InvoicePdf::config());
             $mpdf->SetTitle($report::title());
             $mpdf->SetFooter('{PAGENO} / {nbpg}');
             $mpdf->WriteHTML($html);

@@ -6,6 +6,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.print-fonts')
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('سند صرف سلفة') }} {{ $a->number }}</title>
@@ -15,7 +16,7 @@
     .amount .big { font-size: 22px; font-weight: bold; direction: ltr; }
     .stamp { color: #be123c; border: 2px solid #be123c; border-radius: 6px; padding: 4px 12px; font-weight: bold; display: inline-block; transform: rotate(-6deg); }
     * { box-sizing: border-box; }
-    body { font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
+    body { font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #18181b; font-size: 12px; margin: 0; background: #f4f4f5; }
     .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: 14mm; }
     table { width: 100%; border-collapse: collapse; }
     .head td { vertical-align: top; }

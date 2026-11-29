@@ -18,6 +18,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.print-fonts')
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ $title }} {{ $invoice->number }}</title>
@@ -25,7 +26,7 @@
 <style>
     @unless ($forPdf) @page { size: A4; margin: 10mm; } @endunless
     * { box-sizing: border-box; }
-    body { font-family: {!! $forPdf ? 'xbriyaz, dejavusans' : "'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #18181b; font-size: 11.5px; line-height: 1.45; margin: 0; background: {{ $forPdf ? '#fff' : '#f4f4f5' }}; }
+    body { font-family: {!! $forPdf ? 'cairo, dejavusans' : "'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif" !!}; color: #18181b; font-size: 11.5px; line-height: 1.45; margin: 0; background: {{ $forPdf ? '#fff' : '#f4f4f5' }}; }
     .page { background: #fff; max-width: 210mm; margin: 0 auto; padding: {{ $forPdf ? '0' : '12mm 13mm' }}; }
     table { width: 100%; border-collapse: collapse; }
     td, th { vertical-align: top; }

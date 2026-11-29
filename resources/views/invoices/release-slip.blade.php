@@ -8,13 +8,14 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.print-fonts')
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ورقة فسح {{ $invoice->number }}</title>
 {{-- ورقة فسح لكل مكان صرف: يستلم بها العميل الأصناف من المستودع أو الفرع الآخر --}}
 <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    body { margin: 0; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     table { width: 100%; border-collapse: collapse; }
     td, th { vertical-align: top; }
     .n { text-align: left; direction: ltr; white-space: nowrap; }

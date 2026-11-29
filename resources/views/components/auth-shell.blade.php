@@ -13,6 +13,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 {{-- صفحات الدخول والتسجيل: لوحة العلامة بجانب النموذج على الشاشات الواسعة، والنموذج وحده على الجوال --}}

@@ -5,6 +5,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $order->number }} — موافقة العميل</title>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     <style>@page { size: A4; margin: 14mm; } body { background: #fff; color: #000; }</style>
 </head>

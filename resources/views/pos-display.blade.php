@@ -19,6 +19,7 @@
             document.documentElement.classList.add('dark');
         }
     </script>
+    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
 {{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، أو على جهاز مربوط برمز QR بقراءة حالتها من الخادم --}}

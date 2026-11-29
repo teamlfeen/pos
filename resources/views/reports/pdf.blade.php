@@ -1,6 +1,6 @@
 @php use App\Support\ReportFormat as F; $rtl = app()->getLocale() === 'ar'; @endphp
 <html dir="{{ $rtl ? 'rtl' : 'ltr' }}"><head><meta charset="utf-8"><style>
-    body { font-family: xbriyaz; font-size: 9pt; color: #111; }
+    body { font-family: cairo; font-size: 9pt; color: #111; }
     h1 { font-size: 14pt; margin: 0 0 2pt; }
     .muted { color: #666; font-size: 8pt; }
     table { width: 100%; border-collapse: collapse; margin-top: 8pt; }

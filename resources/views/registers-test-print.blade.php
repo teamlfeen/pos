@@ -2,11 +2,12 @@
 <!doctype html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
+    @include('partials.print-fonts')
     <meta charset="utf-8">
     <title>{{ __('اختبار الطباعة') }} — {{ $register->name }}</title>
     <style>
         @page { size: {{ $w }} auto; margin: 3mm; }
-        body { font-family: system-ui, sans-serif; width: calc({{ $w }} - 6mm); margin: 0 auto; font-size: 12px; color: #000; }
+        body { font-family: 'Cairo', system-ui, sans-serif; width: calc({{ $w }} - 6mm); margin: 0 auto; font-size: 12px; color: #000; }
         h1 { font-size: 16px; text-align: center; margin: 0 0 4px; }
         .c { text-align: center; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
         table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; } .n { text-align: end; font-variant-numeric: tabular-nums; }

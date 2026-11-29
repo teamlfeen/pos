@@ -3,12 +3,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.print-fonts')
     <meta charset="utf-8">
     <title>{{ $order->number }}</title>
     <style>
         @page { size: 58mm 40mm; margin: 0; }
         * { box-sizing: border-box; }
-        body { margin: 0; background: #fff; color: #000; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+        body { margin: 0; background: #fff; color: #000; font-family: "Cairo", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
         .l { width: 58mm; height: 40mm; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
         .top { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; font-size: 7.5pt; }
         .num { font-size: 9.5pt; font-weight: 800; direction: ltr; white-space: nowrap; }

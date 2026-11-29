@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
+    @include('partials.print-fonts')
     <meta charset="utf-8">
     <title>{{ __('رموز الطاولات') }} — {{ $branch->name }}</title>
     <style>
         @page { size: A4; margin: 10mm; }
         * { box-sizing: border-box; }
-        body { margin: 0; font-family: "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif; color: #000; background: #fff; }
+        body { margin: 0; font-family: "Cairo", Tahoma, Arial, sans-serif; color: #000; background: #fff; }
         .bar { display: flex; gap: 8px; justify-content: center; padding: 12px; border-bottom: 1px solid #ddd; }
         .bar button { font: inherit; padding: 8px 18px; border-radius: 10px; border: 1px solid #000; background: #000; color: #fff; cursor: pointer; }
         .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8mm; padding: 8mm; }

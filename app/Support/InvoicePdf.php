@@ -13,14 +13,7 @@ class InvoicePdf
         $data = InvoiceView::printable($invoice, in_array($format, ['58', '80'], true) ? $format : 'a4', true, $template);
         $width = in_array($format, ['58', '80'], true) ? (int) $format : null;
 
-        $config = [
-            'mode' => 'utf-8',
-            'tempDir' => storage_path('framework/cache/mpdf'),
-            'default_font' => 'xbriyaz',
-            'autoScriptToLang' => true,
-            'autoLangToFont' => true,
-            'directionality' => 'rtl',
-        ];
+        $config = self::config();
         if ($width) {
             // طول الإيصال حسب عدد الأصناف
             $termsH = $data['terms']['thermal'] ? array_sum(array_map(fn ($t) => 6 + (int) ceil(mb_strlen($t['text']) / ($width === 58 ? 32 : 46)) * 4, $data['terms']['terms'])) : 0;
@@ -38,12 +31,33 @@ class InvoicePdf
     /** A4، أو ورق حراري بعرض $width ملم وطول $height */
     public static function fromHtml(string $html, string $title, ?int $width = null, int $height = 260): string
     {
-        return self::output([
-            'mode' => 'utf-8', 'tempDir' => storage_path('framework/cache/mpdf'), 'default_font' => 'xbriyaz',
-            'autoScriptToLang' => true, 'autoLangToFont' => true, 'directionality' => 'rtl',
-        ] + ($width
+        return self::output(self::config() + ($width
             ? ['format' => [$width, $height], 'margin_left' => 2, 'margin_right' => 2, 'margin_top' => 2, 'margin_bottom' => 2]
             : ['format' => 'A4', 'margin_left' => 12, 'margin_right' => 12, 'margin_top' => 12, 'margin_bottom' => 12]), $html, $title);
+    }
+
+    /**
+     * إعدادات mPDF المشتركة: خط Cairo (خط lfeen.com) من resources/fonts/cairo بوزنين ثابتين
+     * (mPDF لا يدعم الخط المتغير)، وتشكيل الحروف العربية بجداول OpenType.
+     * autoLangToFont مطفأ حتى لا يستبدل mPDF الخط بخطه العربي الافتراضي.
+     */
+    public static function config(): array
+    {
+        $defaults = (new \Mpdf\Config\ConfigVariables)->getDefaults();
+        $fonts = (new \Mpdf\Config\FontVariables)->getDefaults();
+
+        return [
+            'mode' => 'utf-8',
+            'tempDir' => storage_path('framework/cache/mpdf'),
+            'fontDir' => array_merge($defaults['fontDir'], [resource_path('fonts/cairo')]),
+            'fontdata' => $fonts['fontdata'] + [
+                'cairo' => ['R' => 'Cairo-Regular.ttf', 'B' => 'Cairo-Bold.ttf', 'useOTL' => 0xFF, 'useKashida' => 75],
+            ],
+            'default_font' => 'cairo',
+            'autoScriptToLang' => true,
+            'autoLangToFont' => false,
+            'directionality' => 'rtl',
+        ];
     }
 
     private static function output(array $config, string $html, string $title): string

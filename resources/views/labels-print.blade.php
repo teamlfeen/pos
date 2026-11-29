@@ -14,7 +14,7 @@
 <style>
     @page { size: {{ $cols ? '210mm 297mm' : $w.'mm '.$h.'mm' }}; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
+    body { margin: 0; background: #e4e4e7; font-family: 'SaudiRiyal', 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .sheet { background: #fff; margin: 0 auto 8mm; }
     .a4 { width: 210mm; height: 297mm; display: grid; grid-template-columns: repeat({{ $cols ?: 1 }}, {{ $w }}mm); grid-auto-rows: {{ $h }}mm; align-content: start; justify-content: center; }
     .roll { width: {{ $w }}mm; height: {{ $h }}mm; }
@@ -41,7 +41,7 @@
         .roll + .roll { margin-top: 0; }
     }
 </style>
-@include('partials.sar-font')
+@include('partials.print-fonts')
 </head>
 <body>
     <div class="toolbar">
