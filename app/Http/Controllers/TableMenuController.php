@@ -67,7 +67,7 @@ class TableMenuController extends Controller
 
         return view('restaurant.menu', [
             'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
-            'table' => $table, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
@@ -126,9 +126,36 @@ class TableMenuController extends Controller
             'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],
             'order' => $order ? [
                 'number' => $order->number, 'total' => (float) $order->total, 'held' => (bool) $order->held,
-                'items' => array_map(fn ($i) => ['name' => $i['name'], 'quantity' => (float) $i['quantity'], 'mods' => \App\Services\Modifiers::text($i['modifiers'] ?? null) ?: null], $order->items ?? []),
+                'items' => $this->orderLines($table, $order->items ?? []),
             ] : null,
         ]);
+    }
+
+    /** «طاولة 5» تُعرض Table 5 في الإنجليزية (الاسم مخزّن بالعربية) */
+    public static function tableName(DiningTable $table): string
+    {
+        return app()->getLocale() === 'en' ? preg_replace('/^طاولة\s*/u', 'Table ', $table->name) : $table->name;
+    }
+
+    /** أصناف طلب الطاولة بلغة القائمة: الطلب يحفظ الأسماء العربية (للمطبخ)، فتُترجم من القائمة بأرقام الصنف والخيار */
+    private function orderLines(DiningTable $table, array $items): array
+    {
+        $names = $opts = [];
+        if (app()->getLocale() !== 'ar') {
+            foreach (collect($this->requests->menu($table->branch))->pluck('items')->flatten(1) as $p) {
+                $names[$p['id']] = $p['name'];
+                foreach ($p['mods'] ?? [] as $g) {
+                    foreach ($g['options'] as $o) {
+                        $opts[$o['id']] = $o['name'];
+                    }
+                }
+            }
+        }
+
+        return array_map(fn ($i) => [
+            'name' => $names[$i['product_id'] ?? 0] ?? $i['name'], 'quantity' => (float) $i['quantity'],
+            'mods' => implode(__('، '), array_map(fn ($m) => $opts[$m['id'] ?? 0] ?? $m['name'], $i['modifiers'] ?? [])) ?: null,
+        ], $items);
     }
 
     /** لغة القائمة: اختيار الزبون المحفوظ، وإلا لغة متصفحه (الإنجليزية لمن لا يفضّل العربية) */

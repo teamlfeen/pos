@@ -302,6 +302,15 @@ class TableQrTest extends TestCase
         // المطبخ يبقى بالعربية مهما كانت لغة الزبون
         $this->guestOrder($t, [['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->option('عادي')]]])->assertCreated();
         $this->assertSame('برجر لحم', TableRequest::latest('id')->first()->items[0]['name']);
+        // وحالة طلب الطاولة تُعرض للزبون بلغته، والطلب نفسه محفوظ بالعربية
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', TableRequest::latest('id')->first()), ['register' => $this->register->id])->assertOk();
+        auth()->logout();
+        $this->assertSame('برجر لحم', $t->fresh()->openOrder->items[0]['name']);
+        $this->getJson(route('table.status', $t->qr_token))->assertOk()
+            ->assertJsonPath('order.items.0.name', 'Beef Burger')->assertJsonPath('order.items.0.mods', 'Regular');
+        if (str_starts_with($t->name, 'طاولة')) {
+            $this->get('/t/'.$t->qr_token)->assertSee('Your order — Table', false)->assertDontSee('— '.$t->name, false);
+        }
     }
 
     public function test_menu_badges_and_calories_come_from_the_item_dialog(): void

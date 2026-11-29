@@ -43,7 +43,7 @@
             @endif
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                <div class="truncate text-xs text-slate-500">@if ($table){{ $en ? preg_replace('/^طاولة\s*/u', 'Table ', $table->name) : $table->name }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
+                <div class="truncate text-xs text-slate-500">@if ($table){{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
@@ -122,8 +122,8 @@
     @else
     <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
         <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
-            <button type="button" class="btn btn-ghost flex-1 !px-2 text-sm" data-call="waiter">{{ __('استدعاء النادل') }}</button>
-            <button type="button" class="btn btn-ghost flex-1 !px-2 text-sm" data-call="bill">{{ __('طلب الحساب') }}</button>
+            <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="waiter">{{ __('استدعاء النادل') }}</button>
+            <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="bill">{{ __('اطلب الحساب') }}</button>
             @if ($ordering)
                 <button type="button" id="mCartBtn" class="btn btn-primary hidden flex-[1.4] justify-between !px-3" onclick="M.cart()">
                     <span>{{ __('السلة') }} <span id="mCount" class="tabular-nums">0</span></span><b id="mSum" class="tabular-nums"></b>
@@ -162,7 +162,7 @@
     <dialog id="mCart" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mCartTitle">
         <form method="dialog" id="mCartForm">
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <h3 id="mCartTitle" class="text-lg font-bold">{{ __('طلبك — :t', ['t' => $table->name]) }}</h3>
+                <h3 id="mCartTitle" class="text-lg font-bold">{{ __('طلبك — :t', ['t' => $tableName]) }}</h3>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div class="max-h-[60vh] overflow-y-auto px-5 py-3">
@@ -213,7 +213,7 @@
                 btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">
-                    <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join('، '))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
+                    <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
                     <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > 1 ? '−' : T.remove}">${l.qty > 1 ? '−' : '✕'}</button><span class="w-6 text-center text-sm font-bold tabular-nums">${l.qty}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
                 </li>`).join('');
             }
