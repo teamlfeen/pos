@@ -896,3 +896,61 @@ document.addEventListener('submit', (e) => {
     f.dataset.sent = '1';
     setTimeout(() => f.querySelectorAll('button:not([type=button])').forEach((b) => { b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = __('جارٍ التنفيذ…'); }));
 });
+
+// ===== التنبيهات العائمة (نتيجة العملية) =====
+// تختفي وحدها (النجاح 5 ثوانٍ، والتنبيه والفشل 9)، وتثبت ما دام المؤشر فوقها، وتُغلق بـ ✕ أو Esc
+const TOAST_TONES = {
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100',
+    warning: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100',
+    error: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-100',
+};
+const TOAST_ICONS = {success: 'M5 13l4 4L19 7', warning: 'M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', error: 'M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'};
+function toastBox() {
+    let box = document.getElementById('toasts');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); box.setAttribute('role', 'status');
+        box.className = 'pointer-events-none fixed inset-x-3 top-3 z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:end-4 sm:top-4 sm:w-96';
+        document.body.appendChild(box);
+    }
+    if (box.parentElement !== document.body) document.body.appendChild(box);
+    // الطبقة العليا (popover): التنبيه يظهر فوق النوافذ المفتوحة أيضًا
+    if (box.showPopover && !box.hasAttribute('popover')) {
+        box.setAttribute('popover', 'manual');
+        box.classList.add('m-0', 'h-auto', 'w-auto', 'bottom-auto', 'overflow-visible', 'border-0', 'bg-transparent', 'p-0');
+    }
+    return box;
+}
+function raiseToasts(box) {
+    if (!box.hasAttribute('popover')) return;
+    try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* المتصفح القديم: يبقى عنصرًا ثابتًا */ }
+}
+function dismissToast(t) {
+    if (!t || t.dataset.gone) return;
+    t.dataset.gone = '1'; t.style.transition = 'opacity .2s, transform .2s'; t.style.opacity = '0'; t.style.transform = 'translateY(-6px)';
+    setTimeout(() => t.remove(), 200);
+}
+function armToast(t) {
+    const ms = t.dataset.toast === 'success' ? 5000 : 9000;
+    let timer = setTimeout(() => dismissToast(t), ms);
+    t.addEventListener('mouseenter', () => clearTimeout(timer));
+    t.addEventListener('mouseleave', () => { timer = setTimeout(() => dismissToast(t), 2500); });
+    t.querySelector('[data-toast-close]')?.addEventListener('click', () => dismissToast(t));
+}
+window.toast = (message, type = 'success') => {
+    if (!message) return;
+    type = TOAST_TONES[type] ? type : 'success';
+    const box = toastBox();
+    [...box.children].filter((x) => x.textContent.trim().startsWith(String(message).trim())).forEach(dismissToast); // لا تتكرر الرسالة نفسها
+    const t = document.createElement('div');
+    t.dataset.toast = type; t.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    t.className = `toast pointer-events-auto flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${TOAST_TONES[type]}`;
+    t.innerHTML = `<svg class="mt-0.5 size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${TOAST_ICONS[type]}"/></svg><div class="min-w-0 flex-1 leading-6"></div><button type="button" data-toast-close class="-me-1 shrink-0 rounded-md px-1 opacity-60 hover:opacity-100" aria-label="${__('إغلاق')}">✕</button>`;
+    t.querySelector('div').textContent = message;
+    box.appendChild(t); armToast(t); raiseToasts(box);
+    while (box.children.length > 4) box.firstElementChild.remove();
+    return t;
+};
+document.querySelectorAll('#toasts [data-toast]').forEach(armToast);
+if (document.querySelector('#toasts [data-toast]')) raiseToasts(toastBox());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('#toasts [data-toast]').forEach(dismissToast); });
