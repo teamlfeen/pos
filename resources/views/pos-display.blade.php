@@ -17,12 +17,9 @@
 <body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
-        <div class="flex items-center gap-3">
-            <div class="flex size-11 items-center justify-center rounded-xl bg-brand-600 text-xl font-bold text-on-brand">{{ mb_substr($establishment->name, 0, 1) }}</div>
-            <div>
-                <div class="text-lg font-bold leading-6">{{ $establishment->name }}</div>
-                <div class="text-sm text-slate-500">{{ $register->branch->name }}</div>
-            </div>
+        <div class="min-w-0">
+            <div class="truncate text-lg font-bold leading-6">{{ $establishment->name }}</div>
+            <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>
         </div>
         <div class="text-end">
             <div id="clock" class="text-2xl font-bold tabular-nums" dir="ltr"></div>
@@ -79,6 +76,7 @@
                 </div>
             </div>
             <div id="payBox" class="rounded-2xl border border-slate-200 bg-white p-6 text-lg dark:border-slate-800 dark:bg-slate-900">
+                <div id="methods" class="mb-3 space-y-1 border-b border-slate-200 pb-3 dark:border-slate-800"></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('المدفوع') }}</span><span id="paid" class="tabular-nums"></span></div>
                 <div class="mt-2 flex justify-between text-2xl font-bold"><span id="restL"></span><span id="rest" class="tabular-nums"></span></div>
             </div>
@@ -103,7 +101,8 @@
                     <div class="text-sm text-slate-500">{{ __('الباقي لك') }}</div>
                     <div id="dChange" class="text-5xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400"></div>
                 </div>
-                <div id="dPts" class="mt-4 text-slate-500"></div>
+                <div id="dMethods" class="mt-4 text-lg"></div>
+                <div id="dPts" class="mt-2 text-slate-500"></div>
             </div>
             <div class="text-center">
                 <div class="mx-auto w-fit rounded-2xl bg-white p-4"><img id="dQr" alt="{{ __('رمز الفاتورة') }}" class="size-56"></div>
@@ -148,13 +147,17 @@
         $('paid').textContent = money(s.paid);
         $('restL').textContent = s.rest < -0.004 ? {{ Js::from(__('الباقي لك')) }} : {{ Js::from(__('المتبقي')) }};
         $('rest').textContent = money(Math.abs(s.rest));
-        $('payBox').classList.toggle('hidden', !(s.paid > 0));
+        const ms = s.methods || [];
+        $('methods').innerHTML = ms.map(m => `<div class="flex justify-between gap-3"><span class="text-slate-500">${ {{ Js::from(__('طريقة الدفع')) }} }</span><span class="font-bold">${esc(m.name)}${ms.length > 1 && m.amount > 0 ? ` <span class="font-normal tabular-nums text-slate-500">${money(m.amount)}</span>` : ''}</span></div>`).join('');
+        $('methods').classList.toggle('hidden', !ms.length);
+        $('payBox').classList.toggle('hidden', !(s.paid > 0 || s.paying || ms.length));
         $('pts').classList.toggle('hidden', !s.points);
         $('pts').innerHTML = s.points ? `${ {{ Js::from(__('رصيد نقاطك')) }} } <b class="tabular-nums">${(+s.points.balance).toLocaleString('en')}</b> · ${ {{ Js::from(__('تكسب')) }} } <b class="tabular-nums">${(+s.points.earn).toLocaleString('en')}</b> ${ {{ Js::from(__('نقطة')) }} }` : '';
     }
     function done(s) {
         show('done');
         $('dNum').textContent = s.number; $('dTotal').textContent = money(s.total) + ' ⃁';
+        $('dMethods').textContent = s.methods?.length ? {{ Js::from(__('طريقة الدفع')) }} + ': ' + s.methods.join({{ Js::from(__('، ')) }}) : '';
         $('dChange').textContent = money(s.change); $('dChangeBox').classList.toggle('hidden', !(s.change > 0));
         $('dQr').src = s.qr || ''; $('dQr').closest('div').classList.toggle('invisible', !s.qr);
         $('dPts').textContent = s.points_earned > 0 ? {{ Js::from(__('كسبت :x نقطة · رصيدك :y')) }}.replace(':x', s.points_earned.toLocaleString('en')).replace(':y', (+s.points_balance).toLocaleString('en')) : '';

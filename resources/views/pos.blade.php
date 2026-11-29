@@ -1154,15 +1154,30 @@
         const screen2 = 'BroadcastChannel' in window ? new BroadcastChannel('pos-display-' + register) : null;
         function cast() {
             if (!screen2) return;
-            const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
+            const t = totals(), opt = $('party').selectedOptions[0], methods = castPays(), paid = methods.reduce((s, p) => s + p.amount, 0);
             const byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
             screen2.postMessage({type: 'cart', party: opt?.value ? opt.textContent.split(' · ')[0] : '', goal: goalText(), net: t.net, vat: t.vat, total: t.total, paid, rest: t.total - paid,
+                paying: $('payDlg').open, methods,
                 save: cart.reduce((s, l) => s + (l.discount || 0) + (l.idisc || 0) + (promoFor(l)?.d || 0) + (l.listed ? Math.max(0, (l.base + (l.mx || 0) - l.price) * l.qty) : 0), 0),
                 points: LOY && opt?.value ? {balance: pointsOf(), earn: Math.floor(Math.max(0, t.total - byPts) * LOY.earn_rate)} : null,
                 lines: cart.map(l => { const pr = promoFor(l); return {name: l.name + (l.mods?.length ? ' (' + modsText(l.mods) + ')' : ''), unit: l.unit, qty: l.qty, price: l.price, total: line(l).total, promo: pr?.name || null, save: (pr?.d || 0) + (+l.discount || 0)}; })});
         }
         screen2?.addEventListener('message', e => { if (e.data?.type === 'hello') cast(); });
-
+        // ما يظهر للعميل من الدفع: الدفعات المسجلة فعلًا فقط (الافتراضي «نقد بكامل المبلغ» لا يُعد مدفوعًا)،
+        // ومع نافذة الدفع الطريقة المختارة، والنقد بالمبلغ الذي استلمه الكاشير بعد كتابته
+        function payName(p) {
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية')};
+            return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : names[p.method];
+        }
+        function castPays() {
+            const dlg = $('payDlg').open;
+            const list = (dlg && split ? pays : pays.filter(p => isPre(p) || p.touched)).filter(p => +p.amount > 0).map(p => ({name: payName(p), amount: +p.amount}));
+            if (dlg && !split && qDue() > 0) {
+                const x = QMx(qm);
+                list.push({name: x.n, amount: x.m === 'cash' && qTouched ? num($('qTender').value || 0) : 0, current: true});
+            }
+            return list;
+        }
         // العميل سجّل نفسه من رمز شاشة العميل: يُضاف إلى القائمة ويُختار في الفاتورة الحالية إن لم يكن فيها عميل
         // هدف الشراء للعميل المختار: التقدّم الحالي + أثر هذه الفاتورة (ويُرسل لشاشة العميل)
         var goal = null, goalFor = null; // var: تُقرأ من render/cast قبل الوصول لهذا السطر
@@ -1468,7 +1483,7 @@
             if (requestId?.startsWith('q')) { renderOrders(soNow.filter(o => o.key !== requestId)); setTimeout(pollOnline, 300); }
             if (exCredit && pays.some(p => p.method === 'gift_card' && p.gift_card === exCredit.code)) exCredit = null;
             RST?.afterSale(data);
-            const done = {type: 'done', number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
+            const done = {type: 'done', methods: pays.filter(p => +p.amount > 0).map(payName).filter((v, i, a) => a.indexOf(v) === i), number: data.number, total: data.total, change: data.change_due, qr: data.public_qr || null, points_earned: data.points_earned || 0, points_balance: data.points_balance ?? null};
             clear(); renderHits();
             screen2?.postMessage(done); // بعد clear عشان الشاشة تبقى على «شكرًا» لين يبدأ صنف جديد
             if ($('payDlg').open) $('payDlg').close();
@@ -1740,7 +1755,7 @@
         ];
         const qmList = () => QM_ALL.filter(x => !x.party || $('party').value);
         const QMx = k => QM_ALL.find(x => x.k === k) || QM_ALL[0];
-        let qm = 'cash';
+        let qm = 'cash', qTouched = false; // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
         const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
         const num = v => +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.');
@@ -1766,12 +1781,14 @@
             $('qErr').classList.add('hidden');
             const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : $('qBtn');
             f.focus(); if (f.select) f.select();
+            cast();
         }
         function qChange() {
             const due = qDue(), got = num($('qTender').value || 0), d = Math.round((got - due) * 100) / 100;
             $('qChangeL').textContent = d < 0 ? __('ناقص') : __('الباقي للعميل');
             $('qChange').textContent = money(Math.abs(d));
             $('qChange').className = 'text-2xl font-bold tabular-nums ' + (d < -0.004 ? 'text-rose-600' : d > 0.004 ? 'text-emerald-600' : '');
+            cast();
         }
         // تجاهل المبالغ العشرية: خصم مبلغ على الفاتورة بقدر الكسر (مع تصحيح هللة التقريب إن لزم)
         const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
@@ -1816,7 +1833,7 @@
                 <tr><td class="px-3 py-1.5 text-slate-500">${__('المدفوع')}</td><td class="px-3 py-1.5 text-end">${sarHtml(paidPre)}</td><td></td></tr>
                 <tr class="font-bold"><td class="px-3 py-1.5">${__('المتبقي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(due)}</td><td></td></tr></tfoot></table>` : '';
             $('qPre').classList.toggle('hidden', !pre.length);
-            $('qTender').value = money(due); $('qCardAmt').value = money(due); $('qTrAmt').value = money(due);
+            $('qTender').value = money(due); $('qCardAmt').value = money(due); $('qTrAmt').value = money(due); qTouched = false;
             $('qNotes').innerHTML = notes(due).map(v => `<button type="button" data-note="${v}" class="btn btn-ghost !px-3 !py-1.5 tabular-nums">${v === due ? __('المبلغ نفسه') : money(v).replace('.00', '')}</button>`).join('');
             $('qCardRef').value = ''; $('qTrRef').value = '';
             qChange();
@@ -1834,10 +1851,12 @@
             $('qQuick').classList.toggle('hidden', on); $('qSplit').classList.toggle('hidden', !on);
             $('qHint').classList.toggle('hidden', on);
             $('qErr').classList.add('hidden');
+            cast();
         }
         $('qMethods').addEventListener('click', e => { const b = e.target.closest('[data-qm]'); if (b && !b.disabled) qMethod(b.dataset.qm); });
-        $('qNotes').addEventListener('click', e => { const b = e.target.closest('[data-note]'); if (b) { $('qTender').value = money(+b.dataset.note); qChange(); $('qTender').focus(); } });
-        $('qTender').addEventListener('input', qChange);
+        $('qNotes').addEventListener('click', e => { const b = e.target.closest('[data-note]'); if (b) { $('qTender').value = money(+b.dataset.note); qTouched = true; qChange(); $('qTender').focus(); } });
+        $('qTender').addEventListener('input', () => { qTouched = true; qChange(); });
+        $('payDlg').addEventListener('close', () => cast());
         $('qPre').addEventListener('click', e => { const b = e.target.closest('[data-qdel]'); if (!b) return; pays.splice(+b.dataset.qdel, 1); renderPays(); qRefresh(); qMethod(qm); });
         $('payDlg').addEventListener('keydown', e => {
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
