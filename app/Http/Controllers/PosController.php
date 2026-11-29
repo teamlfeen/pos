@@ -10,6 +10,7 @@ use App\Models\CustomerGoalReward;
 use App\Models\CustomerGroup;
 use App\Models\DisplaySignup;
 use App\Models\Employee;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
@@ -118,7 +119,12 @@ class PosController extends Controller
                 ]);
         }
 
+        // مستوى كل عميل (خصمه يدخل في حساب السلة مثل العروض)
+        $tiers = Loyalty::tiers($user->establishment);
+        $partyTiers = $tiers ? collect(Loyalty::yearSpend($user->establishment_id))->map(fn ($spend) => Loyalty::tierOf($tiers, $spend))->filter()->all() : [];
+
         return view('pos', [
+            'partyTiers' => $partyTiers,
             'registers' => $registers,
             'register' => $register,
             'products' => $products,
@@ -598,10 +604,14 @@ class PosController extends Controller
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
-            'goal_rewards' => CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get()
-                ->map(fn ($r) => $r->reward_type === 'voucher'
-                    ? __('🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)', ['x' => number_format((float) $r->amount, 2), 'code' => $r->giftCard?->code])
-                    : __('🎉 بلغ العميل هدف الشراء: :x نقطة', ['x' => number_format($r->points)]))->values(),
+            'goal_rewards' => ($rw = CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get())->isEmpty() ? collect() : $rw
+                ->map(function ($r) use ($invoice) {
+                    $stamp = (collect(CustomerGoals::all(Establishment::find($invoice->establishment_id)))->firstWhere('key', $r->goal_key)['metric'] ?? 'spend') !== 'spend';
+
+                    return $r->reward_type === 'voucher'
+                        ? __($stamp ? '🎉 اكتملت بطاقة الأختام: قسيمة :x ر.س (:code)' : '🎉 بلغ العميل هدف الشراء: قسيمة :x ر.س (:code)', ['x' => number_format((float) $r->amount, 2), 'code' => $r->giftCard?->code])
+                        : __($stamp ? '🎉 اكتملت بطاقة الأختام: :x نقطة' : '🎉 بلغ العميل هدف الشراء: :x نقطة', ['x' => number_format($r->points)]);
+                })->values(),
         ];
     }
 

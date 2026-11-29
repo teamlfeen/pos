@@ -696,6 +696,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/loyalty/goals', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.store');
         Route::put('/loyalty/goals/{key}', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.update');
         Route::delete('/loyalty/goals/{key}', [LoyaltyController::class, 'destroyGoal'])->name('loyalty.goals.destroy');
+        Route::post('/loyalty/tiers', [LoyaltyController::class, 'saveTier'])->name('loyalty.tiers.store');
+        Route::put('/loyalty/tiers/{key}', [LoyaltyController::class, 'saveTier'])->name('loyalty.tiers.update');
+        Route::delete('/loyalty/tiers/{key}', [LoyaltyController::class, 'destroyTier'])->name('loyalty.tiers.destroy');
         Route::get('/zatca', [ZatcaController::class, 'index'])->name('zatca.index');
         Route::post('/zatca/branches/{branch}', [ZatcaController::class, 'prepare'])->name('zatca.prepare');
         Route::post('/zatca/egs/{egs}/otp', [ZatcaController::class, 'otp'])->name('zatca.otp');

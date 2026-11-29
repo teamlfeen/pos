@@ -84,7 +84,7 @@
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
-                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}">{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
+                            <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
                         @endforeach
                     </select>
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
@@ -103,7 +103,7 @@
                     </select>
                 </div>
                 @endif
- @if ($loyalty)<div id="loyInfo" class="mb-2 hidden items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
+ @if ($loyalty)<div id="loyInfo" class="mb-2 hidden flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 @if ($goalOn)<div id="goalInfo" class="mb-2 hidden rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div id="joinNote" class="mb-2 hidden rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status" aria-live="polite"></div>
@@ -681,7 +681,10 @@
             if (l.listed && !activeList()?.promos) return null; // قائمة الأسعار ما تجتمع مع العروض إلا لو مسموح
             const prod = products.find(p => p.id === l.id), gross = Math.round(l.qty * l.price * 100) / 100, baseQty = l.qty * (l.factor || 1), basePrice = l.price / (l.factor || 1);
             let best = null;
-            for (const p of codePromo ? [...promos, codePromo] : promos) {
+            // خصم مستوى العميل المختار: عرض نسبة على كل الأصناف بنفس منافسة الخادم
+            const po = $('party').selectedOptions[0], tp = +(po?.dataset.tierPct || 0);
+            const tier = tp > 0 ? {name: __('خصم :tier').replace(':tier', po.dataset.tier), summary: po.dataset.tier, scope: 'all', type: 'percent', value: tp, products: [], categories: []} : null;
+            for (const p of [...promos, ...(codePromo ? [codePromo] : []), ...(tier ? [tier] : [])]) {
                 if (!(p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(prod?.category_id) : p.products.includes(l.id))) || !promoRuns(p)) continue;
                 if (p.type !== 'bxgy' && p.min_qty && baseQty + 0.0005 < p.min_qty) continue;
                 let d = {percent: gross * Math.min(100, p.value) / 100, amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
@@ -1169,9 +1172,21 @@
             if (!id) return;
             try { const r = await fetch(`{{ route('pos.goal') }}?party=${id}`, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); if (r.ok && goalFor === id) { goal = (await r.json()).goal; renderGoal(); } } catch {}
         }
+        // أثر الفاتورة الحالية على الهدف: مبلغها، أو ختم واحد للزيارة، أو قطع الأصناف المشمولة
+        function goalAdd() {
+            if (!goal) return 0;
+            const t = totals().total;
+            if (goal.metric === 'visits') return cart.length && t + 0.004 >= (goal.min || 0) ? 1 : 0;
+            if (goal.metric === 'items') return cart.reduce((s, l) => { const p = products.find(x => x.id === l.id);
+                return s + ((goal.scope === 'all' || (goal.scope === 'categories' ? goal.ids.includes(p?.category_id) : goal.ids.includes(l.id))) ? l.qty * (l.factor || 1) : 0); }, 0);
+            return t;
+        }
+        const goalNum = v => goal.metric === 'spend' ? money(v) : String(Math.round(v * 1000) / 1000);
         function goalText() {
             if (!goal) return null;
-            const left = goal.remaining - totals().total;
+            const left = goal.remaining - goalAdd();
+            if (goal.metric !== 'spend') return left <= 0.0005 ? __('🎉 هذه الفاتورة تُكمل بطاقة الأختام — المكافأة: :r').replace(':r', goal.reward)
+                : __('باقي :x :u للحصول على :r').replace(':x', goalNum(left)).replace(':u', goal.unit).replace(':r', goal.reward);
             return left <= 0.004 ? __('🎉 هذه الفاتورة تُكمل هدف الشراء — المكافأة: :r').replace(':r', goal.reward)
                 : __('باقي :x ر.س للحصول على :r').replace(':x', money(left)).replace(':r', goal.reward);
         }
@@ -1179,8 +1194,8 @@
             const box = $('goalInfo'); if (!box) return;
             box.classList.toggle('hidden', !goal);
             if (!goal) return;
-            const pct = Math.min(100, Math.floor((goal.into + totals().total) / goal.goal * 100));
-            box.innerHTML = `<div class="mb-1 flex items-center justify-between gap-2"><span class="font-semibold">🎯 ${__('هدف الشراء')} <span class="font-normal text-slate-500">(${esc(goal.period_label)})</span></span><span class="tabular-nums text-slate-500">${money(goal.into)} / ${money(goal.goal)}</span></div>
+            const pct = Math.min(100, Math.floor((goal.into + goalAdd()) / goal.goal * 100)), stamp = goal.metric !== 'spend';
+            box.innerHTML = `<div class="mb-1 flex items-center justify-between gap-2"><span class="font-semibold">${stamp ? '🎟 ' + esc(goal.name || __('بطاقة الأختام')) : '🎯 ' + __('هدف الشراء')} <span class="font-normal text-slate-500">(${esc(goal.period_label)})</span></span><span class="tabular-nums text-slate-500">${goalNum(goal.into)} / ${goalNum(goal.goal)}${stamp ? ' ' + esc(goal.unit) : ''}</span></div>
                 <div class="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width:${pct}%"></div></div>
                 <div class="mt-1 text-slate-600 dark:text-slate-300">${esc(goalText())}</div>`;
         }
@@ -1218,9 +1233,9 @@
         function syncPoints() {
             if (!LOY) return;
             const box = $('loyInfo'), pts = pointsOf(), byPts = pays.filter(p => p.method === 'points').reduce((s, p) => s + (+p.amount || 0), 0);
-            const earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate);
+            const po = $('party').selectedOptions[0], earn = Math.floor(Math.max(0, totals().total - byPts) * LOY.earn_rate * (+(po?.dataset.tierMult || 1)));
             box.classList.toggle('hidden', !$('party').value); box.classList.toggle('flex', !!$('party').value);
-            box.innerHTML = `<span class="whitespace-nowrap">${__('رصيد النقاط')} <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">${__('يكسب')} <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> ${__('نقطة')}</span>`;
+            box.innerHTML = (po?.dataset.tier ? `<span class="badge whitespace-nowrap">★ ${esc(po.dataset.tier)}</span>` : '') + `<span class="whitespace-nowrap">${__('رصيد النقاط')} <b class="tabular-nums">${pts.toLocaleString('en')}</b> <span class="text-slate-500">(${money(pts * LOY.point_value)})</span></span><span class="whitespace-nowrap text-slate-500">${__('يكسب')} <b class="tabular-nums text-slate-900 dark:text-white">${earn.toLocaleString('en')}</b> ${__('نقطة')}</span>`;
             $('ptsBtn').classList.toggle('hidden', pointsMax() <= 0);
             if (!$('party').value && pays.some(p => p.method === 'points')) { pays = pays.filter(p => p.method !== 'points'); renderPays(); }
         }

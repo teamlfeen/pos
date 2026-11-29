@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
+use App\Models\CustomerGoalReward;
 use App\Models\LoyaltyTransaction;
 use App\Models\Party;
-use App\Models\CustomerGoalReward;
+use App\Models\Product;
 use App\Services\CustomerGoals;
 use App\Services\Loyalty;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** برنامج ولاء النقاط: الإعدادات وملخص البرنامج، والتعديل اليدوي على رصيد العميل */
@@ -28,6 +31,10 @@ class LoyaltyController extends Controller
         return view('loyalty', [
             'settings' => Loyalty::settings($est),
             'goals' => CustomerGoals::all($est),
+            'tiers' => collect($est->settings['loyalty']['tiers'] ?? [])->sortBy('min')->values(),
+            'tierCounts' => ($ts = Loyalty::tiers($est)) ? collect(Loyalty::yearSpend($est->id))->map(fn ($v) => Loyalty::tierOf($ts, $v)['key'] ?? null)->filter()->countBy()->all() : [],
+            'categories' => Category::where('establishment_id', $est->id)->orderBy('name')->get(['id', 'name']),
+            'products' => Product::where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get(['id', 'name']),
             'goalStats' => CustomerGoalReward::where('establishment_id', $est->id)->selectRaw('goal_key, count(*) n')->groupBy('goal_key')->pluck('n', 'goal_key'),
             'stats' => [
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
@@ -92,8 +99,15 @@ class LoyaltyController extends Controller
         abort_if($key === null && count($goals) >= CustomerGoals::MAX_GOALS, 422, __('الحد الأقصى :n أهداف.', ['n' => CustomerGoals::MAX_GOALS]));
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:60'],
+            'metric' => ['nullable', Rule::in(array_keys(CustomerGoals::METRICS))],
             'amount' => ['required', 'numeric', 'gt:0', 'max:10000000'],
             'period' => ['required', Rule::in(array_keys(CustomerGoals::PERIODS))],
+            'min' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'scope' => ['nullable', Rule::in(['all', 'categories', 'products'])],
+            'category_ids' => ['nullable', 'array'],
+            'category_ids.*' => ['integer', Rule::exists('categories', 'id')->where('establishment_id', $est->id)],
+            'product_ids' => ['nullable', 'array'],
+            'product_ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
             'from' => ['nullable', 'required_if:period,range', 'date'],
             'to' => ['nullable', 'required_if:period,range', 'date', 'after_or_equal:from'],
             'type' => ['required', Rule::in(['points', 'voucher'])],
@@ -102,7 +116,22 @@ class LoyaltyController extends Controller
         ], ['from.required_if' => __('حدد بداية الفترة.'), 'to.required_if' => __('حدد نهاية الفترة.')], [
             'amount' => __('مبلغ الهدف'), 'reward' => __('قيمة المكافأة'), 'to' => __('نهاية الفترة'), 'from' => __('بداية الفترة'),
         ]);
+        $metric = $data['metric'] ?? 'spend';
+        $scope = $metric === 'items' ? ($data['scope'] ?? 'all') : 'all';
+        $ids = match ($scope) {
+            'categories' => $data['category_ids'] ?? [], 'products' => $data['product_ids'] ?? [], default => []
+        };
+        if ($metric === 'visits' && $data['period'] === 'invoice') {
+            throw ValidationException::withMessages(['period' => __('بطاقة الزيارات تُحسب عبر أكثر من فاتورة — اختر فترة أخرى.')]);
+        }
+        if ($metric !== 'spend' && floor((float) $data['amount']) != (float) $data['amount']) {
+            throw ValidationException::withMessages(['amount' => __('عدد الأختام رقم صحيح.')]);
+        }
+        if ($scope !== 'all' && ! $ids) {
+            throw ValidationException::withMessages([$scope === 'products' ? 'product_ids' : 'category_ids' => $scope === 'products' ? __('اختر صنفًا واحدًا على الأقل.') : __('اختر تصنيفًا واحدًا على الأقل.')]);
+        }
         $goal = ['key' => $key ?? 'g'.(collect($goals)->map(fn ($g) => (int) substr($g['key'], 1))->max() + 1), 'name' => trim((string) ($data['name'] ?? '')) ?: null,
+            'metric' => $metric, 'min' => $metric === 'visits' ? (float) ($data['min'] ?? 0) : 0, 'scope' => $scope, 'ids' => array_values(array_map('intval', $ids)),
             'amount' => (float) $data['amount'], 'period' => $data['period'],
             'from' => $data['period'] === 'range' ? substr($data['from'], 0, 10) : null, 'to' => $data['period'] === 'range' ? substr($data['to'], 0, 10) : null,
             'type' => $data['type'], 'reward' => $data['type'] === 'points' ? (float) (int) $data['reward'] : (float) $data['reward'], 'active' => $request->boolean('active', true)];
@@ -119,6 +148,50 @@ class LoyaltyController extends Controller
         $this->storeGoals($est, array_values(array_filter(CustomerGoals::all($est), fn ($g) => $g['key'] !== $key)));
 
         return redirect()->to(route('loyalty.index').'#goals')->with('status', __('حُذف الهدف، وتبقى مكافآته السابقة في السجل.'));
+    }
+
+    /** إضافة مستوى عملاء أو تعديله ($key) */
+    public function saveTier(Request $request, ?string $key = null): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $tiers = $est->settings['loyalty']['tiers'] ?? [];
+        abort_if($key !== null && ! collect($tiers)->contains('key', $key), 404);
+        abort_if($key === null && count($tiers) >= Loyalty::MAX_TIERS, 422, __('الحد الأقصى :n مستويات.', ['n' => Loyalty::MAX_TIERS]));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:30'],
+            'min' => ['required', 'numeric', 'gt:0', 'max:100000000'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:50'],
+            'multiplier' => ['nullable', 'numeric', 'min:1', 'max:10'],
+        ], [], ['name' => __('اسم المستوى'), 'min' => __('مشتريات آخر 12 شهرًا'), 'discount' => __('نسبة الخصم'), 'multiplier' => __('مضاعف النقاط')]);
+        if (collect($tiers)->contains(fn ($t) => $t['key'] !== $key && abs((float) $t['min'] - (float) $data['min']) < 0.01)) {
+            throw ValidationException::withMessages(['min' => __('يوجد مستوى آخر بالحد نفسه.')]);
+        }
+        if (! ((float) ($data['discount'] ?? 0) > 0) && ! ((float) ($data['multiplier'] ?? 1) > 1)) {
+            throw ValidationException::withMessages(['discount' => __('حدد ميزة للمستوى: نسبة خصم أو مضاعف نقاط أكبر من 1.')]);
+        }
+        $tier = ['key' => $key ?? 't'.((int) collect($tiers)->map(fn ($t) => (int) substr($t['key'], 1))->max() + 1), 'name' => trim($data['name']),
+            'min' => (float) $data['min'], 'discount' => (float) ($data['discount'] ?? 0), 'multiplier' => (float) ($data['multiplier'] ?? 1)];
+        $tiers = $key === null ? [...$tiers, $tier] : array_map(fn ($t) => $t['key'] === $key ? $tier : $t, $tiers);
+        $this->storeTiers($est, $tiers);
+
+        return redirect()->to(route('loyalty.index').'#tiers')->with('status', $key ? __('تم تعديل المستوى.') : __('أُضيف المستوى.'));
+    }
+
+    public function destroyTier(Request $request, string $key): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $this->storeTiers($est, array_filter($est->settings['loyalty']['tiers'] ?? [], fn ($t) => $t['key'] !== $key));
+
+        return redirect()->to(route('loyalty.index').'#tiers')->with('status', __('حُذف المستوى.'));
+    }
+
+    private function storeTiers($est, array $tiers): void
+    {
+        $loyalty = $est->settings['loyalty'] ?? [];
+        $loyalty['tiers'] = collect($tiers)->sortBy('min')->values()->all();
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
     }
 
     private function storeGoals($est, array $goals): void

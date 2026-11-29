@@ -35,31 +35,64 @@
             </div>
         </div>
 
+        {{-- مستويات العملاء: حسب مشتريات آخر 12 شهرًا، بخصم تلقائي ومضاعف نقاط --}}
+        <div class="card space-y-3" id="tiers">
+            <div class="flex items-center justify-between gap-2">
+                <div class="font-bold">★ {{ __('مستويات العملاء') }}</div>
+                @if ($tiers->count() < \App\Services\Loyalty::MAX_TIERS)<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-tier", {multiplier: 1})'>+ {{ __('مستوى') }}</button>@endif
+            </div>
+            @forelse ($tiers as $t)
+                <div class="flex items-start justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
+                    <div class="min-w-0">
+                        <div class="font-semibold">{{ $t['name'] }} <span class="badge tabular-nums">{{ __(':n عميل', ['n' => $tierCounts[$t['key']] ?? 0]) }}</span></div>
+                        <div class="mt-0.5 text-slate-500">{{ __('مشتريات :x ر.س فأكثر في آخر 12 شهرًا', ['x' => number_format($t['min'], 0)]) }}</div>
+                        <div class="mt-0.5 text-xs text-slate-500">
+                            @if ((float) $t['discount'] > 0){{ __('خصم :x% على كل فاتورة', ['x' => rtrim(rtrim(number_format($t['discount'], 2), '0'), '.')]) }}@endif
+                            @if ((float) $t['discount'] > 0 && (float) $t['multiplier'] > 1) · @endif
+                            @if ((float) $t['multiplier'] > 1){{ __('النقاط × :x', ['x' => rtrim(rtrim(number_format($t['multiplier'], 2), '0'), '.')]) }}@endif
+                        </div>
+                    </div>
+                    <div class="flex shrink-0 gap-1">
+                        <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-tier", {{ json_encode(['name' => $t['name'], 'min' => $t['min'], 'discount' => (float) $t['discount'] ?: null, 'multiplier' => $t['multiplier']], JSON_UNESCAPED_UNICODE) }}, "{{ route('loyalty.tiers.update', $t['key']) }}")'><x-icon name="edit" class="size-4" /></button>
+                        <form method="POST" action="{{ route('loyalty.tiers.destroy', $t['key']) }}" onsubmit="return confirm('{{ __('حذف هذا المستوى؟') }}')">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
+                    </div>
+                </div>
+            @empty
+                <p class="text-sm text-slate-500">{{ __('لا توجد مستويات. أضف مستويات مثل «فضي» و«ذهبي» يبلغها العميل بمشترياته في آخر 12 شهرًا، فيحصل على خصم تلقائي في نقطة البيع أو نقاط مضاعفة.') }}</p>
+            @endforelse
+        </div>
+
         {{-- أهداف الشراء: أكثر من هدف، لفترة أو على الفاتورة الواحدة --}}
         <div class="card space-y-3" id="goals">
-            <div class="flex items-center justify-between gap-2">
-                <div class="font-bold">🎯 {{ __('أهداف الشراء') }}</div>
-                @if (count($goals) < \App\Services\CustomerGoals::MAX_GOALS)<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-goal", {period: "month", type: "voucher", active: 1})'>+ {{ __('هدف') }}</button>@endif
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold">🎯 {{ __('أهداف الشراء وبطاقات الأختام') }}</div>
+                @if (count($goals) < \App\Services\CustomerGoals::MAX_GOALS)
+                    <span class="flex gap-1">
+                        <button type="button" class="btn btn-ghost whitespace-nowrap !px-3 !py-1.5 text-sm" onclick='openForm("dlg-goal", {metric: "visits", period: "lifetime", type: "voucher", scope: "all", active: 1})'>+ {{ __('بطاقة أختام') }}</button>
+                        <button type="button" class="btn btn-ghost whitespace-nowrap !px-3 !py-1.5 text-sm" onclick='openForm("dlg-goal", {metric: "spend", period: "month", type: "voucher", scope: "all", active: 1})'>+ {{ __('هدف') }}</button>
+                    </span>
+                @endif
             </div>
             @forelse ($goals as $g)
                 <div class="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
-                            <div class="font-semibold">{{ $g['name'] ?: __('هدف :amount ر.س', ['amount' => number_format($g['amount'], 0)]) }}
+                            <div class="font-semibold">{{ $g['metric'] !== 'spend' ? '🎟 ' : '' }}{{ $g['name'] ?: ($g['metric'] === 'spend' ? __('هدف :amount ر.س', ['amount' => number_format($g['amount'], 0)]) : __('بطاقة :amount', ['amount' => \App\Services\CustomerGoals::amountLabel($g)])) }}
                                 @unless ($g['active'])<span class="badge">{{ __('موقوف') }}</span>@endunless
                                 @if ($g['period'] === 'range' && $g['to'] && $g['to'] < now(config('app.display_timezone'))->toDateString())<span class="badge">{{ __('انتهت فترته') }}</span>@endif
                             </div>
-                            <div class="mt-0.5 text-slate-500">{{ number_format($g['amount'], 0) }} {{ __('ر.س') }} · {{ $g['period'] === 'range' ? __('من :from إلى :to', ['from' => $g['from'], 'to' => $g['to']]) : __(\App\Services\CustomerGoals::PERIODS[$g['period']]) }} ← {{ \App\Services\CustomerGoals::rewardLabel($g) }}</div>
+                            <div class="mt-0.5 text-slate-500">{{ \App\Services\CustomerGoals::amountLabel($g) }}@if ($g['metric'] === 'visits' && $g['min'] > 0) {{ __('(فاتورة :x ر.س فأكثر)', ['x' => number_format($g['min'], 0)]) }}@endif
+                                @if ($g['metric'] === 'items') {{ __('من') }} {{ match ($g['scope']) { 'categories' => $categories->whereIn('id', $g['ids'])->pluck('name')->join('، '), 'products' => $products->whereIn('id', $g['ids'])->pluck('name')->join('، '), default => __('كل الأصناف') } }}@endif · {{ $g['period'] === 'range' ? __('من :from إلى :to', ['from' => $g['from'], 'to' => $g['to']]) : __(\App\Services\CustomerGoals::PERIODS[$g['period']]) }} ← {{ \App\Services\CustomerGoals::rewardLabel($g) }}</div>
                             <div class="mt-0.5 text-xs text-slate-500">{{ __('مكافآت صُرفت: :n', ['n' => $goalStats[$g['key']] ?? 0]) }}</div>
                         </div>
                         <div class="flex shrink-0 gap-1">
-                            <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-goal", {{ json_encode(['name' => $g['name'], 'amount' => $g['amount'], 'period' => $g['period'], 'from' => $g['from'], 'to' => $g['to'], 'type' => $g['type'], 'reward' => $g['reward'], 'active' => (int) $g['active']]) }}, "{{ route('loyalty.goals.update', $g['key']) }}")'><x-icon name="edit" class="size-4" /></button>
+                            <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-goal", {{ json_encode(['name' => $g['name'], 'metric' => $g['metric'], 'min' => $g['min'] ?: null, 'scope' => $g['scope'], 'category_ids[]' => $g['scope'] === 'categories' ? array_map('strval', $g['ids']) : [], 'product_ids[]' => $g['scope'] === 'products' ? array_map('strval', $g['ids']) : [], 'amount' => $g['amount'], 'period' => $g['period'], 'from' => $g['from'], 'to' => $g['to'], 'type' => $g['type'], 'reward' => $g['reward'], 'active' => (int) $g['active']]) }}, "{{ route('loyalty.goals.update', $g['key']) }}")'><x-icon name="edit" class="size-4" /></button>
                             <form method="POST" action="{{ route('loyalty.goals.destroy', $g['key']) }}" onsubmit="return confirm('{{ __('حذف هذا الهدف؟') }}')">@csrf @method('DELETE')<button class="act act-danger" title="{{ __('حذف') }}" aria-label="{{ __('حذف') }}"><x-icon name="trash" class="size-4" /></button></form>
                         </div>
                     </div>
                 </div>
             @empty
-                <p class="text-sm text-slate-500">{{ __('لا توجد أهداف. أضف هدفًا يكافئ العميل عند بلوغ مبلغ مشتريات في الشهر أو السنة أو فترة محددة، أو في فاتورة واحدة.') }}</p>
+                <p class="text-sm text-slate-500">{{ __('لا توجد أهداف. أضف هدفًا يكافئ العميل عند بلوغ مبلغ مشتريات، أو بطاقة أختام تكافئه بعد عدد من الزيارات أو القطع (مثل: اشترِ 9 واحصل على العاشرة هدية).') }}</p>
             @endforelse
         </div>
         </div>
@@ -119,15 +152,43 @@
         </div>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-goal" :label="__('هدف شراء')" :action="route('loyalty.goals.store')">
-        <div class="sm:col-span-2"><label class="label">{{ __('الاسم (اختياري)') }}</label><input name="name" class="input" maxlength="60" placeholder="{{ __('مثل: هدف رمضان') }}"></div>
-        <div><label class="label">{{ __('مبلغ الهدف (ر.س)') }}</label><input name="amount" type="number" min="1" step="1" class="input tabular-nums" required></div>
+    <x-form-dialog id="dlg-tier" :label="__('مستوى عملاء')" :action="route('loyalty.tiers.store')">
+        <div class="sm:col-span-2"><label class="label">{{ __('اسم المستوى') }}</label><input name="name" class="input" maxlength="30" required placeholder="{{ __('مثل: ذهبي') }}"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('مشتريات آخر 12 شهرًا (ر.س) فأكثر') }}</label><input name="min" type="number" min="1" step="1" class="input tabular-nums" required></div>
+        <div><label class="label">{{ __('نسبة الخصم % (اختياري)') }}</label><input name="discount" type="number" min="0" max="50" step="0.5" class="input tabular-nums" placeholder="0"></div>
+        <div><label class="label">{{ __('مضاعف النقاط') }}</label><input name="multiplier" type="number" min="1" max="10" step="0.25" class="input tabular-nums" placeholder="1"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يُحسب المستوى تلقائيًا من صافي مشتريات العميل (المبيعات ناقص المرتجعات) في آخر 12 شهرًا. الخصم يُطبَّق في نقطة البيع مثل العروض الترويجية: يُختار الأفضل للعميل بلا تراكم، ولا يُطبَّق على السعر المعدّل يدويًا. ومضاعف النقاط يضرب نقاط كل فاتورة.') }}</p>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-goal" :label="__('هدف أو بطاقة أختام')" :action="route('loyalty.goals.store')">
+        <div class="sm:col-span-2"><label class="label">{{ __('النوع') }}</label><select name="metric" class="input" data-on-open onchange="goalMetric(this.value)">@foreach (\App\Services\CustomerGoals::METRICS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الاسم (اختياري)') }}</label><input name="name" class="input" maxlength="60" placeholder="{{ __('مثل: بطاقة القهوة، أو هدف رمضان') }}"></div>
+        <div><label class="label" id="goalAmtLabel">{{ __('مبلغ الهدف (ر.س)') }}</label><input name="amount" type="number" min="1" step="1" class="input tabular-nums" required></div>
+        <div data-m="visits" hidden><label class="label">{{ __('أقل قيمة فاتورة تُحسب ختمًا (اختياري)') }}</label><input name="min" type="number" min="0" step="1" class="input tabular-nums" placeholder="{{ __('أي قيمة') }}"></div>
+        <div data-m="items" hidden><label class="label">{{ __('الأصناف المحسوبة') }}</label><select name="scope" class="input" onchange="goalScope(this.value)"><option value="all">{{ __('كل الأصناف') }}</option><option value="categories">{{ __('تصنيفات محددة') }}</option><option value="products">{{ __('أصناف محددة') }}</option></select></div>
+        <div data-s="categories" hidden class="sm:col-span-2"><label class="label">{{ __('التصنيفات') }}</label><div class="flex max-h-32 flex-wrap gap-2 overflow-y-auto">@foreach ($categories as $c)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}"> {{ $c->name }}</label>@endforeach</div></div>
+        <div data-s="products" hidden class="sm:col-span-2"><label class="label">{{ __('الأصناف') }}</label>
+            <input class="input mb-2 !py-1 text-sm" placeholder="{{ __('بحث…') }}" oninput="this.nextElementSibling.querySelectorAll('label').forEach(l => l.hidden = !l.textContent.toLowerCase().includes(this.value.toLowerCase()))">
+            <div class="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2 dark:border-slate-700">@foreach ($products as $pr)<label class="flex items-center gap-2 rounded px-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><input type="checkbox" name="product_ids[]" value="{{ $pr->id }}"> <span class="truncate">{{ $pr->name }}</span></label>@endforeach</div></div>
         <div><label class="label">{{ __('يُحسب') }}</label><select name="period" class="input">@foreach (\App\Services\CustomerGoals::PERIODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div class="hidden [form:has(select[name=period]_option[value=range]:checked)_&]:block"><label class="label">{{ __('من') }} <span class="text-rose-500">*</span></label><input name="from" type="date" class="input"></div>
         <div class="hidden [form:has(select[name=period]_option[value=range]:checked)_&]:block"><label class="label">{{ __('إلى') }} <span class="text-rose-500">*</span></label><input name="to" type="date" class="input"></div>
         <div><label class="label">{{ __('المكافأة') }}</label><select name="type" class="input"><option value="voucher">{{ __('قسيمة (ر.س)') }}</option><option value="points">{{ __('نقاط ولاء') }}</option></select></div>
         <div><label class="label">{{ __('قيمة المكافأة') }}</label><input name="reward" type="number" min="1" step="1" class="input tabular-nums" required></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1" checked> {{ __('مفعّل') }}</label>
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('شهريًا أو سنويًا أو تراكمي: كلما بلغت مشتريات العميل المبلغ في الفترة يُكافأ مرة. فترة محددة: المشتريات بين التاريخين فقط. على الفاتورة الواحدة: كل فاتورة تبلغ المبلغ تُكافأ مرة. المكافأة تلقائية بعد الفاتورة، والمرتجع يُنقص المشتريات.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2" data-m="spend">{{ __('شهريًا أو سنويًا أو تراكمي: كلما بلغت مشتريات العميل المبلغ في الفترة يُكافأ مرة. فترة محددة: المشتريات بين التاريخين فقط. على الفاتورة الواحدة: كل فاتورة تبلغ المبلغ تُكافأ مرة. المكافأة تلقائية بعد الفاتورة، والمرتجع يُنقص المشتريات.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2" data-m="visits" hidden>{{ __('كل فاتورة للعميل ختم، وعند اكتمال العدد تُصرف المكافأة تلقائيًا وتبدأ بطاقة جديدة. «تراكمي» يعني أن الأختام لا تنتهي.') }}</p>
+        <p class="text-xs text-slate-500 sm:col-span-2" data-m="items" hidden>{{ __('كل قطعة من الأصناف المحسوبة ختم (مثل: اشترِ 9 أكواب قهوة والعاشرة هدية: العدد 9 والمكافأة قسيمة بسعر الكوب). المرتجع يُنقص الأختام.') }}</p>
     </x-form-dialog>
+    <script>
+        function goalMetric(m) {
+            const f = document.querySelector('#dlg-goal form') || document.getElementById('dlg-goal');
+            f.querySelectorAll('[data-m]').forEach(el => el.hidden = el.dataset.m !== m);
+            document.getElementById('goalAmtLabel').textContent = {spend: __('مبلغ الهدف (ر.س)'), visits: __('عدد الزيارات (الأختام)'), items: __('عدد القطع (الأختام)')}[m];
+            const inv = f.querySelector('[name=period] option[value=invoice]'); if (inv) { inv.disabled = m === 'visits'; if (m === 'visits' && inv.selected) f.querySelector('[name=period]').value = 'lifetime'; }
+            goalScope(m === 'items' ? f.querySelector('[name=scope]').value : 'all');
+        }
+        function goalScope(s) { document.querySelectorAll('#dlg-goal [data-s]').forEach(el => el.hidden = el.dataset.s !== s); }
+    </script>
+    @if ($errors->any() && old('amount'))<script>addEventListener('DOMContentLoaded', () => goalMetric(document.querySelector('#dlg-goal [name=metric]').value))</script>@endif
 </x-layouts.app>

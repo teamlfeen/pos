@@ -688,5 +688,12 @@
     "كود الخصم": "Promo code",
     "+ كود خصم": "+ Promo code",
     "تم تطبيق «:name».": "“:name” applied.",
-    "الكود محفوظ، وعلى أصناف السلة عرض أفضل للعميل.": "Code saved; the cart items already have a better offer for the customer."
+    "الكود محفوظ، وعلى أصناف السلة عرض أفضل للعميل.": "Code saved; the cart items already have a better offer for the customer.",
+    "خصم :tier": ":tier discount",
+    "مبلغ الهدف (ر.س)": "Goal amount (SAR)",
+    "عدد الزيارات (الأختام)": "Number of visits (stamps)",
+    "عدد القطع (الأختام)": "Number of items (stamps)",
+    "بطاقة الأختام": "Stamp card",
+    "🎉 هذه الفاتورة تُكمل بطاقة الأختام — المكافأة: :r": "🎉 This invoice completes the stamp card — reward: :r",
+    "باقي :x :u للحصول على :r": ":x :u left to get :r"
 }

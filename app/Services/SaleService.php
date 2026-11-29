@@ -12,6 +12,7 @@ use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Models\PriceList;
 use App\Models\Product;
+use App\Models\Promotion;
 use App\Models\SerialNumber;
 use App\Models\TerminalTransaction;
 use App\Models\User;
@@ -61,7 +62,7 @@ class SaleService
         if ($code && ($err = Promotions::byCode($est->id, (int) $register->branch_id, $code, $extra['offline_at'] ?? null)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code);
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est));
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
             throw ValidationException::withMessages(['expected_total' => __('الإجمالي تغيّر عند المزامنة (:device على الجهاز، :now الآن).', ['device' => number_format((float) $data['expected_total'], 2), 'now' => number_format($total, 2)])]);
@@ -262,7 +263,7 @@ class SaleService
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null): array
+    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null, ?Promotion $tier = null): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
@@ -275,6 +276,9 @@ class SaleService
             throw ValidationException::withMessages(['items' => __('«:name» عليه استدعاء مفتوح (:recall) — البيع موقوف حتى يُغلق الاستدعاء.', ['name' => $p->name, 'recall' => $blocked[$p->id]])]);
         }
         $running = Promotions::running($est->id, $branchId, $at, $code);
+        if ($tier) {
+            $running->push($tier); // خصم مستوى العميل (بلا رقم عرض)
+        }
 
         $lines = [];
         foreach ($items as $item) {

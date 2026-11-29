@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Accounting\Ledger;
 use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\LoyaltyTransaction;
 use App\Models\Party;
+use App\Models\Promotion;
 use App\Models\User;
+use App\Support\Addons;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -49,11 +52,67 @@ class Loyalty
         return $s;
     }
 
+    public const MAX_TIERS = 5;
+
+    /**
+     * مستويات العملاء (فضي، ذهبي…) حسب مشترياتهم في آخر 12 شهرًا: خصم تلقائي على الفاتورة ومضاعف للنقاط.
+     *
+     * @return list<array{key: string, name: string, min: float, discount: float, multiplier: float}> مرتبة تصاعديًا بالحد الأدنى
+     */
+    public static function tiers(Establishment $est): array
+    {
+        if (! Addons::on($est, 'loyalty')) {
+            return [];
+        }
+
+        return collect($est->settings['loyalty']['tiers'] ?? [])->map(fn ($t) => [
+            'key' => (string) $t['key'], 'name' => (string) $t['name'], 'min' => (float) $t['min'],
+            'discount' => (float) ($t['discount'] ?? 0), 'multiplier' => max(1, (float) ($t['multiplier'] ?? 1)),
+        ])->sortBy('min')->values()->all();
+    }
+
+    /** صافي مشتريات العملاء في آخر 12 شهرًا (المبيعات ناقص المرتجعات) @return array<int, float> */
+    public static function yearSpend(int $establishmentId, ?array $partyIds = null, ?int $exceptInvoice = null): array
+    {
+        return Invoice::where('establishment_id', $establishmentId)->where('status', 'issued')->whereIn('kind', ['sale', 'credit_note'])
+            ->whereNotNull('party_id')->when($partyIds !== null, fn ($q) => $q->whereIn('party_id', $partyIds ?: [0]))
+            ->when($exceptInvoice, fn ($q) => $q->whereKeyNot($exceptInvoice))
+            ->where('created_at', '>=', now()->subYear())
+            ->groupBy('party_id')->selectRaw("party_id, SUM(CASE WHEN kind = 'sale' THEN total ELSE -total END) spend")
+            ->pluck('spend', 'party_id')->map(fn ($v) => round((float) $v, 2))->all();
+    }
+
+    /** أعلى مستوى بلغته المشتريات */
+    public static function tierOf(array $tiers, float $spend): ?array
+    {
+        return collect($tiers)->filter(fn ($t) => $spend + 0.004 >= $t['min'])->last();
+    }
+
+    public static function tierFor(Party $party, ?Establishment $est = null, ?int $exceptInvoice = null): ?array
+    {
+        $tiers = self::tiers($est ?? Establishment::find($party->establishment_id));
+        if (! $tiers || ! $party->is_customer) {
+            return null;
+        }
+
+        return self::tierOf($tiers, self::yearSpend($party->establishment_id, [$party->id], $exceptInvoice)[$party->id] ?? 0.0);
+    }
+
+    /** خصم المستوى عرضًا ترويجيًا غير محفوظ (نسبة على كل الأصناف) يتنافس مع العروض الأخرى على الأفضل للعميل */
+    public static function tierPromotion(?Party $party, Establishment $est): ?Promotion
+    {
+        $tier = $party ? self::tierFor($party, $est) : null;
+
+        return $tier && $tier['discount'] > 0
+            ? new Promotion(['name' => __('خصم :tier', ['tier' => $tier['name']]), 'type' => 'percent', 'value' => $tier['discount'], 'scope' => 'all', 'is_active' => true])
+            : null;
+    }
+
     public static function enabled(Establishment $est): bool
     {
         $s = self::settings($est);
 
-        return $s['enabled'] && $s['point_value'] > 0 && \App\Support\Addons::on($est, 'loyalty');
+        return $s['enabled'] && $s['point_value'] > 0 && Addons::on($est, 'loyalty');
     }
 
     /** أقصى مبلغ يُسدد بالنقاط لهذا العميل في فاتورة بهذا الإجمالي */
@@ -105,7 +164,9 @@ class Loyalty
         }
         $s = self::settings($est);
         $byPoints = (float) $invoice->payments()->where('method', 'points')->sum('amount');
-        $points = (int) floor(round(max(0, (float) $invoice->total - $byPoints) * $s['earn_rate'], 4));
+        // مضاعف المستوى بمشتريات ما قبل هذه الفاتورة
+        $mult = self::tierFor($party, $est, $invoice->id)['multiplier'] ?? 1;
+        $points = (int) floor(round(max(0, (float) $invoice->total - $byPoints) * $s['earn_rate'] * $mult, 4));
         if ($points <= 0) {
             return 0;
         }
@@ -197,7 +258,7 @@ class Loyalty
                         'points' => -$points, 'value' => $value, 'balance_after' => $party->loyalty_points,
                         'note' => 'انتهاء '.$lots->count().' دفعة نقاط',
                     ]);
-                    \App\Accounting\Ledger::queue($tx);
+                    Ledger::queue($tx);
                     $count += $points;
                 });
             });
@@ -219,7 +280,7 @@ class Loyalty
                 if (! self::enabled($est) || $s['birthday_points'] <= 0) {
                     return;
                 }
-                Birthdays::upcoming($est->id, 0)->each(function ($r) use ($est, $s, $year, &$count) {
+                Birthdays::upcoming($est->id, 0)->each(function ($r) use ($s, $year, &$count) {
                     $party = $r['party'];
                     if (self::birthdayGift($party->id, $year)) {
                         return;
@@ -275,7 +336,7 @@ class Loyalty
             'note' => $note, 'user_id' => $user?->id,
         ]);
         if (! $invoice) {
-            \App\Accounting\Ledger::queue($tx); // نقاط الفواتير داخل قيد الفاتورة
+            Ledger::queue($tx); // نقاط الفواتير داخل قيد الفاتورة
         }
 
         return $tx;

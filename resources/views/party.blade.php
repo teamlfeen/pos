@@ -10,7 +10,8 @@
     $loySettings = \App\Services\Loyalty::settings($u->establishment);
     $loyTx = $party->is_customer ? \App\Models\LoyaltyTransaction::with('invoice:id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
     $loyExpiring = $party->is_customer ? \App\Models\LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
-    $showLoyalty = $party->is_customer && ($loySettings['enabled'] || $loyTx->isNotEmpty());
+    $partyTier = \App\Services\Loyalty::tierFor($party, $u->establishment);
+    $showLoyalty = $party->is_customer && ($loySettings['enabled'] || $loyTx->isNotEmpty() || $partyTier);
     $showPerf = $party->is_supplier && ! empty($perf['orders']);
     $stUrl = $party->statementUrl();
     $stPhone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
@@ -184,6 +185,8 @@
                     <div class="flex flex-wrap items-end gap-6">
                         <div><div class="text-sm text-slate-500">{{ __('نقاط الولاء') }}</div><div @class(['text-2xl font-bold tabular-nums', 'text-rose-600' => $party->loyalty_points < 0])><bdi dir="ltr">{{ number_format($party->loyalty_points) }}</bdi></div></div>
                         <div><div class="text-sm text-slate-500">{{ __('قيمتها') }}</div><div class="text-lg font-semibold tabular-nums">{{ $f(max(0, $party->loyalty_points) * $loySettings['point_value']) }}</div></div>
+                        @if ($partyTier)<div><div class="text-sm text-slate-500">{{ __('المستوى') }}</div><div class="text-lg font-semibold">★ {{ $partyTier['name'] }}</div>
+                            <div class="text-xs text-slate-500">@if ($partyTier['discount'] > 0){{ __('خصم :x%', ['x' => (float) $partyTier['discount']]) }}@endif @if ($partyTier['multiplier'] > 1)· {{ __('النقاط × :x', ['x' => (float) $partyTier['multiplier']]) }}@endif</div></div>@endif
                         @if ($loyExpiring)<div><div class="text-sm text-slate-500">{{ __('أقرب انتهاء') }}</div><div class="text-sm"><span class="tabular-nums">{{ number_format($loyExpiring->remaining) }}</span> {{ __('نقطة في') }} <span dir="ltr" class="tabular-nums">{{ substr((string) $loyExpiring->expires_on, 0, 10) }}</span></div></div>@endif
                     </div>
                     @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-points", {direction: "add"})'>{{ __('تعديل النقاط') }}</button>@endcan
@@ -191,14 +194,23 @@
                 @foreach (\App\Services\CustomerGoals::progressAll($party) as $goalP)
                     <div class="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                            <span class="font-semibold">🎯 {{ $goalP['name'] ?: __('هدف الشراء') }} <span class="font-normal text-slate-500">({{ $goalP['period_label'] }} · {{ __('المكافأة: :r', ['r' => $goalP['reward']]) }})</span></span>
-                            @unless ($goalP['period'] === 'invoice')<span class="tabular-nums text-slate-500">{{ number_format($goalP['into'], 2) }} / {{ number_format($goalP['goal'], 2) }}</span>@endunless
+                            <span class="font-semibold">{{ $goalP['metric'] === 'spend' ? '🎯' : '🎟' }} {{ $goalP['name'] ?: ($goalP['metric'] === 'spend' ? __('هدف الشراء') : __('بطاقة الأختام')) }} <span class="font-normal text-slate-500">({{ $goalP['period_label'] }} · {{ __('المكافأة: :r', ['r' => $goalP['reward']]) }})</span></span>
+                            @unless ($goalP['period'] === 'invoice')<span class="tabular-nums text-slate-500">{{ $goalP['metric'] === 'spend' ? number_format($goalP['into'], 2).' / '.number_format($goalP['goal'], 2) : (float) $goalP['into'].' / '.(float) $goalP['goal'].' '.$goalP['unit'] }}</span>@endunless
                         </div>
                         @if ($goalP['period'] === 'invoice')
-                            <div class="text-xs text-slate-500">{{ __('كل فاتورة بقيمة :x ر.س أو أكثر تُكافأ مرة.', ['x' => number_format($goalP['goal'], 2)]) }}</div>
+                            <div class="text-xs text-slate-500">{{ $goalP['metric'] === 'items' ? __('كل فاتورة فيها :x أو أكثر تُكافأ مرة.', ['x' => (float) $goalP['goal'].' '.$goalP['unit']]) : __('كل فاتورة بقيمة :x ر.س أو أكثر تُكافأ مرة.', ['x' => number_format($goalP['goal'], 2)]) }}</div>
+                        @elseif ($goalP['stamps'])
+                            {{-- بطاقة الأختام: دائرة لكل ختم، والمملوءة ما جمعه العميل في البطاقة الحالية --}}
+                            <div class="flex flex-wrap gap-1.5" role="img" aria-label="{{ __(':n من :of', ['n' => (int) $goalP['into'], 'of' => $goalP['stamps']]) }}">
+                                @for ($i = 1; $i <= $goalP['stamps']; $i++)
+                                    <span @class(['grid size-7 place-items-center rounded-full border text-xs', 'border-brand-600 bg-brand-600 text-on-brand' => $i <= $goalP['into'], 'border-dashed border-slate-300 text-slate-400 dark:border-slate-600' => $i > $goalP['into']])>{{ $i <= $goalP['into'] ? '✓' : $i }}</span>
+                                @endfor
+                                <span class="grid size-7 place-items-center rounded-full border border-dashed border-slate-300 text-sm dark:border-slate-600" title="{{ $goalP['reward'] }}">🎁</span>
+                            </div>
+                            <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x على المكافأة', ['x' => (float) $goalP['remaining'].' '.$goalP['unit']]) }}@if ($goalP['rewarded']) · {{ __('اكتملت :n بطاقة', ['n' => $goalP['rewarded']]) }}@endif</div>
                         @else
                             <div class="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width: {{ $goalP['pct'] }}%"></div></div>
-                            <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x ر.س على المكافأة التالية', ['x' => number_format($goalP['remaining'], 2)]) }}@if ($goalP['rewarded']) · {{ __('حصل على :n مكافأة في هذه الفترة', ['n' => $goalP['rewarded']]) }}@endif</div>
+                            <div class="mt-1.5 text-xs text-slate-500">{{ $goalP['metric'] === 'spend' ? __('باقي :x ر.س على المكافأة التالية', ['x' => number_format($goalP['remaining'], 2)]) : __('باقي :x على المكافأة', ['x' => (float) $goalP['remaining'].' '.$goalP['unit']]) }}@if ($goalP['rewarded']) · {{ __('حصل على :n مكافأة في هذه الفترة', ['n' => $goalP['rewarded']]) }}@endif</div>
                         @endif
                     </div>
                 @endforeach
