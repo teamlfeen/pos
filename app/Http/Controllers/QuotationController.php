@@ -42,7 +42,7 @@ class QuotationController extends Controller
             ->when($request->query('branch'), fn ($q, $v) => $q->where('branch_id', $v));
         $tab = $request->query('tab', 'open');
         $open = fn ($q) => $q->whereIn('status', Quotation::OPEN)->where(fn ($w) => $w->whereNull('valid_until')->orWhere('valid_until', '>=', $today));
-        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,number')
+        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,public_id,number')
             ->when($tab === 'open', $open)
             ->when($tab === 'order_draft', fn ($q) => $q->where('status', 'order_draft'))
             ->when($tab === 'ordered', fn ($q) => $q->where('status', 'ordered'))
@@ -69,7 +69,7 @@ class QuotationController extends Controller
         return view('quotations.index', [
             'list' => $list,
             'tab' => $tab,
-            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name', 'code']),
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'public_id', 'name', 'code']),
             'counts' => [
                 'open' => $open(clone $base)->count(),
                 'order_draft' => (clone $base)->where('status', 'order_draft')->count(),
@@ -116,7 +116,7 @@ class QuotationController extends Controller
         return view('quotations.edit', [
             'q' => $q,
             'branches' => $branches,
-            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'vat_number']),
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone', 'vat_number']),
             // عناوين التوصيل لكل عميل (للاختيار في المحرر)
             'addresses' => PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->select('id'))
                 ->where('kind', 'address')->orderByDesc('is_default')->orderBy('label')->get()
@@ -131,7 +131,7 @@ class QuotationController extends Controller
             'canPrice' => $u->can('price-override'),
             'canDiscount' => $u->can('discount'),
             'priceLists' => PriceList::where('establishment_id', $u->establishment_id)->where('is_active', true)->withCount('items')->orderBy('name')->get(),
-            'salespeople' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'salespeople' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 
@@ -192,7 +192,7 @@ class QuotationController extends Controller
     public function show(Request $request, Quotation $quotation): View|\Symfony\Component\HttpFoundation\Response
     {
         $this->authorizeQuote($request, $quotation);
-        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'salesperson', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
+        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'salesperson', 'orderedBy', 'invoice', 'invoices:id,public_id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
         if ($format = Spreadsheet::format($request->query('export'))) {
             return Spreadsheet::download($q->number, ['#', __('الصنف'), __('رمز الصنف'), __('الوحدة'), __('الكمية'), __('سعر الوحدة'), __('الخصم'), __('قبل الضريبة'), __('نسبة الضريبة %'), __('الضريبة'), __('الإجمالي'), __('المسلَّم')],
                 $q->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->unit_price, (float) $i->discount + (float) $i->promotion_discount,
@@ -351,7 +351,7 @@ class QuotationController extends Controller
 
     private function docData(Quotation $q, bool $forPdf = false): array
     {
-        $q->loadMissing('items.product:id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
+        $q->loadMissing('items.product:id,public_id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
         $url = route('quotations.public', $q->public_token);
         $isOrder = (bool) $q->order_number;
 

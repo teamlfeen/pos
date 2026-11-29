@@ -51,7 +51,7 @@ class PartyController extends Controller
         // أعياد الميلاد خلال 7 أيام (شارة في كل التابات)، وتابها يعرض 30 يوم مرتبة بالأقرب
         $birthdays = Birthdays::upcoming($estId, $tab === 'birthdays' ? 30 : 7)->keyBy(fn ($r) => $r['party']->id);
         $cf = CustomField::filters($estId, 'customer', Party::where('establishment_id', $estId)->where('is_customer', true));
-        $parties = $this->search($request, Party::with('priceList:id,name', 'group.priceList:id,name', 'addresses')->where('establishment_id', $estId)->where('is_customer', true))
+        $parties = $this->search($request, Party::with('priceList:id,public_id,name', 'group.priceList:id,public_id,name', 'addresses')->where('establishment_id', $estId)->where('is_customer', true))
             ->when($request->query('group'), fn ($q, $g) => $q->where('customer_group_id', (int) $g))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($tab === 'individuals', fn ($q) => $q->where('kind', 'individual'))

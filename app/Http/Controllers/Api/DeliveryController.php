@@ -22,7 +22,7 @@ class DeliveryController extends Controller
         $user = $request->user();
         abort_unless($user->can('deliver'), 403);
         $today = now(config('app.display_timezone'))->startOfDay()->utc();
-        $mine = OnlineOrder::with('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token')->where('driver_id', $user->id);
+        $mine = OnlineOrder::with('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token')->where('driver_id', $user->id);
         // الترتيب: اللي معه في الطريق أول (حسب المنطقة ثم الأقدم خروجًا)، بعدها الجاهز ثم قيد التجهيز
         $rank = ['out_for_delivery' => 0, 'ready' => 1, 'accepted' => 2];
         $zones = OnlineStoreZone::whereIn('id', (clone $mine)->whereIn('status', OnlineOrder::HOLDING)->pluck('zone_id')->filter())->pluck('sort', 'id');
@@ -50,7 +50,7 @@ class DeliveryController extends Controller
     {
         $this->own($request, $order);
 
-        return response()->json(['data' => $this->payload($order->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token'))]);
+        return response()->json(['data' => $this->payload($order->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token'))]);
     }
 
     /** المندوب استلم الطلب من الفرع وطلع */
@@ -59,7 +59,7 @@ class DeliveryController extends Controller
         $this->own($request, $order);
         $this->orders->dispatch($order, $request->user(), $request->user()->id);
 
-        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token'))]);
+        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token'))]);
     }
 
     public function deliver(Request $request, OnlineOrder $order): JsonResponse
@@ -71,7 +71,7 @@ class DeliveryController extends Controller
         }
         $this->orders->deliver($order, $request->user(), $data['method'], $data['payment_terminal_id'] ?? null);
 
-        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token'))]);
+        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token'))]);
     }
 
     /** المندوب وصل عند العميل: يتسجل الوقت (يظهر للعميل في التتبع) ويرجع رابط واتساب برسالة جاهزة */
@@ -82,7 +82,7 @@ class DeliveryController extends Controller
         $order->arrived_at ??= now();
         $order->save();
 
-        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,name,phone', 'branch:id,name', 'invoice:id,number,public_token')),
+        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token')),
             'whatsapp_url' => $order->arrivalWhatsappUrl($request->user()->name)]);
     }
 
@@ -94,7 +94,7 @@ class DeliveryController extends Controller
     private function payload(OnlineOrder $o): array
     {
         return [
-            'id' => $o->id, 'number' => $o->number, 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status],
+            'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status],
             'customer' => $o->customer_name, 'phone' => $o->customer_phone, 'address' => $o->address, 'zone' => $o->zone_name, 'notes' => $o->notes,
             'map_url' => $o->mapUrl(), 'lat' => $o->lat, 'lng' => $o->lng, 'pinned' => $o->hasPin(),
             'store' => $o->store?->name, 'branch' => $o->branch?->name,

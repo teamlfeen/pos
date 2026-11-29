@@ -42,7 +42,7 @@ class OnlineOrderController extends Controller
         return view('online-orders.index', [
             'tab' => $tab,
             'counts' => $counts,
-            'orders' => (clone $scoped)->with('store:id,name', 'driver:id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,number')
+            'orders' => (clone $scoped)->with('store:id,public_id,name', 'driver:id,public_id,name', 'items:id,online_order_id,name,quantity,unit_name', 'invoice:id,public_id,number')
                 ->when($tab === 'active', fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING]), fn ($q) => $q->where('status', $tab))
                 ->orderByRaw("CASE status WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'ready' THEN 2 WHEN 'out_for_delivery' THEN 3 ELSE 4 END")
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
@@ -58,13 +58,13 @@ class OnlineOrderController extends Controller
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,name', 'driver:id,name,phone', 'settlement:id,number');
+        $order->load('items.product:id,public_id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
             'order' => $order,
             'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
-            'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'name', 'terminal_id']),
-            'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'name']),
+            'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
+            'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
             'trackQr' => Barcode::qrDataUri(route('store.track', $order->public_token), 140),
         ]);
     }
@@ -91,12 +91,12 @@ class OnlineOrderController extends Controller
     {
         $user = $request->user();
         $branchIds = $user->branchIds();
-        $orders = OnlineOrder::with('invoice:id,number')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->whereNotNull('driver_id')
+        $orders = OnlineOrder::with('invoice:id,public_id,number')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $branchIds)->whereNotNull('driver_id')
             ->where(fn ($q) => $q->where('status', 'out_for_delivery')->orWhere(fn ($w) => $w->where('collected_method', 'cash')->whereNull('driver_settlement_id')))
             ->orderBy('delivered_at')->get()->groupBy('driver_id');
         // تحصيلات العملاء النقدية من التطبيق على حسابات العهد (ما تسلّمت للصندوق)
         $custodyAccounts = FinancialAccount::where('establishment_id', $user->establishment_id)->whereNotNull('custodian_id')->pluck('custodian_id', 'id');
-        $payments = CashMovement::with('party:id,name')->whereIn('financial_account_id', $custodyAccounts->keys())->whereIn('branch_id', $branchIds)
+        $payments = CashMovement::with('party:id,public_id,name')->whereIn('financial_account_id', $custodyAccounts->keys())->whereIn('branch_id', $branchIds)
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->whereNull('custody_transfer_id')->orderBy('created_at')->get()
             ->groupBy(fn ($m) => $custodyAccounts[$m->financial_account_id]);
         // أوراق شيكات مع المحصّلين (تُستلم من شاشة الشيكات)
@@ -119,10 +119,10 @@ class OnlineOrderController extends Controller
                 'account' => $accounts[$d->id] ?? null,
                 'today' => OnlineOrder::where('driver_id', $d->id)->where('delivered_at', '>=', $today)->count(),
             ]),
-            'registers' => CashRegister::whereIn('branch_id', $branchIds)->where('is_active', true)->whereHas('openSession')->with('branch:id,name')->get(),
+            'registers' => CashRegister::whereIn('branch_id', $branchIds)->where('is_active', true)->whereHas('openSession')->with('branch:id,public_id,name')->get(),
             'settlements' => AccountTransfer::whereIn('id', OnlineOrder::whereIn('branch_id', $branchIds)->whereNotNull('driver_settlement_id')->distinct()->pluck('driver_settlement_id')
                 ->merge(CashMovement::whereIn('branch_id', $branchIds)->whereNotNull('custody_transfer_id')->distinct()->pluck('custody_transfer_id')))
-                ->with('from.custodian:id,name', 'to:id,name', 'user:id,name')->latest()->take(15)->get(),
+                ->with('from.custodian:id,public_id,name', 'to:id,name', 'user:id,public_id,name')->latest()->take(15)->get(),
         ]);
     }
 

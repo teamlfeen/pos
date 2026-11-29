@@ -64,7 +64,7 @@ class PromotionTest extends TestCase
         $this->assertSame('خصم 10%', $item->promotion_name);
         $this->assertEqualsWithDelta(round(2 * $this->price() * 0.10, 2), (float) $item->promotion_discount, 0.001);
         $this->assertEqualsWithDelta((float) $item->promotion_discount, (float) $item->discount, 0.001);
-        $this->actingAs($this->owner)->get(route('invoices.show', $item->invoice_id))->assertOk()->assertSee('خصم 10%');
+        $this->actingAs($this->owner)->get(route('invoices.show', $item->invoice))->assertOk()->assertSee('خصم 10%');
     }
 
     public function test_buy_x_get_y_and_best_promotion_wins(): void

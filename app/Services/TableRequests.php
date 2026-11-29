@@ -57,7 +57,7 @@ class TableRequests
         $incl = (bool) $est->prices_include_vat;
         $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en', 'modifierGroups')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
-        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'name_en'])->keyBy('id');
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
         $en = app()->getLocale() === 'en';
         $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
@@ -207,7 +207,7 @@ class TableRequests
     public static function payload(TableRequest $r): array
     {
         return [
-            'id' => $r->id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id, 'table' => $r->diningTable?->name,
+            'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id, 'table' => $r->diningTable?->name,
             'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
         ];
     }

@@ -90,10 +90,10 @@ class ReportController extends Controller
             'columns' => $report->columns($ctx), 'cards' => $report->cards($ctx, $rows, $totals),
             'options' => [
                 'branch' => $need('branch') && $branchIds->count() > 1 ? Branch::whereIn('id', $branchIds)->pluck('name', 'id') : null,
-                'department' => $need('department') ? Department::with('branch:id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($d) => [$d->id => $d->branch->code.' · '.$d->name]) : null,
+                'department' => $need('department') ? Department::with('branch:id,public_id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($d) => [$d->id => $d->branch->code.' · '.$d->name]) : null,
                 'cashier' => $need('cashier') ? User::where('establishment_id', $estId)->orderBy('name')->pluck('name', 'id') : null,
-                'register' => $need('register') ? CashRegister::with('branch:id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($r) => [$r->id => $r->branch->code.' · '.$r->name]) : null,
-                'location' => $need('location') ? Location::with('branch:id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($l) => [$l->id => $l->branch->code.' · '.$l->name]) : null,
+                'register' => $need('register') ? CashRegister::with('branch:id,public_id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($r) => [$r->id => $r->branch->code.' · '.$r->name]) : null,
+                'location' => $need('location') ? Location::with('branch:id,public_id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($l) => [$l->id => $l->branch->code.' · '.$l->name]) : null,
                 'category' => $need('category') ? Category::where('establishment_id', $estId)->orderBy('name')->pluck('name', 'id') : null,
                 'product' => $need('product') ? Product::where('establishment_id', $estId)->orderBy('name')->pluck('name', 'id') : null,
                 'supplier' => $need('supplier') ? Party::where('establishment_id', $estId)->where('is_supplier', true)->orderBy('name')->pluck('name', 'id') : null,

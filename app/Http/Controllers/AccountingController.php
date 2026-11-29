@@ -243,7 +243,7 @@ class AccountingController extends Controller
 
         return view('accounting.statement', $data + [
             'account' => $account, 'accounts' => $accounts, 'range' => $range, 'branches' => $this->branches($request),
-            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']), 'partyId' => $partyId,
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'public_id', 'name']), 'partyId' => $partyId,
         ]);
     }
 
@@ -378,7 +378,7 @@ class AccountingController extends Controller
         return [
             'accounts' => FinancialAccount::where('establishment_id', $estId)->selectable()->where('is_active', true)->orderBy('type')->orderBy('name')->get(),
             'departments' => $this->departments($estId),
-            'allBranches' => Branch::where('establishment_id', $estId)->orderBy('id')->get(['id', 'name']),
+            'allBranches' => Branch::where('establishment_id', $estId)->orderBy('id')->get(['id', 'public_id', 'name']),
         ];
     }
 
@@ -558,14 +558,14 @@ class AccountingController extends Controller
 
     private function branches(Request $request)
     {
-        return Branch::where('establishment_id', $this->est($request))->orderBy('id')->get(['id', 'name', 'code']);
+        return Branch::where('establishment_id', $this->est($request))->orderBy('id')->get(['id', 'public_id', 'name', 'code']);
     }
 
     private function formData(int $estId): array
     {
         return [
-            'accounts' => LedgerAccount::where('establishment_id', $estId)->where('is_group', false)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'system_key']),
-            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']),
+            'accounts' => LedgerAccount::where('establishment_id', $estId)->where('is_group', false)->where('is_active', true)->orderBy('code')->get(['id', 'public_id', 'code', 'name', 'system_key']),
+            'parties' => Party::where('establishment_id', $estId)->orderBy('name')->get(['id', 'public_id', 'name']),
             'departments' => $this->departments($estId),
         ];
     }

@@ -35,12 +35,12 @@ class SerialNumberController extends Controller
         $counts = (clone $base)->selectRaw('status, COUNT(*) c, COALESCE(SUM(cost), 0) v')->groupBy('status')->get()->keyBy('status');
 
         return view('serials.index', [
-            'list' => (clone $base)->with('product:id,name,sku', 'location.branch', 'supplier:id,name', 'customer:id,name', 'invoice:id,number', 'purchase:id,number')
+            'list' => (clone $base)->with('product:id,public_id,name,sku', 'location.branch', 'supplier:id,public_id,name', 'customer:id,public_id,name', 'invoice:id,public_id,number', 'purchase:id,public_id,number')
                 ->when($status !== 'all', fn ($w) => $w->where('status', $status))
                 ->when($q !== '', fn ($w) => $w->where('serial', 'like', "%{$q}%"))
                 ->orderByDesc('updated_at')->orderByDesc('id')->paginate(40)->withQueryString(),
             'counts' => $counts, 'status' => $status, 'locations' => $locations,
-            'products' => Product::where('establishment_id', $u->establishment_id)->where('track_serials', true)->orderBy('name')->get(['id', 'name']),
+            'products' => Product::where('establishment_id', $u->establishment_id)->where('track_serials', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 

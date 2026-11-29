@@ -31,7 +31,7 @@ class RestaurantController extends PosRestaurantController
     public function show(Request $request, RestaurantOrder $order): JsonResponse
     {
         abort_unless($request->user()->can('sell') && $order->establishment_id === $request->user()->establishment_id && $request->user()->canAccessBranch($order->branch_id), 404);
-        $order->load('diningTable:id,name', 'user:id,name', 'party:id,name');
+        $order->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['order' => self::payload($order)]);
     }

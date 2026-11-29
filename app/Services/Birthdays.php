@@ -18,7 +18,7 @@ class Birthdays
         $today = now(config('app.display_timezone'))->startOfDay();
 
         return Party::where('establishment_id', $establishmentId)->where('is_customer', true)->where('kind', 'individual')->whereNotNull('birth_date')
-            ->get(['id', 'code', 'name', 'phone', 'birth_date', 'birthday_greeted_on', 'establishment_id'])
+            ->get(['id', 'public_id', 'code', 'name', 'phone', 'birth_date', 'birthday_greeted_on', 'establishment_id'])
             ->map(function (Party $p) use ($today) {
                 $b = Carbon::parse($p->birth_date);
                 // 29 فبراير في سنة عادية = 28 فبراير

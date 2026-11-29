@@ -30,7 +30,7 @@ class SmartReorderController extends Controller
         return view('smart-reorder', [
             'groups' => $result['groups'], 'drafted' => $result['drafted'], 'locations' => $locations, 'location' => $loc, 'target' => $target,
             'settings' => $settings, 'canSettings' => $user->can('settings'),
-            'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'code', 'phone']),
+            'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name', 'code', 'phone']),
             'drafts' => PurchaseOrder::with('supplier', 'location')->where('establishment_id', $est->id)->whereIn('branch_id', $user->branchIds())
                 ->whereIn('source', ['smart', 'auto'])->where('status', 'draft')->latest('id')->get(),
         ]);

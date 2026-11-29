@@ -58,7 +58,7 @@
             <div class="card space-y-1.5 text-sm">
                 @if (request()->attributes->get('plan_note'))<div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">{{ request()->attributes->get('plan_note') }}</div>@endif
                 @if ($fromRequests->isNotEmpty())
-                    <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">{{ __('من طلبات الشراء:') }} @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r->id) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last){{ __('، ') }}@endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — {{ __('تتحول إلى «تم الطلب» عند الحفظ.') }}</div>
+                    <div class="mb-2 rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">{{ __('من طلبات الشراء:') }} @foreach ($fromRequests as $r)<a href="{{ route('purchase-requests.show', $r) }}" class="font-medium hover:underline" dir="ltr">{{ $r->number }}</a>@if (! $loop->last){{ __('، ') }}@endif<input type="hidden" name="purchase_request_ids[]" value="{{ $r->id }}">@endforeach — {{ __('تتحول إلى «تم الطلب» عند الحفظ.') }}</div>
                 @endif
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('قبل الضريبة') }}</span><span id="t-sub" class="tabular-nums">0.00</span></div>
                 <div class="flex justify-between"><span class="text-slate-500">{{ __('ضريبة المدخلات') }}</span><span id="t-vat" class="tabular-nums">0.00</span></div>

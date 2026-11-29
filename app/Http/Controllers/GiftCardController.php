@@ -43,7 +43,7 @@ class GiftCardController extends Controller
         $base = GiftCard::where('establishment_id', $est->id);
         $status = $request->query('status', 'active');
         $type = $request->query('type');
-        $list = (clone $base)->with('party:id,name', 'branch:id,code', 'user:id,name')
+        $list = (clone $base)->with('party:id,public_id,name', 'branch:id,public_id,code', 'user:id,public_id,name')
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($type, fn ($q, $v) => $q->where('type', $v))
             ->when($request->query('batch'), fn ($q, $v) => $q->where('batch', $v))
@@ -72,7 +72,7 @@ class GiftCardController extends Controller
                 'breakage_year' => round(-(float) (clone $tx)->where('counter', 'gift_card_breakage')->where('created_at', '>=', now($this->tz())->startOfYear()->utc())->sum('amount'), 2),
             ],
             'settings' => GiftCardService::settings($est),
-            'parties' => Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
+            'parties' => Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
             'branches' => $est->branches()->whereIn('id', $u->branchIds())->get(['id', 'code', 'name']),
             ...$this->payOptions($request),
         ]);
@@ -131,7 +131,7 @@ class GiftCardController extends Controller
 
         return view('gift-cards.show', [
             'card' => $giftCard->load('party', 'branch', 'user', 'invoice'),
-            'transactions' => $giftCard->transactions()->with('invoice:id,number,kind', 'movement.financialAccount', 'movement.terminal', 'user:id,name', 'branch:id,code')->get(),
+            'transactions' => $giftCard->transactions()->with('invoice:id,public_id,number,kind', 'movement.financialAccount', 'movement.terminal', 'user:id,public_id,name', 'branch:id,public_id,code')->get(),
             'publicUrl' => route('gift-cards.public', $giftCard->public_token),
             ...$this->payOptions($request),
         ]);
@@ -185,7 +185,7 @@ class GiftCardController extends Controller
     public static function payload(GiftCard $card): array
     {
         return [
-            'id' => $card->id, 'code' => $card->code, 'masked' => $card->maskedCode(), 'type' => $card->type, 'type_label' => GiftCard::TYPES[$card->type],
+            'id' => $card->id, 'key' => $card->public_id, 'code' => $card->code, 'masked' => $card->maskedCode(), 'type' => $card->type, 'type_label' => GiftCard::TYPES[$card->type],
             'balance' => (float) $card->balance, 'status' => $card->status, 'status_label' => GiftCard::STATUSES[$card->status],
             'expires_on' => $card->expires_on?->format('Y-m-d'), 'holder' => $card->recipient_name,
             'problem' => GiftCardService::problem($card), 'needs_pin' => (bool) $card->pin,

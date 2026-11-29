@@ -64,7 +64,7 @@ class SerialService
         if (count($serials) !== $qty) {
             throw ValidationException::withMessages(['items' => __('«:name»: اكتب :qty رقم تسلسلي (مكتوب :count)', ['name' => $product->name, 'qty' => $qty, 'count' => count($serials)])]);
         }
-        $existing = SerialNumber::with('product:id,name')->where('establishment_id', $product->establishment_id)->whereIn('serial', $serials)->lockForUpdate()->get()->keyBy('serial');
+        $existing = SerialNumber::with('product:id,public_id,name')->where('establishment_id', $product->establishment_id)->whereIn('serial', $serials)->lockForUpdate()->get()->keyBy('serial');
         $purchase = $m->source instanceof Purchase ? $m->source : null;
         foreach ($serials as $serial) {
             $s = $existing[$serial] ?? null;

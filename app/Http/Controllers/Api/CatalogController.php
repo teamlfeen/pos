@@ -23,7 +23,7 @@ class CatalogController extends Controller
 {
     public function registers(Request $request): JsonResponse
     {
-        $registers = CashRegister::with('branch.establishment', 'branch.activity', 'location:id,name', 'openSession')
+        $registers = CashRegister::with('branch.establishment', 'branch.activity', 'location:id,public_id,name', 'openSession')
             ->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('branch_id')->orderBy('code')->get();
 
         return response()->json(['data' => $registers->map(fn ($r) => [
@@ -37,7 +37,7 @@ class CatalogController extends Controller
 
     public function categories(Request $request): JsonResponse
     {
-        return response()->json(['data' => Category::where('establishment_id', $request->user()->establishment_id)->orderBy('sort')->orderBy('name')->get(['id', 'name'])]);
+        return response()->json(['data' => Category::where('establishment_id', $request->user()->establishment_id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name'])]);
     }
 
     public function products(Request $request): JsonResponse
@@ -45,7 +45,7 @@ class CatalogController extends Controller
         $register = $this->register($request);
         $this->usePriceList($request, $register);
         $q = trim((string) $request->query('q'));
-        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path', 'components', 'modifierGroups')
+        $page = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path', 'components', 'modifierGroups')
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
@@ -68,17 +68,17 @@ class CatalogController extends Controller
 
     /** مسح باركود: يرجّع الصنف والوحدة (باركود الكرتون = كرتون) */
     /** متغيرات صنف أب: الخيارات وكل تركيبة بسعرها ومخزونها في موقع الصندوق */
-    public function variants(Request $request, int $parent): JsonResponse
+    public function variants(Request $request, string $parent): JsonResponse
     {
         $register = $this->register($request);
         $this->usePriceList($request, $register);
-        $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->findOrFail($parent);
-        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path')
+        $template = Product::withoutGlobalScope('templates')->where('establishment_id', $request->user()->establishment_id)->where('has_variants', true)->where('public_id', $parent)->firstOrFail();
+        $variants = Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path')
             ->where('parent_id', $template->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get();
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
 
         return response()->json([
-            'parent' => ['id' => $template->id, 'name' => $template->name, 'options' => array_values((array) $template->variant_options)],
+            'parent' => ['id' => $template->id, 'key' => $template->public_id, 'name' => $template->name, 'options' => array_values((array) $template->variant_options)],
             'data' => $variants->map(fn ($p) => $this->product($p, $register, $stock[$p->id] ?? 0))->values(),
         ]);
     }
@@ -92,7 +92,7 @@ class CatalogController extends Controller
         $branchId = (int) $register->branch_id;
         $variants = Product::with('branchPrices')->whereIn('parent_id', $parentIds)->where('is_active', true)->get();
         $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->whereIn('product_id', $variants->pluck('id'))->pluck('quantity', 'product_id');
-        $parents = Product::withoutGlobalScope('templates')->whereIn('id', $parentIds)->get(['id', 'name', 'image_path'])->keyBy('id');
+        $parents = Product::withoutGlobalScope('templates')->whereIn('id', $parentIds)->get(['id', 'public_id', 'name', 'image_path'])->keyBy('id');
 
         return $variants->groupBy('parent_id')->map(function ($list, $parentId) use ($branchId, $stock, $parents) {
             $prices = $list->map(fn ($p) => $p->salePrice(null, $branchId));
@@ -115,7 +115,7 @@ class CatalogController extends Controller
         $productId = $unitRow->product_id
             ?? DB::table('product_barcodes')->where('establishment_id', $estId)->where('barcode', $code)->value('product_id')
             ?? Product::where('establishment_id', $estId)->where('sku', $code)->value('id');
-        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,name', 'taxRate', 'parent:id,image_path')->where('is_active', true)->find($productId) : null;
+        $product = $productId ? Product::with('units', 'branchPrices', 'barcodes:id,product_id,barcode', 'category:id,public_id,name', 'taxRate', 'parent:id,image_path')->where('is_active', true)->find($productId) : null;
         abort_unless($product, 404, __('الباركود غير معروف.'));
         $stock = DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->value('quantity') ?? 0;
 
@@ -128,11 +128,11 @@ class CatalogController extends Controller
 
         return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_customer', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
-            ->orderBy('name')->limit(30)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points', 'balance', 'price_list_id', 'customer_group_id'])
+            ->orderBy('name')->limit(30)->get(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points', 'balance', 'price_list_id', 'customer_group_id'])
             ->map(function ($p) {
                 $list = ($id = $p->priceListId()) ? PriceList::find($id, ['id', 'name']) : null;
 
-                return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['balance' => (float) $p->balance, 'price_list' => $list?->only(['id', 'name'])];
+                return $p->only(['id', 'name', 'kind', 'phone', 'vat_number', 'loyalty_points']) + ['key' => $p->public_id, 'balance' => (float) $p->balance, 'price_list' => $list?->only(['id', 'name'])];
             })]);
     }
 
@@ -147,7 +147,7 @@ class CatalogController extends Controller
         };
 
         return [
-            'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en, 'image' => $p->imageUrl(),
+            'id' => $p->id, 'key' => $p->public_id, 'sku' => $p->sku, 'name' => $p->name, 'name_en' => $p->name_en, 'image' => $p->imageUrl(),
             'category' => $p->category?->only(['id', 'name']),
             'type' => $p->type, 'unit' => Product::unitLabel($p->unit),
             'parent_id' => $p->parent_id, 'variant' => $p->parent_id ? $p->variant_values : null,

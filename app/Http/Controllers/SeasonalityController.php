@@ -30,7 +30,7 @@ class SeasonalityController extends Controller
             'counts' => $rows->countBy(fn ($p) => $p->season['action']),
             'action' => $action, 'calendar' => Seasonality::calendar($rows), 'month' => (int) now(config('app.display_timezone'))->format('n'),
             'locations' => $locations, 'location' => $loc,
-            'categories' => Category::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'public_id', 'name']),
             'historyMonths' => SalesHistory::where('establishment_id', $user->establishment_id)->distinct()->count('month'),
             'canImport' => $user->can('stock'),
         ]);

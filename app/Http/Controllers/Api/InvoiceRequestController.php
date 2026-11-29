@@ -21,7 +21,7 @@ class InvoiceRequestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->authorizeRequests($request);
-        $page = InvoiceRequest::with('cashRegister.branch', 'party:id,name', 'invoice')
+        $page = InvoiceRequest::with('cashRegister.branch', 'party:id,public_id,name', 'invoice')
             ->where('requested_by', $request->user()->id)
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
             ->latest('id')->paginate(20);
@@ -51,14 +51,14 @@ class InvoiceRequestController extends Controller
         }
         $req = $service->submit(CashRegister::with('branch')->findOrFail($data['cash_register_id']), $data, $user);
 
-        return response()->json(['data' => $this->payload($req->fresh()->load('cashRegister.branch', 'party:id,name', 'invoice'))], 201);
+        return response()->json(['data' => $this->payload($req->fresh()->load('cashRegister.branch', 'party:id,public_id,name', 'invoice'))], 201);
     }
 
     public function show(Request $request, InvoiceRequest $invoiceRequest): JsonResponse
     {
         $this->own($request, $invoiceRequest);
 
-        return response()->json(['data' => $this->payload($invoiceRequest->load('cashRegister.branch', 'party:id,name', 'invoice'))]);
+        return response()->json(['data' => $this->payload($invoiceRequest->load('cashRegister.branch', 'party:id,public_id,name', 'invoice'))]);
     }
 
     public function cancel(Request $request, InvoiceRequest $invoiceRequest, InvoiceRequestService $service): JsonResponse
@@ -66,7 +66,7 @@ class InvoiceRequestController extends Controller
         $this->own($request, $invoiceRequest);
         $service->cancel($invoiceRequest, $request->user());
 
-        return response()->json(['data' => $this->payload($invoiceRequest->fresh()->load('cashRegister.branch', 'party:id,name', 'invoice'))]);
+        return response()->json(['data' => $this->payload($invoiceRequest->fresh()->load('cashRegister.branch', 'party:id,public_id,name', 'invoice'))]);
     }
 
     /** الطلب + تقدير الإجمالي بأسعار فرع الصندوق، وبعد التحصيل: رقم الفاتورة وروابطها */
@@ -97,7 +97,7 @@ class InvoiceRequestController extends Controller
         $inv = $r->invoice;
 
         return [
-            'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'status_label' => InvoiceRequest::STATUSES[$r->status] ?? $r->status,
+            'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => InvoiceRequest::STATUSES[$r->status] ?? $r->status,
             'cash_register' => ['id' => $register->id, 'name' => $register->name, 'branch' => $register->branch->only(['id', 'code', 'name'])],
             'party' => $r->party?->only(['id', 'name']),
             'notes' => $r->notes, 'reject_reason' => $r->reject_reason,

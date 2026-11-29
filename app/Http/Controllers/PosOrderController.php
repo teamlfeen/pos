@@ -26,7 +26,7 @@ class PosOrderController extends Controller
             return collect();
         }
 
-        return Quotation::with('items', 'party:id,name')->where('establishment_id', $user->establishment_id)
+        return Quotation::with('items', 'party:id,public_id,name')->where('establishment_id', $user->establishment_id)
             ->where('branch_id', $register->branch_id)->where('status', 'ordered')
             ->orderByRaw('CASE WHEN delivery_on IS NULL THEN 1 ELSE 0 END')->orderBy('delivery_on')->orderBy('id')->limit(100)->get()
             ->map(fn (Quotation $q) => self::payload($q))->filter(fn ($o) => $o['items'])->values();

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** منطقة توصيل لمتجر: رسوم وحد أدنى ومجاني فوق ومدة خاصة بها */
 class OnlineStoreZone extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     protected function casts(): array

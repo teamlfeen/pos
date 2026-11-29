@@ -8,7 +8,7 @@
     // عمود الفرع (الذي أصدر المستند) يظهر فقط للمنشأة متعددة الفروع
     $multiBranch = \App\Models\Branch::where('establishment_id', $party->establishment_id)->count() > 1;
     $loySettings = \App\Services\Loyalty::settings($u->establishment);
-    $loyTx = $party->is_customer ? \App\Models\LoyaltyTransaction::with('invoice:id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
+    $loyTx = $party->is_customer ? \App\Models\LoyaltyTransaction::with('invoice:id,public_id,number')->where('party_id', $party->id)->latest('id')->limit(20)->get() : collect();
     $loyExpiring = $party->is_customer ? \App\Models\LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->orderBy('expires_on')->first() : null;
     $partyTier = \App\Services\Loyalty::tierFor($party, $u->establishment);
     $showLoyalty = $party->is_customer && ($loySettings['enabled'] || $loyTx->isNotEmpty() || $partyTier);
@@ -223,7 +223,7 @@
                                 <tr>
                                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                                     <td>{{ $t->label() }}@if ($t->note)<span class="text-xs text-slate-500"> — {{ $t->note }}</span>@endif @if ($t->points > 0 && $t->expires_on)<div class="text-xs text-slate-500">{{ __('تنتهي') }} <span dir="ltr">{{ substr((string) $t->expires_on, 0, 10) }}</span>@if ($t->remaining < $t->points) · {{ __('المتبقي') }} {{ number_format($t->remaining) }}@endif</div>@endif</td>
-                                    <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice_id) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
+                                    <td dir="ltr" class="whitespace-nowrap text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
                                     <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->points > 0, 'text-rose-600 dark:text-rose-400' => $t->points < 0])><bdi dir="ltr">{{ ($t->points > 0 ? '+' : '').number_format($t->points) }}</bdi></td>
                                     <td class="text-end tabular-nums"><bdi dir="ltr">{{ number_format($t->balance_after) }}</bdi></td>
                                 </tr>

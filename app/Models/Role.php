@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** دور مخصص للمنشأة بصلاحيات مختارة */
 class Role extends Model
 {
+    use HasPublicId;
+
     /** الصلاحيات المتاحة مجمّعة للعرض */
     public const PERMISSIONS = [
         'المبيعات' => [

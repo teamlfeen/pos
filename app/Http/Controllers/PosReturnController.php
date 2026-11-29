@@ -113,8 +113,8 @@ class PosReturnController extends Controller
 
     private function payload(Invoice $invoice): array
     {
-        $invoice->load('items.product:id,track_serials', 'party:id,name,phone', 'branch:id,name', 'payments');
-        $notes = Invoice::where('original_invoice_id', $invoice->id)->where('status', 'issued')->get(['id', 'number', 'total', 'issued_at']);
+        $invoice->load('items.product:id,public_id,track_serials', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
+        $notes = Invoice::where('original_invoice_id', $invoice->id)->where('status', 'issued')->get(['id', 'public_id', 'number', 'total', 'issued_at']);
         $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials'])->groupBy('original_item_id');
         $tz = config('app.display_timezone');
 
@@ -129,7 +129,7 @@ class PosReturnController extends Controller
             'total' => (float) $invoice->total,
             'paid_by' => $invoice->payments->pluck('method')->unique()->values(),
             'returned_total' => (float) $notes->sum('total'),
-            'returns' => $notes->map(fn ($n) => ['number' => $n->number, 'total' => (float) $n->total, 'url' => route('invoices.show', $n->id)])->values(),
+            'returns' => $notes->map(fn ($n) => ['number' => $n->number, 'total' => (float) $n->total, 'url' => route('invoices.show', $n)])->values(),
             'show_url' => route('invoices.show', $invoice),
             'items' => $invoice->items->map(function (InvoiceItem $item) use ($back) {
                 $prev = $back[$item->id] ?? collect();

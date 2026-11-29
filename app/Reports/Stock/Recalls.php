@@ -44,7 +44,7 @@ class Recalls extends Report
                 .$count('resolved').' resolved, '.$count('unreachable').' unreachable, SUM(c.quantity) sold_qty, '
                 ."SUM(CASE WHEN c.status = 'returned' THEN c.quantity ELSE 0 END) returned_qty, COALESCE(SUM(ABS(ni.line_total)), 0) refunds");
 
-        return ProductRecall::query()->with('product:id,name')->where('establishment_id', $ctx->estId)
+        return ProductRecall::query()->with('product:id,public_id,name')->where('establishment_id', $ctx->estId)
             ->whereBetween('created_at', $ctx->range->between())
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('product_id', $v))
             ->when($ctx->str('recall_status', array_keys(self::STATUSES)), fn ($q, $v) => $q->where('status', $v))

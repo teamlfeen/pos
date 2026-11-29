@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProductRecall extends Model
 {
+    use HasPublicId;
+
     public const REASONS = ['defect' => 'عيب مصنعي', 'safety' => 'خطر على السلامة', 'quality' => 'جودة غير مطابقة', 'labeling' => 'خطأ في الملصق/البيانات', 'other' => 'سبب آخر'];
 
     public const ACTIONS = ['refund' => 'استرجاع المبلغ', 'replace' => 'استبدال بقطعة سليمة', 'repair' => 'إصلاح مجاني', 'inspect' => 'فحص القطعة'];

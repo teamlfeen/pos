@@ -25,7 +25,7 @@ class ReleaseSlips
         if ($invoice->kind !== 'sale' || $invoice->status !== 'issued') {
             return collect();
         }
-        $invoice->loadMissing('items.product:id,sku', 'location.branch');
+        $invoice->loadMissing('items.product:id,public_id,sku', 'location.branch');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');
         $own = (int) $invoice->location_id;

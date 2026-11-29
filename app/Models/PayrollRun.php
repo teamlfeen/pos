@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PayrollRun extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['draft' => 'مسودة', 'approved' => 'معتمد', 'paid' => 'مصروف'];
 
     protected $guarded = ['id'];

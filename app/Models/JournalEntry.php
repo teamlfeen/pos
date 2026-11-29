@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 /** قيد يومية (تلقائي من مستند، أو يدوي، أو افتتاحي) */
 class JournalEntry extends Model
 {
+    use HasPublicId;
+
     public const KINDS = ['auto' => 'تلقائي', 'manual' => 'يدوي', 'opening' => 'افتتاحي', 'closing' => 'إقفال سنة'];
 
     public const SOURCE_KINDS = [
@@ -70,14 +73,17 @@ class JournalEntry extends Model
             return null;
         }
 
+        // الروابط بالمعرّف العام (HasPublicId)، والقيد يحفظ الرقم الداخلي
+        $key = fn (string $model) => $model::query()->whereKey($this->source_id)->value('public_id');
+
         return match ($this->source_type) {
-            'invoice' => route('invoices.show', $this->source_id),
-            'purchase' => route('purchases.show', $this->source_id),
-            'stock_count' => route('stock-counts.show', $this->source_id),
-            'transfer' => route('transfers.show', $this->source_id),
-            'payroll_run' => route('hr.payroll.show', $this->source_id),
+            'invoice' => route('invoices.show', $key(Invoice::class)),
+            'purchase' => route('purchases.show', $key(Purchase::class)),
+            'stock_count' => route('stock-counts.show', $key(StockCount::class)),
+            'transfer' => route('transfers.show', $key(StockTransfer::class)),
+            'payroll_run' => route('hr.payroll.show', $key(PayrollRun::class)),
             'fiscal_year' => route('accounting.years'),
-            'fixed_asset' => route('accounting.assets.show', $this->source_id),
+            'fixed_asset' => route('accounting.assets.show', $key(FixedAsset::class)),
             'depreciation_run' => route('accounting.assets'),
             'vat_return' => route('accounting.vat'),
             default => null,

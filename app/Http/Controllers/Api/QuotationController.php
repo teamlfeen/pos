@@ -18,7 +18,7 @@ class QuotationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $u = $this->authorizeQuotes($request);
-        $page = Quotation::with('party:id,name,phone', 'branch:id,code,name')
+        $page = Quotation::with('party:id,public_id,name,phone', 'branch:id,public_id,code,name')
             ->where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())
             ->when(! $request->boolean('all'), fn ($q) => $q->where('user_id', $u->id))
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
@@ -82,12 +82,12 @@ class QuotationController extends Controller
 
     private function payload(Quotation $q, bool $items = true): array
     {
-        $q->loadMissing('party:id,name,phone', 'branch:id,code,name', 'items');
+        $q->loadMissing('party:id,public_id,name,phone', 'branch:id,public_id,code,name', 'items');
         $st = $q->displayStatus();
         $public = $q->status !== 'draft';
 
         return [
-            'id' => $q->id, 'number' => $q->number, 'order_number' => $q->order_number,
+            'id' => $q->id, 'key' => $q->public_id, 'number' => $q->number, 'order_number' => $q->order_number,
             'status' => $st, 'status_label' => Quotation::STATUSES[$st] ?? $st,
             'customer' => ['id' => $q->party_id, 'name' => $q->customerName(), 'phone' => $q->customerPhone()],
             'branch' => $q->branch->only(['id', 'code', 'name']),

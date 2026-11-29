@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** جلسة جرد لموقع واحد (معرض أو مستودع) */
 class StockCount extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['open' => 'قيد الجرد', 'approved' => 'معتمد', 'cancelled' => 'ملغي'];
 
     public const SCOPES = ['full' => 'جرد كامل للموقع', 'category' => 'جرد تصنيف'];

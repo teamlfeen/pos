@@ -43,7 +43,7 @@ class PartyVoucherController extends Controller
 
         return view('vouchers.index', [
             'list' => (clone $base)->when($status === 'active', fn ($q) => $q->whereNull('cancelled_at'))->when($status === 'cancelled', fn ($q) => $q->whereNotNull('cancelled_at'))
-                ->with('party:id,name,phone,code', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name', 'cheque')->latest()->latest('id')->paginate(25)->withQueryString(),
+                ->with('party:id,public_id,name,phone,code', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,public_id,name', 'cheque')->latest()->latest('id')->paginate(25)->withQueryString(),
             'range' => $range, 'type' => $type, 'status' => $status,
             'summary' => [
                 'in' => $sum('in'), 'out' => $sum('out'),
@@ -120,7 +120,7 @@ class PartyVoucherController extends Controller
 
     private function render(Request $request, CashMovement $voucher, bool $public): View|Response
     {
-        $voucher->load('party.establishment', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,name', 'cancelledBy:id,name', 'cheque');
+        $voucher->load('party.establishment', 'cashRegister.branch', 'terminal', 'financialAccount', 'user:id,public_id,name', 'cancelledBy:id,public_id,name', 'cheque');
         $format = in_array($request->query('format'), ['thermal', 'pdf'], true) ? $request->query('format') : 'a4';
         $data = [
             'forPdf' => $format === 'pdf',
@@ -150,8 +150,8 @@ class PartyVoucherController extends Controller
             'registers' => CashRegister::with('branch', 'openSession')->forUser($u)->where('is_active', true)->get(),
             'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
-            'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
-            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'phone', 'balance']),
+            'customers' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone', 'balance']),
+            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone', 'balance']),
             'books' => ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('id')->get(),
         ];
     }

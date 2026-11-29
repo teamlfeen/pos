@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** موظف المنشأة: بياناته ووثائقه (هوية/إقامة/جواز/تأمين) وراتبه ودوامه */
 class Employee extends Model
 {
+    use HasPublicId;
+
     public const NATIONALITIES = [
         'SA' => 'سعودي', 'EG' => 'مصري', 'YE' => 'يمني', 'SD' => 'سوداني', 'JO' => 'أردني', 'SY' => 'سوري', 'LB' => 'لبناني',
         'PS' => 'فلسطيني', 'IN' => 'هندي', 'PK' => 'باكستاني', 'BD' => 'بنغلاديشي', 'PH' => 'فلبيني', 'NP' => 'نيبالي',

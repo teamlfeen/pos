@@ -28,7 +28,7 @@ class CustomerJoinTest extends TestCase
 
         // الرابط بلا توقيع أو بتوقيع لصندوق آخر مرفوض
         $this->get(route('join', ['register' => $register->id]))->assertForbidden();
-        $this->get(str_replace('/join/'.$register->id, '/join/'.($register->id + 1), $url))->assertForbidden();
+        $this->get(str_replace('/join/'.$register->public_id, '/join/'.CashRegister::newPublicId(), $url))->assertForbidden();
 
         // العميل الجديد
         $this->get($url)->assertOk()->assertSee(__('سجّل بياناتك'));

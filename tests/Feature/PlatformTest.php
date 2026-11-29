@@ -54,7 +54,7 @@ class PlatformTest extends TestCase
     /** يسجل المشرف دفعة للمتجر فيبدأ الضمان */
     private function pay(Establishment $est, float $amount = 990, string $cycle = 'yearly'): void
     {
-        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/payments", ['plan_id' => Plan::current()->id, 'cycle' => $cycle, 'periods' => 1, 'amount' => $amount, 'method' => 'transfer', 'reference' => 'T-'.$amount])
+        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => Plan::current()->id, 'cycle' => $cycle, 'periods' => 1, 'amount' => $amount, 'method' => 'transfer', 'reference' => 'T-'.$amount])
             ->assertSessionHasNoErrors();
     }
 
@@ -205,7 +205,7 @@ class PlatformTest extends TestCase
         $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة سبيل التجارية');
         $this->get('/admin/stores?q=0551234567')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/plans')->assertOk()->assertSee('الاشتراك الكامل');
-        $this->get('/admin/stores/'.$this->storeOwner()->establishment_id)->assertOk()->assertSee('سعد الحربي');
+        $this->get('/admin/stores/'.$this->storeOwner()->establishment->public_id)->assertOk()->assertSee('سعد الحربي');
     }
 
     public function test_admin_records_payment_suspends_and_resumes(): void
@@ -215,7 +215,7 @@ class PlatformTest extends TestCase
         $est->subscription->update(['requested_plan_id' => $pro->id, 'requested_cycle' => 'yearly', 'requested_at' => now()]);
         $this->actingAs($this->admin(), 'platform');
 
-        $this->post("/admin/stores/{$est->id}/payments", ['plan_id' => $pro->id, 'cycle' => 'yearly', 'periods' => 1, 'amount' => 1990, 'method' => 'transfer', 'reference' => 'T-1'])
+        $this->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $pro->id, 'cycle' => 'yearly', 'periods' => 1, 'amount' => 1990, 'method' => 'transfer', 'reference' => 'T-1'])
             ->assertSessionHasNoErrors();
         $sub = $est->subscription->fresh();
         $this->assertSame('active', $sub->state());
@@ -227,16 +227,16 @@ class PlatformTest extends TestCase
         $this->assertTrue($sub->ends_at->between(now()->addYear()->subMinute(), now()->addYear()->addMinute()));
 
         // دفعة ثانية تمدد من نهاية الفترة
-        $this->post("/admin/stores/{$est->id}/payments", ['plan_id' => $pro->id, 'cycle' => 'monthly', 'periods' => 2, 'amount' => 398, 'method' => 'transfer'])->assertSessionHasNoErrors();
+        $this->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $pro->id, 'cycle' => 'monthly', 'periods' => 2, 'amount' => 398, 'method' => 'transfer'])->assertSessionHasNoErrors();
         $this->assertTrue($est->subscription->fresh()->ends_at->isSameDay($sub->ends_at->copy()->addMonthsNoOverflow(2)));
         $this->assertSame(2, $est->subscriptionPayments()->count());
 
-        $this->post("/admin/stores/{$est->id}/suspend", ['reason' => 'مخالفة'])->assertSessionHasNoErrors();
+        $this->post("/admin/stores/{$est->public_id}/suspend", ['reason' => 'مخالفة'])->assertSessionHasNoErrors();
         $this->assertSame('suspended', $est->subscription->fresh()->state());
         $this->actingAs($this->storeOwner())->get('/pos')->assertRedirect(route('subscription.show'));
         $this->get('/settings/subscription')->assertOk()->assertSee('مخالفة');
 
-        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/resume")->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->public_id}/resume")->assertSessionHasNoErrors();
         $this->assertSame('active', $est->subscription->fresh()->state());
     }
 
@@ -265,7 +265,7 @@ class PlatformTest extends TestCase
         // المنشأة الجديدة تبدأ بإضافات البداية فقط، وتفعّل الباقي من قسم الإضافات
         $this->assertSame(\App\Support\Addons::STARTER, $est->addons);
 
-        $this->put("/admin/plans/{$basic->id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
+        $this->put("/admin/plans/{$basic->public_id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
             'max_branches' => 2, 'max_users' => '', 'features' => "سطر أول\n\nسطر ثانٍ", 'is_active' => '1'])->assertSessionHasNoErrors();
         $basic->refresh();
         $this->assertSame(['سطر أول', 'سطر ثانٍ'], $basic->features);
@@ -273,7 +273,7 @@ class PlatformTest extends TestCase
         $this->assertSame(2, $basic->max_branches);
         $this->post('/admin/plans', ['code' => Plan::SINGLE, 'name' => 'مكرر', 'price_monthly' => 1, 'price_yearly' => 1])->assertSessionHasErrors('code');
 
-        $this->put("/admin/stores/{$est->id}/subscription", ['plan_id' => $basic->id, 'cycle' => 'yearly', 'status' => 'active', 'ends_at' => now()->addMonth()->format('Y-m-d H:i')])
+        $this->put("/admin/stores/{$est->public_id}/subscription", ['plan_id' => $basic->id, 'cycle' => 'yearly', 'status' => 'active', 'ends_at' => now()->addMonth()->format('Y-m-d H:i')])
             ->assertSessionHasNoErrors();
         $this->assertSame('active', $est->subscription->fresh()->state());
     }
@@ -315,7 +315,7 @@ class PlatformTest extends TestCase
     public function test_admin_saves_english_plan_texts(): void
     {
         $basic = Plan::current();
-        $this->actingAs($this->admin(), 'platform')->put("/admin/plans/{$basic->id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'name_en' => 'Starter',
+        $this->actingAs($this->admin(), 'platform')->put("/admin/plans/{$basic->public_id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'name_en' => 'Starter',
             'tagline_en' => 'One shop', 'price_monthly' => 99, 'price_yearly' => 990, 'features' => "أ\nب", 'features_en' => "One\n\nTwo ", 'is_active' => '1'])
             ->assertSessionHasNoErrors();
         $basic->refresh();
@@ -359,9 +359,9 @@ class PlatformTest extends TestCase
 
         // المشرف يرى الطلب وينفّذ الاسترداد
         $this->actingAs($this->admin(), 'platform')->get('/admin')->assertSee('إلغاء واسترداد')->assertSee('بقالة النخيل');
-        $this->get("/admin/stores/{$est->id}")->assertSee('لا يناسب نشاطي')->assertSee('تسجيل الاسترداد');
-        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 2000, 'reference' => 'R-1'])->assertSessionHasErrors('amount');
-        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 1089, 'reference' => 'R-1'])->assertSessionHasNoErrors();
+        $this->get("/admin/stores/{$est->public_id}")->assertSee('لا يناسب نشاطي')->assertSee('تسجيل الاسترداد');
+        $this->post("/admin/stores/{$est->public_id}/refund", ['amount' => 2000, 'reference' => 'R-1'])->assertSessionHasErrors('amount');
+        $this->post("/admin/stores/{$est->public_id}/refund", ['amount' => 1089, 'reference' => 'R-1'])->assertSessionHasNoErrors();
         $sub->refresh();
         $this->assertSame('cancelled', $sub->state());
         $this->assertSame('1089.00', $sub->refund_amount);
@@ -393,8 +393,8 @@ class PlatformTest extends TestCase
         $this->assertFalse($sub->cancel_refund);
         $this->assertSame('active', $sub->state());
         // لا يظهر للمشرف كطلب استرداد
-        $this->actingAs($this->admin(), 'platform')->get("/admin/stores/{$est->id}")->assertSee('ينتهي مع الفترة المدفوعة')->assertDontSee('تسجيل الاسترداد');
-        $this->post("/admin/stores/{$est->id}/refund", ['amount' => 1, 'reference' => 'x'])->assertNotFound();
+        $this->actingAs($this->admin(), 'platform')->get("/admin/stores/{$est->public_id}")->assertSee('ينتهي مع الفترة المدفوعة')->assertDontSee('تسجيل الاسترداد');
+        $this->post("/admin/stores/{$est->public_id}/refund", ['amount' => 1, 'reference' => 'x'])->assertNotFound();
 
         // بعد نهاية الفترة يتوقف مباشرة بلا مهلة سداد
         $this->assertSame('cancelled', $sub->state($sub->ends_at->copy()->addMinute()));
@@ -430,7 +430,7 @@ class PlatformTest extends TestCase
         $est = User::where('email', 'new@store.test')->first()->establishment;
         $this->assertSame('biennial', $est->subscription->requested_cycle);
         $this->get('/settings/subscription')->assertSee('سنتان')->assertSee('2,160.00');
-        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->id}/payments", ['plan_id' => $plan->id, 'cycle' => 'biennial', 'periods' => 1, 'amount' => 2160, 'method' => 'transfer'])
+        $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $plan->id, 'cycle' => 'biennial', 'periods' => 1, 'amount' => 2160, 'method' => 'transfer'])
             ->assertSessionHasNoErrors();
         $sub = $est->subscription->fresh();
         $this->assertTrue($sub->ends_at->isSameDay(now()->addMonthsNoOverflow(24)));
@@ -438,7 +438,7 @@ class PlatformTest extends TestCase
         $this->assertEqualsWithDelta(90 + 125, \App\Models\Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
 
         // المشرف يوقف مدة السنتين فلا تُعرض ولا تُقبل
-        $this->put("/admin/plans/{$plan->id}", ['code' => Plan::SINGLE, 'name' => $plan->name, 'price_monthly' => 150, 'price_yearly' => 1500, 'price_biennial' => '', 'is_active' => '1'])->assertSessionHasNoErrors();
+        $this->put("/admin/plans/{$plan->public_id}", ['code' => Plan::SINGLE, 'name' => $plan->name, 'price_monthly' => 150, 'price_yearly' => 1500, 'price_biennial' => '', 'is_active' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(['monthly', 'yearly'], $plan->fresh()->cycles());
         $this->app['auth']->shouldUse('web');
         auth()->logout();

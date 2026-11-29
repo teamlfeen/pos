@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /** نوع ضريبة في المنشأة: فئة الهيئة (S/Z/E/O) والنسبة وكود سبب الإعفاء */
 class TaxRate extends Model
 {
+    use HasPublicId;
+
     public const CATEGORIES = [
         'S' => 'خاضع للنسبة الأساسية', 'Z' => 'خاضع للنسبة الصفرية', 'E' => 'معفى من الضريبة', 'O' => 'خارج نطاق الضريبة',
     ];
@@ -69,7 +72,8 @@ class TaxRate extends Model
             ['معفى — خدمات مالية', 'E', 0, 'VATEX-SA-29', self::EXEMPTIONS['E']['VATEX-SA-29'], false],
             ['خارج نطاق الضريبة', 'O', 0, 'VATEX-SA-OOS', self::EXEMPTIONS['O']['VATEX-SA-OOS'], false],
         ];
-        DB::table('tax_rates')->insert(array_map(fn ($r) => [
+        $publicIds = static::hasPublicIdColumn(new static); // ترحيل قديم يستدعيها قبل إضافة العمود
+        DB::table('tax_rates')->insert(array_map(fn ($r) => ($publicIds ? ['public_id' => static::newPublicId()] : []) + [
             'establishment_id' => $establishmentId, 'name' => $r[0], 'category' => $r[1], 'rate' => $r[2],
             'exemption_code' => $r[3], 'exemption_reason' => $r[4], 'is_default' => $r[5], 'is_active' => true,
             'created_at' => $now, 'updated_at' => $now,

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** طلب تحويل مخزون بين المواقع/الفروع: الطالب (موقع الوجهة) ← المرسل يصرف بتحويل أو يرفض ← استلام */
 class TransferRequest extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['pending' => 'بانتظار الصرف', 'sent' => 'في الطريق', 'received' => 'مستلم', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
 
     public const TONES = ['pending' => 'badge-warn', 'sent' => 'badge-warn', 'received' => 'badge-good', 'rejected' => 'badge-bad', 'cancelled' => ''];

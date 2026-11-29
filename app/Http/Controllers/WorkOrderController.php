@@ -48,20 +48,20 @@ class WorkOrderController extends Controller
         return view('work-orders.index', [
             'counts' => (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status'),
             'status' => $status,
-            'orders' => (clone $scoped)->with('party:id,name,phone', 'technician:id,name', 'invoiceRequest:id,status,invoice_id')
+            'orders' => (clone $scoped)->with('party:id,public_id,name,phone', 'technician:id,public_id,name', 'invoiceRequest:id,public_id,status,invoice_id')
                 ->when($status === 'open', fn ($x) => $x->whereNotIn('status', ['delivered', 'cancelled']))
                 ->when(isset(WorkOrder::STATUSES[$status]), fn ($x) => $x->where('status', $status))
                 ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('item', 'like', "%{$q}%")->orWhere('identifier', 'like', "%{$q}%")
                     ->orWhere('customer_name', 'like', "%{$q}%")->orWhere('customer_phone', 'like', "%{$q}%")
                     ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))))
                 ->latest('id')->paginate(25)->withQueryString(),
-            'branches' => $u->establishment->branches()->whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name']),
-            'centers' => Location::whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get(['id', 'branch_id', 'name', 'service_kind']),
+            'branches' => $u->establishment->branches()->whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'public_id', 'name']),
+            'centers' => Location::whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get(['id', 'public_id', 'branch_id', 'name', 'service_kind']),
             'kind' => WorkOrder::defaultKind($u->establishment),
             'products' => $this->productList($u),
             'canPrice' => $u->can('price-override'),
-            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
-            'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
+            'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 
@@ -112,13 +112,13 @@ class WorkOrderController extends Controller
     public function show(Request $request, WorkOrder $order): View
     {
         $u = $this->own($request, $order);
-        $order->load('party', 'technician:id,name', 'user:id,name', 'branch:id,name,code', 'location:id,name', 'photos.user:id,name', 'invoiceRequest.invoice');
+        $order->load('party', 'technician:id,public_id,name', 'user:id,public_id,name', 'branch:id,public_id,name,code', 'location:id,public_id,name', 'photos.user:id,public_id,name', 'invoiceRequest.invoice');
 
         return view('work-orders.show', [
             'order' => $order,
             'products' => $this->productList($u),
             'canPrice' => $u->can('price-override'),
-            'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
             'registers' => CashRegister::with('openSession')->where('branch_id', $order->branch_id)->where('is_active', true)->orderBy('id')->get(),
         ]);
     }
@@ -229,7 +229,7 @@ class WorkOrderController extends Controller
 
     private function byToken(string $token): WorkOrder
     {
-        $order = WorkOrder::with('establishment:id,name', 'photos')->where('upload_token', $token)->first();
+        $order = WorkOrder::with('establishment:id,public_id,name', 'photos')->where('upload_token', $token)->first();
         abort_unless($order && $order->uploadOpen() && $order->isOpen(), 404);
 
         return $order;
@@ -259,7 +259,7 @@ class WorkOrderController extends Controller
     public function approval(Request $request, WorkOrder $order): View
     {
         $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,name', 'user:id,name');
+        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'user:id,public_id,name');
         $est = $request->user()->establishment;
 
         return view('work-orders.approval', ['order' => $order, 'est' => $est, 'terms' => WorkOrder::terms($est)]);
@@ -310,7 +310,7 @@ class WorkOrderController extends Controller
     public function print(Request $request, WorkOrder $order): View
     {
         $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,name');
+        $order->load('party', 'branch', 'location', 'technician:id,public_id,name');
 
         return view('work-orders.print', ['order' => $order, 'est' => $request->user()->establishment]);
     }

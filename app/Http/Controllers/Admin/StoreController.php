@@ -83,7 +83,7 @@ class StoreController extends Controller
             $status .= ' وأُرسلت إلى المالك دعوة على '.$owner->email.' ليعيّن كلمة مروره (الرابط صالح 7 أيام): '.$link;
         }
 
-        return redirect()->route('admin.stores.show', $owner->establishment_id)->with('status', $status);
+        return redirect()->route('admin.stores.show', $owner->establishment)->with('status', $status);
     }
 
     /** تعديل الاشتراك مباشرة (الباقة، والدورة، والحالة، والتواريخ، والملاحظات) */

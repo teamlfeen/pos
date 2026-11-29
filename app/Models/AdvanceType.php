@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /** نوع سلفة خاص بالمنشأة: طريقة الاستقطاع وحدودها، ومن يملك صرفها */
 class AdvanceType extends Model
 {
+    use HasPublicId;
+
     public const MODES = ['month_end' => 'تُستقطع كاملة من راتب الشهر', 'installments' => 'أقساط شهرية'];
 
     /** الأنواع الجاهزة لكل منشأة (تُنشأ عند أول استخدام) */

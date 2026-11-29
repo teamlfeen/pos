@@ -59,7 +59,7 @@ class PurchaseController extends Controller
                 // المستحق = غير المدفوع من الفواتير − مرتجعات خُصمت من رصيد المورد
                 'due' => max(0, (float) ($sums['purchase']->due ?? 0) - (float) ($sums['purchase_return']->due ?? 0)),
             ],
-            'branches' => Branch::whereIn('id', $branchIds)->get(['id', 'name']),
+            'branches' => Branch::whereIn('id', $branchIds)->get(['id', 'public_id', 'name']),
             'purchases' => (clone $filtered)->with('supplier', 'location.branch', 'user')->latest('purchase_date')->latest('id')->paginate(20)->withQueryString(),
             'suppliers' => Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->orderBy('name')->get(),
             'locations' => Location::with('branch')->whereIn('branch_id', $branchIds)->where('is_active', true)->get(),

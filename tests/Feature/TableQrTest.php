@@ -124,7 +124,7 @@ class TableQrTest extends TestCase
 
         // الطلب الثاني من الطاولة نفسها يُضاف إلى طلبها المفتوح، والمطبخ يصله الجديد فقط
         $id2 = $this->guestOrder($t, [['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->option('كبير')], 'note' => 'بدون بصل']])->assertCreated()->json('id');
-        $this->actingAs($this->waiter)->postJson(route('restaurant.requests.accept', $id2), ['register' => $this->register->id])->assertOk()->assertJsonPath('order.id', $order->id);
+        $this->actingAs($this->waiter)->postJson(route('restaurant.requests.accept', TableRequest::find($id2)), ['register' => $this->register->id])->assertOk()->assertJsonPath('order.id', $order->id);
         $order->refresh();
         $this->assertEquals(3.0, (float) collect($order->items)->firstWhere('product_id', $this->burger->id)['quantity']);
         $this->assertSame(2, $tickets());
@@ -134,7 +134,7 @@ class TableQrTest extends TestCase
         $this->getJson(route('table.status', $t->qr_token).'?ids='.$id.','.$id2)->assertOk()
             ->assertJsonPath('requests.0.status', 'accepted')->assertJsonPath('order.number', $order->number)->assertJsonCount(2, 'order.items');
         // لا يُؤكد مرتين
-        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $id2), ['register' => $this->register->id])->assertStatus(422);
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', TableRequest::find($id2)), ['register' => $this->register->id])->assertStatus(422);
     }
 
     public function test_direct_mode_is_the_default_and_sends_guest_orders_straight_to_the_kitchen(): void
@@ -222,7 +222,7 @@ class TableQrTest extends TestCase
         $this->postJson(route('table.call', $t->qr_token), ['kind' => 'other'])->assertStatus(422);
         $this->assertSame(2, TableRequest::where('dining_table_id', $t->id)->count());
 
-        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $a), ['register' => $this->register->id])->assertOk()->assertJsonPath('order', null);
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', TableRequest::find($a)), ['register' => $this->register->id])->assertOk()->assertJsonPath('order', null);
         $this->assertSame('done', TableRequest::find($a)->status);
         $this->assertSame(0, RestaurantOrder::where('branch_id', $this->register->branch_id)->count());
     }
@@ -233,12 +233,12 @@ class TableQrTest extends TestCase
         $id = $this->guestOrder($t, [['product_id' => $this->juice->id, 'quantity' => 2]])->json('id');
         Sanctum::actingAs($this->waiter);
         $this->getJson('/api/v1/restaurant?register_id='.$this->register->id)->assertOk()->assertJsonPath('data.requests.0.id', $id);
-        $this->postJson('/api/v1/restaurant/requests/'.$id.'/reject', ['register' => $this->register->id])->assertOk();
+        $this->postJson('/api/v1/restaurant/requests/'.TableRequest::find($id)->public_id.'/reject', ['register' => $this->register->id])->assertOk();
         $this->assertSame('rejected', TableRequest::find($id)->status);
         $this->getJson(route('table.status', $t->qr_token).'?ids='.$id)->assertJsonPath('requests.0.status', 'rejected')->assertJsonPath('order', null);
 
         $id2 = $this->guestOrder($t, [['product_id' => $this->juice->id, 'quantity' => 1]])->json('id');
-        $this->postJson('/api/v1/restaurant/requests/'.$id2.'/accept', ['register' => $this->register->id])->assertOk()->assertJsonPath('order.table_id', $t->id);
+        $this->postJson('/api/v1/restaurant/requests/'.TableRequest::find($id2)->public_id.'/accept', ['register' => $this->register->id])->assertOk()->assertJsonPath('order.table_id', $t->id);
     }
 
     public function test_menu_only_mode_blocks_ordering_and_other_branches_cannot_handle_requests(): void

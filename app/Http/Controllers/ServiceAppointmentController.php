@@ -21,7 +21,7 @@ class ServiceAppointmentController extends Controller
     /** الرابط العام الموقّع لكل مركز (بلا انتهاء؛ التوقيع يمنع تخمين مراكز أخرى) */
     public static function url(Location $center): string
     {
-        return URL::signedRoute('book.show', ['location' => $center->id]);
+        return URL::signedRoute('book.show', ['location' => $center->public_id]);
     }
 
     private function guard(Request $request): User
@@ -34,7 +34,7 @@ class ServiceAppointmentController extends Controller
 
     private function centers(User $u)
     {
-        return Location::with('branch:id,name,establishment_id')->whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get();
+        return Location::with('branch:id,public_id,name,establishment_id')->whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get();
     }
 
     private function own(Request $request, ServiceAppointment $appt): User
@@ -56,11 +56,11 @@ class ServiceAppointmentController extends Controller
 
         return view('work-orders.appointments', [
             'centers' => $centers, 'center' => $center, 'date' => $date,
-            'appointments' => $center ? ServiceAppointment::with('workOrder:id,number,status', 'party:id,name')->where('location_id', $center->id)
+            'appointments' => $center ? ServiceAppointment::with('workOrder:id,public_id,number,status', 'party:id,public_id,name')->where('location_id', $center->id)
                 ->whereBetween('starts_at', [$day->startOfDay()->timezone(config('app.timezone')), $day->endOfDay()->timezone(config('app.timezone'))])->orderBy('starts_at')->get() : collect(),
             'slots' => $center ? $this->service->slots($center, $date, true) : [],
             'link' => $center ? self::url($center) : null,
-            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
         ]);
     }
 
@@ -127,16 +127,16 @@ class ServiceAppointmentController extends Controller
         return back()->with('status', __('حُفظ إعداد الحجز.'));
     }
 
-    private function center(int $id): Location
+    private function center(string $id): Location
     {
-        $c = Location::with('branch.establishment')->where('type', 'service_center')->where('is_active', true)->findOrFail($id);
+        $c = Location::with('branch.establishment')->where('type', 'service_center')->where('is_active', true)->where(ctype_digit($id) ? 'id' : 'public_id', $id)->firstOrFail(); // الرقم: روابط موقّعة قديمة
         abort_unless($c->booking()['on'], 404);
 
         return $c;
     }
 
     /** صفحة الحجز العامة: الأيام الأربعة عشر القادمة وأوقاتها المتاحة */
-    public function publicShow(Request $request, int $location): View
+    public function publicShow(Request $request, string $location): View
     {
         $c = $this->center($location);
         $tz = config('app.display_timezone');
@@ -147,7 +147,7 @@ class ServiceAppointmentController extends Controller
         return view('book', ['center' => $c, 'est' => $c->branch->establishment, 'days' => $days, 'date' => $date, 'action' => URL::signedRoute('book.store', ['location' => $c->id])]);
     }
 
-    public function publicStore(Request $request, int $location): View|RedirectResponse
+    public function publicStore(Request $request, string $location): View|RedirectResponse
     {
         $c = $this->center($location);
         $request->merge(['customer_phone' => strtr(preg_replace('/[\s\-()]/u', '', (string) $request->input('customer_phone')), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9'])]);

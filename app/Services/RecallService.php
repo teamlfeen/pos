@@ -46,7 +46,7 @@ class RecallService
     {
         $tz = config('app.display_timezone');
         $ids = $this->productIds($recall);
-        $items = InvoiceItem::with('invoice:id,party_id,issued_at,number')
+        $items = InvoiceItem::with('invoice:id,public_id,party_id,issued_at,number')
             ->whereIn('product_id', $ids)
             ->whereHas('invoice', fn ($q) => $q->where('establishment_id', $recall->establishment_id)->where('kind', 'sale')->where('status', 'issued')
                 ->when($recall->sold_from, fn ($q, $d) => $q->where('issued_at', '>=', $d->copy()->startOfDay()->shiftTimezone($tz)->utc()))
@@ -188,7 +188,7 @@ class RecallService
                 ->orderBy('received_on')->get()->reject(fn ($b) => $known->contains(mb_strtoupper($b->batch_no)))
                 ->map(fn ($b) => ['no' => $b->batch_no, 'on_hand' => (float) $b->on_hand, 'sold' => (float) $b->sold, 'expires_on' => null]));
         }
-        $sold = $serialsTracked ? SerialNumber::with('customer:id,name', 'invoice:id,number')->whereIn('product_id', $ids)->where('status', 'sold')
+        $sold = $serialsTracked ? SerialNumber::with('customer:id,public_id,name', 'invoice:id,public_id,number')->whereIn('product_id', $ids)->where('status', 'sold')
             ->latest('sold_at')->limit(500)->get()->map(fn ($s) => ['serial' => $s->serial, 'batch' => $s->batch_no, 'party' => $s->customer?->name, 'invoice' => $s->invoice?->number,
                 'sold_on' => $s->sold_at?->timezone(config('app.display_timezone'))->toDateString()]) : collect();
 

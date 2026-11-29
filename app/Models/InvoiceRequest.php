@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** طلب إصدار فاتورة من تطبيق الموظف إلى صندوق */
 class InvoiceRequest extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = [
         'pending' => 'بانتظار الصندوق',
         'accepted' => 'تم إصدار الفاتورة',

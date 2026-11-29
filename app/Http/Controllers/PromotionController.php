@@ -33,9 +33,9 @@ class PromotionController extends Controller
             'promotions' => $state ? $promotions->filter(fn ($p) => $p->state() === $state)->values() : $promotions,
             'counts' => $promotions->countBy(fn ($p) => $p->state()),
             'usage' => $usage,
-            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'name']),
-            'categories' => Category::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where('establishment_id', $estId)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'price']),
+            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'public_id', 'name']),
+            'categories' => Category::where('establishment_id', $estId)->orderBy('name')->get(['id', 'public_id', 'name']),
+            'products' => Product::where('establishment_id', $estId)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'price']),
         ]);
     }
 

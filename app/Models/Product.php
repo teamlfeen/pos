@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use SoftDeletes;
+    use HasPublicId, SoftDeletes;
 
     protected $guarded = ['id'];
 
@@ -187,7 +188,7 @@ class Product extends Model
     {
         return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group')->where('modifier_groups.is_active', true)
             ->orderBy('modifier_groups.sort')->orderBy('modifier_groups.id')
-            ->with(['options' => fn ($q) => $q->where('is_active', true), 'options.product:id,name,type,cost,unit']);
+            ->with(['options' => fn ($q) => $q->where('is_active', true), 'options.product:id,public_id,name,type,cost,unit']);
     }
 
     /** المتغيرات (لصنف أب) بترتيب الخيارات */

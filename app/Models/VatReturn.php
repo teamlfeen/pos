@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 /** إقرار ضريبة قيمة مضافة مقدّم للهيئة وتسويته في الدفاتر */
 class VatReturn extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     protected function casts(): array

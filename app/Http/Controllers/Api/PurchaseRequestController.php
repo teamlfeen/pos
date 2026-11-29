@@ -21,7 +21,7 @@ class PurchaseRequestController extends Controller
     public function locations(Request $request): JsonResponse
     {
         $this->authorizeRequests($request);
-        $locations = Location::with('branch:id,name,code')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->get();
+        $locations = Location::with('branch:id,public_id,name,code')->whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->get();
 
         return response()->json(['data' => $locations->map(fn ($l) => [
             'id' => $l->id, 'name' => $l->name, 'branch' => $l->branch->name,
@@ -33,7 +33,7 @@ class PurchaseRequestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $this->authorizeRequests($request);
-        $page = PurchaseRequest::with('items.product:id,name', 'location.branch', 'purchaseOrder:id,number,status', 'reviewer:id,name')
+        $page = PurchaseRequest::with('items.product:id,public_id,name', 'location.branch', 'purchaseOrder:id,public_id,number,status', 'reviewer:id,public_id,name')
             ->where('requested_by', $request->user()->id)
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
             ->latest('id')->paginate(20);
@@ -60,14 +60,14 @@ class PurchaseRequestController extends Controller
         ]);
         $req = $this->service->submit($d, $request->user(), 'app');
 
-        return response()->json(['data' => $this->payload($req->load('items.product:id,name', 'location.branch', 'purchaseOrder', 'reviewer'))], 201);
+        return response()->json(['data' => $this->payload($req->load('items.product:id,public_id,name', 'location.branch', 'purchaseOrder', 'reviewer'))], 201);
     }
 
     public function show(Request $request, PurchaseRequest $purchaseRequest): JsonResponse
     {
         $this->own($request, $purchaseRequest);
 
-        return response()->json(['data' => $this->payload($purchaseRequest->load('items.product:id,name', 'location.branch', 'purchaseOrder', 'reviewer'))]);
+        return response()->json(['data' => $this->payload($purchaseRequest->load('items.product:id,public_id,name', 'location.branch', 'purchaseOrder', 'reviewer'))]);
     }
 
     public function cancel(Request $request, PurchaseRequest $purchaseRequest): JsonResponse
@@ -75,7 +75,7 @@ class PurchaseRequestController extends Controller
         $this->own($request, $purchaseRequest);
         $this->service->cancel($purchaseRequest, $request->user());
 
-        return response()->json(['data' => $this->payload($purchaseRequest->fresh()->load('items.product:id,name', 'location.branch', 'purchaseOrder', 'reviewer'))]);
+        return response()->json(['data' => $this->payload($purchaseRequest->fresh()->load('items.product:id,public_id,name', 'location.branch', 'purchaseOrder', 'reviewer'))]);
     }
 
     private function payload(PurchaseRequest $r): array
@@ -83,7 +83,7 @@ class PurchaseRequestController extends Controller
         $stock = DB::table('stock_levels')->where('location_id', $r->location_id)->pluck('quantity', 'product_id');
 
         return [
-            'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'status_label' => PurchaseRequest::STATUSES[$r->status],
+            'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => PurchaseRequest::STATUSES[$r->status],
             'priority' => $r->priority, 'needed_by' => $r->needed_by?->toDateString(), 'notes' => $r->notes,
             'location' => ['id' => $r->location_id, 'name' => $r->location->name, 'branch' => $r->location->branch->name],
             'created_at' => $r->created_at->toIso8601String(),

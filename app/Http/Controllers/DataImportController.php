@@ -35,8 +35,8 @@ class DataImportController extends Controller
         return view('imports.index', [
             'types' => $types,
             'active' => in_array($request->query('type'), $types, true) ? $request->query('type') : $types[0],
-            'imports' => DataImport::with('user:id,name')->where('establishment_id', $request->user()->establishment_id)->whereIn('type', $types)
-                ->latest('id')->select(['id', 'number', 'type', 'file_name', 'status', 'mode', 'user_id', 'total_rows', 'created_count', 'updated_count', 'skipped_count', 'created_at', 'completed_at'])
+            'imports' => DataImport::with('user:id,public_id,name')->where('establishment_id', $request->user()->establishment_id)->whereIn('type', $types)
+                ->latest('id')->select(['id', 'public_id', 'number', 'type', 'file_name', 'status', 'mode', 'user_id', 'total_rows', 'created_count', 'updated_count', 'skipped_count', 'created_at', 'completed_at'])
                 ->paginate(15)->withQueryString(),
         ]);
     }

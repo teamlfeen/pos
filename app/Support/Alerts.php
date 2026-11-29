@@ -106,7 +106,7 @@ class Alerts
                 $due->count(), $aging('suppliers'));
 
             // عهد المندوبين/المحصّلين: تجاوز الحد، أو نقد ما تسلّم من أكثر من 24 ساعة
-            $custodians = FinancialAccount::where('establishment_id', $est)->whereNotNull('custodian_id')->where('balance', '>', 0)->with('custodian:id,custody_limit')->get()
+            $custodians = FinancialAccount::where('establishment_id', $est)->whereNotNull('custodian_id')->where('balance', '>', 0)->with('custodian:id,public_id,custody_limit')->get()
                 ->filter(fn ($a) => $a->custodian && $a->custodian->branches()->whereIn('branches.id', $branches)->exists());
             $over = $custodians->filter(fn ($a) => $a->custodian->custody_limit !== null && (float) $a->balance > (float) $a->custodian->custody_limit);
             $add('custody_over_limit', 'bad', __('عهدة نقدية تجاوزت الحد'), __('استلم النقد من المندوب/المحصّل — بمبلغ :amount', ['amount' => number_format((float) $over->sum('balance'), 2)]), $over->count(), route('online-orders.drivers'));

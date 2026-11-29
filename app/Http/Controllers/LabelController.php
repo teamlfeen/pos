@@ -34,7 +34,7 @@ class LabelController extends Controller
     {
         $user = $request->user();
         abort_unless($user->can('stock') || $user->can('purchase'), 403);
-        $branches = Branch::whereIn('id', $user->branchIds())->orderBy('id')->get(['id', 'name', 'code']);
+        $branches = Branch::whereIn('id', $user->branchIds())->orderBy('id')->get(['id', 'public_id', 'name', 'code']);
         $branchId = (int) ($request->query('branch_id') ?: $branches->first()?->id);
 
         return view('labels', [
@@ -142,7 +142,7 @@ class LabelController extends Controller
             ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now(config('app.display_timezone'))->toDateString()))
             ->orderBy('expires_on')->get(['id', 'product_id', 'batch_no', 'expires_on', 'quantity'])->groupBy('product_id');
 
-        return Product::with('units', 'barcodes', 'branchPrices', 'taxRate', 'category:id,name')->where('establishment_id', $est->id)->where('is_active', true)
+        return Product::with('units', 'barcodes', 'branchPrices', 'taxRate', 'category:id,public_id,name')->where('establishment_id', $est->id)->where('is_active', true)
             ->orderBy('name')->get()
             ->map(fn ($p) => [
                 'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'category' => $p->category?->name,
@@ -161,7 +161,7 @@ class LabelController extends Controller
         $estId = $request->user()->establishment_id;
         if ($id = $request->integer('purchase')) {
             $purchase = Purchase::with('items')->where('establishment_id', $estId)->findOrFail($id);
-            $batchIds = StockBatch::whereIn('product_id', $purchase->items->pluck('product_id'))->get(['id', 'product_id', 'batch_no']);
+            $batchIds = StockBatch::whereIn('product_id', $purchase->items->pluck('product_id'))->get(['id', 'public_id', 'product_id', 'batch_no']);
 
             return $purchase->items->filter(fn ($i) => $i->product_id && (float) $i->quantity > 0)->map(fn ($i) => [
                 'product_id' => $i->product_id, 'unit_id' => $i->product_unit_id,

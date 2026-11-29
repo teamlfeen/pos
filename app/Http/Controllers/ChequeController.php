@@ -33,7 +33,7 @@ class ChequeController extends Controller
             ->when($request->filled('holder_id'), fn ($w) => $w->where('holder_id', (int) $request->query('holder_id')))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('number', 'like', "%$q%")->orWhere('bank_name', 'like', "%$q%")
                 ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('phone', 'like', "%$q%"))))
-            ->with('party:id,name,phone', 'voucher:id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,code', 'transfer:id,number', 'holder:id,name', 'receivedBy:id,name', 'representedFrom:id,number,cash_movement_id', 'representation:id,represented_from_id,status')
+            ->with('party:id,public_id,name,phone', 'voucher:id,public_id,voucher_number,created_at,cash_register_id', 'bankAccount:id,name', 'branch:id,public_id,code', 'transfer:id,public_id,number', 'holder:id,public_id,name', 'receivedBy:id,public_id,name', 'representedFrom:id,public_id,number,cash_movement_id', 'representation:id,public_id,represented_from_id,status')
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->orderBy($status === 'pending' ? 'due_date' : 'updated_at', $status === 'pending' ? 'asc' : 'desc')
             ->paginate(25)->withQueryString();
 
@@ -50,7 +50,7 @@ class ChequeController extends Controller
                 'bounced' => (clone $base)->where('status', 'bounced')->where('bounced_at', '>=', now($tz)->startOfMonth()->utc())->count(),
             ],
             // المحصّلين اللي معهم أوراق (فلتر + الاستلام الجماعي)
-            'holders' => (clone $base)->where('direction', 'in')->where('status', 'pending')->withCollector()->with('holder:id,name')->get(['id', 'holder_id', 'amount'])
+            'holders' => (clone $base)->where('direction', 'in')->where('status', 'pending')->withCollector()->with('holder:id,public_id,name')->get(['id', 'holder_id', 'amount'])
                 ->groupBy('holder_id')->map(fn ($g) => (object) ['user' => $g->first()->holder, 'count' => $g->count(), 'sum' => round((float) $g->sum('amount'), 2)])->values(),
             'books' => ChequeBook::with('account:id,name')->where('establishment_id', $u->establishment_id)->orderByDesc('is_active')->latest('id')->get(),
             'banks' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'balance', 'type']),
@@ -137,7 +137,7 @@ class ChequeController extends Controller
         $this->authorizeAction($request, $cheque);
         abort_unless($cheque->direction === 'out' && $cheque->status !== 'cancelled', 404);
 
-        return view('cheques.print', ['c' => $cheque->load('party:id,name', 'voucher:id,voucher_number')]);
+        return view('cheques.print', ['c' => $cheque->load('party:id,public_id,name', 'voucher:id,public_id,voucher_number')]);
     }
 
     public function bounce(Request $request, Cheque $cheque, ChequeService $cheques): RedirectResponse

@@ -50,7 +50,7 @@
                         <td class="whitespace-nowrap text-end tabular-nums text-slate-500">{{ $fmt($r['resign']) }}</td>
                         <td class="whitespace-nowrap text-end tabular-nums">{{ $fmt($r['balance']) }}</td>
                         <td class="whitespace-nowrap text-end text-sm">
-                            <button type="button" class="text-slate-700 hover:underline dark:text-slate-200" onclick='eosOpen({{ $e->id }}, @json($e->name), "{{ route('hr.eos.settle', $e->id) }}", "{{ route('hr.eos.quote', $e->id) }}")'>{{ __('مخالصة') }}</button>
+                            <button type="button" class="text-slate-700 hover:underline dark:text-slate-200" onclick='eosOpen({{ $e->id }}, @json($e->name), "{{ route('hr.eos.settle', $e->public_id) }}", "{{ route('hr.eos.quote', $e->public_id) }}")'>{{ __('مخالصة') }}</button>
                         </td>
                     @endif
                 </tr>

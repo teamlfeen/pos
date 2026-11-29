@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 /** عربون / دفعة مقدمة من عميل: التزام على المنشأة حتى يُخصم من فاتورة أو يُرد */
 class CustomerDeposit extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['open' => 'قائم', 'used' => 'مستخدم بالكامل', 'refunded' => 'مردود'];
 
     public const TONES = ['open' => 'badge-warn', 'used' => 'badge-good', 'refunded' => 'badge'];

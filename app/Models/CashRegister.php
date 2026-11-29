@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CashRegister extends Model
 {
+    use HasPublicId;
+
     /** صناديق المستخدم: صناديق فروعه، ومنها المسموحة له فقط إن رُبط بصناديق محددة */
     public function scopeForUser(Builder $query, User $user): Builder
     {

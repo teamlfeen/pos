@@ -168,13 +168,13 @@ class SerialNumbersTest extends TestCase
         $r = app(\App\Services\TransferRequestService::class)->submit(['from_location_id' => $this->register->location_id, 'to_location_id' => $to->id,
             'items' => [['product_id' => $this->phone->id, 'quantity' => 2]]], $this->owner, 'app');
         \Laravel\Sanctum\Sanctum::actingAs($this->owner);
-        $item = $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertOk()->json('data.items.0');
+        $item = $this->getJson("/api/v1/transfer-requests/{$r->public_id}")->assertOk()->json('data.items.0');
         $this->assertTrue($item['track']);
         $this->assertSame(['D1', 'D2', 'D3'], $item['sn']);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch", ['quantities' => [$item['item_id'] => 2], 'serials' => [$item['item_id'] => ['D3', 'D1']]])
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/dispatch", ['quantities' => [$item['item_id'] => 2], 'serials' => [$item['item_id'] => ['D3', 'D1']]])
             ->assertOk()->assertJsonPath('data.status', 'sent');
         $this->assertSame(['in_transit', 'in_stock', 'in_transit'], [$this->sn('D1')->status, $this->sn('D2')->status, $this->sn('D3')->status]);
-        $this->assertEqualsCanonicalizing(['D1', 'D3'], $this->getJson("/api/v1/transfer-requests/{$r->id}")->json('data.items.0.serials'));
+        $this->assertEqualsCanonicalizing(['D1', 'D3'], $this->getJson("/api/v1/transfer-requests/{$r->public_id}")->json('data.items.0.serials'));
     }
 
     public function test_staff_invoice_request_collected_with_chosen_serial(): void
@@ -185,7 +185,7 @@ class SerialNumbersTest extends TestCase
             'number' => 'REQ-T-1', 'requested_by' => $this->owner->id, 'status' => 'pending', 'estimated_total' => 1000,
             'items' => [['product_id' => $this->phone->id, 'quantity' => 1, 'discount' => 0]],
         ]);
-        $this->actingAs($this->owner)->postJson(url("/invoice-requests/{$req->id}/accept"), [
+        $this->actingAs($this->owner)->postJson(url("/invoice-requests/{$req->public_id}/accept"), [
             'items' => [['product_id' => $this->phone->id, 'serials' => ['R2']]], 'payments' => [['method' => 'cash', 'amount' => 1000]],
         ])->assertCreated();
         $this->assertSame(['sold', 'in_stock'], [$this->sn('R2')->status, $this->sn('R1')->status]);

@@ -167,7 +167,7 @@ class PurchaseRequestTest extends TestCase
         $this->assertSame('app', PurchaseRequest::find($res['id'])->source);
         $this->getJson('/api/v1/purchase-requests')->assertOk()->assertJsonPath('data.0.number', $res['number']);
         $this->postJson('/api/v1/purchase-requests', ['location_id' => 999999, 'items' => [['product_id' => $this->a->id, 'quantity' => 1]]])->assertUnprocessable();
-        $this->postJson('/api/v1/purchase-requests/'.$res['id'].'/cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->postJson('/api/v1/purchase-requests/'.$res['key'].'/cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
 
         Sanctum::actingAs(User::factory()->create(['establishment_id' => $this->cashier->establishment_id, 'role_id' => null]));
         $this->getJson('/api/v1/purchase-requests')->assertForbidden();

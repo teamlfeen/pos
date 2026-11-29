@@ -42,7 +42,7 @@ class RegisterSessionService
     /** ملخص الوردية: النقد المتوقع، وكل طريقة، وكل جهاز شبكة، والمبيعات والمرتجعات */
     public function summary(RegisterSession $session): array
     {
-        $rows = CashMovement::with('terminal:id,name,terminal_id')
+        $rows = CashMovement::with('terminal:id,public_id,name,terminal_id')
             ->where('register_session_id', $session->id)
             ->selectRaw('method, direction, payment_terminal_id, SUM(amount) as total, COUNT(*) as count')
             ->groupBy('method', 'direction', 'payment_terminal_id')->get();

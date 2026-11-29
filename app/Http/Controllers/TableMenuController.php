@@ -123,7 +123,7 @@ class TableMenuController extends Controller
         $order = $table->openOrder;
 
         return response()->json([
-            'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],
+            'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'public_id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],
             'order' => $order ? [
                 'number' => $order->number, 'total' => (float) $order->total, 'held' => (bool) $order->held,
                 'items' => $this->orderLines($table, $order->items ?? []),

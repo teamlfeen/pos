@@ -36,7 +36,7 @@ class StockOrderController extends Controller
             'type' => $type,
             'range' => $range,
             'locations' => $locations,
-            'products' => Product::where('establishment_id', $estId)->where('type', 'stock')->withCount('components')->orderBy('name')->get(['id', 'name', 'sku', 'cost', 'unit']),
+            'products' => Product::where('establishment_id', $estId)->where('type', 'stock')->withCount('components')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'cost', 'unit']),
         ]);
     }
 

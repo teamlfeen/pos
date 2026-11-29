@@ -38,14 +38,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);
         Route::get('/products', [CatalogController::class, 'products']);
-        Route::get('/products/{parent}/variants', [CatalogController::class, 'variants'])->whereNumber('parent');
+        Route::get('/products/{parent}/variants', [CatalogController::class, 'variants']);
         Route::get('/products/barcode/{code}', [CatalogController::class, 'barcode'])->where('code', '[A-Za-z0-9_-]{1,64}');
         Route::get('/customers', [CatalogController::class, 'customers']);
-        Route::get('/customers/{party}/account', [CustomerAccountController::class, 'show'])->whereNumber('party');
-        Route::post('/customers/{party}/statement-link', [CustomerAccountController::class, 'statementLink'])->whereNumber('party');
-        Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->whereNumber('party')->middleware('throttle:30,1');
+        Route::get('/customers/{party}/account', [CustomerAccountController::class, 'show']);
+        Route::post('/customers/{party}/statement-link', [CustomerAccountController::class, 'statementLink']);
+        Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->middleware('throttle:30,1');
         Route::get('/suppliers', [CustomerAccountController::class, 'suppliers']);
-        Route::get('/suppliers/{party}/account', [CustomerAccountController::class, 'show'])->whereNumber('party');
+        Route::get('/suppliers/{party}/account', [CustomerAccountController::class, 'show']);
         Route::get('/collections/mine', [CustomerAccountController::class, 'mine']);
         Route::get('/gift-cards/lookup', [CatalogController::class, 'giftCard']);
 
@@ -62,18 +62,18 @@ Route::prefix('v1')->group(function () {
         Route::get('/purchase-requests/locations', [PurchaseRequestController::class, 'locations']);
         Route::get('/purchase-requests', [PurchaseRequestController::class, 'index']);
         Route::post('/purchase-requests', [PurchaseRequestController::class, 'store']);
-        Route::get('/purchase-requests/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest');
-        Route::post('/purchase-requests/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel'])->whereNumber('purchaseRequest');
+        Route::get('/purchase-requests/{purchaseRequest}', [PurchaseRequestController::class, 'show']);
+        Route::post('/purchase-requests/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel']);
 
         Route::get('/transfer-requests/locations', [TransferRequestController::class, 'locations']);
         Route::get('/transfer-requests/products', [TransferRequestController::class, 'products']);
         Route::get('/transfer-requests', [TransferRequestController::class, 'index']);
         Route::post('/transfer-requests', [TransferRequestController::class, 'store']);
-        Route::get('/transfer-requests/{transferRequest}', [TransferRequestController::class, 'show'])->whereNumber('transferRequest');
-        Route::post('/transfer-requests/{transferRequest}/cancel', [TransferRequestController::class, 'cancel'])->whereNumber('transferRequest');
-        Route::post('/transfer-requests/{transferRequest}/dispatch', [TransferRequestController::class, 'dispatch'])->whereNumber('transferRequest');
-        Route::post('/transfer-requests/{transferRequest}/reject', [TransferRequestController::class, 'reject'])->whereNumber('transferRequest');
-        Route::post('/transfer-requests/{transferRequest}/receive', [TransferRequestController::class, 'receive'])->whereNumber('transferRequest');
+        Route::get('/transfer-requests/{transferRequest}', [TransferRequestController::class, 'show']);
+        Route::post('/transfer-requests/{transferRequest}/cancel', [TransferRequestController::class, 'cancel']);
+        Route::post('/transfer-requests/{transferRequest}/dispatch', [TransferRequestController::class, 'dispatch']);
+        Route::post('/transfer-requests/{transferRequest}/reject', [TransferRequestController::class, 'reject']);
+        Route::post('/transfer-requests/{transferRequest}/receive', [TransferRequestController::class, 'receive']);
 
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::get('/notifications/count', [NotificationController::class, 'count']);
@@ -81,19 +81,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
 
         Route::get('/deliveries', [DeliveryController::class, 'index']);
-        Route::get('/deliveries/{order}', [DeliveryController::class, 'show'])->whereNumber('order');
-        Route::post('/deliveries/{order}/pickup', [DeliveryController::class, 'pickup'])->whereNumber('order');
-        Route::post('/deliveries/{order}/arrived', [DeliveryController::class, 'arrived'])->whereNumber('order');
-        Route::post('/deliveries/{order}/deliver', [DeliveryController::class, 'deliver'])->whereNumber('order');
+        Route::get('/deliveries/{order}', [DeliveryController::class, 'show']);
+        Route::post('/deliveries/{order}/pickup', [DeliveryController::class, 'pickup']);
+        Route::post('/deliveries/{order}/arrived', [DeliveryController::class, 'arrived']);
+        Route::post('/deliveries/{order}/deliver', [DeliveryController::class, 'deliver']);
 
         // وضع النادل: الطاولات وطلباتها، والإرسال للمطبخ (الدفع على الصندوق)
         Route::get('/restaurant', [RestaurantController::class, 'index']);
         Route::post('/restaurant/orders', [RestaurantController::class, 'store'])->middleware('throttle:60,1');
-        Route::get('/restaurant/orders/{order}', [RestaurantController::class, 'show'])->whereNumber('order');
-        Route::post('/restaurant/orders/{order}', [RestaurantController::class, 'update'])->whereNumber('order')->middleware('throttle:60,1');
-        Route::post('/restaurant/orders/{order}/cancel', [RestaurantController::class, 'cancel'])->whereNumber('order');
-        Route::post('/restaurant/requests/{tableRequest}/accept', [RestaurantController::class, 'acceptRequest'])->whereNumber('tableRequest');
-        Route::post('/restaurant/requests/{tableRequest}/reject', [RestaurantController::class, 'rejectRequest'])->whereNumber('tableRequest');
+        Route::get('/restaurant/orders/{order}', [RestaurantController::class, 'show']);
+        Route::post('/restaurant/orders/{order}', [RestaurantController::class, 'update'])->middleware('throttle:60,1');
+        Route::post('/restaurant/orders/{order}/cancel', [RestaurantController::class, 'cancel']);
+        Route::post('/restaurant/requests/{tableRequest}/accept', [RestaurantController::class, 'acceptRequest']);
+        Route::post('/restaurant/requests/{tableRequest}/reject', [RestaurantController::class, 'rejectRequest']);
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

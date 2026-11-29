@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 /** بطاقة هدية / قسيمة: رصيد مخزن يُستخدم كطريقة دفع في الفواتير */
 class GiftCard extends Model
 {
+    use HasPublicId;
+
     public const TYPES = ['gift' => 'بطاقة هدية', 'promo' => 'قسيمة ترويجية', 'credit' => 'رصيد استرجاع'];
 
     public const STATUSES = ['active' => 'سارية', 'redeemed' => 'مستخدمة بالكامل', 'expired' => 'منتهية', 'cancelled' => 'ملغاة'];

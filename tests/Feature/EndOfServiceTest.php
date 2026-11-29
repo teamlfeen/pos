@@ -109,14 +109,14 @@ class EndOfServiceTest extends TestCase
         ])->assertSessionHasNoErrors();
         $advance = EmployeeAdvance::where('employee_id', $this->emp->id)->firstOrFail();
 
-        $q = $this->getJson(route('hr.eos.quote', [$this->emp->id, 'end_date' => '2026-11-20', 'reason' => 'resignation', 'leave_days' => 12]))->assertOk()->json();
+        $q = $this->getJson(route('hr.eos.quote', [$this->emp->public_id, 'end_date' => '2026-11-20', 'reason' => 'resignation', 'leave_days' => 12]))->assertOk()->json();
         $this->assertEqualsWithDelta(2 / 3, $q['ratio'], 0.0001, 'استقالة بعد 5 سنوات = الثلثين');
         $this->assertEqualsWithDelta($q['full_award'] * 2 / 3, $q['award'], 0.01);
         $this->assertEqualsWithDelta(12 * 5000 / 30, $q['leave_amount'], 0.01);
         $this->assertEqualsWithDelta(1200, $q['advance_deduction'], 0.01);
 
         $bankBefore = (float) $bank->fresh()->balance;
-        $this->post(route('hr.eos.settle', $this->emp->id), [
+        $this->post(route('hr.eos.settle', $this->emp->public_id), [
             'end_date' => '2026-11-20', 'reason' => 'resignation', 'leave_days' => 12, 'financial_account_id' => $bank->id,
         ])->assertSessionHasNoErrors()->assertRedirect();
         $s = EosSettlement::firstOrFail();
@@ -132,7 +132,7 @@ class EndOfServiceTest extends TestCase
         $this->get(route('hr.eos.voucher', $s))->assertOk()->assertSee('مخالصة نهائية')->assertSee('الثلثان');
 
         // مخالصة ثانية لنفس الموظف ممنوعة، والترحيل التالي ما يشمله
-        $this->post(route('hr.eos.settle', $this->emp->id), ['end_date' => '2026-11-20', 'reason' => 'resignation', 'financial_account_id' => $bank->id])->assertSessionHasErrors('employee');
+        $this->post(route('hr.eos.settle', $this->emp->public_id), ['end_date' => '2026-11-20', 'reason' => 'resignation', 'financial_account_id' => $bank->id])->assertSessionHasErrors('employee');
 
         // إعادة بناء القيود تعطي نفس الأرصدة
         $provisionAll = $this->bal('eos_provision');

@@ -20,7 +20,7 @@ class PermissionLinksTest extends TestCase
         $this->assertFalse($cashier->can('reports'));
         $customer = Party::where('establishment_id', $cashier->establishment_id)->where('is_customer', true)->first();
 
-        foreach (['/', '/parties/'.$customer->id, '/cheques', '/serials'] as $url) {
+        foreach (['/', '/parties/'.$customer->public_id, '/cheques', '/serials'] as $url) {
             $res = $this->actingAs($cashier)->get($url);
             if ($res->status() === 403) {
                 continue;

@@ -51,7 +51,7 @@ class TransferRequestController extends Controller
             'counts' => (clone $base)->groupBy('status')->selectRaw('status, COUNT(*) c')->pluck('c', 'status'),
             'toDispatch' => $u->can('stock') ? (clone $base)->where('status', 'pending')->whereIn('from_branch_id', $u->branchIds())->count() : 0,
             'urgent' => (clone $base)->where('status', 'pending')->where('priority', 'urgent')->count(),
-            'requests' => (clone $base)->with('items.product:id,name,unit', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'transfer:id,number')
+            'requests' => (clone $base)->with('items.product:id,public_id,name,unit', 'fromLocation.branch', 'toLocation.branch', 'requester:id,public_id,name', 'transfer:id,public_id,number')
                 ->when($tab !== 'all', fn ($q) => $q->where('status', $tab))
                 ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where('number', 'like', "%{$v}%"))
                 ->orderByRaw("CASE WHEN status = 'pending' AND priority = 'urgent' THEN 0 ELSE 1 END")->latest('id')->paginate(20)->withQueryString(),
@@ -73,7 +73,7 @@ class TransferRequestController extends Controller
 
         return view('transfer-requests.create', [
             'mine' => $mine, 'all' => $all, 'to' => $to, 'from' => $from, 'rows' => old('items', []),
-            'products' => Product::where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'sku', 'unit'])
+            'products' => Product::where('establishment_id', $u->establishment_id)->where('type', 'stock')->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'unit'])
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'unit' => Product::unitLabel($p->unit), 'src' => (float) ($src[$p->id] ?? 0), 'dst' => (float) ($dst[$p->id] ?? 0)])->values(),
         ]);
     }
@@ -89,7 +89,7 @@ class TransferRequestController extends Controller
     public function show(Request $request, TransferRequest $transferRequest): View
     {
         $this->own($request, $transferRequest);
-        $r = $transferRequest->load('items.product', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer');
+        $r = $transferRequest->load('items.product', 'fromLocation.branch', 'toLocation.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'transfer');
 
         return view('transfer-requests.show', [
             'req' => $r,
@@ -149,7 +149,7 @@ class TransferRequestController extends Controller
 
     private function docData(TransferRequest $r, bool $forPdf = false): array
     {
-        $r->loadMissing('items.product:id,name,sku,unit', 'fromLocation.branch.establishment', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer');
+        $r->loadMissing('items.product:id,public_id,name,sku,unit', 'fromLocation.branch.establishment', 'toLocation.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'transfer');
         $t = $r->transfer;
 
         return [

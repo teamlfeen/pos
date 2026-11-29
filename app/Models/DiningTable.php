@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -10,6 +11,8 @@ use Illuminate\Support\Str;
 /** طاولة في صالة الفرع (وضع المطعم) */
 class DiningTable extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     protected function casts(): array

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Purchase extends Model
 {
+    use HasPublicId;
+
     public const RETURN_REASONS = ['damaged' => 'تالف', 'expired' => 'منتهي أو قريب الانتهاء', 'wrong' => 'غير مطابق للطلب', 'excess' => 'زيادة عن الحاجة', 'quality' => 'مشكلة في الجودة', 'other' => 'سبب آخر'];
 
     public const REFUND_METHODS = ['credit' => 'خصم من رصيد المورد', 'cash' => 'استرداد نقدي للصندوق', 'transfer' => 'استرداد بتحويل لحساب'];

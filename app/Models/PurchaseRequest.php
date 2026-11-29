@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** طلب شراء داخلي: احتياج فرع/موظف يعتمده مسؤول المشتريات ثم يتحول لأمر شراء */
 class PurchaseRequest extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمد', 'ordered' => 'تم الطلب من المورد', 'rejected' => 'مرفوض', 'cancelled' => 'ملغي'];
 
     public const TONES = ['pending' => 'badge-warn', 'approved' => 'badge-good', 'ordered' => '', 'rejected' => 'badge-bad', 'cancelled' => ''];

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** عنوان عميل (توصيل) أو فرع مورد */
 class PartyAddress extends Model
 {
+    use HasPublicId;
+
     public const KINDS = ['address' => 'عنوان', 'branch' => 'فرع'];
 
     public const FIELDS = ['label', 'city', 'district', 'street', 'building', 'postal_code', 'details', 'phone', 'contact_name'];

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /** عرض ترويجي: خصم نسبة/مبلغ/سعر ثابت أو اشترِ X واحصل على Y، بفترة وأيام وساعات وفروع */
 class Promotion extends Model
 {
+    use HasPublicId;
+
     public const TYPES = ['percent' => 'خصم نسبة %', 'amount' => 'خصم مبلغ لكل وحدة', 'fixed_price' => 'سعر خاص للوحدة', 'bxgy' => 'اشترِ X واحصل على Y'];
 
     public const SCOPES = ['all' => 'كل الأصناف', 'categories' => 'تصنيفات محددة', 'products' => 'أصناف محددة'];

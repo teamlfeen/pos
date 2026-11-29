@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Support\Str;
 /** عرض سعر للعميل؛ لما يتأكد يصير أمر بيع يحجز الكمية، ثم يتحول لفاتورة */
 class Quotation extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = [
         'draft' => 'مسودة',
         'sent' => 'مرسل للعميل',

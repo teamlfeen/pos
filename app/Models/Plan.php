@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** باقة اشتراك في المنصة: السعر الشهري/السنوي وحدود الفروع والمستخدمين والصناديق */
 class Plan extends Model
 {
+    use HasPublicId;
+
     // بلا قائمة حماية: مايقريشن المنصة ينشئ الباقات قبل إضافة الأعمدة الإنجليزية، فيحفظ Eloquent قائمة الأعمدة القديمة
     // ويتجاهل name_en وغيره بصمت في العملية نفسها. كل ما يُحفظ هنا يمر بالتحقق في Admin\PlanController
     protected $guarded = [];

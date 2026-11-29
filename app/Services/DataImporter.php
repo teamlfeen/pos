@@ -540,12 +540,12 @@ class DataImporter
         $estId = $import->establishment_id;
         if ($import->type === 'products') {
             return [
-                'products' => Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
+                'products' => Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'public_id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
                 'barcodes' => DB::table('product_barcodes')->where('establishment_id', $estId)->pluck('product_id', 'barcode')
                     ->union(DB::table('product_units')->join('products', 'products.id', '=', 'product_units.product_id')->where('products.establishment_id', $estId)->whereNotNull('product_units.barcode')->pluck('product_units.product_id', 'product_units.barcode')),
-                'categories' => Category::where('establishment_id', $estId)->get(['id', 'name'])->keyBy(fn ($c) => mb_strtolower(trim($c->name))),
+                'categories' => Category::where('establishment_id', $estId)->get(['id', 'public_id', 'name'])->keyBy(fn ($c) => mb_strtolower(trim($c->name))),
                 'taxes' => TaxRate::where('establishment_id', $estId)->where('is_active', true)->orderByDesc('is_default')->get(),
-                'suppliers' => Party::where('establishment_id', $estId)->where('is_supplier', true)->get(['id', 'code', 'name']),
+                'suppliers' => Party::where('establishment_id', $estId)->where('is_supplier', true)->get(['id', 'public_id', 'code', 'name']),
                 'groups' => self::locationGroups($import->headers),
                 'group_locations' => $groupLocations = $this->groupLocations($import),
                 // مواقع تحركت فيها كمية الصنف: لا تُستورد لها كمية عند التحديث (رصيدها يُعدَّل بالجرد)
@@ -558,7 +558,7 @@ class DataImporter
             return EmployeeImport::context($import);
         }
 
-        return ['parties' => Party::where('establishment_id', $estId)->get(['id', 'code', 'legacy_code', 'name', 'phone', 'vat_number', 'is_customer', 'is_supplier', 'kind', 'opening_balance'])];
+        return ['parties' => Party::where('establishment_id', $estId)->get(['id', 'public_id', 'code', 'legacy_code', 'name', 'phone', 'vat_number', 'is_customer', 'is_supplier', 'kind', 'opening_balance'])];
     }
 
     /** موقع كل مجموعة مربوطة وفرعه: [رمز الملف => [id, branch_id]] (مواقع المنشأة فقط) */

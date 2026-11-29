@@ -62,8 +62,8 @@ class EmployeeImport
 
         return [
             'establishment' => \App\Models\Establishment::find($import->establishment_id, ['id', 'name', 'cr_number']),
-            'employees' => Employee::where('establishment_id', $import->establishment_id)->get(['id', 'code', 'name', 'id_number', 'phone', 'branch_id']),
-            'branches' => Branch::whereIn('id', $branchIds)->orderBy('id')->get(['id', 'code', 'name']),
+            'employees' => Employee::where('establishment_id', $import->establishment_id)->get(['id', 'public_id', 'code', 'name', 'id_number', 'phone', 'branch_id']),
+            'branches' => Branch::whereIn('id', $branchIds)->orderBy('id')->get(['id', 'public_id', 'code', 'name']),
             'departments' => Department::whereIn('branch_id', $branchIds)->get(['id', 'name', 'branch_id']),
             'values' => $import->options['values'] ?? [],
         ];

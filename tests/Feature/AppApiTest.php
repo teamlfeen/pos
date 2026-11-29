@@ -69,10 +69,10 @@ class AppApiTest extends TestCase
         // الكاشير يحصّل الطلب من شاشة البيع
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->app['auth']->forgetGuards();
-        $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $created['id']), ['payments' => [['method' => 'cash', 'amount' => 1000]]])->assertCreated();
+        $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $created['key']), ['payments' => [['method' => 'cash', 'amount' => 1000]]])->assertCreated();
         $this->app['auth']->forgetGuards();
 
-        $shown = $this->getJson('/api/v1/invoice-requests/'.$created['id'], $auth)->assertOk()->json('data');
+        $shown = $this->getJson('/api/v1/invoice-requests/'.$created['key'], $auth)->assertOk()->json('data');
         $this->assertSame('accepted', $shown['status']);
         $this->assertNotNull($shown['invoice']['number']);
         $this->assertStringContainsString('/i/', $shown['invoice']['public_url']);
@@ -95,8 +95,8 @@ class AppApiTest extends TestCase
         $id = $this->postJson('/api/v1/invoice-requests', ['cash_register_id' => $register->id, 'items' => [['product_id' => $p->id, 'quantity' => 1, 'discount' => 50]]], $auth)
             ->assertCreated()->json('data.id');
         $this->assertSame(0.0, (float) InvoiceRequest::find($id)->items[0]['discount']); // الموظف بدون صلاحية خصم
-        $this->postJson("/api/v1/invoice-requests/{$id}/cancel", [], $auth)->assertOk()->assertJsonPath('data.status', 'cancelled');
-        $this->postJson("/api/v1/invoice-requests/{$id}/cancel", [], $auth)->assertStatus(422);
+        $this->postJson('/api/v1/invoice-requests/'.InvoiceRequest::find($id)->public_id.'/cancel', [], $auth)->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->postJson('/api/v1/invoice-requests/'.InvoiceRequest::find($id)->public_id.'/cancel', [], $auth)->assertStatus(422);
     }
 
     public function test_logout_revokes_the_token_and_relogin_on_same_device_replaces_it(): void
@@ -126,7 +126,7 @@ class AppApiTest extends TestCase
 
         $token40 = \App\Models\Quotation::find($id)->public_token;
         $this->post(route('quotations.public.respond', $token40), ['decision' => 'accept'])->assertSessionHasNoErrors();
-        $this->getJson('/api/v1/quotations/'.$id, $auth)->assertOk()->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.accepted_via', 'link');
+        $this->getJson('/api/v1/quotations/'.$res->json('data.key'), $auth)->assertOk()->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.accepted_via', 'link');
 
         // موظف الصالة بدون صلاحية العروض
         $employee = $this->login();
@@ -153,7 +153,7 @@ class AppApiTest extends TestCase
         // البحث يرجّع المتغيرات نفسها حتى مع التجميع
         $this->assertCount(15, collect($this->getJson('/api/v1/products?grouped=1&per_page=100&q='.urlencode('حذاء').'&register_id='.$register->id, $auth)->json('data')));
 
-        $res = $this->getJson('/api/v1/products/'.$shoe->id.'/variants?register_id='.$register->id, $auth)->assertOk();
+        $res = $this->getJson('/api/v1/products/'.$shoe->public_id.'/variants?register_id='.$register->id, $auth)->assertOk();
         $this->assertSame(['اللون', 'المقاس'], array_column($res->json('parent.options'), 'name'));
         $v44 = collect($res->json('data'))->first(fn ($v) => $v['variant']['المقاس'] === '44');
         $this->assertEqualsWithDelta(259, $v44['price'], 0.001);

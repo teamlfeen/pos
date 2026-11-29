@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 /** سلفة موظف وأقساط استردادها */
 class EmployeeAdvance extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['active' => 'قائمة', 'settled' => 'مسددة', 'cancelled' => 'ملغاة'];
 
     protected $guarded = ['id'];

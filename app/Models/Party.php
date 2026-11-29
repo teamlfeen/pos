@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Support\Str;
 /** عميل أو مورد (فرد أو شركة) */
 class Party extends Model
 {
-    use SoftDeletes;
+    use HasPublicId, SoftDeletes;
 
     public const KINDS = ['individual' => 'فرد', 'company' => 'شركة'];
 

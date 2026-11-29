@@ -119,10 +119,10 @@ class EndOfServiceController extends Controller
     }
 
     /** معاينة المخالصة (JSON) لنافذة التسوية */
-    public function quote(Request $request, int $employee): JsonResponse
+    public function quote(Request $request, string $employee): JsonResponse
     {
         $u = $this->guard($request);
-        $e = $this->employees($u)->findOrFail($employee);
+        $e = $this->employees($u)->where('public_id', $employee)->firstOrFail();
         $d = $request->validate(['end_date' => ['required', 'date']] + array_diff_key($this->settlementRules(), ['end_date' => 1, 'financial_account_id' => 1, 'notes' => 1]));
         $q = $this->eos->quote($e, $d['end_date'], $d['reason'], isset($d['leave_days']) ? (float) $d['leave_days'] : null, (float) ($d['other_dues'] ?? 0), (float) ($d['other_deductions'] ?? 0));
         unset($q['advances']);
@@ -130,10 +130,10 @@ class EndOfServiceController extends Controller
         return response()->json($q);
     }
 
-    public function settle(Request $request, int $employee): RedirectResponse
+    public function settle(Request $request, string $employee): RedirectResponse
     {
         $u = $this->guard($request);
-        $e = $this->employees($u)->findOrFail($employee);
+        $e = $this->employees($u)->where('public_id', $employee)->firstOrFail();
         $data = $request->validate($this->settlementRules(), [], [
             'end_date' => __('تاريخ انتهاء الخدمة'), 'reason' => __('السبب'), 'leave_days' => __('أيام الإجازة'), 'financial_account_id' => __('الحساب'),
         ]);

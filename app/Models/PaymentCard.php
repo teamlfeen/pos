@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** بطاقة محفوظة للتجديد التلقائي: رمز التسجيل لدى HyperPay (registration id) لا رقم البطاقة */
 class PaymentCard extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     protected $hidden = ['registration_id'];

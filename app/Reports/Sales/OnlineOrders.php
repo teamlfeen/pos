@@ -33,7 +33,7 @@ class OnlineOrders extends Report
         $tz = config('app.display_timezone');
         $mins = fn ($a, $b) => $a && $b ? (string) max(0, (int) round($a->diffInSeconds($b) / 60)) : '—';
 
-        return OnlineOrder::with('store:id,name', 'invoice:id,number')->withSum('items as qty', 'quantity')
+        return OnlineOrder::with('store:id,public_id,name', 'invoice:id,public_id,number')->withSum('items as qty', 'quantity')
             ->where('establishment_id', $ctx->estId)->whereIn('branch_id', $ctx->branchIds)
             ->whereBetween('created_at', $ctx->range->between())
             ->when($ctx->str('order_status', array_keys(OnlineOrder::STATUSES)), fn ($q, $v) => $q->where('status', $v))

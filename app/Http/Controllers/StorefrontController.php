@@ -98,7 +98,7 @@ class StorefrontController extends Controller
 
     public function track(string $token): View
     {
-        $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
         return view('store.track', ['order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(route('store.track', $token), 160)]);
     }
@@ -125,7 +125,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,name', 'taxRate', 'branchPrices', 'parent:id,name,image_path', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'taxRate', 'branchPrices', 'parent:id,name,image_path', 'components')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];

@@ -73,7 +73,7 @@ class PosController extends Controller
             }
         }
         if (! $request->filled('register') && ! $request->filled('online')) {
-            $registers->load('openSession.opener:id,name', 'locker:id,name');
+            $registers->load('openSession.opener:id,public_id,name', 'locker:id,public_id,name');
 
             return view('pos-registers', [
                 'registers' => $registers->sortBy([fn ($a, $b) => $a->branch->name <=> $b->branch->name, fn ($a, $b) => $a->name <=> $b->name])->groupBy('branch_id'),
@@ -92,7 +92,7 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
-            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,name', 'brand:id,name', 'modifierGroups')
+            $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
@@ -129,14 +129,14 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
-                ->select(['id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id'])
+                ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id'])
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 ->get(),
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(['id', 'name', 'type']),
-            'requests' => $register ? InvoiceRequest::with('requester:id,name', 'party:id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
+            'requests' => $register ? InvoiceRequest::with('requester:id,public_id,name', 'party:id,public_id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
             'autoOnline' => $request->integer('online') ?: null,
@@ -157,7 +157,7 @@ class PosController extends Controller
             'drawerAccounts' => $register && $user->can('manage-cash') ? self::drawerAccounts($user->establishment_id, $register) : collect(),
             // الصرف النثري على موظف: سلفة (تُخصم من راتبه) لمن لديه صلاحية الموارد البشرية، أو عهدة تُسوّى لاحقًا
             'advanceEmployees' => $register && $user->can('manage-cash') && $user->can('hr')
-                ? Employee::where('establishment_id', $user->establishment_id)->where('status', 'active')->whereIn('branch_id', $user->branchIds())->orderBy('name')->get(['id', 'name', 'code']) : collect(),
+                ? Employee::where('establishment_id', $user->establishment_id)->where('status', 'active')->whereIn('branch_id', $user->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'code']) : collect(),
             'custodians' => $register && $user->can('manage-cash') ? self::custodians($user) : collect(),
             // عهد عليها رصيد: تُسترد نقدًا إلى الدرج من «إيداع في الدرج»
             'custodyAccounts' => $register && $user->can('manage-cash') ? self::custodyAccounts($user->establishment_id) : collect(),
@@ -391,7 +391,7 @@ class PosController extends Controller
     /** من يستلم عهدة نقدية: مستخدمو المنشأة الفعّالون */
     private static function custodians(User $user)
     {
-        return User::where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'establishment_id']);
+        return User::where('establishment_id', $user->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'establishment_id']);
     }
 
     /** حسابات العهد التي عليها رصيد (تُسترد إلى الدرج) */
@@ -546,7 +546,7 @@ class PosController extends Controller
         abort_unless($user->can('sell') && $product->establishment_id === $user->establishment_id, 404);
 
         $levels = DB::table('stock_levels')->where('product_id', $product->id)->pluck('quantity', 'location_id');
-        $rows = Location::with('branch:id,name')->where('is_active', true)
+        $rows = Location::with('branch:id,public_id,name')->where('is_active', true)
             ->whereHas('branch', fn ($b) => $b->where('establishment_id', $user->establishment_id))
             ->orderBy('branch_id')->orderBy('id')->get()
             ->map(function ($l) use ($levels, $product) {
@@ -606,7 +606,7 @@ class PosController extends Controller
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
-            'goal_rewards' => ($rw = CustomerGoalReward::with('giftCard:id,code,public_token')->where('invoice_id', $invoice->id)->get())->isEmpty() ? collect() : $rw
+            'goal_rewards' => ($rw = CustomerGoalReward::with('giftCard:id,public_id,code,public_token')->where('invoice_id', $invoice->id)->get())->isEmpty() ? collect() : $rw
                 ->map(function ($r) use ($invoice) {
                     $stamp = (collect(CustomerGoals::all(Establishment::find($invoice->establishment_id)))->firstWhere('key', $r->goal_key)['metric'] ?? 'spend') !== 'spend';
 

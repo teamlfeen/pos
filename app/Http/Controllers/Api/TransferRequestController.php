@@ -26,7 +26,7 @@ class TransferRequestController extends Controller
     {
         $this->authorizeRequests($request);
         $u = $request->user();
-        $all = Location::with('branch:id,name,code')->whereHas('branch', fn ($q) => $q->where('establishment_id', $u->establishment_id))->where('is_active', true)->orderBy('branch_id')->get();
+        $all = Location::with('branch:id,public_id,name,code')->whereHas('branch', fn ($q) => $q->where('establishment_id', $u->establishment_id))->where('is_active', true)->orderBy('branch_id')->get();
         $map = fn ($l) => ['id' => $l->id, 'name' => $l->name, 'type' => $l->type, 'branch' => $l->branch->name, 'branch_id' => $l->branch_id];
 
         return response()->json(['to' => $all->whereIn('branch_id', $u->branchIds())->map($map)->values(), 'from' => $all->map($map)->values()]);
@@ -144,7 +144,7 @@ class TransferRequestController extends Controller
 
     private function with(): array
     {
-        return ['items.product:id,name,unit,track_serials', 'fromLocation.branch', 'toLocation.branch', 'requester:id,name', 'reviewer:id,name', 'transfer'];
+        return ['items.product:id,public_id,name,unit,track_serials', 'fromLocation.branch', 'toLocation.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'transfer'];
     }
 
     private function canDispatch(Request $request, TransferRequest $r): bool
@@ -168,7 +168,7 @@ class TransferRequestController extends Controller
         $loc = fn ($l) => ['id' => $l->id, 'name' => $l->name, 'branch' => $l->branch->name];
 
         return [
-            'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'status_label' => TransferRequest::STATUSES[$r->status],
+            'id' => $r->id, 'key' => $r->public_id, 'number' => $r->number, 'status' => $r->status, 'status_label' => TransferRequest::STATUSES[$r->status],
             'priority' => $r->priority, 'needed_by' => $r->needed_by?->toDateString(), 'notes' => $r->notes,
             'from' => $loc($r->fromLocation), 'to' => $loc($r->toLocation), 'created_at' => $r->created_at->toIso8601String(),
             'review' => $r->reviewed_at ? ['by' => $r->reviewer?->name, 'at' => $r->reviewed_at->toIso8601String(), 'note' => $r->review_note] : ($r->review_note ? ['note' => $r->review_note] : null),

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** شيك مستلم (تحت التحصيل) أو صادر، مربوط بسند القبض/الصرف */
 class Cheque extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['pending' => 'تحت التحصيل', 'collected' => 'محصّل', 'bounced' => 'مرتد', 'cancelled' => 'ملغي'];
 
     /** تسميات الحالة للشيك الصادر */

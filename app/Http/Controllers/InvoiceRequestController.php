@@ -36,7 +36,7 @@ class InvoiceRequestController extends Controller
             'range' => $range,
             'counts' => $counts,
             'invoiced' => (float) (clone $scoped)->where('invoice_requests.status', 'accepted')->join('invoices', 'invoices.id', '=', 'invoice_requests.invoice_id')->sum('invoices.total'),
-            'requesters' => User::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'requesters' => User::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'public_id', 'name']),
             'requests' => (clone $scoped)->with('cashRegister.branch', 'requester', 'party', 'invoice')
                 ->when(array_key_exists((string) $request->query('status'), InvoiceRequest::STATUSES), fn ($q) => $q->where('invoice_requests.status', $request->query('status')))
                 ->latest()->paginate(25)->withQueryString(),
@@ -44,7 +44,7 @@ class InvoiceRequestController extends Controller
             'products' => Product::with('units')->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit),
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'price' => $p->salePrice($u)])->values()]),
-            'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name']),
+            'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 

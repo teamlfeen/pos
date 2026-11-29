@@ -32,7 +32,7 @@ class PrepaymentController extends Controller
         abort_unless($u->can('sell') || $u->can('manage-cash'), 403);
         $base = CustomerDeposit::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
         $status = $request->query('status', 'open');
-        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,number')
+        $list = (clone $base)->with('party', 'branch', 'user', 'invoice:id,public_id,number')
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('purpose', 'like', "%{$v}%")
                 ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$v}%")->orWhere('phone', 'like', "%{$v}%"))))
@@ -53,7 +53,7 @@ class PrepaymentController extends Controller
             ],
             ...$this->payOptions($request),
             'vatRegistered' => (bool) $u->establishment->vat_number,
-            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
         ]);
     }
 
@@ -72,7 +72,7 @@ class PrepaymentController extends Controller
         ], ['reference.required_if' => __('اكتب رقم التحويل.'), 'party_id.required' => __('اختر العميل.'), 'quotation_id.exists' => __('العرض لا يخص هذا العميل أو أنه مغلق.')], ['expires_on' => __('تاريخ الصلاحية')]);
         $deposit = $this->service->receiveDeposit($this->register($request, $data), $data, $u);
         if ($deposit->quotation_id) {
-            return redirect()->route('quotations.show', $deposit->quotation_id)->with('status', __('تم قبض العربون :number على الطلب.', ['number' => $deposit->number]))->with('print_deposit', $deposit->id);
+            return redirect()->route('quotations.show', $deposit->quotation)->with('status', __('تم قبض العربون :number على الطلب.', ['number' => $deposit->number]))->with('print_deposit', $deposit->id);
         }
 
         return redirect()->route('deposits.index')->with('status', __('تم قبض العربون :number بمبلغ :amount.', ['number' => $deposit->number, 'amount' => number_format((float) $deposit->amount, 2)]))->with('print', $deposit->id);
@@ -125,7 +125,7 @@ class PrepaymentController extends Controller
             ],
             ...$this->payOptions($request),
             'departments' => Department::with('branch')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('branch_id')->get(),
-            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
+            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 

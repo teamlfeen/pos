@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,8 @@ use Illuminate\Validation\Rule;
 
 class CustomField extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     public const ENTITIES = ['product' => 'الأصناف', 'customer' => 'العملاء', 'supplier' => 'الموردين'];

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** محاولة دفع إلكتروني عبر HyperPay (اشتراك أو إضافة)، من المالك أو من التجديد التلقائي */
 class OnlinePayment extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     public const METHODS = ['mada' => 'مدى', 'card' => 'فيزا وماستركارد', 'applepay' => 'Apple Pay'];

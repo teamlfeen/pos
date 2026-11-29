@@ -41,7 +41,7 @@ class StockCountController extends Controller
                 'items', 'items as counted_count' => fn ($q) => $q->whereNotNull('counted_quantity'),
             ])->latest('id')->paginate(20)->withQueryString(),
             'locations' => $locations,
-            'categories' => Category::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::where('establishment_id', $user->establishment_id)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 

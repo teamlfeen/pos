@@ -34,14 +34,14 @@ class PriceListController extends Controller
             ->groupBy('invoice_items.price_list_id')
             ->selectRaw('invoice_items.price_list_id id, COUNT(DISTINCT invoices.id) invoices, SUM(invoice_items.line_total) sales, SUM(invoice_items.price_list_saving) saving')
             ->get()->keyBy('id');
-        $groups = CustomerGroup::with('priceList:id,name')->withCount('parties')->where('establishment_id', $estId)->orderBy('name')->get();
+        $groups = CustomerGroup::with('priceList:id,public_id,name')->withCount('parties')->where('establishment_id', $estId)->orderBy('name')->get();
 
         return view('price-lists.index', [
             'lists' => $lists,
             'usage' => $usage,
             'groups' => $groups,
             'tab' => $request->query('tab') === 'groups' ? 'groups' : 'lists',
-            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'name']),
+            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'public_id', 'name']),
             // عملاء مرتبطين (مباشرة أو عن طريق المجموعة)
             'linked' => Party::where('establishment_id', $estId)->where('is_customer', true)
                 ->where(fn ($q) => $q->whereNotNull('price_list_id')->orWhereIn('customer_group_id', CustomerGroup::where('establishment_id', $estId)->whereNotNull('price_list_id')->select('id')))->count(),
@@ -99,12 +99,12 @@ class PriceListController extends Controller
             'catRows' => $priceList->items->filter(fn ($r) => $r->category_id && ! $r->product_id)->sortBy(fn ($r) => [$r->category->name, $r->min_quantity])->values(),
             'q' => $q,
             'products' => Product::withTemplates()->with('units:id,product_id,name,factor,price')->where('establishment_id', $estId)->where('is_active', true)->whereNull('parent_id')
-                ->orderBy('name')->get(['id', 'name', 'sku', 'price', 'cost', 'unit', 'has_variants', 'category_id']),
-            'categories' => Category::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name']),
-            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'name']),
+                ->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'price', 'cost', 'unit', 'has_variants', 'category_id']),
+            'categories' => Category::where('establishment_id', $estId)->orderBy('name')->get(['id', 'public_id', 'name']),
+            'branches' => Branch::where('establishment_id', $estId)->get(['id', 'public_id', 'name']),
             'groups' => CustomerGroup::where('price_list_id', $priceList->id)->withCount('parties')->get(),
-            'customers' => Party::where('price_list_id', $priceList->id)->orderBy('name')->limit(50)->get(['id', 'name', 'phone']),
-            'allCustomers' => Party::where('establishment_id', $estId)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone', 'price_list_id']),
+            'customers' => Party::where('price_list_id', $priceList->id)->orderBy('name')->limit(50)->get(['id', 'public_id', 'name', 'phone']),
+            'allCustomers' => Party::where('establishment_id', $estId)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone', 'price_list_id']),
         ]);
     }
 
@@ -263,7 +263,7 @@ class PriceListController extends Controller
         $est = $request->user()->establishment;
         $list->load('items');
         $only = $request->query('only', 'listed') !== 'all';
-        $products = Product::with('units', 'category:id,name', 'taxRate', 'parent:id,name')->where('establishment_id', $est->id)->where('is_active', true)
+        $products = Product::with('units', 'category:id,public_id,name', 'taxRate', 'parent:id,name')->where('establishment_id', $est->id)->where('is_active', true)
             ->when($request->query('category'), fn ($w, $c) => $w->where('category_id', $c))
             ->orderBy('category_id')->orderBy('name')->get();
         $incl = (bool) $est->prices_include_vat;

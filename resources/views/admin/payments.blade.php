@@ -28,7 +28,7 @@
             @forelse ($payments as $o)
                 <tr class="whitespace-nowrap">
                     <td><bdi>{{ $fmt($o->created_at) }}</bdi></td>
-                    <td><a class="hover:underline" href="{{ route('admin.stores.show', $o->establishment_id) }}">{{ $o->establishment?->name }}</a></td>
+                    <td><a class="hover:underline" href="{{ route('admin.stores.show', $o->establishment) }}">{{ $o->establishment?->name }}</a></td>
                     <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">تلقائي</span>@endif</td>
                     <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
                     <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>

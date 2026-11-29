@@ -27,14 +27,14 @@ class RecallController extends Controller
         $base = ProductRecall::where('establishment_id', $estId);
 
         return view('recalls.index', [
-            'recalls' => (clone $base)->with('product:id,name,sku', 'agent:id,name')
+            'recalls' => (clone $base)->with('product:id,public_id,name,sku', 'agent:id,public_id,name')
                 ->withCount(['contacts', 'contacts as pending_count' => fn ($q) => $q->where('status', 'pending'), 'contacts as done_count' => fn ($q) => $q->whereIn('status', ['returned', 'resolved'])])
                 ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate(20)->withQueryString(),
             'counts' => ['all' => (clone $base)->count(), 'open' => (clone $base)->where('status', 'open')->count(), 'closed' => (clone $base)->where('status', 'closed')->count()],
             'pending' => ProductRecallContact::whereHas('recall', fn ($q) => $q->where('establishment_id', $estId)->where('status', 'open'))->where('status', 'pending')->count(),
             'status' => $status,
-            'products' => Product::where('establishment_id', $estId)->whereNull('parent_id')->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'track_batches', 'track_serials', 'warranty_agent_id']),
-            'agents' => WarrantyAgent::where('establishment_id', $estId)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'products' => Product::where('establishment_id', $estId)->whereNull('parent_id')->where('type', 'stock')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'track_batches', 'track_serials', 'warranty_agent_id']),
+            'agents' => WarrantyAgent::where('establishment_id', $estId)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
             'defaultMessage' => RecallService::defaultMessage(),
         ]);
     }
@@ -77,7 +77,7 @@ class RecallController extends Controller
     {
         $this->own($request, $recall);
         $recall->load('product.establishment', 'agent', 'creator');
-        $contacts = $recall->contacts()->with('party:id,name,phone', 'invoice:id,number,issued_at,buyer_name,public_token', 'item:id,name', 'creditNote:id,number')
+        $contacts = $recall->contacts()->with('party:id,public_id,name,phone', 'invoice:id,public_id,number,issued_at,buyer_name,public_token', 'item:id,name', 'creditNote:id,public_id,number')
             ->when(array_key_exists($request->query('c'), ProductRecall::CONTACT_STATUSES), fn ($q) => $q->where('status', $request->query('c')))
             ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'contacted' THEN 1 WHEN 'returned' THEN 2 WHEN 'unreachable' THEN 3 ELSE 4 END")->orderBy('id')->get();
 

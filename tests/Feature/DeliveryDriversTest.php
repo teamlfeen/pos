@@ -174,10 +174,10 @@ class DeliveryDriversTest extends TestCase
         $this->assertEquals(60, $list->json('data.0.total'));
         $this->assertStringContainsString('google.com/maps', $list->json('data.0.map_url'));
 
-        $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'cash'])->assertUnprocessable();
-        $this->postJson("/api/v1/deliveries/{$o->id}/pickup")->assertOk()->assertJsonPath('data.status', 'out_for_delivery');
-        $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'card'])->assertUnprocessable()->assertJsonValidationErrors('payment_terminal_id');
-        $res = $this->postJson("/api/v1/deliveries/{$o->id}/deliver", ['method' => 'cash'])->assertOk();
+        $this->postJson("/api/v1/deliveries/{$o->public_id}/deliver", ['method' => 'cash'])->assertUnprocessable();
+        $this->postJson("/api/v1/deliveries/{$o->public_id}/pickup")->assertOk()->assertJsonPath('data.status', 'out_for_delivery');
+        $this->postJson("/api/v1/deliveries/{$o->public_id}/deliver", ['method' => 'card'])->assertUnprocessable()->assertJsonValidationErrors('payment_terminal_id');
+        $res = $this->postJson("/api/v1/deliveries/{$o->public_id}/deliver", ['method' => 'cash'])->assertOk();
         $this->assertTrue($res->json('data.in_custody'));
         $this->assertNotNull($res->json('data.invoice.url'));
         $this->assertEquals(60, $this->getJson('/api/v1/deliveries')->json('custody.amount'));
@@ -185,7 +185,7 @@ class DeliveryDriversTest extends TestCase
         // طلب مندوب ثاني ما يشوفه، والموظف بدون صلاحية ممنوع
         $other = $this->outOrder($this->driver->id);
         $other->update(['driver_id' => null]);
-        $this->getJson("/api/v1/deliveries/{$other->id}")->assertNotFound();
+        $this->getJson("/api/v1/deliveries/{$other->public_id}")->assertNotFound();
         $this->app['auth']->forgetGuards();
         \Laravel\Sanctum\Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
         $this->getJson('/api/v1/deliveries')->assertForbidden();
@@ -205,8 +205,8 @@ class DeliveryDriversTest extends TestCase
         $this->assertSame([$first->id, $later->id, $waiting->id], collect($list->json('data'))->pluck('id')->all());
         $this->assertTrue($list->json('data.0.can_arrive'));
 
-        $this->postJson("/api/v1/deliveries/{$waiting->id}/arrived")->assertUnprocessable(); // لسا ما طلع
-        $res = $this->postJson("/api/v1/deliveries/{$first->id}/arrived")->assertOk();
+        $this->postJson("/api/v1/deliveries/{$waiting->public_id}/arrived")->assertUnprocessable(); // لسا ما طلع
+        $res = $this->postJson("/api/v1/deliveries/{$first->public_id}/arrived")->assertOk();
         $this->assertNotNull($first->fresh()->arrived_at);
         $this->assertFalse($res->json('data.can_arrive'));
         $this->assertStringStartsWith('https://wa.me/966551234567?text=', $res->json('whatsapp_url'));

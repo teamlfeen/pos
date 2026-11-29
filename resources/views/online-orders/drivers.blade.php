@@ -61,7 +61,7 @@
                             @endforeach
                             @foreach ($d['payments'] as $m)
                                 <li><label class="flex flex-wrap items-center gap-x-2"><input type="checkbox" name="payments[]" value="{{ $m->id }}" data-amount="{{ (float) $m->amount }}" checked>
-                                    <span class="badge">{{ __('تحصيل') }}</span>@if ($m->party)<a href="{{ route('parties.show', $m->party_id) }}" class="min-w-0 flex-1 truncate underline">{{ $m->party->name }}</a>@else<span class="flex-1"></span>@endif<span class="text-xs text-slate-500">{{ $m->created_at->timezone(config('app.display_timezone'))->format('m-d H:i') }}</span><b class="tabular-nums">{{ $f($m->amount) }}</b></label></li>
+                                    <span class="badge">{{ __('تحصيل') }}</span>@if ($m->party)<a href="{{ route('parties.show', $m->party) }}" class="min-w-0 flex-1 truncate underline">{{ $m->party->name }}</a>@else<span class="flex-1"></span>@endif<span class="text-xs text-slate-500">{{ $m->created_at->timezone(config('app.display_timezone'))->format('m-d H:i') }}</span><b class="tabular-nums">{{ $f($m->amount) }}</b></label></li>
                             @endforeach
                         </ul>
                         @can('manage-cash')

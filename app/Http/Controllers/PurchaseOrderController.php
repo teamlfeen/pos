@@ -37,7 +37,7 @@ class PurchaseOrderController extends Controller
         $base = PurchaseOrder::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds());
         $tab = $request->query('tab', 'open');
         $today = now(config('app.display_timezone'))->toDateString();
-        $orders = (clone $base)->with('supplier:id,name', 'location.branch', 'items')
+        $orders = (clone $base)->with('supplier:id,public_id,name', 'location.branch', 'items')
             ->when($tab === 'open', fn ($q) => $q->whereIn('status', ['draft', ...PurchaseOrder::OPEN]))
             ->when($tab === 'late', fn ($q) => $q->whereIn('status', PurchaseOrder::OPEN)->whereNotNull('expected_on')->where('expected_on', '<', $today))
             ->when(in_array($tab, ['draft', 'received', 'closed', 'cancelled'], true), fn ($q) => $q->where('status', $tab === 'closed' ? 'closed' : $tab))
@@ -61,7 +61,7 @@ class PurchaseOrderController extends Controller
             'pending' => $open->sum(fn ($o) => $o->items->sum(fn ($i) => $i->remaining() * $i->unit_cost * (1 + $i->vat_rate / 100))),
             'month' => (float) DB::table('purchases')->where('establishment_id', $u->establishment_id)->whereNotNull('purchase_order_id')
                 ->where('purchase_date', '>=', now(config('app.display_timezone'))->startOfMonth()->toDateString())->sum('total'),
-            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
+            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 
@@ -124,9 +124,9 @@ class PurchaseOrderController extends Controller
 
         return view('purchase-orders.edit', [
             'po' => $po,
-            'fromRequests' => $request->attributes->get('requests') ?? PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'number']),
+            'fromRequests' => $request->attributes->get('requests') ?? PurchaseRequest::whereIn('id', array_map('intval', (array) old('purchase_request_ids', [])))->get(['id', 'public_id', 'number']),
             'rows' => old('items', $rows),
-            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name', 'vat_number']),
+            'suppliers' => Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name', 'vat_number']),
             // فروع كل مورد (للاختيار في المحرر)
             'branches' => PartyAddress::whereIn('party_id', Party::where('establishment_id', $u->establishment_id)->where('is_supplier', true)->select('id'))
                 ->where('kind', 'branch')->orderByDesc('is_default')->orderBy('label')->get()
@@ -177,7 +177,7 @@ class PurchaseOrderController extends Controller
     public function show(Request $request, PurchaseOrder $purchaseOrder): View|\Symfony\Component\HttpFoundation\Response
     {
         $this->own($request, $purchaseOrder);
-        $po = $purchaseOrder->load('items.product:id,track_batches,track_serials,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
+        $po = $purchaseOrder->load('items.product:id,public_id,track_batches,track_serials,sku', 'supplier', 'location.branch', 'user', 'purchases.user', 'advances.user', 'advances.movement');
         if ($format = Spreadsheet::format($request->query('export'))) {
             return Spreadsheet::download($po->number, ['#', __('الصنف'), __('رمز الصنف'), __('الوحدة'), __('الكمية'), __('المستلم'), __('المتبقي'), __('تكلفة الوحدة'), __('نسبة الضريبة %'), __('الضريبة'), __('الإجمالي')],
                 $po->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->received_quantity, (float) $i->remaining(),

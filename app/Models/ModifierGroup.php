@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** مجموعة إضافات للصنف (الحجم، الإضافات، بدون…): min_select = 0 اختيارية، وmax_select = null بلا حد */
 class ModifierGroup extends Model
 {
+    use HasPublicId;
+
     protected $guarded = ['id'];
 
     protected function casts(): array

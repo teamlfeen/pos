@@ -13,13 +13,13 @@
         <section class="card">
             <h2 class="font-bold">طلبات الاشتراك والإلغاء</h2>
             @foreach ($refunds as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment_id) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-900 p-3 text-sm dark:border-white" data-refund-request>
+                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-900 p-3 text-sm dark:border-white" data-refund-request>
                     <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">إلغاء واسترداد: <bdi>{{ number_format($s->paidTotal(), 2) }}</bdi> <x-sar /></span></span>
                     <bdi class="shrink-0 text-slate-500">{{ $fmt($s->cancel_requested_at) }}</bdi>
                 </a>
             @endforeach
             @forelse ($requests as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment_id) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
+                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
                     <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->status === 'pending' ? 'اشتراك جديد' : $s->plan->name.' ←' }} {{ $s->requestedPlan?->name }} ({{ \App\Models\Subscription::CYCLES[$s->requested_cycle] ?? '' }})</span></span>
                     <bdi class="shrink-0 text-slate-500">{{ $fmt($s->requested_at) }}</bdi>
                 </a>
@@ -30,7 +30,7 @@
         <section class="card">
             <h2 class="font-bold">تنتهي خلال 7 أيام</h2>
             @forelse ($ending as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment_id) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
+                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
                     <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->plan->name }} · {{ $s->stateLabel() }}</span></span>
                     <bdi class="shrink-0 text-slate-500">{{ $fmt($s->endsOn()) }}</bdi>
                 </a>

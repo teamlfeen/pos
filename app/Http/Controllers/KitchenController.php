@@ -20,7 +20,7 @@ class KitchenController extends Controller
     {
         $branches = $this->branches($request);
 
-        $stations = KitchenStation::query()->where(['establishment_id' => $request->user()->establishment_id, 'is_active' => true])->orderBy('sort')->orderBy('id')->get(['id', 'name']);
+        $stations = KitchenStation::query()->where(['establishment_id' => $request->user()->establishment_id, 'is_active' => true])->orderBy('sort')->orderBy('id')->get(['id', 'public_id', 'name']);
 
         return view('restaurant.kitchen', [
             'branches' => $branches,
@@ -41,7 +41,7 @@ class KitchenController extends Controller
     {
         $branchId = $this->branchId($request, $this->branches($request));
         $station = $request->query('station');
-        $tickets = KitchenTicket::with('order.diningTable:id,name', 'order.party:id,name', 'user:id,name', 'station:id,name')
+        $tickets = KitchenTicket::with('order.diningTable:id,public_id,name', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name')
             ->where('branch_id', $branchId)
             ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
             ->when($station && $station !== 'main', fn ($q) => $q->where('kitchen_station_id', (int) $station))
@@ -84,7 +84,7 @@ class KitchenController extends Controller
         abort_unless($request->user()->can('kitchen'), 403);
 
         return Branch::with('activity:id,mode')->where('establishment_id', $request->user()->establishment_id)
-            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'name', 'activity_id', 'establishment_id']);
+            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'activity_id', 'establishment_id']);
     }
 
     private function branchId(Request $request, $branches): int

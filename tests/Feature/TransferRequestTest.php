@@ -101,15 +101,15 @@ class TransferRequestTest extends TestCase
         // التطبيق: الموظف بدون صلاحية مخزون ما يستلم، وأمين الوجهة يستلم كامل المرسل
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->employee);
-        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertOk()->assertJsonPath('data.can_receive', false);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive")->assertForbidden();
+        $this->getJson("/api/v1/transfer-requests/{$r->public_id}")->assertOk()->assertJsonPath('data.can_receive', false);
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive")->assertForbidden();
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->mainKeeper);
         $before = $this->level($this->mainShow, $this->a);
-        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertJsonPath('data.can_receive', true);
+        $this->getJson("/api/v1/transfer-requests/{$r->public_id}")->assertJsonPath('data.can_receive', true);
         // عجز بدون سبب ممنوع، وبسبب يمشي
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => 7]])->assertJsonValidationErrors('receive_notes');
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => 7], 'notes' => 'كرتون ناقص حبة'])
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive", ['lines' => [$this->a->id => 7]])->assertJsonValidationErrors('receive_notes');
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive", ['lines' => [$this->a->id => 7], 'notes' => 'كرتون ناقص حبة'])
             ->assertOk()->assertJsonPath('data.status', 'received')->assertJsonPath('data.transfer.status', 'received');
         $this->assertEqualsWithDelta($before + 7, $this->level($this->mainShow, $this->a), 0.001);
 
@@ -140,7 +140,7 @@ class TransferRequestTest extends TestCase
 
         $r3 = $this->submit();
         $this->actingAs($this->jedKeeper)->post(route('transfer-requests.dispatch', $r3))->assertRedirect();
-        $this->post(route('transfers.cancel', $r3->fresh()->stock_transfer_id))->assertRedirect();
+        $this->post(route('transfers.cancel', $r3->fresh()->transfer))->assertRedirect();
         $this->assertSame('cancelled', $r3->fresh()->status);
         $this->assertEqualsWithDelta(50, $this->level($this->jedStore, $this->a), 0.001);
     }
@@ -153,34 +153,34 @@ class TransferRequestTest extends TestCase
         // الطالب ومن ليس من فرع المصدر ما يصرف ولا يرفض
         Sanctum::actingAs($this->employee);
         $this->getJson('/api/v1/transfer-requests')->assertJsonPath('meta.can_dispatch', false)->assertJsonPath('meta.to_dispatch', 0)->assertJsonPath('data.0.can_dispatch', false);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch")->assertForbidden();
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/dispatch")->assertForbidden();
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->mainKeeper);
         $this->getJson('/api/v1/transfer-requests?box=to_dispatch')->assertOk()->assertJsonCount(0, 'data');
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/reject", ['review_note' => 'x'])->assertForbidden();
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/reject", ['review_note' => 'x'])->assertForbidden();
 
         // أمين جدة: «مطلوب منك» فيه الطلبين، يرفض الثاني بسبب ويصرف الأول بكمية معدّلة
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->jedKeeper);
         $box = $this->getJson('/api/v1/transfer-requests?box=to_dispatch')->assertOk()->assertJsonPath('meta.to_dispatch', 2)->assertJsonPath('data.0.can_dispatch', true)->json();
         $this->assertSame($this->employee->name, $box['data'][0]['requester']);
-        $this->postJson("/api/v1/transfer-requests/{$r2->id}/reject")->assertJsonValidationErrors('review_note');
-        $this->postJson("/api/v1/transfer-requests/{$r2->id}/reject", ['review_note' => 'محجوز لعميل'])->assertOk()->assertJsonPath('data.status', 'rejected');
+        $this->postJson("/api/v1/transfer-requests/{$r2->public_id}/reject")->assertJsonValidationErrors('review_note');
+        $this->postJson("/api/v1/transfer-requests/{$r2->public_id}/reject", ['review_note' => 'محجوز لعميل'])->assertOk()->assertJsonPath('data.status', 'rejected');
         $itemA = collect($box['data'])->firstWhere('id', $r->id)['items'][0]['item_id'];
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch", ['quantities' => [$itemA => 10], 'review_note' => 'الباقي الأسبوع الجاي'])
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/dispatch", ['quantities' => [$itemA => 10], 'review_note' => 'الباقي الأسبوع الجاي'])
             ->assertOk()->assertJsonPath('data.status', 'sent')->assertJsonPath('data.can_dispatch', false)->assertJsonPath('data.items.0.sent_quantity', 10);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/dispatch")->assertForbidden();
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/dispatch")->assertForbidden();
         $this->assertEqualsWithDelta(40, $this->level($this->jedStore, $this->a), 0.001);
         $this->assertEqualsCanonicalizing(['transfer_request.rejected', 'transfer_request.sent'], $this->employee->unreadNotifications()->get()->pluck('data.kind')->all());
 
         // أمين الوجهة يستلم: 7 سليم + 2 تالف يرجع للمصدر + 1 عجز بملاحظة الصنف، وb مرفوض كله إتلاف
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->mainKeeper);
-        $this->getJson("/api/v1/transfer-requests/{$r->id}")->assertJsonPath('data.reject_reasons.damaged', 'تالف');
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2]]])->assertJsonValidationErrors('received');
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2, 'reason' => 'bad']]])->assertJsonValidationErrors('lines.'.$this->a->id.'.reason');
+        $this->getJson("/api/v1/transfer-requests/{$r->public_id}")->assertJsonPath('data.reject_reasons.damaged', 'تالف');
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2]]])->assertJsonValidationErrors('received');
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive", ['lines' => [$this->a->id => ['received' => 7, 'rejected' => 2, 'reason' => 'bad']]])->assertJsonValidationErrors('lines.'.$this->a->id.'.reason');
         $mainA = $this->level($this->mainShow, $this->a);
-        $this->postJson("/api/v1/transfer-requests/{$r->id}/receive", ['lines' => [
+        $this->postJson("/api/v1/transfer-requests/{$r->public_id}/receive", ['lines' => [
             $this->a->id => ['received' => 7, 'rejected' => 2, 'reason' => 'damaged', 'action' => 'return', 'note' => 'حبة ناقصة'],
             $this->b->id => ['received' => 0, 'rejected' => 4, 'reason' => 'expired', 'action' => 'waste'],
         ]])->assertOk()->assertJsonPath('data.status', 'received');
@@ -220,6 +220,6 @@ class TransferRequestTest extends TestCase
             ->assertCreated()->assertJsonPath('data.status', 'pending')->assertJsonPath('data.items.0.src', 50)->json('data.id');
         $this->assertSame('app', TransferRequest::find($id)->source);
         $this->getJson('/api/v1/transfer-requests')->assertOk()->assertJsonPath('data.0.id', $id);
-        $this->postJson("/api/v1/transfer-requests/{$id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->postJson('/api/v1/transfer-requests/'.\App\Models\TransferRequest::find($id)->public_id.'/cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
     }
 }

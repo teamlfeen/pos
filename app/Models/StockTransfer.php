@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** تحويل مخزون بين المواقع (معرض ↔ مستودع، أو بين الفروع) */
 class StockTransfer extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['draft' => 'مسودة', 'sent' => 'مرسل', 'received' => 'مستلم', 'cancelled' => 'ملغي'];
 
     public const REJECT_REASONS = ['damaged' => 'تالف', 'expired' => 'منتهي الصلاحية', 'mismatch' => 'غير مطابق للطلب', 'quality' => 'مشكلة في الجودة', 'other' => 'سبب آخر'];

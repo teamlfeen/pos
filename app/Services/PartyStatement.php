@@ -43,8 +43,8 @@ class PartyStatement
                     .($m->cancelled_at ? ' '.__('(ملغي)') : ''),
                 'debit' => $m->direction === 'out' ? (float) $m->amount : 0, 'credit' => $m->direction === 'in' ? (float) $m->amount : 0,
             ]))
-            ->merge(PurchaseOrderAdvance::with('purchaseOrder:id,number')->where('party_id', $party->id)->where('kind', 'credited')->get()->map(fn ($a) => [
-                'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => $public ? null : route('purchase-orders.show', $a->purchase_order_id),
+            ->merge(PurchaseOrderAdvance::with('purchaseOrder:id,public_id,number')->where('party_id', $party->id)->where('kind', 'credited')->get()->map(fn ($a) => [
+                'date' => $a->created_at, 'doc' => $a->purchaseOrder?->number, 'url' => $public ? null : route('purchase-orders.show', $a->purchaseOrder),
                 'desc' => __('تحويل دفعة مقدمة لرصيد المورد'), 'debit' => (float) $a->amount, 'credit' => 0,
             ]))
             ->when((float) $party->opening_balance, fn ($c) => $c->prepend([

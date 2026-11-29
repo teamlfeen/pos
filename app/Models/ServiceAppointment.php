@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** موعد في مركز صيانة: محجوز ← حضر (يصير أمر شغل) أو ملغي أو لم يحضر */
 class ServiceAppointment extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['booked' => 'محجوز', 'arrived' => 'حضر', 'cancelled' => 'ملغي', 'no_show' => 'لم يحضر'];
 
     protected $guarded = ['id'];

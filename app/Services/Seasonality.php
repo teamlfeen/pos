@@ -291,7 +291,7 @@ class Seasonality
         return Product::where('establishment_id', $estId)->whereNull('parent_id')->whereIn('id', array_keys($series))
             ->when($categoryId, fn ($q, $v) => $q->where('category_id', $v))
             ->when($search, fn ($q, $s) => $q->where(fn ($q) => $q->where('name', 'like', "%{$s}%")->orWhere('sku', 'like', "%{$s}%")))
-            ->get(['id', 'name', 'sku', 'unit', 'category_id'])
+            ->get(['id', 'public_id', 'name', 'sku', 'unit', 'category_id'])
             ->map(function (Product $p) use ($series, $stock) {
                 $p->season = $this->profile($series[$p->id]);
                 $p->stock_qty = (float) ($stock[$p->id] ?? 0);

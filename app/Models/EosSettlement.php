@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 /** المخالصة النهائية (مكافأة نهاية الخدمة + المستحقات − الاستقطاعات) */
 class EosSettlement extends Model
 {
+    use HasPublicId;
+
     /** سبب انتهاء الخدمة → نسبة المكافأة (null = حسب مدة الخدمة بالاستقالة م85) */
     public const REASONS = [
         'contract_end' => ['انتهاء مدة العقد', 1],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,8 @@ use Illuminate\Support\Str;
 
 class Invoice extends Model
 {
+    use HasPublicId;
+
     /** مستندات المبيعات (فاتورة + إشعار دائن) — فواتير الدفعات المقدمة ما تدخل المبيعات والأرباح */
     public const SALES_KINDS = ['sale', 'credit_note'];
 
@@ -218,10 +221,5 @@ class Invoice extends Model
     public function isCreditNote(): bool
     {
         return in_array($this->kind, ['credit_note', 'prepayment_refund'], true);
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'id';
     }
 }

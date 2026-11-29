@@ -11,7 +11,7 @@ class InvoiceView
 {
     public static function data(Invoice $invoice, bool $forPdf = false): array
     {
-        $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party.addresses', 'user', 'items.warrantyAgent', 'items.product:id,warranty_terms,name_en,sku', 'payments.terminal', 'payments.financialAccount', 'originalInvoice', 'depositUses.deposit.invoice');
+        $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party.addresses', 'user', 'items.warrantyAgent', 'items.product:id,public_id,warranty_terms,name_en,sku', 'payments.terminal', 'payments.financialAccount', 'originalInvoice', 'depositUses.deposit.invoice');
         $isCredit = $invoice->isCreditNote();
         $std = $invoice->type === 'standard';
         // الدفعات المقدمة المخصومة (اللي لها فاتورة 386): تظهر تحت الإجمالي بمرجعها

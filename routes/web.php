@@ -144,8 +144,8 @@ Route::redirect('/app', '/staff/');
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/i/{token}', [InvoiceController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public');
     // تسجيل العميل نفسه من رمز QR على شاشة العميل (رابط موقّع لكل صندوق)
-    Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereNumber('register')->middleware('signed')->name('join');
-    Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereNumber('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
+    Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereAlphaNumeric('register')->middleware('signed')->name('join');
+    Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereAlphaNumeric('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
     // بطاقات المحفظة: صفحة بطاقة العميل، وApple Wallet (‎.pkpass)، وGoogle Wallet، وشعار البطاقة
     Route::prefix('w/{serial}')->where(['serial' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\Wallet\WalletController::class)->name('wallet.')->group(function () {
         Route::get('/', 'member')->name('member');
@@ -163,8 +163,8 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/st/{token}/pdf', [PartyController::class, 'publicStatementPdf'])->where('token', '[A-Za-z0-9]{40}')->name('parties.public-statement.pdf');
     Route::get('/v/{token}', [PartyVoucherController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('vouchers.public');
     // حجز موعد في مركز صيانة (رابط موقّع لكل مركز)
-    Route::get('/book/{location}', [\App\Http\Controllers\ServiceAppointmentController::class, 'publicShow'])->whereNumber('location')->middleware('signed')->name('book.show');
-    Route::post('/book/{location}', [\App\Http\Controllers\ServiceAppointmentController::class, 'publicStore'])->whereNumber('location')->middleware(['signed', 'throttle:6,1,book'])->name('book.store');
+    Route::get('/book/{location}', [\App\Http\Controllers\ServiceAppointmentController::class, 'publicShow'])->whereAlphaNumeric('location')->middleware('signed')->name('book.show');
+    Route::post('/book/{location}', [\App\Http\Controllers\ServiceAppointmentController::class, 'publicStore'])->whereAlphaNumeric('location')->middleware(['signed', 'throttle:6,1,book'])->name('book.store');
     // رفع صور أمر الشغل من الهاتف (رمز QR مؤقت يظهر في صفحة الأمر)
     Route::get('/wo/{token}', [WorkOrderController::class, 'uploadPage'])->where('token', '[A-Za-z0-9]{40}')->name('work-orders.upload');
     Route::post('/wo/{token}', [WorkOrderController::class, 'uploadStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('work-orders.upload.store');
@@ -223,12 +223,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
-    Route::post('/terminals/{terminal}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
+    Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
-    Route::get('/products/{product}', [ProductController::class, 'show'])->whereNumber('product')->name('products.show');
+    Route::get('/products/{product}', [ProductController::class, 'show'])->wherePublicId('product')->name('products.show');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::put('/products/{product}/stock', [ProductController::class, 'adjust'])->name('products.adjust');
     Route::post('/products/{product}/image', [ProductController::class, 'uploadImage'])->name('products.image.upload');
@@ -259,8 +259,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/suppliers', [PartyController::class, 'suppliers'])->name('suppliers');
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::post('/parties/quick', [PartyController::class, 'quick'])->middleware('throttle:30,1')->name('parties.quick');
-    Route::get('/parties/{party}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
-    Route::put('/parties/{party}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');
+    Route::get('/parties/{party:id}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
+    Route::put('/parties/{party:id}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');
     Route::post('/parties/{party}/birthday-greeted', [PartyController::class, 'birthdayGreeted'])->name('parties.birthday-greeted');
     Route::put('/customers/birthday-message', [PartyController::class, 'birthdayMessage'])->name('customers.birthday-message');
@@ -277,7 +277,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties/{party}/payments', [PartyController::class, 'payment'])->name('parties.payment');
     Route::get('/vouchers', [PartyVoucherController::class, 'index'])->name('vouchers.index');
     Route::post('/vouchers', [PartyVoucherController::class, 'store'])->name('vouchers.store');
-    Route::get('/vouchers/open-docs/{party}', [PartyVoucherController::class, 'openDocs'])->name('vouchers.open-docs');
+    Route::get('/vouchers/open-docs/{party:id}', [PartyVoucherController::class, 'openDocs'])->name('vouchers.open-docs');
     Route::get('/vouchers/{voucher}', [PartyVoucherController::class, 'show'])->name('vouchers.show');
     Route::post('/vouchers/{voucher}/cancel', [PartyVoucherController::class, 'cancel'])->name('vouchers.cancel');
     Route::get('/cheques', [ChequeController::class, 'index'])->name('cheques.index');
@@ -300,7 +300,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/promo-code', [PosController::class, 'promoCode'])->middleware('throttle:30,1')->name('pos.promo-code');
     Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
     Route::get('/pos/goal', [PosController::class, 'goal'])->name('pos.goal');
-    Route::get('/pos/availability/{product}', [PosController::class, 'availability'])->name('pos.availability');
+    Route::get('/pos/availability/{product:id}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
     // وضع المطعم: طلبات الطاولات والسفري والتوصيل من نقطة البيع، وتذكرة المطبخ، وشاشة المطبخ
@@ -311,8 +311,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
         Route::get('/orders/{order}/bill', 'bill')->name('orders.bill');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
-        Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->whereNumber('tableRequest')->name('requests.accept');
-        Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->whereNumber('tableRequest')->name('requests.reject');
+        Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->wherePublicId('tableRequest')->name('requests.accept');
+        Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->wherePublicId('tableRequest')->name('requests.reject');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
     Route::controller(KitchenController::class)->prefix('kitchen')->name('kitchen.')->group(function () {
@@ -339,8 +339,8 @@ Route::middleware('auth')->group(function () {
         $n->markAsRead();
 
         return redirect(match ($n->data['ref_type'] ?? null) {
-            'purchase_request' => route('purchase-requests.show', $n->data['ref_id']),
-            'transfer_request' => route('transfer-requests.show', $n->data['ref_id']),
+            'purchase_request' => route('purchase-requests.show', \App\Models\PurchaseRequest::findOrFail($n->data['ref_id'])),
+            'transfer_request' => route('transfer-requests.show', \App\Models\TransferRequest::findOrFail($n->data['ref_id'])),
             'invoice_request' => route('invoice-requests.index'),
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
@@ -355,36 +355,36 @@ Route::middleware('auth')->group(function () {
     })->name('my-notifications.read-all');
     Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(OnlineOrderController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{order}', 'show')->whereNumber('order')->name('show');
-        Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
-        Route::post('/{order}/{action}', 'action')->whereNumber('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel'])->name('action');
+        Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
+        Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
+        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel'])->name('action');
         Route::get('/drivers', 'drivers')->name('drivers');
-        Route::post('/drivers/{driver}/settle', 'settle')->whereNumber('driver')->middleware('can:manage-cash')->name('drivers.settle');
+        Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
     // أوامر الشغل للورش (إضافة workshop)
     Route::controller(WorkOrderController::class)->prefix('work-orders')->name('work-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/{order}', 'show')->whereNumber('order')->name('show');
-        Route::put('/{order}', 'update')->whereNumber('order')->name('update');
-        Route::post('/{order}/status', 'status')->whereNumber('order')->name('status');
-        Route::post('/{order}/invoice', 'invoice')->whereNumber('order')->name('invoice');
-        Route::post('/{order}/photos', 'photo')->whereNumber('order')->name('photos.store');
-        Route::get('/{order}/photos/{photo}', 'photoFile')->whereNumber(['order', 'photo'])->name('photos.show');
-        Route::delete('/{order}/photos/{photo}', 'photoDelete')->whereNumber(['order', 'photo'])->name('photos.destroy');
-        Route::get('/{order}/print', 'print')->whereNumber('order')->name('print');
-        Route::get('/{order}/label', 'label')->whereNumber('order')->name('label');
-        Route::post('/{order}/upload-link', 'uploadLink')->whereNumber('order')->name('upload-link');
-        Route::get('/{order}/approval', 'approval')->whereNumber('order')->name('approval');
-        Route::post('/{order}/approval', 'approve')->whereNumber('order')->name('approve');
+        Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
+        Route::put('/{order}', 'update')->wherePublicId('order')->name('update');
+        Route::post('/{order}/status', 'status')->wherePublicId('order')->name('status');
+        Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
+        Route::post('/{order}/photos', 'photo')->wherePublicId('order')->name('photos.store');
+        Route::get('/{order}/photos/{photo}', 'photoFile')->wherePublicId('order', 'photo')->name('photos.show');
+        Route::delete('/{order}/photos/{photo}', 'photoDelete')->wherePublicId('order', 'photo')->name('photos.destroy');
+        Route::get('/{order}/print', 'print')->wherePublicId('order')->name('print');
+        Route::get('/{order}/label', 'label')->wherePublicId('order')->name('label');
+        Route::post('/{order}/upload-link', 'uploadLink')->wherePublicId('order')->name('upload-link');
+        Route::get('/{order}/approval', 'approval')->wherePublicId('order')->name('approval');
+        Route::post('/{order}/approval', 'approve')->wherePublicId('order')->name('approve');
         Route::put('/terms', 'terms')->name('terms');
     });
     // مواعيد مراكز الصيانة (تحت إضافة الورشة باسم work-orders.*)
     Route::controller(\App\Http\Controllers\ServiceAppointmentController::class)->prefix('work-orders/appointments')->name('work-orders.')->group(function () {
         Route::get('/', 'index')->name('appointments');
         Route::post('/', 'store')->name('appointments.store');
-        Route::post('/{appointment}/status', 'status')->whereNumber('appointment')->name('appointments.status');
-        Route::put('/centers/{location}', 'settings')->whereNumber('location')->name('appointments.settings');
+        Route::post('/{appointment}/status', 'status')->wherePublicId('appointment')->name('appointments.status');
+        Route::put('/centers/{location}', 'settings')->wherePublicId('location')->name('appointments.settings');
     });
     Route::get('/invoice-requests', [InvoiceRequestController::class, 'index'])->name('invoice-requests.index');
     Route::post('/invoice-requests', [InvoiceRequestController::class, 'store'])->name('invoice-requests.store');
@@ -438,7 +438,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/all', 'storeAll')->name('store-all');
         Route::post('/assign', 'assign')->name('assign');
         Route::post('/settings', 'settings')->name('settings');
-        Route::post('/{purchaseOrder}/send', 'send')->whereNumber('purchaseOrder')->name('send');
+        Route::post('/{purchaseOrder}/send', 'send')->wherePublicId('purchaseOrder')->name('send');
     });
     Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
     Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
@@ -511,7 +511,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(RecallController::class)->prefix('recalls')->name('recalls.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/tracking/{product}', 'tracking')->name('tracking');
+        Route::get('/tracking/{product:id}', 'tracking')->name('tracking');
         Route::get('/{recall}', 'show')->name('show');
         Route::post('/{recall}/refresh', 'refresh')->name('refresh');
         Route::post('/{recall}/toggle', 'toggle')->name('toggle');
@@ -525,8 +525,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index');
         Route::post('/accrue', 'accrue')->name('.accrue');
         Route::delete('/runs/{run}', 'destroyRun')->name('.runs.destroy');
-        Route::get('/employees/{employee}/quote', 'quote')->whereNumber('employee')->name('.quote');
-        Route::post('/employees/{employee}/settle', 'settle')->whereNumber('employee')->name('.settle');
+        Route::get('/employees/{employee}/quote', 'quote')->wherePublicId('employee')->name('.quote');
+        Route::post('/employees/{employee}/settle', 'settle')->wherePublicId('employee')->name('.settle');
         Route::post('/settlements/{settlement}/cancel', 'cancel')->name('.cancel');
         Route::get('/settlements/{settlement}', 'voucher')->name('.voucher');
     });
@@ -699,7 +699,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
         Route::post('/taxes', [TaxController::class, 'store'])->name('taxes.store');
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
-        Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->whereNumber('taxRate')->name('taxes.update');
+        Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->wherePublicId('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
         Route::middleware('can:settings')->controller(StoreIntegrationController::class)->prefix('integrations')->name('integrations.')->group(function () {
             Route::get('/', 'index')->name('index');

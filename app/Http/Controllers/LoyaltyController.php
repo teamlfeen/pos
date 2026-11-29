@@ -33,8 +33,8 @@ class LoyaltyController extends Controller
             'goals' => CustomerGoals::all($est),
             'tiers' => collect($est->settings['loyalty']['tiers'] ?? [])->sortBy('min')->values(),
             'tierCounts' => ($ts = Loyalty::tiers($est)) ? collect(Loyalty::yearSpend($est->id))->map(fn ($v) => Loyalty::tierOf($ts, $v)['key'] ?? null)->filter()->countBy()->all() : [],
-            'categories' => Category::where('establishment_id', $est->id)->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::where('establishment_id', $est->id)->orderBy('name')->get(['id', 'public_id', 'name']),
+            'products' => Product::where('establishment_id', $est->id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get(['id', 'public_id', 'name']),
             'goalStats' => CustomerGoalReward::where('establishment_id', $est->id)->selectRaw('goal_key, count(*) n')->groupBy('goal_key')->pluck('n', 'goal_key'),
             'stats' => [
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
@@ -45,8 +45,8 @@ class LoyaltyController extends Controller
                 'expired' => -$sum(['expire']),
                 'expiring' => (int) (clone $tx)->where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon)->sum('remaining'),
             ],
-            'top' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->orderByDesc('loyalty_points')->limit(10)->get(['id', 'name', 'phone', 'loyalty_points']),
-            'recent' => (clone $tx)->with('party:id,name', 'invoice:id,number', 'user:id,name')->latest('id')->limit(15)->get(),
+            'top' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->orderByDesc('loyalty_points')->limit(10)->get(['id', 'public_id', 'name', 'phone', 'loyalty_points']),
+            'recent' => (clone $tx)->with('party:id,public_id,name', 'invoice:id,public_id,number', 'user:id,public_id,name')->latest('id')->limit(15)->get(),
         ]);
     }
 

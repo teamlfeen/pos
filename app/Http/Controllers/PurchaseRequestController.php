@@ -31,7 +31,7 @@ class PurchaseRequestController extends Controller
             'tab' => $tab,
             'counts' => (clone $base)->groupBy('status')->selectRaw('status, COUNT(*) c')->pluck('c', 'status'),
             'urgent' => (clone $base)->where('status', 'pending')->where('priority', 'urgent')->count(),
-            'requests' => (clone $base)->with('items.product:id,name', 'location.branch', 'requester:id,name', 'purchaseOrder:id,number')
+            'requests' => (clone $base)->with('items.product:id,public_id,name', 'location.branch', 'requester:id,public_id,name', 'purchaseOrder:id,public_id,number')
                 ->when($tab !== 'all', fn ($q) => $q->where('status', $tab))
                 ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where('number', 'like', "%{$v}%"))
                 ->orderByRaw("CASE WHEN status = 'pending' AND priority = 'urgent' THEN 0 ELSE 1 END")->latest('id')->paginate(20)->withQueryString(),
@@ -68,7 +68,7 @@ class PurchaseRequestController extends Controller
     public function show(Request $request, PurchaseRequest $purchaseRequest): View
     {
         $this->own($request, $purchaseRequest);
-        $purchaseRequest->load('items.product', 'location.branch', 'requester:id,name', 'reviewer:id,name', 'purchaseOrder');
+        $purchaseRequest->load('items.product', 'location.branch', 'requester:id,public_id,name', 'reviewer:id,public_id,name', 'purchaseOrder');
 
         return view('purchase-requests.show', [
             'req' => $purchaseRequest,
@@ -76,7 +76,7 @@ class PurchaseRequestController extends Controller
             'reviewer' => $request->user()->can('purchase'),
             // طلبات معتمدة أخرى لنفس الموقع تنجمع معه في أمر واحد
             'siblings' => $purchaseRequest->status === 'approved' ? PurchaseRequest::where('location_id', $purchaseRequest->location_id)->where('status', 'approved')
-                ->where('id', '!=', $purchaseRequest->id)->get(['id', 'number']) : collect(),
+                ->where('id', '!=', $purchaseRequest->id)->get(['id', 'public_id', 'number']) : collect(),
         ]);
     }
 

@@ -35,7 +35,7 @@ class Aging
         $parties = DB::table('parties')->where('establishment_id', $estId)->whereNull('deleted_at')
             ->when($partyId, fn ($q) => $q->where('id', $partyId))
             ->where('balance', $side === 'customers' ? '>' : '<', 0)
-            ->get(['id', 'code', 'name', 'phone', 'balance', 'credit_limit', 'payment_terms_days']);
+            ->get(['id', 'public_id', 'code', 'name', 'phone', 'balance', 'credit_limit', 'payment_terms_days']);
         if ($parties->isEmpty()) {
             return collect();
         }

@@ -36,8 +36,8 @@
     <div><label class="label" for="cd-terms">{{ __('مدة السداد (يوم)') }}</label><input id="cd-terms" name="payment_terms_days" type="number" min="0" max="365" step="1" class="input" dir="ltr" placeholder="{{ __('0 = يستحق يوم الفاتورة') }}"></div>
     @php
         $estId = auth()->user()->establishment_id;
-        $pGroups = \App\Models\CustomerGroup::with('priceList:id,name')->where('establishment_id', $estId)->orderBy('name')->get();
-        $pLists = \App\Models\PriceList::where('establishment_id', $estId)->orderBy('name')->get(['id', 'name', 'is_active']);
+        $pGroups = \App\Models\CustomerGroup::with('priceList:id,public_id,name')->where('establishment_id', $estId)->orderBy('name')->get();
+        $pLists = \App\Models\PriceList::where('establishment_id', $estId)->orderBy('name')->get(['id', 'public_id', 'name', 'is_active']);
     @endphp
     @if ($pGroups->isNotEmpty() || $pLists->isNotEmpty())
         <div><label class="label" for="cd-group">{{ __('مجموعة العملاء') }}</label><select id="cd-group" name="customer_group_id" class="input"><option value="">{{ __('— بدون —') }}</option>@foreach ($pGroups as $g)<option value="{{ $g->id }}">{{ $g->name }}{{ $g->priceList ? ' · '.$g->priceList->name : '' }}</option>@endforeach</select></div>

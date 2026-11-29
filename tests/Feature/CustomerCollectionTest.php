@@ -44,10 +44,10 @@ class CustomerCollectionTest extends TestCase
     public function test_cash_collection_goes_to_collector_custody_and_reduces_customer_balance(): void
     {
         Sanctum::actingAs($this->collector);
-        $acc = $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertOk();
+        $acc = $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk();
         $this->assertNotNull($acc->json('data.collect'));
 
-        $res = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 200, 'note' => 'دفعة نوفمبر'])->assertCreated()
+        $res = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 200, 'note' => 'دفعة نوفمبر'])->assertCreated()
             ->assertJsonPath('data.in_custody', true)->assertJsonPath('data.balance', 300);
         $this->assertStringStartsWith('https://wa.me/966551113355', $res->json('data.receipt_whatsapp_url'));
         $this->assertStringContainsString('الرصيد المتبقي: 300.00', urldecode($res->json('data.receipt_whatsapp_url')));
@@ -60,33 +60,33 @@ class CustomerCollectionTest extends TestCase
         $this->assertEquals(300, $this->client->fresh()->balance);
         $this->assertEquals(200, $this->getJson('/api/v1/deliveries')->assertOk()->json('custody.amount'));
         // يظهر في كشف العميل كسند قبض
-        $this->assertSame(200.0, (float) collect($this->getJson('/api/v1/customers/'.$this->client->id.'/account')->json('data.movements'))->firstWhere('credit', 200)['credit']);
+        $this->assertSame(200.0, (float) collect($this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->json('data.movements'))->firstWhere('credit', 200)['credit']);
     }
 
     public function test_card_and_transfer_collections_post_to_their_accounts_and_validate(): void
     {
         $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
         Sanctum::actingAs($this->collector);
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 50])->assertUnprocessable()->assertJsonValidationErrors('payment_terminal_id');
-        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 50, 'payment_terminal_id' => $terminal->id])
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'card', 'amount' => 50])->assertUnprocessable()->assertJsonValidationErrors('payment_terminal_id');
+        $id = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'card', 'amount' => 50, 'payment_terminal_id' => $terminal->id])
             ->assertCreated()->assertJsonPath('data.in_custody', false)->json('data.id');
         $this->assertSame($terminal->settlement_account_id, CashMovement::find($id)->financial_account_id);
 
         $bank = FinancialAccount::where('establishment_id', $this->owner->establishment_id)->where('type', 'bank')->where('is_active', true)->firstOrFail();
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'transfer', 'amount' => 25, 'financial_account_id' => $bank->id])->assertJsonValidationErrors('reference');
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'transfer', 'amount' => 25, 'financial_account_id' => $bank->id, 'reference' => 'TRX-9'])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'transfer', 'amount' => 25, 'financial_account_id' => $bank->id])->assertJsonValidationErrors('reference');
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'transfer', 'amount' => 25, 'financial_account_id' => $bank->id, 'reference' => 'TRX-9'])->assertCreated();
         $this->assertEquals(425, $this->client->fresh()->balance);
 
         // بدون صلاحية collect: يشوف الحساب بدون خيارات تحصيل، والتحصيل ممنوع
         Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
-        $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertOk()->assertJsonPath('data.collect', null);
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 10])->assertForbidden();
+        $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk()->assertJsonPath('data.collect', null);
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 10])->assertForbidden();
     }
 
     public function test_cheque_collection_goes_under_collection_not_custody(): void
     {
         Sanctum::actingAs($this->collector);
-        $url = '/api/v1/customers/'.$this->client->id.'/payments';
+        $url = '/api/v1/customers/'.$this->client->public_id.'/payments';
         $this->postJson($url, ['method' => 'cheque', 'amount' => 400])->assertUnprocessable()->assertJsonValidationErrors(['cheque_number', 'cheque_bank', 'due_date']);
         $res = $this->postJson($url, ['method' => 'cheque', 'amount' => 400, 'cheque_number' => '778812', 'cheque_bank' => 'بنك البلاد', 'due_date' => now()->addDays(15)->toDateString()])
             ->assertCreated()->assertJsonPath('data.in_custody', false)->assertJsonPath('data.balance', 100)->assertJsonPath('data.method_label', 'شيك');
@@ -121,24 +121,24 @@ class CustomerCollectionTest extends TestCase
         $old = $make('T-OLD', 300, 30);
         $new = $make('T-NEW', 200, 2);
         Sanctum::actingAs($this->collector);
-        $docs = collect($this->getJson('/api/v1/customers/'.$this->client->id.'/account')->assertOk()->json('data.open_documents'));
+        $docs = collect($this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk()->json('data.open_documents'));
         $this->assertEquals([$old->id, $new->id], $docs->pluck('id')->all());
 
-        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 200,
+        $id = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'card', 'amount' => 200,
             'payment_terminal_id' => \App\Models\PaymentTerminal::where('branch_id', $this->register->branch_id)->where('integration', '!=', 'integrated')->value('id'),
             'allocations' => [$new->id => 200]])->assertCreated()->json('data.id');
         $this->assertSame([[$new->number, 200.0]], collect(CashMovement::find($id)->allocations)->map(fn ($a) => [$a['number'], (float) $a['applied']])->all());
         $this->assertEqualsWithDelta(200, (float) $new->fresh()->allocated, 0.001);
-        $open = collect($this->getJson('/api/v1/customers/'.$this->client->id.'/account')->json('data.open_documents'));
+        $open = collect($this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->json('data.open_documents'));
         $this->assertEquals([$old->number], $open->pluck('number')->all());
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 50, 'allocations' => [$new->id => 50]])
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 50, 'allocations' => [$new->id => 50]])
             ->assertUnprocessable()->assertJsonValidationErrors('allocations');
     }
 
     public function test_cheque_paper_must_reach_the_office_before_deposit(): void
     {
         Sanctum::actingAs($this->collector);
-        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cheque', 'amount' => 250, 'cheque_number' => '55120',
+        $id = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cheque', 'amount' => 250, 'cheque_number' => '55120',
             'cheque_bank' => 'البنك الأهلي', 'due_date' => now()->toDateString()])->assertCreated()->json('data.id');
         $cheque = CashMovement::findOrFail($id)->cheque;
         $this->assertSame($this->collector->id, $cheque->holder_id);
@@ -169,7 +169,7 @@ class CustomerCollectionTest extends TestCase
     public function test_cashier_settles_collections_from_custody_page_and_cancel_returns_them(): void
     {
         Sanctum::actingAs($this->collector);
-        $id = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 120])->assertCreated()->json('data.id');
+        $id = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 120])->assertCreated()->json('data.id');
 
         $this->actingAs($this->owner)->get(route('online-orders.drivers'))->assertOk()->assertSee('سامي المحصّل')->assertSee('مؤسسة التحصيل')->assertSee('120.00');
         $cashBefore = (float) FinancialAccount::find($this->register->cash_account_id)->balance;
@@ -190,11 +190,11 @@ class CustomerCollectionTest extends TestCase
     {
         $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
         Sanctum::actingAs($this->collector);
-        $cash = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 150])->assertCreated()->json('data.id');
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 40, 'payment_terminal_id' => $terminal->id])->assertCreated();
+        $cash = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 150])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'card', 'amount' => 40, 'payment_terminal_id' => $terminal->id])->assertCreated();
         $this->assertSame('app', CashMovement::find($cash)->channel);
         // نقد قديم ما تسلّم يظهر حتى لو خارج اليوم
-        $old = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 60])->assertCreated()->json('data.id');
+        $old = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 60])->assertCreated()->json('data.id');
         CashMovement::whereKey($old)->update(['created_at' => now()->subDays(5)]);
 
         $res = $this->getJson('/api/v1/collections/mine')->assertOk()
@@ -220,8 +220,8 @@ class CustomerCollectionTest extends TestCase
     public function test_collector_report_by_collector_and_details(): void
     {
         Sanctum::actingAs($this->collector);
-        $cash = $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated()->json('data.id');
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 80])->assertCreated();
+        $cash = $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 80])->assertCreated();
         $this->actingAs($this->owner)->post(route('online-orders.drivers.settle', $this->collector), ['cash_register_id' => $this->register->id, 'payments' => [$cash]])->assertSessionHasNoErrors();
 
         $this->get(route('reports.show', ['collector-collections', 'collection_channel' => 'app']))->assertOk()
@@ -239,12 +239,12 @@ class CustomerCollectionTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($this->collector->fresh());
-        $this->assertEquals(250, $this->getJson('/api/v1/customers/'.$this->client->id.'/account')->json('data.collect.custody.available'));
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated();
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'cash', 'amount' => 100])->assertUnprocessable()->assertJsonValidationErrors('amount');
+        $this->assertEquals(250, $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->json('data.collect.custody.available'));
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 200])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 100])->assertUnprocessable()->assertJsonValidationErrors('amount');
         // الشبكة ما تدخل العهدة فتمشي
         $terminal = PaymentTerminal::where('branch_id', $this->register->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->firstOrFail();
-        $this->postJson('/api/v1/customers/'.$this->client->id.'/payments', ['method' => 'card', 'amount' => 100, 'payment_terminal_id' => $terminal->id])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'card', 'amount' => 100, 'payment_terminal_id' => $terminal->id])->assertCreated();
         $this->getJson('/api/v1/collections/mine')->assertJsonPath('data.custody.limit', 250)->assertJsonPath('data.custody.balance', 200);
 
         // المدير يرفع العهدة فوق الحد بنقد توصيل (ما يتوقف) ← تنبيه «تجاوزت الحد»

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** طريقة دفع للعميل أو المورد: الحقول حسب النوع، والبنك يتطلب الآيبان */
 class PartyPaymentMethod extends Model
 {
+    use HasPublicId;
+
     public const TYPES = ['bank' => 'تحويل بنكي', 'wallet' => 'محفظة إلكترونية', 'cheque' => 'شيك', 'cash' => 'نقدًا', 'card' => 'بطاقة / شبكة'];
 
     public const FIELDS = ['type', 'provider', 'account_name', 'iban', 'account_number', 'notes'];

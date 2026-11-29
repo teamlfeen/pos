@@ -46,7 +46,7 @@ class RegisterSessionController extends Controller
                 'over' => (float) $diffs->filter(fn ($d) => $d > 0)->sum(),
             ],
             'registers' => $registers,
-            'users' => User::where('establishment_id', $request->user()->establishment_id)->orderBy('name')->get(['id', 'name']),
+            'users' => User::where('establishment_id', $request->user()->establishment_id)->orderBy('name')->get(['id', 'public_id', 'name']),
             'sessions' => (clone $filtered)->with('cashRegister.branch', 'opener', 'closer')->latest('opened_at')->paginate(25)->withQueryString(),
         ]);
     }

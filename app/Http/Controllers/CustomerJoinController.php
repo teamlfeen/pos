@@ -18,15 +18,15 @@ class CustomerJoinController extends Controller
     /** الرابط الموقّع للصندوق (بلا انتهاء؛ التوقيع يمنع تخمين صناديق أخرى) */
     public static function url(CashRegister $register): string
     {
-        return URL::signedRoute('join', ['register' => $register->id]);
+        return URL::signedRoute('join', ['register' => $register->public_id]);
     }
 
-    private function register(int $id): CashRegister
+    private function register(string $id): CashRegister
     {
-        return CashRegister::with('branch.establishment')->where('is_active', true)->findOrFail($id);
+        return CashRegister::with('branch.establishment')->where('is_active', true)->where(ctype_digit($id) ? 'id' : 'public_id', $id)->firstOrFail(); // الرقم: روابط موقّعة قديمة
     }
 
-    public function show(Request $request, int $register): View
+    public function show(Request $request, string $register): View
     {
         $reg = $this->register($register);
         $est = $reg->branch->establishment;
@@ -34,7 +34,7 @@ class CustomerJoinController extends Controller
         return view('join', ['register' => $reg, 'est' => $est, 'loyalty' => Loyalty::enabled($est) ? Loyalty::settings($est) : null, 'action' => $request->fullUrl()]);
     }
 
-    public function store(Request $request, int $register): RedirectResponse|View
+    public function store(Request $request, string $register): RedirectResponse|View
     {
         $reg = $this->register($register);
         $est = $reg->branch->establishment;

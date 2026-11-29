@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** تذكرة مطبخ: ما أُرسل من الطلب في مرة واحدة، وحالتها في شاشة المطبخ */
 class KitchenTicket extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['new' => 'جديد', 'preparing' => 'قيد التحضير', 'ready' => 'جاهز', 'served' => 'قُدّم'];
 
     /** الخطوة التالية لكل حالة */

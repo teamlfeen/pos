@@ -58,7 +58,7 @@ class CollectorCollections extends Report
         $custodyAccounts = FinancialAccount::where('establishment_id', $ctx->estId)->whereNotNull('custodian_id')->pluck('id');
         $inCustody = fn (CashMovement $m) => $m->method === 'cash' && $custodyAccounts->contains($m->financial_account_id) && ! $m->custody_transfer_id;
         $period = $this->base($ctx)->whereBetween('created_at', $ctx->range->between())
-            ->with('user:id,name', 'party:id,name', 'terminal:id,name', 'financialAccount:id,name', 'custodyTransfer:id,number')->orderBy('created_at')->get();
+            ->with('user:id,public_id,name', 'party:id,public_id,name', 'terminal:id,public_id,name', 'financialAccount:id,name', 'custodyTransfer:id,public_id,number')->orderBy('created_at')->get();
 
         if ($this->view($ctx) === 'details') {
             return $period->map(fn (CashMovement $m) => [

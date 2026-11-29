@@ -61,7 +61,7 @@ class ChequesMaturity extends Report
         $view = $this->view($ctx);
 
         if ($view === 'party') {
-            return $this->base($ctx)->whereIn('status', ['pending', 'collected', 'bounced'])->with('party:id,name')->get()->groupBy('party_id')->map(function ($g) {
+            return $this->base($ctx)->whereIn('status', ['pending', 'collected', 'bounced'])->with('party:id,public_id,name')->get()->groupBy('party_id')->map(function ($g) {
                 $sum = fn ($s) => round((float) $g->where('status', $s)->sum('amount'), 2);
                 $done = $g->whereIn('status', ['collected', 'bounced'])->count();
 
@@ -72,7 +72,7 @@ class ChequesMaturity extends Report
             })->sortByDesc(fn ($r) => [$r['_risk'], $r['pending']])->values();
         }
 
-        $pending = $this->base($ctx)->where('status', 'pending')->with('party:id,name', 'voucher:id,voucher_number', 'holder:id,name')->orderBy('due_date')->get()
+        $pending = $this->base($ctx)->where('status', 'pending')->with('party:id,public_id,name', 'voucher:id,public_id,voucher_number', 'holder:id,public_id,name')->orderBy('due_date')->get()
             ->each(fn (Cheque $c) => $c->setAttribute('_days', (int) $today->diffInDays($c->due_date, false)));
 
         if ($view === 'details') {

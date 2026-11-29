@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EmployeeLeave extends Model
 {
+    use HasPublicId;
+
     /** [الاسم، مدفوعة؟] */
     public const TYPES = [
         'annual' => ['سنوية', true], 'sick' => ['مرضية', true], 'emergency' => ['اضطرارية', true], 'unpaid' => ['بدون راتب', false],

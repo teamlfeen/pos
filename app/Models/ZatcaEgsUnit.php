@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -9,6 +10,8 @@ use Illuminate\Support\Str;
 /** وحدة توليد الفواتير الإلكترونية (EGS) لفرع واحد */
 class ZatcaEgsUnit extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = [
         'not_onboarded' => 'غير مسجّل', 'compliance_pending' => 'بانتظار فحوصات الامتثال', 'compliance_ready' => 'جاهز للتفعيل',
         'active' => 'مفعّل', 'suspended' => 'موقوف (خطأ صلاحية)', 'expired' => 'الشهادة منتهية', 'deactivated' => 'معطّل',

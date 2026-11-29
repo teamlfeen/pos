@@ -43,7 +43,7 @@ class WarrantyController extends Controller
                 'agent' => (clone $base)->where('warranty_ends_on', '>=', $today)->where('warranty_by', 'agent')->count(),
                 'store' => (clone $base)->where('warranty_ends_on', '>=', $today)->where('warranty_by', 'store')->count(),
             ],
-            'agents' => WarrantyAgent::where('establishment_id', $estId)->orderByDesc('is_active')->orderBy('name')->get(['id', 'name', 'is_active']),
+            'agents' => WarrantyAgent::where('establishment_id', $estId)->orderByDesc('is_active')->orderBy('name')->get(['id', 'public_id', 'name', 'is_active']),
             'today' => $today,
         ]);
     }

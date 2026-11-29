@@ -27,7 +27,7 @@ class CustomerAccountController extends Controller
         $rows = PartyStatement::rows($party, true);
 
         return response()->json(['data' => [
-            'id' => $party->id, 'code' => $party->code, 'name' => $party->name, 'kind' => $party->kind, 'phone' => $party->phone, 'vat_number' => $party->vat_number,
+            'id' => $party->id, 'key' => $party->public_id, 'code' => $party->code, 'name' => $party->name, 'kind' => $party->kind, 'phone' => $party->phone, 'vat_number' => $party->vat_number,
             'balance' => (float) $party->balance,
             'credit_limit' => (float) $party->credit_limit ?: null,
             'available_credit' => (float) $party->credit_limit > 0 ? round(max(0, (float) $party->credit_limit - (float) $party->balance), 2) : null,
@@ -96,7 +96,7 @@ class CustomerAccountController extends Controller
         $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');
         $inCustody = fn ($m) => $m->method === 'cash' && $custodyIds->contains($m->financial_account_id) && ! $m->custody_transfer_id;
         $held = fn ($m) => $m->method === 'cheque' && $m->cheque?->status === 'pending' && $m->cheque->isWithCollector();
-        $items = (clone $mine)->with('party:id,name,phone', 'custodyTransfer:id,number,transfer_date,status', 'terminal:id,name', 'financialAccount:id,name', 'cheque')
+        $items = (clone $mine)->with('party:id,public_id,name,phone', 'custodyTransfer:id,public_id,number,transfer_date,status', 'terminal:id,public_id,name', 'financialAccount:id,name', 'cheque')
             ->where(fn ($q) => $q->where('created_at', '>=', $from)->orWhere(fn ($w) => $w->where('method', 'cash')->whereIn('financial_account_id', $custodyIds)->whereNull('custody_transfer_id'))
                 ->orWhereHas('cheque', fn ($c) => $c->where('status', 'pending')->withCollector()))
             ->latest()->limit(200)->get();
@@ -171,8 +171,8 @@ class CustomerAccountController extends Controller
 
         return response()->json(['data' => Party::where('establishment_id', $request->user()->establishment_id)->where('is_supplier', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")->orWhere('vat_number', $q)))
-            ->orderByRaw('balance = 0')->orderBy('balance')->orderBy('name')->limit(50)->get(['id', 'name', 'kind', 'phone', 'vat_number', 'balance'])
-            ->map(fn ($p) => $p->only(['id', 'name', 'kind', 'phone', 'vat_number']) + ['balance' => (float) $p->balance])]);
+            ->orderByRaw('balance = 0')->orderBy('balance')->orderBy('name')->limit(50)->get(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'balance'])
+            ->map(fn ($p) => $p->only(['id', 'name', 'kind', 'phone', 'vat_number']) + ['key' => $p->public_id, 'balance' => (float) $p->balance])]);
     }
 
     /** العميل: البيع/العروض/الصندوق/التحصيل؛ المورد: المشتريات أو طلبات الشراء أو الصندوق. الكشف العام والتحصيل للعملاء فقط */

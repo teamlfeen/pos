@@ -34,10 +34,10 @@ class UserController extends Controller
         return view('users', [
             'users' => $users,
             // ملف الموظف المربوط بكل مستخدم
-            'employees' => \App\Models\Employee::where('establishment_id', $estId)->whereNotNull('user_id')->get(['id', 'user_id', 'code', 'name'])->keyBy('user_id'),
+            'employees' => \App\Models\Employee::where('establishment_id', $estId)->whereNotNull('user_id')->get(['id', 'public_id', 'user_id', 'code', 'name'])->keyBy('user_id'),
             'roles' => Role::withCount('users')->where('establishment_id', $estId)->orderBy('name')->get(),
             'branches' => Branch::where('establishment_id', $estId)->get(),
-            'registers' => \App\Models\CashRegister::query()->whereIn('branch_id', Branch::where('establishment_id', $estId)->pluck('id'))->where('is_active', true)->orderBy('branch_id')->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'registers' => \App\Models\CashRegister::query()->whereIn('branch_id', Branch::where('establishment_id', $estId)->pluck('id'))->where('is_active', true)->orderBy('branch_id')->orderBy('name')->get(['id', 'public_id', 'name', 'branch_id']),
             'stats' => [
                 'total' => (clone $all)->count(),
                 'active' => (clone $all)->where('is_active', true)->count(),

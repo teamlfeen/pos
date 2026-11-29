@@ -18,7 +18,7 @@ class KitchenStationController extends Controller
 
         return view('restaurant.stations', [
             'stations' => KitchenStation::with(['categories' => fn ($q) => $q->orderBy('name')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
-            'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->get(['id', 'name', 'kitchen_station_id', 'skip_kitchen']),
+            'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->get(['id', 'public_id', 'name', 'kitchen_station_id', 'skip_kitchen']),
         ]);
     }
 

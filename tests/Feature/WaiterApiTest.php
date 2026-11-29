@@ -102,13 +102,13 @@ class WaiterApiTest extends TestCase
         // تعديل: عصير إضافي فقط يصل المطبخ، والنسخة القديمة تُرفض
         Sanctum::actingAs($this->waiter);
         $lines = [['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل', 'modifiers' => [$this->option('كبير')]], ['product_id' => $this->juice->id, 'quantity' => 2]];
-        $this->postJson('/api/v1/restaurant/orders/'.$order->id, $body + ['revision' => $order->revision, 'items' => $lines])->assertOk()->assertJsonPath('order.total', 90);
+        $this->postJson('/api/v1/restaurant/orders/'.$order->public_id, $body + ['revision' => $order->revision, 'items' => $lines])->assertOk()->assertJsonPath('order.total', 90);
         $this->assertEquals([['name' => 'عصير برتقال', 'unit' => 'حبة', 'qty' => 1, 'note' => null]], KitchenTicket::where('restaurant_order_id', $order->id)->latest('id')->first()->items);
-        $this->postJson('/api/v1/restaurant/orders/'.$order->id, $body + ['revision' => $order->revision, 'items' => $lines])->assertStatus(422);
-        $this->getJson('/api/v1/restaurant/orders/'.$order->id)->assertOk()->assertJsonPath('order.revision', 2);
+        $this->postJson('/api/v1/restaurant/orders/'.$order->public_id, $body + ['revision' => $order->revision, 'items' => $lines])->assertStatus(422);
+        $this->getJson('/api/v1/restaurant/orders/'.$order->public_id)->assertOk()->assertJsonPath('order.revision', 2);
 
         // الإلغاء بعد وصول المطبخ للمدير فقط
-        $this->postJson('/api/v1/restaurant/orders/'.$order->id.'/cancel')->assertForbidden();
+        $this->postJson('/api/v1/restaurant/orders/'.$order->public_id.'/cancel')->assertForbidden();
     }
 
     public function test_retail_registers_have_no_waiter_mode(): void

@@ -116,11 +116,11 @@ class HrController extends Controller
     private function formData(User $u): array
     {
         return [
-            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'departments' => Department::whereIn('branch_id', $u->branchIds())->orderBy('name')->get(['id', 'name', 'branch_id']),
-            'users' => User::where('establishment_id', $u->establishment_id)->whereNotIn('id', Employee::whereNotNull('user_id')->pluck('user_id'))->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::where('establishment_id', $u->establishment_id)->whereNotIn('id', Employee::whereNotNull('user_id')->pluck('user_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'email']),
             // إنشاء حساب دخول من ملف الموظف لمن يملك صلاحية المستخدمين
-            'roles' => $u->can('users') ? \App\Models\Role::where('establishment_id', $u->establishment_id)->orderBy('name')->get(['id', 'name']) : collect(),
+            'roles' => $u->can('users') ? \App\Models\Role::where('establishment_id', $u->establishment_id)->orderBy('name')->get(['id', 'public_id', 'name']) : collect(),
         ];
     }
 
@@ -389,7 +389,7 @@ class HrController extends Controller
                 ->when($request->query('type'), fn ($w, $v) => $w->where('type', $v))
                 ->orderByRaw("status = 'pending' desc")->latest('starts_on')->paginate(25)->withQueryString(),
             'pending' => EmployeeLeave::whereIn('employee_id', $ids)->where('status', 'pending')->count(),
-            'employeesList' => $this->scope($u)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
+            'employeesList' => $this->scope($u)->where('status', 'active')->orderBy('name')->get(['id', 'public_id', 'name', 'code']),
         ]);
     }
 
@@ -428,7 +428,7 @@ class HrController extends Controller
         return view('hr.payroll', [
             'runs' => PayrollRun::with('branch')->withCount('items')->where('establishment_id', $u->establishment_id)
                 ->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $u->branchIds()))->latest('month')->latest('id')->paginate(20),
-            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'code', 'name']),
+            'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'defaultMonth' => now($this->tz())->format('Y-m'),
         ]);
     }
@@ -534,7 +534,7 @@ class HrController extends Controller
                 'due_month' => round($open->filter(fn ($a) => $a->start_month <= $month)->sum(fn ($a) => min((float) $a->installment_amount, $a->remaining())), 2),
             ],
             'status' => $status,
-            'employees' => $this->scope($u)->where('status', '!=', 'terminated')->orderBy('name')->get(['id', 'code', 'name', 'status']),
+            'employees' => $this->scope($u)->where('status', '!=', 'terminated')->orderBy('name')->get(['id', 'public_id', 'code', 'name', 'status']),
             'accounts' => $this->accounts($u),
         ]);
     }

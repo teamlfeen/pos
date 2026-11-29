@@ -30,7 +30,7 @@ class StockTransferController extends Controller
             ->when($request->integer('product'), fn ($q, $v) => $q->where(fn ($q) => $q->where('items', 'like', '%"product_id":'.$v.',%')->orWhere('items', 'like', '%"product_id":"'.$v.'"%')))
             ->when(in_array($request->query('status'), ['sent', 'received', 'cancelled'], true), fn ($q) => $q->where('status', $request->query('status')))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('receipt_number', 'like', "%{$v}%")));
-        $all = (clone $filtered)->with('fromLocation:id,branch_id', 'toLocation:id,branch_id')->get(['id', 'from_location_id', 'to_location_id', 'items', 'status']);
+        $all = (clone $filtered)->with('fromLocation:id,public_id,branch_id', 'toLocation:id,public_id,branch_id')->get(['id', 'from_location_id', 'to_location_id', 'items', 'status']);
         // بانتظار الاستلام في فروعي (بغض النظر عن الفترة)
         $incoming = StockTransfer::where('establishment_id', $user->establishment_id)->where('status', 'sent')->whereIn('to_location_id', $ids)->count();
 
@@ -46,7 +46,7 @@ class StockTransferController extends Controller
             ],
             'transfers' => (clone $filtered)->with('fromLocation.branch', 'toLocation.branch', 'creator')->latest('id')->paginate(20)->withQueryString(),
             'locations' => $locations,
-            'products' => Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'track_serials']),
+            'products' => Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'track_serials']),
             // القطع المتوفرة لكل صنف متتبَّع حسب الموقع (لاختيارها في التحويل)
             'serials' => SerialNumber::where('establishment_id', $user->establishment_id)->where('status', 'in_stock')->whereIn('location_id', $locations->pluck('id'))
                 ->orderBy('received_on')->orderBy('id')->get(['product_id', 'location_id', 'serial'])

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class RestaurantOrder extends Model
 {
+    use HasPublicId;
+
     /** استلام = طلب بالهاتف (أو أونلاين) يُحضَّر ويأتي الزبون لأخذه في وقت يحدده */
     public const SERVICES = ['dine_in' => 'محلي', 'takeaway' => 'سفري', 'pickup' => 'استلام', 'delivery' => 'توصيل'];
 

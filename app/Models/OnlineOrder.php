@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,8 @@ use Illuminate\Support\Str;
 /** طلب من المتجر الإلكتروني: الدفع عند الاستلام، يحجز المخزون بعد القبول، ويتحول فاتورة عند التسليم */
 class OnlineOrder extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = [
         'new' => 'جديد',
         'accepted' => 'قيد التجهيز',

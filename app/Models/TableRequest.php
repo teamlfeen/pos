@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** طلب الضيف من رمز QR الطاولة: أصناف (تنتظر تأكيد الكاشير أو النادل)، أو استدعاء النادل، أو طلب الحساب */
 class TableRequest extends Model
 {
+    use HasPublicId;
+
     public const KINDS = ['order' => 'طلب أصناف', 'waiter' => 'استدعاء النادل', 'bill' => 'طلب الحساب'];
 
     protected $guarded = ['id'];

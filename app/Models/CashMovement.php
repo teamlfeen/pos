@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 /** حركة داخل/طالع من الصندوق أو الحساب */
 class CashMovement extends Model
 {
+    use HasPublicId;
+
     public const METHODS = ['cash' => 'نقد', 'card' => 'شبكة', 'transfer' => 'تحويل'];
 
     /** طرق سندات القبض والصرف (الشيك للسندات فقط — ما يدخل الدرج ولا نقطة البيع) */

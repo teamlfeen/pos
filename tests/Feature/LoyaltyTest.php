@@ -78,7 +78,7 @@ class LoyaltyTest extends TestCase
         $this->assertSame(230, $this->customer->fresh()->loyalty_points);
         $this->assertEqualsWithDelta(23, $this->balance('loyalty_expense'), 0.001);
         $this->assertLiabilityMatches(23);
-        $this->get(route('invoices.print', $first->json('id')))->assertOk()->assertSee('نقاط الولاء')->assertSee('230');
+        $this->get(route('invoices.print', \App\Models\Invoice::find($first->json('id'))))->assertOk()->assertSee('نقاط الولاء')->assertSee('230');
 
         // حدود الاستبدال: بدون عميل، وفوق 50% من الفاتورة، وفوق الرصيد
         $this->sale([['method' => 'points', 'amount' => 10], ['method' => 'cash', 'amount' => 220]], Party::where('is_customer', true)->where('id', '!=', $this->customer->id)->value('id'))

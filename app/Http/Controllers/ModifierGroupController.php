@@ -19,10 +19,10 @@ class ModifierGroupController extends Controller
         $est = $request->user()->establishment_id;
 
         return view('restaurant.modifiers', [
-            'groups' => ModifierGroup::with('options.product:id,name,unit')->withCount('products')->with('products:id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
-            'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'name', 'category_id']),
+            'groups' => ModifierGroup::with('options.product:id,public_id,name,unit')->withCount('products')->with('products:id,public_id,name')->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
+            'products' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
             // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
-            'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'name', 'unit']),
+            'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'public_id', 'name', 'unit']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
         ]);
     }

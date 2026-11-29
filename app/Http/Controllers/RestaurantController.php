@@ -30,16 +30,16 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
-        $orders = RestaurantOrder::with('diningTable:id,name', 'user:id,name', 'party:id,name')
+        $orders = RestaurantOrder::with('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name')
             ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->orderBy('created_at')->get();
 
         return response()->json([
             'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')
-                ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => $orders->firstWhere('dining_table_id', $t->id)?->id]),
+                ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => ($o = $orders->firstWhere('dining_table_id', $t->id))?->id, 'order_key' => $o?->public_id]),
             'orders' => $orders->map(fn ($o) => self::payload($o)),
             'sold_out' => SoldOutItem::ids($register->branch_id),
             // طلبات الضيوف من رمز QR الطاولة بانتظار التأكيد، والاستدعاءات
-            'requests' => TableRequest::with('diningTable:id,name')->where(['branch_id' => $register->branch_id, 'status' => 'pending'])->orderBy('id')->limit(100)->get()
+            'requests' => TableRequest::with('diningTable:id,public_id,name')->where(['branch_id' => $register->branch_id, 'status' => 'pending'])->orderBy('id')->limit(100)->get()
                 ->map(fn ($r) => TableRequests::payload($r) + ['accept_url' => route('restaurant.requests.accept', $r), 'reject_url' => route('restaurant.requests.reject', $r)]),
         ]);
     }
@@ -50,7 +50,7 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
         [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register);
-        $order?->load('diningTable:id,name', 'user:id,name', 'party:id,name');
+        $order?->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['ok' => true, 'order' => $order ? self::payload($order) : null] + self::ticketUrls($tickets));
     }
@@ -177,7 +177,7 @@ class RestaurantController extends Controller
     public function ticket(Request $request, KitchenTicket $ticket): View
     {
         abort_unless($request->user()->canAccessBranch($ticket->branch_id), 404);
-        $ticket->load('order.diningTable', 'order.party', 'user:id,name', 'order.branch', 'station:id,name');
+        $ticket->load('order.diningTable', 'order.party', 'user:id,public_id,name', 'order.branch', 'station:id,public_id,name');
 
         return view('restaurant.ticket', ['ticket' => $ticket, 'order' => $ticket->order, 'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80]);
     }
@@ -190,7 +190,7 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell') && $request->user()->canAccessBranch($order->branch_id), 404);
         abort_unless($order->status === 'open' && $order->items, 404);
-        $order->load('diningTable', 'party', 'branch.establishment', 'user:id,name');
+        $order->load('diningTable', 'party', 'branch.establishment', 'user:id,public_id,name');
         $est = $order->branch->establishment;
         $lines = $sales->priceLines($est, array_map(fn ($i) => [
             'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? 0,
@@ -208,7 +208,7 @@ class RestaurantController extends Controller
     public function tables(Request $request): View
     {
         $user = $request->user();
-        $branches = Branch::with(['activity:id,mode', 'diningTables' => fn ($q) => $q->with('openOrder:id,dining_table_id,number,total,created_at')->orderBy('sort')->orderBy('id')])
+        $branches = Branch::with(['activity:id,mode', 'diningTables' => fn ($q) => $q->with('openOrder:id,public_id,dining_table_id,number,total,created_at')->orderBy('sort')->orderBy('id')])
             ->where('establishment_id', $user->establishment_id)->whereIn('id', $user->branchIds())->orderBy('name')->get();
 
         return view('restaurant.tables', ['branches' => $branches, 'branchId' => $request->integer('branch') ?: $branches->first(fn ($b) => $b->activity?->mode === 'restaurant')?->id ?? $branches->first()?->id]);
@@ -261,7 +261,7 @@ class RestaurantController extends Controller
     public static function payload(RestaurantOrder $o): array
     {
         return [
-            'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
+            'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->contact(),
             'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
@@ -281,7 +281,7 @@ class RestaurantController extends Controller
 
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse
     {
-        $order->load('diningTable:id,name', 'user:id,name', 'party:id,name');
+        $order->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets), $status);
     }

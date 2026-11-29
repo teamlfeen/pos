@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,8 @@ use Illuminate\Support\Carbon;
 /** مصروف مدفوع مقدمًا (1150) يُطفأ شهريًا على حساب المصروف حسب نوعه */
 class PrepaidExpense extends Model
 {
+    use HasPublicId;
+
     public const STATUSES = ['active' => 'قيد الإطفاء', 'completed' => 'مكتمل', 'closed' => 'أُنهي مبكرًا'];
 
     public const TONES = ['active' => 'badge-warn', 'completed' => 'badge-good', 'closed' => 'badge'];

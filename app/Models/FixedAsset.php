@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Support\Carbon;
 /** أصل ثابت: يُهلك بالقسط الثابت شهريًا من شهر البداية حتى تصل قيمته الدفترية لقيمة الخردة */
 class FixedAsset extends Model
 {
+    use HasPublicId;
+
     /** [الاسم، حساب الأصل، العمر الافتراضي بالأشهر] */
     public const CATEGORIES = [
         'furniture' => ['أثاث وتجهيزات', 'asset_furniture', 120],

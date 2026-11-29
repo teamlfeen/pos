@@ -62,7 +62,7 @@ class AuthController extends Controller
             'role' => $user->roleName(),
             'permissions' => array_values(array_filter(Role::keys(), fn ($p) => $user->can($p))),
             'establishment' => ['id' => $est->id, 'name' => $est->name, 'vat_number' => $est->vat_number, 'prices_include_vat' => (bool) $est->prices_include_vat, 'currency' => 'SAR'],
-            'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'code', 'name'])->toArray(),
+            'branches' => Branch::whereIn('id', $user->branchIds())->orderBy('code')->get(['id', 'public_id', 'code', 'name'])->toArray(),
         ];
     }
 }

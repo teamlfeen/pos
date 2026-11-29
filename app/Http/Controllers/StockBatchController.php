@@ -29,7 +29,7 @@ class StockBatchController extends Controller
             ->when($request->integer('location'), fn ($q, $v) => $q->where('stock_batches.location_id', $v));
         $sum = fn ($q) => (clone $q)->selectRaw('COUNT(*) c, COALESCE(SUM(stock_batches.quantity * products.cost), 0) v')->first();
 
-        $list = (clone $base)->with('product:id,name,sku,unit,cost', 'location.branch')
+        $list = (clone $base)->with('product:id,public_id,name,sku,unit,cost', 'location.branch')
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('products.name', 'like', "%{$v}%")->orWhere('products.sku', $v)->orWhere('stock_batches.batch_no', $v)))
             ->when($state === 'expired', fn ($q) => $q->where('stock_batches.expires_on', '<', $today))
             ->when($state === 'soon', fn ($q) => $q->whereBetween('stock_batches.expires_on', [$today, $soon]))
