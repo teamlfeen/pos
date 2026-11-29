@@ -429,6 +429,7 @@ class ProductController extends Controller
             'is_active' => $request->boolean('is_active'),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
+            'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),
             'is_purchasable' => $request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),

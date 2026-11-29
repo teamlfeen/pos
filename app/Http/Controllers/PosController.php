@@ -89,6 +89,7 @@ class PosController extends Controller
                 ->map(fn (Product $p) => [
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
+                    'nod' => (bool) $p->no_discount, // سعر نهائي: بلا زر خصم ولا نصيب من خصم الفاتورة
                     'desc' => $p->description ? \Illuminate\Support\Str::limit($p->description, 160) : null,
                     'en' => $p->name_en, 'brand' => $p->brand?->name, // يُبحث بهما في نقطة البيع
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب

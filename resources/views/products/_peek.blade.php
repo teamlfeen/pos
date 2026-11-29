@@ -67,6 +67,7 @@
                 @if ($product->wholesaleItem)<dt>{{ __('سعر الجملة') }}</dt><dd class="tabular-nums">{{ $f($product->wholesaleItem->price) }}</dd>@endif
                 @if ($product->onlineItem)<dt>{{ __('سعر الأونلاين') }}</dt><dd class="tabular-nums">{{ $f($product->onlineItem->price) }}</dd>@endif
                 @if ((float) $product->min_price > 0)<dt>{{ __('أقل سعر بيع') }}</dt><dd class="tabular-nums">{{ $f($product->min_price) }}</dd>@endif
+                @if ($product->no_discount)<dt>{{ __('الخصم') }}</dt><dd>{{ __('سعر نهائي لا يقبل الخصم') }}</dd>@endif
                 <dt>{{ __('الباركود') }}</dt><dd dir="ltr">{{ $product->barcodes->pluck('barcode')->join(', ') ?: '—' }}</dd>
                 @if ($product->preferredSupplier)<dt>{{ __('المورد') }}</dt><dd>{{ $product->preferredSupplier->name }}</dd>@endif
                 @if ($product->components->isNotEmpty())<dt>{{ $product->isBundle() ? __('المكونات') : __('الوصفة') }}</dt><dd>{{ $product->components->map(fn ($c) => $c->name.' × '.(float) $c->pivot->quantity)->join('، ') }}</dd>@endif

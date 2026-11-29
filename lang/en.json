@@ -6197,5 +6197,8 @@
     "+ إضافة طريقة دفع أخرى": "+ Add another payment method",
     "+ ملاحظة على الفاتورة": "+ Invoice note",
     "ملاحظة على الفاتورة": "Invoice note",
-    "تظهر في الفاتورة المطبوعة": "Shown on the printed invoice"
+    "تظهر في الفاتورة المطبوعة": "Shown on the printed invoice",
+    "سعر نهائي لا يقبل الخصم": "Final price, no discount",
+    "لا يظهر زر الخصم لهذا الصنف في نقطة البيع، ولا يدخل في خصم الفاتورة": "The POS shows no discount button for this item, and invoice discounts skip it",
+    "«:name» بسعر نهائي لا يقبل الخصم.": "“:name” has a final price and takes no discount."
 }

@@ -667,5 +667,14 @@
     "رقم الطلب لدى :x": ":x order number",
     "إلى حساب": "To account",
     "اكتب :x.": "Enter the :x.",
-    "المبلغ يغطي المطلوب كله. اكتب الجزء المدفوع بهذه الطريقة، ثم اختر طريقة الباقي.": "This amount covers the whole balance. Enter only the part paid this way, then choose the method for the rest."
+    "المبلغ يغطي المطلوب كله. اكتب الجزء المدفوع بهذه الطريقة، ثم اختر طريقة الباقي.": "This amount covers the whole balance. Enter only the part paid this way, then choose the method for the rest.",
+    "خصم مثبّت من الطلب": "Discount locked from the order",
+    "سعر نهائي لا يقبل الخصم": "Final price, no discount",
+    "سعر نهائي": "Final price",
+    "خصم على السطر": "Line discount",
+    "+ خصم": "+ Discount",
+    "اكتب نسبة الخصم من قيمة السطر — مثلًا 10 تعني 10%": "Enter the discount as a percentage of the line — 10 means 10%",
+    "أعلى من حدك :x% — يحتاج موافقة المدير": "Above your :x% limit — needs a manager's approval",
+    "تعديل الخصم": "Edit discount",
+    "حذف الخصم": "Remove discount"
 }

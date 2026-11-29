@@ -68,6 +68,9 @@ class SaleService
         if (! empty($data['enforce_discount_limit']) && ! $approval) {
             self::assertMinPrices(array_values($data['items']), $lines);
         }
+        if (! empty($data['enforce_discount_limit'])) {
+            self::assertNoDiscount(array_values($data['items']), $lines);
+        }
         if (($est->settings['block_below_cost'] ?? false) && ! $approval && PosApprovalService::limit($user) !== null) {
             // صافي سعر الوحدة بعد الخصومات (بدون الضريبة) ما ينزل تحت تكلفتها — المدير (بدون حد خصم) أو موافقته تتجاوزه
             foreach ($lines as $l) {
@@ -218,6 +221,16 @@ class SaleService
      * أقل سعر بيع للصنف: السعر المعدّل يدويًا أو بعد الخصم اليدوي لا ينزل تحته (لكل وحدة أساسية).
      * السعر الرسمي وقوائم الأسعار والعروض يضبطها المالك، فلا تُفحص.
      */
+    /** الصنف بسعر نهائي لا يقبل خصمًا يدويًا في نقطة البيع (العرض الترويجي التلقائي مستقل عنه) */
+    public static function assertNoDiscount(array $items, array $lines): void
+    {
+        foreach ($lines as $k => $l) {
+            if (($l['product']->no_discount ?? false) && (float) ($items[$k]['discount'] ?? 0) > 0.004) {
+                throw ValidationException::withMessages(['items' => __('«:name» بسعر نهائي لا يقبل الخصم.', ['name' => $l['name']])]);
+            }
+        }
+    }
+
     public static function assertMinPrices(array $items, array $lines): void
     {
         foreach ($lines as $k => $l) {

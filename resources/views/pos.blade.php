@@ -421,6 +421,8 @@
         <div id="onlineCard" class="hidden"></div>
     </dialog>
 
+    <div id="discMenu" role="menu" hidden class="fixed z-50 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
+
     {{-- أوامر البيع المؤكدة لفرع الصندوق: الأمر يُقفل هنا بكل بنوده أو بالبنود المختارة، والفاتورة تتبع الأمر --}}
     <dialog id="soDlg" class="m-auto w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="soTitle">
         <div class="mb-3 flex items-center justify-between gap-2">
@@ -692,7 +694,7 @@
         function applyInvDisc() {
             cart.forEach(l => l.idisc = 0);
             if (!invDisc || !cart.length) return;
-            const rows = cart.map(l => ({l, base: Math.max(0, l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0)), tot: line(l, false).total, r: (l.vat ?? VAT) / 100}));
+            const rows = cart.filter(l => !nodOf(l)).map(l => ({l, base: Math.max(0, l.qty * l.price - (l.discount || 0) - (promoFor(l)?.d || 0)), tot: line(l, false).total, r: (l.vat ?? VAT) / 100}));
             const T = rows.reduce((s, x) => s + x.tot, 0);
             if (T <= 0) return;
             if (invDisc.type === 'pct') { const pc = Math.min(100, invDisc.value); rows.forEach(x => x.l.idisc = r2(x.base * pc / 100)); return; }
@@ -1010,8 +1012,48 @@
         $('noteDel').addEventListener('click', () => { $('note').value = ''; syncNote(); });
         $('noteForm').addEventListener('submit', (e) => { e.preventDefault(); $('note').value = $('noteInput').value.trim(); $('noteDlg').close(); syncNote(); });
 
+        // خصم السطر زر: «+ خصم» يفتح لوحة الخصم (نسبة أو مبلغ)، والخصم المطبّق يفتح قائمة «تعديل / حذف».
+        // الصنف بسعر نهائي بلا زر، وسطر الطلب (أونلاين/أمر بيع) خصمه مثبّت يُعرض فقط
+        const nodOf = l => !!products.find(p => p.id === l.id)?.nod;
+        function discCell(l, i) {
+            const d = +l.discount || 0;
+            if (l.locked) return d > 0 ? `<span class="block text-center text-xs tabular-nums text-emerald-700 dark:text-emerald-400" title="${__('خصم مثبّت من الطلب')}">−${money(d)}</span>` : '';
+            if (nodOf(l)) return `<span class="block text-center text-[11px] text-slate-400" title="${__('سعر نهائي لا يقبل الخصم')}">${__('سعر نهائي')}</span>`;
+            if (!(d > 0)) return `<button type="button" data-disc="${i}" class="btn btn-ghost w-full !px-2 !py-1 text-xs text-slate-500" aria-label="${__('خصم على السطر')}">${__('+ خصم')}</button>`;
+            return `<button type="button" data-dmenu="${i}" aria-haspopup="menu" class="w-full whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">−${money(d)}${l.dtype === 'pct' ? ` <span class="font-normal">(${pctTxt(l.dval)}%)</span>` : ''}</button>`;
+        }
+        // النسبة تتبع الكمية والسعر، والصنف بسعر نهائي لا يحمل خصمًا
+        function discSync() { cart.forEach(l => { if (l.locked) return; if (nodOf(l)) { l.discount = 0; l.dtype = null; return; } if (l.dtype === 'pct') l.discount = r2(l.qty * l.price * Math.min(100, l.dval) / 100); }); }
+        function lineDisc(l) {
+            const b = () => l.qty * l.price;
+            openPad({title: __('خصم السطر — ') + l.name, seg: true, type: l.dtype || 'amt', value: l.discount ? String(l.dtype === 'pct' ? l.dval : l.discount) : '',
+                chips: t => t === 'pct' ? [5, 10, 15, 20, 25, 50].map(v => ({label: v + '%', value: v})) : [],
+                chipsHead: t => t === 'pct' ? __('نسب جاهزة') : '',
+                hint: t => t === 'pct' ? __('اكتب نسبة الخصم من قيمة السطر — مثلًا 10 تعني 10%') : __('اكتب مبلغ الخصم على هذا السطر بالريال'),
+                info: (t, v) => { const d = t === 'pct' ? b() * Math.min(100, Math.max(0, v)) / 100 : Math.min(Math.max(0, v), b());
+                    return `<div class="flex items-center justify-between"><span class="text-slate-500">${__('قيمة السطر')}</span><b>${sarHtml(b())}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">${__('الخصم')} ${pctBadge(pctOf(d, b()))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${__('بعد الخصم')}</span><b>${sarHtml(b() - d)}</b></div>`
+                        + (DISC_LIMIT !== null && (t === 'pct' ? v : pctOf(v, b())) > DISC_LIMIT + 0.005 ? `<div class="text-xs text-amber-700 dark:text-amber-400">${__('أعلى من حدك :x% — يحتاج موافقة المدير').replace(':x', pctTxt(DISC_LIMIT))}</div>` : ''); },
+                validate: (t, v) => !(v > 0) ? __('اكتب قيمة الخصم') : t === 'pct' && v > 100 ? __('النسبة لا تتجاوز 100%') : t === 'amt' && v > b() + 0.004 ? __('الخصم أكبر من قيمة السطر') : minErr(l, l.price, t === 'pct' ? r2(b() * v / 100) : v),
+                onOk: (t, v) => { const prev = {discount: l.discount, dtype: l.dtype, dval: l.dval}; Object.assign(l, {dtype: t, dval: v, discount: t === 'pct' ? r2(b() * v / 100) : v}); render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
+                onClear: l.discount ? () => dropDisc(l) : null});
+        }
+        function dropDisc(l) { Object.assign(l, {discount: 0, dtype: null, dval: null}); render(); }
+        // قائمة الخصم المطبّق: عنصر واحد عائم فوق السلة (لا تقصّه حاوية التمرير)
+        function discMenu(btn, l) {
+            const m = $('discMenu'), r = btn.getBoundingClientRect();
+            m.innerHTML = `<button type="button" role="menuitem" data-dm="edit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">${__('تعديل الخصم')}</button><button type="button" role="menuitem" data-dm="del" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40">${__('حذف الخصم')}</button>`;
+            m.hidden = false;
+            const w = m.offsetWidth, h = m.offsetHeight;
+            m.style.top = Math.min(innerHeight - h - 8, r.bottom + 4) + 'px';
+            m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+            m.onclick = e => { const a = e.target.closest('[data-dm]')?.dataset.dm; if (!a) return; m.hidden = true; a === 'edit' ? lineDisc(l) : dropDisc(l); };
+            m.querySelector('button').focus();
+        }
+        document.addEventListener('click', e => { const m = $('discMenu'); if (!m.hidden && !m.contains(e.target) && !e.target.closest('[data-dmenu]')) m.hidden = true; });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') $('discMenu').hidden = true; });
+        addEventListener('scroll', () => { $('discMenu').hidden = true; }, true);
         function render() {
-            soApply(); syncNote(); reprice(); renderApproval(); renderGoal();
+            soApply(); discSync(); syncNote(); reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
             const compact = $('cartBox').clientWidth < 768; // عرض الصفّين (@max-3xl): بلا عناوين أعمدة، فالخصم يُكتب في خانته
@@ -1039,7 +1081,7 @@
                         <input type="number" min="0.001" step="any" value="${l.qty}" ${l.track ? `readonly title="${__('الكمية = عدد القطع')}"` : `data-i="${i}" data-f="qty"${TOUCH ? ' readonly inputmode="none"' : ''}`} aria-label="${__('الكمية')}" class="w-full min-w-0 border-0 bg-transparent px-0 py-1 text-center tabular-nums focus:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none">
                         <button type="button" data-step="1" data-si="${i}" class="px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="${__('زيادة')}" ${l.track ? 'disabled' : ''}>+</button>
                     </div></td>
-                    <td><input type="number" min="0" step="0.01" value="${l.discount || ''}" data-i="${i}" data-f="discount"${TOUCH ? ' readonly inputmode="none"' : ''} aria-label="${__('الخصم')}" title="${__('الخصم')}" class="input !px-2 !py-1 tabular-nums @max-3xl:!px-1 @max-3xl:text-center" placeholder="${compact ? __('خصم') : '0'}"></td>
+                    <td>${discCell(l, i)}</td>
                     <td class="text-end font-semibold tabular-nums"><div class="pt-1">${money(line(l, false).total)}</div></td>
                     <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="${__('حذف')}" aria-label="${__('حذف')}">✕</button></td>
                 </tr>`).join('');
@@ -1414,7 +1456,7 @@
         }
         $('apDlg').addEventListener('close', () => {
             // ما تمت الموافقة: الخصم يرجع لقيمته قبل التعديل
-            if (apPending && cart[apPending.i]) { cart[apPending.i].discount = apPending.prev; render(); }
+            if (apPending && cart[apPending.i]) { const p = apPending.prev; Object.assign(cart[apPending.i], typeof p === 'object' && p ? p : {discount: p, dtype: null, dval: null}); render(); }
             apPending = null; focusScan();
         });
         $('apForm').addEventListener('submit', async e => {
@@ -2204,6 +2246,8 @@
         });
         $('dRel').addEventListener('click', e => { const b = e.target.closest('[data-rel]'); if (b) printFrame(b.dataset.rel); });
         $('cart').addEventListener('click', e => {
+            const dd = e.target.closest('[data-disc]'); if (dd) return cart[+dd.dataset.disc] && lineDisc(cart[+dd.dataset.disc]);
+            const dm = e.target.closest('[data-dmenu]'); if (dm) return cart[+dm.dataset.dmenu] && discMenu(dm, cart[+dm.dataset.dmenu]);
             const b = e.target.closest('[data-step]'); if (!b) return;
             const l = cart[+b.dataset.si]; if (!l || l.track) return;
             const before = snap(l);
@@ -2218,13 +2262,6 @@
             const l = cart[+inp.dataset.i]; if (!l) return;
             if (inp.dataset.f === 'qty') return openPad({title: __('الكمية — ') + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : __('اكتب الكمية'), onOk: (t, v) => setQty(l, v)});
             if (inp.dataset.f === 'price') return openPad({title: __('السعر — ') + l.name, value: money(l.price), unit: '⃁', validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : minErr(l, v, +l.discount || 0), onOk: (t, v) => setPrice(l, v)});
-            openPad({title: __('خصم السطر — ') + l.name, value: l.discount ? String(l.discount) : '', unit: '⃁',
-                hint: () => __('اكتب مبلغ الخصم على هذا السطر بالريال'),
-                info: (t, v) => { const b = l.qty * l.price, d = Math.min(Math.max(0, v), b);
-                    return `<div class="flex items-center justify-between"><span class="text-slate-500">${__('قيمة السطر')}</span><b>${sarHtml(b)}</b></div><div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span class="flex items-center gap-1.5">${__('الخصم')} ${pctBadge(pctOf(d, b))}</span><b>${sarHtml(d, '−')}</b></div><div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${__('بعد الخصم')}</span><b>${sarHtml(b - d)}</b></div>`; },
-                validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : v > l.qty * l.price + 0.004 ? __('الخصم أكبر من قيمة السطر') : minErr(l, l.price, v),
-                onOk: (t, v) => { const prev = l.discount; l.discount = v; render(); if (needsApproval()) askApproval(cart.indexOf(l), prev); },
-                onClear: l.discount ? () => { l.discount = 0; render(); } : null});
         });
         let tileCat = '', tileList = [];
         function renderTiles() {
