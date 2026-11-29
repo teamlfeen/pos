@@ -112,6 +112,26 @@ class ProductController extends Controller
         ]);
     }
 
+    /** تفاصيل الصنف في نافذة منبثقة (X-Peek)؛ الطلب العادي يفتح قائمة الأصناف مبحوثًا برقمه */
+    public function show(Request $request, Product $product): View|RedirectResponse
+    {
+        $u = $request->user();
+        abort_unless($product->establishment_id === $u->establishment_id, 404);
+        if (! $request->header('X-Peek')) {
+            return redirect()->route('products', ['q' => $product->sku]);
+        }
+        $product->load(['category', 'brand', 'barcodes', 'wholesaleItem', 'onlineItem', 'preferredSupplier', 'components',
+            'locations' => fn ($q) => $q->whereIn('locations.branch_id', $u->branchIds())->with('branch')]);
+        $since = now()->subDays(30);
+
+        return view('products._peek', [
+            'product' => $product,
+            'batches' => $product->track_batches ? $product->batches()->with('location.branch')->where('quantity', '>', 0)->orderByRaw('expires_on IS NULL')->orderBy('expires_on')->limit(6)->get() : collect(),
+            'sold' => (float) \App\Models\InvoiceItem::where('product_id', $product->id)->whereHas('invoice', fn ($q) => $q->where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->where('issued_at', '>=', $since))->sum('quantity'),
+            'lastSale' => \App\Models\Invoice::where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->whereHas('items', fn ($q) => $q->where('product_id', $product->id))->max('issued_at'),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('stock'), 403);

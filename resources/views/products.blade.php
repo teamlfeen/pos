@@ -42,7 +42,7 @@
                     $vStock = $isParent ? $product->variants->flatMap(fn ($v) => $v->locations)->groupBy('id')->map(fn ($g) => $g->sum('pivot.quantity')) : collect();
                     $vPrices = $isParent ? $product->variants->where('is_active', true)->pluck('price')->map(fn ($p) => (float) $p) : collect();
                 @endphp
-                <tr @class(['opacity-50' => ! $product->is_active])>
+                <tr @class(['cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40', 'opacity-50' => ! $product->is_active]) data-peek="{{ route('products.show', $product) }}">
                     <td class="min-w-52"><div class="flex items-start gap-3">
                         @php $img = $product->imageUrl(); @endphp
                         <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? __('تغيير الصورة') : __('إضافة صورة') }}" aria-label="{{ __('صورة :name', ['name' => $product->name]) }}">

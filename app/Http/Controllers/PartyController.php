@@ -165,6 +165,10 @@ class PartyController extends Controller
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $user = $request->user();
+        if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
+            return view('parties._peek', ['party' => $party->load('paymentMethods', 'addresses', 'group', 'priceList'), 'aging' => \App\Services\Aging::forParty($party),
+                'recent' => \App\Models\Invoice::where('party_id', $party->id)->whereIn('branch_id', $user->branchIds())->latest('issued_at')->latest('id')->limit(5)->get()]);
+        }
 
         $rows = PartyStatement::rows($party);
 

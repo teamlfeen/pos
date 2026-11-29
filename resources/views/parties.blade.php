@@ -75,10 +75,10 @@
             <tbody>
             @forelse ($parties as $party)
                 @php $over = $customer && (float) $party->credit_limit > 0 && $party->balance > $party->credit_limit; @endphp
-                <tr>
+                <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-peek="{{ route('parties.show', [$party, 'as' => $customer ? 'customer' : 'supplier']) }}">
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $party->code }}</td>
                     <td class="font-medium">
-                        <a href="{{ route('parties.show', $party) }}" class="hover:underline">{{ $party->name }}</a>
+                        <a href="{{ route('parties.show', $party) }}" data-peek-link class="hover:underline">{{ $party->name }}</a>
                         @if ($party->is_customer && $party->is_supplier)<span class="badge ms-1">{{ $customer ? __('ومورد') : __('وعميل') }}</span>@endif
                         @if ($customer && ($bd = $birthdays->get($party->id)))<span @class(['badge ms-1 whitespace-nowrap', 'badge-warn' => $bd['days'] === 0])>🎂 {{ $bdWhen($bd) }}{{ $bd['age'] ? ' · '.__(':age سنة', ['age' => $bd['age']]) : '' }}{{ $bd['greeted'] ? ' · ✓ '.__('تمت التهنئة') : '' }}</span>@endif
                         @if ($cfList = \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $customer ? 'customer' : 'supplier'), $party->custom_fields, true))<div class="mt-0.5 text-xs font-normal text-slate-500">{{ collect($cfList)->map(fn ($v, $k) => $k.': '.$v)->join(' · ') }}</div>@endif

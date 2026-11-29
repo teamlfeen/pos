@@ -20,8 +20,8 @@
             <thead><tr><th>{{ __('الرقم') }}</th><th>{{ __('التاريخ') }}</th><th>{{ __('النوع') }}</th><th>{{ __('العميل') }}</th><th>{{ __('الفرع / الصندوق') }}</th><th>{{ __('الكاشير') }}</th><th>{{ __('الدفع') }}</th><th>{{ __('الهيئة') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($invoices as $inv)
-                <tr>
-                    <td dir="ltr" class="whitespace-nowrap text-start font-medium"><a class="text-brand-600 hover:underline" href="{{ route('invoices.show', $inv) }}">{{ $inv->number }}</a></td>
+                <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-peek="{{ route('invoices.show', $inv) }}">
+                    <td dir="ltr" class="whitespace-nowrap text-start font-medium"><a class="text-brand-600 hover:underline" href="{{ route('invoices.show', $inv) }}" data-peek-link>{{ $inv->number }}</a></td>
                     <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $inv->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                     <td>@if ($inv->kind === 'credit_note')<span class="badge bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('مرتجع') }}</span>@elseif ($inv->kind === 'prepayment')<span class="badge whitespace-nowrap bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">{{ __('دفعة مقدمة') }}</span>@elseif ($inv->kind === 'prepayment_refund')<span class="badge whitespace-nowrap bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">{{ __('رد دفعة مقدمة') }}</span>@else<span class="badge bg-slate-100 dark:bg-slate-800">{{ $inv->type === 'standard' ? __('ضريبية') : __('مبسطة') }}</span>@endif @if ($inv->offline_at)<span class="badge whitespace-nowrap border border-slate-300 dark:border-slate-600" title="{{ __('بِيعت دون اتصال') }}">{{ __('بدون اتصال') }}</span>@endif</td>
                     <td>{{ $inv->buyer_name ?? __('عميل نقدي') }}</td>

@@ -67,6 +67,9 @@ class InvoiceController extends Controller
     public function show(Request $request, Invoice $invoice): View
     {
         $this->authorizeInvoice($request, $invoice);
+        if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
+            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice'), 'view' => \App\Support\InvoiceView::data($invoice)]);
+        }
         $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');

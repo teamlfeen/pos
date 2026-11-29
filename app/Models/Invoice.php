@@ -32,6 +32,22 @@ class Invoice extends Model
     ];
 
     /** @return array{0:string,1:string} [التسمية، كلاس الشارة] */
+    /** شارة الاستحقاق للفاتورة الآجلة غير المسددة: [tone, نص] أو null */
+    public function dueBadge(): ?array
+    {
+        if (! $this->due_date || (float) $this->total - (float) $this->paid <= 0.004) {
+            return null;
+        }
+        $left = (int) now(config('app.display_timezone'))->startOfDay()->diffInDays(\Carbon\Carbon::parse($this->due_date->toDateString(), config('app.display_timezone')), false);
+
+        return match (true) {
+            $left < 0 => ['bad', __('متأخرة :days يوم', ['days' => -$left])],
+            $left === 0 => ['warn', __('تستحق اليوم')],
+            $left <= 7 => ['warn', __('تستحق بعد :days يوم', ['days' => $left])],
+            default => [null, __('تستحق :date', ['date' => $this->due_date->format('Y-m-d')])],
+        };
+    }
+
     public function zatcaBadge(): array
     {
         [$label, $tone] = self::ZATCA_STATUSES[$this->zatca_status ?? 'not_applicable'] ?? [$this->zatca_status, ''];
