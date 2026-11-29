@@ -22,6 +22,7 @@
     .c { text-align: center; }
     .b { font-weight: bold; }
     .lg { font-size: 1.35em; }
+    @unless ($forPdf) @media print { .coupon { break-before: page; } .cutline { display: none; } } @endunless
     hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
     table { width: 100%; border-collapse: collapse; }
     td { padding: 1px 0; vertical-align: top; }
@@ -114,10 +115,16 @@
     @if ($taxFree)<div class="c" style="font-size:.85em">امسح الرمز لعرض الفاتورة</div>@endif
     <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
     @if ($terms['footer'])<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
-    {{-- القسائم الصادرة مع الفاتورة: تُطبع تلقائيًا بعدها مفصولة بخط قص --}}
+    @if ($terms['thermal'] && $terms['terms'])
+        <hr>
+        <div style="font-size:0.9em"><b>الشروط والأحكام</b>
+            @foreach ($terms['terms'] as $i => $t)<div style="margin-top:2px">{{ $i + 1 }}. @if ($t['title'])<b>{{ $t['title'] }}:</b> @endif{{ $t['text'] }}</div>@endforeach
+        </div>
+    @endif
+    {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}
     @foreach ($coupons ?? [] as $cp)
-        <div class="c" style="margin:8px 0 4px;letter-spacing:2px;font-size:.85em">✂ - - - - - - - - - - - - - - - -</div>
-        <div style="border:1.5px dashed #000;border-radius:3mm;padding:2.5mm">
+        <div class="c cutline" style="margin:8px 0 4px;letter-spacing:2px;font-size:.85em">✂ - - - - - - - - - - - - - - - -</div>
+        <div class="coupon" style="border:1.5px dashed #000;border-radius:3mm;padding:2.5mm">
             <div class="c b">{{ $est->name }}</div>
             <div class="c b" style="font-size:1.1em;margin-top:2px">{{ $cp['title'] }}</div>
             <div class="c b" style="font-size:1.9em;margin:3px 0" dir="ltr">{!! $amt($cp['amount'], 18, true) !!}</div>
@@ -130,12 +137,6 @@
             <div class="c" style="font-size:.85em">تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا. امسح الرمز لمعرفة الرصيد.</div>
         </div>
     @endforeach
-    @if ($terms['thermal'] && $terms['terms'])
-        <hr>
-        <div style="font-size:0.9em"><b>الشروط والأحكام</b>
-            @foreach ($terms['terms'] as $i => $t)<div style="margin-top:2px">{{ $i + 1 }}. @if ($t['title'])<b>{{ $t['title'] }}:</b> @endif{{ $t['text'] }}</div>@endforeach
-        </div>
-    @endif
 </div>
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>
