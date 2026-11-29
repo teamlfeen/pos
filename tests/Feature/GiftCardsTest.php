@@ -214,4 +214,30 @@ class GiftCardsTest extends TestCase
             $this->actingAs($cashier)->post(route('gift-cards.cancel', $card), ['note' => 'x'])->assertForbidden();
         }
     }
+
+    public function test_validity_choice_presets_custom_date_and_no_expiry(): void
+    {
+        // الافتراضي من الإعدادات (12 شهرًا)
+        $this->assertSame('2027-11-25', $this->sell(100)->expires_on->toDateString());
+        $this->assertSame('2027-11-25', $this->sell(100, ['validity' => ''])->expires_on->toDateString());
+        // مدة جاهزة
+        $this->assertSame('2027-05-25', $this->sell(100, ['validity' => '6'])->expires_on->toDateString());
+        $this->assertSame('2028-11-25', $this->sell(100, ['validity' => '24'])->expires_on->toDateString());
+        // بدون انتهاء رغم أن الافتراضي 12 شهرًا
+        $this->assertNull($this->sell(100, ['validity' => 'none'])->expires_on);
+        // تاريخ محدد: مطلوب ومستقبلي
+        $this->actingAs($this->owner)->post(route('gift-cards.store'), ['amount' => 100, 'cash_register_id' => $this->register->id, 'method' => 'cash', 'validity' => 'custom'])
+            ->assertSessionHasErrors('expires_on');
+        $this->assertSame('2026-12-31', $this->sell(100, ['validity' => 'custom', 'expires_on' => '2026-12-31'])->expires_on->toDateString());
+        // التاريخ المرسل مباشرة (عملاء قدامى) ما زال يُقبل
+        $this->assertSame('2027-01-15', $this->sell(100, ['expires_on' => '2027-01-15'])->expires_on->toDateString());
+        $this->actingAs($this->owner)->post(route('gift-cards.store'), ['amount' => 100, 'cash_register_id' => $this->register->id, 'method' => 'cash', 'validity' => '7'])
+            ->assertSessionHasErrors('validity');
+        // القسيمة الترويجية بالخيار نفسه
+        $this->actingAs($this->owner)->post(route('gift-cards.promo'), ['amount' => 50, 'note' => 'حملة', 'validity' => '3'])->assertSessionHasNoErrors();
+        $this->assertSame('2027-02-25', GiftCard::latest('id')->first()->expires_on->toDateString());
+        // النافذة: قائمة المدد وآخرها «تاريخ محدد»
+        $this->actingAs($this->owner)->get(route('gift-cards.index'))->assertOk()
+            ->assertSeeInOrder(['name="validity"', 'الافتراضي (12 شهرًا)', '6 أشهر', 'سنتان', 'بدون انتهاء', 'تاريخ محدد…'], false);
+    }
 }

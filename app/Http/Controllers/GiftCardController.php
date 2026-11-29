@@ -87,8 +87,8 @@ class GiftCardController extends Controller
             'quantity' => ['nullable', 'integer', 'min:1', 'max:100'],
             ...$this->holderRules($u),
             ...$this->payRules($request),
-        ], ['reference.required_if' => __('اكتب رقم التحويل.')], ['amount' => __('قيمة البطاقة'), 'expires_on' => __('تاريخ الصلاحية')]);
-        $cards = $this->service->sell($this->register($data), $data, $u);
+        ], ['reference.required_if' => __('اكتب رقم التحويل.'), 'expires_on.required_if' => __('اختر تاريخ انتهاء الصلاحية.')], ['amount' => __('قيمة البطاقة'), 'expires_on' => __('تاريخ الصلاحية')]);
+        $cards = $this->service->sell($this->register($data), $this->service->resolveValidity($data), $u);
 
         return $this->issued($cards, 'sold');
     }
@@ -103,8 +103,8 @@ class GiftCardController extends Controller
             'branch_id' => ['nullable', Rule::in($u->branchIds())],
             'note' => ['required', 'string', 'max:255'],
             ...$this->holderRules($u),
-        ], [], ['amount' => __('قيمة القسيمة'), 'note' => __('سبب الإصدار'), 'expires_on' => __('تاريخ الصلاحية')]);
-        $cards = $this->service->issuePromo($u->establishment, $data['branch_id'] ?? null, $data, $u);
+        ], ['expires_on.required_if' => __('اختر تاريخ انتهاء الصلاحية.')], ['amount' => __('قيمة القسيمة'), 'note' => __('سبب الإصدار'), 'expires_on' => __('تاريخ الصلاحية')]);
+        $cards = $this->service->issuePromo($u->establishment, $data['branch_id'] ?? null, $this->service->resolveValidity($data), $u);
 
         return $this->issued($cards, 'issued');
     }
@@ -272,7 +272,8 @@ class GiftCardController extends Controller
             'recipient_name' => ['nullable', 'string', 'max:255'],
             'recipient_phone' => ['nullable', 'string', 'max:30'],
             'message' => ['nullable', 'string', 'max:255'],
-            'expires_on' => ['nullable', 'date', 'after:today'],
+            'validity' => ['nullable', Rule::in([...array_map('strval', GiftCardService::VALIDITY_MONTHS), 'none', 'custom'])],
+            'expires_on' => ['nullable', 'date', 'after:today', 'required_if:validity,custom'],
         ];
     }
 

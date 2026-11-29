@@ -6939,5 +6939,16 @@
     "مداوم": "On duty",
     "لم يبدأ دوامه": "Shift not started",
     "راحة أسبوعية": "Weekly off",
-    "الحساب:": "Account:"
+    "الحساب:": "Account:",
+    "الافتراضي (:months شهرًا)": "Default (:months months)",
+    "الافتراضي (بدون انتهاء)": "Default (no expiry)",
+    "3 أشهر": "3 months",
+    "6 أشهر": "6 months",
+    "3 سنوات": "3 years",
+    "تاريخ محدد…": "Specific date…",
+    "تاريخ انتهاء الصلاحية": "Expiry date",
+    "اختر تاريخ انتهاء الصلاحية.": "Choose the expiry date.",
+    "المُهدى إليه": "Recipient",
+    "القسيمة": "Voucher",
+    "مبلغ آخر": "Other amount"
 }

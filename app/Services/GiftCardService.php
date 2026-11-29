@@ -129,6 +129,26 @@ class GiftCardService
         return $card;
     }
 
+    /** مدد الصلاحية الجاهزة في نافذتي الإصدار (بالأشهر)، ثم «بدون انتهاء» و«تاريخ محدد» */
+    public const VALIDITY_MONTHS = [3, 6, 12, 24, 36];
+
+    /**
+     * يحوّل اختيار الصلاحية (validity) إلى expires_on أو no_expiry:
+     * فارغ = الافتراضي من الإعدادات (أو expires_on إن أُرسل)، وعدد = أشهر من اليوم، وnone = بدون انتهاء، وcustom = التاريخ المكتوب
+     */
+    public function resolveValidity(array $d): array
+    {
+        $v = (string) ($d['validity'] ?? '');
+        if ($v === 'none') {
+            return ['expires_on' => null, 'no_expiry' => true] + $d;
+        }
+        if (ctype_digit($v)) {
+            return ['expires_on' => now($this->tz())->addMonthsNoOverflow((int) $v)->toDateString()] + $d;
+        }
+
+        return $d; // الافتراضي (أو تاريخ أُرسل مباشرة) و«تاريخ محدد»
+    }
+
     private function newCard(Establishment $est, ?int $branchId, string $type, float $amount, array $d, User $user, array $extra = []): GiftCard
     {
         $months = (int) self::settings($est)['validity_months'];
@@ -140,7 +160,7 @@ class GiftCardService
             'type' => $type, 'status' => 'active', 'initial_amount' => $amount, 'balance' => $amount,
             'party_id' => $party?->id, 'recipient_name' => $d['recipient_name'] ?? $party?->name, 'recipient_phone' => $d['recipient_phone'] ?? $party?->phone,
             'message' => $d['message'] ?? null,
-            'expires_on' => $d['expires_on'] ?? ($months > 0 ? now($this->tz())->addMonthsNoOverflow($months)->toDateString() : null),
+            'expires_on' => ! empty($d['no_expiry']) ? null : ($d['expires_on'] ?? ($months > 0 ? now($this->tz())->addMonthsNoOverflow($months)->toDateString() : null)),
             'user_id' => $user->id, ...$extra,
         ]);
     }

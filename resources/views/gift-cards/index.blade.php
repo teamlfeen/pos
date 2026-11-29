@@ -60,25 +60,30 @@
     </div>
 
     <x-form-dialog id="dlg-sell" :label="__('بطاقة هدية')" :action="route('gift-cards.store')" wide>
+        <div class="fd-sec">{{ __('البطاقة') }}</div>
         <div class="sm:col-span-2"><label class="label">{{ __('القيمة') }}</label>
             <div class="flex flex-wrap gap-2">
                 @foreach ([50, 100, 200, 300, 500, 1000] as $v)<button type="button" class="btn btn-ghost tabular-nums" onclick="this.closest('form').amount.value={{ $v }}">{{ $v }}</button>@endforeach
-                <input name="amount" type="number" step="0.01" min="1" max="{{ \App\Services\GiftCardService::MAX_AMOUNT }}" class="input !w-36 text-lg" required dir="ltr" value="{{ old('amount') }}" aria-label="{{ __('القيمة') }}">
+                <input name="amount" type="number" step="0.01" min="1" max="{{ \App\Services\GiftCardService::MAX_AMOUNT }}" class="input !w-36 text-lg" required dir="ltr" value="{{ old('amount') }}" placeholder="{{ __('مبلغ آخر') }}" aria-label="{{ __('القيمة') }}">
             </div></div>
         <div><label class="label" for="sl-qty">{{ __('عدد البطاقات') }}</label><input id="sl-qty" name="quantity" type="number" min="1" max="100" value="{{ old('quantity', 1) }}" class="input" dir="ltr"><div class="mt-1 text-xs text-slate-500">{{ __('أكثر من بطاقة = إصدار واحد يُطبع معًا (هدايا موظفين، شركات).') }}</div></div>
-        <div><label class="label" for="sl-exp">{{ __('صالحة حتى') }}</label><input id="sl-exp" name="expires_on" type="date" class="input" min="{{ now()->addDay()->toDateString() }}" value="{{ old('expires_on') }}"><div class="mt-1 text-xs text-slate-500">{{ $settings['validity_months'] ? __('فارغ = :months شهر من اليوم', ['months' => $settings['validity_months']]) : __('فارغ = بدون انتهاء') }}</div></div>
+        @include('gift-cards.validity', ['px' => 'sl'])
+        <div class="fd-sec">{{ __('المُهدى إليه') }}</div>
         @include('gift-cards.holder', ['px' => 'sl'])
+        <div class="fd-sec">{{ __('الدفع') }}</div>
         @include('partials.pay-fields', ['prefix' => 'sl'])
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يدخل المبلغ الصندوق كالتزام (2109) بدون فاتورة ضريبية — البطاقة قسيمة متعددة الأغراض، والضريبة تُحسب على فاتورة المشتريات عند استخدامها.') }}</p>
     </x-form-dialog>
 
     @can('price-override')
         <x-form-dialog id="dlg-promo" :label="__('قسائم ترويجية')" :action="route('gift-cards.promo')" wide>
+            <div class="fd-sec">{{ __('القسيمة') }}</div>
             <div><label class="label" for="pr-amount">{{ __('قيمة القسيمة') }}</label><input id="pr-amount" name="amount" type="number" step="0.01" min="1" class="input text-lg" required dir="ltr"></div>
             <div><label class="label" for="pr-qty">{{ __('العدد') }}</label><input id="pr-qty" name="quantity" type="number" min="1" max="500" value="1" class="input" dir="ltr"></div>
             <div><label class="label" for="pr-branch">{{ __('الفرع') }}</label><select id="pr-branch" name="branch_id" class="input"><option value="">{{ __('كل الفروع (المنشأة)') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}</option>@endforeach</select></div>
-            <div><label class="label" for="pr-exp">{{ __('صالحة حتى') }}</label><input id="pr-exp" name="expires_on" type="date" class="input" min="{{ now()->addDay()->toDateString() }}"></div>
+            @include('gift-cards.validity', ['px' => 'pr'])
             <div class="sm:col-span-2"><label class="label" for="pr-note">{{ __('سبب الإصدار') }}</label><input id="pr-note" name="note" class="input" required maxlength="255" placeholder="{{ __('مثال: حملة اليوم الوطني، تعويض عميل عن تأخير طلب') }}"></div>
+            <div class="fd-sec">{{ __('المُهدى إليه') }}</div>
             @include('gift-cards.holder', ['px' => 'pr'])
             <p class="text-xs text-slate-500 sm:col-span-2">{{ __('بدون قبض: تُقيَّد مصروف قسائم ترويجية (5224) مقابل الالتزام. القسيمة التي تنتهي دون استخدام تعكس المصروف، ولا يُرد رصيدها نقدًا.') }}</p>
         </x-form-dialog>
