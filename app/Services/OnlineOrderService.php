@@ -134,18 +134,20 @@ class OnlineOrderService
 
     public function accept(OnlineOrder $order, User $user): OnlineOrder
     {
-        return $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) {
+        return $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) use ($user) {
             $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
             $o->accepted_at = now();
+            app(RestaurantOrders::class)->fromOnline($o, $user); // فرع مطعم: يصل المطبخ عند القبول
         });
     }
 
     public function ready(OnlineOrder $order, User $user): OnlineOrder
     {
-        return $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) {
+        return $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) use ($user) {
             if ($o->status === 'new') {
                 $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
                 $o->accepted_at = now();
+                app(RestaurantOrders::class)->fromOnline($o, $user);
             }
             $o->ready_at = now();
         });
@@ -302,6 +304,7 @@ class OnlineOrderService
 
         return $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
+            app(RestaurantOrders::class)->cancelOnline($o, $user);
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
@@ -339,6 +342,7 @@ class OnlineOrderService
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
+            app(RestaurantOrders::class)->closeOnline($locked, $invoice, $cashier);
             Alerts::forget($cashier);
 
             return $invoice;

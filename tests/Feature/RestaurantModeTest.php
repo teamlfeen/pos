@@ -9,6 +9,8 @@ use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PartyAddress;
 use App\Models\Plan;
@@ -489,6 +491,49 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $other->branch_id, 'product_id' => $this->burger->id, 'sold_out' => true])->assertNotFound();
         $foreign = Product::where('establishment_id', '!=', $this->owner->establishment_id)->first();
         $this->actingAs($this->owner)->postJson(route('kitchen.sold-out'), ['branch' => $branch, 'product_id' => $foreign->id, 'sold_out' => true])->assertNotFound();
+    }
+
+    public function test_online_orders_reach_the_kitchen_when_accepted_and_close_with_their_invoice(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'food-shop', 'name' => 'مطعم أونلاين', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
+        $place = fn (string $how) => OnlineOrder::where('number', $this->postJson(route('store.order', $store->slug), [
+            'name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => $how, 'consent' => 1, 'address' => 'حي الياسمين، شارع 5',
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 2]],
+        ])->assertCreated()->json('number'))->firstOrFail();
+
+        // التوصيل: القبول يرسله إلى المطبخ ببيانات العميل، ولا يظهر في «الطاولات»
+        $online = $place('delivery');
+        $this->assertSame(0, $this->tickets()->count());
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$online, 'accept']))->assertRedirect();
+        $order = RestaurantOrder::where('online_order_id', $online->id)->firstOrFail();
+        $this->assertSame(['delivery', 'open', '0551112233', 'حي الياسمين، شارع 5'], [$order->service, $order->status, $order->delivery['phone'], $order->delivery['address']]);
+        $this->assertStringContainsString($online->number, $order->notes);
+        $this->assertSame([2.0, 'برجر لحم'], [(float) $this->ticketItems()[0]['qty'], $this->ticketItems()[0]['name']]);
+        $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertJsonCount(0, 'orders');
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 1]], ['service' => 'delivery', 'table_id' => null], $order)->assertUnprocessable();
+
+        // الفاتورة تغلقه وتحمل رقمه
+        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $online), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 200]]])->assertCreated();
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame($order->id, Invoice::findOrFail($order->invoice_id)->restaurant_order_id);
+        $this->assertSame(1, $this->tickets()->count());
+
+        // الإلغاء بعد القبول يُلغي ما في المطبخ بتذكرة
+        $pickup = $place('pickup');
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$pickup, 'accept']))->assertRedirect();
+        $this->assertSame('takeaway', RestaurantOrder::where('online_order_id', $pickup->id)->value('service'));
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$pickup, 'cancel']), ['reason' => 'نفدت الكمية'])->assertRedirect();
+        $this->assertSame('cancelled', RestaurantOrder::where('online_order_id', $pickup->id)->value('status'));
+        $this->assertTrue((bool) ($this->ticketItems()[0]['void'] ?? false));
+
+        // فاتورة مباشرة قبل القبول: يصل المطبخ ويُغلق معًا
+        $direct = $place('pickup');
+        $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $direct), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 200]]])->assertCreated();
+        $this->assertSame('paid', RestaurantOrder::where('online_order_id', $direct->id)->value('status'));
+        $this->assertSame(4, $this->tickets()->count());
     }
 
     public function test_a_sold_out_item_cannot_be_ordered_until_tomorrow(): void

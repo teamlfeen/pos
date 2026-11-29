@@ -2,14 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
+use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
+use App\Models\StoreIntegration;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Support\Addons;
@@ -26,9 +29,60 @@ class RestaurantOrders
     /** نقطة البيع بوضع المطعم: الإضافة مفعّلة ونشاط فرع الصندوق «مطاعم» */
     public static function on(CashRegister $register): bool
     {
-        $branch = $register->branch;
+        return self::branchOn($register->branch);
+    }
 
+    public static function branchOn(Branch $branch): bool
+    {
         return Addons::on($branch->establishment, 'restaurant') && $branch->activity?->mode === 'restaurant';
+    }
+
+    /**
+     * طلب المتجر الإلكتروني (أو تطبيق توصيل) يُقبل في فرع مطعم: طلب مطعم مربوط به (سفري أو توصيل ببيانات العميل)
+     * وتذكرة مطبخ بكل أصنافه. لا يظهر في «الطاولات» لأن تحصيله من شاشة الطلبات الإلكترونية.
+     */
+    public function fromOnline(OnlineOrder $online, ?User $user): ?RestaurantOrder
+    {
+        $online->loadMissing('branch.establishment', 'branch.activity', 'items');
+        if (! self::branchOn($online->branch) || RestaurantOrder::query()->where('online_order_id', $online->id)->exists()) {
+            return null;
+        }
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->utc();
+        $last = (int) RestaurantOrder::query()->where('branch_id', $online->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
+        $source = $online->source ? (StoreIntegration::PROVIDERS[$online->source] ?? $online->source).' '.$online->external_number : null;
+        $order = new RestaurantOrder([
+            'establishment_id' => $online->establishment_id, 'branch_id' => $online->branch_id, 'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open',
+            'service' => $online->fulfilment === 'delivery' ? 'delivery' : 'takeaway', 'party_id' => $online->party_id, 'online_order_id' => $online->id,
+            'delivery' => $online->fulfilment === 'delivery' ? array_filter(['name' => $online->customer_name, 'phone' => $online->customer_phone !== '-' ? $online->customer_phone : null, 'address' => $online->address]) ?: null : null,
+            'notes' => mb_substr(implode(' — ', array_filter([__('طلب إلكتروني :n', ['n' => $online->number]), $source, $online->fulfilment === 'pickup' ? __('استلام من الفرع') : null, $online->notes])), 0, 500),
+            'total' => (float) $online->total, 'revision' => 1,
+        ]);
+        [$items, $ticketLines] = $this->diff($online->establishment_id, [], $online->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => (float) $i->quantity])->all());
+        $order->items = $items;
+        $order->save();
+        $this->ticket($order, $ticketLines, $user);
+
+        return $order;
+    }
+
+    /** فاتورة الطلب الإلكتروني تُغلق طلب المطعم المربوط به (وإن فُوتر قبل قبوله يصل المطبخ الآن) */
+    public function closeOnline(OnlineOrder $online, Invoice $invoice, ?User $user): void
+    {
+        $order = RestaurantOrder::query()->where('online_order_id', $online->id)->lockForUpdate()->first() ?? $this->fromOnline($online, $user);
+        if (! $order || $order->status !== 'open') {
+            return;
+        }
+        $order->fill(['status' => 'paid', 'invoice_id' => $invoice->id, 'paid' => (float) $invoice->total, 'total' => (float) $invoice->total, 'closed_at' => now(), 'revision' => $order->revision + 1])->save();
+        $this->stamp($invoice, $order);
+    }
+
+    /** إلغاء الطلب الإلكتروني يُلغي طلب المطعم المربوط به، وما وصل المطبخ يُلغى بتذكرة */
+    public function cancelOnline(OnlineOrder $online, ?User $user): void
+    {
+        $order = RestaurantOrder::query()->where(['online_order_id' => $online->id, 'status' => 'open'])->first();
+        if ($order) {
+            $this->cancel($order, $user);
+        }
     }
 
     /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
@@ -38,6 +92,7 @@ class RestaurantOrders
             if ($order) {
                 $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
                 $this->assertOpen($order, $data['revision'] ?? null);
+                $this->assertLocal($order);
             }
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data);
@@ -59,6 +114,7 @@ class RestaurantOrders
             $order = ! empty($data['order_id']) ? RestaurantOrder::query()->lockForUpdate()->findOrFail($data['order_id']) : null;
             if ($order) {
                 $this->assertOpen($order, $data['revision'] ?? null);
+                $this->assertLocal($order);
             }
             if (! empty($data['split'])) {
                 $order ?? throw ValidationException::withMessages(['order' => __('تقسيم الحساب يكون لطلب محفوظ. أرسله إلى المطبخ أولًا.')]);
@@ -130,7 +186,7 @@ class RestaurantOrders
 
     /** إلغاء الطلب المفتوح: ما وصل المطبخ يُلغى بتذكرة، والطاولة تفرغ */
     /** @return list<KitchenTicket> */
-    public function cancel(RestaurantOrder $order, User $user, ?int $revision = null): array
+    public function cancel(RestaurantOrder $order, ?User $user, ?int $revision = null): array
     {
         return DB::transaction(function () use ($order, $user, $revision) {
             $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
@@ -240,6 +296,14 @@ class RestaurantOrders
         }
     }
 
+    /** طلب المتجر الإلكتروني يُعدَّل ويُحصَّل من شاشة الطلبات الإلكترونية لا من نقطة البيع */
+    private function assertLocal(RestaurantOrder $order): void
+    {
+        if ($order->online_order_id) {
+            throw ValidationException::withMessages(['order' => __('هذا طلب إلكتروني. يُحصَّل من «طلبات المتجر الإلكتروني».')]);
+        }
+    }
+
     private function assertOpen(RestaurantOrder $order, ?int $revision): void
     {
         if ($order->status !== 'open') {
@@ -310,7 +374,7 @@ class RestaurantOrders
      *
      * @return list<KitchenTicket>
      */
-    private function ticket(RestaurantOrder $order, array $lines, User $user): array
+    private function ticket(RestaurantOrder $order, array $lines, ?User $user): array
     {
         if (! $lines) {
             return [];
@@ -335,7 +399,7 @@ class RestaurantOrders
         foreach ($groups as $sid => $g) {
             $tickets[] = KitchenTicket::create([
                 'establishment_id' => $order->establishment_id, 'branch_id' => $order->branch_id, 'restaurant_order_id' => $order->id,
-                'kitchen_station_id' => $sid ?: null, 'seq' => $seq, 'items' => $g['items'], 'user_id' => $user->id,
+                'kitchen_station_id' => $sid ?: null, 'seq' => $seq, 'items' => $g['items'], 'user_id' => $user?->id,
             ]);
         }
 

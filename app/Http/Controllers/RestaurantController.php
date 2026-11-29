@@ -27,7 +27,7 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, $request->integer('register'));
         $orders = RestaurantOrder::with('diningTable:id,name', 'user:id,name', 'party:id,name')
-            ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->orderBy('created_at')->get();
+            ->where(['branch_id' => $register->branch_id, 'status' => 'open'])->whereNull('online_order_id')->orderBy('created_at')->get();
 
         return response()->json([
             'tables' => DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->orderBy('sort')->orderBy('id')

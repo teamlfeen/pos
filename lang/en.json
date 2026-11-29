@@ -6483,5 +6483,7 @@
     "عنوان التوصيل (الحي، الشارع، علامة مميزة)": "Delivery address (district, street, landmark)",
     "إذا تُرك فارغًا يُؤخذ عنوان التوصيل الافتراضي من ملف العميل": "If left empty, the customer's default delivery address is used",
     "تعليم صنف نفد من المطبخ: لا يُطلب في الفرع حتى نهاية اليوم": "Mark an item sold out from the kitchen: it cannot be ordered in this branch until the end of the day",
-    "الصنف النافد يظهر معطّلًا في نقطة البيع وتطبيق النادل، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.": "A sold-out item is disabled in the POS and the waiter app and cannot be ordered in this branch until the end of the day, then it becomes available again automatically."
+    "الصنف النافد يظهر معطّلًا في نقطة البيع وتطبيق النادل، ولا يُطلب في هذا الفرع حتى نهاية اليوم، ثم يعود متاحًا تلقائيًا.": "A sold-out item is disabled in the POS and the waiter app and cannot be ordered in this branch until the end of the day, then it becomes available again automatically.",
+    "طلب إلكتروني :n": "Online order :n",
+    "هذا طلب إلكتروني. يُحصَّل من «طلبات المتجر الإلكتروني».": "This is an online order. Collect it from «Online store orders»."
 }
