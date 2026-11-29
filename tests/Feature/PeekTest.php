@@ -66,4 +66,18 @@ class PeekTest extends TestCase
         $other = User::where('email', 'restaurant@sabeel.test')->first();
         $this->actingAs($other)->get(route('products.show', $p), ['X-Peek' => '1'])->assertNotFound();
     }
+
+    public function test_tab_title_is_the_store_name_and_icon_is_its_logo_or_initial(): void
+    {
+        $est = $this->owner->establishment;
+        $name = $est->brand_name ?: $est->name;
+        $this->actingAs($this->owner)->get(route('invoices.index'))->assertSee('<title>'.e($name).'</title>', false)->assertDontSee('brand/favicon.png')->assertSee('data:image/svg+xml', false);
+        $this->actingAs($this->owner)->get(route('brand.logo'))->assertNotFound();
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/x.png', 'png');
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/x.png']])]);
+        $this->actingAs($this->owner->fresh())->get(route('invoices.index'))->assertSee(route('brand.logo'), false);
+        $this->actingAs($this->owner->fresh())->get(route('brand.logo'))->assertOk()->assertHeader('Content-Type', 'image/png');
+    }
 }

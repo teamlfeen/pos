@@ -1,14 +1,21 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
-    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
+    {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
+    @php
+        $estLogoPath = auth()->user()?->establishment?->settings['invoice']['logo'] ?? null;
+        $estLogo = $estLogoPath ? route('brand.logo', ['v' => substr(md5($estLogoPath), 0, 8)]) : null;
+        $estInitial = mb_substr(auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')), 0, 1);
+        $letterIcon = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" fill="#fff" text-anchor="middle">'.e($estInitial).'</text></svg>');
+    @endphp
+    <link rel="icon" href="{{ $estLogo ?? $letterIcon }}">
+    @if ($estLogo)<link rel="apple-touch-icon" href="{{ $estLogo }}">@endif
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
     @php $storeName = auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')); @endphp
-    <title>{{ $title ?? __('لوحة التحكم') }} — {{ $storeName }}</title>
+    <title>{{ $storeName }}</title>
     <script>
         // قبل الرسم عشان ما يومض الوضع الفاتح
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -147,7 +154,7 @@
     <div class="side-rail shrink-0 print:hidden">
     <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
-            <x-brand-mark class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand" />
+            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="size-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain dark:border-slate-700">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
                 @if ($u->establishment?->brand_name && $u->establishment->brand_name !== $u->establishment->name)<div class="truncate text-xs text-slate-500">{{ $u->establishment->name }}</div>@endif

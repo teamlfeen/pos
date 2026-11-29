@@ -165,6 +165,7 @@ Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware(
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+    Route::get('/brand-logo', [UserPreferenceController::class, 'brandLogo'])->name('brand.logo');
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');

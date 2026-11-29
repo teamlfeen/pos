@@ -39,4 +39,15 @@ class UserPreferenceController extends Controller
 
         return back();
     }
+
+    /** شعار المنشأة (المرفوع في إعدادات الفاتورة) لأيقونة التبويب والقائمة الجانبية */
+    public function brandLogo(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $path = $request->user()->establishment?->settings['invoice']['logo'] ?? null;
+        abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
+
+        return response(\Illuminate\Support\Facades\Storage::disk('local')->get($path), 200, [
+            'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
 }
