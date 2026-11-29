@@ -33,9 +33,10 @@ class ApplePass
             $c['holder'] ? ['key' => 'holder', 'label' => $c['kind'] === 'gift' ? __('المستلم') : __('العميل'), 'value' => $c['holder']] : null,
             $c['points_value'] !== null ? ['key' => 'value', 'label' => __('قيمة النقاط'), ...$money($c['points_value'])] : null,
         ]));
+        // حقل التاريخ مع dateStyle يجب أن يكون تاريخًا ووقتًا كاملين (ISO 8601)، وإلا رفض الآيفون البطاقة كلها
         $auxiliary = array_values(array_filter([
             $c['kind'] === 'gift' || $c['points'] !== null ? ['key' => 'number', 'label' => $c['kind'] === 'gift' ? __('رقم البطاقة') : __('رقم العميل'), 'value' => $c['display_code']] : null,
-            $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->toDateString(), 'dateStyle' => 'PKDateStyleMedium', 'ignoresTimeZone' => true] : null,
+            $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true] : null,
             $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
         ]));
         $back = array_values(array_filter([

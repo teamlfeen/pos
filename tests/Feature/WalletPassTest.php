@@ -198,7 +198,7 @@ class WalletPassTest extends TestCase
     {
         Http::fake(['apns.test/*' => Http::response('', 410)]);
         $est = $this->owner->establishment;
-        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 75, 'quantity' => 1, 'recipient_name' => 'ريم'], $this->owner)->first();
+        $card = app(GiftCardService::class)->issuePromo($est, null, ['amount' => 75, 'quantity' => 1, 'recipient_name' => 'ريم', 'expires_on' => now()->addYear()->toDateString()], $this->owner)->first();
         $this->get(route('gift-cards.public', $card->public_token))->assertOk()->assertSee('أضف إلى Apple Wallet');
         $pass = WalletPass::where('gift_card_id', $card->id)->firstOrFail();
         $json = json_decode($this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent())['pass.json'], true);
@@ -206,6 +206,13 @@ class WalletPassTest extends TestCase
         $this->assertSame('SAR', $json['storeCard']['primaryFields'][0]['currencyCode']);
         $this->assertSame($card->code, $json['barcodes'][0]['message']);
         $this->assertArrayNotHasKey('voided', $json);
+        // الآيفون يرفض البطاقة إذا كان حقل التاريخ بلا وقت
+        $this->assertContains('expires', array_column($json['storeCard']['auxiliaryFields'], 'key'));
+        foreach (array_merge(...array_values(array_filter($json['storeCard'], 'is_array'))) as $field) {
+            if (isset($field['dateStyle'])) {
+                $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $field['value']);
+            }
+        }
 
         // الإلغاء يحدّث البطاقة: الجهاز الذي حذفها (410) يُزال، والنسخة الجديدة ملغاة
         $pass->devices()->create(['device_id' => 'dev9', 'push_token' => 'gone']);
