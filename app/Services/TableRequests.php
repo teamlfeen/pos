@@ -73,7 +73,7 @@ class TableRequests
             $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
             $groups[$cid][] = [
                 'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$p->variantLabel(), ' —') : $tr($p),
-                'desc' => ($d = $tr($p, 'description')) ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
+                'desc' => ($d = $tr($p, 'description')) ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                     'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,

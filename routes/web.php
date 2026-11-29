@@ -173,6 +173,7 @@ Route::middleware('throttle:60,1')->group(function () {
 
 // صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
 Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
+Route::get('/media/products/t/{file}', [ProductController::class, 'thumb'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.thumb');
 
 // قائمة الطاولة العامة من رمز QR (بلا دخول): العرض، والطلب (ينتظر تأكيد الكاشير أو النادل)، واستدعاء النادل وطلب الحساب
 Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\TableMenuController::class)->name('table.')->group(function () {
@@ -184,6 +185,7 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\A
 
 // قائمة الفرع العامة (بلا طاولة، للعرض): للسفري ووسائل التواصل
 Route::get('/m/{token}', [\App\Http\Controllers\TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu');
+Route::get('/m/{token}/logo.png', [\App\Http\Controllers\TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware('throttle:store')->group(function () {

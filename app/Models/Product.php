@@ -220,6 +220,14 @@ class Product extends Model
         return $path ? route('products.image', basename($path)) : null;
     }
 
+    /** رابط المصغرة (400 بكسل) للبطاقات */
+    public function thumbUrl(): ?string
+    {
+        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+
+        return $path ? route('products.thumb', basename($path)) : null;
+    }
+
     public function isStocked(): bool
     {
         return $this->type === 'stock';

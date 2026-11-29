@@ -9,10 +9,12 @@ use App\Models\OnlineStore;
 use App\Models\TableRequest;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
-use App\Support\InvoiceTerms;
+use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -44,6 +46,14 @@ class TableMenuController extends Controller
         return $this->render($branch, null);
     }
 
+    /** شعار المنشأة مربعًا (PNG) برابط عام: لرأس القائمة ولمعاينة الرابط عند مشاركته (og:image) */
+    public function logo(string $token): Response
+    {
+        $branch = Branch::with('establishment')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+
+        return response(Images::square($branch->establishment, 600), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
     private function render(Branch $branch, ?DiningTable $table): View
     {
         $est = $branch->establishment;
@@ -52,10 +62,12 @@ class TableMenuController extends Controller
         $ordering = $table && TableRequests::ordering($branch);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
+        $logo = $est->settings['invoice']['logo'] ?? null;
+        $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
         return view('restaurant.menu', [
             'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
-            'table' => $table, 'branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'],
+            'table' => $table, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,

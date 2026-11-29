@@ -378,6 +378,16 @@ class ProductController extends Controller
         return response()->file($disk->path($product->image_path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
+    /** المصغرة (400 بكسل) لبطاقات قائمة الطعام */
+    public function thumb(string $file): BinaryFileResponse
+    {
+        $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
+        abort_unless($product->image_path && basename($product->image_path) === $file, 404);
+        abort_unless($thumb = ProductImage::thumb($product->image_path), 404);
+
+        return response()->file(Storage::disk('local')->path($thumb), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
     private function validated(Request $request, ?Product $product = null): array
     {
         $estId = $request->user()->establishment_id;

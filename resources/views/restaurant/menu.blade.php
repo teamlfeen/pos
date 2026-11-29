@@ -11,6 +11,21 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
     <title>{{ $brand }} — {{ __('قائمة الطعام') }}</title>
+    @php $shareText = $table ? __('اطلب من طاولتك مباشرة، وتابع طلبك حتى يصل.') : __('تصفح قائمة الطعام والأسعار والإضافات.').($address ? ' '.$address : ''); @endphp
+    <meta name="description" content="{{ $shareText }}">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ $brand }}">
+    <meta property="og:title" content="{{ $brand }} — {{ __('قائمة الطعام') }}">
+    <meta property="og:description" content="{{ $shareText }}">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:image" content="{{ $shareImage }}">
+    <meta property="og:image:width" content="600">
+    <meta property="og:image:height" content="600">
+    <meta property="og:locale" content="{{ app()->getLocale() === 'en' ? 'en_US' : 'ar_SA' }}">
+    <meta name="twitter:card" content="summary">
+    <link rel="icon" href="{{ $shareImage }}">
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -28,7 +43,7 @@
             @endif
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                <div class="truncate text-xs text-slate-500">@if ($table){{ $table->name }}@if ($table->area) · {{ $table->area }}@endif @else{{ $branch->name }}@endif</div>
+                <div class="truncate text-xs text-slate-500">@if ($table){{ $en ? preg_replace('/^طاولة\s*/u', 'Table ', $table->name) : $table->name }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
@@ -56,7 +71,7 @@
                 <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
                     @foreach ($popular as $p)
                         <button type="button" data-p="{{ $p['id'] }}" class="w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-white text-start dark:bg-slate-900">
-                            @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                            @if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                             <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $f($p['price']) }} ⃁</b></div>
                         </button>
                     @endforeach
@@ -80,7 +95,7 @@
                                     @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                 </div>
                             </div>
-                            @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" class="size-20 shrink-0 rounded-xl object-cover">@endif
+                            @if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="size-20 shrink-0 rounded-xl object-cover">@endif
                             @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">+</span>@endif
                         </button>
                     @endforeach

@@ -370,4 +370,29 @@ class TableQrTest extends TestCase
         $branch->activity->update(['mode' => 'retail']);
         $this->get('/m/'.$branch->fresh()->menu_token)->assertNotFound();
     }
+
+    public function test_shared_link_has_a_preview_and_item_photos_have_thumbnails(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $branch = $this->register->branch;
+        $this->get('/m/'.$branch->menu_token)->assertOk()
+            ->assertSee('<meta property="og:title" content="مطعم الرمز — قائمة الطعام">', false)
+            ->assertSee('og:image" content="'.route('branch.menu.logo', ['token' => $branch->menu_token, 'v' => substr(md5(''), 0, 8)]), false);
+        $logo = $this->get(route('branch.menu.logo', $branch->menu_token))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->assertSame([600, 600], array_slice(getimagesizefromstring($logo->getContent()), 0, 2));
+        $this->get(route('branch.menu.logo', str_repeat('z', 32)))->assertNotFound();
+        $this->get(route('table.menu', $this->table()->qr_token))->assertOk()->assertSee('اطلب من طاولتك مباشرة');
+
+        // الصورة الأصلية 800 بكسل للنافذة، والمصغرة 400 للبطاقات تُولَّد مرة وتُحذف معها
+        $this->actingAs($this->owner)->post(route('products.image.upload', $this->burger), ['image' => \Illuminate\Http\UploadedFile::fake()->image('b.jpg', 1600, 1200)])->assertSessionHasNoErrors();
+        auth()->logout();
+        $burger = $this->burger->fresh();
+        $this->get('/m/'.$branch->menu_token)->assertSee($burger->thumbUrl(), false);
+        $this->get($burger->thumbUrl())->assertOk();
+        $thumb = dirname($burger->image_path).'/thumbs/'.basename($burger->image_path);
+        $this->assertSame([400, 300], array_slice(getimagesizefromstring(\Illuminate\Support\Facades\Storage::disk('local')->get($thumb)), 0, 2));
+        $this->get(route('products.thumb', $burger->id.'-aaaaaaaaaa.webp'))->assertNotFound();
+        \App\Support\ProductImage::delete($burger);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($thumb);
+    }
 }
