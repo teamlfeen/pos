@@ -75,9 +75,23 @@ class StoreDomain
         return array_values(array_filter(array_map('trim', explode(',', (string) config('platform.domain_ip')))));
     }
 
+    /** المضيف الذي يشير إليه سجل CNAME للعميل: POS_DOMAIN_CNAME، وإلا مضيف المنصة نفسه (pos.roydigi.com) — لا يُعرض رقم IP للعميل */
     public static function targetCname(): ?string
     {
-        return config('platform.domain_cname') ? rtrim(strtolower((string) config('platform.domain_cname')), '.') : null;
+        $host = config('platform.domain_cname') ?: parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return $host && ! filter_var($host, FILTER_VALIDATE_IP) && ! in_array($host, ['localhost', '127.0.0.1'], true) ? rtrim(strtolower((string) $host), '.') : null;
+    }
+
+    /** هل يصل مضيف CNAME فعلًا إلى خادمنا؟ (خلف وكيل مثل Cloudflare يشير إلى عناوين الوكيل فلا يعمل النطاق الخاص) */
+    private static function cnameReachesServer(string $target): bool
+    {
+        if (! self::targetIps()) {
+            return true;
+        }
+        $records = self::$resolver ? (self::$resolver)($target) : (@dns_get_record($target, DNS_A) ?: []);
+
+        return collect($records)->contains(fn ($r) => ($r['type'] ?? '') === 'A' && in_array($r['ip'] ?? null, self::targetIps(), true));
     }
 
     /**
@@ -90,19 +104,26 @@ class StoreDomain
         $records = self::$resolver ? (self::$resolver)($domain) : (@dns_get_record($domain, DNS_A | DNS_CNAME) ?: []);
         $found = [];
         $ok = false;
+        $cnameNotReady = false;
         foreach ($records as $r) {
             if (($r['type'] ?? '') === 'CNAME') {
                 $target = rtrim(strtolower((string) ($r['target'] ?? '')), '.');
                 $found[] = 'CNAME '.$target;
-                $ok = $ok || ($target !== '' && $target === self::targetCname());
+                if ($target !== '' && $target === self::targetCname()) {
+                    $reaches = self::cnameReachesServer($target);
+                    $ok = $ok || $reaches;
+                    $cnameNotReady = ! $reaches;
+                }
             } elseif (($r['type'] ?? '') === 'A') {
                 $found[] = 'A '.$r['ip'];
                 $ok = $ok || in_array($r['ip'], self::targetIps(), true);
             }
         }
-        $error = $ok ? null : ($found
+        $error = $ok ? null : ($cnameNotReady
+            ? __('السجل صحيح ويشير إلى :target، لكن المنصة لم تُجهَّز بعد لاستقبال النطاقات الخاصة. تواصل مع الدعم، ثم أعد التحقق.', ['target' => self::targetCname()])
+            : ($found
             ? __('النطاق يشير إلى :found وليس إلى خادمنا. عدّل السجل كما في التعليمات ثم أعد التحقق.', ['found' => implode('، ', $found)])
-            : __('لم نجد سجل DNS للنطاق بعد. أضف السجل كما في التعليمات، وقد يستغرق انتشاره حتى ساعة.'));
+            : __('لم نجد سجل DNS للنطاق بعد. أضف السجل كما في التعليمات، وقد يستغرق انتشاره حتى ساعة.')));
 
         return ['ok' => $ok, 'found' => $found, 'error' => $error];
     }

@@ -30,6 +30,7 @@ class StoreDomainTest extends TestCase
             'pos.mystore.test' => [['type' => 'A', 'ip' => '203.0.113.10']],
             'shop.cname.test' => [['type' => 'CNAME', 'target' => 'edge.platform.test.']],
             'pos.wrong.test' => [['type' => 'A', 'ip' => '198.51.100.7']],
+            'edge.platform.test' => [['type' => 'A', 'ip' => '203.0.113.10']],
             default => [],
         };
     }
@@ -66,6 +67,19 @@ class StoreDomainTest extends TestCase
     {
         $this->assertTrue(StoreDomain::check('pos.mystore.test')['ok']);
         $this->assertTrue(StoreDomain::check('shop.cname.test')['ok']);
+
+        // CNAME صحيح لكن رابط المنصة لا يصل إلى الخادم (خلف وكيل): لا يُفعَّل، ورسالة واضحة
+        $resolver = StoreDomain::$resolver;
+        StoreDomain::$resolver = fn (string $d) => $d === 'edge.platform.test' ? [['type' => 'A', 'ip' => '104.21.19.17']] : $resolver($d);
+        $r = StoreDomain::check('shop.cname.test');
+        $this->assertFalse($r['ok']);
+        $this->assertStringContainsString('السجل صحيح', $r['error']);
+        StoreDomain::$resolver = $resolver;
+
+        // بلا POS_DOMAIN_CNAME: الهدف مضيف المنصة نفسه
+        config(['platform.domain_cname' => null, 'app.url' => 'https://pos.platform.test']);
+        $this->assertSame('pos.platform.test', StoreDomain::targetCname());
+        config(['platform.domain_cname' => 'edge.platform.test']);
         $wrong = StoreDomain::check('pos.wrong.test');
         $this->assertFalse($wrong['ok']);
         $this->assertStringContainsString('198.51.100.7', $wrong['error']);
@@ -80,7 +94,8 @@ class StoreDomainTest extends TestCase
 
     public function test_owner_links_verifies_and_removes_the_domain(): void
     {
-        $this->actingAs($this->owner)->get(route('structure'))->assertOk()->assertSee('data-panel="domain"', false)->assertSee('203.0.113.10');
+        $this->actingAs($this->owner)->get(route('structure'))->assertOk()->assertSee('data-panel="domain"', false)
+            ->assertSee('edge.platform.test')->assertDontSee('203.0.113.10'); // التعليمات CNAME إلى رابط المنصة بلا رقم IP
 
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'https://POS.wrong.test/'])->assertSessionHas('warning');
         $est = $this->owner->establishment->fresh();

@@ -7099,5 +7099,7 @@
     "هذا النطاق مربوط بمتجر آخر.": "This domain is linked to another store.",
     "أُزيل النطاق الخاص، وصارت الروابط بنطاق المنصة.": "The custom domain was removed; links now use the platform domain.",
     "النطاق :domain يشير إلى خادمنا وصار مفعّلًا. تصدر شهادة الأمان (HTTPS) تلقائيًا عند أول زيارة.": "The domain :domain points to our server and is now active. The security certificate (HTTPS) is issued automatically on the first visit.",
-    "هذا الحساب لا يتبع هذا المتجر. سجّل الدخول بحساب من المتجر نفسه.": "This account does not belong to this store. Sign in with an account from this store."
+    "هذا الحساب لا يتبع هذا المتجر. سجّل الدخول بحساب من المتجر نفسه.": "This account does not belong to this store. Sign in with an account from this store.",
+    "السجل صحيح ويشير إلى :target، لكن المنصة لم تُجهَّز بعد لاستقبال النطاقات الخاصة. تواصل مع الدعم، ثم أعد التحقق.": "The record is correct and points to :target, but the platform is not ready to receive custom domains yet. Contact support, then check again.",
+    "أغلب المزوّدين لا يقبلون CNAME على النطاق الأساسي: استخدم نطاقًا فرعيًا مثل :example، أو مزوّدًا يدعمه مثل Cloudflare.": "Most DNS providers do not accept a CNAME on the root domain: use a subdomain such as :example, or a provider that supports it, such as Cloudflare."
 }

@@ -56,11 +56,11 @@
                         <thead><tr class="text-start text-xs text-slate-500"><th class="py-1 text-start font-medium">{{ __('النوع') }}</th><th class="py-1 text-start font-medium">{{ __('الاسم') }}</th><th class="py-1 text-start font-medium">{{ __('القيمة') }}</th></tr></thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                             @if ($cname)<tr><td class="py-2 font-semibold" dir="ltr">CNAME</td><td class="py-2" dir="ltr"><code>{{ $recordName }}</code></td><td class="py-2" dir="ltr"><code class="select-all">{{ $cname }}</code></td></tr>@endif
-                            @foreach ($ips as $ip)<tr><td class="py-2 font-semibold" dir="ltr">A</td><td class="py-2" dir="ltr"><code>{{ $recordName }}</code></td><td class="py-2" dir="ltr"><code class="select-all">{{ $ip }}</code></td></tr>@endforeach
+                            @foreach ($cname ? [] : $ips as $ip)<tr><td class="py-2 font-semibold" dir="ltr">A</td><td class="py-2" dir="ltr"><code>{{ $recordName }}</code></td><td class="py-2" dir="ltr"><code class="select-all">{{ $ip }}</code></td></tr>@endforeach
                         </tbody>
                     </table>
                 </div>
-                @if ($cname && $ips)<p class="mt-2 text-xs text-slate-500">{{ __('يكفي أحد السجلين: CNAME للنطاق الفرعي، أو A للنطاق الفرعي أو الأساسي.') }}</p>@endif
+                @if ($cname && $recordName === '@')<p class="mt-2 text-xs text-amber-700 dark:text-amber-400">{{ __('أغلب المزوّدين لا يقبلون CNAME على النطاق الأساسي: استخدم نطاقًا فرعيًا مثل :example، أو مزوّدًا يدعمه مثل Cloudflare.', ['example' => 'pos.'.$domain]) }}</p>@endif
                 <ul class="mt-3 list-disc space-y-1 ps-5 text-xs text-slate-500">
                     <li>{{ __('إن كان نطاقك على Cloudflare فاجعل السجل «DNS only» (السحابة رمادية)، لأن الشهادة تصدر من خادمنا.') }}</li>
                     <li>{{ __('قد يستغرق انتشار السجل من دقائق إلى ساعة. وتصدر شهادة الأمان (HTTPS) تلقائيًا عند أول زيارة بعد التفعيل.') }}</li>
