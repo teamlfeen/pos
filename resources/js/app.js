@@ -875,6 +875,7 @@ window.peek = (() => {
     };
     return { open };
 })();
+document.addEventListener('click', (e) => { if (e.target.closest('[data-peek-close]')) e.target.closest('dialog')?.close(); });
 document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-peek]');
     if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;

@@ -484,6 +484,8 @@ Route::middleware('auth')->group(function () {
         Route::match(['post', 'put'], '/advances/{advance}/repay', 'repayAdvance')->name('advances.repay');
         Route::post('/advances/{advance}/cancel', 'cancelAdvance')->name('advances.cancel');
         Route::get('/advances/{advance}/voucher', 'advanceVoucher')->name('advances.voucher');
+        Route::post('/advance-types', 'saveAdvanceType')->name('advance-types.store');
+        Route::put('/advance-types/{type}', 'saveAdvanceType')->name('advance-types.update');
         Route::get('/payroll', 'payroll')->name('payroll');
         Route::post('/payroll', 'generatePayroll')->name('payroll.store');
         Route::get('/payroll/{run}', 'showPayroll')->name('payroll.show');

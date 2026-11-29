@@ -103,6 +103,40 @@ class EmployeeAdvanceTest extends TestCase
         $this->get(route('hr.employees.show', $this->employee))->assertOk()->assertSee('السلف')->assertSee($adv->number);
     }
 
+    public function test_advance_types_limits_and_manager_only_options(): void
+    {
+        $types = \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->keyBy('name');
+        $this->assertCount(3, $types);
+        [$monthEnd, $inst, $special] = [$types['سلفة آخر الشهر'], $types['سلفة بالأقساط'], $types['سلفة استثنائية']];
+        $role = \App\Models\Role::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موارد بشرية', 'permissions' => ['hr']]);
+        $hr = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف الموارد', 'email' => 'hr-adv@test.local', 'role' => 'staff', 'role_id' => $role->id, 'password' => 'x']);
+        $hr->branches()->attach($this->employee->branch_id);
+        $base = ['employee_id' => $this->employee->id, 'start_month' => $this->month(), 'financial_account_id' => $this->bank->id];
+
+        // الاستثنائية لا تظهر ولا تُقبل لغير المدير، ولا إدارة الأنواع
+        $this->actingAs($hr)->get(route('hr.advances'))->assertOk()->assertSee('سلفة بالأقساط')->assertDontSee('سلفة استثنائية')->assertDontSee('dlg-adv-types', false);
+        $this->actingAs($hr)->post(route('hr.advances.store'), $base + ['advance_type_id' => $special->id, 'amount' => 500, 'installments' => 1])->assertSessionHasErrors('advance_type_id');
+        $this->actingAs($hr)->post(route('hr.advance-types.store'), ['name' => 'x', 'mode' => 'installments'])->assertForbidden();
+
+        // آخر الشهر: قسط واحد دائمًا، وبحد 50% من الراتب (7500 → 3750)
+        $this->actingAs($hr)->post(route('hr.advances.store'), $base + ['advance_type_id' => $monthEnd->id, 'amount' => 4000, 'installments' => 1])->assertSessionHasErrors('amount');
+        $this->actingAs($hr)->post(route('hr.advances.store'), $base + ['advance_type_id' => $monthEnd->id, 'amount' => 3000, 'installments' => 6])->assertSessionHasNoErrors();
+        $adv = EmployeeAdvance::latest('id')->first();
+        $this->assertSame([$monthEnd->id, 1], [$adv->advance_type_id, $adv->installments]);
+        // الأقساط بحدها، والتاريخ السابق للمدير فقط
+        $this->actingAs($hr)->post(route('hr.advances.store'), $base + ['advance_type_id' => $inst->id, 'amount' => 1200, 'installments' => 13])->assertSessionHasErrors('installments');
+        $this->actingAs($hr)->post(route('hr.advances.store'), $base + ['advance_type_id' => $inst->id, 'amount' => 1200, 'installments' => 3, 'issued_on' => '2026-11-20'])->assertSessionHasErrors('issued_on');
+        // المالك يتجاوز الحدود ويصرف الاستثنائية ويدير الأنواع
+        $this->actingAs($this->owner)->post(route('hr.advances.store'), $base + ['advance_type_id' => $inst->id, 'amount' => 1200, 'installments' => 18, 'issued_on' => '2026-11-20', 'start_month' => '2026-11'])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->get(route('hr.advances'))->assertSee('سلفة استثنائية')->assertSee('dlg-adv-types', false);
+        $this->actingAs($this->owner)->post(route('hr.advance-types.store'), ['name' => 'سلفة رمضان', 'mode' => 'installments', 'max_installments' => 3, 'manager_only' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('hr.advance-types.update', $inst), ['name' => 'سلفة بالأقساط', 'mode' => 'installments', 'max_installments' => 6, 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->assertFalse($inst->fresh()->is_active);
+        $this->assertSame(['سلفة آخر الشهر'], \App\Models\AdvanceType::availableTo($hr)->pluck('name')->all());
+        $this->assertTrue(\App\Models\Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مدير فرع')->first()->permissions !== null
+            && in_array('advance-special', \App\Models\Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مدير فرع')->first()->permissions, true));
+    }
+
     public function test_cancel_rounding_cap_and_validation(): void
     {
         $this->actingAs($this->owner);

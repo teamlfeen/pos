@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AdvanceType;
 use App\Models\CashMovement;
 use App\Models\Employee;
 use App\Models\EmployeeAdvance;
@@ -34,7 +35,31 @@ class AdvanceService
         }
         $amount = round((float) $data['amount'], 2);
         $installments = max(1, min(self::MAX_INSTALLMENTS, (int) ($data['installments'] ?? 1)));
-        $issuedOn = Carbon::parse($data['issued_on'] ?? now($this->tz()))->toDateString();
+        $special = $by->can('advance-special');
+        $today = now($this->tz())->toDateString();
+        $issuedOn = Carbon::parse($data['issued_on'] ?? $today)->toDateString();
+        if ($issuedOn < $today && ! $special) {
+            throw ValidationException::withMessages(['issued_on' => __('الصرف بتاريخ سابق يحتاج صلاحية السلف الاستثنائية.')]);
+        }
+        $type = null;
+        if (! empty($data['advance_type_id'])) {
+            $type = AdvanceType::where('establishment_id', $employee->establishment_id)->where('is_active', true)->find($data['advance_type_id']);
+            if (! $type || ($type->manager_only && ! $special)) {
+                throw ValidationException::withMessages(['advance_type_id' => __('نوع السلفة غير متاح لك.')]);
+            }
+            if ($type->mode === 'month_end') {
+                $installments = 1;
+            } elseif ($installments > $type->maxInstallments() && ! $special) {
+                throw ValidationException::withMessages(['installments' => __('أقصى عدد أقساط لـ«:type» هو :n.', ['type' => $type->name, 'n' => $type->maxInstallments()])]);
+            }
+            if ($type->max_amount && $amount - (float) $type->max_amount > 0.004 && ! $special) {
+                throw ValidationException::withMessages(['amount' => __('أقصى مبلغ لـ«:type» هو :amount.', ['type' => $type->name, 'amount' => number_format((float) $type->max_amount, 2)])]);
+            }
+            $cap = $type->max_salary_percent ? round($employee->gross() * (float) $type->max_salary_percent / 100, 2) : null;
+            if ($cap !== null && $amount - $cap > 0.004 && ! $special) {
+                throw ValidationException::withMessages(['amount' => __('«:type» بحد :p% من الراتب، أي :amount لهذا الموظف.', ['type' => $type->name, 'p' => (float) $type->max_salary_percent, 'amount' => number_format($cap, 2)])]);
+            }
+        }
         $start = $data['start_month'] ?? substr($issuedOn, 0, 7);
         if ($start < substr($issuedOn, 0, 7)) {
             throw ValidationException::withMessages(['start_month' => __('أول قسط يكون في شهر الصرف أو بعده.')]);
@@ -43,13 +68,13 @@ class AdvanceService
             throw ValidationException::withMessages(['amount' => __('يجب أن يكون المبلغ أكبر من صفر.')]);
         }
 
-        return DB::transaction(function () use ($employee, $data, $by, $amount, $installments, $issuedOn, $start) {
+        return DB::transaction(function () use ($employee, $data, $by, $amount, $installments, $issuedOn, $start, $type) {
             $account = $this->account($employee->establishment_id, (int) $data['financial_account_id']);
             if ($account->type === 'cash' && $amount - (float) $account->balance > 0.004) {
                 throw ValidationException::withMessages(['financial_account_id' => __('رصيد «:name» (:balance) غير كافٍ.', ['name' => $account->name, 'balance' => number_format((float) $account->balance, 2)])]);
             }
             $advance = EmployeeAdvance::create([
-                'establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'branch_id' => $employee->branch_id,
+                'establishment_id' => $employee->establishment_id, 'employee_id' => $employee->id, 'advance_type_id' => $type?->id, 'branch_id' => $employee->branch_id,
                 'number' => DocumentNumber::next($employee->establishment_id, null, 'advance'),
                 'issued_on' => $issuedOn, 'amount' => $amount, 'installments' => $installments,
                 'installment_amount' => round($amount / $installments, 2), 'start_month' => $start,

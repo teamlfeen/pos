@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AdvanceType;
 use App\Models\Attendance;
 use App\Models\Branch;
 use App\Models\Department;
@@ -477,7 +478,7 @@ class HrController extends Controller
         $month = now($this->tz())->format('Y-m');
 
         return view('hr.advances', [
-            'advances' => (clone $base)->with(['employee.branch', 'recoveries.payrollItem.run', 'account'])
+            'advances' => (clone $base)->with(['employee.branch', 'recoveries.payrollItem.run', 'account', 'type'])
                 ->when(array_key_exists($status, EmployeeAdvance::STATUSES), fn ($q) => $q->where('status', $status))
                 ->when($request->integer('employee'), fn ($q, $v) => $q->where('employee_id', $v))
                 ->latest('issued_on')->latest('id')->paginate(25)->withQueryString(),
@@ -505,11 +506,33 @@ class HrController extends Controller
             'issued_on' => ['nullable', 'date', 'before_or_equal:'.now($this->tz())->toDateString()],
             'financial_account_id' => ['required', 'integer'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'advance_type_id' => ['nullable', 'integer'],
         ], [], ['amount' => __('المبلغ'), 'installments' => __('عدد الأقساط'), 'start_month' => __('شهر أول قسط'), 'financial_account_id' => __('الحساب')]);
         $employee = $this->scope($u)->findOrFail($data['employee_id']);
         $advance = $advances->issue($employee, $data, $u);
 
         return back()->with('status', __('صُرفت السلفة :number لـ:name بمبلغ :amount على :installments قسط.', ['number' => $advance->number, 'name' => $employee->name, 'amount' => number_format((float) $advance->amount, 2), 'installments' => $advance->installments]));
+    }
+
+    /** أنواع السلف: إضافة وتعديل (صلاحية السلف الاستثنائية) */
+    public function saveAdvanceType(Request $request, ?AdvanceType $type = null): RedirectResponse
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('advance-special'), 403);
+        abort_if($type && $type->establishment_id !== $u->establishment_id, 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80', Rule::unique('advance_types')->where('establishment_id', $u->establishment_id)->ignore($type?->id)],
+            'mode' => ['required', Rule::in(array_keys(AdvanceType::MODES))],
+            'max_installments' => ['nullable', 'integer', 'min:1', 'max:'.AdvanceService::MAX_INSTALLMENTS],
+            'max_amount' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
+            'max_salary_percent' => ['nullable', 'numeric', 'min:1', 'max:1000'],
+            'manager_only' => ['boolean'], 'is_active' => ['boolean'],
+        ], [], ['name' => __('الاسم'), 'mode' => __('طريقة الاستقطاع'), 'max_installments' => __('أقصى عدد أقساط'), 'max_amount' => __('أقصى مبلغ'), 'max_salary_percent' => __('الحد من الراتب')]);
+        $data += ['manager_only' => false, 'is_active' => false];
+        $type ? $type->update($data) : AdvanceType::create($data + ['establishment_id' => $u->establishment_id, 'is_active' => true,
+            'sort' => (int) AdvanceType::where('establishment_id', $u->establishment_id)->max('sort') + 1]);
+
+        return back()->with('status', __('حُفظ نوع السلفة «:name».', ['name' => $data['name']]));
     }
 
     public function repayAdvance(Request $request, EmployeeAdvance $advance, AdvanceService $advances): RedirectResponse

@@ -20,6 +20,11 @@ class EmployeeAdvance extends Model
         return ['issued_on' => DateOnly::class, 'amount' => 'decimal:2', 'installment_amount' => 'decimal:2'];
     }
 
+    public function type(): BelongsTo
+    {
+        return $this->belongsTo(AdvanceType::class, 'advance_type_id');
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);

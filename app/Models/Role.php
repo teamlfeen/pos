@@ -35,6 +35,7 @@ class Role extends Model
             'reports' => 'التقارير والإحصائيات',
             'accounting' => 'المحاسبة: دليل الحسابات والقيود والقوائم المالية',
             'hr' => 'الموظفين والحضور والإجازات والرواتب',
+            'advance-special' => 'السلف الاستثنائية: الأنواع الخاصة بالمدير، وتجاوز حدود النوع، والصرف بتاريخ سابق، وإدارة أنواع السلف',
             'settings' => 'إعدادات الفروع والصناديق والأجهزة',
             'users' => 'المستخدمين والأدوار',
         ],
@@ -42,7 +43,7 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'kitchen'],
+        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'advance-special', 'kitchen'],
         'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
