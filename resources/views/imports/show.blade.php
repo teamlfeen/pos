@@ -3,6 +3,9 @@
     use App\Services\DataImporter;
     $draft = $import->status === 'draft';
     $map = $import->mapping();
+    $noted = array_keys($map, DataImporter::NOTE, true);
+    $fieldCols = array_diff_key($map, array_flip($noted));
+    $canNote = isset($fields['notes']);
     $grouped = collect($groups)->flatten()->flip();
     $ready = $counts['create'] + $counts['update'];
     $badge = ['create' => 'badge-good', 'update' => '', 'skip' => 'badge-warn', 'error' => 'badge-bad'];
@@ -43,10 +46,10 @@
 
     @if ($draft)
         <form method="POST" action="{{ route('imports.update', $import) }}" class="card mb-4 !p-0">@csrf @method('PUT')
-            <details @if ($missing || $errors->any()) open @endif>
+            <details @if ($missing || $errors->any() || $unknown) open @endif>
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <span class="font-semibold">{{ __('ربط الأعمدة والخيارات') }}</span>
-                    <span class="text-xs text-slate-500">{{ __(':n من :total عمود مربوط', ['n' => count($map), 'total' => count($import->headers) - $grouped->count()]) }} · {{ __(DataImport::MODES[$import->mode]) }}</span>
+                    <span class="text-xs text-slate-500">{{ __(':n من :total عمود مربوط', ['n' => count($fieldCols), 'total' => count($import->headers) - $grouped->count()]) }}@if ($noted) · {{ __(':n إلى الملاحظات', ['n' => count($noted)]) }}@endif @if ($unknown) · <span class="text-amber-600 dark:text-amber-400">{{ __(':n قيمة تحتاج ربطًا', ['n' => collect($unknown)->sum(fn ($u) => count($u['values']))]) }}</span>@endif · {{ __(DataImport::MODES[$import->mode]) }}</span>
                 </summary>
                 <div class="border-t border-slate-200 p-4 dark:border-slate-700">
                     <div class="mb-4 grid gap-3 md:grid-cols-2">
@@ -73,6 +76,41 @@
                             </div>
                         </div>
                     @endif
+                    {{-- حقول النظام مقابل أعمدة الملف --}}
+                    <div class="mb-4">
+                        <div class="label">{{ __('حقول النظام') }}</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach ($fields as $k => $f)
+                                @php $col = array_search($k, $map, true); @endphp
+                                @if ($col !== false)
+                                    <span class="rounded-lg border border-slate-300 px-2 py-1 text-xs dark:border-slate-600"><b>{{ __($f[0]) }}</b> ← <span dir="auto">{{ $import->headers[$col] ?: '('.__('بدون عنوان').')' }}</span></span>
+                                @elseif ($f[2])
+                                    <span class="rounded-lg border border-amber-400 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">{{ __($f[0]) }} * — {{ __('غير مربوط') }}</span>
+                                @else
+                                    <span class="rounded-lg border border-dashed border-slate-200 px-2 py-1 text-xs text-slate-400 dark:border-slate-700">{{ __($f[0]) }}</span>
+                                @endif
+                            @endforeach
+                        </div>
+                    </div>
+                    @if ($unknown)
+                        <div class="mb-4 rounded-xl border border-amber-300 p-3 dark:border-amber-700">
+                            <div class="font-semibold">{{ __('ربط القيم') }}</div>
+                            <p class="mt-0.5 text-xs text-slate-500">{{ __('قيم في الملف لا تطابق خيارات النظام. اختر ما يقابل كل قيمة، والقيمة التي لا تُربط تأخذ البديل المكتوب بجانبها.') }}</p>
+                            <div class="mt-3 grid gap-3 md:grid-cols-2">
+                                @foreach ($unknown as $field => $u)
+                                    @foreach ($u['values'] as $v)
+                                        @php $i = $loop->index; @endphp
+                                        <div><label class="label"><span class="text-slate-500">{{ __($u['label']) }}:</span> «<span dir="auto">{{ \Illuminate\Support\Str::limit($v['raw'], 60) }}</span>» <span class="text-xs font-normal text-slate-400">({{ __(':n صف', ['n' => $v['count']]) }})</span></label>
+                                            <input type="hidden" name="values[{{ $field }}][{{ $i }}][raw]" value="{{ $v['raw'] }}">
+                                            <select name="values[{{ $field }}][{{ $i }}][to]" class="input !py-1.5 text-sm">
+                                                <option value="">— {{ $u['fallback'] !== null ? __('البديل: :v', ['v' => __($u['options'][$u['fallback']])]) : __('القيمة الافتراضية') }} —</option>
+                                                @foreach ($u['options'] as $k => $l)<option value="{{ $k }}" @selected($v['to'] === (string) $k)>{{ __($l) }}</option>@endforeach
+                                            </select></div>
+                                    @endforeach
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                     <div class="overflow-x-auto">
                         <table class="table">
                             <thead><tr><th>{{ __('العمود في الملف') }}</th><th>{{ __('أمثلة') }}</th><th class="w-64">{{ __('يستورد إلى') }}</th></tr></thead>
@@ -82,7 +120,7 @@
                                 <tr>
                                     <td class="font-medium" dir="auto">{{ $h ?: '('.__('بدون عنوان').')' }}</td>
                                     <td class="max-w-72 truncate text-slate-500" dir="auto">{{ $samples[$i] ?: '—' }}</td>
-                                    <td><select name="mapping[{{ $i }}]" class="input !py-1.5 text-sm"><option value="">— {{ __('لا يستورد') }} —</option>@foreach ($fields as $k => $f)<option value="{{ $k }}" @selected(($map[$i] ?? null) === $k)>{{ __($f[0]) }}{{ $f[2] ? ' *' : '' }}</option>@endforeach</select></td>
+                                    <td><select name="mapping[{{ $i }}]" class="input !py-1.5 text-sm"><option value="">— {{ __('لا يستورد') }} —</option>@if ($canNote)<option value="{{ DataImporter::NOTE }}" @selected(($map[$i] ?? null) === DataImporter::NOTE)>{{ __('يُحفظ في الملاحظات') }}</option>@endif @foreach ($fields as $k => $f)<option value="{{ $k }}" @selected(($map[$i] ?? null) === $k)>{{ __($f[0]) }}{{ $f[2] ? ' *' : '' }}</option>@endforeach</select></td>
                                 </tr>
                             @endforeach
                             </tbody>

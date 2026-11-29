@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DataImport;
 use App\Models\Location;
 use App\Services\DataImporter;
+use App\Services\EmployeeImport;
 use App\Support\Spreadsheet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -98,6 +99,7 @@ class DataImportController extends Controller
             'locations' => $import->type === 'products' ? Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get() : collect(),
             'groups' => $import->type === 'products' ? DataImporter::locationGroups($import->headers) : [],
             'notices' => $import->status === 'draft' ? $importer->notices($import) : [],
+            'unknown' => $import->status === 'draft' ? $importer->unknownValues($import) : [],
         ]);
     }
 
@@ -109,20 +111,24 @@ class DataImportController extends Controller
         $fields = array_keys(DataImporter::fields($import->type, $import->establishment_id));
         $data = $request->validate([
             'mapping' => ['nullable', 'array'],
-            'mapping.*' => ['nullable', Rule::in($fields)],
+            'mapping.*' => ['nullable', Rule::in([...$fields, DataImporter::NOTE])],
             'mode' => ['required', Rule::in(array_keys(DataImport::MODES))],
             'location_id' => ['nullable', Rule::in($locationIds = Location::whereIn('branch_id', $request->user()->branchIds())->pluck('id')->all())],
             'group_locations' => ['nullable', 'array'],
             'group_locations.*' => ['nullable', Rule::in($locationIds)],
             'defaults' => ['nullable', 'array'],
             'defaults.*' => ['nullable', 'string', 'max:150'],
+            'values' => ['nullable', 'array'],
+            'values.*' => ['nullable', 'array'],
+            'values.*.*.raw' => ['required', 'string', 'max:500'],
+            'values.*.*.to' => ['nullable', 'string', 'max:20'],
         ]);
         $allowed = DataImporter::defaultable($import->type, $import->establishment_id);
         $defaults = collect($data['defaults'] ?? [])->only(array_keys($allowed))->map(fn ($v) => trim((string) $v))->filter(fn ($v, $k) => $v !== '' && ($allowed[$k] === null || array_key_exists($v, $allowed[$k])))->all();
         $mapping = [];
         foreach ($data['mapping'] ?? [] as $col => $field) {
             if ($field && is_numeric($col) && (int) $col < count($import->headers)) {
-                if (in_array($field, $mapping, true)) {
+                if ($field !== DataImporter::NOTE && in_array($field, $mapping, true)) {
                     return back()->withErrors(['mapping' => __('الحقل «:field» مربوط بأكثر من عمود.', ['field' => DataImporter::fields($import->type, $import->establishment_id)[$field][0]])]);
                 }
                 $mapping[(int) $col] = $field;
@@ -130,7 +136,16 @@ class DataImportController extends Controller
         }
         $groups = array_keys(DataImporter::locationGroups($import->headers));
         $groupLocations = collect($groups)->mapWithKeys(fn ($k) => [$k => isset($data['group_locations'][$k]) ? (int) $data['group_locations'][$k] : null])->all();
-        $import->update(['mode' => $data['mode'], 'options' => ['mapping' => $mapping, 'location_id' => $data['location_id'] ?? null, 'defaults' => $defaults] + ($groups ? ['locations' => $groupLocations] : [])]);
+        // ربط القيم المجهولة: [الحقل => [مفتاح القيمة => قيمة النظام]]، والفارغ يأخذ القيمة البديلة
+        $values = [];
+        foreach ($data['values'] ?? [] as $field => $list) {
+            foreach ($list as $v) {
+                if (($v['to'] ?? '') !== '') {
+                    $values[$field][EmployeeImport::valueKey($v['raw'])] = $v['to'];
+                }
+            }
+        }
+        $import->update(['mode' => $data['mode'], 'options' => ['mapping' => $mapping, 'location_id' => $data['location_id'] ?? null, 'defaults' => $defaults, 'values' => $values] + ($groups ? ['locations' => $groupLocations] : [])]);
 
         return redirect()->route('imports.show', $import)->with('status', __('تم تحديث المعاينة.'));
     }

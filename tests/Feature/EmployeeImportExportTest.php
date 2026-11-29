@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DataImporter;
 use App\Services\EmployeeImport;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,6 +80,43 @@ class EmployeeImportExportTest extends TestCase
 
         $error = collect($import->results)->firstWhere('action', 'error');
         $this->assertStringContainsString('10 أرقام', implode(' ', $error['messages']));
+    }
+
+    /** ملف من نظام آخر (مثل ملف «بيانات العمال»): ربط تلقائي بالمحتوى، وقيم مجهولة تُربط بدل الخطأ، والباقي في الملاحظات */
+    public function test_foreign_file_maps_by_content_and_maps_unknown_values(): void
+    {
+        $this->actingAs($this->owner)->post(route('imports.store'), ['type' => 'employees', 'file' => $this->csv([
+            ['الملاحظات', 'الاقامة', 'الحاله', 'الكفيل', 'حالة الموظف', 'فرع', 'الايبان الصحيح', 'الايبان', 'رقم الجوال', 'الاسم', 'تاريخ الانتهاء', 'الرقم', 'م'],
+            ['', 'تم التسليم', 'تم التسجيل ولم يتم التاكيد', 'ريم', 'اجازه', 'صامطة', 'SA3830100991100894140375', '325 50', "\u{202A}0505350647\u{202C}", 'MD TOHIN', '2026/9/20', '2578262186', '20'],
+            ['', 'طباعة', 'تم التسجيل ولم يتم التاكيد', 'صفاء', '', 'صامطة', 'SA36 8000 0866 6080 1946 5113', '-', '0533985791', 'حامد قديمي', '2026-09-18', '2580820773', '22'],
+        ])])->assertRedirect();
+        $import = DataImport::latest('id')->firstOrFail();
+        $map = $import->mapping();
+        $col = fn ($h) => array_search($h, $import->headers, true);
+        $this->assertSame('id_number', $map[$col('الرقم')]);
+        $this->assertSame('iban', $map[$col('الايبان الصحيح')]);
+        $this->assertSame('status', $map[$col('حالة الموظف')]);
+        $this->assertSame(['branch', 'id_expiry', 'phone', 'name'], [$map[$col('فرع')], $map[$col('تاريخ الانتهاء')], $map[$col('رقم الجوال')], $map[$col('الاسم')]]);
+        $this->assertSame(DataImporter::NOTE, $map[$col('الكفيل')]);
+        $this->assertArrayNotHasKey($col('م'), $map); // عمود الترقيم
+        $this->assertSame('notes', $map[$col('الملاحظات')]);
+
+        // الفرع «صامطة» مجهول: يظهر في «ربط القيم»، ولا أخطاء
+        $page = $this->get(route('imports.show', $import))->assertOk()->assertSee('ربط القيم')->assertSee('صامطة');
+        $this->assertSame(0, DataImporter::counts(app(DataImporter::class)->analyze($import))['error']);
+
+        // نربط «صامطة» بفرع جديد
+        $samtah = Branch::create(['establishment_id' => $this->owner->establishment_id, 'code' => 'SMT', 'name' => 'فرع صامطة الرئيسي']);
+        $this->owner->branches()->syncWithoutDetaching([$samtah->id]);
+        $this->put(route('imports.update', $import), ['mode' => 'create', 'mapping' => $import->mapping(), 'values' => ['branch' => [['raw' => 'صامطة', 'to' => (string) $samtah->id]]]])->assertRedirect();
+        $this->post(route('imports.run', $import))->assertRedirect();
+
+        $this->assertSame(2, $import->fresh()->created_count);
+        $tohin = Employee::where('id_number', '2578262186')->firstOrFail();
+        $this->assertSame([$samtah->id, 'active', 'iqama', 'XX', '0505350647', 'SA3830100991100894140375', '2026-09-20'], [$tohin->branch_id, $tohin->status, $tohin->id_type, $tohin->nationality, $tohin->phone, $tohin->iban, $tohin->id_expiry->toDateString()]);
+        $this->assertStringContainsString('الكفيل: ريم', $tohin->notes);
+        $this->assertStringContainsString('الحاله: تم التسجيل ولم يتم التاكيد', $tohin->notes);
+        $this->assertSame('SA3680000866608019465113', Employee::where('id_number', '2580820773')->value('iban'));
     }
 
     public function test_exported_file_reimports_to_update_existing_employees(): void

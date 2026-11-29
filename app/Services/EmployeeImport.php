@@ -19,14 +19,14 @@ class EmployeeImport
         'code' => ['الرقم الوظيفي', ['رقم الموظف', 'employee code', 'employee no', 'emp no', 'code', 'الرمز', 'كود'], false, 'EMP-0001'],
         'name' => ['الاسم', ['اسم الموظف', 'الموظف', 'name', 'employee', 'employee name', 'full name'], true, 'خالد عبدالله'],
         'name_en' => ['الاسم بالإنجليزي', ['name en', 'english name', 'الاسم الانجليزي'], false, 'Khalid Abdullah'],
-        'branch' => ['الفرع', ['branch', 'branch name', 'رمز الفرع'], false, ''],
+        'branch' => ['الفرع', ['branch', 'branch name', 'رمز الفرع', 'فرع العمل'], false, ''],
         'department' => ['القسم', ['department', 'الإدارة', 'الادارة'], false, 'المبيعات'],
-        'job_title' => ['المسمى الوظيفي', ['المسمى', 'الوظيفة', 'job title', 'position', 'title'], false, 'كاشير'],
+        'job_title' => ['المسمى الوظيفي', ['المسمى', 'الوظيفة', 'المهنة', 'المهنة الفعلية', 'job title', 'position', 'title', 'profession'], false, 'كاشير'],
         'gender' => ['الجنس', ['gender', 'sex'], false, 'ذكر'],
         'nationality' => ['الجنسية', ['nationality', 'الجنسيه'], false, 'سعودي'],
         'id_type' => ['نوع الهوية', ['id type', 'نوع الاثبات', 'نوع الإثبات'], false, 'هوية وطنية'],
         'id_number' => ['رقم الهوية', ['الهوية', 'رقم الإقامة', 'رقم الاقامة', 'الإقامة', 'id number', 'national id', 'iqama'], false, '1012345678'],
-        'id_expiry' => ['انتهاء الهوية', ['انتهاء الإقامة', 'id expiry', 'iqama expiry'], false, ''],
+        'id_expiry' => ['انتهاء الهوية', ['انتهاء الإقامة', 'تاريخ انتهاء الهوية', 'تاريخ انتهاء الإقامة', 'تاريخ الانتهاء', 'id expiry', 'iqama expiry'], false, ''],
         'birth_date' => ['تاريخ الميلاد', ['birth date', 'birthday', 'dob', 'الميلاد'], false, '1995-03-20'],
         'phone' => ['الجوال', ['رقم الجوال', 'الهاتف', 'phone', 'mobile', 'جوال'], false, '0551234567'],
         'email' => ['البريد', ['البريد الإلكتروني', 'email', 'e-mail', 'الايميل'], false, ''],
@@ -39,13 +39,13 @@ class EmployeeImport
         'transport_allowance' => ['بدل النقل', ['النقل', 'المواصلات', 'transport', 'transport allowance'], false, '500'],
         'other_allowance' => ['بدلات أخرى', ['بدل آخر', 'other allowance', 'other allowances'], false, '0'],
         'bank_name' => ['البنك', ['اسم البنك', 'bank', 'bank name'], false, 'الراجحي'],
-        'iban' => ['الآيبان', ['iban', 'رقم الآيبان', 'الايبان'], false, ''],
+        'iban' => ['الآيبان', ['iban', 'رقم الآيبان', 'الايبان', 'الآيبان الصحيح', 'الايبان الصحيح'], false, ''],
         'gosi_number' => ['رقم التأمينات', ['gosi', 'gosi number', 'التأمينات'], false, ''],
         'passport_number' => ['رقم الجواز', ['passport', 'passport number', 'الجواز'], false, ''],
         'passport_expiry' => ['انتهاء الجواز', ['passport expiry'], false, ''],
         'work_permit_expiry' => ['انتهاء رخصة العمل', ['work permit expiry', 'رخصة العمل'], false, ''],
         'annual_leave_days' => ['أيام الإجازة السنوية', ['الإجازة السنوية', 'annual leave', 'leave days'], false, '21'],
-        'notes' => ['ملاحظات', ['notes', 'note', 'ملاحظة'], false, ''],
+        'notes' => ['ملاحظات', ['notes', 'note', 'ملاحظة', 'remarks'], false, ''],
     ];
 
     private const DATES = ['id_expiry', 'birth_date', 'hire_date', 'end_date', 'passport_expiry', 'work_permit_expiry'];
@@ -61,20 +61,81 @@ class EmployeeImport
             'employees' => Employee::where('establishment_id', $import->establishment_id)->get(['id', 'code', 'name', 'id_number', 'phone', 'branch_id']),
             'branches' => Branch::whereIn('id', $branchIds)->orderBy('id')->get(['id', 'code', 'name']),
             'departments' => Department::whereIn('branch_id', $branchIds)->get(['id', 'name', 'branch_id']),
+            'values' => $import->options['values'] ?? [],
         ];
+    }
+
+    /**
+     * حقول الخيارات: [الحقل => [العنوان، الخيارات، بدائل مقبولة، القيمة البديلة للمجهول]].
+     * القيمة المجهولة لا تُفشل الصف: تُربط من شاشة الاستيراد، وإلا تأخذ القيمة البديلة مع تنبيه.
+     */
+    public static function choices(array $ctx): array
+    {
+        $branches = $ctx['branches']->mapWithKeys(fn ($b) => [(string) $b->id => $b->name])->all();
+        $branchExtra = $ctx['branches']->mapWithKeys(fn ($b) => [mb_strtolower((string) $b->code) => (string) $b->id])->all();
+
+        return [
+            'branch' => ['الفرع', $branches, $branchExtra, array_key_first($branches)],
+            'gender' => ['الجنس', Employee::GENDERS, ['m' => 'male', 'f' => 'female', 'انثي' => 'female', 'ذكور' => 'male'], null],
+            'nationality' => ['الجنسية', Employee::NATIONALITIES, ['saudi' => 'SA', 'ksa' => 'SA', 'سعوديه' => 'SA', 'مصريه' => 'EG', 'egyptian' => 'EG', 'indian' => 'IN', 'pakistani' => 'PK', 'filipino' => 'PH', 'yemeni' => 'YE', 'sudanese' => 'SD', 'bangladeshi' => 'BD', 'nepali' => 'NP', 'other' => 'XX'], null],
+            'id_type' => ['نوع الهوية', Employee::ID_TYPES, ['هويه' => 'national_id', 'national id' => 'national_id', 'اقامه' => 'iqama'], null],
+            'employment_type' => ['نوع العقد', Employee::EMPLOYMENT_TYPES, ['full time' => 'full_time', 'part time' => 'part_time', 'عقد' => 'contract'], 'full_time'],
+            'status' => ['الحالة', Employee::STATUSES, ['active' => 'active', 'نشط' => 'active', 'اجازه' => 'active', 'on leave' => 'active', 'يعمل' => 'active', 'terminated' => 'terminated', 'منتهي' => 'terminated', 'suspended' => 'suspended', 'متوقف' => 'suspended'], 'active'],
+        ];
+    }
+
+    /** مفتاح القيمة في ربط القيم المحفوظ (options.values) */
+    public static function valueKey(string $v): string
+    {
+        return mb_substr(DataImporter::norm($v), 0, 150);
+    }
+
+    /**
+     * القيم المجهولة في الملف لكل حقل خيارات مربوط، مع ما رُبطت به (لشاشة «ربط القيم»).
+     *
+     * @return array<string, array{label:string, options:array, fallback:?string, values:array<string, array{raw:string, count:int, to:?string}>}>
+     */
+    public static function unknownValues(DataImport $import, array $ctx): array
+    {
+        $cols = array_flip(array_intersect($import->mapping(), array_keys(self::FIELDS)));
+        $defaults = $import->options['defaults'] ?? [];
+        $out = [];
+        foreach (self::choices($ctx) as $field => [$label, $options, $extra, $fallback]) {
+            if (! isset($cols[$field])) {
+                continue;
+            }
+            foreach ($import->rows as $cells) {
+                $raw = trim((string) ($cells[$cols[$field]] ?? ''));
+                $raw = $raw === '' ? trim((string) ($defaults[$field] ?? '')) : $raw;
+                if ($raw === '' || self::pick($raw, $options, $extra) !== null) {
+                    continue;
+                }
+                $k = self::valueKey($raw);
+                $out[$field] ??= ['label' => $label, 'options' => $options, 'fallback' => $fallback, 'values' => []];
+                $out[$field]['values'][$k] ??= ['raw' => $raw, 'count' => 0, 'to' => $ctx['values'][$field][$k] ?? null];
+                $out[$field]['values'][$k]['count']++;
+            }
+        }
+
+        return $out;
     }
 
     /** يطابق النص مع قائمة [مفتاح => عنوان] بالعنوان أو المفتاح، مع بدائل إنجليزية شائعة */
     private static function pick(string $v, array $options, array $extra = []): ?string
     {
-        $n = mb_strtolower(trim($v));
+        $n = DataImporter::norm($v);
         foreach ($options as $k => $label) {
-            if ($n === mb_strtolower((string) $k) || $n === mb_strtolower($label)) {
+            if ($n === DataImporter::norm((string) $k) || $n === DataImporter::norm($label)) {
+                return (string) $k;
+            }
+        }
+        foreach ($extra as $alias => $k) {
+            if ($n === DataImporter::norm((string) $alias)) {
                 return (string) $k;
             }
         }
 
-        return $extra[$n] ?? null;
+        return null;
     }
 
     public function analyze(array $raw, array $ctx, DataImport $import): array
@@ -112,7 +173,7 @@ class EmployeeImport
         if ($code !== '' && ! $existing) {
             $data['code'] = mb_substr($code, 0, 20);
         }
-        foreach (['name_en' => 150, 'job_title' => 100, 'bank_name' => 100, 'gosi_number' => 20, 'notes' => 1000] as $k => $max) {
+        foreach (['name_en' => 150, 'job_title' => 100, 'bank_name' => 100, 'gosi_number' => 20, 'notes' => 5000] as $k => $max) {
             if (($raw[$k] ?? '') !== '') {
                 $data[$k] = mb_substr(trim($raw[$k]), 0, $max);
             }
@@ -127,22 +188,38 @@ class EmployeeImport
             $data['passport_number'] = mb_substr(preg_replace('/[^A-Za-z0-9]/', '', $raw['passport_number']), 0, 20);
         }
 
-        // الفرع: بالاسم أو الرمز، وإلا الفرع الأول (أو فرع الموظف الحالي)
-        $branch = null;
-        if (($raw['branch'] ?? '') !== '') {
-            $b = mb_strtolower(trim($raw['branch']));
-            $branch = $ctx['branches']->first(fn ($x) => mb_strtolower($x->name) === $b || mb_strtolower((string) $x->code) === $b);
-            if (! $branch) {
-                $msg[] = 'الفرع «'.$raw['branch'].'» غير موجود (الفروع: '.$ctx['branches']->pluck('name')->implode('، ').').';
+        $choices = self::choices($ctx);
+        // قيمة خيار: من الخيارات أو بدائلها، ثم ربط القيم في شاشة الاستيراد، ثم القيمة البديلة مع تنبيه
+        $choice = function (string $field) use ($raw, $choices, $ctx, $existing, &$warn): ?string {
+            if (($raw[$field] ?? '') === '') {
+                return null;
             }
-        }
+            [$label, $options, $extra, $fallback] = $choices[$field];
+            $v = self::pick($raw[$field], $options, $extra);
+            $mapped = $ctx['values'][$field][self::valueKey($raw[$field])] ?? null;
+            if ($v === null && $mapped !== null && isset($options[$mapped])) {
+                return (string) $mapped;
+            }
+            if ($v === null) {
+                $fallback = $existing ? null : $fallback; // الموجود لا تتغير قيمته بقيمة مجهولة
+                $warn[] = $label.' «'.$raw[$field].'» غير معروف — '.($existing ? 'لم يتغير' : ($fallback !== null ? 'سُجّل «'.$options[$fallback].'»' : 'تُرك للقيمة الافتراضية')).'. اربطه من «ربط القيم».';
+
+                return $fallback;
+            }
+
+            return $v;
+        };
+
+        // الفرع: بالاسم أو الرمز أو ربط القيم، وإلا الفرع الأول (أو فرع الموظف الحالي)
+        $picked = $choice('branch');
+        $branch = $picked !== null ? $ctx['branches']->firstWhere('id', (int) $picked) : null;
         $branchId = $branch?->id ?? $existing?->branch_id ?? $ctx['branches']->first()?->id;
         if (! $branchId) {
             $msg[] = 'لا يوجد فرع متاح لك.';
         }
         if ($branch || ! $existing) {
             $data['branch_id'] = $branchId;
-            if (! $branch && ! $existing && $branchId && $ctx['branches']->count() > 1) {
+            if (($raw['branch'] ?? '') === '' && ! $existing && $branchId && $ctx['branches']->count() > 1) {
                 $warn[] = 'بلا فرع — يُضاف إلى «'.$ctx['branches']->firstWhere('id', $branchId)->name.'».';
             }
         }
@@ -157,31 +234,15 @@ class EmployeeImport
             }
         }
 
-        $choice = function (string $field, array $options, array $extra, string $label) use ($raw, &$msg): ?string {
-            if (($raw[$field] ?? '') === '') {
-                return null;
+        foreach (['gender', 'nationality', 'id_type', 'employment_type', 'status'] as $field) {
+            if (($v = $choice($field)) !== null) {
+                $data[$field] = $v;
             }
-            $v = self::pick($raw[$field], $options, $extra);
-            if ($v === null) {
-                $msg[] = $label.' «'.$raw[$field].'» غير معروف (الخيارات: '.implode('، ', $options).').';
-            }
-
-            return $v;
-        };
-        if ($v = $choice('gender', Employee::GENDERS, ['m' => 'male', 'f' => 'female', 'ذكر' => 'male', 'انثى' => 'female'], 'الجنس')) {
-            $data['gender'] = $v;
         }
-        if ($v = $choice('nationality', Employee::NATIONALITIES, ['saudi' => 'SA', 'ksa' => 'SA', 'السعودية' => 'SA', 'سعودية' => 'SA', 'مصرية' => 'EG', 'egyptian' => 'EG', 'indian' => 'IN', 'pakistani' => 'PK', 'filipino' => 'PH', 'yemeni' => 'YE', 'sudanese' => 'SD'], 'الجنسية')) {
-            $data['nationality'] = $v;
-        }
-        if ($v = $choice('id_type', Employee::ID_TYPES, ['هوية' => 'national_id', 'اقامة' => 'iqama', 'national id' => 'national_id'], 'نوع الهوية')) {
-            $data['id_type'] = $v;
-        }
-        if ($v = $choice('employment_type', Employee::EMPLOYMENT_TYPES, ['full time' => 'full_time', 'part time' => 'part_time', 'دوام جزئى' => 'part_time', 'عقد' => 'contract'], 'نوع العقد')) {
-            $data['employment_type'] = $v;
-        }
-        if ($v = $choice('status', Employee::STATUSES, ['active' => 'active', 'نشط' => 'active', 'terminated' => 'terminated', 'منتهي' => 'terminated', 'suspended' => 'suspended'], 'الحالة')) {
-            $data['status'] = $v;
+        // رقم الهوية الذي يبدأ بـ 2 رقم إقامة: الموظف غير سعودي
+        if (! $existing && ! isset($data['nationality']) && str_starts_with($idNumber, '2')) {
+            $data['nationality'] = 'XX';
+            $warn[] = 'رقم إقامة بلا جنسية — سُجّلت «أخرى»، حدّدها من ملف الموظف.';
         }
         if (! $existing) {
             $data['nationality'] ??= 'SA';
@@ -189,7 +250,7 @@ class EmployeeImport
             $data['employment_type'] ??= 'full_time';
             $data['status'] ??= 'active';
             // الهوية الوطنية للسعودي، والإقامة لغيره
-            $data['id_type'] ??= $data['nationality'] === 'SA' ? 'national_id' : (in_array($data['nationality'], ['AE', 'KW', 'BH', 'QA', 'OM'], true) ? 'gcc' : 'iqama');
+            $data['id_type'] ??= str_starts_with($idNumber, '2') ? 'iqama' : ($data['nationality'] === 'SA' ? 'national_id' : (in_array($data['nationality'], ['AE', 'KW', 'BH', 'QA', 'OM'], true) ? 'gcc' : 'iqama'));
         }
         if ($idNumber !== '') {
             if (preg_match('/^\d{10}$/', $idNumber)) {

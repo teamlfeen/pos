@@ -218,34 +218,104 @@ class DataImporter
             'number' => 'IMP-'.str_pad((string) (DataImport::where('establishment_id', $estId)->count() + 1), 5, '0', STR_PAD_LEFT),
             'file_name' => mb_substr($file->getClientOriginalName(), 0, 190),
             'headers' => $sheet['headers'], 'rows' => $sheet['rows'], 'total_rows' => count($sheet['rows']),
-            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId), 'location_id' => $location]
+            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId, $sheet['rows']), 'location_id' => $location]
                 + ($groups ? ['locations' => self::autoGroupLocations($groups, $locations)] : []),
         ]);
     }
 
-    /** يربط كل عمود بالحقل اللي عنوانه أو اسمه البديل يطابقه (بعد توحيد الهمزات والتاء المربوطة والمسافات) */
-    public static function autoMap(string $type, array $headers, ?int $estId = null): array
+    /** ربط خاص: العمود يُحفظ في ملاحظات السجل بصيغة «العمود: القيمة» */
+    public const NOTE = '_note';
+
+    /** أعمدة الترقيم التي لا معنى لحفظها */
+    private const SERIAL_HEADERS = ['م', '#', 'no', 'n', 'ت', 'مسلسل', 'تسلسل', 'sn', 'serial'];
+
+    /** توحيد العنوان للمقارنة: الهمزات والتاء المربوطة والألف المقصورة والمسافات و«ال» في أوله */
+    public static function norm(string $s): string
     {
-        $norm = fn (string $s) => preg_replace(['/[أإآ]/u', '/ة/u', '/ى/u', '/[\s_\-\.\(\)\/:*]+/u'], ['ا', 'ه', 'ي', ''], mb_strtolower(trim($s)));
+        $s = preg_replace(['/[أإآ]/u', '/ة/u', '/ى/u', '/[\s_\-\.\(\)\/:*\x{200E}\x{200F}\x{202A}-\x{202E}]+/u'], ['ا', 'ه', 'ي', ''], mb_strtolower(trim($s)));
+
+        return preg_replace('/^ال(?=..)/u', '', $s);
+    }
+
+    /** هل تناسب قيم العمود الحقل؟ (نسبة القيم الصالحة، أو null إذا لم يكن للحقل فحص) */
+    private static function fit(string $field, array $values): ?float
+    {
+        $test = match (true) {
+            in_array($field, ['id_number', 'national_id'], true) => fn ($v) => (bool) preg_match('/^\d{10}$/', self::digits($v)),
+            $field === 'iban' => fn ($v) => (bool) preg_match('/^SA\d{22}$/', strtoupper(preg_replace('/\s+/', '', $v))),
+            $field === 'phone' => fn ($v) => (bool) preg_match('/^\d{9,14}$/', self::digits($v)),
+            $field === 'email' => fn ($v) => (bool) filter_var(trim($v), FILTER_VALIDATE_EMAIL),
+            str_ends_with($field, '_date') || str_ends_with($field, '_expiry') => fn ($v) => self::date($v) !== 'invalid',
+            default => null,
+        };
+        if (! $test || ! $values) {
+            return null;
+        }
+
+        return count(array_filter($values, $test)) / count($values);
+    }
+
+    /**
+     * يربط كل عمود بالحقل الذي يطابق عنوانه أو اسمه البديل. إذا طابق أكثر من عمود حقلًا واحدًا يُختار
+     * الأنسب محتوًى (هوية من 10 أرقام، آيبان صحيح، تواريخ)، والعمود الذي لا تناسب قيمه الحقل لا يُربط.
+     * والأعمدة الباقية التي فيها بيانات تُحفظ في الملاحظات (إن كان للنوع ملاحظات).
+     */
+    public static function autoMap(string $type, array $headers, ?int $estId = null, array $rows = []): array
+    {
+        $fields = self::fields($type, $estId);
         $lookup = [];
-        foreach (self::fields($type, $estId) as $key => [$label, $aliases]) {
+        foreach ($fields as $key => [$label, $aliases]) {
             foreach ([$label, $key, ...$aliases] as $name) {
-                $lookup[$norm($name)] ??= $key;
+                $lookup[self::norm($name)] ??= $key;
+            }
+        }
+        $grouped = $type === 'products' ? collect(self::locationGroups($headers))->flatten()->flip()->all() : [];
+        $values = fn ($i) => array_values(array_filter(array_map(fn ($r) => trim((string) ($r[$i] ?? '')), array_slice($rows, 0, 200)), fn ($v) => $v !== ''));
+        $candidates = [];
+        foreach ($headers as $i => $h) {
+            if (! isset($grouped[$i]) && ($key = $lookup[self::norm((string) $h)] ?? null)) {
+                $candidates[$key][] = $i;
             }
         }
         $map = [];
-        $used = [];
-        $grouped = $type === 'products' ? collect(self::locationGroups($headers))->flatten()->flip()->all() : [];
-        foreach ($headers as $i => $h) {
-            if (isset($grouped[$i])) {
-                continue;
+        foreach ($candidates as $key => $cols) {
+            $best = null;
+            $bestScore = -1.0;
+            foreach ($cols as $i) {
+                $score = $rows ? self::fit($key, $values($i)) : null;
+                if ($score !== null && $score < 0.5) {
+                    continue; // عنوان مطابق لكن قيمه لا تناسب الحقل
+                }
+                // التعادل: العنوان الأطول أدق («حالة الموظف» قبل «الحالة»)
+                $score = ($score ?? 1.0) + mb_strlen((string) $headers[$i]) / 1000;
+                if ($score > $bestScore) {
+                    [$best, $bestScore] = [$i, $score];
+                }
             }
-            $key = $lookup[$norm((string) $h)] ?? null;
-            if ($key && ! isset($used[$key])) {
-                $map[$i] = $key;
-                $used[$key] = true;
+            if ($best !== null) {
+                $map[$best] = $key;
             }
         }
+        // حقول بلا عمود مطابق: عمود عنوانه عام («الرقم») وقيمه تناسب الحقل تمامًا
+        foreach (['id_number' => ['رقم', 'هويه', 'اقامه']] as $key => $hints) {
+            if (! isset($fields[$key]) || in_array($key, $map, true) || ! $rows) {
+                continue;
+            }
+            foreach ($headers as $i => $h) {
+                if (! isset($map[$i]) && ! isset($grouped[$i]) && in_array(self::norm((string) $h), $hints, true) && (self::fit($key, $values($i)) ?? 0) >= 0.8) {
+                    $map[$i] = $key;
+                    break;
+                }
+            }
+        }
+        if (isset($fields['notes']) && $rows) {
+            foreach ($headers as $i => $h) {
+                if (! isset($map[$i]) && ! isset($grouped[$i]) && ! in_array(self::norm((string) $h), self::SERIAL_HEADERS, true) && $values($i)) {
+                    $map[$i] = self::NOTE;
+                }
+            }
+        }
+        ksort($map);
 
         return $map;
     }
@@ -255,6 +325,7 @@ class DataImporter
     {
         $fields = self::fields($import->type, $import->establishment_id);
         $map = array_filter($import->mapping(), fn ($f) => isset($fields[$f]));
+        $noteCols = isset($fields['notes']) ? array_keys($import->mapping(), self::NOTE, true) : [];
         $cf = \App\Models\CustomField::for($import->establishment_id, self::ENTITY[$import->type])->keyBy('id');
         $ctx = $this->context($import);
         $defaults = array_intersect_key(array_filter($import->options['defaults'] ?? [], fn ($v) => trim((string) $v) !== ''), $fields);
@@ -269,6 +340,17 @@ class DataImporter
                 if (($raw[$field] ?? '') === '') {
                     $raw[$field] = $value;
                 }
+            }
+            // الأعمدة غير المربوطة بحقل: تُضاف إلى الملاحظات «العمود: القيمة»
+            $extra = [];
+            foreach ($noteCols as $col) {
+                $v = trim(preg_replace('/\s+/u', ' ', (string) ($cells[$col] ?? '')));
+                if ($v !== '') {
+                    $extra[] = (trim((string) $import->headers[$col]) ?: __('عمود :n', ['n' => $col + 1])).': '.$v;
+                }
+            }
+            if ($extra) {
+                $raw['notes'] = trim(($raw['notes'] ?? '')."\n".implode("\n", $extra));
             }
             foreach ($ctx['groups'] ?? [] as $key => $cols) {
                 foreach ($cols as $f => $col) {
@@ -364,6 +446,12 @@ class DataImporter
         return $import;
     }
 
+    /** القيم المجهولة في حقول الخيارات (الموظفون الآن) لشاشة «ربط القيم» */
+    public function unknownValues(DataImport $import): array
+    {
+        return $import->type === 'employees' ? EmployeeImport::unknownValues($import, EmployeeImport::context($import)) : [];
+    }
+
     /** الأعمدة المطلوبة غير المربوطة — في وضع التحديث مسموح (الصف الجديد بدونها يطلع خطأ لوحده) */
     public function missingRequired(DataImport $import): array
     {
@@ -437,7 +525,7 @@ class DataImporter
             return Carbon::create(1899, 12, 30)->addDays((int) $v)->toDateString();
         }
         $v = preg_replace('/\s+00:00(:00)?$/', '', $v);
-        foreach (['Y-m-d', 'Y/m/d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'j/n/Y', 'Y-n-j'] as $f) {
+        foreach (['Y-m-d', 'Y/m/d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'j/n/Y', 'Y-n-j', 'Y/n/j'] as $f) {
             $d = rescue(fn () => Carbon::createFromFormat('!'.$f, $v), null, false);
             if ($d && $d->format($f) === $v) {
                 return $d->toDateString();

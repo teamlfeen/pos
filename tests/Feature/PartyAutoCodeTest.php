@@ -75,7 +75,8 @@ class PartyAutoCodeTest extends TestCase
 
         $s = Party::where('establishment_id', $est)->where('legacy_code', '7731307')->firstOrFail();
         $this->assertMatchesRegularExpression('/^C-\d{4,}$/', $s->code);
-        $this->assertSame(['سلطان يحيي', '0571151304', 'male', 120.0, null, 'ضمان سنة'], [$s->name, $s->phone, $s->gender, (float) $s->opening_balance, $s->national_id, $s->notes]);
+        $this->assertSame(['سلطان يحيي', '0571151304', 'male', 120.0, null, 'ضمان سنة'], [$s->name, $s->phone, $s->gender, (float) $s->opening_balance, $s->national_id, strtok($s->notes, "\n")]);
+        $this->assertStringContainsString('total paid: 450', $s->notes); // العمود غير المربوط يُحفظ في الملاحظات
         $this->assertSame(['جازان', null], [$s->addresses()->first()->city, $s->addresses()->first()->postal_code]);
 
         $co = Party::where('establishment_id', $est)->where('legacy_code', '1405786')->firstOrFail();
