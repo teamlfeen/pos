@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** طلب الضيف من رمز QR الطاولة: أصناف (تنتظر تأكيد الكاشير أو النادل)، أو استدعاء النادل، أو طلب الحساب */
+class TableRequest extends Model
+{
+    public const KINDS = ['order' => 'طلب أصناف', 'waiter' => 'استدعاء النادل', 'bill' => 'طلب الحساب'];
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['items' => 'array', 'total' => 'decimal:2', 'handled_at' => 'datetime'];
+    }
+
+    public function diningTable(): BelongsTo
+    {
+        return $this->belongsTo(DiningTable::class);
+    }
+
+    public function kindLabel(): string
+    {
+        return __(self::KINDS[$this->kind] ?? $this->kind);
+    }
+}

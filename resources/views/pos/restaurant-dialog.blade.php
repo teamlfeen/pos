@@ -11,6 +11,11 @@
     </div>
     <div class="max-h-[70vh] overflow-y-auto px-5 py-4">
         <p id="rHint" class="mb-3 hidden rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600" role="status"></p>
+        {{-- طلبات الضيوف من رمز QR الطاولة: التأكيد يضيفها إلى طلب الطاولة ويرسلها إلى المطبخ --}}
+        <div id="rReqWrap" class="mb-4 hidden">
+            <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('طلبات من الطاولات') }}</h4>
+            <div id="rReqs" class="grid gap-2 sm:grid-cols-2"></div>
+        </div>
         <div id="rTables"></div>
         <h4 class="mb-2 mt-5 text-sm font-semibold text-slate-500">{{ __('السفري والتوصيل') }}</h4>
         <div id="rOthers" class="grid gap-2 sm:grid-cols-2"></div>

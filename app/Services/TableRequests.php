@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Branch;
+use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\DiningTable;
+use App\Models\KitchenTicket;
+use App\Models\Product;
+use App\Models\RestaurantOrder;
+use App\Models\SoldOutItem;
+use App\Models\TableRequest;
+use App\Models\User;
+use App\Notifications\StaffUpdate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * رمز QR الطاولة: قائمة الطعام العامة، وطلب الضيف منها (لا يصل المطبخ قبل أن يؤكده الكاشير أو النادل)،
+ * واستدعاء النادل وطلب الحساب. التأكيد يضيف الأصناف إلى طلب الطاولة المفتوح (أو يفتحه) ويرسل الفرق إلى المطبخ.
+ */
+class TableRequests
+{
+    /** أقصى عدد لطلبات الأصناف المعلّقة على الطاولة الواحدة (يمنع الإغراق من رابط مكشوف) */
+    public const MAX_PENDING = 3;
+
+    public function __construct(private readonly RestaurantOrders $orders) {}
+
+    /** الطلب من الطاولة مفعّل ما لم يُختر «القائمة للعرض فقط» */
+    public static function ordering(Branch $branch): bool
+    {
+        return ($branch->establishment->settings['table_qr'] ?? 'order') !== 'menu';
+    }
+
+    /**
+     * أصناف القائمة مجمّعة بترتيب التصنيفات: السعر شامل الضريبة بسعر الفرع، والإضافات بأسعارها، والنافد اليوم معطّل.
+     *
+     * @return list<array{id: ?int, name: string, items: list<array>}>
+     */
+    public function menu(Branch $branch): array
+    {
+        $est = $branch->establishment;
+        $out = SoldOutItem::ids($branch->id);
+        $incl = (bool) $est->prices_include_vat;
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name', 'modifierGroups')
+            ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name'])->keyBy('id');
+        $gross = fn (float $price, float $vat) => Pricing::line(1, $price, 0, $vat, $incl)['line_total'];
+
+        $groups = [];
+        foreach ($products as $p) {
+            $vat = (float) Tax::forSale($p, $est)['vat_rate'];
+            $price = $gross($p->salePrice(null, $branch->id), $vat);
+            if ($price <= 0) {
+                continue;
+            }
+            $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
+            $groups[$cid][] = [
+                'id' => $p->id, 'name' => $p->parent_id ? trim($p->parent?->name.' — '.$p->variantLabel(), ' —') : $p->name,
+                'desc' => $p->description ? mb_substr($p->description, 0, 240) : null, 'img' => $p->imageUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
+                'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
+                    'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
+                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
+                ])->values()->all(),
+            ];
+        }
+        $menu = [];
+        foreach ($cats as $id => $c) {
+            if (isset($groups[$id])) {
+                $menu[] = ['id' => $id, 'name' => $c->name, 'items' => $groups[$id]];
+            }
+        }
+        if (isset($groups[0])) {
+            $menu[] = ['id' => null, 'name' => __('أخرى'), 'items' => $groups[0]];
+        }
+
+        return $menu;
+    }
+
+    /** طلب أصناف من الضيف: يُتحقق من الأصناف والإضافات والنفاد، ويُحفظ بانتظار التأكيد */
+    public function order(DiningTable $table, array $data): TableRequest
+    {
+        $branch = $table->branch;
+        $est = $branch->establishment;
+        if (TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => 'order', 'status' => 'pending'])->count() >= self::MAX_PENDING) {
+            throw ValidationException::withMessages(['items' => __('لديك طلبات بانتظار التأكيد. انتظر قليلًا أو اطلب النادل.')]);
+        }
+        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
+            ->whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
+        $out = SoldOutItem::ids($branch->id);
+        $items = [];
+        $total = 0.0;
+        foreach ($data['items'] as $l) {
+            $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف لم يعد في القائمة. حدّث الصفحة.')]);
+            if (in_array($p->id, $out, true)) {
+                throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
+            }
+            $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
+            $qty = (int) $l['quantity'];
+            $unit = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
+            $total += $unit;
+            $items[] = array_filter([
+                'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit,
+                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => trim((string) ($l['note'] ?? '')) ?: null,
+            ], fn ($v) => $v !== null);
+        }
+        $req = TableRequest::create([
+            'establishment_id' => $est->id, 'branch_id' => $branch->id, 'dining_table_id' => $table->id, 'kind' => 'order',
+            'items' => $items, 'total' => round($total, 2), 'guests' => $data['guests'] ?? null, 'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
+        ]);
+        $this->notify($req, __('طلب جديد من «:t»', ['t' => $table->name]), implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : ''));
+
+        return $req;
+    }
+
+    /** استدعاء النادل أو طلب الحساب: الطلب المعلّق من النوع نفسه لا يتكرر */
+    public function call(DiningTable $table, string $kind): TableRequest
+    {
+        $pending = TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => $kind, 'status' => 'pending'])->first();
+        if ($pending) {
+            return $pending;
+        }
+        $req = TableRequest::create(['establishment_id' => $table->establishment_id, 'branch_id' => $table->branch_id, 'dining_table_id' => $table->id, 'kind' => $kind]);
+        $this->notify($req, $kind === 'bill' ? __('«:t» تطلب الحساب', ['t' => $table->name]) : __('«:t» تستدعي النادل', ['t' => $table->name]), '');
+
+        return $req;
+    }
+
+    /**
+     * تأكيد الطلب: أصنافه تُضاف إلى طلب الطاولة المفتوح (أو يُفتح طلب جديد) ويُرسل الفرق إلى المطبخ.
+     * الاستدعاء وطلب الحساب يُعلَّمان «تم».
+     *
+     * @return array{0: ?RestaurantOrder, 1: list<KitchenTicket>}
+     */
+    public function accept(TableRequest $req, User $user, CashRegister $register): array
+    {
+        return DB::transaction(function () use ($req, $user, $register) {
+            $req = $this->pending($req, $register);
+            if ($req->kind !== 'order') {
+                $this->close($req, 'done', $user);
+
+                return [null, []];
+            }
+            $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
+            $lines = array_map(fn ($i) => array_filter([
+                'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null,
+                'note' => $i['note'] ?? null, 'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null,
+            ], fn ($v) => $v !== null), $order?->items ?? []);
+            foreach ($req->items as $i) {
+                $lines[] = ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'note' => $i['note'] ?? null, 'modifiers' => $i['modifiers'] ?? []];
+            }
+            $note = $req->notes ? __('ملاحظة الطاولة: :n', ['n' => $req->notes]) : null;
+            $data = [
+                'service' => 'dine_in', 'table_id' => $req->dining_table_id, 'guests' => $order?->guests ?? $req->guests, 'items' => $lines,
+                'total' => round((float) ($order?->total ?? 0) + (float) $req->total, 2), 'revision' => $order?->revision,
+            ] + ($note ? ['notes' => mb_substr(implode(' — ', array_filter([$order?->notes, $note])), 0, 500)] : []);
+            [$order, $tickets] = $this->orders->save($user, $register, $data, $order);
+            $this->close($req, 'accepted', $user, $order->id);
+
+            return [$order, $tickets];
+        });
+    }
+
+    public function reject(TableRequest $req, User $user, CashRegister $register): void
+    {
+        DB::transaction(fn () => $this->close($this->pending($req, $register), 'rejected', $user));
+    }
+
+    /** للنافذة في نقطة البيع وتطبيق النادل */
+    public static function payload(TableRequest $r): array
+    {
+        return [
+            'id' => $r->id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id, 'table' => $r->diningTable?->name,
+            'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
+        ];
+    }
+
+    private function pending(TableRequest $req, CashRegister $register): TableRequest
+    {
+        $req = TableRequest::query()->lockForUpdate()->findOrFail($req->id);
+        abort_unless($req->branch_id === $register->branch_id, 404);
+        if ($req->status !== 'pending') {
+            throw ValidationException::withMessages(['request' => __('عولج هذا الطلب من جهاز آخر.')]);
+        }
+
+        return $req;
+    }
+
+    private function close(TableRequest $req, string $status, User $user, ?int $orderId = null): void
+    {
+        $req->fill(['status' => $status, 'handled_by' => $user->id, 'handled_at' => now(), 'restaurant_order_id' => $orderId])->save();
+    }
+
+    /** إشعار من يبيع في الفرع (جرس الويب وتطبيق النادل) */
+    private function notify(TableRequest $req, string $title, string $body): void
+    {
+        User::query()->where(['establishment_id' => $req->establishment_id, 'is_active' => true])->get()
+            ->filter(fn (User $u) => $u->can('sell') && $u->canAccessBranch($req->branch_id))
+            ->each(fn (User $u) => StaffUpdate::send($u, null, new StaffUpdate('table.request', $title, $body, 'table_request', $req->id, 'info')));
+    }
+}

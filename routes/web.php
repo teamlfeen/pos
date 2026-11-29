@@ -174,6 +174,14 @@ Route::middleware('throttle:60,1')->group(function () {
 // صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
 Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
 
+// قائمة الطاولة العامة من رمز QR (بلا دخول): العرض، والطلب (ينتظر تأكيد الكاشير أو النادل)، واستدعاء النادل وطلب الحساب
+Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\TableMenuController::class)->name('table.')->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1')->name('menu');
+    Route::get('/status', 'status')->middleware('throttle:60,1')->name('status');
+    Route::post('/order', 'order')->middleware('throttle:6,1,table-order')->name('order');
+    Route::post('/call', 'call')->middleware('throttle:6,1,table-call')->name('call');
+});
+
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware('throttle:store')->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
@@ -296,6 +304,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/orders/{order}/cancel', 'cancel')->name('orders.cancel');
         Route::get('/orders/{order}/bill', 'bill')->name('orders.bill');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
+        Route::post('/requests/{tableRequest}/accept', 'acceptRequest')->whereNumber('tableRequest')->name('requests.accept');
+        Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->whereNumber('tableRequest')->name('requests.reject');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
     Route::controller(KitchenController::class)->prefix('kitchen')->name('kitchen.')->group(function () {
@@ -642,6 +652,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'storeTable')->name('store');
             Route::put('/{table}', 'updateTable')->name('update');
             Route::delete('/{table}', 'destroyTable')->name('destroy');
+            Route::get('/qr', 'qrCards')->name('qr');
+            Route::post('/{table}/qr', 'renewQr')->name('qr.renew');
+            Route::post('/qr-mode', 'qrMode')->name('qr-mode');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
         Route::middleware('can:settings')->controller(\App\Http\Controllers\KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {

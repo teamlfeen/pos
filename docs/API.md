@@ -119,11 +119,13 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطريقة | المسار | الوصف |
 |---|---|---|
-| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[], sold_out[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة). `sold_out` أرقام الأصناف النافدة في الفرع حتى نهاية اليوم: إرسال صنف منها من جديد = 422 |
+| GET | `/restaurant?register_id=` | `data {enabled, tables[{id, name, area, seats, order_id}], orders[], sold_out[], requests[]}` — `enabled` false = فرع الصندوق ليس بوضع المطعم (القوائم فارغة). `sold_out` أرقام الأصناف النافدة في الفرع حتى نهاية اليوم: إرسال صنف منها من جديد = 422 |
 | POST | `/restaurant/orders` | طلب جديد ويُرسل للمطبخ: `cash_register_id`، `service` (`dine_in`/`takeaway`/`delivery`)، `table_id`، `guests`، `party_id`، `notes`، `items[{product_id, unit_id?, quantity, note?, modifiers[] (أرقام الخيارات)}]` ← `201 {order, ticket_urls}` |
 | GET | `/restaurant/orders/{id}` | `order` بآخر نسخة |
 | POST | `/restaurant/orders/{id}` | تعديل بالجسم نفسه + `revision`: يصل المطبخ الفرق فقط (المضاف، والمحذوف «ملغى»). نسخة قديمة (عدّله جهاز آخر) أو طلب مغلق = 422 |
 | POST | `/restaurant/orders/{id}/cancel` | `revision`. إذا وصل شيء إلى المطبخ يلزم صلاحية `approve` (403) |
+| POST | `/restaurant/requests/{id}/accept` | `register` (رقم الصندوق). طلبات الضيوف من رمز QR الطاولة في `requests[{id, kind: order\|waiter\|bill, kind_label, table_id, table, items[{product_id, name, quantity, total, modifiers?, mods?, note?}], total, guests, notes, minutes}]`. تأكيد `order` يضيف أصنافه إلى طلب الطاولة المفتوح (أو يفتحه) ويرسلها للمطبخ: `{order, ticket_urls}`، والاستدعاء وطلب الحساب يُعلَّمان «تم» (`order` = null). المعالَج من جهاز آخر = 422 |
+| POST | `/restaurant/requests/{id}/reject` | `register`. رفض طلب الضيف (يظهر له أن المطعم اعتذر) |
 
 - `order`: `{id, number, service, service_label, place, table_id, guests, party, notes, items[{key, product_id, name, unit, quantity, sent, note, modifiers[]}], total, revision, user, minutes}`.
 - الطاولة المشغولة بطلب آخر، أو الإضافة الإجبارية الناقصة = 422 برسالة واضحة.

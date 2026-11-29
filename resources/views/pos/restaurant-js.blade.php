@@ -3,7 +3,8 @@
             const CFG = {{ \Illuminate\Support\Js::from($restaurant) }};
             const PK = 'pos.rest.print.' + register;
             let st = {service: 'dine_in', table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
-            let data = {tables: [], orders: []};
+            let data = {tables: [], orders: [], requests: []};
+            let seenReq = null; // أرقام الطلبات المعروفة: الجديد منها ينبّه الكاشير
             const keyOf = l => `${l.id}|${l.unit_id ?? ''}|${(l.kn || '').trim()}${l.mods?.length ? '|m' + modsKey(l.mods) : ''}`; // مثل مفتاح الخادم
             const sentOf = () => Object.fromEntries((st.order?.items || []).map(i => [i.key, +i.sent || 0]));
             const lines = () => cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: +l.discount || undefined, note: (l.kn || '').trim() || undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined}));
@@ -33,7 +34,8 @@
                 $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
-                document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0); });
+                const reqs = (data.requests || []).length;
+                document.querySelectorAll('[data-rest-count]').forEach(b => { b.textContent = reqs ? `${data.orders.length} · ${reqs} ${__('جديد')}` : data.orders.length; b.classList.toggle('badge-warn', data.orders.length > 0 || reqs > 0); b.title = reqs ? __(':n طلب من الطاولات بانتظارك').replace(':n', reqs) : ''; });
                 if (typeof reqTotal === 'function') reqTotal();
             }
             document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => {
@@ -63,11 +65,53 @@
                     const r = await fetch(CFG.orders, {headers: {Accept: 'application/json'}, cache: 'no-store'});
                     if (r.ok) data = await r.json();
                 } catch {}
+                const ids = (data.requests || []).map(x => x.id), fresh = seenReq ? data.requests.filter(x => !seenReq.has(x.id)) : [];
+                seenReq = new Set(ids);
+                if (fresh.length) {
+                    const x = fresh[fresh.length - 1];
+                    window.toast?.(`${x.table}: ${x.kind_label}${fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''}`, 'warning');
+                    try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch {}
+                }
                 markOut();
                 paint();
                 if ($('rTablesDlg').open) paintTables();
             }
+            function paintReqs() {
+                const list = data.requests || [];
+                $('rReqWrap').classList.toggle('hidden', !list.length);
+                $('rReqs').innerHTML = list.map(x => `<div class="rounded-xl border-2 border-slate-900 p-3 dark:border-white">
+                    <div class="flex items-center justify-between gap-2"><b>${esc(x.table)} · ${esc(x.kind_label)}</b><span class="text-xs text-slate-500">${ago(x.minutes)}</span></div>
+                    ${x.kind === 'order' ? `<ul class="mt-1.5 space-y-0.5 text-sm">${x.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}${i.note ? ` <span class="text-xs text-slate-500">— ${esc(i.note)}</span>` : ''}</li>`).join('')}</ul>
+                        <div class="mt-1 text-xs text-slate-500">${[x.guests ? __(':n أشخاص').replace(':n', x.guests) : '', x.notes ? esc(x.notes) : '', __('الإجمالي التقديري') + ' ' + money(x.total)].filter(Boolean).join(' · ')}</div>` : ''}
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" data-rq-ok="${x.id}" class="btn btn-primary flex-1 !py-1.5 text-sm">${x.kind === 'order' ? __('تأكيد وإرسال للمطبخ') : __('تم')}</button>
+                        ${x.kind === 'order' ? `<button type="button" data-rq-no="${x.id}" class="btn btn-ghost !py-1.5 text-sm">${__('رفض')}</button>` : ''}
+                    </div></div>`).join('');
+            }
+            async function handleReq(id, ok) {
+                const x = (data.requests || []).find(r => r.id === id);
+                if (!x || (!ok && !confirm(__('رفض طلب «:t»؟ يظهر للضيف أن المطعم اعتذر عنه.').replace(':t', x.table)))) return;
+                document.querySelectorAll(`[data-rq-ok="${id}"],[data-rq-no="${id}"]`).forEach(b => b.disabled = true);
+                try {
+                    const r = await fetch(ok ? x.accept_url : x.reject_url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({register})});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذّر الحفظ.')));
+                    if (d.order) {
+                        printAll(d.ticket_urls || [d.ticket_url]);
+                        window.toast?.(__('أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).').replace(':t', x.table).replace(':n', d.order.number), 'success');
+                    }
+                    const loaded = d.order && st.order?.id === d.order.id;
+                    await refresh();
+                    if (loaded) { // الطلب نفسه مفتوح على هذه الشاشة: يُعاد تحميله بأصنافه الجديدة
+                        if (dirty()) flash(__('أُضيفت أصناف الطاولة إلى الطلب. افتحه من «الطاولات» ليظهر كاملًا.'));
+                        else { const o = data.orders.find(y => y.id === d.order.id); st.order = null; clear(); if (o) open(o); }
+                    }
+                } catch (e) { window.toast?.(e.message, 'error'); refresh(); }
+            }
+
             function paintTables() {
+                paintReqs();
+                const asked = Object.fromEntries((data.requests || []).map(x => [x.table_id, true]));
                 const byId = Object.fromEntries(data.orders.map(o => [o.id, o]));
                 const areas = {};
                 data.tables.forEach(t => (areas[t.area || ''] ||= []).push(t));
@@ -76,7 +120,7 @@
                     <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">${list.map(t => {
                         const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
                         return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
-                            <span class="w-full truncate font-bold">${esc(t.name)}</span>
+                            <span class="w-full truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>
                             ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
                         </button>`;
                     }).join('')}</div>`).join('')
@@ -94,6 +138,8 @@
                 refresh();
             }
             $('rTablesDlg').addEventListener('click', e => {
+                const ok = e.target.closest('[data-rq-ok]'), no = e.target.closest('[data-rq-no]');
+                if (ok || no) return handleReq(+(ok || no).dataset[ok ? 'rqOk' : 'rqNo'], !!ok);
                 const t = e.target.closest('[data-rt]'), o = e.target.closest('[data-ro]');
                 if (t) {
                     const table = data.tables.find(x => x.id === +t.dataset.rt), order = table?.order_id && data.orders.find(x => x.id === table.order_id);

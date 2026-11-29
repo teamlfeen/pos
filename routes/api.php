@@ -92,6 +92,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/restaurant/orders/{order}', [RestaurantController::class, 'show'])->whereNumber('order');
         Route::post('/restaurant/orders/{order}', [RestaurantController::class, 'update'])->whereNumber('order')->middleware('throttle:60,1');
         Route::post('/restaurant/orders/{order}/cancel', [RestaurantController::class, 'cancel'])->whereNumber('order');
+        Route::post('/restaurant/requests/{tableRequest}/accept', [RestaurantController::class, 'acceptRequest'])->whereNumber('tableRequest');
+        Route::post('/restaurant/requests/{tableRequest}/reject', [RestaurantController::class, 'rejectRequest'])->whereNumber('tableRequest');
 
         Route::get('/attendance', [AttendanceController::class, 'show']);
         Route::post('/attendance/{action}', [AttendanceController::class, 'punch'])->where('action', 'check-in|check-out');

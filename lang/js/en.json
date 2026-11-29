@@ -707,5 +707,13 @@
     "نفد اليوم": "Sold out today",
     "نفد — أعده متاحًا": "Sold out — make available",
     "العميل: :name": "Customer: :name",
-    "تعذّر الحفظ. أعد المحاولة.": "Could not save. Try again."
+    "تعذّر الحفظ. أعد المحاولة.": "Could not save. Try again.",
+    ":n طلب من الطاولات بانتظارك": ":n table requests waiting for you",
+    "أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).": "“:t” order sent to the kitchen (order no. :n).",
+    "أُضيفت أصناف الطاولة إلى الطلب. افتحه من «الطاولات» ليظهر كاملًا.": "The table's items were added to the order. Open it from “Tables” to see it in full.",
+    "الإجمالي التقديري": "Estimated total",
+    "تأكيد وإرسال للمطبخ": "Confirm and send to kitchen",
+    "تعذّر الحفظ.": "Could not save.",
+    "رفض": "Reject",
+    "رفض طلب «:t»؟ يظهر للضيف أن المطعم اعتذر عنه.": "Reject the order from “:t”? The guest will see that the restaurant declined it."
 }

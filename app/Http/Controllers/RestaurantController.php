@@ -10,8 +10,12 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
+use App\Models\TableRequest;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
+use App\Services\TableRequests;
+use App\Support\Barcode;
+use App\Support\InvoiceTerms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +38,63 @@ class RestaurantController extends Controller
                 ->get(['id', 'name', 'area', 'seats'])->map(fn ($t) => $t->only('id', 'name', 'area', 'seats') + ['order_id' => $orders->firstWhere('dining_table_id', $t->id)?->id]),
             'orders' => $orders->map(fn ($o) => self::payload($o)),
             'sold_out' => SoldOutItem::ids($register->branch_id),
+            // طلبات الضيوف من رمز QR الطاولة بانتظار التأكيد، والاستدعاءات
+            'requests' => TableRequest::with('diningTable:id,name')->where(['branch_id' => $register->branch_id, 'status' => 'pending'])->orderBy('id')->limit(100)->get()
+                ->map(fn ($r) => TableRequests::payload($r) + ['accept_url' => route('restaurant.requests.accept', $r), 'reject_url' => route('restaurant.requests.reject', $r)]),
         ]);
+    }
+
+    /** تأكيد طلب الطاولة: يُضاف إلى طلبها المفتوح ويُرسل إلى المطبخ (والاستدعاء يُعلَّم «تم») */
+    public function acceptRequest(Request $request, TableRequest $tableRequest, TableRequests $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
+        [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register);
+        $order?->load('diningTable:id,name', 'user:id,name', 'party:id,name');
+
+        return response()->json(['ok' => true, 'order' => $order ? self::payload($order) : null] + self::ticketUrls($tickets));
+    }
+
+    public function rejectRequest(Request $request, TableRequest $tableRequest, TableRequests $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
+        $service->reject($tableRequest, $request->user(), $register);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** بطاقات QR للطباعة: لكل طاولة (أو طاولة واحدة) بطاقة فيها الشعار واسم الطاولة والرمز */
+    public function qrCards(Request $request): View
+    {
+        $branch = $this->branch($request, $request->integer('branch'));
+        $tables = $branch->diningTables()->where('is_active', true)->when($request->integer('table'), fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get();
+        abort_if($tables->isEmpty(), 404);
+        $est = $branch->establishment;
+
+        return view('restaurant.qr', ['branch' => $branch, 'est' => $est, 'logo' => InvoiceTerms::for($est)['logo'], 'ordering' => TableRequests::ordering($branch),
+            'cards' => $tables->map(fn ($t) => ['name' => $t->name, 'area' => $t->area, 'qr' => Barcode::qrDataUri($t->menuUrl(), 320)])]);
+    }
+
+    /** رمز جديد للطاولة (إذا انتشر الرابط أو تلفت البطاقة): البطاقة المطبوعة القديمة تتوقف */
+    public function renewQr(Request $request, DiningTable $table): RedirectResponse
+    {
+        $this->branch($request, $table->branch_id);
+        $table->renewToken();
+
+        return back()->with('status', __('جُدّد رمز «:name». اطبع بطاقته من جديد.', ['name' => $table->name]));
+    }
+
+    /** ما يتيحه رمز QR للضيف: الطلب من الطاولة، أو عرض القائمة فقط */
+    public function qrMode(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $mode = $request->validate(['mode' => ['required', Rule::in(['order', 'menu'])]])['mode'];
+        $est = $request->user()->establishment;
+        $est->settings = ['table_qr' => $mode] + ($est->settings ?? []);
+        $est->save();
+
+        return back()->with('status', $mode === 'order' ? __('يطلب الضيف من الطاولة، ويصل طلبه إلى المطبخ بعد تأكيده.') : __('رمز الطاولة يعرض القائمة فقط.'));
     }
 
     /** «نفد» / «متاح» لصنف في فرع الصندوق (حتى نهاية اليوم) — للكاشير والمطبخ */

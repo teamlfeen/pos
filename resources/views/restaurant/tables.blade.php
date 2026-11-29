@@ -10,6 +10,7 @@
                 </select>
             </form>
         @endif
+        @if ($branch && $branch->diningTables->where('is_active', true)->isNotEmpty())<a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id]) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة رموز QR') }}</a>@endif
         @if ($branch)<button type="button" class="btn btn-primary" onclick="openForm('dlg-table')">+ {{ __('طاولة') }}</button>@endif
     </x-slot:actions>
 
@@ -19,7 +20,20 @@
         @if ($branch->activity?->mode !== 'restaurant')
             <div class="mb-4 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700">{{ __('نشاط هذا الفرع ليس «مطاعم»، فلا تظهر الطاولات في نقطة البيع. غيّر نشاط الفرع من «المنشأة والفروع».') }} <a href="{{ route('structure') }}" class="font-semibold underline">{{ __('المنشأة والفروع') }}</a></div>
         @endif
-        @php $tables = $branch->diningTables; @endphp
+        @php $tables = $branch->diningTables; $qrMode = $branch->establishment->settings['table_qr'] ?? 'order'; @endphp
+        {{-- رمز QR الطاولة: الضيف يفتح القائمة من جواله، ويطلب أو يستدعي النادل أو يطلب الحساب --}}
+        <form method="POST" action="{{ route('restaurant.tables.qr-mode') }}" class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 !p-4">
+            @csrf
+            <div class="min-w-0 flex-1">
+                <div class="font-semibold">{{ __('رمز QR على الطاولة') }}</div>
+                <p class="text-sm text-slate-500">{{ __('يفتح الضيف قائمة الطعام من جواله، ويستدعي النادل أو يطلب الحساب. وطلب الأصناف يظهر في «الطاولات» بنقطة البيع وتطبيق النادل، ولا يصل المطبخ حتى يؤكده الموظف.') }}</p>
+            </div>
+            <label class="sr-only" for="qrMode">{{ __('ما يتيحه الرمز') }}</label>
+            <select id="qrMode" name="mode" class="input !w-auto" onchange="this.form.submit()">
+                <option value="order" @selected($qrMode === 'order')>{{ __('القائمة والطلب من الطاولة') }}</option>
+                <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>
+            </select>
+        </form>
         @if ($tables->isEmpty())
             <div class="card py-12 text-center text-slate-500">{{ __('لا توجد طاولات في هذا الفرع بعد. أضف طاولة، أو مجموعة مرقّمة دفعة واحدة.') }}</div>
         @else
@@ -36,6 +50,13 @@
                                 <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-table", {{ json_encode(['name' => $t->name, 'area' => $t->area, 'seats' => $t->seats, 'sort' => $t->sort, 'is_active' => $t->is_active ? '1' : '0']) }}, "{{ route('restaurant.tables.update', $t) }}")'>{{ __('تعديل') }}</button>
                                 <form method="POST" action="{{ route('restaurant.tables.destroy', $t) }}" onsubmit="return confirm(@js(__('حذف «:name»؟', ['name' => $t->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
                             </div>
+                            @if ($t->is_active)
+                                <div class="mt-2 flex items-center gap-3 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
+                                    <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'table' => $t->id]) }}" target="_blank" class="font-semibold underline-offset-4 hover:underline">{{ __('رمز QR') }}</a>
+                                    <a href="{{ $t->menuUrl() }}" target="_blank" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300">{{ __('القائمة') }}</a>
+                                    <form method="POST" action="{{ route('restaurant.tables.qr.renew', $t) }}" class="ms-auto" onsubmit="return confirm(@js(__('تجديد رمز «:name»؟ يتوقف الرمز المطبوع الحالي، وتطبع بطاقة جديدة.', ['name' => $t->name])))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline" title="{{ __('إذا انتشر الرابط أو تلفت البطاقة') }}">{{ __('تجديد') }}</button></form>
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
