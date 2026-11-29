@@ -27,6 +27,25 @@ class Employee extends Model
 
     public const GENDERS = ['male' => 'ذكر', 'female' => 'أنثى'];
 
+    /** جهة العمل (الكفالة) */
+    public const EMPLOYER_TYPES = ['establishment' => 'على سجل المنشأة', 'other_cr' => 'على سجل تجاري آخر', 'hired' => 'أجير (من جهة أخرى)', 'freelance' => 'بلا كفالة (عمل حر)', 'other' => 'أخرى'];
+
+    /** عنوان خانتي الاسم والرقم لكل جهة عمل: [عنوان الاسم، عنوان الرقم] (null = لا تظهر) */
+    public const EMPLOYER_FIELDS = [
+        'other_cr' => ['اسم المنشأة', 'رقم السجل التجاري'],
+        'hired' => ['الجهة المؤجِّرة (شركة الاستقدام أو التشغيل)', 'رقم سجلها التجاري'],
+        'freelance' => [null, 'رقم وثيقة العمل الحر'],
+        'other' => ['التوضيح', null],
+    ];
+
+    /** وصف جهة العمل في سطر: «على سجل تجاري آخر — مؤسسة … (7012345678)» */
+    public function employerLabel(): string
+    {
+        $parts = array_filter([$this->employer_name, $this->employer_cr ? '('.$this->employer_cr.')' : null]);
+
+        return __(self::EMPLOYER_TYPES[$this->employer_type] ?? self::EMPLOYER_TYPES['establishment']).($parts ? ' — '.implode(' ', $parts) : '');
+    }
+
     public const MARITAL = ['single' => 'أعزب', 'married' => 'متزوج', 'other' => 'أخرى'];
 
     public const INSURANCE_CLASSES = ['VIP' => 'VIP', 'A' => 'A', 'B' => 'B', 'C' => 'C'];
@@ -212,7 +231,7 @@ class Employee extends Model
     public function formValues(): array
     {
         $v = $this->only(['code', 'name', 'name_en', 'gender', 'nationality', 'marital_status', 'phone', 'email', 'job_title', 'branch_id', 'department_id', 'user_id',
-            'employment_type', 'status', 'end_reason', 'id_type', 'id_number', 'profession_on_iqama', 'passport_number', 'insurance_provider', 'insurance_class',
+            'employer_type', 'employer_name', 'employer_cr', 'employment_type', 'status', 'end_reason', 'id_type', 'id_number', 'profession_on_iqama', 'passport_number', 'insurance_provider', 'insurance_class',
             'insurance_number', 'gosi_number', 'gosi_registered', 'basic_salary', 'housing_allowance', 'transport_allowance', 'other_allowance', 'bank_name', 'iban',
             'annual_leave_days', 'notes']);
         foreach (['birth_date', 'hire_date', 'end_date', 'id_expiry', 'passport_expiry', 'work_permit_expiry', 'insurance_expiry'] as $d) {

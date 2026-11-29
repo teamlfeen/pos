@@ -55,6 +55,7 @@
             <div>
             <h2 class="mb-3 font-bold">{{ __('الوثائق والتأمين') }}</h2>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                <dt class="text-slate-500">{{ __('جهة العمل') }}</dt><dd>{{ $e->employerLabel() }}</dd>
                 <dt class="text-slate-500">{{ __(Employee::ID_TYPES[$e->id_type] ?? 'الهوية') }}</dt><dd dir="ltr" class="text-end">{{ $e->id_number ?? '—' }}</dd>
                 @if ($e->profession_on_iqama)<dt class="text-slate-500">{{ __('المهنة في الإقامة') }}</dt><dd>{{ $e->profession_on_iqama }}</dd>@endif
                 <dt class="text-slate-500">{{ __('الجواز') }}</dt><dd dir="ltr" class="text-end">{{ $e->passport_number ?? '—' }}</dd>

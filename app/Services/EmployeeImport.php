@@ -22,6 +22,9 @@ class EmployeeImport
         'branch' => ['الفرع', ['branch', 'branch name', 'رمز الفرع', 'فرع العمل'], false, ''],
         'department' => ['القسم', ['department', 'الإدارة', 'الادارة'], false, 'المبيعات'],
         'job_title' => ['المسمى الوظيفي', ['المسمى', 'الوظيفة', 'المهنة', 'المهنة الفعلية', 'job title', 'position', 'title', 'profession'], false, 'كاشير'],
+        'employer_type' => ['جهة العمل', ['الكفالة', 'نوع الكفالة', 'employer type', 'sponsorship'], false, 'على سجل المنشأة'],
+        'employer_name' => ['اسم جهة العمل', ['المنشأة التابع لها', 'المنشاة التابع لها', 'المنشأة', 'الجهة المؤجرة', 'employer', 'employer name', 'company'], false, ''],
+        'employer_cr' => ['سجل جهة العمل', ['رقم سجل جهة العمل', 'employer cr', 'رقم وثيقة العمل الحر'], false, ''],
         'gender' => ['الجنس', ['gender', 'sex'], false, 'ذكر'],
         'nationality' => ['الجنسية', ['nationality', 'الجنسيه'], false, 'سعودي'],
         'id_type' => ['نوع الهوية', ['id type', 'نوع الاثبات', 'نوع الإثبات'], false, 'هوية وطنية'],
@@ -58,6 +61,7 @@ class EmployeeImport
         $branchIds = $user ? $user->branchIds()->all() : [];
 
         return [
+            'establishment' => \App\Models\Establishment::find($import->establishment_id, ['id', 'name', 'cr_number']),
             'employees' => Employee::where('establishment_id', $import->establishment_id)->get(['id', 'code', 'name', 'id_number', 'phone', 'branch_id']),
             'branches' => Branch::whereIn('id', $branchIds)->orderBy('id')->get(['id', 'code', 'name']),
             'departments' => Department::whereIn('branch_id', $branchIds)->get(['id', 'name', 'branch_id']),
@@ -76,6 +80,7 @@ class EmployeeImport
 
         return [
             'branch' => ['الفرع', $branches, $branchExtra, array_key_first($branches)],
+            'employer_type' => ['جهة العمل', Employee::EMPLOYER_TYPES, ['المنشاه' => 'establishment', 'سجل المنشاه' => 'establishment', 'سجل اخر' => 'other_cr', 'اجير' => 'hired', 'عمل حر' => 'freelance', 'بلا كفاله' => 'freelance', 'حر' => 'freelance'], null],
             'gender' => ['الجنس', Employee::GENDERS, ['m' => 'male', 'f' => 'female', 'انثي' => 'female', 'ذكور' => 'male'], null],
             'nationality' => ['الجنسية', Employee::NATIONALITIES, ['saudi' => 'SA', 'ksa' => 'SA', 'سعوديه' => 'SA', 'مصريه' => 'EG', 'egyptian' => 'EG', 'indian' => 'IN', 'pakistani' => 'PK', 'filipino' => 'PH', 'yemeni' => 'YE', 'sudanese' => 'SD', 'bangladeshi' => 'BD', 'nepali' => 'NP', 'other' => 'XX'], null],
             'id_type' => ['نوع الهوية', Employee::ID_TYPES, ['هويه' => 'national_id', 'national id' => 'national_id', 'اقامه' => 'iqama'], null],
@@ -234,11 +239,37 @@ class EmployeeImport
             }
         }
 
-        foreach (['gender', 'nationality', 'id_type', 'employment_type', 'status'] as $field) {
+        foreach (['employer_type', 'gender', 'nationality', 'id_type', 'employment_type', 'status'] as $field) {
             if (($v = $choice($field)) !== null) {
                 $data[$field] = $v;
             }
         }
+        // جهة العمل: الاسم الذي يحوي اسم المنشأة (أو رقم سجلها) = على سجل المنشأة، وغيره سجل آخر برقمه إن وُجد في النص
+        $employer = trim(preg_replace('/\s+/u', ' ', $raw['employer_name'] ?? ''));
+        $cr = DataImporter::digitsOf($raw['employer_cr'] ?? '');
+        if ($employer !== '' && ! isset($data['employer_type'])) {
+            $est = $ctx['establishment'];
+            $own = ($est && $est->name !== '' && str_contains(DataImporter::norm($employer), DataImporter::norm($est->name)))
+                || ($est?->cr_number && str_contains(DataImporter::digitsOf($employer), $est->cr_number));
+            $data['employer_type'] = $own ? 'establishment' : 'other_cr';
+        }
+        $type = $data['employer_type'] ?? $existing?->employer_type ?? 'establishment';
+        [$nameLabel, $crLabel] = Employee::EMPLOYER_FIELDS[$type] ?? [null, null];
+        if ($employer !== '' && $nameLabel) {
+            $data['employer_name'] = mb_substr(trim(preg_replace('/[(\s]*[\d\-]{7,}[)\s]*/u', ' ', $employer)) ?: $employer, 0, 150);
+            if ($cr === '' && preg_match('/(?<!\d)(\d{10})(?!\d)/', strtr($employer, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']), $m)) {
+                $cr = $m[1];
+            }
+        } elseif ($employer !== '' && ! $nameLabel && $type !== 'establishment') {
+            $warn[] = 'اسم جهة العمل لا يُحفظ مع «'.Employee::EMPLOYER_TYPES[$type].'».';
+        }
+        if ($cr !== '' && $crLabel) {
+            $data['employer_cr'] = mb_substr($cr, 0, 20);
+        }
+        if (in_array($type, ['other_cr', 'hired', 'other'], true) && empty($data['employer_name']) && ! $existing?->employer_name) {
+            $warn[] = 'جهة العمل «'.Employee::EMPLOYER_TYPES[$type].'» بلا اسم — أضفه من ملف الموظف.';
+        }
+
         // رقم الهوية الذي يبدأ بـ 2 رقم إقامة: الموظف غير سعودي
         if (! $existing && ! isset($data['nationality']) && str_starts_with($idNumber, '2')) {
             $data['nationality'] = 'XX';
@@ -331,6 +362,7 @@ class EmployeeImport
 
         return [
             $e->code, $e->name, $e->name_en, $e->branch?->name, $e->department?->name, $e->job_title,
+            Employee::EMPLOYER_TYPES[$e->employer_type] ?? $e->employer_type, $e->employer_name, $e->employer_cr,
             Employee::GENDERS[$e->gender] ?? $e->gender, Employee::NATIONALITIES[$e->nationality] ?? $e->nationality, Employee::ID_TYPES[$e->id_type] ?? $e->id_type,
             $e->id_number, $date($e->id_expiry), $date($e->birth_date), $e->phone, $e->email,
             Employee::EMPLOYMENT_TYPES[$e->employment_type] ?? $e->employment_type, Employee::STATUSES[$e->status] ?? $e->status,

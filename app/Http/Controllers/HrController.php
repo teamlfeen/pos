@@ -216,6 +216,9 @@ class HrController extends Controller
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->whereIn('branch_id', $u->branchIds()->all())],
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('establishment_id', $est), Rule::unique('employees', 'user_id')->ignore($employee?->id)],
             'employment_type' => ['required', Rule::in(array_keys(Employee::EMPLOYMENT_TYPES))],
+            'employer_type' => ['nullable', Rule::in(array_keys(Employee::EMPLOYER_TYPES))],
+            'employer_name' => ['nullable', 'string', 'max:150', Rule::requiredIf(in_array($request->input('employer_type'), ['other_cr', 'hired', 'other'], true))],
+            'employer_cr' => ['nullable', 'string', 'max:20'],
             'status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
             'hire_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:hire_date', 'required_if:status,terminated'],
@@ -244,8 +247,9 @@ class HrController extends Controller
             'shift_end' => ['required', 'date_format:H:i', 'different:shift_start'],
             'weekly_off' => ['nullable', 'array'],
             'weekly_off.*' => ['integer', 'between:1,7'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'notes' => ['nullable', 'string', 'max:5000'],
         ], [
+            'employer_name.required' => __('اكتب اسم جهة العمل.'),
             'iban' => __('الآيبان يبدأ بـ SA ويليه 22 رقمًا.'),
             'id_number.digits' => __('رقم الهوية/الإقامة 10 أرقام.'),
             'birth_date.before' => __('عمر الموظف أقل من 15 سنة.'),
@@ -256,6 +260,11 @@ class HrController extends Controller
             $deptBranch = Department::whereKey($data['department_id'])->value('branch_id');
             abort_if($deptBranch && (int) $deptBranch !== (int) $data['branch_id'], 422, __('القسم من فرع آخر.'));
         }
+        // خانتا جهة العمل تُحفظان فقط إذا كانت الجهة تستخدمهما
+        $data['employer_type'] ??= 'establishment';
+        [$nameLabel, $crLabel] = Employee::EMPLOYER_FIELDS[$data['employer_type']] ?? [null, null];
+        $data['employer_name'] = $nameLabel ? ($data['employer_name'] ?? null) : null;
+        $data['employer_cr'] = $crLabel ? ($data['employer_cr'] ?? null) : null;
         foreach (['housing_allowance', 'transport_allowance', 'other_allowance'] as $k) {
             $data[$k] = $data[$k] ?? 0;
         }

@@ -5853,5 +5853,19 @@
     "البديل: :v": "Fallback: :v",
     "القيمة الافتراضية": "Default value",
     "يُحفظ في الملاحظات": "Save to notes",
-    "عمود :n": "Column :n"
+    "عمود :n": "Column :n",
+    "جهة العمل (الكفالة)": "Employer (sponsorship)",
+    "جهة العمل": "Employer",
+    "على سجل المنشأة": "On the establishment's CR",
+    "على سجل تجاري آخر": "On another commercial registration",
+    "أجير (من جهة أخرى)": "Hired (from another party)",
+    "بلا كفالة (عمل حر)": "No sponsorship (freelance)",
+    "الجهة المؤجِّرة (شركة الاستقدام أو التشغيل)": "Supplying company (recruitment or manpower)",
+    "التوضيح": "Details",
+    "رقم السجل التجاري": "CR number",
+    "رقم سجلها التجاري": "Its CR number",
+    "رقم وثيقة العمل الحر": "Freelance document number",
+    "اكتب اسم جهة العمل.": "Enter the employer name.",
+    "اسم جهة العمل": "Employer name",
+    "سجل جهة العمل": "Employer CR"
 }

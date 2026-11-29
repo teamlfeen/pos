@@ -140,6 +140,32 @@ class EmployeeImportExportTest extends TestCase
         $this->assertSame(1, Employee::where('id_number', '1099988877')->count());
     }
 
+    /** جهة العمل: من النافذة (الخانات حسب النوع) ومن الملف (اسم المنشأة نفسها = على سجلها، وغيرها سجل آخر برقمه) */
+    public function test_employer_type_from_form_and_from_file(): void
+    {
+        $base = ['gender' => 'male', 'nationality' => 'IN', 'branch_id' => $this->branch->id, 'employment_type' => 'full_time', 'status' => 'active', 'hire_date' => '2026-11-01',
+            'id_type' => 'iqama', 'basic_salary' => 2000, 'annual_leave_days' => 21, 'shift_start' => '09:00', 'shift_end' => '17:00'];
+        $this->actingAs($this->owner)->post(route('hr.employees.store'), $base + ['name' => 'بلا اسم جهة', 'employer_type' => 'hired'])->assertSessionHasErrors('employer_name');
+        $this->post(route('hr.employees.store'), $base + ['name' => 'أجير', 'employer_type' => 'hired', 'employer_name' => 'شركة سواعد للاستقدام', 'employer_cr' => '7001234567'])->assertSessionHasNoErrors();
+        $this->post(route('hr.employees.store'), $base + ['name' => 'حر', 'employer_type' => 'freelance', 'employer_name' => 'يُهمل', 'employer_cr' => 'FL-123'])->assertSessionHasNoErrors();
+        $hired = Employee::where('name', 'أجير')->firstOrFail();
+        $this->assertSame(['hired', 'شركة سواعد للاستقدام', '7001234567'], [$hired->employer_type, $hired->employer_name, $hired->employer_cr]);
+        $this->assertSame(['freelance', null, 'FL-123'], array_values(Employee::where('name', 'حر')->first()->only(['employer_type', 'employer_name', 'employer_cr'])));
+        $this->get(route('hr.employees.show', $hired))->assertOk()->assertSee('أجير (من جهة أخرى) — شركة سواعد للاستقدام (7001234567)');
+
+        $est = $this->owner->establishment;
+        $import = $this->import($this->csv([
+            ['الاسم', 'الرقم', 'المنشاة التابع لها'],
+            ['عامل المنشأة', '2111111111', 'فرع صبيا '.$est->name.' (22-2034486)'],
+            ['عامل سجل آخر', '2222222222', "مكتبة الجيل مؤسسة روائع الجيل  (22-2032990\n) 7037355026"],
+            ['عامل بلا جهة', '2333333333', ''],
+        ]));
+        $this->assertSame(3, $import->created_count);
+        $this->assertSame(['establishment', null, null], array_values(Employee::where('id_number', '2111111111')->first()->only(['employer_type', 'employer_name', 'employer_cr'])));
+        $this->assertSame(['other_cr', 'مكتبة الجيل مؤسسة روائع الجيل', '7037355026'], array_values(Employee::where('id_number', '2222222222')->first()->only(['employer_type', 'employer_name', 'employer_cr'])));
+        $this->assertSame('establishment', Employee::where('id_number', '2333333333')->value('employer_type'));
+    }
+
     public function test_employee_gets_a_new_login_account_linked_both_ways(): void
     {
         $role = Role::where('establishment_id', $this->owner->establishment_id)->firstOrFail();

@@ -17,6 +17,16 @@
     <div class="fd-sec">{{ __('الوظيفة') }}</div>
     <div><label class="label">{{ __('المسمى الوظيفي') }}</label><input name="job_title" class="input" placeholder="{{ __('مثال: كاشير، أمين مستودع') }}"></div>
     <div><label class="label">{{ __('نوع العقد') }}</label><select name="employment_type" class="input">@foreach (Employee::EMPLOYMENT_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    {{-- جهة العمل (الكفالة): خانتا الاسم والرقم تظهران وتتغير تسميتهما حسب النوع --}}
+    <div class="sm:col-span-2"><label class="label">{{ __('جهة العمل (الكفالة)') }}</label><select name="employer_type" class="input" data-employer>@foreach (Employee::EMPLOYER_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div class="hidden [form:has([data-employer]>[value=other\_cr]:checked)_&]:block [form:has([data-employer]>[value=hired]:checked)_&]:block [form:has([data-employer]>[value=other]:checked)_&]:block">
+        <label class="label"><span class="hidden [form:has([data-employer]>[value=other\_cr]:checked)_&]:inline">{{ __('اسم المنشأة') }}</span><span class="hidden [form:has([data-employer]>[value=hired]:checked)_&]:inline">{{ __('الجهة المؤجِّرة (شركة الاستقدام أو التشغيل)') }}</span><span class="hidden [form:has([data-employer]>[value=other]:checked)_&]:inline">{{ __('التوضيح') }}</span></label>
+        <input name="employer_name" class="input" maxlength="150">
+    </div>
+    <div class="hidden [form:has([data-employer]>[value=other\_cr]:checked)_&]:block [form:has([data-employer]>[value=hired]:checked)_&]:block [form:has([data-employer]>[value=freelance]:checked)_&]:block">
+        <label class="label"><span class="hidden [form:has([data-employer]>[value=other\_cr]:checked)_&]:inline">{{ __('رقم السجل التجاري') }}</span><span class="hidden [form:has([data-employer]>[value=hired]:checked)_&]:inline">{{ __('رقم سجلها التجاري') }}</span><span class="hidden [form:has([data-employer]>[value=freelance]:checked)_&]:inline">{{ __('رقم وثيقة العمل الحر') }}</span></label>
+        <input name="employer_cr" class="input" dir="ltr" maxlength="20" inputmode="numeric">
+    </div>
     <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" required>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} — {{ $b->name }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('القسم') }}</label><select name="department_id" class="input"><option value="">—</option>@foreach ($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('تاريخ المباشرة') }}</label><input name="hire_date" type="date" class="input" required value="{{ now(config('app.display_timezone'))->toDateString() }}"></div>
