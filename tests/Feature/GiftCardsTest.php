@@ -240,4 +240,26 @@ class GiftCardsTest extends TestCase
         $this->actingAs($this->owner)->get(route('gift-cards.index'))->assertOk()
             ->assertSeeInOrder(['name="validity"', 'الافتراضي (12 شهرًا)', '6 أشهر', 'سنتان', 'بدون انتهاء', 'تاريخ محدد…'], false);
     }
+
+    public function test_print_carries_brand_logo_and_unbroken_number(): void
+    {
+        $card = $this->sell(150);
+        $est = $this->owner->establishment;
+
+        // بلا براند ولا شعار: اسم المنشأة في الرأس
+        $this->actingAs($this->owner)->get(route('gift-cards.print', $card))->assertOk()
+            ->assertSee($est->name)->assertDontSee('class="chip"', false)
+            ->assertSeeInOrder(['رقم البطاقة', $card->displayCode(), 'صالحة حتى', $card->expires_on->format('m/y')]);
+
+        // بالبراند والشعار: البراند في الوجهين والإيصال، والاسم النظامي سطر صغير في الإيصال
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/gc.png', 'png');
+        $est->update(['brand_name' => 'سبيل', 'settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/gc.png']])]);
+        $logo = 'data:image/png;base64,'.base64_encode('png');
+        $this->get(route('gift-cards.print', $card))->assertOk()
+            ->assertSee('<span class="chip"><img src="'.$logo.'"', false)
+            ->assertSeeInOrder(['class="brand">سبيل', 'class="brand">سبيل'], false);
+        $this->get(route('gift-cards.print', [$card, 'format' => '80']))->assertOk()
+            ->assertSeeInOrder(['<img class="logo" src="'.$logo.'"', 'سبيل', $est->name, __(GiftCard::TYPES[$card->type])], false);
+        $this->get(route('gift-cards.print', [$card, 'format' => 'card', 'pdf' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
 }

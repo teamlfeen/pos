@@ -2176,6 +2176,7 @@
     "امسح الباركود أو اكتب الرمز ثم Enter": "Scan the barcode or type the code, then Enter",
     "امسح الرمز لفاتورتك الإلكترونية": "Scan the code for your e-invoice",
     "امسح الرمز لمعرفة الرصيد": "Scan the code to check the balance",
+    "امسح لمعرفة الرصيد": "Scan to check balance",
     "امسح الوقتين واحفظ لحذف تسجيل اليوم.": "Clear both times and save to delete the day's record.",
     "امسح باركود الإيصال": "Scan the receipt barcode",
     "امسح باركود الإيصال أو QR الرابط، أو اكتب رقم الفاتورة (تكفي الأرقام الأخيرة إذا لم تتكرر).": "Scan the receipt barcode or link QR, or type the invoice number (the last digits are enough if unique).",

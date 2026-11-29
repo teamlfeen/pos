@@ -13,6 +13,7 @@ use App\Models\PaymentTerminal;
 use App\Services\GiftCardService;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
+use App\Support\InvoiceTerms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -221,6 +222,8 @@ class GiftCardController extends Controller
                 'qr' => Barcode::qrDataUri(route('gift-cards.public', $c->public_token), 150),
             ]),
             'est' => $est, 'format' => $format, 'forPdf' => $pdf, 'title' => $title,
+            // الشعار وحجمه من إعدادات الفاتورة المطبوعة، فتحمل البطاقة هوية المنشأة نفسها
+            'terms' => InvoiceTerms::for($est),
             'autoprint' => $request->boolean('autoprint'),
         ];
         if (! $pdf) {
