@@ -6951,5 +6951,13 @@
     "اختر تاريخ انتهاء الصلاحية.": "Choose the expiry date.",
     "المُهدى إليه": "Recipient",
     "القسيمة": "Voucher",
-    "مبلغ آخر": "Other amount"
+    "مبلغ آخر": "Other amount",
+    "الاسم، الرمز، المدينة، الجوال": "Name, code, city, phone",
+    "بدون نشاط": "No activity",
+    "الموظفون": "Employees",
+    "المواقع": "Locations",
+    "لا توجد فروع تطابق الفلتر.": "No branches match the filter.",
+    "عنوان المنشأة": "Establishment address",
+    "تعديل «:name»": "Edit “:name”",
+    "تعديل اسم النشاط": "Rename activity"
 }

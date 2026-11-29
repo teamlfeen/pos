@@ -98,7 +98,7 @@ class ManageController extends Controller
                 $est->update(['addons' => [...$est->addons, 'restaurant']]);
             }
 
-            return redirect()->to(route('structure').'#tab-act-'.$activity->id)->with('status', __('فُعّل نشاط «:name». أضف إليه فروعه أو انقلها إليه من «تعديل الفرع».', ['name' => $name]));
+            return redirect()->to(route('structure').'#tab-branches')->with('status', __('فُعّل نشاط «:name». أضف إليه فروعه أو انقلها إليه من «تعديل الفرع».', ['name' => $name]));
         }
         if ($list->sum('branches_count') > 0) {
             return back()->with('error', __('لا يمكن إيقاف «:name» وعليه فروع. انقل فروعه إلى نشاط آخر من «تعديل الفرع» أولًا.', ['name' => $name]));

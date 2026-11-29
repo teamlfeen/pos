@@ -1,5 +1,7 @@
-@php $isOwner = auth()->user()->isOwner(); @endphp
-<div class="card">
+@php $isOwner = auth()->user()->isOwner(); $embedded ??= false; @endphp
+{{-- embedded: داخل صف التفاصيل في جدول الفروع، بلا إطار ولا رأس (الاسم والتعديل في الصف نفسه) --}}
+<div @class(['card' => ! $embedded, 'grid gap-4 md:grid-cols-2' => $embedded])>
+    @unless ($embedded)
     <div class="mb-4 flex items-center justify-between">
         <div>
             <div class="font-bold">{{ $branch->name }} @unless ($branch->is_active)<span class="text-xs text-rose-600">{{ __('موقوف') }}</span>@endunless</div>
@@ -11,11 +13,12 @@
             @if ($isOwner)<button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-branch", {{ json_encode($branch->only(["activity_id", "code", "name", "phone", "is_active"]) + collect(\App\Models\Branch::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ["address[$k]" => $branch->address[$k] ?? ""])->all()) }}, "{{ route('manage.update', ['branch', $branch->id]) }}")'>{{ __('تعديل') }}</button>@endif
         </div>
     </div>
+    @endunless
 
-    <div class="mb-4">
+    <div @class(['mb-4' => ! $embedded])>
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
             <span>{{ __('المعارض والمستودعات ومراكز الصيانة') }}</span>
-            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('إضافة') }}</button>
+            <button type="button" class="shrink-0 whitespace-nowrap font-normal hover:text-brand-600" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @foreach ($branch->locations as $location)
@@ -29,7 +32,7 @@
     <div>
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
             <span>{{ __('الأقسام') }}</span>
-            <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('إضافة') }}</button>
+            <button type="button" class="shrink-0 whitespace-nowrap font-normal hover:text-brand-600" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @forelse ($branch->departments as $department)

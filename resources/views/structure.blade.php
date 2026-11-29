@@ -60,6 +60,11 @@
                         <span @class(['badge', 'border border-current' => $on])>{{ $on ? __('مفعّل') : __('غير مفعّل') }}</span>
                         @if ($on)<span class="text-xs text-slate-500">{{ __(':n فرع', ['n' => $branchCount]) }}</span>@endif</div>
                     <p class="mt-1 text-xs text-slate-500">{{ __($desc) }}</p>
+                    @if ($isOwner && $on)
+                        @foreach ($acts as $activity)
+                            <button type="button" class="mt-1.5 text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode"]) + ["is_active" => $activity->is_active ? 1 : 0]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ $acts->count() > 1 ? __('تعديل «:name»', ['name' => $activity->name]) : __('تعديل اسم النشاط') }}</button>
+                        @endforeach
+                    @endif
                 </div>
                 @if ($isOwner)
                     <form method="POST" action="{{ route('manage.activity-mode', $mode) }}" class="shrink-0" @if ($on) onsubmit="return confirm(@js(__('إيقاف نشاط «:name»؟ بياناته محفوظة ويعود بالتفعيل.', ['name' => __($label)])))" @endif>
@@ -72,35 +77,96 @@
         @endforeach
     </div>
 
+    @php
+        // جدول الفروع: فلتر (بحث، نشاط، حالة) وترتيب بالأعمدة عبر رابط الصفحة، والصفحة تعود إلى تبويب الفروع
+        $actById = $est->activities->keyBy('id');
+        $cityOf = fn ($b) => ($b->address['city'] ?? null) ?: ($est->address['city'] ?? '');
+        $rows = $branchesAll->map(fn ($b) => [
+            'b' => $b, 'name' => $b->name, 'code' => $b->code, 'city' => $cityOf($b), 'own_city' => filled($b->address['city'] ?? null),
+            'activity' => $actById[$b->activity_id] ?? null, 'registers' => $b->cashRegisters->count(),
+            'employees' => (int) ($employeeCounts[$b->id] ?? 0), 'locations' => $b->locations->count(), 'departments' => $b->departments->count(),
+        ]);
+        $q = trim((string) request('q'));
+        $fAct = request('activity'); $fStatus = request('status');
+        $rows = $rows->filter(fn ($r) => ($q === '' || collect([$r['name'], $r['code'], $r['city'], $r['b']->phone])->contains(fn ($v) => $v && mb_stripos($v, $q) !== false))
+            && (! $fAct || ($fAct === 'none' ? ! $r['activity'] : (string) $r['b']->activity_id === (string) $fAct))
+            && (! $fStatus || ($fStatus === 'active') === $r['b']->is_active));
+        $sortable = ['name' => 'الفرع', 'code' => 'الرمز', 'city' => 'المدينة', 'registers' => 'الصناديق', 'employees' => 'الموظفون'];
+        $sort = array_key_exists(request('sort'), $sortable) ? request('sort') : 'code';
+        $dir = request('dir') === 'desc' ? 'desc' : 'asc';
+        $rows = $rows->sortBy(fn ($r) => $r[$sort], in_array($sort, ['registers', 'employees'], true) ? SORT_NUMERIC : SORT_NATURAL | SORT_FLAG_CASE, $dir === 'desc')->values();
+        $sortUrl = fn ($k) => request()->fullUrlWithQuery(['sort' => $k, 'dir' => $sort === $k && $dir === 'asc' ? 'desc' : 'asc']).'#tab-branches';
+        $filtered = $q !== '' || $fAct || $fStatus;
+    @endphp
     <div class="card min-w-0 !pt-2" data-tabs="structure">
         <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام المنشأة') }}">
-            @foreach ($est->activities->filter(fn ($a) => $a->is_active || $a->branches->isNotEmpty()) as $activity)
-                <button type="button" role="tab" class="tab" data-tab="act-{{ $activity->id }}">{{ $activity->name }} <span class="tab-count">{{ $activity->branches->count() }}</span></button>
-            @endforeach
-            @if ($orphanBranches->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="orphans">{{ __('فروع بدون نشاط') }} <span class="tab-count">{{ $orphanBranches->count() }}</span></button>@endif
+            <button type="button" role="tab" class="tab" data-tab="branches">{{ __('الفروع') }} <span class="tab-count">{{ $branchesAll->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
             @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
         </div>
 
-        @foreach ($est->activities->filter(fn ($a) => $a->is_active || $a->branches->isNotEmpty()) as $activity)
-            <section data-panel="act-{{ $activity->id }}" role="tabpanel">
-                <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __(Activity::MODES[$activity->mode]) }}</span>
-                    @unless ($activity->is_active)<span class="badge bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ __('غير مفعّل') }}</span>@endunless
-                    @if ($isOwner)<button type="button" class="btn btn-ghost ms-auto !py-1.5 text-sm" onclick='openForm("dlg-activity", {{ json_encode($activity->only(["name", "mode"]) + ["is_active" => $activity->is_active ? 1 : 0]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل النشاط') }}</button>@endif
-                </div>
-                <div class="grid gap-4 xl:grid-cols-2">
-                    @forelse ($activity->branches as $branch)
-                        @include('partials.branch-card', ['branch' => $branch])
-                    @empty
-                        <div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد فروع لهذا النشاط.') }}</div>
-                    @endforelse
-                </div>
-            </section>
-        @endforeach
-        @if ($orphanBranches->isNotEmpty())
-            <section data-panel="orphans" role="tabpanel" hidden><div class="grid gap-4 xl:grid-cols-2">@foreach ($orphanBranches as $branch)@include('partials.branch-card', ['branch' => $branch])@endforeach</div></section>
-        @endif
+        <section data-panel="branches" role="tabpanel">
+            <form method="GET" action="{{ route('structure') }}#tab-branches" class="mb-4 flex flex-wrap items-end gap-2" data-branch-filters>
+                <div class="min-w-48 flex-1"><label class="label !text-xs">{{ __('بحث') }}</label><input name="q" value="{{ $q }}" class="input" placeholder="{{ __('الاسم، الرمز، المدينة، الجوال') }}"></div>
+                <div><label class="label !text-xs">{{ __('النشاط') }}</label><select name="activity" class="input !w-40"><option value="">{{ __('الكل') }}</option>
+                    @foreach ($est->activities as $a)<option value="{{ $a->id }}" @selected((string) $fAct === (string) $a->id)>{{ $a->name }}</option>@endforeach
+                    @if ($orphanBranches->isNotEmpty())<option value="none" @selected($fAct === 'none')>{{ __('بدون نشاط') }}</option>@endif</select></div>
+                <div><label class="label !text-xs">{{ __('الحالة') }}</label><select name="status" class="input !w-32"><option value="">{{ __('الكل') }}</option><option value="active" @selected($fStatus === 'active')>{{ __('يعمل') }}</option><option value="inactive" @selected($fStatus === 'inactive')>{{ __('موقوف') }}</option></select></div>
+                <input type="hidden" name="sort" value="{{ request('sort') }}"><input type="hidden" name="dir" value="{{ request('dir') }}">
+                <button class="btn btn-primary">{{ __('تطبيق') }}</button>
+                @if ($filtered)<a href="{{ route('structure') }}#tab-branches" class="btn btn-ghost">{{ __('مسح') }}</a>@endif
+                <div class="ms-auto" data-cols-slot="structure-branches"></div>
+            </form>
+
+            <div class="relative overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table class="table" data-cols="structure-branches">
+                    <thead><tr>
+                        @foreach (['name', 'code', 'city'] as $k)
+                            <th data-col-label="{{ __($sortable[$k]) }}"><a href="{{ $sortUrl($k) }}" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white" @if ($sort === $k) aria-sort="{{ $dir === 'asc' ? 'ascending' : 'descending' }}" @endif>{{ __($sortable[$k]) }}<span class="text-[10px] {{ $sort === $k ? '' : 'opacity-0' }}" aria-hidden="true">{{ $sort === $k && $dir === 'desc' ? '▼' : '▲' }}</span></a></th>
+                        @endforeach
+                        <th>{{ __('النشاط') }}</th>
+                        @foreach (['registers', 'employees'] as $k)
+                            <th class="text-center" data-col-label="{{ __($sortable[$k]) }}"><a href="{{ $sortUrl($k) }}" class="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white" @if ($sort === $k) aria-sort="{{ $dir === 'asc' ? 'ascending' : 'descending' }}" @endif>{{ __($sortable[$k]) }}<span class="text-[10px] {{ $sort === $k ? '' : 'opacity-0' }}" aria-hidden="true">{{ $sort === $k && $dir === 'desc' ? '▼' : '▲' }}</span></a></th>
+                        @endforeach
+                        <th class="text-center" data-col-hidden>{{ __('المواقع') }}</th>
+                        <th class="text-center" data-col-hidden>{{ __('الأقسام') }}</th>
+                        <th>{{ __('الحالة') }}</th>
+                        <th class="w-px"><span class="sr-only">{{ __('إجراءات') }}</span></th>
+                    </tr></thead>
+                    <tbody>
+                        @forelse ($rows as $r)
+                            @php $b = $r['b']; @endphp
+                            <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-branch-row="{{ $b->id }}" onclick="if (! event.target.closest('a,button')) branchDetails({{ $b->id }})">
+                                <td><div class="font-semibold">{{ $b->name }}</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
+                                <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $b->code }}</td>
+                                <td>{{ $r['city'] ?: '—' }}@if ($r['city'] && ! $r['own_city'])<div class="text-xs text-slate-500">{{ __('عنوان المنشأة') }}</div>@endif</td>
+                                <td>@if ($r['activity'])<span class="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ $r['activity']->name }}</span>@else<span class="badge badge-warn">{{ __('بدون نشاط') }}</span>@endif</td>
+                                <td class="text-center tabular-nums">{{ $r['registers'] }}</td>
+                                <td class="text-center tabular-nums">{{ $r['employees'] }}</td>
+                                <td class="text-center tabular-nums">{{ $r['locations'] }}</td>
+                                <td class="text-center tabular-nums">{{ $r['departments'] }}</td>
+                                <td><span @class(['badge', 'badge-good' => $b->is_active, 'badge-bad' => ! $b->is_active])>{{ $b->is_active ? __('يعمل') : __('موقوف') }}</span></td>
+                                <td class="whitespace-nowrap text-end">
+                                    @if ($isOwner)<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='openForm("dlg-branch", {{ json_encode($b->formValues()) }}, "{{ route('manage.update', ['branch', $b->id]) }}")'>{{ __('تعديل') }}</button>@endif
+                                    <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" aria-expanded="false" aria-controls="branch-more-{{ $b->id }}" data-branch-toggle="{{ $b->id }}" onclick="branchDetails({{ $b->id }})">{{ __('التفاصيل') }} <span aria-hidden="true" class="inline-block transition-transform">▾</span></button>
+                                </td>
+                            </tr>
+                            <tr id="branch-more-{{ $b->id }}" hidden class="bg-slate-50/60 dark:bg-slate-900/40">
+                                <td colspan="10" class="!p-4">
+                                    {{-- على الشاشة الضيقة يبقى المحتوى بعرض الإطار الظاهر مهما مُرّر الجدول أفقيًا --}}
+                                    <div class="sticky start-4 max-w-[calc(100vw-8rem)] md:static md:max-w-none">
+                                    <div class="mb-3 text-xs text-slate-500">{{ $b->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $b->address) : __('العنوان: عنوان المنشأة') }}</div>
+                                    @include('partials.branch-card', ['branch' => $b, 'embedded' => true])
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="10" class="py-8 text-center text-sm text-slate-500">{{ $filtered ? __('لا توجد فروع تطابق الفلتر.') : __('لا توجد فروع بعد.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
         <section data-panel="sales" role="tabpanel" hidden>
             <div class="grid gap-4 md:grid-cols-2">
@@ -214,6 +280,18 @@
             deptCount();
         }
         function deptFind(q) { q = q.trim().toLowerCase(); document.querySelectorAll('#dlg-department [data-emp]').forEach(l => l.hidden = !!q && !l.dataset.emp.includes(q)); }
+        // صف تفاصيل الفرع (المواقع والأقسام) يُفتح من الجدول، ويبقى مفتوحًا بعد حفظ نافذة من داخله
+        function branchDetails(id, open) {
+            const row = document.getElementById('branch-more-' + id), btn = document.querySelector(`[data-branch-toggle="${id}"]`);
+            if (! row) return;
+            row.hidden = open === undefined ? ! row.hidden : ! open;
+            btn?.setAttribute('aria-expanded', String(! row.hidden));
+            btn?.querySelector('span')?.classList.toggle('rotate-180', ! row.hidden);
+            const ids = new Set(JSON.parse(sessionStorage.branchOpen || '[]').map(String));
+            row.hidden ? ids.delete(String(id)) : ids.add(String(id));
+            sessionStorage.branchOpen = JSON.stringify([...ids]);
+        }
+        JSON.parse(sessionStorage.branchOpen || '[]').forEach((id) => branchDetails(id, true));
         function deptCount() { const n = document.querySelectorAll('#dlg-department [name="members[]"]:checked').length, c = document.querySelector('#dlg-department [data-dept-count]'); if (c) c.textContent = n ? '(' + n + ')' : ''; }
     </script>
 </x-layouts.app>
