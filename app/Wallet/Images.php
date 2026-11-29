@@ -8,13 +8,35 @@ use Illuminate\Support\Facades\Storage;
 /** صور البطاقة من شعار المنشأة (أو أيقونة المنصة الداكنة إن لم يُرفع، لأن mark.png أبيض): أيقونة مربعة وشعار عريض، PNG بخلفية بيضاء */
 class Images
 {
-    /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG */
+    /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG. بلا شعار مرفوع: أيقونة داكنة سادة، ولا شعار في رأس البطاقة (لا يظهر شعار المنصة) */
     public static function apple(Establishment $est): array
     {
+        if (! self::storeLogo($est)) {
+            return ['icon.png' => self::plainIcon(29), 'icon@2x.png' => self::plainIcon(58), 'icon@3x.png' => self::plainIcon(87)];
+        }
+
         return [
             'icon.png' => self::fit($est, 29, 29, true), 'icon@2x.png' => self::fit($est, 58, 58, true), 'icon@3x.png' => self::fit($est, 87, 87, true),
             'logo.png' => self::tile($est, 50), 'logo@2x.png' => self::tile($est, 100), 'logo@3x.png' => self::tile($est, 150),
         ];
+    }
+
+    /** شعار المنشأة المرفوع (إعدادات الفاتورة) إن وُجد */
+    private static function storeLogo(Establishment $est): ?string
+    {
+        $logo = $est->settings['invoice']['logo'] ?? null;
+
+        return $logo && Storage::disk('local')->exists($logo) ? $logo : null;
+    }
+
+    private static function plainIcon(int $size): string
+    {
+        $img = imagecreatetruecolor($size, $size);
+        imagefill($img, 0, 0, imagecolorallocate($img, 9, 9, 11));
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
     }
 
     /** شعار مربع لصفحة Google Wallet (رابط عام) */
@@ -25,8 +47,7 @@ class Images
 
     private static function source(Establishment $est, bool $square): string
     {
-        $logo = $est->settings['invoice']['logo'] ?? null;
-        if ($logo && Storage::disk('local')->exists($logo)) {
+        if ($logo = self::storeLogo($est)) {
             return Storage::disk('local')->get($logo);
         }
 

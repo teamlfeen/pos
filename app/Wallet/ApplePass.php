@@ -56,7 +56,7 @@ class ApplePass
             'serialNumber' => $pass->serial,
             'organizationName' => $c['store'],
             'description' => $c['title'].' — '.$c['store'],
-            'logoText' => $c['store'],
+            // اسم البراند حقل في رأس البطاقة (يمينها) لا logoText (يسارها بجانب الشعار)
             'backgroundColor' => 'rgb(9,9,11)',
             'foregroundColor' => 'rgb(255,255,255)',
             'labelColor' => 'rgb(161,161,170)',
@@ -65,7 +65,7 @@ class ApplePass
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
             'voided' => $c['voided'] ?: null,
             'barcodes' => [['format' => 'PKBarcodeFormatQR', 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $c['display_code']]],
-            'storeCard' => ['primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            'storeCard' => ['headerFields' => [['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
 

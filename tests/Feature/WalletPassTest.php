@@ -93,7 +93,7 @@ class WalletPassTest extends TestCase
 
         $r = $this->get(route('wallet.apple', $pass->serial))->assertOk()->assertHeader('Content-Type', 'application/vnd.apple.pkpass');
         $files = $this->unzip($r->getContent());
-        foreach (['pass.json', 'manifest.json', 'signature', 'icon.png', 'icon@2x.png', 'logo.png', 'strip.png', 'strip@2x.png', 'strip@3x.png'] as $f) {
+        foreach (['pass.json', 'manifest.json', 'signature', 'icon.png', 'icon@2x.png', 'strip.png', 'strip@2x.png', 'strip@3x.png'] as $f) {
             $this->assertArrayHasKey($f, $files);
         }
         $json = json_decode($files['pass.json'], true);
@@ -207,7 +207,13 @@ class WalletPassTest extends TestCase
         $balance = collect($json['storeCard']['backFields'])->firstWhere('key', 'balance');
         $this->assertSame([75.0, 'SAR'], [(float) $balance['value'], $balance['currencyCode']]);
         $this->assertSame('rgb(9,9,11)', $json['backgroundColor']);
-        $this->assertArrayNotHasKey('headerFields', $json['storeCard']);
+        // اسم البراند في رأس البطاقة يمينًا، ولا شعار للمنصة إن لم ترفع المنشأة شعارها
+        $est->update(['brand_name' => 'براند ريم']);
+        $files = $this->unzip($this->get(route('wallet.apple', $pass->serial))->getContent());
+        $header = json_decode($files['pass.json'], true)['storeCard']['headerFields'][0];
+        $this->assertSame(['براند ريم', 'PKTextAlignmentRight'], [$header['value'], $header['textAlignment']]);
+        $this->assertArrayNotHasKey('logoText', json_decode($files['pass.json'], true));
+        $this->assertArrayNotHasKey('logo.png', $files);
         $this->assertSame($card->code, $json['barcodes'][0]['message']);
         $this->assertArrayNotHasKey('voided', $json);
         // الآيفون يرفض البطاقة إذا كان حقل التاريخ بلا وقت

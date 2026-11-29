@@ -75,7 +75,7 @@ class WalletPass extends Model
             $card = $this->giftCard;
 
             return [
-                'kind' => 'gift', 'title' => __(GiftCard::TYPES[$card->type] ?? 'بطاقة هدية'), 'store' => $est->name,
+                'kind' => 'gift', 'title' => __(GiftCard::TYPES[$card->type] ?? 'بطاقة هدية'), 'store' => $est->brand_name ?: $est->name,
                 'holder' => $card->recipient_name ?: $card->party?->name, 'code' => $card->code, 'display_code' => $card->displayCode(),
                 'balance' => round((float) $card->balance, 2), 'points' => null, 'points_value' => null,
                 'expires' => $card->expires_on, 'voided' => ! $card->usable(),
@@ -87,7 +87,7 @@ class WalletPass extends Model
         $loyalty = Loyalty::enabled($est) ? Loyalty::settings($est) : null;
 
         return [
-            'kind' => 'member', 'title' => __('بطاقة العميل'), 'store' => $est->name, 'holder' => $party->name,
+            'kind' => 'member', 'title' => __('بطاقة العميل'), 'store' => $est->brand_name ?: $est->name, 'holder' => $party->name,
             'code' => $party->code, 'display_code' => $party->code, 'balance' => null,
             'points' => $loyalty ? (int) $party->loyalty_points : null,
             'points_value' => $loyalty ? round($party->loyalty_points * $loyalty['point_value'], 2) : null,
