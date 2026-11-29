@@ -141,7 +141,7 @@
                 <fieldset @disabled(! $isOwner) class="space-y-4">
                 <div class="grid gap-4 md:grid-cols-2">
                     <div><label class="label">{{ __('الرسالة الختامية') }}</label><input name="closing" class="input" maxlength="300" value="{{ $est->settings['invoice']['closing'] ?? '' }}" placeholder="{{ __(\App\Support\InvoiceTerms::DEFAULT_CLOSING) }}"><p class="mt-1 text-xs text-slate-500">{{ __('تظهر في آخر الفاتورة قبل الشروط.') }}</p></div>
-                    <div><label class="label">{{ __('رسالة التذييل (اختيارية)') }}</label><textarea name="footer" class="input" rows="2" maxlength="500" placeholder="{{ __('مثل: رسالة تضامن، أو إعلان عن عرض أو فرع جديد') }}">{{ $invoiceTerms['footer'] }}</textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في آخر الفاتورة الحرارية وA4 تحت الرسالة الختامية.') }}</p></div>
+                    <div><label class="label">{{ __('رسالة التذييل (اختيارية)') }}</label><textarea name="footer" class="input" rows="2" maxlength="500" placeholder="{{ __('مثل: رسالة تضامن، أو إعلان عن عرض أو فرع جديد') }}">{{ $invoiceTerms['footer'] }}</textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع أعلى الفاتورة أو أسفلها حسب اختيارك لكل نوع طباعة في «الشعار والتذييل» تحت.') }}</p></div>
                     <div><label class="label">{{ __('مكان طباعة الشروط في فاتورة A4') }}</label>
                         <div class="flex flex-wrap gap-2">
                             @foreach (\App\Support\InvoiceTerms::POSITIONS as $k => $l)
@@ -150,13 +150,14 @@
                         </div>
                         <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="thermal" value="0"><input type="checkbox" name="thermal" value="1" @checked($invoiceTerms['thermal'])> {{ __('اطبعها أيضًا في آخر الإيصال الحراري') }}</label>
                     </div>
-                    {{-- ارتفاع الشعار بالملم لكل نوع طباعة (InvoiceTerms::LOGO_SIZES)، والمعاينة تتغير مع السحب --}}
+                    {{-- لكل نوع طباعة: ارتفاع الشعار بالملم (LOGO_SIZES، والمعاينة تتغير مع السحب) ومكانه (LOGO_PLACES) ومكان رسالة التذييل (FOOTER_PLACES) --}}
                     <div class="md:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-logo-sizes>
-                        <div class="text-sm font-bold">{{ __('حجم الشعار في الطباعة') }}</div>
-                        <p class="mt-0.5 text-xs text-slate-500">{{ $invoiceTerms['logo'] ? __('ارتفاع الشعار لكل نوع طباعة، ويبقى عرضه داخل مساحته.') : __('ارفع الشعار أولًا من «تعديل المنشأة».') }}</p>
+                        <div class="text-sm font-bold">{{ __('الشعار والتذييل في الطباعة') }}</div>
+                        <p class="mt-0.5 text-xs text-slate-500">{{ $invoiceTerms['logo'] ? __('لكل نوع طباعة: ارتفاع الشعار ومكانه، ومكان رسالة التذييل.') : __('ارفع الشعار أولًا من «تعديل المنشأة».') }}</p>
                         <div class="mt-3 grid gap-4 sm:grid-cols-3">
-                            @foreach (['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'] as $k => $l)
+                            @foreach (\App\Support\InvoiceTerms::FORMATS as $k => $l)
                                 @php([$def, $min, $max] = \App\Support\InvoiceTerms::LOGO_SIZES[$k])
+                                <div class="space-y-2">
                                 <label class="block">
                                     <span class="flex items-center justify-between text-sm"><span>{{ __($l) }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output>{{ $invoiceTerms['logo_size'][$k] }}</output> mm</span></span>
                                     <input type="range" name="logo_size[{{ $k }}]" min="{{ $min }}" max="{{ $max }}" step="1" value="{{ $invoiceTerms['logo_size'][$k] }}" class="mt-2 w-full accent-black dark:accent-white"
@@ -168,6 +169,11 @@
                                         </span>
                                     @endif
                                 </label>
+                                <label class="block text-sm"><span class="text-slate-500">{{ __('مكان الشعار') }}</span>
+                                    <select name="logo_place[{{ $k }}]" class="input mt-1">@foreach (\App\Support\InvoiceTerms::LOGO_PLACES[$k === 'a4' ? 'a4' : 'thermal'] as $v => $vl)<option value="{{ $v }}" @selected($invoiceTerms['logo_place'][$k] === $v)>{{ __($vl) }}</option>@endforeach</select></label>
+                                <label class="block text-sm"><span class="text-slate-500">{{ __('مكان رسالة التذييل') }}</span>
+                                    <select name="footer_place[{{ $k }}]" class="input mt-1">@foreach (\App\Support\InvoiceTerms::FOOTER_PLACES as $v => $vl)<option value="{{ $v }}" @selected($invoiceTerms['footer_place'][$k] === $v)>{{ __($vl) }}</option>@endforeach</select></label>
+                                </div>
                             @endforeach
                         </div>
                     </div>

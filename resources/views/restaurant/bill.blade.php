@@ -40,7 +40,7 @@
     <a href="{{ request()->fullUrlWithQuery(['width' => 58, 'autoprint' => 0]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80, 'autoprint' => 0]) }}">{{ __('80 ملم') }}</a>
 </div>
 <div class="r">
-    @if ($terms['logo'])<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
+    @if ($terms['logo'] && ($terms['logo_place'][(string) $w] ?? 'top') !== 'none')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $order->branch->name }}</div>
     <hr>

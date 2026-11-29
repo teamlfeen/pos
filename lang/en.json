@@ -6657,5 +6657,18 @@
     "حجم الشعار في الطباعة": "Logo size in print",
     "ارتفاع الشعار لكل نوع طباعة، ويبقى عرضه داخل مساحته.": "Logo height for each print type; its width stays within its space.",
     "ارفع الشعار أولًا من «تعديل المنشأة».": "Upload the logo first from «Edit establishment».",
-    "أهلًا بك في": "Welcome to"
+    "أهلًا بك في": "Welcome to",
+    "وسط الرأس": "Header center",
+    "يمين الرأس فوق العنوان": "Header right, above the title",
+    "بلا شعار": "No logo",
+    "أعلى الإيصال": "Top of the receipt",
+    "أسفل الإيصال": "Bottom of the receipt",
+    "أسفل الفاتورة": "Bottom of the invoice",
+    "أعلى الفاتورة": "Top of the invoice",
+    "لا تُطبع": "Not printed",
+    "الشعار والتذييل في الطباعة": "Logo and footer in print",
+    "لكل نوع طباعة: ارتفاع الشعار ومكانه، ومكان رسالة التذييل.": "For each print type: logo height and position, and where the footer message goes.",
+    "مكان الشعار": "Logo position",
+    "مكان رسالة التذييل": "Footer message position",
+    "تُطبع أعلى الفاتورة أو أسفلها حسب اختيارك لكل نوع طباعة في «الشعار والتذييل» تحت.": "Printed at the top or bottom of the invoice, as you choose for each print type under “Logo and footer” below."
 }

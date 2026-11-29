@@ -18,6 +18,18 @@ class InvoiceTerms
     /** ارتفاع الشعار بالملم لكل نوع طباعة: [الافتراضي، الأدنى، الأعلى] */
     public const LOGO_SIZES = ['a4' => [24, 10, 45], '80' => [18, 6, 70], '58' => [14, 6, 48]];
 
+    /** مكان الشعار لكل نوع طباعة: A4 في رأس الصفحة، والحراري أعلى الإيصال أو أسفله. الأول هو الافتراضي */
+    public const LOGO_PLACES = [
+        'a4' => ['center' => 'وسط الرأس', 'start' => 'يمين الرأس فوق العنوان', 'none' => 'بلا شعار'],
+        'thermal' => ['top' => 'أعلى الإيصال', 'bottom' => 'أسفل الإيصال', 'none' => 'بلا شعار'],
+    ];
+
+    /** مكان رسالة التذييل لكل نوع طباعة: أعلى = تحت رأس الفاتورة، وأسفل = تحت الرسالة الختامية */
+    public const FOOTER_PLACES = ['bottom' => 'أسفل الفاتورة', 'top' => 'أعلى الفاتورة', 'none' => 'لا تُطبع'];
+
+    /** أنواع الطباعة في إعدادات الشعار والتذييل */
+    public const FORMATS = ['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'];
+
     /** بنود مقترحة تظهر في نموذج الإعدادات حين لا توجد بنود */
     public const SUGGESTED = [
         ['title' => 'الاستبدال', 'text' => 'يمكن استبدال المنتج خلال 7 أيام من تاريخ الشراء بشرط أن يكون بحالته الأصلية وبتغليفه، مع إحضار الفاتورة.'],
@@ -28,9 +40,9 @@ class InvoiceTerms
     /**
      * footer: رسالة اختيارية في آخر الفاتورة (تضامن، إعلان، عرض…)، وlogo: شعار المنشأة data URI (يعمل في المتصفح وmPDF).
      *
-     * logo_size: ارتفاع الشعار بالملم لكل نوع طباعة (a4 و80 و58).
+     * logo_size: ارتفاع الشعار بالملم لكل نوع طباعة (a4 و80 و58)، وlogo_place وfooter_place: مكانهما لكل نوع (LOGO_PLACES وFOOTER_PLACES).
      *
-     * @return array{closing: string, footer: ?string, logo: ?string, logo_size: array<string, int>, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool, accounting_copy: bool}
+     * @return array{closing: string, footer: ?string, logo: ?string, logo_size: array<string, int>, logo_place: array<string, string>, footer_place: array<string, string>, terms: list<array{title: ?string, text: string}>, position: string, thermal: bool, accounting_copy: bool}
      */
     public static function for(?Establishment $est): array
     {
@@ -41,6 +53,8 @@ class InvoiceTerms
             'footer' => trim((string) ($s['footer'] ?? '')) ?: null,
             'logo' => self::logoUri($s['logo'] ?? null),
             'logo_size' => collect(self::LOGO_SIZES)->map(fn ($r, $k) => max($r[1], min($r[2], (int) ($s['logo_size'][$k] ?? $r[0]))))->all(),
+            'logo_place' => collect(self::FORMATS)->map(fn ($l, $k) => self::pick(self::LOGO_PLACES[$k === 'a4' ? 'a4' : 'thermal'], $s['logo_place'][$k] ?? null))->all(),
+            'footer_place' => collect(self::FORMATS)->map(fn ($l, $k) => self::pick(self::FOOTER_PLACES, $s['footer_place'][$k] ?? null))->all(),
             'terms' => array_values(array_filter($s['terms'] ?? [], fn ($t) => trim((string) ($t['text'] ?? '')) !== '')),
             'position' => in_array($s['position'] ?? 'front', ['front', 'back'], true) ? ($s['position'] ?? 'front') : 'front',
             'thermal' => (bool) ($s['thermal'] ?? true),
@@ -49,6 +63,12 @@ class InvoiceTerms
     }
 
     /** الشعار المحفوظ (مسار في القرص المحلي) صورةً مضمّنة، حتى لا تعتمد الطباعة وPDF على رابط عام */
+    /** القيمة إن كانت من الخيارات، وإلا الخيار الأول (الافتراضي) */
+    private static function pick(array $options, ?string $value): string
+    {
+        return isset($options[$value]) ? $value : array_key_first($options);
+    }
+
     public static function logoUri(?string $path): ?string
     {
         if (! $path || ! Storage::disk('local')->exists($path)) {

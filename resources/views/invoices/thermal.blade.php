@@ -48,13 +48,15 @@
     </div>
 @endunless
 <div class="r">
-    @if ($terms['logo'])<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
+    @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
+    @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     <div class="c b lg">{{ $est->name }}</div>
     <div class="c">{{ $invoice->branch->name }}</div>
     @php $sellerAddr = $invoice->branch->sellerAddress(); $addrLine = \App\Models\Branch::addressLine($sellerAddr); @endphp
     @if ($addrLine)<div class="c" style="font-size:90%">{{ $addrLine }}</div>@endif
     @if (! empty($sellerAddr['note']))<div class="c" style="font-size:85%">{{ $sellerAddr['note'] }}</div>@endif
     @if ($est->vat_number)<div class="c">الرقم الضريبي: <span dir="ltr">{{ $est->vat_number }}</span></div>@endif
+    @if ($terms['footer'] && $place['footer'] === 'top')<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
     <hr>
     <div class="c b">{{ $title }}</div>
     @isset($copyLabel)<div class="c" style="margin-top:3px"><span style="display:inline-block;border:1.5px solid #000;border-radius:4px;padding:1px 8px;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
@@ -120,7 +122,8 @@
     <div class="c"><img src="{{ $taxFree ? $linkQr : $zatcaQr }}" style="width:{{ $w == 58 ? 28 : 32 }}mm;height:{{ $w == 58 ? 28 : 32 }}mm" alt="QR"></div>
     @if ($taxFree)<div class="c" style="font-size:.85em">امسح الرمز لعرض الفاتورة</div>@endif
     <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
-    @if ($terms['footer'])<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
+    @if ($terms['footer'] && $place['footer'] === 'bottom')<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
+    @if ($terms['logo'] && $place['logo'] === 'bottom')<div class="c" style="margin-top:4px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     @if ($terms['thermal'] && $terms['terms'])
         <hr>
         <div style="font-size:0.9em"><b>الشروط والأحكام</b>

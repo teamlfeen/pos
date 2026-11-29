@@ -161,4 +161,25 @@ class InvoiceBrandingTest extends TestCase
         $thermal = $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent();
         $this->assertSame(1, substr_count($thermal, '>'.$invoice->number.'<') - substr_count($thermal, '<title>'.$invoice->number.'<'));
     }
+
+    public function test_logo_and_footer_place_per_print_format(): void
+    {
+        $this->actingAs($this->owner);
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'logo_place' => ['a4' => 'top']])->assertSessionHasErrors('logo_place.a4');
+        $this->put(route('manage.invoice-settings'), ['position' => 'front', 'footer' => 'رسالة التذييل للاختبار',
+            'logo_place' => ['a4' => 'start', '80' => 'none', '58' => 'bottom'], 'footer_place' => ['a4' => 'top', '80' => 'none', '58' => 'bottom']])->assertRedirect();
+        $terms = \App\Support\InvoiceTerms::for($this->owner->establishment->fresh());
+        $this->assertSame(['a4' => 'start', '80' => 'none', '58' => 'bottom'], $terms['logo_place']);
+        $this->assertSame(['a4' => 'top', '80' => 'none', '58' => 'bottom'], $terms['footer_place']);
+
+        $invoice = Invoice::findOrFail($this->sell()->json('id'));
+        // A4: التذييل أعلى الفاتورة قبل شريط البيانات
+        $a4 = $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->getContent();
+        $this->assertLessThan(strpos($a4, 'رقم الفاتورة <span'), strpos($a4, 'رسالة التذييل للاختبار'));
+        // حراري 80: بلا تذييل، و58: التذييل بعد الرسالة الختامية
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()->assertDontSee('رسالة التذييل للاختبار');
+        $t58 = $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->getContent();
+        $this->assertGreaterThan(strpos($t58, 'الرقم الضريبي'), strpos($t58, 'رسالة التذييل للاختبار'));
+        $this->get(route('structure'))->assertOk()->assertSee('name="footer_place[58]"', false);
+    }
 }

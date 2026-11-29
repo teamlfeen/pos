@@ -109,16 +109,17 @@
     </div>
 @endunless
 <div class="page">
-    {{-- الرأس: عنوان الفاتورة يمينًا (حالة الدفع في بطاقة الدفع تحت)، والشعار في وسط الصفحة تمامًا (عمودا الجانبين متساويان)، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
+    {{-- الرأس: عنوان الفاتورة يمينًا (حالة الدفع في بطاقة الدفع تحت)، والشعار في وسط الصفحة تمامًا أو فوق العنوان (logo_place) (عمودا الجانبين متساويان)، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>
             <td style="width:37%;vertical-align:middle">
+                @if ($terms['logo'] && $terms['logo_place']['a4'] === 'start')<div style="margin-bottom:6px"><img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}"></div>@endif
                 <div class="doc-title">{{ $title }}</div>
                 <div class="doc-en" style="text-align:right">{{ $titleEn }}</div>
                 @isset($copyLabel)<div style="margin-top:5px"><span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
             </td>
             <td style="width:26%;text-align:center;vertical-align:middle">
-                @if ($terms['logo'])<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
+                @if ($terms['logo'] && $terms['logo_place']['a4'] === 'center')<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
             </td>
             <td style="width:37%;text-align:left;vertical-align:middle">
                 @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
@@ -126,6 +127,7 @@
         </tr>
     </table>
     <div class="rule"></div>
+    @if ($terms['footer'] && $terms['footer_place']['a4'] === 'top')<div style="text-align:center;white-space:pre-line;color:#3f3f46;margin:-4px 0 10px">{{ $terms['footer'] }}</div>@endif
 
     {{-- شريط البيانات --}}
     <table class="meta">
@@ -319,7 +321,7 @@
 
     {{-- الرسالة الختامية، وتحتها الشروط إن كانت في وجه الفاتورة --}}
     <div class="thanks">{{ $terms['closing'] }}@if ($terms['closing'] === \App\Support\InvoiceTerms::DEFAULT_CLOSING) <span class="en" style="font-size:10px">Thank you for your business</span>@endif</div>
-    @if ($terms['footer'])<div style="text-align:center;white-space:pre-line;color:#3f3f46;margin-top:2px">{{ $terms['footer'] }}</div>@endif
+    @if ($terms['footer'] && $terms['footer_place']['a4'] === 'bottom')<div style="text-align:center;white-space:pre-line;color:#3f3f46;margin-top:2px">{{ $terms['footer'] }}</div>@endif
     @if ($terms['terms'] && $terms['position'] === 'front')
         @include('invoices.partials.terms-a4')
     @elseif ($terms['terms'])
