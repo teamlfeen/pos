@@ -24,7 +24,7 @@ class LoyaltyController extends Controller
         abort_unless($request->user()->can('settings'), 403);
         $est = $request->user()->establishment;
         $tx = LoyaltyTransaction::where('establishment_id', $est->id);
-        $since = now(config('app.display_timezone'))->startOfMonth()->utc();
+        $since = now(config('app.display_timezone'))->startOfMonth()->tz(config('app.timezone'));
         $sum = fn (array $types, $from = null) => (int) (clone $tx)->whereIn('type', $types)->when($from, fn ($q) => $q->where('created_at', '>=', $from))->sum('points');
         $soon = now(config('app.display_timezone'))->addDays(30)->toDateString();
 

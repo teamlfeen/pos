@@ -75,7 +75,7 @@ class PartyController extends Controller
 
         $all = Party::where('establishment_id', $estId)->where('is_customer', true);
         $monthSales = Invoice::where('establishment_id', $estId)->whereNotNull('party_id')->where('kind', 'sale')->where('status', 'issued')
-            ->where('issued_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
+            ->where('issued_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->tz(config('app.timezone')));
 
         return view('parties', ['role' => 'customer', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')),
             'birthdays' => $birthdays, 'birthdaysWeek' => $tab === 'birthdays' ? $birthdays->where('days', '<=', 7)->count() : $birthdays->count(),
@@ -135,7 +135,7 @@ class PartyController extends Controller
         $parties = $parties->paginate(20)->withQueryString();
 
         $all = Party::where('establishment_id', $estId)->where('is_supplier', true);
-        $month = Purchase::where('establishment_id', $estId)->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->utc());
+        $month = Purchase::where('establishment_id', $estId)->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfMonth()->tz(config('app.timezone')));
 
         return view('parties', ['role' => 'supplier', 'parties' => $parties, 'tab' => $tab, 'q' => $request->query('q'), 'cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')), 'summary' => [
             'count' => (clone $all)->count(),
@@ -239,7 +239,7 @@ class PartyController extends Controller
         return [
             'party' => $party,
             'est' => $party->establishment,
-            'rows' => PartyStatement::rows($party, true, $from?->copy()->utc()),
+            'rows' => PartyStatement::rows($party, true, $from?->copy()->tz(config('app.timezone'))),
             'from' => $from,
             'aging' => $aging,
             'token' => $token,

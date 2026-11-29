@@ -46,7 +46,7 @@ class CashMovementController extends Controller
             ->when($filters['cash_register_id'] ?? null, fn ($c, $v) => $c->where('id', (int) $v));
         $now = (float) FinancialAccount::whereIn('id', $registers->pluck('cash_account_id')->filter())->sum('balance');
         $today = CashMovement::where('establishment_id', $estId)->where('method', 'cash')->whereIn('cash_register_id', $registers->pluck('id'))
-            ->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfDay()->utc())
+            ->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone')))
             ->selectRaw('direction, SUM(amount) t')->groupBy('direction')->pluck('t', 'direction');
         $cash = ['now' => $now, 'in' => (float) ($today['in'] ?? 0), 'out' => (float) ($today['out'] ?? 0)];
         $cash['open'] = round($now - $cash['in'] + $cash['out'], 2);

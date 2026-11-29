@@ -21,7 +21,7 @@ class DeliveryController extends Controller
     {
         $user = $request->user();
         abort_unless($user->can('deliver'), 403);
-        $today = now(config('app.display_timezone'))->startOfDay()->utc();
+        $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $mine = OnlineOrder::with('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token')->where('driver_id', $user->id);
         // الترتيب: اللي معه في الطريق أول (حسب المنطقة ثم الأقدم خروجًا)، بعدها الجاهز ثم قيد التجهيز
         $rank = ['out_for_delivery' => 0, 'ready' => 1, 'accepted' => 2];

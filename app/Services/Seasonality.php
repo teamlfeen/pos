@@ -68,7 +68,7 @@ class Seasonality
             }
         };
         $add(DB::table('stock_movements as m')->join('products as p', 'p.id', '=', 'm.product_id')->tap($scope)
-            ->whereIn('m.location_id', $locationIds)->whereIn('m.reason', ['sale', 'sale_return'])->where('m.created_at', '>=', $start->utc())
+            ->whereIn('m.location_id', $locationIds)->whereIn('m.reason', ['sale', 'sale_return'])->where('m.created_at', '>=', $start->tz(config('app.timezone')))
             ->groupByRaw('COALESCE(p.parent_id, p.id), '.$ym)->selectRaw("COALESCE(p.parent_id, p.id) as pid, {$ym} as ym, -SUM(m.quantity) as q")->get());
         $add(DB::table('sales_history as h')->join('products as p', 'p.id', '=', 'h.product_id')->tap($scope)
             ->where(fn ($q) => $q->whereIn('h.location_id', $locationIds)->orWhereNull('h.location_id'))->where('h.month', '>=', $start->format('Y-m'))

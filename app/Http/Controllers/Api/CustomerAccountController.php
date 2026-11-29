@@ -89,8 +89,8 @@ class CustomerAccountController extends Controller
         abort_unless($user->can('collect'), 403);
         $tz = config('app.display_timezone');
         $days = max(1, min(31, (int) $request->query('days', 1)));
-        $today = now($tz)->startOfDay()->utc();
-        $from = now($tz)->startOfDay()->subDays($days - 1)->utc();
+        $today = now($tz)->startOfDay()->tz(config('app.timezone'));
+        $from = now($tz)->startOfDay()->subDays($days - 1)->tz(config('app.timezone'));
         $mine = CashMovement::where('establishment_id', $user->establishment_id)->where('user_id', $user->id)
             ->where('category', 'customer_payment')->active()->where('direction', 'in')->where('channel', 'app');
         $custodyIds = FinancialAccount::where('custodian_id', $user->id)->pluck('id');

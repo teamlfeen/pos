@@ -95,7 +95,7 @@ class CustomerGoals
     {
         [, $from, $to] = self::period($goal, $at);
         $q = fn (string $kind) => (float) Invoice::where('party_id', $party->id)->where('kind', $kind)
-            ->when($from, fn ($x) => $x->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()]))->sum('total');
+            ->when($from, fn ($x) => $x->whereBetween('created_at', [$from->copy()->tz(config('app.timezone')), $to->copy()->tz(config('app.timezone'))]))->sum('total');
 
         return round(max(0, $q('sale') - $q('credit_note')), 2);
     }
@@ -107,7 +107,7 @@ class CustomerGoals
             return self::spent($party, $g, $at);
         }
         [, $from, $to] = self::period($g, $at);
-        $between = fn ($x, string $col) => $from ? $x->whereBetween($col, [$from->copy()->utc(), $to->copy()->utc()]) : $x;
+        $between = fn ($x, string $col) => $from ? $x->whereBetween($col, [$from->copy()->tz(config('app.timezone')), $to->copy()->tz(config('app.timezone'))]) : $x;
         if ($g['metric'] === 'visits') {
             return (float) $between(Invoice::where('party_id', $party->id)->where('kind', 'sale')->where('status', 'issued')
                 ->when($g['min'] > 0, fn ($x) => $x->where('total', '>=', $g['min'] - 0.004)), 'created_at')->count();

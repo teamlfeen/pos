@@ -30,7 +30,7 @@ class SoldOutItem extends Model
         }
         self::query()->updateOrCreate(['branch_id' => $branch->id, 'product_id' => $productId], [
             'establishment_id' => $branch->establishment_id, 'user_id' => $user?->id,
-            'until' => Carbon::now(config('app.display_timezone'))->endOfDay()->utc(),
+            'until' => Carbon::now(config('app.display_timezone'))->endOfDay()->tz(config('app.timezone')),
         ]);
     }
 }

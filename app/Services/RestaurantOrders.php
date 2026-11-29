@@ -47,7 +47,7 @@ class RestaurantOrders
         if (! self::branchOn($online->branch) || RestaurantOrder::query()->where('online_order_id', $online->id)->exists()) {
             return null;
         }
-        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->utc();
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $last = (int) RestaurantOrder::query()->where('branch_id', $online->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
         $source = $online->source ? (StoreIntegration::PROVIDERS[$online->source] ?? $online->source).' '.$online->external_number : null;
         $order = new RestaurantOrder([
@@ -244,7 +244,7 @@ class RestaurantOrders
     /** رقم الطلب اليومي في الفرع (يبدأ من 1 كل يوم بتوقيت العرض) */
     private function newOrder(CashRegister $register, ?User $user): RestaurantOrder
     {
-        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->utc();
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
         $last = (int) RestaurantOrder::query()->where('branch_id', $register->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
 
         return new RestaurantOrder([

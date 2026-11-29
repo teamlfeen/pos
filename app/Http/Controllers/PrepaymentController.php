@@ -49,7 +49,7 @@ class PrepaymentController extends Controller
                 'customers' => (clone $open)->distinct()->count('party_id'),
                 'expired' => (clone $open)->whereNotNull('expires_on')->where('expires_on', '<', $today)->count(),
                 'month_used' => round((float) CustomerDepositUse::whereIn('customer_deposit_id', (clone $base)->select('id'))->where('kind', 'invoice')
-                    ->where('created_at', '>=', now(config('app.display_timezone'))->startOfMonth()->utc())->sum('amount'), 2),
+                    ->where('created_at', '>=', now(config('app.display_timezone'))->startOfMonth()->tz(config('app.timezone')))->sum('amount'), 2),
             ],
             ...$this->payOptions($request),
             'vatRegistered' => (bool) $u->establishment->vat_number,

@@ -54,7 +54,7 @@ class GiftCardController extends Controller
                     ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$v}%")));
             })
             ->latest('id')->paginate(25)->withQueryString();
-        $monthStart = now($this->tz())->startOfMonth()->utc();
+        $monthStart = now($this->tz())->startOfMonth()->tz(config('app.timezone'));
         $tx = GiftCardTransaction::where('establishment_id', $est->id);
         $soon = now($this->tz())->addDays(30)->toDateString();
 
@@ -69,7 +69,7 @@ class GiftCardController extends Controller
                 'sold_month' => round((float) (clone $tx)->whereIn('type', ['issue', 'topup'])->whereNotNull('cash_movement_id')->where('created_at', '>=', $monthStart)->sum('amount'), 2),
                 'redeemed_month' => round(-(float) (clone $tx)->where('type', 'redeem')->where('created_at', '>=', $monthStart)->sum('amount'), 2),
                 'expiring' => (clone $base)->where('status', 'active')->where('balance', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon)->count(),
-                'breakage_year' => round(-(float) (clone $tx)->where('counter', 'gift_card_breakage')->where('created_at', '>=', now($this->tz())->startOfYear()->utc())->sum('amount'), 2),
+                'breakage_year' => round(-(float) (clone $tx)->where('counter', 'gift_card_breakage')->where('created_at', '>=', now($this->tz())->startOfYear()->tz(config('app.timezone')))->sum('amount'), 2),
             ],
             'settings' => GiftCardService::settings($est),
             'parties' => Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),

@@ -47,7 +47,7 @@ class ChequeController extends Controller
                 'in_due' => $stat('in', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
                 'out_due' => $stat('out', fn ($w) => $w->whereDate('due_date', '<=', now($tz)->addDays(7)->toDateString())),
                 'held' => (object) ['count' => ($h = (clone $pending)->where('direction', 'in')->withCollector())->count(), 'sum' => round((float) $h->sum('amount'), 2)],
-                'bounced' => (clone $base)->where('status', 'bounced')->where('bounced_at', '>=', now($tz)->startOfMonth()->utc())->count(),
+                'bounced' => (clone $base)->where('status', 'bounced')->where('bounced_at', '>=', now($tz)->startOfMonth()->tz(config('app.timezone')))->count(),
             ],
             // المحصّلين اللي معهم أوراق (فلتر + الاستلام الجماعي)
             'holders' => (clone $base)->where('direction', 'in')->where('status', 'pending')->withCollector()->with('holder:id,public_id,name')->get(['id', 'holder_id', 'amount'])

@@ -37,7 +37,7 @@ class OnlineOrderController extends Controller
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($v) ?? $v).'%')->orWhere('customer_name', 'like', "%{$v}%")));
         $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
         $counts['active'] = $counts->only(['new', ...OnlineOrder::HOLDING])->sum();
-        $today = now(config('app.display_timezone'))->startOfDay()->utc();
+        $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
 
         return view('online-orders.index', [
             'tab' => $tab,
@@ -106,7 +106,7 @@ class OnlineOrderController extends Controller
         $drivers = $branchIds->flatMap(fn ($b) => OnlineOrderService::drivers($user->establishment_id, $b))
             ->merge(User::where('establishment_id', $user->establishment_id)->whereIn('id', $orders->keys()->merge($payments->keys())->merge($heldCheques->keys()))->get())->unique('id')->sortBy('name')->values();
         $accounts = FinancialAccount::whereIn('custodian_id', $drivers->pluck('id'))->get()->keyBy('custodian_id');
-        $today = now(config('app.display_timezone'))->startOfDay()->utc();
+        $today = now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
 
         return view('online-orders.drivers', [
             'drivers' => $drivers->map(fn (User $d) => [

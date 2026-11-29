@@ -130,7 +130,7 @@ class FinanceSamples
     {
         $party = self::party();
         $tz = config('app.display_timezone');
-        $day = fn (int $days) => now($tz)->subDays($days)->startOfDay()->utc();
+        $day = fn (int $days) => now($tz)->subDays($days)->startOfDay()->tz(config('app.timezone'));
         $rows = collect([
             ['date' => $day(45), 'doc' => '—', 'url' => null, 'desc' => __('رصيد افتتاحي'), 'debit' => 0, 'credit' => 0, 'balance' => 500.0, 'opening' => true],
             ['date' => $day(40), 'doc' => 'INV-2026-000098', 'url' => null, 'desc' => __('فاتورة مبيعات آجلة'), 'debit' => 850.0, 'credit' => 0, 'balance' => 1350.0],

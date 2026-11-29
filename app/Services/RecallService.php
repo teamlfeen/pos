@@ -49,8 +49,8 @@ class RecallService
         $items = InvoiceItem::with('invoice:id,public_id,party_id,issued_at,number')
             ->whereIn('product_id', $ids)
             ->whereHas('invoice', fn ($q) => $q->where('establishment_id', $recall->establishment_id)->where('kind', 'sale')->where('status', 'issued')
-                ->when($recall->sold_from, fn ($q, $d) => $q->where('issued_at', '>=', $d->copy()->startOfDay()->shiftTimezone($tz)->utc()))
-                ->when($recall->sold_to, fn ($q, $d) => $q->where('issued_at', '<=', $d->copy()->endOfDay()->shiftTimezone($tz)->utc())))
+                ->when($recall->sold_from, fn ($q, $d) => $q->where('issued_at', '>=', $d->copy()->startOfDay()->shiftTimezone($tz)->tz(config('app.timezone'))))
+                ->when($recall->sold_to, fn ($q, $d) => $q->where('issued_at', '<=', $d->copy()->endOfDay()->shiftTimezone($tz)->tz(config('app.timezone')))))
             ->get();
         if ($items->isEmpty()) {
             return collect();

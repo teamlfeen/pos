@@ -82,7 +82,7 @@ class QuotationController extends Controller
                 'rate' => $all ? round($won / $all * 100) : null,
                 'won' => $won,
                 'all' => $all,
-                'month_invoiced' => round((float) (clone $base)->where('status', 'invoiced')->where('closed_at', '>=', now($tz)->startOfMonth()->utc())->sum('total'), 2),
+                'month_invoiced' => round((float) (clone $base)->where('status', 'invoiced')->where('closed_at', '>=', now($tz)->startOfMonth()->tz(config('app.timezone')))->sum('total'), 2),
             ],
         ]);
     }
