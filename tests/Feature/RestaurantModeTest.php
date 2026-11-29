@@ -244,7 +244,7 @@ class RestaurantModeTest extends TestCase
 
         // المحلي «قبل التحضير» من الإعدادات، والسفري «بعد التحضير»
         $this->actingAs($this->owner)->post(route('restaurant.tables.pay-rules'), ['dine_in' => 'before', 'takeaway' => 'after', 'delivery' => 'after'])->assertSessionHasNoErrors();
-        $this->assertSame(['dine_in' => 'before', 'takeaway' => 'after', 'delivery' => 'after'], RestaurantOrder::payRules($this->owner->establishment->fresh()));
+        $this->assertSame(['dine_in' => 'before', 'takeaway' => 'after', 'pickup' => 'after', 'delivery' => 'after'], RestaurantOrder::payRules($this->owner->establishment->fresh()));
         $this->send([['product_id' => $this->juice->id, 'quantity' => 1]], ['service' => 'takeaway', 'table_id' => null])->assertCreated()->assertJsonPath('order.held', false);
         $this->assertSame($count + 1, $this->tickets()->count());
         $this->send([['product_id' => $this->juice->id, 'quantity' => 2]])->assertCreated()->assertJsonPath('order.held', true);
@@ -509,6 +509,34 @@ class RestaurantModeTest extends TestCase
             ->assertJsonPath('order.delivery', ['name' => 'منيرة', 'phone' => '0501231234', 'address' => 'البيت — الرياض، الملقا']);
         $this->send($items, ['service' => 'takeaway', 'table_id' => null, 'delivery' => ['phone' => '0500000000']])->assertCreated()->assertJsonPath('order.delivery', null);
         $this->assertNull($this->lastOrder()->delivery);
+    }
+
+    public function test_pickup_order_by_phone_needs_the_mobile_and_carries_the_pickup_time(): void
+    {
+        $items = [['product_id' => $this->burger->id, 'quantity' => 1]];
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'delivery' => ['name' => 'أبو سالم']])->assertUnprocessable()->assertJsonValidationErrors('delivery.phone');
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'delivery' => ['phone' => '0551234567', 'time' => '25:00']])->assertUnprocessable()->assertJsonValidationErrors('delivery.time');
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'delivery' => ['phone' => '0551234567', 'name' => 'أبو سالم', 'time' => '19:30', 'address' => 'لا يُحفظ']])->assertCreated()
+            ->assertJsonPath('order.delivery', ['name' => 'أبو سالم', 'phone' => '0551234567', 'time' => '19:30'])->assertJsonPath('order.service_label', 'استلام');
+        $order = $this->lastOrder();
+        $this->assertFalse($order->held); // الافتراضي: الدفع عند الاستلام، فيصل المطبخ فورًا
+        $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $this->tickets()->latest('id')->first()))->assertOk()->assertSee('الاستلام 19:30')->assertSee('0551234567');
+        $this->get(route('restaurant.orders.bill', $order))->assertOk()->assertSee('وقت الاستلام')->assertSee('19:30');
+
+        $this->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => 100]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'pickup', 'delivery' => $order->delivery, 'items' => $items],
+        ])->assertCreated();
+        $invoice = Invoice::findOrFail($order->refresh()->invoice_id);
+        $this->assertSame('19:30', $invoice->meta['restaurant']['delivery']['time']);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal']))->assertOk()->assertSee('الاستلام')->assertSee('0551234567');
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('Pickup time');
+
+        // الإعداد: الاستلام «قبل التحضير» يحفظ الطلب حتى يُدفع
+        $this->get(route('restaurant.tables.index', ['branch' => $this->register->branch_id]))->assertOk()->assertSee('pay-pickup', false);
+        $this->post(route('restaurant.tables.pay-rules'), ['dine_in' => 'after', 'takeaway' => 'before', 'pickup' => 'before', 'delivery' => 'after'])->assertSessionHasNoErrors();
+        $this->send($items, ['service' => 'pickup', 'table_id' => null, 'delivery' => ['phone' => '0551234567']])->assertCreated();
+        $this->assertTrue($this->lastOrder()->held);
     }
 
     public function test_the_kitchen_marks_items_sold_out_for_its_branch(): void

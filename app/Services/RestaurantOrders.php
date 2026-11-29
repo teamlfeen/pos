@@ -186,7 +186,7 @@ class RestaurantOrders
     {
         $invoice->forceFill(['restaurant_order_id' => $order->id, 'meta' => array_merge($invoice->meta ?? [], ['restaurant' => array_filter([
             'order_id' => $order->id, 'number' => $order->number, 'service' => $order->service, 'table' => $order->diningTable?->name, 'guests' => $order->guests,
-            'delivery' => $order->service === 'delivery' ? $order->delivery : null, 'part' => $part ?: null,
+            'delivery' => $order->contact(), 'part' => $part ?: null,
         ], fn ($v) => $v !== null)])])->save();
     }
 
@@ -269,23 +269,29 @@ class RestaurantOrders
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
         ]);
-        $order->delivery = $service === 'delivery' ? $this->delivery($order, $data) : null;
+        $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service) : null;
+        if ($service === 'pickup' && ! ($order->delivery['phone'] ?? null)) {
+            throw ValidationException::withMessages(['delivery.phone' => __('اكتب جوال الزبون لطلب الاستلام.')]);
+        }
     }
 
     /**
      * بيانات التوصيل: ما كتبه الكاشير، وما تُرك فارغًا يُكمل من ملف العميل (جواله وعنوان التوصيل الافتراضي).
      * الطلب المحفوظ يحتفظ ببياناته إذا لم تُرسل من جديد (تطبيق النادل لا يرسلها).
      */
-    private function delivery(RestaurantOrder $order, array $data): ?array
+    private function delivery(RestaurantOrder $order, array $data, string $service = 'delivery'): ?array
     {
         $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
-        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, ['name' => 'name', 'phone' => 'phone', 'address' => 'address']);
+        $keys = $service === 'pickup' ? ['name', 'phone', 'time'] : ['name', 'phone', 'address'];
+        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, array_combine($keys, $keys));
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
             $addr = $party->deliveryAddresses->first();
-            $d['name'] ??= $addr?->contact_name ?: $party->name;
-            $d['phone'] ??= $addr?->phone ?: $party->phone;
-            $d['address'] ??= $addr ? (collect([$addr->label, $addr->line()])->filter()->implode(' — ') ?: null) : null;
+            $d['name'] ??= $service === 'pickup' ? $party->name : ($addr?->contact_name ?: $party->name);
+            $d['phone'] ??= $service === 'pickup' ? $party->phone : ($addr?->phone ?: $party->phone);
+            if ($service === 'delivery') {
+                $d['address'] ??= $addr ? (collect([$addr->label, $addr->line()])->filter()->implode(' — ') ?: null) : null;
+            }
         }
 
         return array_filter($d) ?: null;

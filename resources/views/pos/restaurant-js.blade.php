@@ -2,6 +2,7 @@
         RST = (() => {
             const CFG = {{ \Illuminate\Support\Js::from($restaurant) }};
             const PK = 'pos.rest.print.' + register;
+            const CONTACT = ['pickup', 'delivery']; // أنواع تحمل بيانات الزبون (والعنوان للتوصيل، والوقت للاستلام)
             let st = {service: 'dine_in', table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
             let data = {tables: [], orders: [], requests: []};
             // «الدفع قبل التحضير» لنوع الطلب: الحفظ لا يرسل للمطبخ، والدفع يرسله (وما وصل المطبخ قبلها يبقى بلا حجز)
@@ -28,8 +29,11 @@
                 $('rDine').classList.toggle('hidden', st.service !== 'dine_in');
                 $('rTableTxt').textContent = st.table ? st.table.name : __('اختر الطاولة');
                 $('rGuests').value = st.guests || '';
-                $('rDel').classList.toggle('hidden', st.service !== 'delivery'); $('rDel').classList.toggle('grid', st.service === 'delivery');
-                $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || '';
+                const contact = CONTACT.includes(st.service);
+                $('rDel').classList.toggle('hidden', !contact); $('rDel').classList.toggle('grid', contact);
+                $('rDelAddr').classList.toggle('hidden', st.service !== 'delivery'); $('rDelTimeL').classList.toggle('hidden', st.service !== 'pickup');
+                $('rDelPhone').placeholder = st.service === 'pickup' ? __('جوال الزبون (مطلوب)') : __('جوال العميل');
+                $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || ''; $('rDelTime').value = st.delivery?.time || '';
                 const o = st.order;
                 const hold = holds();
                 $('rSendTxt').textContent = hold ? __('حفظ الطلب') : __('إرسال للمطبخ');
@@ -45,13 +49,17 @@
             }
             document.querySelectorAll('[data-svc]').forEach(b => b.addEventListener('click', () => {
                 st.service = b.dataset.svc; if (st.service !== 'dine_in') st.table = null;
-                if (st.service === 'delivery' && !st.delivery?.phone) { const ph = $('party').selectedOptions[0]?.dataset.phone; if (ph) st.delivery = {...(st.delivery || {}), phone: ph}; }
-                paint(); if (st.service === 'delivery' && !st.delivery?.phone) $('rDelPhone').focus();
+                if (CONTACT.includes(st.service) && !st.delivery?.phone) { const ph = $('party').selectedOptions[0]?.dataset.phone; if (ph) st.delivery = {...(st.delivery || {}), phone: ph}; }
+                paint(); if (CONTACT.includes(st.service) && !st.delivery?.phone) $('rDelPhone').focus();
             }));
             $('rGuests').addEventListener('input', e => st.guests = +e.target.value || null);
             // بيانات التوصيل: الجوال من ملف العميل المختار، وجوال معروف يختار عميله (ما يُترك فارغًا يكمله الخادم من ملف العميل)
-            const delOf = () => { const d = {phone: $('rDelPhone').value.trim() || null, name: $('rDelName').value.trim() || null, address: $('rDelAddr').value.trim() || null}; return d.phone || d.name || d.address ? d : null; };
-            ['rDelPhone', 'rDelName', 'rDelAddr'].forEach(id => $(id).addEventListener('input', () => st.delivery = delOf()));
+            const delOf = () => {
+                const pick = st.service === 'pickup', d = {phone: $('rDelPhone').value.trim() || null, name: $('rDelName').value.trim() || null, address: pick ? null : $('rDelAddr').value.trim() || null, time: pick ? $('rDelTime').value || null : null};
+                Object.keys(d).forEach(k => d[k] === null && delete d[k]);
+                return Object.keys(d).length ? d : null;
+            };
+            ['rDelPhone', 'rDelName', 'rDelAddr', 'rDelTime'].forEach(id => $(id).addEventListener('input', () => st.delivery = delOf()));
             const digits = v => (v || '').replace(/\D/g, '').replace(/^(00966|966|0)/, '');
             $('rDelPhone').addEventListener('change', () => {
                 const n = digits($('rDelPhone').value);
@@ -60,7 +68,7 @@
                 if (opt) { $('party').value = opt.value; $('party').dispatchEvent(new Event('change')); flash(__('العميل: :name').replace(':name', opt.textContent.trim())); }
             });
             $('party').addEventListener('change', () => {
-                if (st.service !== 'delivery' || $('rDelPhone').value.trim()) return;
+                if (!CONTACT.includes(st.service) || $('rDelPhone').value.trim()) return;
                 const ph = $('party').selectedOptions[0]?.dataset.phone;
                 if (ph) { $('rDelPhone').value = ph; st.delivery = delOf(); }
             });
@@ -191,7 +199,7 @@
                 const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null) && JSON.stringify(st.delivery || null) === JSON.stringify(st.order.delivery || null);
                 if (same && !dirty()) return flash(st.order.held ? __('لا جديد للحفظ. الطلب يصل المطبخ بعد الدفع.') : __('لا جديد للإرسال: كل أصناف الطلب في المطبخ.'));
                 sending = true; $('rSend').disabled = true;
-                const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, delivery: st.service === 'delivery' ? (st.delivery || {}) : undefined, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
+                const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
                 try {
                     let r;
                     try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
@@ -320,7 +328,7 @@
                 send, tables, cancel, noteCell, bill, outDlg, split: splitOpen, splitOff,
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, delivery: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
-                payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: st.service === 'delivery' ? (st.delivery || {}) : undefined, items: lines()}),
+                payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, items: lines()}),
                 afterSale: d => {
                     printAll(d.kitchen_urls || [d.kitchen_url]);
                     if (split && st.order) { // بعد دفع جزء يعود باقي الطلب إلى الشاشة

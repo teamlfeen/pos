@@ -676,6 +676,7 @@ class PosController extends Controller
             'restaurant.delivery.name' => ['nullable', 'string', 'max:120'],
             'restaurant.delivery.phone' => ['nullable', 'string', 'max:30'],
             'restaurant.delivery.address' => ['nullable', 'string', 'max:300'],
+            'restaurant.delivery.time' => ['nullable', 'date_format:H:i'],
             'restaurant.items' => ['nullable', 'array', 'max:300'],
             'restaurant.items.*.product_id' => ['required', 'integer'],
             'restaurant.items.*.unit_id' => ['nullable', 'integer'],

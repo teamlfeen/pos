@@ -43,12 +43,13 @@
     <hr>
     <div class="meta"><span>{{ $ticket->created_at->timezone($tz)->format('H:i') }}</span><span>{{ $ticket->user?->name }}</span></div>
     @if ($order->party && empty($order->delivery['name']))<div class="meta"><span>{{ __('العميل') }}</span><span>{{ $order->party->name }}</span></div>@endif
-    @if ($order->service === 'delivery' && $order->delivery)
+    @if ($order->contact())
         <hr>
         <div class="dl">
             @if (! empty($order->delivery['name']))<div><b>{{ $order->delivery['name'] }}</b></div>@endif
             @if (! empty($order->delivery['phone']))<div class="ph" dir="ltr">{{ $order->delivery['phone'] }}</div>@endif
             @if (! empty($order->delivery['address']))<div>{{ $order->delivery['address'] }}</div>@endif
+            @if (! empty($order->delivery['time']))<div><b>{{ __('الاستلام :time', ['time' => $order->delivery['time']]) }}</b></div>@endif
         </div>
     @endif
     <hr>

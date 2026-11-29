@@ -725,5 +725,7 @@
     "لا جديد للحفظ. الطلب يصل المطبخ بعد الدفع.": "Nothing new to save. The order reaches the kitchen after payment.",
     "حُفظ طلب «:t» (الطلب رقم :n)، ويصل المطبخ بعد الدفع.": "“:t” order saved (no. :n); it reaches the kitchen after payment.",
     "الاسم بالإنجليزي": "English name",
-    "بطاقة هدية": "Gift card"
+    "بطاقة هدية": "Gift card",
+    "جوال الزبون (مطلوب)": "Customer mobile (required)",
+    "جوال العميل": "Customer mobile"
 }

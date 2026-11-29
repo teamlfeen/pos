@@ -6625,5 +6625,9 @@
     "تجديد الرابط": "Renew link",
     "الصالة": "Dining hall",
     "اطلب من طاولتك مباشرة، وتابع طلبك حتى يصل.": "Order straight from your table and follow it until it arrives.",
-    "تصفح قائمة الطعام والأسعار والإضافات.": "Browse the menu, prices and add-ons."
+    "تصفح قائمة الطعام والأسعار والإضافات.": "Browse the menu, prices and add-ons.",
+    "وقت الاستلام": "Pickup time",
+    "متى يأتي الزبون لاستلام طلبه (اختياري)": "When the customer comes to collect the order (optional)",
+    "الاستلام :time": "Pickup :time",
+    "اكتب جوال الزبون لطلب الاستلام.": "Enter the customer's mobile for a pickup order."
 }

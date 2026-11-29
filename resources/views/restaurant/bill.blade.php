@@ -50,10 +50,11 @@
         <tr><td>{{ __('الطلب') }}</td><td class="n"><b>#{{ $order->number }}</b></td></tr>
         <tr><td>{{ __('المكان') }}</td><td style="text-align:left">{{ $order->place() }}@if ($guests) · {{ __(':n أشخاص', ['n' => $guests]) }}@endif</td></tr>
         <tr><td>{{ __('الوقت') }}</td><td class="n">{{ now($tz)->format('Y-m-d H:i') }}</td></tr>
-        @php $dl = $order->service === 'delivery' ? ($order->delivery ?? []) : []; @endphp
+        @php $dl = $order->contact() ?? []; @endphp
         @if ($order->party || ! empty($dl['name']))<tr><td>{{ __('العميل') }}</td><td style="text-align:left">{{ $dl['name'] ?? $order->party->name }}</td></tr>@endif
         @if (! empty($dl['phone']))<tr><td>{{ __('الجوال') }}</td><td class="n">{{ $dl['phone'] }}</td></tr>@endif
         @if (! empty($dl['address']))<tr><td>{{ __('العنوان') }}</td><td style="text-align:left">{{ $dl['address'] }}</td></tr>@endif
+        @if (! empty($dl['time']))<tr><td>{{ __('وقت الاستلام') }}</td><td class="n">{{ $dl['time'] }}</td></tr>@endif
     </table>
     <hr>
     <table>

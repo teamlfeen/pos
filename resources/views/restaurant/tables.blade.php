@@ -58,12 +58,12 @@
             @csrf
             <div class="font-semibold">{{ __('وقت الدفع حسب نوع الطلب') }}</div>
             <p class="text-sm text-slate-500">{{ __('«قبل التحضير»: يُحفظ الطلب على الطاولة أو باسم الزبون، ولا يصل المطبخ حتى يُدفع في نقطة البيع. «بعد التحضير»: يصل المطبخ فور إرساله ويُدفع لاحقًا.') }}</p>
-            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+            <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach (\App\Models\RestaurantOrder::SERVICES as $key => $label)
                     <div>
                         <label class="label" for="pay-{{ $key }}">{{ __($label) }}</label>
                         <select id="pay-{{ $key }}" name="{{ $key }}" class="input" onchange="this.form.requestSubmit()">
-                            <option value="after" @selected($payRules[$key] === 'after')>{{ $key === 'dine_in' ? __('بعد الأكل') : ($key === 'delivery' ? __('عند الاستلام') : __('بعد التحضير')) }}</option>
+                            <option value="after" @selected($payRules[$key] === 'after')>{{ $key === 'dine_in' ? __('بعد الأكل') : (in_array($key, ['pickup', 'delivery'], true) ? __('عند الاستلام') : __('بعد التحضير')) }}</option>
                             <option value="before" @selected($payRules[$key] === 'before')>{{ __('قبل التحضير') }}</option>
                         </select>
                     </div>

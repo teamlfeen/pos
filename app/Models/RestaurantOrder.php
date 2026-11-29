@@ -12,10 +12,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class RestaurantOrder extends Model
 {
-    public const SERVICES = ['dine_in' => 'محلي', 'takeaway' => 'سفري', 'delivery' => 'توصيل'];
+    /** استلام = طلب بالهاتف (أو أونلاين) يُحضَّر ويأتي الزبون لأخذه في وقت يحدده */
+    public const SERVICES = ['dine_in' => 'محلي', 'takeaway' => 'سفري', 'pickup' => 'استلام', 'delivery' => 'توصيل'];
 
-    /** متى يدفع الزبون لكل نوع طلب، والافتراضي: المحلي بعد الأكل، والسفري قبل التحضير، والتوصيل عند الاستلام */
-    public const PAY_DEFAULTS = ['dine_in' => 'after', 'takeaway' => 'before', 'delivery' => 'after'];
+    /** الأنواع التي تحمل بيانات الزبون (الاسم والجوال، والعنوان للتوصيل، ووقت الاستلام للاستلام) في عمود delivery */
+    public const CONTACT = ['pickup', 'delivery'];
+
+    /** متى يدفع الزبون لكل نوع طلب، والافتراضي: المحلي بعد الأكل، والسفري قبل التحضير، والاستلام والتوصيل عند الاستلام */
+    public const PAY_DEFAULTS = ['dine_in' => 'after', 'takeaway' => 'before', 'pickup' => 'after', 'delivery' => 'after'];
 
     protected $guarded = ['id'];
 
@@ -83,14 +87,22 @@ class RestaurantOrder extends Model
         return $this->service === 'dine_in' && $this->diningTable ? $this->diningTable->name : $this->serviceLabel();
     }
 
-    /** سطر التوصيل المقروء: الاسم — الجوال — العنوان */
+    /** سطر الزبون المقروء: الاسم — الجوال — العنوان (التوصيل) أو وقت الاستلام */
     public function deliveryLine(): ?string
     {
-        return self::deliveryText($this->service === 'delivery' ? $this->delivery : null);
+        return self::deliveryText($this->contact());
+    }
+
+    /** بيانات الزبون لطلب الاستلام أو التوصيل */
+    public function contact(): ?array
+    {
+        return in_array($this->service, self::CONTACT, true) ? $this->delivery : null;
     }
 
     public static function deliveryText(?array $d): ?string
     {
-        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['address'] ?? null])->filter()->implode(' — ') ?: null;
+        $time = ($d['time'] ?? null) ? __('الاستلام :time', ['time' => $d['time']]) : null;
+
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['address'] ?? null, $time])->filter()->implode(' — ') ?: null;
     }
 }

@@ -104,9 +104,9 @@ class RestaurantController extends Controller
     public function payRules(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('settings'), 403);
-        $rules = $request->validate(array_map(fn () => ['required', Rule::in(['before', 'after'])], RestaurantOrder::PAY_DEFAULTS));
+        $rules = $request->validate(array_map(fn () => ['sometimes', Rule::in(['before', 'after'])], RestaurantOrder::PAY_DEFAULTS));
         $est = $request->user()->establishment;
-        $est->settings = ['restaurant_pay' => array_intersect_key($rules, RestaurantOrder::PAY_DEFAULTS)] + ($est->settings ?? []);
+        $est->settings = ['restaurant_pay' => array_intersect_key($rules, RestaurantOrder::PAY_DEFAULTS) + RestaurantOrder::payRules($est)] + ($est->settings ?? []); // ما لم يُرسل يبقى كما هو
         $est->save();
 
         return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
@@ -263,7 +263,7 @@ class RestaurantController extends Controller
         return [
             'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
-            'delivery' => $o->service === 'delivery' ? $o->delivery : null,
+            'delivery' => $o->contact(),
             'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
@@ -299,6 +299,7 @@ class RestaurantController extends Controller
             'delivery.name' => ['nullable', 'string', 'max:120'],
             'delivery.phone' => ['nullable', 'string', 'max:30'],
             'delivery.address' => ['nullable', 'string', 'max:300'],
+            'delivery.time' => ['nullable', 'date_format:H:i'],
             'total' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'revision' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
