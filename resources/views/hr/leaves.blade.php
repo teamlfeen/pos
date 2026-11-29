@@ -16,7 +16,7 @@
             <tbody>
             @forelse ($leaves as $l)
                 <tr>
-                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $l->employee) }}" class="font-semibold hover:underline">{{ $l->employee->name }}</a><div class="text-xs text-slate-500">{{ $l->employee->branch->name }}</div></td>
+                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $l->employee) }}" data-peek="{{ route('hr.employees.show', $l->employee) }}" class="font-semibold hover:underline">{{ $l->employee->name }}</a><div class="text-xs text-slate-500">{{ $l->employee->branch->name }}</div></td>
                     <td class="whitespace-nowrap">{{ __($l->typeLabel()) }}@unless ($l->isPaid()) <span class="text-xs text-slate-500">{{ __('(بدون راتب)') }}</span>@endunless</td>
                     <td class="whitespace-nowrap tabular-nums">{{ $l->starts_on->format('Y-m-d') }} ← {{ $l->ends_on->format('Y-m-d') }}</td>
                     <td class="tabular-nums">{{ $l->days }}</td>

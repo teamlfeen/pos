@@ -35,7 +35,7 @@
                     $status = $row ? ($open ? [__('حاضر'), 'badge-good'] : [__('انصرف'), 'badge-good']) : ($leave ? [__('إجازة :type', ['type' => __($leave->typeLabel())]), 'badge-warn'] : ($off ? [__('راحة'), ''] : [$isToday ? __('لم يحضر') : __('غائب'), 'badge-bad']));
                 @endphp
                 <tr @class(['opacity-60' => $off && ! $row])>
-                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $e) }}" class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->job_title }} · {{ $e->branch->name }}</div></td>
+                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $e) }}" data-peek="{{ route('hr.employees.show', $e) }}" class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->job_title }} · {{ $e->branch->name }}</div></td>
                     <td class="whitespace-nowrap tabular-nums text-sm text-slate-500" dir="ltr">{{ $e->shiftLabel() }}</td>
                     <td class="whitespace-nowrap tabular-nums">@include('hr._periods', ['row' => $row])@if ($row?->source === 'app') <span class="text-xs text-slate-500">{{ __('التطبيق') }}</span>@endif</td>
                     <td class="whitespace-nowrap">{{ $row?->worked_minutes ? Attendance::minutesLabel($row->worked_minutes) : '—' }}</td>

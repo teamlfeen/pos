@@ -9,7 +9,9 @@
     $grouped = collect($groups)->flatten()->flip();
     $ready = $counts['create'] + $counts['update'];
     $badge = ['create' => 'badge-good', 'update' => '', 'skip' => 'badge-warn', 'error' => 'badge-bad'];
-    $link = fn ($r) => ! empty($r['id']) ? match ($import->type) { 'products' => route('products', ['q' => $r['key'] ?? $r['label']]), 'employees' => route('hr.employees.show', $r['id']), default => route('parties.show', $r['id']) } : null;
+    // النتيجة تحفظ الرقم الداخلي، والرابط بالمعرّف العام
+    $key = fn ($model, $id) => $model::query()->whereKey($id)->value('public_id');
+    $link = fn ($r) => ! empty($r['id']) ? match ($import->type) { 'products' => route('products', ['q' => $r['key'] ?? $r['label']]), 'employees' => ($k = $key(\App\Models\Employee::class, $r['id'])) ? route('hr.employees.show', $k) : null, default => ($k = $key(\App\Models\Party::class, $r['id'])) ? route('parties.show', $k) : null } : null;
     $tabs = ['' => [__('الكل'), $import->total_rows], 'create' => [__('جديد'), $counts['create']], 'update' => [__('تحديث'), $counts['update']], 'skip' => [__('تجاهل'), $counts['skip']], 'error' => [__('أخطاء'), $counts['error']], 'warnings' => [__('تنبيهات'), $warned]];
 @endphp
 <x-layouts.app :title="__('استيراد').' '.$import->typeLabel().' '.$import->number">

@@ -98,7 +98,7 @@ class CatalogController extends Controller
             $prices = $list->map(fn ($p) => $p->salePrice(null, $branchId));
 
             return [
-                'parent_id' => (int) $parentId, 'name' => $parents[$parentId]->name ?? '', 'count' => $list->count(),
+                'parent_id' => (int) $parentId, 'parent_key' => $parents[$parentId]->public_id ?? null, 'name' => $parents[$parentId]->name ?? '', 'count' => $list->count(),
                 'image' => $parents[$parentId]?->imageUrl() ?? $list->first(fn ($p) => $p->image_path)?->imageUrl(),
                 'price_min' => (float) $prices->min(), 'price_max' => (float) $prices->max(),
                 'stock' => round((float) $list->sum(fn ($p) => $stock[$p->id] ?? 0), 3),

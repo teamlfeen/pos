@@ -142,6 +142,9 @@ const ws = (() => {
         const u = new URL(a.href, location.href);
         if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) return;
         if (e.shiftKey) { e.preventDefault(); open(u.href); return; }
+        // رابط التفاصيل المنبثقة ([data-peek]) تفتحه النافذة لا تبويب جديد
+        const peek = a.closest('[data-peek]');
+        if (peek && (peek === a || a.hasAttribute('data-peek-link'))) return;
         if (u.pathname === location.pathname) return;
         // الملفات والطباعة ليست شاشات: تبقى كما هي
         if (/\/(print|export|pdf|template|logout)(\/|$)|\.(pdf|xlsx|csv)$/.test(u.pathname) || /(^|&)(export|pdf|format)=/.test(u.search.slice(1))) return;

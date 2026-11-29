@@ -26,7 +26,7 @@
                 @php $rec = $a->recovered(); $sch = $a->scheduled(); @endphp
                 <tr>
                     <td class="whitespace-nowrap"><a href="{{ route('hr.advances.voucher', $a) }}" class="font-semibold hover:underline" dir="ltr">{{ $a->number }}</a>@if ($a->type) <span class="badge ms-1">{{ $a->type->name }}</span>@endif<div class="text-xs text-slate-500"><bdi dir="ltr">{{ $a->issued_on->toDateString() }}</bdi> · {{ $a->account?->name }}</div></td>
-                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $a->employee) }}" class="font-medium hover:underline">{{ $a->employee->name }}</a><div class="text-xs text-slate-500">{{ $a->employee->branch?->name }}@if ($a->reason) · {{ $a->reason }}@endif</div></td>
+                    <td class="min-w-40"><a href="{{ route('hr.employees.show', $a->employee) }}" data-peek="{{ route('hr.employees.show', $a->employee) }}" class="font-medium hover:underline">{{ $a->employee->name }}</a><div class="text-xs text-slate-500">{{ $a->employee->branch?->name }}@if ($a->reason) · {{ $a->reason }}@endif</div></td>
                     <td class="whitespace-nowrap text-end font-semibold tabular-nums">{{ $fmt($a->amount) }}</td>
                     <td class="whitespace-nowrap text-sm"><span class="tabular-nums">{{ $a->installments }} × {{ $fmt($a->installment_amount) }}</span><div class="text-xs text-slate-500">{{ __('من') }} {{ $a->startMonthLabel() }}</div></td>
                     <td>

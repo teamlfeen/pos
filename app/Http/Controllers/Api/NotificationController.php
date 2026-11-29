@@ -45,11 +45,25 @@ class NotificationController extends Controller
         return response()->json(['unread_count' => 0]);
     }
 
+    /** مسار التطبيق بالمعرّف العام، والإشعار يحفظ الرقم الداخلي */
+    private static function refKey(?string $type, $id): ?string
+    {
+        $model = match ($type) {
+            'invoice_request' => \App\Models\InvoiceRequest::class,
+            'purchase_request' => \App\Models\PurchaseRequest::class,
+            'transfer_request' => \App\Models\TransferRequest::class,
+            default => null,
+        };
+
+        return $model && $id ? $model::query()->whereKey($id)->value('public_id') : null;
+    }
+
     private function payload(DatabaseNotification $n): array
     {
         return [
             'id' => $n->id, 'kind' => $n->data['kind'] ?? null, 'title' => $n->data['title'] ?? '', 'body' => $n->data['body'] ?? '',
             'tone' => $n->data['tone'] ?? 'info', 'ref_type' => $n->data['ref_type'] ?? null, 'ref_id' => $n->data['ref_id'] ?? null,
+            'ref_key' => self::refKey($n->data['ref_type'] ?? null, $n->data['ref_id'] ?? null),
             'read' => $n->read_at !== null, 'created_at' => $n->created_at->toIso8601String(),
         ];
     }

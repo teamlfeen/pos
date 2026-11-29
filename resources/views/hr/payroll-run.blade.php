@@ -36,7 +36,7 @@
             <tbody>
             @foreach ($items as $i)
                 <tr>
-                    <td class="min-w-40"><a href="{{ route('hr.employees.show', [$i->employee, 'month' => $run->month]) }}" class="font-semibold hover:underline">{{ $i->employee->name }}</a><div class="text-xs text-slate-500"><span dir="ltr">{{ $i->employee->code }}</span> · {{ $i->employee->branch->name }}</div></td>
+                    <td class="min-w-40"><a href="{{ route('hr.employees.show', [$i->employee, 'month' => $run->month]) }}" data-peek="{{ route('hr.employees.show', [$i->employee, 'month' => $run->month]) }}" class="font-semibold hover:underline">{{ $i->employee->name }}</a><div class="text-xs text-slate-500"><span dir="ltr">{{ $i->employee->code }}</span> · {{ $i->employee->branch->name }}</div></td>
                     <td class="text-end tabular-nums">{{ number_format((float) $i->basic, 2) }}</td>
                     <td class="text-end tabular-nums">{{ number_format((float) $i->housing + (float) $i->transport + (float) $i->other_allowance, 2) }}</td>
                     <td class="whitespace-nowrap text-xs">{{ $i->present_days }}/{{ $i->work_days }} {{ __('يوم') }}@if ($i->absent_days)<div class="text-rose-600">{{ __('غياب') }} {{ $i->absent_days }}</div>@endif @if ($i->unpaid_leave_days)<div class="text-slate-500">{{ __('بدون راتب') }} {{ $i->unpaid_leave_days }}</div>@endif @if ($i->late_minutes)<div class="text-amber-600">{{ __('تأخير') }} {{ Attendance::minutesLabel($i->late_minutes) }}</div>@endif</td>

@@ -36,7 +36,7 @@
             @forelse ($rows as $r)
                 @php $e = $r['e']; $days = $e->serviceDays(); @endphp
                 <tr>
-                    <td class="min-w-44"><a href="{{ route('hr.employees.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->code }} · {{ $e->branch?->name }}@if ($e->department) / {{ $e->department->name }}@endif</div></td>
+                    <td class="min-w-44"><a href="{{ route('hr.employees.show', $e) }}" data-peek="{{ route('hr.employees.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->code }} · {{ $e->branch?->name }}@if ($e->department) / {{ $e->department->name }}@endif</div></td>
                     <td class="whitespace-nowrap text-sm">{{ __(':years سنة :months شهر', ['years' => intdiv($days, 365), 'months' => intdiv($days % 365, 30)]) }}<div class="text-xs text-slate-500">{{ __('من') }} {{ $ltr($e->hire_date) }}</div></td>
                     <td class="whitespace-nowrap text-end tabular-nums">{{ $fmt($e->gross()) }}</td>
                     @if ($r['settled'])
