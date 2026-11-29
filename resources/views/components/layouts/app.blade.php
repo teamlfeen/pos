@@ -156,7 +156,7 @@
     <div class="side-rail shrink-0 print:hidden">
     <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
-            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="size-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain dark:border-slate-700">@endif
+            @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
                 @if ($u->establishment?->brand_name && $u->establishment->brand_name !== $u->establishment->name)<div class="truncate text-xs text-slate-500">{{ $u->establishment->name }}</div>@endif

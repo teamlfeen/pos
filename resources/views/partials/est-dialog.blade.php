@@ -11,8 +11,8 @@
     {{-- اختيار الصورة يفتح نافذة القص والمعاينة (resources/js/logo-editor.js)، والناتج في input[name=logo] --}}
     <div class="sm:col-span-2" data-logo-field><span class="label">{{ __('شعار المنشأة') }}</span>
         <div class="flex flex-wrap items-center gap-3">
-            <div class="grid h-20 w-44 shrink-0 place-items-center rounded-xl border border-dashed border-slate-300 bg-white p-2 dark:border-slate-600">
-                <img data-logo-preview @if ($estLogo) src="{{ $estLogo }}" @else hidden @endif alt="{{ __('الشعار') }}" class="max-h-full max-w-full object-contain">
+            <div class="flex h-28 w-56 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 p-2 dark:border-slate-600">
+                <img data-logo-preview @if ($estLogo) src="{{ $estLogo }}" @else hidden @endif alt="{{ __('الشعار') }}" class="logo-img max-h-full max-w-full object-contain">
                 <span data-logo-empty @if ($estLogo) hidden @endif class="text-xs text-slate-400">{{ __('لا يوجد شعار') }}</span>
             </div>
             <div class="space-y-2">

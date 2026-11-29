@@ -131,4 +131,34 @@ class InvoiceBrandingTest extends TestCase
         auth()->logout();
         $this->assertStringStartsWith('%PDF', $this->get(route('invoices.public.pdf', $invoice->public_token))->assertOk()->getContent());
     }
+
+    public function test_logo_background_becomes_transparent_but_inner_white_stays(): void
+    {
+        // شعار: خلفية بيضاء، ومربع أسود في الوسط بداخله نقطة بيضاء (تبقى معتمة لأنها غير متصلة بالحواف)
+        $img = imagecreatetruecolor(40, 40);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        imagefilledrectangle($img, 10, 10, 29, 29, imagecolorallocate($img, 0, 0, 0));
+        imagefilledrectangle($img, 18, 18, 21, 21, imagecolorallocate($img, 255, 255, 255));
+        ob_start();
+        imagepng($img);
+        $png = \App\Support\LogoBackground::clear((string) ob_get_clean());
+
+        $out = imagecreatefromstring($png);
+        $alpha = fn ($x, $y) => imagecolorat($out, $x, $y) >> 24 & 127;
+        $this->assertSame(127, $alpha(0, 0));
+        $this->assertSame(0, $alpha(12, 12));
+        $this->assertSame(0, $alpha(19, 19));
+        // خلفية شفافة أصلًا: لا تغيير
+        $this->assertNull(\App\Support\LogoBackground::clear($png));
+    }
+
+    public function test_invoice_header_has_no_payment_status_pill_and_thermal_no_duplicate_number(): void
+    {
+        $invoice = Invoice::findOrFail($this->sell()->json('id'));
+        $a4 = $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->getContent();
+        $this->assertStringNotContainsString('مدفوعة · Paid', $a4);
+        $this->assertMatchesRegularExpression('/ريال سعودي|<img[^>]+alt="ر.س"[^>]*> [0-9]/u', $a4);
+        $thermal = $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($thermal, '>'.$invoice->number.'<') - substr_count($thermal, '<title>'.$invoice->number.'<'));
+    }
 }

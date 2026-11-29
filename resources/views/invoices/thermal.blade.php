@@ -59,7 +59,6 @@
     <div class="c b">{{ $title }}</div>
     @isset($copyLabel)<div class="c" style="margin-top:3px"><span style="display:inline-block;border:1.5px solid #000;border-radius:4px;padding:1px 8px;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
     <div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $invoice->number }}"></div>
-    <div class="c" dir="ltr" style="font-size:.9em">{{ $invoice->number }}</div>
     <table>
         <tr><td>رقم</td><td class="n">{{ $invoice->number }}</td></tr>
         <tr><td>التاريخ</td><td class="n">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>

@@ -732,7 +732,6 @@
     "اسحب المربع أو أطرافه لتحديد الشعار فقط بلا فراغ زائد، وتظهر النتيجة في المعاينة.": "Drag the box or its corners to select only the logo without extra space; the result shows in the preview.",
     "قص الفراغ تلقائيًا": "Trim empty space",
     "الصورة كاملة": "Whole image",
-    "خلفية بيضاء": "White background",
     "المعاينة": "Preview",
     "فاتورة ضريبية مبسطة": "Simplified tax invoice",
     "رأس فاتورة A4": "A4 invoice header",
@@ -747,5 +746,7 @@
     "تحميل PDF": "Download PDF",
     "ميلادي": "Gregorian",
     "هجري": "Hijri",
-    "يوافق": "Corresponds to"
+    "يوافق": "Corresponds to",
+    "خلفية شفافة": "Transparent background",
+    "رأس النظام: الوضع الفاتح والداكن": "App header: light and dark mode"
 }

@@ -197,3 +197,6 @@ div:has(> .label + .relative > [required]) > .label::after { content: ' *'; colo
 @font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/regular.woff2') format('woff2'), url('/fonts/sar/regular.woff') format('woff'); font-weight: 100 600; font-display: block; unicode-range: U+20C1, U+E900; }
 @font-face { font-family: 'SaudiRiyal'; src: url('/fonts/sar/bold.woff2') format('woff2'), url('/fonts/sar/bold.woff') format('woff'); font-weight: 700 900; font-display: block; unicode-range: U+20C1, U+E900; }
 .sar { font-family: 'SaudiRiyal', sans-serif; font-style: normal; display: inline-block; line-height: 1; }
+
+/* شعار المنشأة بخلفية شفافة: في الوضع الداكن هالة فاتحة رفيعة حتى لا يختفي الشعار الداكن */
+.dark .logo-img, .logo-img:where(.dark *) { filter: drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35)); }

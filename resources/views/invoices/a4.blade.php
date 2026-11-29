@@ -109,13 +109,13 @@
     </div>
 @endunless
 <div class="page">
-    {{-- الرأس: عنوان الفاتورة وحالة الدفع يمينًا، والشعار في وسط الصفحة تمامًا (عمودا الجانبين متساويان)، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
+    {{-- الرأس: عنوان الفاتورة يمينًا (حالة الدفع في بطاقة الدفع تحت)، والشعار في وسط الصفحة تمامًا (عمودا الجانبين متساويان)، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>
             <td style="width:37%;vertical-align:middle">
                 <div class="doc-title">{{ $title }}</div>
                 <div class="doc-en" style="text-align:right">{{ $titleEn }}</div>
-                <div style="margin-top:5px"><span class="pill {{ $status[2] }}">{{ $status[0] }}@if ($status[1]) · {{ $status[1] }}@endif</span>@isset($copyLabel) <span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span>@endisset</div>
+                @isset($copyLabel)<div style="margin-top:5px"><span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
             </td>
             <td style="width:26%;text-align:center;vertical-align:middle">
                 @if ($terms['logo'])<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
@@ -269,14 +269,14 @@
                 <table class="cardt"><tr><td style="padding:0">
                     <table class="tot">
                         @unless ($taxFree)
-                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{{ V::money($invoice->subtotal) }} {!! V::sar(10) !!}</td></tr>
-                        <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{{ V::money($invoice->vat) }} {!! V::sar(10) !!}</td></tr>
+                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{!! V::sar(10) !!} {{ V::money($invoice->subtotal) }}</td></tr>
+                        <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{!! V::sar(10) !!} {{ V::money($invoice->vat) }}</td></tr>
                         @endunless
-                        <tr class="grand"><td>@if ($taxFree)الإجمالي<br><span class="en">Total</span>@else الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span>@endif</td><td class="num">{{ V::money($invoice->total) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>
+                        <tr class="grand"><td>@if ($taxFree)الإجمالي<br><span class="en">Total</span>@else الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span>@endif</td><td class="num">{!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!} {{ V::money($invoice->total) }}</td></tr>
                         @foreach ($prepaid as $pp)
                             <tr><td class="k" style="padding-top:7px">يُخصم: دفعة مقدمة <span class="mono">{{ $pp['number'] }}</span>@unless ($taxFree)<span class="en">خاضع {{ V::money($pp['net']) }} · ضريبة {{ V::money($pp['vat']) }}</span>@endunless</td><td class="num" style="padding-top:7px">({{ V::money($pp['amount']) }})</td></tr>
                         @endforeach
-                        @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة<br><span class="en">Amount due</span></td><td class="num">{{ V::money($due) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</td></tr>@endif
+                        @if ($prepaidTotal > 0)<tr class="grand"><td>المستحق بعد الدفعات المقدمة<br><span class="en">Amount due</span></td><td class="num">{!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!} {{ V::money($due) }}</td></tr>@endif
                     </table>
                     @if ((float) $invoice->discount > 0)<div class="words">وفّرت في هذه الفاتورة خصومات بقيمة <b class="mono">{{ V::money($invoice->discount) }}</b> <span class="en">You saved</span></div>@endif
                     <div class="words" style="padding-bottom:8px">{{ \App\Support\Tafqeet::sar((float) ($prepaidTotal > 0 ? $due : $invoice->total)) }}</div>
@@ -308,7 +308,7 @@
         <table class="cardt" style="margin-top:10px;border:1.5px dashed #18181b"><tr>
             <td style="width:62%">
                 <div class="card-h">{{ $cp['title'] }} <span class="en">{{ $cp['type'] === 'credit' ? 'Store credit' : 'Reward voucher' }}</span></div>
-                <div style="font-size:20px;font-weight:bold" class="num">{{ V::money($cp['amount']) }} {!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!}</div>
+                <div style="font-size:20px;font-weight:bold" class="num">{!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!} {{ V::money($cp['amount']) }}</div>
                 <div class="mono" style="font-size:13px;font-weight:bold;letter-spacing:1px;text-align:right">{{ $cp['code'] }}@if ($cp['pin']) <span class="muted" style="font-weight:normal">· PIN {{ $cp['pin'] }}</span>@endif</div>
                 <div class="muted" style="margin-top:3px">الصلاحية: <span class="mono">{{ $cp['expires'] ?? 'بدون انتهاء' }}</span> · تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا.</div>
                 <div style="margin-top:5px"><img src="{{ $cp['barcode'] }}" style="height:28px;width:180px" alt=""></div>

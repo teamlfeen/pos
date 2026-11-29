@@ -31,12 +31,19 @@ function build() {
                     <div class="mt-3 flex flex-wrap items-center gap-2">
                         <button type="button" class="btn btn-ghost" data-trim>${t('قص الفراغ تلقائيًا')}</button>
                         <button type="button" class="btn btn-ghost" data-full>${t('الصورة كاملة')}</button>
-                        <label class="ms-auto flex items-center gap-2 text-sm"><input type="checkbox" data-white> ${t('خلفية بيضاء')}</label>
+                        <label class="ms-auto flex items-center gap-2 text-sm"><input type="checkbox" data-clear> ${t('خلفية شفافة')}</label>
                     </div>
                     <p data-info class="mt-2 text-xs text-slate-500" dir="auto"></p>
                 </div>
                 <div class="space-y-3">
                     <div class="text-sm font-bold">${t('المعاينة')}</div>
+                    <figure>
+                        <div class="grid grid-cols-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
+                            <div class="flex h-14 items-center justify-center bg-white p-2"><img data-pv="light" alt="" class="logo-img max-h-full max-w-full object-contain"></div>
+                            <div class="dark flex h-14 items-center justify-center bg-slate-900 p-2"><img data-pv="dark" alt="" class="logo-img max-h-full max-w-full object-contain"></div>
+                        </div>
+                        <figcaption class="mt-1 text-xs text-slate-500">${t('رأس النظام: الوضع الفاتح والداكن')}</figcaption>
+                    </figure>
                     <figure>
                         <div class="flex h-20 items-center rounded-lg border border-slate-200 bg-white px-3 text-black dark:border-slate-700" dir="rtl">
                             <div class="w-[37%] text-[9px] font-bold leading-tight">${t('فاتورة ضريبية مبسطة')}</div>
@@ -74,7 +81,7 @@ function build() {
     dlg.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', () => dlg.close()));
     dlg.querySelector('[data-trim]').addEventListener('click', () => setCrop(trimBox()));
     dlg.querySelector('[data-full]').addEventListener('click', () => setCrop({ x: 0, y: 0, w: state.W, h: state.H }));
-    dlg.querySelector('[data-white]').addEventListener('change', render);
+    dlg.querySelector('[data-clear]').addEventListener('change', render);
     dlg.querySelector('[data-ok]').addEventListener('click', apply);
     stage.addEventListener('pointerdown', drag);
     new ResizeObserver(() => state && layout()).observe(stage);
@@ -155,14 +162,45 @@ function trimBox() {
     return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k };
 }
 
-/** الصورة المقصوصة على canvas بحد 1000 بكسل للضلع الأطول */
-function cropped(white) {
+/** يجعل لون الخلفية المتصل بحواف الصورة شفافًا (ملء من الحواف)، فيبقى البياض داخل الشعار كما هو */
+function clearBackground(cv) {
+    const w = cv.width, h = cv.height, cx = cv.getContext('2d', { willReadFrequently: true });
+    const im = cx.getImageData(0, 0, w, h), d = im.data;
+    const corners = [0, w - 1, (h - 1) * w, h * w - 1].map((p) => p * 4).filter((i) => d[i + 3] > 200);
+    if (!corners.length) return;
+    const bg = [0, 1, 2].map((k) => Math.round(corners.reduce((s, i) => s + d[i + k], 0) / corners.length));
+    const diff = (p) => Math.abs(d[p * 4] - bg[0]) + Math.abs(d[p * 4 + 1] - bg[1]) + Math.abs(d[p * 4 + 2] - bg[2]);
+    const seen = new Uint8Array(w * h), stack = [];
+    const push = (p) => { if (!seen[p] && d[p * 4 + 3] > 0 && diff(p) < 60) { seen[p] = 1; stack.push(p); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (stack.length) {
+        const p = stack.pop(), x = p % w;
+        if (x > 0) push(p - 1);
+        if (x < w - 1) push(p + 1);
+        if (p >= w) push(p - w);
+        if (p < w * (h - 1)) push(p + w);
+    }
+    for (let p = 0; p < w * h; p++) {
+        if (seen[p]) d[p * 4 + 3] = 0;
+        else if (diff(p) < 60) {
+            // حافة ناعمة: البكسل القريب من لون الخلفية بجوار منطقة مُزالة يصير شبه شفاف
+            const x = p % w, n = (x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (p >= w && seen[p - w]) || (p < w * (h - 1) && seen[p + w]);
+            if (n) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * diff(p) / 60);
+        }
+    }
+    cx.putImageData(im, 0, 0);
+}
+
+/** الصورة المقصوصة على canvas بحد 1000 بكسل للضلع الأطول؛ clear = خلفية شفافة، وwhite = بيضاء (لـ JPEG) */
+function cropped(clear, white = false) {
     const c = state.crop, k = Math.min(1, MAX_SIDE / Math.max(c.w, c.h));
     const cv = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(c.w * k)), height: Math.max(1, Math.round(c.h * k)) });
     const cx = cv.getContext('2d');
-    if (white) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); }
     cx.imageSmoothingQuality = 'high';
     cx.drawImage(state.image, c.x, c.y, c.w, c.h, 0, 0, cv.width, cv.height);
+    if (clear) clearBackground(cv);
+    if (white) { cx.globalCompositeOperation = 'destination-over'; cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); }
     return cv;
 }
 
@@ -170,7 +208,7 @@ let frame = 0;
 function render() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-        const cv = cropped(dlg.querySelector('[data-white]').checked);
+        const cv = cropped(dlg.querySelector('[data-clear]').checked);
         const url = cv.toDataURL('image/png');
         previews.forEach((p) => { p.src = url; });
         dlg.querySelector('[data-info]').textContent = `${t('المقاس الناتج')}: ${cv.width} × ${cv.height}`;
@@ -178,11 +216,11 @@ function render() {
 }
 
 function apply() {
-    const white = dlg.querySelector('[data-white]').checked;
+    const clear = dlg.querySelector('[data-clear]').checked;
     const done = (blob, type) => {
         if (!blob || blob.size > MAX_BYTES) {
             // صورة كبيرة جدًا بعد القص: JPEG بخلفية بيضاء
-            if (type === 'image/png') return cropped(true).toBlob((b) => done(b, 'image/jpeg'), 'image/jpeg', 0.9);
+            if (type === 'image/png') return cropped(clear, true).toBlob((b) => done(b, 'image/jpeg'), 'image/jpeg', 0.9);
             return window.toast?.(t('الشعار كبير جدًا بعد القص، صغّر المساحة المحددة.'), 'error');
         }
         const file = new File([blob], type === 'image/png' ? 'logo.png' : 'logo.jpg', { type });
@@ -192,7 +230,7 @@ function apply() {
         state.field.show(URL.createObjectURL(blob), true);
         dlg.close();
     };
-    cropped(white).toBlob((b) => done(b, 'image/png'), 'image/png');
+    cropped(clear).toBlob((b) => done(b, 'image/png'), 'image/png');
 }
 
 function open(file, field) {
@@ -205,7 +243,7 @@ function open(file, field) {
         state = { image, W: image.naturalWidth, H: image.naturalHeight, field };
         state.crop = { x: 0, y: 0, w: state.W, h: state.H };
         img.src = url;
-        dlg.querySelector('[data-white]').checked = false;
+        dlg.querySelector('[data-clear]').checked = true;
         dlg.querySelector('[data-pv-name]').textContent = field.name();
         dlg.showModal();
         layout();
