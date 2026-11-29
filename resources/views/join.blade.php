@@ -22,6 +22,11 @@
             <h1 class="text-2xl font-bold">{{ $isNew ? __('أهلًا :name!', ['name' => $party->name]) : __('أهلًا بعودتك يا :name!', ['name' => $party->name]) }}</h1>
             <p class="text-slate-600 dark:text-slate-300">{{ $isNew ? __('سُجّلت عميلًا لدينا، وستُسجَّل فاتورتك الحالية باسمك.') : __('وجدنا حسابك برقم جوالك، وستُسجَّل فاتورتك الحالية باسمك.') }}</p>
             @if ($loyalty)<p class="rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">{{ __('تكسب نقاطًا على كل شراء وتستبدلها خصمًا في زيارتك القادمة.') }}</p>@endif
+            {{-- بطاقة العميل للمسجّل الجديد فقط (الرقم الموجود قد يكون لغيره، فلا تُعرض نقاطه) --}}
+            @if ($isNew && (\App\Wallet\ApplePass::enabled() || \App\Wallet\GoogleWallet::enabled()))
+                <p class="text-sm">{{ __('أضف بطاقتك إلى محفظة جوالك لتعرضها عند الدفع:') }}</p>
+                @include('wallet.buttons', ['pass' => \App\Models\WalletPass::for($party)])
+            @endif
             <p class="text-xs text-slate-500">{{ __('يمكنك إغلاق هذه الصفحة.') }}</p>
         </div>
     @else

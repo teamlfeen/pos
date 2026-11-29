@@ -17,6 +17,15 @@ use Illuminate\Support\Facades\Route;
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
+// خدمة تحديث Apple Wallet (webServiceURL = /api/wallet/apple)
+Route::prefix('wallet/apple/v1')->controller(\App\Http\Controllers\Wallet\AppleWalletController::class)->middleware('throttle:120,1')->group(function () {
+    Route::post('/devices/{device}/registrations/{type}/{serial}', 'register')->name('wallet.apple.register');
+    Route::delete('/devices/{device}/registrations/{type}/{serial}', 'unregister');
+    Route::get('/devices/{device}/registrations/{type}', 'serials');
+    Route::get('/passes/{type}/{serial}', 'show');
+    Route::post('/log', 'log');
+});
+
 // API تطبيق الموظف (v1) — التوثيق في docs/API.md
 Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');

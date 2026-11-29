@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Models;
+
+use App\Services\Loyalty;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+/**
+ * بطاقة في Apple Wallet أو Google Wallet لبطاقة هدية (gift) أو لعميل (member: رمزه ونقاط الولاء).
+ * محتواها يُقرأ من مصدرها وقت الطلب (content)، وupdated_at يتغير مع كل حركة رصيد فتُحدَّث البطاقة على الأجهزة.
+ */
+class WalletPass extends Model
+{
+    protected $guarded = ['id'];
+
+    protected $hidden = ['auth_token'];
+
+    protected function casts(): array
+    {
+        return ['google_issued_at' => 'datetime'];
+    }
+
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo(Establishment::class);
+    }
+
+    public function giftCard(): BelongsTo
+    {
+        return $this->belongsTo(GiftCard::class);
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(WalletDevice::class);
+    }
+
+    /** بطاقة المحفظة لبطاقة هدية أو عميل (تُنشأ أول مرة) */
+    public static function for(GiftCard|Party $source): self
+    {
+        $key = $source instanceof GiftCard ? ['gift_card_id' => $source->id] : ['party_id' => $source->id];
+
+        return static::firstOrCreate($key, [
+            'establishment_id' => $source->establishment_id,
+            'kind' => $source instanceof GiftCard ? 'gift' : 'member',
+            'serial' => Str::random(32),
+            'auth_token' => Str::random(40),
+        ]);
+    }
+
+    /** الرابط العام: صفحة بطاقة الهدية الموجودة، أو صفحة بطاقة العميل */
+    public function publicUrl(): string
+    {
+        return $this->kind === 'gift' ? route('gift-cards.public', $this->giftCard->public_token) : route('wallet.member', $this->serial);
+    }
+
+    /**
+     * محتوى البطاقة الموحّد للمنصتين.
+     *
+     * @return array{kind: string, title: string, store: string, holder: ?string, code: string, display_code: string, balance: ?float,
+     *     points: ?int, points_value: ?float, expires: ?\Carbon\CarbonInterface, voided: bool, status: ?string, message: ?string}
+     */
+    public function content(): array
+    {
+        $est = $this->establishment;
+        if ($this->kind === 'gift') {
+            $card = $this->giftCard;
+
+            return [
+                'kind' => 'gift', 'title' => __(GiftCard::TYPES[$card->type] ?? 'بطاقة هدية'), 'store' => $est->name,
+                'holder' => $card->recipient_name ?: $card->party?->name, 'code' => $card->code, 'display_code' => $card->displayCode(),
+                'balance' => round((float) $card->balance, 2), 'points' => null, 'points_value' => null,
+                'expires' => $card->expires_on, 'voided' => ! $card->usable(),
+                'status' => $card->usable() ? null : __(GiftCard::STATUSES[$card->isExpired() ? 'expired' : $card->status] ?? ''),
+                'message' => $card->message,
+            ];
+        }
+        $party = $this->party()->withTrashed()->first();
+        $loyalty = Loyalty::enabled($est) ? Loyalty::settings($est) : null;
+
+        return [
+            'kind' => 'member', 'title' => __('بطاقة العميل'), 'store' => $est->name, 'holder' => $party->name,
+            'code' => $party->code, 'display_code' => $party->code, 'balance' => null,
+            'points' => $loyalty ? (int) $party->loyalty_points : null,
+            'points_value' => $loyalty ? round($party->loyalty_points * $loyalty['point_value'], 2) : null,
+            'expires' => null, 'voided' => $party->trashed(), 'status' => $party->trashed() ? __('موقوفة') : null, 'message' => null,
+        ];
+    }
+
+    /** تحديث البطاقة على الأجهزة بعد تغيّر مصدرها (بعد إتمام المعاملة) */
+    public static function refreshFor(GiftCard|Party|null $source): void
+    {
+        if (! $source) {
+            return;
+        }
+        $pass = static::where($source instanceof GiftCard ? 'gift_card_id' : 'party_id', $source->id)->first();
+        if ($pass) {
+            \App\Jobs\RefreshWalletPass::dispatch($pass->id)->afterCommit();
+        }
+    }
+}

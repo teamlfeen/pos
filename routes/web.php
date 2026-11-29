@@ -145,6 +145,13 @@ Route::middleware('throttle:60,1')->group(function () {
     // تسجيل العميل نفسه من رمز QR على شاشة العميل (رابط موقّع لكل صندوق)
     Route::get('/join/{register}', [CustomerJoinController::class, 'show'])->whereNumber('register')->middleware('signed')->name('join');
     Route::post('/join/{register}', [CustomerJoinController::class, 'store'])->whereNumber('register')->middleware(['signed', 'throttle:6,1,join'])->name('join.store');
+    // بطاقات المحفظة: صفحة بطاقة العميل، وApple Wallet (‎.pkpass)، وGoogle Wallet، وشعار البطاقة
+    Route::prefix('w/{serial}')->where(['serial' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\Wallet\WalletController::class)->name('wallet.')->group(function () {
+        Route::get('/', 'member')->name('member');
+        Route::get('/apple', 'apple')->name('apple');
+        Route::get('/google', 'google')->name('google');
+        Route::get('/logo.png', 'logo')->name('logo');
+    });
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
     Route::get('/q/{token}', [QuotationController::class, 'publicShow'])->where('token', '[A-Za-z0-9]{40}')->name('quotations.public');
@@ -239,6 +246,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties/{party}/birthday-greeted', [PartyController::class, 'birthdayGreeted'])->name('parties.birthday-greeted');
     Route::put('/customers/birthday-message', [PartyController::class, 'birthdayMessage'])->name('customers.birthday-message');
     Route::put('/parties/{party}', [PartyController::class, 'update'])->name('parties.update');
+    Route::get('/parties/{party}/wallet-card', [\App\Http\Controllers\Wallet\WalletController::class, 'partyCard'])->name('parties.wallet-card');
     Route::post('/parties/{party}/statement-link', [PartyController::class, 'shareStatement'])->name('parties.statement-link');
     Route::delete('/parties/{party}/statement-link', [PartyController::class, 'revokeStatement'])->name('parties.statement-link.revoke');
     Route::post('/parties/{party}/addresses', [PartyAddressController::class, 'store'])->name('parties.addresses.store');

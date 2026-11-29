@@ -33,6 +33,7 @@
                 <div class="mt-2 flex justify-between text-sm"><span class="font-mono tracking-widest" dir="ltr">{{ $card->maskedCode() }}</span><span class="text-xs opacity-60">@if ($card->expires_on){{ __('صالحة حتى') }} <bdi dir="ltr">{{ $card->expires_on->format('Y-m-d') }}</bdi>@else {{ __('بدون انتهاء') }} @endif</span></div>
             </div>
         </div>
+        @if ($usable)@include('wallet.buttons', ['pass' => \App\Models\WalletPass::for($card)])@endif
         @if ($card->message)<div class="card text-center italic">«{{ $card->message }}»@if ($card->recipient_name)<div class="mt-1 text-xs not-italic text-slate-500">{{ __('إلى :name', ['name' => $card->recipient_name]) }}</div>@endif</div>@endif
         <div class="card">
             <div class="mb-2 text-sm font-bold">{{ __('آخر الحركات') }}</div>

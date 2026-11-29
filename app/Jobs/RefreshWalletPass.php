@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\WalletPass;
+use App\Wallet\ApplePass;
+use App\Wallet\GoogleWallet;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+
+/** تغيّر رصيد البطاقة أو نقاط العميل: يُحدَّث وقت البطاقة، ويُرسل إشعار Apple، ويُحدَّث كائن Google */
+class RefreshWalletPass implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 3;
+
+    public int $backoff = 60;
+
+    public function __construct(public int $passId) {}
+
+    public function handle(): void
+    {
+        $pass = WalletPass::find($this->passId);
+        if (! $pass) {
+            return;
+        }
+        $pass->touch();
+        ApplePass::push($pass);
+        GoogleWallet::update($pass);
+    }
+}

@@ -64,6 +64,10 @@ class AppServiceProvider extends ServiceProvider
             $model::saved(fn ($m) => \App\Accounting\Ledger::queue($m));
         }
         \App\Models\StockMovement::created(fn ($m) => \App\Accounting\Ledger::queue($m));
+        // بطاقات المحفظة تتحدث مع كل حركة نقاط أو رصيد، ومع تغيّر حالة بطاقة الهدية أو صلاحيتها
+        \App\Models\LoyaltyTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->party));
+        \App\Models\GiftCardTransaction::created(fn ($t) => \App\Models\WalletPass::refreshFor($t->card));
+        \App\Models\GiftCard::updated(fn ($c) => $c->wasChanged(['status', 'expires_on', 'recipient_name']) ? \App\Models\WalletPass::refreshFor($c) : null);
 
         // كل صلاحية = Gate باسمها، والقرار من دور المستخدم
         foreach (Role::keys() as $permission) {

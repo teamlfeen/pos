@@ -26,6 +26,11 @@
     <x-slot:actions>
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
         @if ($ledgerAcc)<a href="{{ route('accounting.statement', ['account' => $ledgerAcc->id, 'party' => $party->id, 'from' => now(config('app.display_timezone'))->startOfYear()->toDateString()]) }}" class="btn btn-ghost">{{ __('كشف الحساب في الدفاتر') }}</a>@endif
+        @if ($party->is_customer)
+            {{-- بطاقة العميل العامة (رمزه ونقاطه، وتُضاف إلى Apple Wallet وGoogle Wallet) --}}
+            <a href="{{ route('parties.wallet-card', $party) }}" target="_blank" rel="noopener" class="btn btn-ghost" title="{{ __('صفحة بطاقة العميل: تُضاف إلى محفظة الجوال') }}">{{ __('بطاقة العميل') }}</a>
+            @if ($party->phone)<a href="{{ route('parties.wallet-card', [$party, 'via' => 'whatsapp']) }}" target="_blank" rel="noopener" class="btn btn-ghost" title="{{ __('إرسال بطاقة العميل عبر واتساب') }}" aria-label="{{ __('إرسال بطاقة العميل عبر واتساب') }}">{{ __('إرسال البطاقة') }}</a>@endif
+        @endif
         @if ($party->is_customer && $u->can('quote'))<a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="btn btn-ghost">+ {{ __('عرض سعر') }}</a>@endif
         <button type="button" class="btn btn-ghost" onclick='openForm("dlg-{{ $editRole }}", {{ json_encode($party->formValues($editRole)) }}, "{{ route('parties.update', $party) }}")'>{{ __('تعديل البيانات') }}</button>
         @can('manage-cash')<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-pay').showModal()">{{ __('سند قبض / صرف') }}</button>@endcan

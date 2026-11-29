@@ -1,0 +1,40 @@
+# بطاقات المحفظة (Apple Wallet وGoogle Wallet)
+
+بطاقتان تُضافان إلى محفظة الجوال:
+- **بطاقة الهدية** (هدية، قسيمة ترويجية، رصيد استرجاع): الرصيد ورقم البطاقة ورمز QR، من صفحتها العامة `/g/{token}`.
+- **بطاقة العميل**: رقم العميل (C-0001) ونقاط الولاء وقيمتها، من صفحتها العامة `/w/{serial}`. تُفتح أو تُرسل عبر واتساب من ملف العميل («بطاقة العميل» و«إرسال البطاقة»)، وتظهر للعميل الجديد بعد تسجيله من رمز شاشة العميل.
+
+تتحدث البطاقة تلقائيًا بعد كل حركة نقاط أو رصيد، أو إلغاء البطاقة أو تمديدها (المهمة `RefreshWalletPass` في الطابور: إشعار APNs لأجهزة Apple، وPATCH لكائن Google).
+لا يظهر زر منصة إلا بعد ضبط مفاتيحها.
+
+## Apple Wallet
+1. في حساب Apple Developer: Certificates, Identifiers & Profiles ← Identifiers ← **Pass Type IDs** ← أنشئ معرّفًا مثل `pass.com.roydigi.pos`.
+2. أنشئ له شهادة (Create Certificate) بطلب CSR، ونزّل `pass.cer`، ثم صدّرها مع مفتاحها من Keychain بصيغة `.p12`.
+3. حوّلها إلى PEM (OpenSSL 3 لا يقرأ ‎.p12 القديم دون `-legacy`):
+   `openssl pkcs12 -legacy -in pass.p12 -out pass.pem -nodes` (أو أبقِ ‎.p12 مع كلمة مروره إن قرأها الخادم).
+4. نزّل شهادة **Apple WWDR G4** وحوّلها: `openssl x509 -inform DER -in AppleWWDRCAG4.cer -out wwdr.pem`.
+5. في `.env`:
+   ```
+   WALLET_APPLE_PASS_TYPE_ID=pass.com.roydigi.pos
+   WALLET_APPLE_TEAM_ID=XXXXXXXXXX
+   WALLET_APPLE_CERTIFICATE=/var/www/secrets/pass.pem
+   WALLET_APPLE_CERTIFICATE_PASSWORD=
+   WALLET_APPLE_WWDR=/var/www/secrets/wwdr.pem
+   ```
+- خدمة التحديث: `https://<النطاق>/api/wallet/apple/v1/...` (يجب أن يكون الموقع HTTPS). الإشعارات عبر `api.push.apple.com` بالشهادة نفسها (HTTP/2).
+
+## Google Wallet
+1. في [Google Pay & Wallet Console](https://pay.google.com/business/console): فعّل **Google Wallet API** وسجّل رقم المُصدِر (Issuer ID).
+2. في Google Cloud: فعّل Google Wallet API، وأنشئ **Service Account** ونزّل مفتاحه JSON.
+3. في Wallet Console ← Users: أضف بريد حساب الخدمة بصلاحية Developer.
+4. في `.env`:
+   ```
+   WALLET_GOOGLE_ISSUER_ID=3388000000012345678
+   WALLET_GOOGLE_SERVICE_ACCOUNT=/var/www/secrets/google-wallet.json
+   ```
+- الفئات تُنشأ تلقائيًا مع أول بطاقة لكل منشأة (`<issuer>.est<id>-gift|member`)، وتبقى «قيد المراجعة» حتى يطلب المُصدِر الوصول العام (Publishing access) من Console؛ قبلها تعمل للحسابات المضافة للاختبار فقط.
+
+## الملفات
+- `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
+- `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.
+- `app/Http/Controllers/Wallet/{WalletController,AppleWalletController}.php`، والاختبارات `tests/Feature/WalletPassTest.php`.
