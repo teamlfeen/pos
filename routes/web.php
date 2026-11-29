@@ -655,6 +655,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/qr', 'qrCards')->name('qr');
             Route::post('/{table}/qr', 'renewQr')->name('qr.renew');
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
+            Route::post('/pay-rules', 'payRules')->name('pay-rules');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
         Route::middleware('can:settings')->controller(\App\Http\Controllers\KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {

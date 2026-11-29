@@ -137,7 +137,7 @@
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
                 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
-                'empty' => __('السلة فارغة.'),
+                'empty' => __('السلة فارغة.'), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
             const SK = 'tq.' + @js($table->qr_token), CK = SK + '.cart';
             const csrf = document.querySelector('meta[name=csrf-token]').content;
@@ -231,7 +231,7 @@
                 try { const r = await fetch(URL.status + '?ids=' + mine.map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
                 const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > 1800e3)).slice(-3).map(x => {
-                    const s = st[x.id].status, text = x.kind === 'order' ? T[s] : T[x.kind];
+                    const s = st[x.id].status, text = x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
                     return `<div class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}${esc(text)}</div>`;
                 });
                 const o = d.order;

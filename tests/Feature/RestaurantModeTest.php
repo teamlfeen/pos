@@ -215,6 +215,43 @@ class RestaurantModeTest extends TestCase
         $this->assertSame('صوص إضافي', $this->ticketItems()[0]['note']);
     }
 
+    public function test_takeaway_is_paid_before_the_kitchen_by_default_and_rules_are_set_per_service(): void
+    {
+        // السفري (الافتراضي: الدفع قبل التحضير) يُحفظ ولا يصل المطبخ
+        $r = $this->send([['product_id' => $this->burger->id, 'quantity' => 2]], ['service' => 'takeaway', 'table_id' => null])->assertCreated()
+            ->assertJsonPath('order.held', true)->assertJsonPath('ticket_url', null);
+        $order = $this->lastOrder();
+        $this->assertSame(0, $this->tickets()->count());
+        // التعديل يبقيه محجوزًا، والإلغاء لا يرسل تذكرة
+        $this->send([['product_id' => $this->burger->id, 'quantity' => 3]], ['service' => 'takeaway', 'table_id' => null], $order)->assertOk()->assertJsonPath('order.held', true);
+        $this->assertSame(0, $this->tickets()->count());
+
+        // الدفع يرسل الطلب كله إلى المطبخ
+        $order->refresh();
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->burger->id, 'quantity' => 3]], 'payments' => [['method' => 'cash', 'amount' => 200]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'takeaway', 'items' => [['product_id' => $this->burger->id, 'quantity' => 3]]],
+        ])->assertCreated();
+        $this->assertEquals(3.0, (float) $this->ticketItems()[0]['qty']);
+        $this->assertFalse($order->fresh()->held);
+
+        // المحجوز يُلغى بلا تذكرة
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]], ['service' => 'takeaway', 'table_id' => null])->assertCreated();
+        $count = $this->tickets()->count();
+        $held = $this->lastOrder();
+        $this->actingAs($this->owner)->postJson(route('restaurant.orders.cancel', $held), ['revision' => $held->revision])->assertOk();
+        $this->assertSame($count, $this->tickets()->count());
+
+        // المحلي «قبل التحضير» من الإعدادات، والسفري «بعد التحضير»
+        $this->actingAs($this->owner)->post(route('restaurant.tables.pay-rules'), ['dine_in' => 'before', 'takeaway' => 'after', 'delivery' => 'after'])->assertSessionHasNoErrors();
+        $this->assertSame(['dine_in' => 'before', 'takeaway' => 'after', 'delivery' => 'after'], RestaurantOrder::payRules($this->owner->establishment->fresh()));
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 1]], ['service' => 'takeaway', 'table_id' => null])->assertCreated()->assertJsonPath('order.held', false);
+        $this->assertSame($count + 1, $this->tickets()->count());
+        $this->send([['product_id' => $this->juice->id, 'quantity' => 2]])->assertCreated()->assertJsonPath('order.held', true);
+        $this->assertSame($count + 1, $this->tickets()->count());
+        $this->actingAs($this->owner)->post(route('restaurant.tables.pay-rules'), ['dine_in' => 'soon', 'takeaway' => 'after', 'delivery' => 'after'])->assertSessionHasErrors('dine_in');
+    }
+
     public function test_kitchen_screen_moves_tickets_through_their_steps(): void
     {
         $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();

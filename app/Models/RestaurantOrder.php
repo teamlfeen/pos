@@ -14,11 +14,27 @@ class RestaurantOrder extends Model
 {
     public const SERVICES = ['dine_in' => 'محلي', 'takeaway' => 'سفري', 'delivery' => 'توصيل'];
 
+    /** متى يدفع الزبون لكل نوع طلب، والافتراضي: المحلي بعد الأكل، والسفري قبل التحضير، والتوصيل عند الاستلام */
+    public const PAY_DEFAULTS = ['dine_in' => 'after', 'takeaway' => 'before', 'delivery' => 'after'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime'];
+        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'held' => 'boolean'];
+    }
+
+    /** @return array<string, 'before'|'after'> قاعدة الدفع لكل نوع طلب (establishments.settings.restaurant_pay) */
+    public static function payRules(Establishment $est): array
+    {
+        $set = (array) ($est->settings['restaurant_pay'] ?? []);
+
+        return array_merge(self::PAY_DEFAULTS, array_intersect_key(array_filter($set, fn ($v) => in_array($v, ['before', 'after'], true)), self::PAY_DEFAULTS));
+    }
+
+    public static function payFirst(Establishment $est, string $service): bool
+    {
+        return (self::payRules($est)[$service] ?? 'after') === 'before';
     }
 
     public function branch(): BelongsTo

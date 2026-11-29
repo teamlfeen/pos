@@ -6256,7 +6256,7 @@
     "رمز القفل (اختياري)": "Passcode (optional)",
     "صيانة دورية": "Periodic maintenance",
     "طلب العميل كما وصفه": "Customer request as described",
-    "عند الاستلام": "At intake",
+    "عند الاستلام": "On delivery",
     "فحص وتشخيص": "Inspection & diagnosis",
     "فحص، أو إصلاح، أو تركيب، أو صيانة دورية، ولكل بند شرحه.": "Inspection, repair, installation or maintenance, each with its description.",
     "قبل التسليم": "Before delivery",
@@ -6548,5 +6548,12 @@
     "الطلب ينتظر تأكيد الموظف": "Orders wait for staff confirmation",
     "يصل طلبك إلى المطبخ مباشرة ويُحضَر إلى طاولتك، والدفع عند الصندوق أو مع النادل.": "Your order goes straight to the kitchen and is served at your table. Pay at the counter or with the waiter.",
     "وصل طلبك إلى المطبخ ويُحضَّر الآن": "Your order reached the kitchen and is being prepared",
-    "وصل طلبك إلى المطبخ": "Your order reached the kitchen"
+    "وصل طلبك إلى المطبخ": "Your order reached the kitchen",
+    "حُفظ وقت الدفع لكل نوع طلب.": "Payment timing saved for each order type.",
+    "وقت الدفع حسب نوع الطلب": "When to pay, by order type",
+    "«قبل التحضير»: يُحفظ الطلب على الطاولة أو باسم الزبون، ولا يصل المطبخ حتى يُدفع في نقطة البيع. «بعد التحضير»: يصل المطبخ فور إرساله ويُدفع لاحقًا.": "“Before preparing”: the order is saved to the table or customer and reaches the kitchen only after it is paid at the POS. “After”: it reaches the kitchen right away and is paid later.",
+    "بعد الأكل": "After eating",
+    "بعد التحضير": "After preparing",
+    "قبل التحضير": "Before preparing",
+    "سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.": "Your order is saved to the table and reaches the kitchen after you pay at the counter."
 }

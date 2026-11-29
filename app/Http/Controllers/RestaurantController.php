@@ -85,6 +85,18 @@ class RestaurantController extends Controller
         return back()->with('status', __('جُدّد رمز «:name». اطبع بطاقته من جديد.', ['name' => $table->name]));
     }
 
+    /** متى يدفع الزبون لكل نوع طلب: «before» = لا يصل المطبخ حتى يُدفع، و«after» = يُحضَّر ثم يُدفع */
+    public function payRules(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $rules = $request->validate(array_map(fn () => ['required', Rule::in(['before', 'after'])], RestaurantOrder::PAY_DEFAULTS));
+        $est = $request->user()->establishment;
+        $est->settings = ['restaurant_pay' => array_intersect_key($rules, RestaurantOrder::PAY_DEFAULTS)] + ($est->settings ?? []);
+        $est->save();
+
+        return back()->with('status', __('حُفظ وقت الدفع لكل نوع طلب.'));
+    }
+
     /** ما يتيحه رمز QR للضيف: الطلب من الطاولة، أو عرض القائمة فقط */
     public function qrMode(Request $request): RedirectResponse
     {
@@ -237,7 +249,7 @@ class RestaurantController extends Controller
             'id' => $o->id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->service === 'delivery' ? $o->delivery : null,
-            'notes' => $o->notes, 'items' => $o->items, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
+            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),

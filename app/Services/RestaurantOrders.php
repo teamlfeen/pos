@@ -96,14 +96,18 @@ class RestaurantOrders
             }
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data);
-            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items']);
+            // «الدفع قبل التحضير» لنوع الطلب: يُحفظ ولا يصل المطبخ حتى يُدفع (ما وصل المطبخ قبلها لا يُحجز)
+            $wasHeld = (bool) $order->held;
+            $hold = RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
+            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $wasHeld ? [] : ($order->items ?? []), $data['items']);
             $this->assertAvailable($register->branch_id, $ticketLines);
             $order->items = $items;
+            $order->held = $hold;
             $order->total = round((float) ($data['total'] ?? 0), 2);
             $order->revision = $order->exists ? $order->revision + 1 : 1;
             $order->save();
 
-            return [$order, $this->ticket($order, $ticketLines, $user)];
+            return [$order, $hold ? [] : $this->ticket($order, $ticketLines, $user)];
         });
     }
 
@@ -123,9 +127,10 @@ class RestaurantOrders
             }
             $order ??= $this->newOrder($register, $user);
             $this->fill($order, $register, $data + ['party_id' => $invoice->party_id]);
-            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->items ?? [], $data['items'] ?? []);
+            // المحجوز حتى الدفع يصل المطبخ كله الآن
+            [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $order->held ? [] : ($order->items ?? []), $data['items'] ?? []);
             $this->assertAvailable($register->branch_id, $ticketLines);
-            $order->fill(['items' => $items, 'total' => round((float) $order->paid + (float) $invoice->total, 2), 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
+            $order->fill(['items' => $items, 'held' => false, 'total' => round((float) $order->paid + (float) $invoice->total, 2), 'status' => 'paid', 'invoice_id' => $invoice->id, 'closed_at' => now(), 'revision' => ($order->revision ?? 0) + 1]);
             $order->save();
             $this->stamp($invoice, $order);
 
@@ -172,7 +177,8 @@ class RestaurantOrders
         $order->save();
         $this->stamp($invoice, $order, true);
 
-        return [];
+        // طلب محجوز حتى الدفع: الجزء المدفوع يصل المطبخ، والباقي ينتظر دفعه
+        return $order->held ? $this->ticket($order, $this->diff($order->establishment_id, [], $lines)[1], null) : [];
     }
 
     /** الفاتورة تحمل طلبها (للتقارير والطباعة)، وفواتير الحساب المقسّم تُعلَّم «جزء من الحساب» */
@@ -194,7 +200,7 @@ class RestaurantOrders
             [, $ticketLines] = $this->diff($order->establishment_id, $order->items, []);
             $order->update(['status' => 'cancelled', 'closed_at' => now(), 'revision' => $order->revision + 1]);
 
-            return $this->ticket($order, $ticketLines, $user);
+            return $order->held ? [] : $this->ticket($order, $ticketLines, $user); // المحجوز لم يصل المطبخ
         });
     }
 

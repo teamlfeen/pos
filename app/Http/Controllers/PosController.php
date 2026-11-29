@@ -176,6 +176,7 @@ class PosController extends Controller
                 'store' => route('restaurant.orders.store'),
                 'sold_out' => route('restaurant.sold-out'),
                 'services' => array_map(fn ($s) => __($s), RestaurantOrder::SERVICES),
+                'payFirst' => array_keys(array_filter(RestaurantOrder::payRules($user->establishment), fn ($r) => $r === 'before')), // تُحفظ ولا تصل المطبخ حتى تُدفع
                 'canCancel' => $user->can('approve'),
                 'tables' => $user->can('settings') ? route('restaurant.tables.index', ['branch' => $register->branch_id]) : null,
             ] : null,

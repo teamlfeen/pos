@@ -35,6 +35,24 @@
                 <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>
             </select>
         </form>
+        {{-- وقت الدفع لكل نوع طلب: «قبل التحضير» = يُحفظ الطلب ولا يصل المطبخ حتى يُدفع --}}
+        @php $payRules = \App\Models\RestaurantOrder::payRules($branch->establishment); @endphp
+        <form method="POST" action="{{ route('restaurant.tables.pay-rules') }}" class="card mb-4 !p-4">
+            @csrf
+            <div class="font-semibold">{{ __('وقت الدفع حسب نوع الطلب') }}</div>
+            <p class="text-sm text-slate-500">{{ __('«قبل التحضير»: يُحفظ الطلب على الطاولة أو باسم الزبون، ولا يصل المطبخ حتى يُدفع في نقطة البيع. «بعد التحضير»: يصل المطبخ فور إرساله ويُدفع لاحقًا.') }}</p>
+            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                @foreach (\App\Models\RestaurantOrder::SERVICES as $key => $label)
+                    <div>
+                        <label class="label" for="pay-{{ $key }}">{{ __($label) }}</label>
+                        <select id="pay-{{ $key }}" name="{{ $key }}" class="input" onchange="this.form.requestSubmit()">
+                            <option value="after" @selected($payRules[$key] === 'after')>{{ $key === 'dine_in' ? __('بعد الأكل') : ($key === 'delivery' ? __('عند الاستلام') : __('بعد التحضير')) }}</option>
+                            <option value="before" @selected($payRules[$key] === 'before')>{{ __('قبل التحضير') }}</option>
+                        </select>
+                    </div>
+                @endforeach
+            </div>
+        </form>
         @if ($tables->isEmpty())
             <div class="card py-12 text-center text-slate-500">{{ __('لا توجد طاولات في هذا الفرع بعد. أضف طاولة، أو مجموعة مرقّمة دفعة واحدة.') }}</div>
         @else

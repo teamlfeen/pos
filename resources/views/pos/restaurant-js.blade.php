@@ -4,6 +4,8 @@
             const PK = 'pos.rest.print.' + register;
             let st = {service: 'dine_in', table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
             let data = {tables: [], orders: [], requests: []};
+            // «الدفع قبل التحضير» لنوع الطلب: الحفظ لا يرسل للمطبخ، والدفع يرسله (وما وصل المطبخ قبلها يبقى بلا حجز)
+            const holds = () => (CFG.payFirst || []).includes(st.service) && (!st.order || st.order.held);
             let seenReq = null; // أرقام الطلبات المعروفة: الجديد منها ينبّه الكاشير
             const keyOf = l => `${l.id}|${l.unit_id ?? ''}|${(l.kn || '').trim()}${l.mods?.length ? '|m' + modsKey(l.mods) : ''}`; // مثل مفتاح الخادم
             const sentOf = () => Object.fromEntries((st.order?.items || []).map(i => [i.key, +i.sent || 0]));
@@ -29,8 +31,11 @@
                 $('rDel').classList.toggle('hidden', st.service !== 'delivery'); $('rDel').classList.toggle('grid', st.service === 'delivery');
                 $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || '';
                 const o = st.order;
+                const hold = holds();
+                $('rSendTxt').textContent = hold ? __('حفظ الطلب') : __('إرسال للمطبخ');
+                $('rSend').title = hold ? __('الدفع قبل التحضير: يصل المطبخ بعد الدفع') + ' (Alt+K)' : 'Alt+K';
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
-                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : ''].filter(Boolean).join(' · '); }
+                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : '', o.held ? __('يصل المطبخ بعد الدفع') : ''].filter(Boolean).join(' · '); }
                 $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
@@ -98,7 +103,7 @@
                     if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذّر الحفظ.')));
                     if (d.order) {
                         printAll(d.ticket_urls || [d.ticket_url]);
-                        window.toast?.(__('أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).').replace(':t', x.table).replace(':n', d.order.number), 'success');
+                        window.toast?.((d.order.held ? __('حُفظ طلب «:t» (الطلب رقم :n)، ويصل المطبخ بعد الدفع.') : __('أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).')).replace(':t', x.table).replace(':n', d.order.number), 'success');
                     }
                     const loaded = d.order && st.order?.id === d.order.id;
                     await refresh();
@@ -121,13 +126,13 @@
                         const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
                         return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
                             <span class="w-full truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>
-                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
+                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.held ? ' · ' + __('غير مدفوع') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
                         </button>`;
                     }).join('')}</div>`).join('')
                     : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
                 $('rOthers').innerHTML = others.length ? others.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
-                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
                         <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
             }
@@ -184,7 +189,7 @@
                 if (!cart.length) return flash(__('أضف أصنافًا للطلب أولًا.'));
                 if (st.service === 'dine_in' && !st.table && data.tables.length) return tables(false, __('اختر طاولة الطلب، ثم اضغط «إرسال للمطبخ» مرة أخرى.'));
                 const same = st.order && st.service === st.order.service && (st.table?.id || null) === (st.order.table_id || null) && (st.guests || null) === (st.order.guests || null) && JSON.stringify(st.delivery || null) === JSON.stringify(st.order.delivery || null);
-                if (same && !dirty()) return flash(__('لا جديد للإرسال: كل أصناف الطلب في المطبخ.'));
+                if (same && !dirty()) return flash(st.order.held ? __('لا جديد للحفظ. الطلب يصل المطبخ بعد الدفع.') : __('لا جديد للإرسال: كل أصناف الطلب في المطبخ.'));
                 sending = true; $('rSend').disabled = true;
                 const body = {cash_register_id: register, service: st.service, table_id: st.table?.id || null, guests: st.guests, delivery: st.service === 'delivery' ? (st.delivery || {}) : undefined, party_id: $('party').value || null, notes: $('note').value.trim() || null, total: totals().total, revision: st.order?.revision ?? null, items: lines()};
                 try {
@@ -195,7 +200,7 @@
                     printAll(d.ticket_urls || [d.ticket_url]);
                     const o = d.order;
                     clear(); renderHits();
-                    flash(__('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
+                    flash(o.held ? __('حُفظ الطلب رقم :n (:p). يصل المطبخ بعد الدفع.').replace(':n', o.number).replace(':p', o.place) : __('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
                     refresh();
                 } catch (e) { flash(e.message); } finally { sending = false; paint(); }
             }

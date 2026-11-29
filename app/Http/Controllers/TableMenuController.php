@@ -64,7 +64,7 @@ class TableMenuController extends Controller
         return response()->json([
             'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],
             'order' => $order ? [
-                'number' => $order->number, 'total' => (float) $order->total,
+                'number' => $order->number, 'total' => (float) $order->total, 'held' => (bool) $order->held,
                 'items' => array_map(fn ($i) => ['name' => $i['name'], 'quantity' => (float) $i['quantity'], 'mods' => \App\Services\Modifiers::text($i['modifiers'] ?? null) ?: null], $order->items ?? []),
             ] : null,
         ]);

@@ -148,7 +148,7 @@
                     <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
                     <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
                     @if ($restaurant)
-                    <button type="button" id="rSend" class="btn btn-ghost col-span-3 border-2 !border-current py-2.5 text-base font-bold" onclick="POS.rSend()" title="Alt+K">{{ __('إرسال للمطبخ') }} <kbd class="kbd">Alt+K</kbd></button>
+                    <button type="button" id="rSend" class="btn btn-ghost col-span-3 border-2 !border-current py-2.5 text-base font-bold" onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd">Alt+K</kbd></button>
                     @endif
                     <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>

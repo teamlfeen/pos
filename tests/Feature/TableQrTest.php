@@ -165,6 +165,19 @@ class TableQrTest extends TestCase
         $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertOk()->assertJsonCount(0, 'requests');
     }
 
+    public function test_dine_in_paid_first_keeps_the_guest_order_until_payment(): void
+    {
+        $this->mode('auto');
+        $this->actingAs($this->owner)->post(route('restaurant.tables.pay-rules'), ['dine_in' => 'before', 'takeaway' => 'before', 'delivery' => 'after'])->assertSessionHasNoErrors();
+        auth()->logout();
+        $t = $this->table(5);
+        $id = $this->guestOrder($t, [['product_id' => $this->juice->id, 'quantity' => 2]])->assertCreated()->json('id');
+        $this->assertSame('accepted', TableRequest::find($id)->status);
+        $this->assertSame(0, KitchenTicket::where('branch_id', $this->register->branch_id)->count());
+        $this->getJson(route('table.status', $t->qr_token).'?ids='.$id)->assertJsonPath('order.held', true);
+        $this->get('/t/'.$t->qr_token)->assertSee('يصل المطبخ بعد الدفع', false);
+    }
+
     public function test_guest_order_is_validated(): void
     {
         $t = $this->table();
