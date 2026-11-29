@@ -12,6 +12,7 @@ use App\Models\PaymentTerminal;
 use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Models\User;
 use App\Services\PrepaymentService;
 use App\Services\QuotationService;
 use App\Services\Reservations;
@@ -130,6 +131,7 @@ class QuotationController extends Controller
             'canPrice' => $u->can('price-override'),
             'canDiscount' => $u->can('discount'),
             'priceLists' => PriceList::where('establishment_id', $u->establishment_id)->where('is_active', true)->withCount('items')->orderBy('name')->get(),
+            'salespeople' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -190,7 +192,7 @@ class QuotationController extends Controller
     public function show(Request $request, Quotation $quotation): View|\Symfony\Component\HttpFoundation\Response
     {
         $this->authorizeQuote($request, $quotation);
-        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
+        $q = $quotation->load('items.product', 'party', 'branch', 'location', 'user', 'salesperson', 'orderedBy', 'invoice', 'invoices:id,quotation_id,number,total,issued_at', 'source:id,number', 'deposits.uses');
         if ($format = Spreadsheet::format($request->query('export'))) {
             return Spreadsheet::download($q->number, ['#', __('الصنف'), __('رمز الصنف'), __('الوحدة'), __('الكمية'), __('سعر الوحدة'), __('الخصم'), __('قبل الضريبة'), __('نسبة الضريبة %'), __('الضريبة'), __('الإجمالي'), __('المسلَّم')],
                 $q->items->values()->map(fn ($i, $n) => [$n + 1, $i->name, $i->product?->sku, $i->unit_name, (float) $i->quantity, (float) $i->unit_price, (float) $i->discount + (float) $i->promotion_discount,
@@ -349,7 +351,7 @@ class QuotationController extends Controller
 
     private function docData(Quotation $q, bool $forPdf = false): array
     {
-        $q->loadMissing('items', 'party', 'branch', 'establishment', 'user', 'deposits');
+        $q->loadMissing('items.product:id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
         $url = route('quotations.public', $q->public_token);
         $isOrder = (bool) $q->order_number;
 
@@ -389,6 +391,11 @@ class QuotationController extends Controller
             'valid_until' => ['nullable', 'date', 'after_or_equal:today'],
             'delivery_on' => ['nullable', 'date'],
             'delivery_address_id' => ['nullable', 'integer'],
+            'customer_ref' => ['nullable', 'string', 'max:60'],
+            'salesperson_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('establishment_id', $u->establishment_id)],
+            'payment_terms' => ['nullable', Rule::in(array_keys(Quotation::PAYMENT_TERMS))],
+            'payment_days' => ['nullable', 'required_if:payment_terms,credit', 'integer', 'min:1', 'max:365'],
+            'advance_percent' => ['nullable', 'numeric', 'min:1', 'max:99'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'terms' => ['nullable', 'string', 'max:3000'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
@@ -398,7 +405,10 @@ class QuotationController extends Controller
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.description' => ['nullable', 'string', 'max:500'],
-        ], ['buyer_name.required_without' => __('اختر العميل أو اكتب اسمه.'), 'items.required' => __('أضف صنفًا واحدًا على الأقل.')], ['valid_until' => __('تاريخ الصلاحية')]);
+        ], ['buyer_name.required_without' => __('اختر العميل أو اكتب اسمه.'), 'items.required' => __('أضف صنفًا واحدًا على الأقل.'), 'payment_days.required_if' => __('حدد مدة الأجل بالأيام.')], ['valid_until' => __('تاريخ الصلاحية')]);
+        if (($data['payment_terms'] ?? null) === 'credit' && empty($data['party_id'])) {
+            throw ValidationException::withMessages(['payment_terms' => __('الدفع الآجل يحتاج عميلًا مسجلًا.')]);
+        }
         $data['items'] = $this->guardItems($request, $data['items']);
         if (! $u->can('price-override')) {
             unset($data['price_list_id']); // القائمة اليدوية مثل تعديل السعر

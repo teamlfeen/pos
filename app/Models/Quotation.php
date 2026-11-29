@@ -28,6 +28,14 @@ class Quotation extends Model
         'invoiced' => 'badge-good', 'rejected' => 'badge-bad', 'cancelled' => 'badge', 'expired' => 'badge-bad',
     ];
 
+    /** شروط الدفع المتفق عليها (تُطبع في العرض وأمر البيع) */
+    public const PAYMENT_TERMS = [
+        'cash' => 'نقدًا عند التأكيد',
+        'advance' => 'دفعة مقدمة والباقي عند الاستلام',
+        'on_delivery' => 'الدفع عند الاستلام',
+        'credit' => 'آجل',
+    ];
+
     /** حالات العرض اللي لسه ما تأكدت (تقدر تنتهي صلاحيتها وتتعدل) */
     public const OPEN = ['draft', 'sent', 'accepted'];
 
@@ -50,7 +58,7 @@ class Quotation extends Model
     protected function casts(): array
     {
         return [
-            'issued_on' => DateOnly::class, 'valid_until' => DateOnly::class, 'delivery_on' => DateOnly::class,
+            'issued_on' => DateOnly::class, 'valid_until' => DateOnly::class, 'delivery_on' => DateOnly::class, 'payment_days' => 'integer', 'advance_percent' => 'float',
             'subtotal' => 'decimal:2', 'discount' => 'decimal:2', 'vat' => 'decimal:2', 'total' => 'decimal:2',
             'sent_at' => 'datetime', 'drafted_at' => 'datetime', 'accepted_at' => 'datetime', 'ordered_at' => 'datetime', 'closed_at' => 'datetime',
         ];
@@ -84,6 +92,25 @@ class Quotation extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** مندوب المبيعات (إن لم يُحدَّد فهو منشئ المستند) */
+    public function salesperson(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'salesperson_id');
+    }
+
+    /** شروط الدفع نصًا: «آجل 30 يومًا من تاريخ الفاتورة»، «دفعة مقدمة 30% والباقي عند الاستلام» */
+    public function paymentTermsText(): ?string
+    {
+        $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+
+        return match ($this->payment_terms) {
+            null, '' => null,
+            'credit' => $this->payment_days ? __('آجل :days يومًا من تاريخ الفاتورة', ['days' => $this->payment_days]) : __('آجل'),
+            'advance' => $this->advance_percent ? __('دفعة مقدمة :pct% والباقي عند الاستلام', ['pct' => $n($this->advance_percent)]) : __(self::PAYMENT_TERMS['advance']),
+            default => __(self::PAYMENT_TERMS[$this->payment_terms] ?? $this->payment_terms),
+        };
     }
 
     public function orderedBy(): BelongsTo

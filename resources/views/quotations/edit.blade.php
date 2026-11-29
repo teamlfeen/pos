@@ -41,8 +41,8 @@
                         <input id="q-search" class="input" list="q-products" placeholder="{{ __('اسم الصنف أو الرمز أو الباركود ثم Enter') }}" autocomplete="off"></div>
                 </div>
                 <div class="overflow-x-auto">
-                    <table class="table min-w-[46rem]">
-                        <thead><tr><th class="w-8">#</th><th>{{ __('الصنف') }}</th><th class="w-32">{{ __('الوحدة') }}</th><th class="w-24">{{ __('الكمية') }}</th><th class="w-28">{{ __('السعر') }}</th><th class="w-24">{{ __('الخصم') }}</th><th class="w-28 text-end">{{ __('الإجمالي') }}</th><th class="w-8"></th></tr></thead>
+                    <table class="table min-w-[40rem]">
+                        <thead><tr><th class="w-8">#</th><th>{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20">{{ __('الكمية') }}</th><th class="w-24">{{ __('السعر') }}</th><th class="w-20">{{ __('الخصم') }}</th><th class="w-24 text-end">{{ __('الإجمالي') }}</th><th class="w-8"></th></tr></thead>
                         <tbody id="q-lines"></tbody>
                     </table>
                 </div>
@@ -73,6 +73,22 @@
                     <div><label class="label" for="q-valid">{{ __('صالح حتى') }}</label><input id="q-valid" name="valid_until" type="date" class="input" min="{{ now($tz)->toDateString() }}" value="{{ old('valid_until', $q->valid_until?->toDateString() ?? now($tz)->addDays($defaults['valid_days'])->toDateString()) }}"></div>
                     <div><label class="label" for="q-deliv">{{ __('التسليم المتوقع') }}</label><input id="q-deliv" name="delivery_on" type="date" class="input" value="{{ old('delivery_on', $q->delivery_on?->toDateString()) }}"></div>
                 </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="label" for="q-ref">{{ __('مرجع العميل') }}</label><input id="q-ref" name="customer_ref" class="input" maxlength="60" dir="auto" placeholder="{{ __('رقم أمر الشراء لديه') }}" value="{{ old('customer_ref', $q->customer_ref) }}"></div>
+                    <div><label class="label" for="q-sp">{{ __('المندوب') }}</label>
+                        <select id="q-sp" name="salesperson_id" class="input">@foreach ($salespeople as $sp)<option value="{{ $sp->id }}" @selected(old('salesperson_id', $q->salesperson_id ?? auth()->id()) == $sp->id)>{{ $sp->name }}</option>@endforeach</select></div>
+                </div>
+                <div><label class="label" for="q-pay">{{ __('شروط الدفع') }}</label>
+                    <div class="flex gap-2">
+                        <select id="q-pay" name="payment_terms" class="input min-w-0 flex-1" onchange="qPay()">
+                            <option value="">{{ __('— بلا تحديد —') }}</option>
+                            @foreach (\App\Models\Quotation::PAYMENT_TERMS as $k => $l)<option value="{{ $k }}" @selected(old('payment_terms', $q->payment_terms) === $k)>{{ __($l) }}</option>@endforeach
+                        </select>
+                        <label class="relative w-28 shrink-0" data-pay="credit" hidden><input name="payment_days" type="number" min="1" max="365" class="input pe-12" dir="ltr" placeholder="30" value="{{ old('payment_days', $q->payment_days) }}" aria-label="{{ __('مدة الأجل بالأيام') }}"><span class="pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-slate-500">{{ __('يوم') }}</span></label>
+                        <label class="relative w-28 shrink-0" data-pay="advance" hidden><input name="advance_percent" type="number" min="1" max="99" step="0.01" class="input pe-8" dir="ltr" placeholder="30" value="{{ old('advance_percent', $q->advance_percent) }}" aria-label="{{ __('نسبة الدفعة المقدمة') }}"><span class="pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-slate-500">%</span></label>
+                    </div>
+                    @error('payment_terms')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    @error('payment_days')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
                 <div id="q-addr-box" hidden><label class="label" for="q-addr">{{ __('عنوان التسليم') }}</label>
                     <select id="q-addr" name="delivery_address_id" class="input"></select>
                     <p class="mt-1 truncate text-xs text-slate-500" id="q-addr-line"></p></div>
@@ -115,6 +131,12 @@
     </template>
 
     <script>
+        // شروط الدفع: مدة الأجل للآجل، ونسبة الدفعة المقدمة للمقدم
+        function qPay() {
+            const v = document.getElementById('q-pay').value;
+            document.querySelectorAll('[data-pay]').forEach(el => { el.hidden = el.dataset.pay !== v; el.querySelector('input').required = el.dataset.pay === 'credit' && v === 'credit'; });
+        }
+        addEventListener('DOMContentLoaded', qPay);
         const qProducts = @json($products), qInitial = @json(array_values($rows));
         const body = document.getElementById('q-lines'), tpl = document.getElementById('q-row'), form = document.getElementById('qForm');
         const money = v => (+v || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});

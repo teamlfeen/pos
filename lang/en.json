@@ -6379,5 +6379,16 @@
     "+ كود خصم": "+ Promo code",
     "إزالة كود الخصم": "Remove promo code",
     "إزالة الكود": "Remove code",
-    "يُطبَّق العرض على الأصناف المشمولة في السلة، ويُتحقق من صلاحيته وحد استخدامه عند الدفع.": "The promotion applies to the covered items in the cart; its validity and usage limit are checked at payment."
+    "يُطبَّق العرض على الأصناف المشمولة في السلة، ويُتحقق من صلاحيته وحد استخدامه عند الدفع.": "The promotion applies to the covered items in the cart; its validity and usage limit are checked at payment.",
+    "نقدًا عند التأكيد": "Cash on confirmation",
+    "دفعة مقدمة والباقي عند الاستلام": "Advance payment, balance on delivery",
+    "آجل :days يومًا من تاريخ الفاتورة": "Net :days days from invoice date",
+    "دفعة مقدمة :pct% والباقي عند الاستلام": ":pct% advance, balance on delivery",
+    "حدد مدة الأجل بالأيام.": "Enter the credit period in days.",
+    "الدفع الآجل يحتاج عميلًا مسجلًا.": "Credit terms need a registered customer.",
+    "مرجع العميل": "Customer reference",
+    "رقم أمر الشراء لديه": "Their purchase order number",
+    "— بلا تحديد —": "— Not specified —",
+    "مدة الأجل بالأيام": "Credit period in days",
+    "نسبة الدفعة المقدمة": "Advance percentage"
 }

@@ -198,6 +198,9 @@
                     <dt class="text-slate-500">{{ __('الفرع') }}</dt><dd>{{ $q->branch->name }}</dd>
                     <dt class="text-slate-500">{{ __('المستودع') }}</dt><dd>{{ $q->location?->name ?? '—' }}</dd>
                     <dt class="text-slate-500">{{ __('التاريخ') }}</dt><dd class="tabular-nums">{{ $q->issued_on->format('Y-m-d') }}</dd>
+                    @if ($q->customer_ref)<dt class="text-slate-500">{{ __('مرجع العميل') }}</dt><dd dir="auto" class="text-start">{{ $q->customer_ref }}</dd>@endif
+                    @if ($q->paymentTermsText())<dt class="text-slate-500">{{ __('شروط الدفع') }}</dt><dd>{{ $q->paymentTermsText() }}</dd>@endif
+                    @if ($q->salesperson && $q->salesperson_id !== $q->user_id)<dt class="text-slate-500">{{ __('المندوب') }}</dt><dd>{{ $q->salesperson->name }}</dd>@endif
                     <dt class="text-slate-500">{{ __('أنشأه') }}</dt><dd>{{ $q->user?->name }}</dd>
                     @if ($q->orderedBy)<dt class="text-slate-500">{{ $isDraftOrder ? __('حوّله لأمر') : __('أكّده') }}</dt><dd>{{ $q->orderedBy->name }}</dd>@endif
                     @if ($q->source)<dt class="text-slate-500">{{ __('منسوخ من') }}</dt><dd><a href="{{ route('quotations.show', $q->source) }}" class="hover:underline" dir="ltr">{{ $q->source->number }}</a></dd>@endif

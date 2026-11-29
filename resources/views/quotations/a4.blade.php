@@ -105,8 +105,10 @@
                     <div>التاريخ: <span dir="ltr">{{ $q->issued_on->format('Y-m-d') }}</span></div>
                     @if ($q->valid_until && ! $q->order_number)<div>صالح حتى: <b dir="ltr">{{ $q->valid_until->format('Y-m-d') }}</b></div>@endif
                     @if ($q->delivery_on)<div>التسليم المتوقع: <span dir="ltr">{{ $q->delivery_on->format('Y-m-d') }}</span></div>@endif
+                    @if ($q->customer_ref)<div>مرجع العميل: <b dir="auto">{{ $q->customer_ref }}</b></div>@endif
                     @if ($q->delivery_address)<div>عنوان التسليم: {{ $q->delivery_address }}</div>@endif
-                    <div>المسؤول: {{ $q->user?->name }}</div>
+                    @if ($q->paymentTermsText())<div>شروط الدفع: <b>{{ $q->paymentTermsText() }}</b></div>@endif
+                    <div>المندوب: {{ ($q->salesperson ?? $q->user)?->name }}@if ($q->salesperson?->phone) · <span dir="ltr">{{ $q->salesperson->phone }}</span>@endif</div>
                 </div>
             </td>
             <td style="width:50%;padding-right:6px">
@@ -123,16 +125,23 @@
 
     <table class="items" style="margin-top:12px">
         <thead>
-        <tr><th>#</th><th>الصنف</th><th class="num">الكمية</th><th class="num">السعر</th><th class="num">الخصم</th><th class="num">الضريبة</th><th class="num">الإجمالي</th></tr>
+        @php
+            $codes = $q->items->contains(fn ($i) => $i->product?->sku);
+            // أمر البيع بعد تسليم جزئي: المسلّم والمتبقي لكل بند
+            $track = $q->order_number && $q->items->contains(fn ($i) => (float) $i->delivered_quantity > 0);
+        @endphp
+        <tr><th>#</th>@if ($codes)<th>الرمز</th>@endif<th>الصنف</th><th class="num">الكمية</th>@if ($track)<th class="num">المسلّم</th><th class="num">المتبقي</th>@endif<th class="num">السعر</th><th class="num">الخصم</th><th class="num">الضريبة</th><th class="num">الإجمالي</th></tr>
         </thead>
         <tbody>
         @foreach ($q->items as $i => $item)
             <tr>
                 <td>{{ $i + 1 }}</td>
+                @if ($codes)<td dir="ltr" style="text-align:right;font-size:10px" class="muted">{{ $item->product?->sku }}</td>@endif
                 <td>{{ $item->name }}
                     @if ($item->description)<div class="muted" style="font-size:10px">{{ $item->description }}</div>@endif
                     @if ($item->promotion_name)<div class="muted" style="font-size:10px">عرض: {{ $item->promotion_name }}</div>@endif</td>
                 <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
+                @if ($track)<td class="num">{{ V::qty($item->delivered_quantity) }}</td><td class="num"><b>{{ V::qty(max(0, $item->quantity - $item->delivered_quantity)) }}</b></td>@endif
                 <td class="num">{{ V::money($item->unit_price) }}</td>
                 <td class="num">{{ V::money($item->discount + $item->promotion_discount) }}</td>
                 <td class="num">{{ V::money($item->vat) }} <span class="muted">({{ (float) $item->vat_rate }}%)</span></td>
@@ -168,11 +177,18 @@
 
     <table style="margin-top:22px">
         <tr>
-            <td style="width:50%" class="muted">توقيع وختم {{ $est->name }}<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:70%"></div></td>
+            <td style="width:{{ $q->order_number ? '33%' : '50%' }}" class="muted">توقيع وختم {{ $est->name }}<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:80%"></div></td>
             <td class="muted">موافقة العميل
                 @if ($q->accepted_at)<div style="margin-top:6px;color:#047857">تمت الموافقة {{ $q->accepted_via === 'link' ? 'إلكترونيًا عبر الرابط' : '' }} بتاريخ <span dir="ltr">{{ $q->accepted_at->timezone($tz)->format('Y-m-d H:i') }}</span></div>
-                @else<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:70%"></div>@endif
+                @else<div style="margin-top:28px;border-top:1px dashed #a1a1aa;width:{{ $q->order_number ? '80%' : '70%' }}"></div>@endif
             </td>
+            @if ($q->order_number)
+                {{-- إقرار الاستلام: يوقّعه المستلم عند تسليم البضاعة --}}
+                <td style="width:34%" class="muted">استلمت الأصناف أعلاه كاملة وبحالة سليمة
+                    <div style="margin-top:8px">الاسم: ....................................</div>
+                    <div style="margin-top:8px">التوقيع: .................. التاريخ: ..........</div>
+                </td>
+            @endif
         </tr>
     </table>
 

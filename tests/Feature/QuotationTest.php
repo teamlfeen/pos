@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\CashRegister;
 use App\Models\CustomerDeposit;
-use App\Models\Invoice;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\QuotationService;
 use App\Services\Reservations;
+use App\Support\Tafqeet;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -74,7 +76,7 @@ class QuotationTest extends TestCase
         $this->assertEqualsWithDelta($this->product->salePrice(null, $this->register->branch_id) * 3, (float) $q->total, 0.01);
 
         $this->get(route('quotations.show', $q))->assertOk()->assertSee($q->number)->assertSee('عميل العرض');
-        $this->get(route('quotations.print', $q))->assertOk()->assertSee('عرض سعر')->assertSee(\App\Support\Tafqeet::sar((float) $q->total));
+        $this->get(route('quotations.print', $q))->assertOk()->assertSee('عرض سعر')->assertSee(Tafqeet::sar((float) $q->total));
         $this->get(route('quotations.pdf', $q))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('quotations.index'))->assertOk()->assertSee($q->number);
 
@@ -286,9 +288,9 @@ class QuotationTest extends TestCase
 
     public function test_delivery_address_comes_from_the_customers_own_addresses_and_is_snapshotted(): void
     {
-        $home = \App\Models\PartyAddress::create(['party_id' => $this->customer->id, 'kind' => 'address', 'label' => 'البيت', 'city' => 'الرياض', 'district' => 'الملقا', 'is_default' => true]);
+        $home = PartyAddress::create(['party_id' => $this->customer->id, 'kind' => 'address', 'label' => 'البيت', 'city' => 'الرياض', 'district' => 'الملقا', 'is_default' => true]);
         $stranger = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'آخر', 'code' => 'C-QX', 'is_customer' => true]);
-        $foreign = \App\Models\PartyAddress::create(['party_id' => $stranger->id, 'kind' => 'address', 'label' => 'عنوان غيره']);
+        $foreign = PartyAddress::create(['party_id' => $stranger->id, 'kind' => 'address', 'label' => 'عنوان غيره']);
 
         $q = $this->quote(2, ['delivery_address_id' => $home->id]);
         $this->assertSame($home->id, $q->delivery_address_id);
@@ -297,11 +299,42 @@ class QuotationTest extends TestCase
         $this->assertStringContainsString('الرياض', $q->fresh()->delivery_address); // المستند يحتفظ بنصه
         $this->get(route('quotations.edit', $q))->assertOk()->assertSee('q-addr', false)->assertSee('عنوان التسليم');
 
-        $copy = app(\App\Services\QuotationService::class)->duplicate($q, $this->owner);
+        $copy = app(QuotationService::class)->duplicate($q, $this->owner);
         $this->assertSame($home->id, $copy->delivery_address_id); // النسخة تاخذ نفس العنوان (بنصه الحالي)
         $this->assertStringContainsString('جدة', $copy->delivery_address);
 
         $q2 = $this->quote(1, ['delivery_address_id' => $foreign->id]);
         $this->assertNull($q2->delivery_address_id);
+    }
+
+    public function test_order_keeps_customer_ref_payment_terms_and_salesperson_and_prints_delivery_status(): void
+    {
+        $seller = User::where('establishment_id', $this->owner->establishment_id)->where('id', '!=', $this->owner->id)->where('is_active', true)->firstOrFail();
+        // الآجل يحتاج مدة، ويحتاج عميلًا مسجلًا
+        $this->actingAs($this->owner)->post(route('quotations.store'), ['branch_id' => $this->register->branch_id, 'party_id' => $this->customer->id, 'payment_terms' => 'credit',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertSessionHasErrors('payment_days');
+        $this->post(route('quotations.store'), ['branch_id' => $this->register->branch_id, 'buyer_name' => 'زائر', 'payment_terms' => 'credit', 'payment_days' => 30,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertSessionHasErrors('payment_terms');
+
+        $q = $this->quote(6, ['customer_ref' => 'PO-7781', 'payment_terms' => 'credit', 'payment_days' => 30, 'advance_percent' => 20, 'salesperson_id' => $seller->id]);
+        $this->assertSame('PO-7781', $q->customer_ref);
+        $this->assertSame(30, $q->payment_days);
+        $this->assertNull($q->advance_percent); // النسبة للدفعة المقدمة فقط
+        $this->assertSame($seller->id, $q->salesperson_id);
+        $this->assertSame('آجل 30 يومًا من تاريخ الفاتورة', $q->paymentTermsText());
+
+        $this->post(route('quotations.to-order', $q))->assertSessionHasNoErrors();
+        $this->post(route('quotations.confirm', $q))->assertSessionHasNoErrors();
+        $item = $q->items()->first();
+        $this->post(route('quotations.invoice', $q), ['cash_register_id' => $this->register->id, 'method' => 'cash', 'partial' => 1, 'quantities' => [$item->id => 2]])->assertSessionHasNoErrors();
+
+        $this->get(route('quotations.show', $q))->assertOk()->assertSee('PO-7781')->assertSee('آجل 30 يومًا من تاريخ الفاتورة')->assertSee($seller->name);
+        $this->get(route('quotations.print', $q))->assertOk()->assertSee('مرجع العميل')->assertSee('PO-7781')->assertSee('المسلّم')->assertSee('المتبقي')
+            ->assertSee('استلمت الأصناف أعلاه كاملة')->assertSee('المندوب: '.$seller->name, false);
+
+        // العرض قبل أن يصير أمرًا: بلا إقرار استلام
+        $offer = $this->quote(1, ['payment_terms' => 'advance', 'advance_percent' => 30]);
+        $this->assertSame('دفعة مقدمة 30% والباقي عند الاستلام', $offer->paymentTermsText());
+        $this->get(route('quotations.print', $offer))->assertOk()->assertDontSee('استلمت الأصناف أعلاه كاملة')->assertSee('دفعة مقدمة 30% والباقي عند الاستلام');
     }
 }
