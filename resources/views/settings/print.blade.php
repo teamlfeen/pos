@@ -289,7 +289,7 @@
                 const li = b.closest('[data-block]'), to = b.dataset.move === '1' ? li.nextElementSibling : li.previousElementSibling;
                 if (!to) return;
                 b.dataset.move === '1' ? to.after(li) : to.before(li);
-                b.focus(); tplPreview();
+                b.focus({ preventScroll: true }); li.scrollIntoView({ block: 'nearest' }); tplPreview();
             });
             document.addEventListener('dragstart', (e) => { tplDrag = e.target.closest?.('#dlg-tpl [data-block]'); if (tplDrag) { e.dataTransfer.effectAllowed = 'move'; tplDrag.classList.add('opacity-50'); } });
             document.addEventListener('dragover', (e) => {

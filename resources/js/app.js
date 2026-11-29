@@ -833,11 +833,19 @@ window.printDialog = (() => {
     };
     // أزرار الصفحة في رأس النافذة: مقاسات الطباعة (تُحمّل في الإطار نفسه) وتحميل PDF
     const tools = (doc) => {
-        const box = dlg.querySelector('[data-pd-tools]'), bar = doc.querySelector('[data-pd-toolbar]');
+        // شريط الصفحة: [data-pd-toolbar]، أو .toolbar في المستندات الأخرى (مقاساتها روابط A4/58/80، و«رجوع» لا يلزم داخل النافذة)
+        const box = dlg.querySelector('[data-pd-tools]'), bar = doc.querySelector('[data-pd-toolbar]') || doc.querySelector('.toolbar');
         box.replaceChildren();
         if (!bar) return;
         bar.style.display = 'none';
-        const formats = [...bar.querySelectorAll('a[data-pd-format]')];
+        const FMT = /^(A4|5?8\s*(ملم|mm)|80\s*(ملم|mm)|حراري.*)$/i;
+        let formats = [...bar.querySelectorAll('a[data-pd-format]')];
+        if (!formats.length && !bar.hasAttribute('data-pd-toolbar')) {
+            formats = [...bar.querySelectorAll('a[href]')].filter((a) => FMT.test(a.textContent.trim()));
+            const cur = new URL(frame.contentWindow.location.href).searchParams;
+            formats.forEach((a) => { const q = new URL(a.href).searchParams; if ((q.get('width') || '') === (cur.get('width') || '') && (q.get('format') || '') === (cur.get('format') || '')) a.setAttribute('data-pd-active', ''); });
+            if (formats.length && !formats.some((a) => a.hasAttribute('data-pd-active'))) formats[0].setAttribute('data-pd-active', '');
+        }
         if (formats.length) {
             const seg = document.createElement('div');
             seg.className = 'flex rounded-full border border-slate-200 p-0.5 text-sm dark:border-slate-700';
@@ -851,8 +859,8 @@ window.printDialog = (() => {
             });
             box.append(seg);
         }
-        const pdf = bar.querySelector('a[data-pd-pdf]');
-        if (pdf) {
+        const pdf = bar.querySelector('a[data-pd-pdf]') || [...bar.querySelectorAll('a[href]')].find((a) => /pdf/i.test(a.textContent) || /\/pdf(\/|\?|$)|[?&]pdf=/.test(a.href));
+        if (pdf && pdf.getAttribute('href') !== '#') {
             const d = document.createElement('a');
             d.href = pdf.href; d.download = ''; d.dataset.newtab = '';
             d.className = 'btn btn-ghost whitespace-nowrap !py-1.5 max-sm:!px-3';
