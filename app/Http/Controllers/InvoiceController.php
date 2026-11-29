@@ -68,7 +68,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
         if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
-            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice'), 'view' => \App\Support\InvoiceView::data($invoice)]);
+            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => \App\Support\InvoiceView::data($invoice)]);
         }
         $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))

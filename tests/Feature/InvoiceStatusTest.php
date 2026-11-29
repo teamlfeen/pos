@@ -32,7 +32,11 @@ class InvoiceStatusTest extends TestCase
         $return();
         $this->assertSame('partial', $invoice->fresh()->returnState());
         $this->get(route('invoices.show', $invoice))->assertSee('مرتجعة جزئيًا')->assertSee('مرتجع (إشعار دائن)');
+        // النافذة المنبثقة من قائمة الفواتير: الشارة ومرتجعاتها
+        $note = Invoice::where('original_invoice_id', $invoice->id)->firstOrFail();
+        $this->get(route('invoices.show', $invoice), ['X-Peek' => '1'])->assertOk()->assertSee('مرتجعة جزئيًا')->assertSee('المرتجعات')->assertSee($note->number)->assertSee('الصافي بعد المرتجعات');
         $return();
+        $this->get(route('invoices.show', $invoice), ['X-Peek' => '1'])->assertOk()->assertSee('مرتجعة بالكامل');
         $this->assertSame('full', $invoice->fresh()->returnState());
         $this->get(route('invoices.show', $invoice))->assertSee('مرتجعة بالكامل')->assertDontSee('مرتجع (إشعار دائن)');
         $this->get(route('invoices.index'))->assertOk()->assertSee('مرتجعة بالكامل');
