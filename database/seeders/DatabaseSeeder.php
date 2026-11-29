@@ -153,6 +153,10 @@ class DatabaseSeeder extends Seeder
             'establishment_id' => $est->id, 'type' => 'bank', 'name' => 'البنك الأهلي - المبيعات',
             'bank_name' => 'البنك الأهلي السعودي', 'iban' => 'SA4410000001234567891234', 'balance' => 10000,
         ]);
+        // مزودا «اشترِ الآن وادفع لاحقًا»: يظهر كل منهما زرًّا في نافذة الدفع
+        foreach (FinancialAccount::BNPL_PROVIDERS as $provider) {
+            FinancialAccount::create(['establishment_id' => $est->id, 'type' => 'bnpl', 'name' => $provider]);
+        }
 
         $branches = [
             ['MAIN', 'الفرع الرئيسي - العليا', ['إلكترونيات', 'أدوات منزلية']],

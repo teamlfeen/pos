@@ -6193,5 +6193,9 @@
     "إقفال في نقطة البيع": "Close at the POS",
     "أمر البيع :number لم يعد مفتوحًا للإقفال.": "Sales order :number is no longer open to close.",
     "الصنف ليس من بنود أمر البيع :number. أقفل الأمر وحده ثم أضف الصنف في فاتورة أخرى.": "This item is not on sales order :number. Close the order on its own, then add the item to another invoice.",
-    "كمية «:name» أكبر من الباقي في أمر البيع (:remaining).": "The quantity of “:name” is more than what remains on the sales order (:remaining)."
+    "كمية «:name» أكبر من الباقي في أمر البيع (:remaining).": "The quantity of “:name” is more than what remains on the sales order (:remaining).",
+    "+ إضافة طريقة دفع أخرى": "+ Add another payment method",
+    "+ ملاحظة على الفاتورة": "+ Invoice note",
+    "ملاحظة على الفاتورة": "Invoice note",
+    "تظهر في الفاتورة المطبوعة": "Shown on the printed invoice"
 }

@@ -659,5 +659,13 @@
     "تحميل إلى الفاتورة": "Load into the invoice",
     "صفحة الأمر": "Order page",
     "«:x» ليس من بنود أمر البيع :n — أقفل الأمر أولًا ثم أضفه في فاتورة جديدة.": "“:x” is not on sales order :n — close the order first, then add it to a new invoice.",
-    "الكمية الباقية من «:x» في أمر البيع: :n": "Quantity of “:x” remaining on the sales order: :n"
+    "الكمية الباقية من «:x» في أمر البيع: :n": "Quantity of “:x” remaining on the sales order: :n",
+    "تحويل بنكي": "Bank transfer",
+    "محفظة إلكترونية": "E-wallet",
+    "المحفظة": "Wallet",
+    "رقم العملية": "Transaction reference",
+    "رقم الطلب لدى :x": ":x order number",
+    "إلى حساب": "To account",
+    "اكتب :x.": "Enter the :x.",
+    "المبلغ يغطي المطلوب كله. اكتب الجزء المدفوع بهذه الطريقة، ثم اختر طريقة الباقي.": "This amount covers the whole balance. Enter only the part paid this way, then choose the method for the rest."
 }

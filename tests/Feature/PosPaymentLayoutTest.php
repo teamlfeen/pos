@@ -41,6 +41,25 @@ class PosPaymentLayoutTest extends TestCase
         $this->assertStringContainsString('<th class="w-28">الوحدة</th><th class="w-20 text-end">السعر</th><th class="w-28 text-center">الكمية</th>', $html);
     }
 
+    public function test_payment_dialog_offers_only_available_methods_with_add_another_and_a_note(): void
+    {
+        $register = CashRegister::whereHas('openSession')->first();
+        $est = $this->owner->establishment;
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->getContent();
+        $dialog = substr($html, strpos($html, 'id="payDlg"'), strpos($html, '</dialog>', strpos($html, 'id="payDlg"')) - strpos($html, 'id="payDlg"'));
+        foreach (['id="qAddPay"', 'id="qNote"', 'id="qAccRow"'] as $needle) {
+            $this->assertStringContainsString($needle, $dialog);
+        }
+        // الحسابات بنوعها تذهب للشاشة: كل مزود «اشترِ الآن وادفع لاحقًا» زر مستقل
+        $this->assertStringContainsString('"type":"bnpl"', $html);
+        $this->assertStringNotContainsString('اختياري)', substr($dialog, strpos($dialog, 'id="qTrRefL"'), 80));
+
+        // إضافة بطاقات الهدايا غير مفعّلة ← لا يظهر زرها
+        $est->update(['addons' => ['loyalty']]);
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->getContent();
+        $this->assertStringNotContainsString('id="giftBtn"', $html);
+    }
+
     public function test_invoice_note_is_saved_and_printed(): void
     {
         $register = CashRegister::whereHas('openSession')->first();
