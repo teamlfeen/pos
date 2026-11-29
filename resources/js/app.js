@@ -949,7 +949,7 @@ function toastBox() {
     if (!box) {
         box = document.createElement('div');
         box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); box.setAttribute('role', 'status');
-        box.className = 'pointer-events-none fixed inset-x-3 top-3 z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:end-4 sm:top-4 sm:w-96';
+        box.className = 'pointer-events-none fixed inset-x-3 top-3 z-[100] flex flex-col items-center gap-2 sm:inset-x-auto sm:left-1/2 sm:top-4 sm:w-[28rem] sm:-translate-x-1/2';
         document.body.appendChild(box);
     }
     if (box.parentElement !== document.body) document.body.appendChild(box);
