@@ -5867,5 +5867,9 @@
     "رقم وثيقة العمل الحر": "Freelance document number",
     "اكتب اسم جهة العمل.": "Enter the employer name.",
     "اسم جهة العمل": "Employer name",
-    "سجل جهة العمل": "Employer CR"
+    "سجل جهة العمل": "Employer CR",
+    "أكمل بيانات البائع التي تطلبها الهيئة": "Complete the seller details ZATCA requires",
+    "بيانات الفرع": "Branch details",
+    "بيانات المنشأة": "Establishment details",
+    "يكملها مالك المنشأة.": "The establishment owner completes these."
 }

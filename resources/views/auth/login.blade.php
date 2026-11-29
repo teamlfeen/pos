@@ -18,10 +18,7 @@
             @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
         </div>
         <div>
-            <div class="flex items-center justify-between gap-2">
-                <label class="label" for="password">{{ __('كلمة المرور') }}</label>
-                <a href="{{ route('password.request') }}" class="mb-1 text-sm text-slate-500 hover:text-slate-900 hover:underline dark:hover:text-white">{{ __('نسيت كلمة المرور؟') }}</a>
-            </div>
+            <label class="label" for="password">{{ __('كلمة المرور') }}</label>
             <div class="relative">
                 <input id="password" name="password" type="password" autocomplete="current-password" class="input py-3 pe-12" required dir="ltr">
                 <button type="button" class="absolute inset-y-0 end-0 grid w-11 place-items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" aria-label="{{ __('إظهار كلمة المرور') }}" title="{{ __('إظهار كلمة المرور') }}"
@@ -30,7 +27,11 @@
                 </button>
             </div>
         </div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded"> {{ __('تذكرني على هذا الجهاز') }}</label>
+        {{-- تحت حقل كلمة المرور: «تذكرني» في البداية و«نسيت كلمة المرور» في النهاية --}}
+        <div class="-mt-1 flex flex-wrap items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded"> {{ __('تذكرني على هذا الجهاز') }}</label>
+            <a href="{{ route('password.request') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white">{{ __('نسيت كلمة المرور؟') }}</a>
+        </div>
         <button class="btn btn-primary w-full py-3 text-base">{{ __('دخول') }}</button>
     </form>
     @if (config('platform.signup_enabled'))

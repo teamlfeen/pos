@@ -69,4 +69,12 @@ class Establishment extends Model
     {
         return $this->hasMany(SubscriptionPayment::class);
     }
+
+    /** قيم نافذة المنشأة (dlg-est) */
+    public function formValues(): array
+    {
+        return $this->only(['name', 'name_en', 'brand_name', 'vat_number', 'cr_number'])
+            + collect(['city', 'district', 'street', 'building_number', 'additional_number', 'postal_code', 'short_address', 'business_category_en', 'note'])
+                ->mapWithKeys(fn ($k) => ['address['.$k.']' => $this->address[$k] ?? ''])->all();
+    }
 }

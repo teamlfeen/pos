@@ -155,4 +155,26 @@ class TaxTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertNull($branch->fresh()->address);
     }
+
+    /** صفحة الربط الضريبي: كل نقص سطر يفتح نافذة الفرع (العنوان) أو المنشأة (الرقم الضريبي) على الخانة نفسها */
+    public function test_zatca_page_lists_missing_items_with_the_dialog_to_fix_them(): void
+    {
+        $branch = $this->register->branch;
+        $est = $branch->establishment;
+        $est->update(['vat_number' => null, 'address' => ['business_category_en' => 'Retail']]);
+        $items = collect(\App\Zatca\Onboarding::missingItems($branch->fresh()));
+        $this->assertSame('establishment', $items->firstWhere('field', 'vat_number')['target']);
+        $this->assertSame('branch', $items->firstWhere('field', 'address[street]')['target']);
+        $this->assertNull($items->firstWhere('field', 'address[business_category_en]'));
+
+        $this->actingAs($this->owner)->get(route('zatca.index'))->assertOk()
+            ->assertSee('بيانات الفرع')->assertSee('بيانات المنشأة')->assertSee('id="dlg-branch"', false)->assertSee('id="dlg-est"', false)
+            ->assertSee(e(json_encode('address[street]')), false);
+
+        // الحفظ من نافذة الفرع يعود إلى صفحة الربط
+        $this->from(route('zatca.index'))->put(route('manage.update', ['branch', $branch->id]), $branch->formValues(true) + [
+            'address' => ['city' => 'جدة', 'district' => 'الروضة', 'street' => 'الأمير سلطان', 'building_number' => '4321', 'postal_code' => '23435', 'short_address' => 'JERA1234'],
+        ])->assertRedirect(route('zatca.index'));
+        $this->assertEmpty(collect(\App\Zatca\Onboarding::missingItems($branch->fresh()))->where('target', 'branch')->all());
+    }
 }

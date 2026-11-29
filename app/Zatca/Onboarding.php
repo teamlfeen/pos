@@ -156,25 +156,36 @@ class Onboarding
         ])->save();
     }
 
-    /** النواقص في بيانات البائع اللي تطلبها الهيئة */
+    /** النواقص في بيانات البائع اللي تطلبها الهيئة (نصوص فقط) */
     public static function missing(Branch $branch): array
+    {
+        return array_column(self::missingItems($branch), 'label');
+    }
+
+    /**
+     * النواقص مع مكان إكمال كل منها: الرقم الضريبي والنشاط بالإنجليزية من المنشأة، والعنوان من الفرع
+     * (عنوان البائع في الفاتورة هو عنوان الفرع).
+     *
+     * @return list<array{label:string, target:'establishment'|'branch', field:string}>
+     */
+    public static function missingItems(Branch $branch): array
     {
         $est = $branch->establishment;
         $a = $branch->sellerAddress();
         $out = [];
         if (! preg_match('/^3\d{13}3$/', (string) $est->vat_number)) {
-            $out[] = __('الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3)');
+            $out[] = ['label' => __('الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3)'), 'target' => 'establishment', 'field' => 'vat_number'];
         }
         foreach (['street' => __('اسم الشارع'), 'building_number' => __('رقم المبنى (4 أرقام)'), 'district' => __('الحي'), 'city' => __('المدينة'), 'postal_code' => __('الرمز البريدي (5 أرقام)')] as $k => $l) {
             if (blank($a[$k] ?? null)) {
-                $out[] = $l;
+                $out[] = ['label' => $l, 'target' => 'branch', 'field' => 'address['.$k.']'];
             }
         }
         if (! preg_match('/^[A-Z]{4}\d{4}$/', (string) ($a['short_address'] ?? ''))) {
-            $out[] = __('العنوان المختصر (مثل RRRD2929)');
+            $out[] = ['label' => __('العنوان المختصر (مثل RRRD2929)'), 'target' => 'branch', 'field' => 'address[short_address]'];
         }
         if (blank($a['business_category_en'] ?? null) || preg_match('/[^\x20-\x7E]/', $a['business_category_en'])) {
-            $out[] = __('النشاط بالإنجليزية');
+            $out[] = ['label' => __('النشاط بالإنجليزية'), 'target' => 'establishment', 'field' => 'address[business_category_en]'];
         }
 
         return $out;

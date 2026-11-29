@@ -6,7 +6,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? __('لوحة التحكم') }} — {{ config('app.name') }}</title>
+    {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
+    @php $storeName = auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')); @endphp
+    <title>{{ $title ?? __('لوحة التحكم') }} — {{ $storeName }}</title>
     <script>
         // قبل الرسم عشان ما يومض الوضع الفاتح
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -147,8 +149,8 @@
         <div class="mb-5 flex items-center gap-3 px-2">
             <x-brand-mark class="grid size-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand" />
             <div class="rail-text min-w-0">
-                <div class="font-bold">{{ config('app.name') }}</div>
-                <div class="truncate text-xs text-slate-500">{{ $u->establishment?->name }}</div>
+                <div class="truncate font-bold">{{ $storeName }}</div>
+                @if ($u->establishment?->brand_name && $u->establishment->brand_name !== $u->establishment->name)<div class="truncate text-xs text-slate-500">{{ $u->establishment->name }}</div>@endif
             </div>
         </div>
         @if ($inSettings)

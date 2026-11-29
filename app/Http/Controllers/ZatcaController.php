@@ -28,7 +28,7 @@ class ZatcaController extends Controller
         return view('zatca', [
             'est' => $est,
             'branches' => $branches,
-            'missing' => $branches->mapWithKeys(fn ($b) => [$b->id => Onboarding::missing($b->setRelation('establishment', $est))]),
+            'missing' => $branches->mapWithKeys(fn ($b) => [$b->id => Onboarding::missingItems($b->setRelation('establishment', $est))]),
             'counts' => $counts,
             'attention' => Invoice::with('branch:id,code')->where('establishment_id', $est->id)
                 ->whereIn('zatca_status', ['rejected', ...Reporter::PENDING])->orderByRaw("zatca_status = 'rejected' desc")->latest('id')->limit(15)->get(),

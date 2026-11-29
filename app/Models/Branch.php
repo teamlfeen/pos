@@ -42,6 +42,18 @@ class Branch extends Model
         return array_intersect_key((array) $this->address, array_flip(self::ADDRESS_KEYS)) + array_diff_key($est, array_flip(self::ADDRESS_KEYS));
     }
 
+    /**
+     * قيم نافذة الفرع (dlg-branch). withSellerAddress: يعبّئ العنوان من عنوان البائع الحالي (عنوان المنشأة إن لم يكن للفرع عنوان)
+     * ليُكمل المستخدم الناقص فقط.
+     */
+    public function formValues(bool $withSellerAddress = false): array
+    {
+        $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
+
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active'])
+            + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all();
+    }
+
     /** سطر العنوان للطباعة: المبنى والشارع، الحي، المدينة والرمز البريدي، والعنوان المختصر */
     public static function addressLine(array $a): string
     {

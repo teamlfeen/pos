@@ -3,6 +3,7 @@
     use App\Models\ZatcaEgsUnit;
     $egsTone = ['active' => 'good', 'compliance_ready' => 'warn', 'compliance_pending' => 'warn', 'suspended' => 'bad', 'expired' => 'bad', 'deactivated' => '', 'not_onboarded' => ''];
     $steps = ['تجهيز الوحدة', 'رمز OTP', 'فحوصات الامتثال', 'التفعيل'];
+    $isOwner = auth()->user()->isOwner();
     $stepOf = fn ($egs) => match ($egs?->status) { null => 0, 'not_onboarded' => 1, 'compliance_pending' => 2, 'compliance_ready' => 3, default => 4 };
 @endphp
 <x-layouts.app :title="__('الفوترة الإلكترونية')" :subtitle="__('المرحلة الثانية من فاتورة: كل فرع وحدة توليد فواتير (EGS) مسجّلة في الهيئة، وكل فاتورة تُوقَّع وتُرسل تلقائيًا.')">
@@ -47,10 +48,27 @@
                 </ol>
 
                 @if ($miss && $step < 4)
-                    <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                        <div class="font-semibold">{{ __('أكمل بيانات البائع التي تطلبها الهيئة:') }}</div>
-                        <div class="mt-1">{{ implode(app()->isLocale('en') ? ', ' : '، ', array_map(fn ($m) => __($m), $miss)) }}</div>
-                        <a href="{{ route('structure') }}" class="mt-2 inline-block font-medium underline">{{ __('تعديل بيانات المنشأة ←') }}</a>
+                    {{-- كل نقص سطر: الضغط يفتح نافذة المنشأة أو الفرع على الخانة نفسها، والحفظ يعود إلى هذه الصفحة --}}
+                    <div class="rounded-xl border border-amber-300 bg-amber-50 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                        <div class="px-3 pt-3 font-semibold">{{ __('أكمل بيانات البائع التي تطلبها الهيئة') }}</div>
+                        <ul class="mt-2 divide-y divide-amber-200 border-t border-amber-200 dark:divide-amber-900 dark:border-amber-900">
+                            @foreach ($miss as $m)
+                                <li>
+                                    @if ($isOwner)
+                                        <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                                            onclick='zatcaFix({{ json_encode($m["target"] === "branch" ? ["dlg-branch", $branch->formValues(true), route("manage.update", ["branch", $branch->id])] : ["dlg-est", $est->formValues(), route("manage.establishment")], JSON_HEX_APOS) }}, {{ json_encode($m['field']) }})'>
+                                            <span class="size-1.5 shrink-0 rounded-full bg-amber-500"></span>
+                                            <span class="flex-1">{{ $m['label'] }}</span>
+                                            <span class="text-xs text-amber-700 dark:text-amber-400">{{ $m['target'] === 'branch' ? __('بيانات الفرع') : __('بيانات المنشأة') }}</span>
+                                            <svg class="size-4 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+                                        </button>
+                                    @else
+                                        <div class="flex items-center gap-2 px-3 py-2"><span class="size-1.5 shrink-0 rounded-full bg-amber-500"></span><span class="flex-1">{{ $m['label'] }}</span><span class="text-xs">{{ $m['target'] === 'branch' ? __('بيانات الفرع') : __('بيانات المنشأة') }}</span></div>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                        @unless ($isOwner)<p class="border-t border-amber-200 px-3 py-2 text-xs dark:border-amber-900">{{ __('يكملها مالك المنشأة.') }}</p>@endunless
                     </div>
                 @endif
 
@@ -165,4 +183,17 @@
             </tbody>
         </table>
     </section>
+
+    @if ($isOwner)
+        @include('partials.est-dialog')
+        @include('partials.branch-dialog')
+        <script>
+            // يفتح نافذة الإكمال على تبويب الخانة الناقصة ويضع المؤشر فيها
+            function zatcaFix([id, values, url], field) {
+                openForm(id, values, url);
+                const dlg = document.getElementById(id), el = dlg.querySelector(`[name="${field}"]`);
+                if (el) { dlg.showTabOf?.(el); setTimeout(() => el.focus(), 50); }
+            }
+        </script>
+    @endif
 </x-layouts.app>
