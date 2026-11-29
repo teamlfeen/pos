@@ -120,7 +120,19 @@
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
-                <div class="mt-3"><label class="sr-only" for="note">{{ __('ملاحظة الفاتورة') }}</label><textarea id="note" rows="2" maxlength="500" class="input resize-none text-sm" placeholder="{{ __('ملاحظة على الفاتورة (تظهر في الطباعة)') }}"></textarea></div>
+                {{-- ملاحظة الفاتورة خلف زر: تُكتب في نافذة، وتظهر بعد الحفظ سطرًا صغيرًا للتعديل أو الحذف (القيمة في #note المخفي) --}}
+                <textarea id="note" hidden maxlength="500"></textarea>
+                <div class="mt-3">
+                    <button type="button" id="noteAdd" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
+                        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>{{ __('إضافة ملاحظة على الفاتورة') }}
+                    </button>
+                    <div id="noteShow" class="hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">
+                        <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                        <button type="button" id="noteText" class="min-w-0 flex-1 truncate text-start" title="{{ __('تعديل الملاحظة') }}"></button>
+                        <button type="button" id="noteEditBtn" class="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" aria-label="{{ __('تعديل الملاحظة') }}" title="{{ __('تعديل الملاحظة') }}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m16.9 4.6 2.5 2.5L8.5 18H6v-2.5L16.9 4.6z"/></svg></button>
+                        <button type="button" id="noteDel" class="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950" aria-label="{{ __('حذف الملاحظة') }}" title="{{ __('حذف الملاحظة') }}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
+                    </div>
+                </div>
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 <div class="mt-4 grid grid-cols-3 gap-2">
@@ -205,6 +217,15 @@
         </form>
     </dialog>
     @endcan
+
+    <dialog id="noteDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="noteTitle">
+        <form id="noteForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="noteTitle" class="text-lg font-bold">{{ __('ملاحظة الفاتورة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <textarea id="noteInput" rows="4" maxlength="500" class="input resize-none" placeholder="{{ __('مثل: التسليم غدًا، أو رقم طلب العميل') }}"></textarea>
+            <p class="text-xs text-slate-500">{{ __('تظهر في الفاتورة المطبوعة.') }}</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+        </form>
+    </dialog>
 
     <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
         <form id="clrForm" class="space-y-3">
@@ -876,8 +897,22 @@
             $('locDlg').close(); render();
         });
 
+        // ملاحظة الفاتورة: زر «إضافة» أو سطر الملاحظة المحفوظة
+        function syncNote() {
+            const v = $('note').value.trim();
+            $('noteAdd').hidden = !!v;
+            $('noteShow').classList.toggle('hidden', !v); $('noteShow').classList.toggle('flex', !!v);
+            $('noteText').textContent = v;
+        }
+        function editNote() { $('noteInput').value = $('note').value; $('noteDlg').showModal(); $('noteInput').focus(); }
+        $('noteAdd').addEventListener('click', editNote);
+        $('noteText').addEventListener('click', editNote);
+        $('noteEditBtn').addEventListener('click', editNote);
+        $('noteDel').addEventListener('click', () => { $('note').value = ''; syncNote(); });
+        $('noteForm').addEventListener('submit', (e) => { e.preventDefault(); $('note').value = $('noteInput').value.trim(); $('noteDlg').close(); syncNote(); });
+
         function render() {
-            reprice(); renderApproval(); renderGoal();
+            syncNote(); reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
             const compact = $('cartBox').clientWidth < 768; // عرض الصفّين (@max-3xl): بلا عناوين أعمدة، فالخصم يُكتب في خانته
