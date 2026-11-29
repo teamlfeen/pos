@@ -404,7 +404,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'البند 2 بكمية 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'زيادة البند 2 بمقدار 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -522,6 +522,7 @@
         // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
         const normCode = v => String(v ?? '').trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).toLowerCase();
         const codeHit = v => byCode[v] || byCode[normCode(v)];
+        const SHORT_QTY = /^\d{1,2}(?:[.,]\d{1,3})?$/; // خانة أو خانتان (مع كسر اختياري) = كمية
         const indexProduct = p => {
             byCode[p.sku] = {p, qty: 1};
             p.barcodes.forEach(b => byCode[b.code] = {p, qty: b.qty, price: b.price});
@@ -716,7 +717,7 @@
             .toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
             .replace(/\s+/g, ' ').trim();
         // نص البحث لكل صنف: الاسم والاسم الإنجليزي والرقم والباركودات والماركة والتصنيف والصنف الأب والوصف
-        const hay = p => p._h ??= fold([p.name, p.en, p.sku, ...p.barcodes.map(b => b.code), ...p.units.map(u => u.code), p.brand, p.category, p.group, p.variant, p.desc].filter(Boolean).join(' | '));
+        const hay = p => p._h ??= fold([p.name, p.en, p.sku, ...(p.barcodes || []).map(b => b.code), ...(p.units || []).map(u => u.code), p.brand, p.category, p.group, p.variant, p.desc].filter(Boolean).join(' | '));
         function searchList(q) {
             q = fold(q);
             if (!q) return [];
@@ -743,7 +744,10 @@
         function renderHits() {
             const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '').trim(), exact = codeHit(q);
             // الرمز الكامل (رقم الصنف أو الباركود) يظهر صنفه وحده، وEnter يضيفه
-            hitList = exact ? [exact.p] : searchList(q);
+            // رقم قصير والفاتورة فيها بنود = كمية، فلا قائمة بحث له
+            const qtyOnly = cart.length && (SHORT_QTY.test(normCode(raw)) || /^\d{1,3}\s*[*×xX]\s*(\d{1,2}(?:[.,]\d{1,3})?)?$/.test(normCode(raw)));
+            hitList = qtyOnly ? [] : exact ? [exact.p] : searchList(q);
+            if (qtyOnly) { $('hits').classList.add('hidden'); $('scan').setAttribute('aria-expanded', false); return; }
             hi = Math.min(hi, Math.max(0, hitList.length - 1));
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
             box.classList.toggle('hidden', !open); $('scan').setAttribute('aria-expanded', open);
@@ -1934,11 +1938,13 @@
             if (e.key !== 'Enter') return;
             e.preventDefault(); e.target.placeholder = SCAN_PH;
             let v = e.target.value.trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace('٫', '.'), times = 1;
-            const isQty = x => /^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !codeHit(x); // رقم قصير مو رمز صنف = كمية
+            // رقم بخانة أو خانتين = كمية دائمًا (حتى لو طابق رقم صنف)، والأطول كمية إذا لم يكن رمز صنف
+            const isQty = x => SHORT_QTY.test(x) || (/^\d{1,5}(?:[.,]\d{1,3})?$/.test(x) && !codeHit(x));
             // «رقم البند*» يختار البند، و«رقم البند*الكمية» يضبط كميته (لو الكمية مو رمز صنف)
             const ln = v.match(/^(\d{1,3})\s*[*×xX]\s*(.*)$/), li = ln ? +ln[1] - 1 : -1;
             if (ln && !ln[2] && cart.length) { if (!cart[li]) return flash(__('لا يوجد بند رقم :x — عدد البنود :y').replace(':x', ln[1]).replace(':y', cart.length)); curLine = cart[li]; e.target.value = ''; $('err').classList.add('hidden'); render(); e.target.placeholder = `${__('البند')} ${ln[1]}: ${curLine.name} — ${__('اكتب الكمية واضغط Enter')}`; return; }
-            if (ln && cart[li] && isQty(ln[2])) return setQty(cart[li], ln[2]);
+            // «رقم البند*الكمية» يزيد البند بالكمية (1*2 = البند الأول + 2)
+            if (ln && cart[li] && isQty(ln[2])) return setQty(cart[li], Math.round((cart[li].qty + +ln[2].replace(',', '.')) * 1000) / 1000);
             // رقم + Enter = كمية البند الحالي
             if (cart.length && isQty(v) && !scaleHit(v)) return setQty(cur(), v);
             // «3*باركود» أو «3×باركود» = نفس الصنف بكمية 3

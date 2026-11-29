@@ -51,6 +51,8 @@ class ProductSearchTest extends TestCase
         $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()
             ->assertSee('"en":"Car MP3 Player"', false)
             ->assertSee('"brand":"Pioneer"', false)
-            ->assertSee('words.every(w => hay(p).includes(w))', false);
+            ->assertSee('words.every(w => hay(p).includes(w))', false)
+            ->assertSee('const SHORT_QTY = /^\\d{1,2}', false) // رقم بخانة أو خانتين = كمية
+            ->assertSee('زيادة البند 2 بمقدار 5');
     }
 }
