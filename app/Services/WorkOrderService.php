@@ -66,7 +66,7 @@ class WorkOrderService
             if ($order->invoice_request_id && $order->invoiceRequest?->status !== 'cancelled' && $order->invoiceRequest?->status !== 'rejected') {
                 throw ValidationException::withMessages(['items' => __('أُرسل طلب الفاتورة — ألغِه من «طلبات الفواتير» قبل تعديل القطع والأجور.')]);
             }
-            $fields['items'] = $this->items($user, $data['items'] ?? []);
+            $fields['items'] = $this->markAdded($order, $this->items($user, $data['items'] ?? []));
         }
         $order->update($fields);
 
@@ -86,8 +86,9 @@ class WorkOrderService
         }
         $order->update(['status' => $status] + match ($status) {
             'ready' => ['ready_at' => now()],
+            'in_progress' => ['ready_at' => null, 'started_at' => $order->started_at ?? now()],
             'delivered' => ['delivered_at' => now()],
-            'new', 'in_progress' => ['ready_at' => null],
+            'new' => ['ready_at' => null],
             default => [],
         });
 
@@ -105,9 +106,14 @@ class WorkOrderService
         }
         $register = CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->findOrFail($registerId);
 
-        return DB::transaction(function () use ($order, $register, $user) {
+        // السعر يُثبَّت من الأمر (السعر المكتوب أو سعر الصنف الآن)، فإجمالي الفاتورة = إجمالي الأمر بلا عروض تلقائية
+        $order->loadMissing('establishment');
+        $prices = array_column($order->costing()['lines'], 'price');
+        $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items, array_keys($order->items));
+
+        return DB::transaction(function () use ($order, $register, $user, $items) {
             $req = $this->requests->submit($register, [
-                'party_id' => $order->party_id, 'items' => $order->items,
+                'party_id' => $order->party_id, 'items' => $items,
                 'notes' => mb_substr(trim('أمر شغل '.$order->number.' — '.$order->item.($order->identifier ? ' ('.$order->identifier.')' : '')), 0, 500),
             ], $user, true);
             $order->update(['invoice_request_id' => $req->id]);
@@ -233,6 +239,23 @@ class WorkOrderService
 
             return $row;
         }, $items);
+    }
+
+    /**
+     * البند الجديد بعد بدء العمل يُوسم added_at (قطعة أو عمل أُضيف أثناء العمل)، والبند الموجود يحتفظ بوسمه.
+     * التطابق بالصنف والوحدة.
+     */
+    private function markAdded(WorkOrder $order, array $rows): array
+    {
+        $old = collect($order->items ?? [])->keyBy(fn ($i) => $i['product_id'].':'.($i['unit_id'] ?? ''));
+        $working = $order->status !== 'new';
+
+        return array_map(function ($r) use ($old, $working) {
+            $prev = $old[$r['product_id'].':'.($r['unit_id'] ?? '')] ?? null;
+            $at = $prev ? ($prev['added_at'] ?? null) : ($working ? now()->toIso8601String() : null);
+
+            return $at ? $r + ['added_at' => $at] : $r;
+        }, $rows);
     }
 
     private function technician(User $user, $id): ?int

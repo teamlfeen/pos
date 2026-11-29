@@ -77,6 +77,57 @@ class WorkOrderTest extends TestCase
         $this->get(route('work-orders.index'))->assertRedirect();
     }
 
+    public function test_invoice_carries_the_work_order_as_a_main_line_with_its_parts_and_labour(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
+        $part = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('is_active', true)->where('price', '>', 0)->first();
+        $labour = Product::create(['establishment_id' => $owner->establishment_id, 'sku' => 'LAB-T1', 'name' => 'أجرة فحص وإصلاح', 'type' => 'service', 'price' => 0, 'cost' => 0, 'is_active' => true]);
+
+        $this->actingAs($owner)->post(route('work-orders.store'), [
+            'branch_id' => $register->branch_id, 'customer_name' => 'سالم', 'item' => 'كامري 2020', 'identifier' => 'أ ب ج 1234', 'kind' => 'vehicle',
+            'problem' => 'صوت في الفرامل', 'estimate' => 300, 'tasks' => [['type' => 'repair', 'text' => 'تغيير فحمات الأمام']],
+            'items' => [['product_id' => $labour->id, 'quantity' => 1, 'price' => 150]],
+        ])->assertRedirect();
+        $wo = WorkOrder::firstOrFail();
+        $this->post(route('work-orders.status', $wo), ['status' => 'in_progress'])->assertSessionHasNoErrors();
+        $this->assertNotNull($wo->fresh()->started_at);
+
+        // قطعة غيار أُضيفت أثناء العمل: تُوسم، والأجرة الأصلية لا تُوسم
+        $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => [['product_id' => $labour->id, 'quantity' => 1, 'price' => 150], ['product_id' => $part->id, 'quantity' => 2]]])->assertSessionHasNoErrors();
+        $items = $wo->fresh()->items;
+        $this->assertArrayNotHasKey('added_at', $items[0]);
+        $this->assertArrayHasKey('added_at', $items[1]);
+
+        $cost = $wo->fresh()->costing();
+        $this->assertCount(2, $cost['lines']);
+        $this->assertEqualsWithDelta($cost['total'], $cost['parts'] + $cost['services'], 0.01);
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('بنود أمر الشغل')->assertSee('أُضيف أثناء العمل')->assertSee('الملخص المالي')->assertSee('السجل الزمني')->assertSee('بدأ العمل');
+
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasNoErrors();
+        $req = $wo->fresh()->invoiceRequest;
+        $id = $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $req), ['payments' => [['method' => 'cash', 'amount' => 100000]]])->assertCreated()->json('id');
+        $invoice = \App\Models\Invoice::with('items')->findOrFail($id);
+
+        // الفاتورة: الأمر سطر رئيسي (meta) وتحته البنود، والإجمالي = إجمالي الأمر، والقطع خُصمت من المخزون
+        $this->assertSame($wo->number, $invoice->workOrder()['number']);
+        $this->assertSame('تغيير فحمات الأمام', $invoice->workOrder()['tasks'][0]['text']);
+        $this->assertSame([$labour->id], $invoice->workOrder()['labour']);
+        $this->assertNull($invoice->notes); // الأمر سطر رئيسي فلا يتكرر في الملاحظة
+        $this->assertCount(2, $invoice->items);
+        $this->assertEqualsWithDelta($cost['total'], (float) $invoice->total, 0.01);
+        $this->assertEqualsWithDelta(-2, (float) \App\Models\StockMovement::where('product_id', $part->id)->where('source_type', $invoice->getMorphClass())->where('source_id', $invoice->id)->sum('quantity'), 0.001);
+
+        $this->actingAs($owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('أمر شغل')->assertSee($wo->number);
+        foreach (['a4', 'thermal'] as $f) {
+            $this->get(route('invoices.print', [$invoice, 'format' => $f]))->assertOk()->assertSee('أمر شغل')->assertSee($wo->number)->assertSee('كامري 2020');
+        }
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee($invoice->number)->assertSee('صدرت الفاتورة');
+        $this->artisan('accounting:check', ['establishment' => $owner->establishment_id])->assertExitCode(0);
+    }
+
     public function test_other_establishment_cannot_open_the_order(): void
     {
         $this->seed(DatabaseSeeder::class);

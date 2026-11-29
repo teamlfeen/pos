@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Notifications\StaffUpdate;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
@@ -59,13 +60,15 @@ class InvoiceRequestService
             if ($locked->status !== 'pending') {
                 throw ValidationException::withMessages(['request' => __('الطلب تمت معالجته مسبقًا.')]);
             }
+            // طلب من أمر شغل: الفاتورة تحمل الأمر سطرًا رئيسيًا وتحته بنوده (invoices.meta.work_order)
+            $work = WorkOrder::where('invoice_request_id', $locked->id)->first();
             $invoice = $this->sales->create($locked->cashRegister, [
                 'party_id' => $overrides['party_id'] ?? $locked->party_id,
                 'type' => $overrides['type'] ?? 'simplified',
                 'items' => array_map(fn ($i) => isset($overrides['serials'][(int) $i['product_id']]) ? $i + ['serials' => $overrides['serials'][(int) $i['product_id']]] : $i, $locked->items),
                 'payments' => $payments,
-                'notes' => $locked->notes,
-            ], $cashier, ['invoice_request_id' => $locked->id]);
+                'notes' => $work ? null : $locked->notes, // أمر الشغل يظهر سطرًا رئيسيًا فلا يتكرر في الملاحظة
+            ], $cashier, ['invoice_request_id' => $locked->id] + ($work ? ['meta' => ['work_order' => $work->invoiceMeta()]] : []));
 
             $locked->update(['status' => 'accepted', 'processed_by' => $cashier->id, 'processed_at' => now(), 'invoice_id' => $invoice->id]);
             StaffUpdate::send($locked->requester, $cashier, new StaffUpdate('invoice_request.accepted', 'تم تحصيل طلب الفاتورة '.$locked->number,

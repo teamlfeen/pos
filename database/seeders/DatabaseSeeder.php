@@ -236,6 +236,7 @@ class DatabaseSeeder extends Seeder
             $this->seedBundles($est, $cashier);
             $this->seedGiftCards($est, $owner, $cashier);
             $this->seedOnlineStore($est, $cashier);
+            $this->seedWorkOrders($est, $owner, $cashier);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -1301,6 +1302,35 @@ class DatabaseSeeder extends Seeder
         $service->sell($register, ['amount' => 200, 'quantity' => 4, 'method' => 'transfer', 'financial_account_id' => FinancialAccount::where('establishment_id', $est->id)->where('type', 'bank')->value('id'),
             'reference' => 'TRX-55120', 'party_id' => $company?->id, 'message' => 'هدية الموظفين المتميزين'], $cashier);
         $service->issuePromo($est, null, ['amount' => 50, 'quantity' => 3, 'note' => 'حملة افتتاح الفرع', 'expires_on' => now(config('app.display_timezone'))->addDays(20)->toDateString()], $owner);
+    }
+
+    /** أوامر شغل: واحد قيد العمل بأجرة وقطعة أُضيفت أثناء العمل، وواحد فُوتر من الصندوق (الأمر سطر رئيسي وتحته بنوده) */
+    private function seedWorkOrders(Establishment $est, User $owner, User $cashier): void
+    {
+        $register = CashRegister::whereHas('openSession')->where('branch_id', $cashier->branchIds()->first())->first();
+        $parts = Product::where('establishment_id', $est->id)->where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->where('price', '>', 0)
+            ->whereIn('id', DB::table('stock_levels')->where('location_id', $register?->location_id)->where('quantity', '>=', 3)->pluck('product_id'))->take(2)->get();
+        if (! $register || $parts->count() < 2) {
+            return;
+        }
+        $labour = Product::create(['establishment_id' => $est->id, 'sku' => 'SRV-LAB', 'name' => 'أجرة الفحص والإصلاح', 'type' => 'service', 'price' => 0, 'cost' => 0, 'is_active' => true]);
+        $wo = app(\App\Services\WorkOrderService::class);
+        $line = fn ($p, $q = 1, $price = null) => ['product_id' => $p->id, 'quantity' => $q] + ($price ? ['price' => $price] : []);
+
+        $a = $wo->create(['branch_id' => $register->branch_id, 'kind' => 'vehicle', 'customer_name' => 'سالم العتيبي', 'customer_phone' => '0551112233', 'item' => 'تويوتا كامري 2020', 'identifier' => 'أ ب ج 1234',
+            'problem' => 'صوت عند الضغط على الفرامل، وتنبيه الزيت.', 'estimate' => 350, 'promised_on' => now(config('app.display_timezone'))->addDay()->toDateString(), 'technician_id' => $owner->id,
+            'tasks' => [['type' => 'fault', 'text' => 'فحص نظام الفرامل'], ['type' => 'repair', 'text' => 'تغيير فحمات الأمام'], ['type' => 'maintenance', 'text' => 'تغيير الزيت والفلتر']],
+            'items' => [$line($labour, 1, 180)]], $owner);
+        $wo->setStatus($a, 'in_progress', $owner);
+        $wo->update($a, ['items' => [$line($labour, 1, 180), $line($parts[0], 2)]], $owner);
+
+        $b = $wo->create(['branch_id' => $register->branch_id, 'kind' => 'device', 'customer_name' => 'هند الشهري', 'customer_phone' => '0554445566', 'item' => 'سامسونج S23', 'identifier' => '356789104455221',
+            'problem' => 'الجهاز لا يشحن.', 'estimate' => 120, 'technician_id' => $owner->id, 'tasks' => [['type' => 'repair', 'text' => 'تغيير منفذ الشحن']], 'items' => [$line($labour, 1, 90)]], $owner);
+        $wo->setStatus($b, 'in_progress', $owner);
+        $wo->update($b, ['report' => 'استُبدل منفذ الشحن، واختُبر الشحن السريع.', 'items' => [$line($labour, 1, 90), $line($parts[1], 1)]], $owner);
+        $wo->setStatus($b, 'ready', $owner);
+        $req = $wo->requestInvoice($b, $register->id, $owner);
+        app(\App\Services\InvoiceRequestService::class)->accept($req, [['method' => 'cash', 'amount' => 100000]], $cashier);
     }
 
     /** متجر الفرع الرئيسي + طلبات بكل الحالات */

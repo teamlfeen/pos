@@ -699,7 +699,7 @@ const autoCols = () => {
     });
 };
 const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]').forEach((table) => {
-    if (table.dataset.colsReady || !table.tHead) return;
+    if (table.dataset.colsReady || !table.tHead || table.dataset.cols === 'off') return; // off = جدول مستثنى
     table.dataset.colsReady = '1';
     const key = table.dataset.cols;
     const heads = [...table.tHead.rows[0].cells];

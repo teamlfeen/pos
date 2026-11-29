@@ -78,7 +78,7 @@ class WorkOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'tasks' => 'array', 'intake' => 'array', 'estimate' => 'decimal:2', 'promised_on' => 'date', 'ready_at' => 'datetime', 'delivered_at' => 'datetime',
+        return ['items' => 'array', 'tasks' => 'array', 'intake' => 'array', 'estimate' => 'decimal:2', 'promised_on' => 'date', 'started_at' => 'datetime', 'ready_at' => 'datetime', 'delivered_at' => 'datetime',
             'upload_expires_at' => 'datetime', 'approved_at' => 'datetime'];
     }
 
@@ -106,6 +106,69 @@ class WorkOrder extends Model
     public function identifierLabel(): string
     {
         return __(match ($this->kind) { 'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', default => 'الرقم المميز' });
+    }
+
+    /**
+     * بنود الأمر محسوبة كما ستصدر في الفاتورة: السعر المثبت أو سعر الصنف في الفرع، والخصم، والضريبة حسب الصنف والمنشأة.
+     *
+     * @return array{lines: list<array>, net: float, vat: float, total: float, parts: float, services: float}
+     */
+    public function costing(): array
+    {
+        $rows = $this->items ?? [];
+        $est = $this->establishment;
+        $products = $rows ? Product::with('units', 'branchPrices', 'taxRate')->whereIn('id', array_column($rows, 'product_id'))->get()->keyBy('id') : collect();
+        $lines = [];
+        foreach ($rows as $i) {
+            $p = $products[$i['product_id']] ?? null;
+            if (! $p) {
+                continue;
+            }
+            $unit = $p->units->firstWhere('id', $i['unit_id'] ?? null);
+            $price = isset($i['price']) ? (float) $i['price'] : $p->salePrice($unit, $this->branch_id);
+            $tax = \App\Services\Tax::forSale($p, $est);
+            $calc = \App\Services\Pricing::line((float) $i['quantity'], $price, (float) ($i['discount'] ?? 0), $tax['vat_rate'], (bool) $est->prices_include_vat);
+            $lines[] = [
+                'product_id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'part' => $p->isStocked() || $p->isBundle(), 'added' => ! empty($i['added_at']),
+                'quantity' => (float) $i['quantity'], 'unit' => $unit?->name ?? Product::unitLabel($p->unit), 'price' => $price,
+                'discount' => (float) ($i['discount'] ?? 0), 'net' => $calc['net'], 'vat' => $calc['vat'], 'vat_rate' => (float) $tax['vat_rate'], 'total' => $calc['line_total'],
+            ];
+        }
+        $sum = fn ($k, $f = null) => round(array_sum(array_column($f ? array_filter($lines, $f) : $lines, $k)), 2);
+
+        return ['lines' => $lines, 'net' => $sum('net'), 'vat' => $sum('vat'), 'total' => $sum('total'),
+            'parts' => $sum('total', fn ($l) => $l['part']), 'services' => $sum('total', fn ($l) => ! $l['part'])];
+    }
+
+    /** ما يُحفظ في الفاتورة (invoices.meta.work_order): الأمر سطرًا رئيسيًا بقيمته، وتحته بنوده */
+    public function invoiceMeta(): array
+    {
+        return [
+            'id' => $this->id, 'public_id' => $this->public_id, 'number' => $this->number, 'item' => $this->item,
+            'identifier' => $this->identifier, 'identifier_label' => $this->identifierLabel(),
+            'tasks' => array_map(fn ($t) => ['type' => __(self::TASK_TYPES[$t['type']] ?? 'أخرى'), 'text' => $t['text']], $this->tasks ?? []),
+            // الأعمال (أصناف غير مخزنية) لتمييزها عن قطع الغيار في الفاتورة
+            'labour' => array_values(array_unique(array_column(array_filter($this->costing()['lines'], fn ($l) => ! $l['part']), 'product_id'))),
+        ];
+    }
+
+    /** السجل الزمني للأمر من أوقاته المحفوظة (الأقدم أولًا) */
+    public function timeline(): array
+    {
+        $req = $this->invoiceRequest;
+        $inv = $req?->invoice;
+        $events = array_filter([
+            [$this->created_at, __('استُلم وفُتح الأمر'), $this->user?->name],
+            $this->approved_at ? [$this->approved_at, __('وقّع العميل على الموافقة'), $this->approved_name] : null,
+            $this->started_at ? [$this->started_at, __('بدأ العمل'), $this->technician?->name] : null,
+            $req ? [$req->created_at, __('أُرسل طلب الفاتورة :number', ['number' => $req->number]), null] : null,
+            $this->ready_at ? [$this->ready_at, __('صار جاهزًا للتسليم'), null] : null,
+            $inv ? [$inv->issued_at ?? $inv->created_at, __('صدرت الفاتورة :number', ['number' => $inv->number]), null] : null,
+            $this->delivered_at ? [$this->delivered_at, __('سُلّم للعميل'), null] : null,
+        ]);
+        usort($events, fn ($a, $b) => $a[0] <=> $b[0]);
+
+        return array_map(fn ($e) => ['at' => $e[0], 'text' => $e[1], 'by' => $e[2]], $events);
     }
 
     /** إجمالي البنود التقريبي (السعر المثبت أو سعر الصنف) */

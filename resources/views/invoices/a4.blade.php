@@ -66,6 +66,10 @@
     .items td { padding: 6px 6px; border-bottom: 1px solid #e4e4e7; }
     .items tr.alt td { background: #fafafa; }
     .items .sub { color: #71717a; font-size: 9.5px; }
+    .items tr.wo td { background: #f4f4f5; border-top: 1.5px solid #18181b; }
+    .items tr.wo-sub td { font-size: 10px; }
+    .items td.wo-name { padding-right: 18px; }
+    .items .tag { border: 1px solid #a1a1aa; border-radius: 3px; padding: 0 3px; font-size: 8.5px; color: #52525b; }
 
     /* الإجماليات */
     .tot td { padding: 4px 10px; }

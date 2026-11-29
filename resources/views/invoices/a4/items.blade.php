@@ -16,10 +16,31 @@
         </tr>
         </thead>
         <tbody>
-        @foreach ($invoice->items as $i => $item)
-            <tr @class(['alt' => $i % 2])>
-                @if ($on('row_number'))<td class="muted">{{ $i + 1 }}</td>@endif
+        @php $wo = $invoice->workOrder(); @endphp
+        @if ($wo)
+            {{-- أمر الشغل سطر رئيسي بقيمته الإجمالية، وتحته بنوده (القطع والأعمال) --}}
+            <tr class="wo">
+                @if ($on('row_number'))<td class="muted">1</td>@endif
                 <td>
+                    <b>أمر شغل <span class="mono">{{ $wo['number'] }}</span> — {{ $wo['item'] }}</b>
+                    @if ($wo['identifier'])<div class="sub" style="text-align:right">{{ $wo['identifier_label'] }}: <span dir="ltr">{{ $wo['identifier'] }}</span></div>@endif
+                    @foreach ($wo['tasks'] as $t)<div class="sub" style="text-align:right">• {{ $t['type'] }}: {{ $t['text'] }}</div>@endforeach
+                </td>
+                <td class="num">1</td>
+                <td class="num">{{ V::money($invoice->items->sum(fn ($x) => (float) $x->line_total - (float) $x->vat)) }}</td>
+                @if ($on('col_discount'))<td class="num">{{ V::money($invoice->items->sum('discount')) }}</td>@endif
+                @unless ($taxFree)
+                <td class="num">{{ V::money($invoice->items->sum(fn ($x) => (float) $x->line_total - (float) $x->vat)) }}</td>
+                <td class="num">{{ V::money($invoice->items->sum('vat')) }}</td>
+                @endunless
+                <td class="num"><b>{{ V::money($invoice->items->sum('line_total')) }}</b></td>
+            </tr>
+        @endif
+        @foreach ($invoice->items as $i => $item)
+            <tr @class(['alt' => ! $wo && $i % 2, 'wo-sub' => $wo])>
+                @if ($on('row_number'))<td class="muted">{{ $wo ? '1.'.($i + 1) : $i + 1 }}</td>@endif
+                <td @class(['wo-name' => $wo])>
+                    @if ($wo)<span class="muted">↲</span> <span class="tag">{{ in_array($item->product_id, $wo['labour'] ?? [], true) ? 'عمل' : 'قطعة' }}</span>@endif
                     <b>{{ $item->name }}</b>
                     @if ($item->modifiers)<div class="sub" style="text-align:right">+ {{ $item->modifiersText() }}</div>@endif
                     @if ($item->description)<div class="sub" style="text-align:right">{!! nl2br(e($item->description)) !!}</div>@endif

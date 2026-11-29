@@ -97,6 +97,20 @@
                 @endif
                 <table class="table">
                     <thead><tr><th>{{ __('الصنف') }}</th><th>{{ __('الكمية') }}</th><th>{{ $taxFree ? __('السعر') : __('السعر قبل الضريبة') }}</th><th>{{ __('الخصم') }}</th>@unless ($taxFree)<th>{{ __('الضريبة') }}</th>@endunless<th class="text-end">{{ __('الإجمالي') }}</th>@if ($isSale)<th>{{ __('مُرتجع') }}</th>@endif</tr></thead>
+                    @if ($wo = $invoice->workOrder())
+                        {{-- أمر الشغل سطر رئيسي بقيمته، وتحته بنوده --}}
+                        <tbody><tr class="bg-slate-50 dark:bg-slate-800/50">
+                            <td class="min-w-56"><div class="font-semibold">{{ __('أمر شغل') }} <a class="hover:underline" dir="ltr" href="{{ route('work-orders.show', $wo['public_id'] ?? $wo['id']) }}">{{ $wo['number'] }}</a> — {{ $wo['item'] }}</div>
+                                @if ($wo['identifier'])<div class="text-xs text-slate-500">{{ $wo['identifier_label'] }}: <bdi dir="ltr">{{ $wo['identifier'] }}</bdi></div>@endif
+                                @foreach ($wo['tasks'] as $t)<div class="text-xs text-slate-500">• {{ $t['type'] }}: {{ $t['text'] }}</div>@endforeach</td>
+                            <td class="tabular-nums">1</td>
+                            <td class="tabular-nums">{{ V::money($invoice->items->sum(fn ($x) => (float) $x->line_total - (float) $x->vat)) }}</td>
+                            <td class="tabular-nums">{{ V::money($invoice->items->sum('discount')) }}</td>
+                            @unless ($taxFree)<td class="tabular-nums">{{ V::money($invoice->items->sum('vat')) }}</td>@endunless
+                            <td class="text-end font-bold tabular-nums">{{ V::money($invoice->items->sum('line_total')) }}</td>
+                            @if ($isSale)<td></td>@endif
+                        </tr></tbody>
+                    @endif
                     @foreach ($grouped ? $order : [null] as $placeId)
                     @php $rows = $placeId === null ? $invoice->items : ($byPlace[$placeId] ?? collect()); @endphp
                     @continue($rows->isEmpty())
@@ -141,8 +155,8 @@
                         </tr>
                     @endif
                     @foreach ($rows as $item)
-                        <tr>
-                            <td class="min-w-56">{{ $item->name }}@if ($item->modifiers)<div class="text-xs font-medium">+ {{ $item->modifiersText() }}</div>@endif @if ($item->description)<div class="max-w-md whitespace-pre-line text-xs text-slate-500">{{ $item->description }}</div>@endif @if ($item->location && ! $grouped)<div class="text-xs text-slate-500">📦 {{ __('يُصرف من :place', ['place' => $item->location->name.($item->location->branch?->name ? ' · '.$item->location->branch->name : '')]) }}</div>@endif @if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
+                        <tr @class(['text-sm' => $wo])>
+                            <td class="min-w-56 {{ $wo ? 'ps-6' : '' }}">@if ($wo)<span class="text-slate-400">↲</span> <span class="badge !px-1.5 !py-0 text-[11px]">{{ in_array($item->product_id, $wo['labour'] ?? [], true) ? __('عمل') : __('قطعة') }}</span> @endif{{ $item->name }}@if ($item->modifiers)<div class="text-xs font-medium">+ {{ $item->modifiersText() }}</div>@endif @if ($item->description)<div class="max-w-md whitespace-pre-line text-xs text-slate-500">{{ $item->description }}</div>@endif @if ($item->location && ! $grouped)<div class="text-xs text-slate-500">📦 {{ __('يُصرف من :place', ['place' => $item->location->name.($item->location->branch?->name ? ' · '.$item->location->branch->name : '')]) }}</div>@endif @if ($item->serials)<div class="flex flex-wrap gap-1 py-0.5" dir="ltr">@foreach ($item->serials as $sn)<a href="{{ route('serials.show', ['serial' => $sn]) }}" class="badge font-mono hover:underline">{{ $sn }}</a>@endforeach</div>@endif @if ($item->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $item->promotion_name }} · −{{ V::money($item->promotion_discount) }}</div>@endif @if ($invoice->kind === 'sale' && $item->hasWarranty())<div class="text-xs text-slate-500">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif @if ($item->warranty_by === 'agent' && $item->warrantyAgent) · {{ $item->warrantyAgent->contactLine() }}@endif</div>@endif</td>
                             <td class="tabular-nums whitespace-nowrap">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
                             <td class="tabular-nums">{{ V::money($item->unit_price) }}</td>
                             <td class="tabular-nums">{{ V::money($item->discount) }}</td>

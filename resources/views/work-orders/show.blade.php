@@ -23,8 +23,29 @@
         @endif
     </x-slot:actions>
 
-    {{-- مراحل الأمر --}}
-    <div class="card mb-4 !p-4">
+    {{-- رأس الأمر: الرقم والحالة، والعميل والمركبة، والفني والموعد، ثم المراحل --}}
+    <div class="card mb-4 !p-0 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span @class(['badge', 'badge-good' => in_array($order->status, ['ready', 'delivered'], true), 'badge-warn' => $order->status === 'in_progress', 'badge-bad' => $order->status === 'cancelled'])>{{ __($st[$order->status]) }}</span>
+                    @if ($order->queue_no)<span class="badge">{{ __('الدور :n', ['n' => $order->queue_no]) }}</span>@endif
+                    @if ($order->approved_at)<span class="badge badge-good">✓ {{ __('موافقة العميل') }}</span>@endif</div>
+                <div class="mt-1 text-sm text-slate-500">{{ __('استلمه :user في :date · :branch', ['user' => $order->user->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}@if ($order->location) · {{ $order->location->name }}@endif</div>
+            </div>
+            <div class="text-end">
+                <div class="text-xs text-slate-500">{{ __('إجمالي الأمر') }}</div>
+                <div class="text-2xl font-bold tabular-nums">{{ number_format($cost['total'], 2) }} <x-sar class="text-[0.6em] opacity-70" /></div>
+            </div>
+        </div>
+        <dl class="grid gap-x-6 gap-y-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('العميل') }}</dt><dd class="font-semibold">@if ($order->party)<a class="hover:underline" href="{{ route('parties.show', $order->party) }}">{{ $order->party->name }}</a>@else{{ $order->customerLabel() }}@endif</dd>@if ($phone)<dd class="text-sm text-slate-500" dir="ltr">{{ $phone }}</dd>@endif</div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __(\App\Models\WorkOrder::KINDS[$order->kind] ?? 'عام') }}</dt><dd class="font-semibold">{{ $order->item }}</dd>@if ($order->identifier)<dd class="text-sm text-slate-500" dir="auto">{{ $order->identifierLabel() }}: {{ $order->identifier }}</dd>@endif</div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الفني') }}</dt><dd class="font-semibold">{{ $order->technician?->name ?? '—' }}</dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('موعد التسليم المتوقع') }}</dt><dd class="font-semibold tabular-nums">{{ $order->promised_on?->format('Y-m-d') ?? '—' }}</dd></div>
+            <div class="sm:col-span-2 lg:col-span-4"><dt class="text-xs text-slate-500">{{ __('طلب العميل كما وصفه') }}</dt><dd class="whitespace-pre-line">{{ $order->problem }}</dd></div>
+        </dl>
+        <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         @if ($order->status === 'cancelled')
             <div class="flex items-center gap-2 text-rose-600"><span class="badge badge-bad">{{ __('ملغي') }}</span> {{ __('أُلغي هذا الأمر.') }}</div>
         @else
@@ -33,6 +54,7 @@
                     <li class="flex flex-col items-center gap-1.5">
                         <span @class(['grid size-8 place-items-center rounded-full border-2 font-bold tabular-nums', 'border-brand-600 bg-brand-600 text-on-brand' => $i <= $cur, 'border-slate-300 text-slate-400 dark:border-slate-600' => $i > $cur])>{{ $i < $cur ? '✓' : $i + 1 }}</span>
                         <span @class(['font-semibold' => $i === $cur, 'text-slate-500' => $i !== $cur])>{{ __($st[$s]) }}</span>
+                        @if ($s === 'in_progress' && $order->started_at)<span class="text-[11px] text-slate-400">{{ $order->started_at->timezone($tz)->format('m-d H:i') }}</span>@endif
                         @if ($s === 'ready' && $order->ready_at)<span class="text-[11px] text-slate-400">{{ $order->ready_at->timezone($tz)->format('m-d H:i') }}</span>@endif
                         @if ($s === 'delivered' && $order->delivered_at)<span class="text-[11px] text-slate-400">{{ $order->delivered_at->timezone($tz)->format('m-d H:i') }}</span>@endif
                     </li>
@@ -44,23 +66,53 @@
                 @foreach (\App\Models\WorkOrder::NEXT[$order->status] as $n)
                     <form method="POST" action="{{ route('work-orders.status', $order) }}" @if ($n === 'cancelled') onsubmit="return confirm('{{ __('إلغاء أمر الشغل؟') }}')" @endif>
                         @csrf <input type="hidden" name="status" value="{{ $n }}">
-                        <button @class(['btn', 'btn-primary' => in_array($n, ['in_progress', 'ready', 'delivered'], true), 'btn-ghost' => ! in_array($n, ['in_progress', 'ready', 'delivered'], true), '!text-rose-600' => $n === 'cancelled'])>{{ $btnLabel[$n] }}</button>
+                        <button @class(['btn', 'btn-primary' => in_array($n, ['in_progress', 'ready', 'delivered'], true), 'btn-ghost' => ! in_array($n, ['in_progress', 'ready', 'delivered'], true), '!text-rose-600' => $n === 'cancelled'])>{{ $order->status === 'ready' && $n === 'in_progress' ? __('إرجاع إلى قيد العمل') : $btnLabel[$n] }}</button>
                     </form>
                 @endforeach
             </div>
         @endif
         @error('status')<p class="mt-2 text-center text-sm text-rose-600">{{ $message }}</p>@enderror
         @error('report')<p class="mt-2 text-center text-sm text-rose-600">{{ $message }}</p>@enderror
+        </div>
     </div>
 
     <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="min-w-0 space-y-4">
-            {{-- البيانات --}}
-            <div class="card grid gap-4 sm:grid-cols-2">
-                <div><div class="text-xs text-slate-500">{{ __('العميل') }}</div><div class="font-semibold">@if ($order->party)<a class="hover:underline" href="{{ route('parties.show', $order->party) }}">{{ $order->party->name }}</a>@else{{ $order->customerLabel() }}@endif</div>@if ($phone)<div class="text-sm text-slate-500" dir="ltr">{{ $phone }}</div>@endif</div>
-                <div><div class="text-xs text-slate-500">{{ __(\App\Models\WorkOrder::KINDS[$order->kind] ?? 'عام') }}@if ($order->location) · {{ $order->location->name }}@endif @if ($order->queue_no) · {{ __('الدور :n', ['n' => $order->queue_no]) }}@endif</div><div class="font-semibold">{{ $order->item }}</div>@if ($order->identifier)<div class="text-sm text-slate-500" dir="auto">{{ $order->identifierLabel() }}: {{ $order->identifier }}</div>@endif</div>
-                <div class="sm:col-span-2"><div class="text-xs text-slate-500">{{ __('طلب العميل كما وصفه') }}</div><div class="whitespace-pre-line">{{ $order->problem }}</div></div>
-                <div class="text-sm text-slate-500 sm:col-span-2">{{ __('استلمه :user في :date · :branch', ['user' => $order->user->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}</div>
+            {{-- بنود الأمر كما ستصدر في الفاتورة: القطع والأعمال بالكمية والسعر والضريبة --}}
+            <div class="card !p-0 overflow-hidden" id="lines">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+                    <div><div class="font-bold">{{ __('بنود أمر الشغل') }}</div><div class="text-xs text-slate-500">{{ __('تُرحَّل كلها إلى الفاتورة تحت أمر الشغل سطرًا رئيسيًا بقيمته.') }}</div></div>
+                    @unless ($locked)<button type="button" class="btn btn-ghost" onclick="woEdit(true)">{{ $order->items ? __('تعديل البنود') : '+ '.__('قطعة أو خدمة') }}</button>@endunless
+                </div>
+                @if ($cost['lines'])
+                <div class="overflow-x-auto">
+                <table class="table" data-cols="off">
+                    <thead><tr><th>{{ __('البند') }}</th><th>{{ __('الكمية') }}</th><th>{{ __('السعر') }}</th><th>{{ __('الخصم') }}</th>@if ($cost['vat'] > 0)<th>{{ __('الضريبة') }}</th>@endif<th class="text-end">{{ __('الإجمالي') }}</th></tr></thead>
+                    <tbody>
+                    @foreach ($cost['lines'] as $l)
+                        <tr>
+                            <td class="min-w-52"><span @class(['badge !px-1.5 !py-0 text-[11px]', 'badge-warn' => ! $l['part']])>{{ $l['part'] ? __('قطعة') : __('عمل') }}</span> <span class="font-medium">{{ $l['name'] }}</span>
+                                @if ($l['added'])<span class="ms-1 text-[11px] text-amber-700 dark:text-amber-400">{{ __('أُضيف أثناء العمل') }}</span>@endif
+                                @if ($l['sku'])<div class="text-xs text-slate-500" dir="ltr">{{ $l['sku'] }}</div>@endif</td>
+                            <td class="tabular-nums whitespace-nowrap">{{ rtrim(rtrim(number_format($l['quantity'], 3, '.', ''), '0'), '.') }} <span class="text-xs text-slate-500">{{ $l['unit'] }}</span></td>
+                            <td class="tabular-nums">{{ number_format($l['price'], 2) }}</td>
+                            <td class="tabular-nums">{{ $l['discount'] > 0 ? number_format($l['discount'], 2) : '—' }}</td>
+                            @if ($cost['vat'] > 0)<td class="tabular-nums">{{ number_format($l['vat'], 2) }} <span class="text-[11px] text-slate-400">{{ $l['vat_rate'] + 0 }}%</span></td>@endif
+                            <td class="text-end font-semibold tabular-nums">{{ number_format($l['total'], 2) }}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                    <tfoot class="text-sm">
+                        <tr><td colspan="{{ $cost['vat'] > 0 ? 5 : 4 }}" class="text-slate-500">{{ __('الإجمالي قبل الضريبة') }}</td><td class="text-end tabular-nums">{{ number_format($cost['net'], 2) }}</td></tr>
+                        @if ($cost['vat'] > 0)<tr><td colspan="5" class="text-slate-500">{{ __('ضريبة القيمة المضافة') }}</td><td class="text-end tabular-nums">{{ number_format($cost['vat'], 2) }}</td></tr>@endif
+                        <tr class="font-bold"><td colspan="{{ $cost['vat'] > 0 ? 5 : 4 }}">{{ __('الإجمالي') }}</td><td class="text-end tabular-nums">{{ number_format($cost['total'], 2) }} <x-sar class="text-[0.85em] opacity-70" /></td></tr>
+                    </tfoot>
+                </table>
+                </div>
+                @else
+                    <p class="px-5 pb-5 text-sm text-slate-500">{{ __('لا بنود بعد. أضف الأعمال (أصناف من نوع «خدمة») وقطع الغيار، وكل ما يُضاف أثناء العمل.') }}</p>
+                @endif
+                @if ($locked)<p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">{{ __('أُرسل طلب الفاتورة — ألغِه من «طلبات الفواتير» قبل تعديل البنود.') }}</p>@endif
             </div>
 
             {{-- بيانات الاستلام: حسب النوع، ورسمة المركبة للسيارات --}}
@@ -103,9 +155,9 @@
             </form>
 
             {{-- القطع والأجور --}}
-            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3">
+            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="woEditForm" @if ($locked || ($order->items && ! $errors->has('items'))) hidden @endif>
                 @csrf @method('PUT') <input type="hidden" name="lines" value="1">
-                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('القطع والخدمات') }}</div><span class="text-xs text-slate-500">{{ __('الأجرة صنف من نوع «خدمة»، والسعر الفارغ يعني سعر الصنف.') }}</span></div>
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('تعديل البنود') }}</div><span class="text-xs text-slate-500">{{ __('الأجرة صنف من نوع «خدمة»، والسعر الفارغ يعني سعر الصنف.') }}</span></div>
                 @error('items')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                 <div class="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5rem_1.5rem] gap-2 text-xs text-slate-500 max-sm:hidden"><span>{{ __('الصنف أو الخدمة') }}</span><span>{{ __('الوحدة') }}</span><span>{{ __('الكمية') }}</span><span>{{ __('السعر') }}</span><span class="text-end">{{ __('الإجمالي') }}</span><span></span></div>
                 <div id="woItems" class="space-y-2"></div>
@@ -113,7 +165,7 @@
                     @unless ($locked)<button type="button" class="btn btn-ghost" onclick="woEditor.add()">+ {{ __('قطعة أو خدمة') }}</button>@endunless
                     <div class="text-sm">{{ __('الإجمالي') }} <span id="woTotal" class="font-bold tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></div>
                 </div>
-                @unless ($locked)<div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ القطع والأجور') }}</button></div>@endunless
+                @unless ($locked)<div class="flex justify-end gap-2">@if ($order->items)<button type="button" class="btn btn-ghost" onclick="woEdit(false)">{{ __('إلغاء') }}</button>@endif<button class="btn btn-primary">{{ __('حفظ البنود') }}</button></div>@endunless
             </form>
 
             {{-- الصور --}}
@@ -165,24 +217,25 @@
         {{-- الفاتورة والموافقة --}}
         <aside class="space-y-4">
             <div class="card space-y-3">
-                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('موافقة العميل') }}</div><a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="text-sm text-slate-500 hover:underline">{{ __('طباعة الورقة') }}</a></div>
-                @if ($order->approved_at)
-                    <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                        {{ __('وقّع :name في :date', ['name' => $order->approved_name, 'date' => $order->approved_at->timezone($tz)->format('Y-m-d H:i')]) }}
-                    </div>
-                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" onsubmit="return confirm('{{ __('إلغاء تسجيل الموافقة؟') }}')">@csrf<input type="hidden" name="undo" value="1"><button class="text-xs text-slate-500 hover:text-rose-600">{{ __('إلغاء التسجيل') }}</button></form>
-                @else
-                    <p class="text-sm text-slate-500">{{ __('اختياري: اطبع الورقة بالبنود وشروط المركز ليوقّعها العميل، ثم سجّل اسمه هنا.') }}</p>
-                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" class="flex gap-2">
-                        @csrf
-                        <input name="name" class="input min-w-0 flex-1" maxlength="120" value="{{ old('name', $order->customerLabel()) }}" aria-label="{{ __('اسم من وقّع') }}" required>
-                        <button class="btn btn-primary shrink-0">{{ __('وقّع') }}</button>
-                    </form>
-                    @error('name')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
-                @endif
-            </div>
-            <div class="card space-y-3 xl:sticky xl:top-[calc(var(--stick2,0px)+1rem)]">
-                <div class="font-bold">{{ __('الفاتورة') }}</div>
+                <div class="font-bold">{{ __('الملخص المالي') }}</div>
+                @php
+                    $actual = $invoice ? (float) $invoice->total : $cost['total'];
+                    $paid = $invoice ? (float) $invoice->paid : 0.0;
+                    $diff = $order->estimate !== null ? $actual - (float) $order->estimate : null;
+                @endphp
+                <dl class="space-y-1.5 text-sm">
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الأعمال') }}</dt><dd class="tabular-nums">{{ number_format($cost['services'], 2) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('قطع الغيار') }}</dt><dd class="tabular-nums">{{ number_format($cost['parts'], 2) }}</dd></div>
+                    @if ($cost['vat'] > 0)<div class="flex justify-between"><dt class="text-slate-500">{{ __('منها الضريبة') }}</dt><dd class="tabular-nums">{{ number_format($cost['vat'], 2) }}</dd></div>@endif
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold dark:border-slate-800"><dt>{{ __('الفعلي') }}</dt><dd class="tabular-nums">{{ number_format($actual, 2) }} <x-sar class="text-[0.85em] opacity-70" /></dd></div>
+                    @if ($order->estimate !== null)
+                        <div class="flex justify-between"><dt class="text-slate-500">{{ __('التقديري') }}</dt><dd class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</dd></div>
+                        <div class="flex justify-between"><dt class="text-slate-500">{{ __('الفرق عن التقدير') }}</dt><dd @class(['tabular-nums', 'text-rose-600' => $diff > 0.004, 'text-emerald-600' => $diff < -0.004]) dir="ltr">{{ ($diff > 0.004 ? '+' : '').number_format($diff, 2) }}</dd></div>
+                    @endif
+                    <div class="flex justify-between border-t border-slate-200 pt-1.5 dark:border-slate-800"><dt class="text-slate-500">{{ __('المدفوع') }}</dt><dd class="tabular-nums">{{ number_format($paid, 2) }}</dd></div>
+                    <div class="flex justify-between font-semibold"><dt>{{ __('المتبقي') }}</dt><dd @class(['tabular-nums', 'text-rose-600' => $actual - $paid > 0.004])>{{ number_format(max(0, $actual - $paid), 2) }} <x-sar class="text-[0.85em] opacity-70" /></dd></div>
+                </dl>
+                <div class="border-t border-slate-200 pt-3 font-bold dark:border-slate-800">{{ __('الفاتورة') }}</div>
                 @if ($invoice)
                     <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                         {{ __('صدرت الفاتورة') }} <a class="font-bold underline" dir="ltr" href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a> · <span class="tabular-nums">{{ number_format((float) $invoice->total, 2) }}</span> <x-sar class="text-[0.85em]" />
@@ -200,7 +253,33 @@
                         </form>
                     @endif
                 @endif
-                @if ($order->estimate)<div class="flex justify-between border-t border-slate-200 pt-3 text-sm dark:border-slate-800"><span>{{ __('التكلفة التقديرية') }}</span><span class="tabular-nums">{{ number_format((float) $order->estimate, 2) }} <x-sar class="text-[0.85em] opacity-70" /></span></div>@endif
+            </div>
+            <div class="card space-y-3">
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('موافقة العميل') }}</div><a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="text-sm text-slate-500 hover:underline">{{ __('طباعة الورقة') }}</a></div>
+                @if ($order->approved_at)
+                    <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        {{ __('وقّع :name في :date', ['name' => $order->approved_name, 'date' => $order->approved_at->timezone($tz)->format('Y-m-d H:i')]) }}
+                    </div>
+                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" onsubmit="return confirm('{{ __('إلغاء تسجيل الموافقة؟') }}')">@csrf<input type="hidden" name="undo" value="1"><button class="text-xs text-slate-500 hover:text-rose-600">{{ __('إلغاء التسجيل') }}</button></form>
+                @else
+                    <p class="text-sm text-slate-500">{{ __('اختياري: اطبع الورقة بالبنود وشروط المركز ليوقّعها العميل، ثم سجّل اسمه هنا.') }}</p>
+                    <form method="POST" action="{{ route('work-orders.approve', $order) }}" class="flex gap-2">
+                        @csrf
+                        <input name="name" class="input min-w-0 flex-1" maxlength="120" value="{{ old('name', $order->customerLabel()) }}" aria-label="{{ __('اسم من وقّع') }}" required>
+                        <button class="btn btn-primary shrink-0">{{ __('وقّع') }}</button>
+                    </form>
+                    @error('name')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                @endif
+            </div>
+            <div class="card space-y-3">
+                <div class="font-bold">{{ __('السجل الزمني') }}</div>
+                <ol class="relative space-y-3 border-s border-slate-200 ps-4 dark:border-slate-700">
+                    @foreach ($order->timeline() as $ev)
+                        <li class="relative"><span class="absolute -start-[1.3rem] top-1.5 size-2.5 rounded-full bg-slate-400 ring-4 ring-white dark:bg-slate-500 dark:ring-slate-900"></span>
+                            <div class="text-sm">{{ $ev['text'] }}</div>
+                            <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $ev['at']->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($ev['by']) · {{ $ev['by'] }}@endif</div></li>
+                    @endforeach
+                </ol>
             </div>
         </aside>
     </div>
@@ -213,6 +292,7 @@
             @unless ($order->isOpen()) document.querySelectorAll('#intake input, #intake textarea').forEach((el) => (el.disabled = true)); @endunless })();
         const woTypes = @json(collect(\App\Models\WorkOrder::TASK_TYPES)->map(fn ($l) => __($l))), woTaskRows = @json($order->tasks ?? []);
         let woT = 0;
+        function woEdit(on) { const f = document.getElementById('woEditForm'); f.hidden = !on; if (on) { if (!document.querySelector('#woItems [data-line]')) woEditor.add(); f.scrollIntoView({behavior: 'smooth', block: 'start'}); } }
         function woTask(t = null) {
             const i = woT++, row = document.createElement('div');
             row.className = 'grid grid-cols-[7rem_minmax(0,1fr)_2rem] items-start gap-2';

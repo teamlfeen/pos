@@ -112,10 +112,11 @@ class WorkOrderController extends Controller
     public function show(Request $request, WorkOrder $order): View
     {
         $u = $this->own($request, $order);
-        $order->load('party', 'technician:id,public_id,name', 'user:id,public_id,name', 'branch:id,public_id,name,code', 'location:id,public_id,name', 'photos.user:id,public_id,name', 'invoiceRequest.invoice');
+        $order->load('establishment', 'party', 'technician:id,public_id,name', 'user:id,public_id,name', 'branch:id,public_id,name,code', 'location:id,public_id,name', 'photos.user:id,public_id,name', 'invoiceRequest.invoice');
 
         return view('work-orders.show', [
             'order' => $order,
+            'cost' => $order->costing(),
             'products' => $this->productList($u),
             'canPrice' => $u->can('price-override'),
             'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),

@@ -51,6 +51,12 @@ class Invoice extends Model
         };
     }
 
+    /** أمر الشغل الذي صدرت منه الفاتورة: يُعرض سطرًا رئيسيًا بقيمته وتحته البنود (null لغيرها) */
+    public function workOrder(): ?array
+    {
+        return $this->meta['work_order'] ?? null;
+    }
+
     public function zatcaBadge(): array
     {
         [$label, $tone] = self::ZATCA_STATUSES[$this->zatca_status ?? 'not_applicable'] ?? [$this->zatca_status, ''];
