@@ -702,6 +702,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(\App\Http\Controllers\PrintTemplateController::class)->prefix('print')->name('print-templates.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
+            Route::get('/sample/{doc}/{format}', 'sample')->where('doc', '[a-z_]+')->whereIn('format', ['a4', '80', '58'])->name('sample');
             Route::put('/standard/{format}', 'updateStandard')->whereIn('format', ['a4', '80', '58'])->name('standard');
             Route::put('/defaults', 'makeDefault')->name('default');
             Route::put('/registers', 'registers')->name('registers');

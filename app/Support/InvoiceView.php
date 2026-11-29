@@ -24,7 +24,7 @@ class InvoiceView
 
     public static function data(Invoice $invoice, bool $forPdf = false): array
     {
-        $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party.addresses', 'user', 'items.warrantyAgent', 'items.product:id,public_id,warranty_terms,name_en,sku', 'payments.terminal', 'payments.financialAccount', 'originalInvoice', 'depositUses.deposit.invoice');
+        $invoice->exists && $invoice->loadMissing('establishment', 'branch', 'cashRegister', 'party.addresses', 'user', 'items.warrantyAgent', 'items.product:id,public_id,warranty_terms,name_en,sku', 'payments.terminal', 'payments.financialAccount', 'originalInvoice', 'depositUses.deposit.invoice');
         $isCredit = $invoice->isCreditNote();
         $std = $invoice->type === 'standard';
         // الدفعات المقدمة المخصومة (اللي لها فاتورة 386): تظهر تحت الإجمالي بمرجعها
@@ -74,6 +74,9 @@ class InvoiceView
      */
     public static function coupons(Invoice $invoice): array
     {
+        if (! $invoice->exists) {
+            return []; // فاتورة العيّنة (SampleInvoice)
+        }
         $ids = \App\Models\CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
         $cards = \App\Models\GiftCard::where('establishment_id', $invoice->establishment_id)
             ->where(fn ($q) => $q->whereIn('id', $ids)->orWhere(fn ($c) => $c->where('invoice_id', $invoice->id)->where('type', 'credit')))
@@ -100,6 +103,9 @@ class InvoiceView
     /** نقاط الفاتورة للطباعة: المكتسبة (أو الملغاة بالمرتجع)، المستخدمة، والرصيد بعدها */
     public static function loyalty(Invoice $invoice): ?array
     {
+        if (! $invoice->exists) {
+            return null;
+        }
         $tx = LoyaltyTransaction::where('invoice_id', $invoice->id)->orderBy('id')->get();
         if ($tx->isEmpty()) {
             return null;

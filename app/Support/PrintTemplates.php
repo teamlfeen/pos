@@ -59,6 +59,141 @@ class PrintTemplates
     /** خيارات القالب وما يخص كل نوع: show_sku في A4 فقط، وfont في الحراري فقط */
     public const FLAGS = ['show_terms' => 'الشروط والأحكام', 'show_sku' => 'رمز الصنف تحت اسمه', 'show_barcode' => 'باركود رقم الفاتورة'];
 
+    /**
+     * أقسام الفاتورة بترتيبها الافتراضي لكل مجموعة (a4 | thermal): [المفتاح => [الاسم، إلزامي]].
+     * الإلزامي فيه بيانات تشترطها هيئة الزكاة في الفاتورة الضريبية (الرقم والتاريخ والبائع ورقمه الضريبي والأصناف والضريبة والرمز)،
+     * فيُنقل ولا يُخفى. ظهور «الشروط والأحكام» هو show_terms.
+     */
+    public const BLOCKS = [
+        'a4' => [
+            'meta' => ['شريط البيانات (الرقم والتاريخ)', true],
+            'parties' => ['البائع والمشتري', true],
+            'items' => ['جدول الأصناف', true],
+            'summary' => ['الدفع والإجماليات', true],
+            'extras' => ['الضمان والملاحظات والقسائم', false],
+            'closing' => ['الرسالة الختامية', false],
+            'terms' => ['الشروط والأحكام', false],
+            'legal' => ['التذييل النظامي', true],
+        ],
+        'thermal' => [
+            'shop' => ['اسم المتجر ورقمه الضريبي', true],
+            'title' => ['عنوان الفاتورة', true],
+            'meta' => ['الرقم والتاريخ والعميل', true],
+            'items' => ['الأصناف', true],
+            'totals' => ['الإجماليات', true],
+            'payments' => ['طرق الدفع ونقاط الولاء', false],
+            'qr' => ['رمز الاستجابة السريعة', true],
+            'closing' => ['الرسالة الختامية', false],
+            'terms' => ['الشروط والأحكام', false],
+        ],
+    ];
+
+    /**
+     * الحقول الاختيارية داخل الأقسام: [المفتاح => [الاسم، القسم]]. show_sku وshow_barcode خياران قديمان يُحفظان كما هما،
+     * وباقي الحقول المخفية في options.hide.
+     */
+    public const FIELDS = [
+        'a4' => [
+            'supply_date' => ['تاريخ التوريد', 'meta'],
+            'cashier' => ['الكاشير', 'meta'],
+            'currency' => ['العملة', 'meta'],
+            'seller_cr' => ['السجل التجاري', 'parties'],
+            'seller_address' => ['عنوان البائع', 'parties'],
+            'seller_branch' => ['الفرع والصندوق', 'parties'],
+            'buyer_phone' => ['جوال المشتري', 'parties'],
+            'buyer_address' => ['عنوان المشتري', 'parties'],
+            'row_number' => ['رقم السطر', 'items'],
+            'name_en' => ['اسم الصنف بالإنجليزية', 'items'],
+            'show_sku' => ['رمز الصنف تحت اسمه', 'items'],
+            'col_discount' => ['عمود الخصم', 'items'],
+            'payment' => ['بطاقة الدفع', 'summary'],
+            'savings' => ['سطر التوفير', 'summary'],
+            'words' => ['المبلغ كتابةً', 'summary'],
+            'legal_text' => ['نص المادة 53 من اللائحة', 'legal'],
+            'show_barcode' => ['باركود رقم الفاتورة', 'legal'],
+            'link_qr' => ['رمز النسخة الإلكترونية', 'legal'],
+        ],
+        'thermal' => [
+            'branch' => ['اسم الفرع', 'shop'],
+            'address' => ['العنوان', 'shop'],
+            'show_barcode' => ['باركود رقم الفاتورة', 'title'],
+            'cashier' => ['الكاشير', 'meta'],
+            'customer' => ['اسم العميل', 'meta'],
+            'item_notes' => ['وصف الصنف والعرض', 'items'],
+            'loyalty' => ['نقاط الولاء', 'payments'],
+        ],
+    ];
+
+    /** ترتيب أعمدة رأس A4 من اليمين: العنوان والشعار ورمز الهيئة */
+    public const HEADERS = [
+        'title,logo,qr' => 'العنوان يمينًا، والشعار وسطًا، والرمز يسارًا',
+        'qr,logo,title' => 'الرمز يمينًا، والشعار وسطًا، والعنوان يسارًا',
+        'logo,title,qr' => 'الشعار يمينًا، والعنوان وسطًا، والرمز يسارًا',
+        'qr,title,logo' => 'الرمز يمينًا، والعنوان وسطًا، والشعار يسارًا',
+        'title,qr,logo' => 'العنوان يمينًا، والرمز وسطًا، والشعار يسارًا',
+        'logo,qr,title' => 'الشعار يمينًا، والرمز وسطًا، والعنوان يسارًا',
+    ];
+
+    /** أقسام A4 ذات الجهتين التي يعكسها القالب: البائع والمشتري، والدفع والإجماليات */
+    public const SWAPPABLE = ['parties', 'summary'];
+
+    /** الخياران القديمان المحفوظان قيمًا منطقية */
+    private const LEGACY_FIELDS = ['show_sku', 'show_barcode'];
+
+    public static function group(string $format): string
+    {
+        return $format === 'a4' ? 'a4' : 'thermal';
+    }
+
+    /** ترتيب الأقسام بعد التحقق: المعروف بترتيبه المحفوظ، والناقص في مكانه الافتراضي */
+    public static function order(mixed $order, string $format): array
+    {
+        $all = array_keys(self::BLOCKS[self::group($format)]);
+        $given = array_values(array_unique(array_intersect(is_string($order) ? explode(',', $order) : (array) $order, $all)));
+        foreach ($all as $i => $k) {
+            if (! in_array($k, $given, true)) {
+                array_splice($given, min($i, count($given)), 0, [$k]);
+            }
+        }
+
+        return $given;
+    }
+
+    /** المخفي بعد التحقق: الأقسام غير الإلزامية (عدا الشروط) والحقول الجديدة فقط */
+    public static function hidden(mixed $hide, string $format): array
+    {
+        $g = self::group($format);
+        $allowed = array_merge(
+            array_keys(array_filter(self::BLOCKS[$g], fn ($b, $k) => ! $b[1] && $k !== 'terms', ARRAY_FILTER_USE_BOTH)),
+            array_diff(array_keys(self::FIELDS[$g]), self::LEGACY_FIELDS),
+        );
+
+        return array_values(array_intersect($allowed, is_string($hide) ? explode(',', $hide) : (array) $hide));
+    }
+
+    /**
+     * من نموذج القالب (show[] = الظاهر من الأقسام والحقول، وorder[] = ترتيب الأقسام): خيارات التخطيط.
+     * بلا علامة layout (طلب قديم) لا يتغيّر شيء.
+     */
+    public static function fromForm(array $data, string $format): array
+    {
+        if (empty($data['layout'])) {
+            return $data;
+        }
+        $g = self::group($format);
+        $show = (array) ($data['show'] ?? []);
+        $all = array_merge(array_keys(self::BLOCKS[$g]), array_keys(self::FIELDS[$g]));
+        $data['hide'] = array_values(array_diff($all, $show));
+        $data['show_terms'] = in_array('terms', $show, true);
+        foreach (self::LEGACY_FIELDS as $k) {
+            if (isset(self::FIELDS[$g][$k])) {
+                $data[$k] = in_array($k, $show, true);
+            }
+        }
+
+        return $data;
+    }
+
     public static function isThermal(string $format): bool
     {
         return $format !== 'a4';
@@ -93,7 +228,7 @@ class PrintTemplates
     /** الخيارات بعد التحقق والقيم الافتراضية (القيم غير المعروفة ترجع للافتراضي) */
     public static function normalize(array $o, string $format): array
     {
-        $places = InvoiceTerms::LOGO_PLACES[$format === 'a4' ? 'a4' : 'thermal'];
+        $places = InvoiceTerms::LOGO_PLACES[self::group($format)];
         [$def, $min, $max] = InvoiceTerms::LOGO_SIZES[$format];
         $bool = fn ($k) => filter_var($o[$k] ?? true, FILTER_VALIDATE_BOOL);
 
@@ -107,6 +242,10 @@ class PrintTemplates
             'font' => isset(self::FONTS[$o['font'] ?? '']) ? $o['font'] : 'md',
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
             'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 500) ?: null,
+            'order' => self::order($o['order'] ?? [], $format),
+            'hide' => self::hidden($o['hide'] ?? [], $format),
+            'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
+            'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
         ];
     }
 

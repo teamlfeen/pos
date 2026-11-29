@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CashRegister;
 use App\Models\PrintTemplate;
 use App\Support\InvoiceTerms;
+use App\Support\InvoiceView;
+use App\Support\SampleInvoice;
+use App\Support\Samples\SampleDocuments;
 use App\Support\PrintSamples;
 use App\Support\PrintTemplates;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +42,25 @@ class PrintTemplateController extends Controller
         ]);
     }
 
+    /**
+     * معاينة القالب على مستند عيّنة لا يُحفظ (?tpl و?preview للمالك): الفاتورة من SampleInvoice، والباقي من Samples\SampleDocuments.
+     */
+    public function sample(Request $request, string $doc, string $format): View
+    {
+        abort_unless(isset(PrintTemplates::formatsOf($doc)[$format]) && isset(PrintTemplates::DOCUMENTS[$doc]), 404);
+        $u = $request->user();
+        $est = $u->establishment;
+        if ($doc !== PrintTemplates::INVOICE) {
+            return SampleDocuments::view($est, $u, $doc, $format) ?? abort(404);
+        }
+        $tplKey = $request->filled('tpl') ? (string) $request->query('tpl') : null;
+        $preview = $u->isOwner() ? (array) $request->query('preview', []) : [];
+        $data = InvoiceView::printable(SampleInvoice::make($est, $u, $format), $format, false, $tplKey, $preview);
+        $data['loyalty'] = SampleInvoice::LOYALTY;
+
+        return $format === 'a4' ? view('invoices.a4', $data) : view('invoices.thermal', $data + ['width' => (int) $format]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $est = $this->owner($request)->establishment;
@@ -47,7 +69,7 @@ class PrintTemplateController extends Controller
             [], ['name' => __('اسم القالب')]);
         abort_if(PrintTemplate::where('establishment_id', $est->id)->count() >= 100, 422, __('الحد 100 قالب.'));
         PrintTemplate::create(['establishment_id' => $est->id, 'document' => $doc, 'name' => trim($data['name']), 'format' => $data['format'],
-            'options' => PrintTemplates::normalize($data, $data['format'])]);
+            'options' => PrintTemplates::normalize(PrintTemplates::fromForm($data, $data['format']), $data['format'])]);
 
         return back()->with('status', __('تم إنشاء القالب «:name».', ['name' => trim($data['name'])]));
     }
@@ -56,7 +78,7 @@ class PrintTemplateController extends Controller
     {
         $this->own($request, $template);
         $data = $request->validate(['name' => ['required', 'string', 'max:80']] + $this->optionRules(), [], ['name' => __('اسم القالب')]);
-        $template->update(['name' => trim($data['name']), 'options' => PrintTemplates::normalize($data, $template->format)]);
+        $template->update(['name' => trim($data['name']), 'options' => PrintTemplates::normalize(PrintTemplates::fromForm($data, $template->format), $template->format)]);
 
         return back()->with('status', __('تم حفظ القالب «:name».', ['name' => $template->name]));
     }
@@ -67,7 +89,7 @@ class PrintTemplateController extends Controller
         $est = $this->owner($request)->establishment;
         $doc = $this->document($request);
         abort_unless(isset(PrintTemplates::formatsOf($doc)[$format]), 404);
-        $o = PrintTemplates::normalize($request->validate($this->optionRules()), $format);
+        $o = PrintTemplates::normalize(PrintTemplates::fromForm($request->validate($this->optionRules()), $format), $format);
         $inv = $est->settings['invoice'] ?? [];
         if ($doc !== PrintTemplates::INVOICE) {
             $inv['docs'][$doc][$format] = array_intersect_key($o, array_flip(['logo_place', 'logo_size', 'footer_place', 'note']));
@@ -78,7 +100,7 @@ class PrintTemplateController extends Controller
         $inv['logo_size'][$format] = $o['logo_size'];
         $inv['logo_place'][$format] = $o['logo_place'];
         $inv['footer_place'][$format] = $o['footer_place'];
-        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing']));
+        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing', 'order', 'hide', 'header', 'swap']));
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
         return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
@@ -147,6 +169,12 @@ class PrintTemplateController extends Controller
             'font' => ['nullable', Rule::in(array_keys(PrintTemplates::FONTS))],
             'closing' => ['nullable', 'string', 'max:300'],
             'note' => ['nullable', 'string', 'max:500'],
+            // تخطيط الفاتورة: الظاهر من الأقسام والحقول، وترتيب الأقسام، وأعمدة رأس A4 (PrintTemplates::fromForm)
+            'layout' => ['nullable', 'boolean'],
+            'show' => ['nullable', 'array', 'max:40'], 'show.*' => ['string', 'max:24'],
+            'order' => ['nullable', 'array', 'max:20'], 'order.*' => ['string', 'max:24'],
+            'header' => ['nullable', Rule::in(array_keys(PrintTemplates::HEADERS))],
+            'swap' => ['nullable', 'array'], 'swap.*' => [Rule::in(PrintTemplates::SWAPPABLE)],
         ];
     }
 

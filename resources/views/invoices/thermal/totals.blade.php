@@ -1,0 +1,16 @@
+@php use App\Support\InvoiceView as V; @endphp
+    <table class="tot">
+        @unless ($taxFree)
+            <tr><td>قبل الضريبة</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>
+            <tr><td>ضريبة القيمة المضافة</td><td class="n">{!! $amt($invoice->vat) !!}</td></tr>
+        @endunless
+        <tr @class(['grand', 'first' => $taxFree])><td>الإجمالي</td><td class="n">{!! $amt($invoice->total, 15, true) !!}@unless ($sar) {{ $est->currency }}@endunless</td></tr>
+        @foreach ($prepaid as $pp)
+            <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }}@unless ($taxFree) (ضريبة {{ V::money($pp['vat']) }})@endunless</td><td class="n">({!! $amt($pp['amount']) !!})</td></tr>
+        @endforeach
+        @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{!! $amt((float) $invoice->total - $prepaidTotal, 12, true) !!}</td></tr>@endif
+    </table>
+    @if ($invoice->notes)<div style="margin-top:4px;font-size:11px;white-space:pre-line">ملاحظة: {{ $invoice->notes }}</div>@endif
+    @foreach ($taxFree ? [] : $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
+        <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>
+    @endforeach

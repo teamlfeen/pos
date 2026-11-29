@@ -58,7 +58,6 @@
                             : __('القالب يحدد مكان الشعار وحجمه، ومكان رسالة التذييل، وملاحظة تُطبع في آخر المستند. يُطبع المستند بالقالب الافتراضي لنوعه.') }}</p>
                     </div>
                     @unless ($terms['logo'])<p class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('لا يوجد شعار للمنشأة بعد. ارفعه من «تعديل المنشأة» في') }} <a href="{{ route('structure') }}" class="underline">{{ __('المنشأة والفروع') }}</a>.</p>@endunless
-                    @unless ($sample['urls'])<p class="text-sm text-slate-500">{{ $doc === 'release_slip' ? __('المعاينة غير متاحة لهذا المستند لأن فتحه يسجّل طباعة نسخة منه.') : __('المعاينة تظهر بعد إنشاء أول مستند من هذا النوع.') }}</p>@endunless
                     @foreach ($formats as $f => $label)
                         <div>
                             <div class="mb-2 flex items-center justify-between gap-2">
@@ -67,7 +66,7 @@
                             </div>
                             <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                                 @foreach ($catalog[$f] as $t)
-                                    @php($o = $t['options'])
+                                    @php $o = $t['options']; @endphp
                                     <div class="flex flex-col rounded-xl border p-4 {{ $defaults[$f] === $t['key'] ? 'border-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-800' }}" data-tpl-card="{{ $t['key'] }}">
                                         <div class="flex items-start justify-between gap-2">
                                             <div class="min-w-0"><div class="truncate font-bold">{{ $t['name'] }}</div>
@@ -78,11 +77,14 @@
                                             <li>{{ __('الشعار') }}: {{ __($logoPlaces[$o['logo_place']]) }}@if ($o['logo_place'] !== 'none') · <span dir="ltr">{{ $o['logo_size'] }} mm</span>@endif</li>
                                             <li>{{ __('رسالة التذييل') }}: {{ $footerPlaces[$o['footer_place']] }}</li>
                                             @if ($isInvoice)
+                                                {{-- المخفي من العناصر (الأقسام والحقول)، والخط في الحراري --}}
+                                                @php
+                                                    $g = PT::group((string) $f);
+                                                    $off = collect(PT::BLOCKS[$g])->keys()->filter(fn ($k) => $k === 'terms' ? ! $o['show_terms'] : in_array($k, $o['hide'], true))->map(fn ($k) => PT::BLOCKS[$g][$k][0])
+                                                        ->merge(collect(PT::FIELDS[$g])->filter(fn ($fl, $k) => isset($o[$k]) && is_bool($o[$k]) ? ! $o[$k] : in_array($k, $o['hide'], true))->map(fn ($fl) => $fl[0]));
+                                                @endphp
                                                 <li class="flex flex-wrap gap-1 pt-1">
-                                                    @foreach (PT::FLAGS as $k => $l)
-                                                        @continue($k === 'show_sku' && PT::isThermal((string) $f))
-                                                        <span class="chip !py-0.5 text-xs {{ $o[$k] ? '' : 'line-through opacity-60' }}">{{ __($l) }}</span>
-                                                    @endforeach
+                                                    @forelse ($off as $l)<span class="chip !py-0.5 text-xs line-through opacity-60">{{ __($l) }}</span>@empty<span class="text-xs text-slate-500">{{ __('كل العناصر ظاهرة') }}</span>@endforelse
                                                     @if (PT::isThermal((string) $f))<span class="chip !py-0.5 text-xs">{{ __('الخط') }}: {{ __(PT::FONTS[$o['font']]) }}</span>@endif
                                                 </li>
                                             @elseif ($o['note'])
@@ -124,7 +126,7 @@
                         <thead><tr class="text-start text-xs text-slate-500"><th class="py-2 text-start">{{ __('الصندوق') }}</th><th class="text-start">{{ __('الطابعة') }}</th><th class="text-start">{{ __('القالب') }}</th></tr></thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                             @foreach ($registers as $r)
-                                @php($rf = $r->printFormat())
+                                @php $rf = $r->printFormat(); @endphp
                                 <tr>
                                     <td class="py-2"><div class="font-medium">{{ $r->name }}</div><div class="text-xs text-slate-500">{{ $r->branch?->name }}</div></td>
                                     <td>{{ __($printers[$r->printer_type] ?? $r->printer_type) }}</td>
@@ -184,7 +186,7 @@
                 </div>
                 </fieldset>
                 <div class="flex flex-wrap justify-end gap-2">
-                    @if ($invoiceUrl = \App\Support\PrintSamples::for($est, PT::INVOICE)['urls']['a4'] ?? null)<a href="{{ $invoiceUrl }}" target="_blank" class="btn btn-ghost">{{ __('معاينة على آخر فاتورة') }}</a>@endif
+                    <a href="{{ route('print-templates.sample', [PT::INVOICE, 'a4']) }}" target="_blank" class="btn btn-ghost">{{ __('معاينة على فاتورة عيّنة') }}</a>
                     @if ($isOwner)<button class="btn btn-primary">{{ __('حفظ إعدادات الفاتورة') }}</button>@endif
                 </div>
             </form>
@@ -194,7 +196,7 @@
     @if ($isOwner)
         {{-- نافذة القالب: الخيارات يمينًا، والمعاينة الحية على آخر مستند من نوعه يسارًا (?tpl&preview) --}}
         <x-form-dialog id="dlg-tpl" :label="__('قالب :doc', ['doc' => __($docName)])" :action="route('print-templates.store')" size="max-w-6xl">
-            <div class="grid gap-5 sm:col-span-2 lg:grid-cols-[20rem_1fr]">
+            <div class="grid gap-5 sm:col-span-2 lg:grid-cols-[25rem_1fr]">
                 <div class="space-y-3">
                     <input type="hidden" name="document" value="{{ $doc }}">
                     <div data-tpl-name><label class="label">{{ __('اسم القالب') }}</label><input name="name" class="input" maxlength="80" required placeholder="{{ __('مثل: إيصال مختصر') }}"></div>
@@ -204,11 +206,7 @@
                         <input type="range" name="logo_size" step="1" class="mt-2 w-full accent-black dark:accent-white"></label>
                     <div><label class="label">{{ __('مكان رسالة التذييل') }}</label><select name="footer_place" class="input">@foreach ($footerPlaces as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
                     @if ($isInvoice)
-                    <div class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                        @foreach (PT::FLAGS as $k => $l)
-                            <label class="flex items-center gap-2 text-sm" @if ($k === 'show_sku') data-only="a4" @endif><input type="hidden" name="{{ $k }}" value="0"><input type="checkbox" name="{{ $k }}" value="1"> {{ __($l) }}</label>
-                        @endforeach
-                    </div>
+                    @include('settings.print-layout')
                     <div data-only="thermal"><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
                     @else
@@ -216,12 +214,10 @@
                     @endif
                 </div>
                 <div class="min-w-0">
-                    @if ($sample['urls'])
-                        <div class="mb-1 flex items-center justify-between text-xs text-slate-500"><span>{{ __('معاينة حية على آخر مستند :number', ['number' => $sample['label']]) }}</span><span data-tpl-wait hidden>{{ __('جارٍ التحميل…') }}</span></div>
+                    <div class="sticky top-0">
+                        <div class="mb-1 flex items-center justify-between text-xs text-slate-500"><span>{{ __('معاينة حية على مستند عيّنة (لا يُحفظ)') }}</span><span data-tpl-wait hidden>{{ __('جارٍ التحميل…') }}</span></div>
                         <iframe data-tpl-frame title="{{ __('معاينة') }}" class="h-[68vh] w-full rounded-xl border border-slate-200 bg-zinc-200 dark:border-slate-700"></iframe>
-                    @else
-                        <div class="grid h-full min-h-60 place-items-center rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ $doc === 'release_slip' ? __('المعاينة غير متاحة لهذا المستند لأن فتحه يسجّل طباعة نسخة منه.') : __('المعاينة الحية تظهر بعد إنشاء أول مستند من هذا النوع.') }}</div>
-                    @endif
+                    </div>
                 </div>
             </div>
         </x-form-dialog>
@@ -232,7 +228,8 @@
             function tplOpen(t, format = null, copy = false) {
                 const dlg = document.getElementById('dlg-tpl'), std = @js(collect($catalog)->map(fn ($c) => $c[0]['options']));
                 const f = t ? t.format : format, o = t ? t.options : std[f];
-                const values = { ...o, name: t ? (copy ? TPL.copyOf.replace(':name', t.name) : t.name) : '', format: f, closing: o.closing ?? '', note: o.note ?? '' };
+                const { order, hide, swap, ...rest } = o;
+                const values = { ...rest, name: t ? (copy ? TPL.copyOf.replace(':name', t.name) : t.name) : '', format: f, closing: o.closing ?? '', note: o.note ?? '' };
                 tplKey = t && !copy ? t.key : (t ? t.key : 'standard');
                 openForm('dlg-tpl', values, t && !copy ? t.url : null);
                 const form = dlg.querySelector('form'), name = form.elements.name;
@@ -240,11 +237,13 @@
                 dlg.querySelector('[data-tpl-name]').hidden = standard; name.disabled = standard; name.required = !standard;
                 form.elements.format.disabled = !!(t && !copy);
                 if (standard) dlg.querySelector('[data-title]').textContent = @js(__('تعديل القالب القياسي')) + ' — ' + form.elements.format.selectedOptions[0].text;
+                if (TPL.invoice) tplLayout(o, f);
                 tplSync();
             }
             function tplSync() {
                 const form = document.querySelector('#dlg-tpl form'), f = form.elements.format.value, g = f === 'a4' ? 'a4' : 'thermal';
-                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; });
+                // عناصر النوع غير الظاهر لا تُرسل
+                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; el.querySelectorAll('input, select').forEach((i) => { i.disabled = el.hidden || i.hasAttribute('data-locked'); }); });
                 const place = form.elements.logo_place;
                 [...place.options].forEach((o) => { o.hidden = o.dataset.g !== g; });
                 if (place.selectedOptions[0]?.dataset.g !== g) place.value = [...place.options].find((o) => o.dataset.g === g).value;
@@ -260,11 +259,47 @@
                 tplTimer = setTimeout(() => {
                     const q = new URLSearchParams({ tpl: tplKey || 'standard' });
                     ['logo_place', 'logo_size', 'footer_place'].concat(TPL.invoice ? ['font', 'closing'] : ['note']).forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
-                    if (TPL.invoice) { @foreach (array_keys(PT::FLAGS) as $k) q.set('preview[{{ $k }}]', form.querySelector('input[type=checkbox][name={{ $k }}]').checked ? 1 : 0); @endforeach }
+                    if (TPL.invoice) {
+                        const list = form.querySelector(`[data-layout="${f === 'a4' ? 'a4' : 'thermal'}"]`), shown = [...list.querySelectorAll('input[name="show[]"]')].filter((i) => i.checked).map((i) => i.value);
+                        q.set('preview[order]', [...list.children].map((li) => li.dataset.block).join(','));
+                        q.set('preview[hide]', [...list.querySelectorAll('input[name="show[]"]')].filter((i) => !i.checked).map((i) => i.value).join(','));
+                        q.set('preview[swap]', [...list.querySelectorAll('input[name="swap[]"]:checked')].map((i) => i.value).join(','));
+                        q.set('preview[show_terms]', shown.includes('terms') ? 1 : 0);
+                        ['show_sku', 'show_barcode'].forEach((k) => { if (list.querySelector(`input[value="${k}"]`)) q.set(`preview[${k}]`, shown.includes(k) ? 1 : 0); });
+                        if (f === 'a4') q.set('preview[header]', form.elements.header.value);
+                    }
                     document.querySelector('[data-tpl-wait]').hidden = false;
                     frame.src = base + (base.includes('?') ? '&' : '?') + q;
                 }, 250);
             }
+            // ترتيب الأقسام وظهورها من خيارات القالب (order وhide وswap، والقديمة show_terms وshow_sku وshow_barcode)
+            function tplLayout(o, f) {
+                const list = document.querySelector(`#dlg-tpl [data-layout="${f === 'a4' ? 'a4' : 'thermal'}"]`);
+                (o.order || []).forEach((k) => { const li = list.querySelector(`[data-block="${k}"]`); if (li) list.append(li); });
+                list.querySelectorAll('input[name="show[]"]').forEach((i) => {
+                    const k = i.value;
+                    i.checked = i.hasAttribute('data-locked') || (k === 'terms' ? !!o.show_terms : (k in o && typeof o[k] === 'boolean' ? o[k] : !(o.hide || []).includes(k)));
+                });
+                list.querySelectorAll('input[name="swap[]"]').forEach((i) => { i.checked = (o.swap || []).includes(i.value); });
+            }
+            // نقل القسم: السهمان، أو السحب داخل قائمته
+            let tplDrag = null;
+            document.addEventListener('click', (e) => {
+                const b = e.target.closest('#dlg-tpl [data-move]'); if (!b) return;
+                const li = b.closest('[data-block]'), to = b.dataset.move === '1' ? li.nextElementSibling : li.previousElementSibling;
+                if (!to) return;
+                b.dataset.move === '1' ? to.after(li) : to.before(li);
+                b.focus(); tplPreview();
+            });
+            document.addEventListener('dragstart', (e) => { tplDrag = e.target.closest?.('#dlg-tpl [data-block]'); if (tplDrag) { e.dataTransfer.effectAllowed = 'move'; tplDrag.classList.add('opacity-50'); } });
+            document.addEventListener('dragover', (e) => {
+                const over = e.target.closest?.('#dlg-tpl [data-block]');
+                if (!tplDrag || !over || over === tplDrag || over.parentElement !== tplDrag.parentElement) return;
+                e.preventDefault();
+                const r = over.getBoundingClientRect();
+                e.clientY > r.top + r.height / 2 ? over.after(tplDrag) : over.before(tplDrag);
+            });
+            document.addEventListener('dragend', () => { if (tplDrag) { tplDrag.classList.remove('opacity-50'); tplDrag = null; tplPreview(); } });
             document.addEventListener('DOMContentLoaded', () => {
                 const form = document.querySelector('#dlg-tpl form'), frame = document.querySelector('[data-tpl-frame]');
                 form.addEventListener('input', (e) => { if (e.target.name === 'logo_size') form.querySelector('[data-tpl-size]').value = e.target.value; tplPreview(); });

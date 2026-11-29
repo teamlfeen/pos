@@ -7,6 +7,8 @@
     // المبلغ ورمز الريال يساره
     $amt = fn ($v, int $px = 11, bool $bold = false) => ($sar ? V::sar($px, $bold, '#000').' ' : '').V::money($v);
     $taxFree ??= false;
+    // الظاهر في القالب: الأقسام والحقول غير المخفية (PrintTemplates::FIELDS)
+    $on = fn (string $k) => ! in_array($k, $tpl['hide'] ?? [], true);
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -50,86 +52,14 @@
 <div class="r">
     @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
     @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
-    <div class="c b lg">{{ $est->name }}</div>
-    <div class="c">{{ $invoice->branch->name }}</div>
-    @php $sellerAddr = $invoice->branch->sellerAddress(); $addrLine = \App\Models\Branch::addressLine($sellerAddr); @endphp
-    @if ($addrLine)<div class="c" style="font-size:90%">{{ $addrLine }}</div>@endif
-    @if (! empty($sellerAddr['note']))<div class="c" style="font-size:85%">{{ $sellerAddr['note'] }}</div>@endif
-    @if ($est->vat_number)<div class="c">الرقم الضريبي: <span dir="ltr">{{ $est->vat_number }}</span></div>@endif
-    @if ($terms['footer'] && $place['footer'] === 'top')<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
-    <hr>
-    <div class="c b">{{ $title }}</div>
-    @isset($copyLabel)<div class="c" style="margin-top:3px"><span style="display:inline-block;border:1.5px solid #000;border-radius:4px;padding:1px 8px;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
-    @if ($tpl['show_barcode'] ?? true)<div class="c" style="margin-top:3px"><img src="{{ $barcode }}" style="width:{{ $w == 58 ? 40 : 56 }}mm;height:9mm" alt="{{ $invoice->number }}"></div>@endif
-    <table>
-        <tr><td>رقم</td><td class="n">{{ $invoice->number }}</td></tr>
-        <tr><td>التاريخ</td><td class="n">{{ $invoice->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
-        @if ($invoice->due_date && (float) $invoice->total - (float) $invoice->paid > 0.004)<tr><td>الاستحقاق</td><td class="n">{{ $invoice->due_date->format('Y-m-d') }}</td></tr>@endif
-        @if ($food = $invoice->meta['restaurant'] ?? null)
-            <tr><td>الطلب</td><td style="text-align:left"><b>#{{ $food['number'] }}</b> · {{ $food['table'] ?? \App\Models\RestaurantOrder::SERVICES[$food['service']] ?? '' }}@if (! empty($food['guests'])) · {{ $food['guests'] }} أشخاص@endif @if (! empty($food['part'])) · جزء من الحساب @endif</td></tr>
-            @if (! empty($food['delivery']['phone']))<tr><td>الجوال</td><td class="n">{{ $food['delivery']['phone'] }}</td></tr>@endif
-            @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ $food['delivery']['address'] }}</td></tr>@endif
-            @if (! empty($food['delivery']['time']))<tr><td>الاستلام</td><td class="n">{{ $food['delivery']['time'] }}</td></tr>@endif
-        @endif
-        <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
-        @if ($invoice->buyer_name)<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
-        @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif
-        @if ($invoice->quotation?->order_number)<tr><td>أمر البيع</td><td class="n">{{ $invoice->quotation->order_number }}</td></tr>@endif
-        @if ($invoice->originalInvoice)<tr><td>{{ $invoice->kind === 'prepayment_refund' ? 'عن دفعة مقدمة' : 'عن فاتورة' }}</td><td class="n">{{ $invoice->originalInvoice->number }}</td></tr>@endif
-    </table>
-    <hr>
-    <table>
-        @foreach ($invoice->items as $item)
-            <tr><td colspan="2" class="b">{{ $item->name }}@if ($item->modifiers)<div style="font-size:11px">+ {{ $item->modifiersText() }}</div>@endif @if ($item->description)<div style="font-weight:normal;font-size:11px">{{ \Illuminate\Support\Str::limit($item->description, 120) }}</div>@endif @if ($item->promotion_name)<div style="font-weight:normal;font-size:11px">عرض: {{ $item->promotion_name }}</div>@endif @if ($item->serials)<div dir="ltr" style="font-weight:normal;font-size:11px;word-break:break-all">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif</td></tr>
-            <tr>
-                <td>{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }} × <bdi dir="ltr">{{ V::money(((float) $item->line_total + (float) $item->discount) / max((float) $item->quantity, 0.001)) }}</bdi>@if ((float) $item->discount > 0) <span>(خصم <bdi dir="ltr">{{ V::money($item->discount) }}</bdi>)</span>@endif</td>
-                <td class="n b">{!! $amt($item->line_total) !!}</td>
-            </tr>
-            @if ($invoice->kind === 'sale' && $item->hasWarranty())
-                <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
-                    @if ($item->warranty_by === 'agent' && $item->warrantyAgent)<br>{{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @endif</td></tr>
-            @endif
-        @endforeach
-    </table>
-    <hr>
-    <table class="tot">
-        @unless ($taxFree)
-            <tr><td>قبل الضريبة</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>
-            <tr><td>ضريبة القيمة المضافة</td><td class="n">{!! $amt($invoice->vat) !!}</td></tr>
-        @endunless
-        <tr @class(['grand', 'first' => $taxFree])><td>الإجمالي</td><td class="n">{!! $amt($invoice->total, 15, true) !!}@unless ($sar) {{ $est->currency }}@endunless</td></tr>
-        @foreach ($prepaid as $pp)
-            <tr><td>يُخصم دفعة مقدمة {{ $pp['number'] }}@unless ($taxFree) (ضريبة {{ V::money($pp['vat']) }})@endunless</td><td class="n">({!! $amt($pp['amount']) !!})</td></tr>
-        @endforeach
-        @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{!! $amt((float) $invoice->total - $prepaidTotal, 12, true) !!}</td></tr>@endif
-    </table>
-    @if ($invoice->notes)<div style="margin-top:4px;font-size:11px;white-space:pre-line">ملاحظة: {{ $invoice->notes }}</div>@endif
-    @foreach ($taxFree ? [] : $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
-        <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>
+    {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
+    @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; @endphp
+    @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
+        @continue(! $on($block) || ($block === 'terms' && ! ($terms['thermal'] && $terms['terms'])))
+        @if ($prevBlock && ! in_array($prevBlock.'|'.$block, $glued, true))<hr>@endif
+        @include('invoices.thermal.'.$block)
+        @php $prevBlock = $block; @endphp
     @endforeach
-    <hr>
-    <table>
-        @foreach ($invoice->payments as $p)
-            <tr><td>{{ $methods[$p->method] ?? $p->method }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif</td><td class="n">{!! $amt($p->amount) !!}</td></tr>
-        @endforeach
-        @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{!! $amt($invoice->change_due) !!}</td></tr>@endif
-        @if ($loyalty)
-            <tr><td colspan="2" style="padding-top:3px">نقاط الولاء: @if ($loyalty['used']){{ $loyalty['used'] < 0 ? 'مستخدمة' : 'مُرجعة' }} {{ number_format(abs($loyalty['used'])) }} · @endif @if ($loyalty['earned']){{ $loyalty['earned'] > 0 ? 'مكتسبة' : 'ملغاة' }} <bdi dir="ltr">{{ number_format(abs($loyalty['earned'])) }}</bdi> · @endif الرصيد <span dir="ltr">{{ number_format($loyalty['balance']) }}</span></td></tr>
-        @endif
-    </table>
-    <hr>
-    {{-- رمز الهيئة للفاتورة الضريبية، ورابط النسخة الإلكترونية لغيرها --}}
-    <div class="c"><img src="{{ $taxFree ? $linkQr : $zatcaQr }}" style="width:{{ $w == 58 ? 28 : 32 }}mm;height:{{ $w == 58 ? 28 : 32 }}mm" alt="QR"></div>
-    @if ($taxFree)<div class="c" style="font-size:.85em">امسح الرمز لعرض الفاتورة</div>@endif
-    <div class="c" style="margin-top:4px;font-weight:bold">{{ $terms['closing'] }}</div>
-    @if ($terms['footer'] && $place['footer'] === 'bottom')<div class="c" style="margin-top:3px;white-space:pre-line">{{ $terms['footer'] }}</div>@endif
-    @if ($terms['logo'] && $place['logo'] === 'bottom')<div class="c" style="margin-top:4px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
-    @if ($terms['thermal'] && $terms['terms'])
-        <hr>
-        <div style="font-size:0.9em"><b>الشروط والأحكام</b>
-            @foreach ($terms['terms'] as $i => $t)<div style="margin-top:2px">{{ $i + 1 }}. @if ($t['title'])<b>{{ $t['title'] }}:</b> @endif{{ $t['text'] }}</div>@endforeach
-        </div>
-    @endif
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => true])@endisset
     {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}
     @foreach ($coupons ?? [] as $cp)
