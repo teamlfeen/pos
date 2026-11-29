@@ -5782,7 +5782,6 @@
     "شعار المنشأة": "Business logo",
     "الشعار": "Logo",
     "حذف الشعار": "Remove logo",
-    "PNG أو JPG حتى 1 ميجابايت، والأفضل خلفية بيضاء أو شفافة. يظهر في الفاتورة وبطاقة المحفظة وأيقونة النظام.": "PNG or JPG up to 1 MB; a white or transparent background works best. Shown on invoices, the wallet card and the app icon.",
     "مشاركة PDF": "Share PDF",
     "إنشاء حساب دخول جديد": "Create a new login account",
     "بريد الدخول": "Login email",
@@ -6648,5 +6647,9 @@
     "حدث خطأ غير متوقع. أعد المحاولة بعد قليل.": "An unexpected error occurred. Try again shortly.",
     "تعذّر فتح الصفحة": "Could not open the page",
     "تحقق من الرابط ثم أعد المحاولة.": "Check the link and try again.",
-    "إعادة المحاولة": "Try again"
+    "إعادة المحاولة": "Try again",
+    "لا يوجد شعار": "No logo",
+    "تغيير الشعار": "Change logo",
+    "رفع الشعار": "Upload logo",
+    "بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.": "After choosing the image you crop it in the preview window, then it is saved with the business details. The logo appears centred on invoices, on the wallet card and as the app icon."
 }

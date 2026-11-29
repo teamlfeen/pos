@@ -33,7 +33,7 @@
     .mono { direction: ltr; unicode-bidi: embed; }
 
     /* الرأس */
-    .logo { max-height: 90px; max-width: 200px; }
+    .logo { max-height: 90px; max-width: 180px; }
     .brand { font-size: 17px; font-weight: bold; color: #09090b; }
     .doc-title { font-size: 21px; font-weight: bold; color: #09090b; line-height: 1.2; }
     .doc-en { font-size: 11px; color: #71717a; letter-spacing: .3px; direction: ltr; }
@@ -107,18 +107,18 @@
     </div>
 @endunless
 <div class="page">
-    {{-- الرأس: عنوان الفاتورة وحالة الدفع يمينًا، والشعار في الوسط، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
+    {{-- الرأس: عنوان الفاتورة وحالة الدفع يمينًا، والشعار في وسط الصفحة تمامًا (عمودا الجانبين متساويان)، ورمز الهيئة يسارًا (للفاتورة الضريبية). بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>
-            <td style="width:40%;vertical-align:middle">
+            <td style="width:37%;vertical-align:middle">
                 <div class="doc-title">{{ $title }}</div>
                 <div class="doc-en" style="text-align:right">{{ $titleEn }}</div>
                 <div style="margin-top:5px"><span class="pill {{ $status[2] }}">{{ $status[0] }}@if ($status[1]) · {{ $status[1] }}@endif</span>@isset($copyLabel) <span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span>@endisset</div>
             </td>
-            <td style="width:36%;text-align:center;vertical-align:middle">
+            <td style="width:26%;text-align:center;vertical-align:middle">
                 @if ($terms['logo'])<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
             </td>
-            <td style="width:24%;text-align:left">
+            <td style="width:37%;text-align:left;vertical-align:middle">
                 @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
             </td>
         </tr>

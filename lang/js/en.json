@@ -727,5 +727,21 @@
     "الاسم بالإنجليزي": "English name",
     "بطاقة هدية": "Gift card",
     "جوال الزبون (مطلوب)": "Customer mobile (required)",
-    "جوال العميل": "Customer mobile"
+    "جوال العميل": "Customer mobile",
+    "ضبط الشعار": "Adjust logo",
+    "اسحب المربع أو أطرافه لتحديد الشعار فقط بلا فراغ زائد، وتظهر النتيجة في المعاينة.": "Drag the box or its corners to select only the logo without extra space; the result shows in the preview.",
+    "قص الفراغ تلقائيًا": "Trim empty space",
+    "الصورة كاملة": "Whole image",
+    "خلفية بيضاء": "White background",
+    "المعاينة": "Preview",
+    "فاتورة ضريبية مبسطة": "Simplified tax invoice",
+    "رأس فاتورة A4": "A4 invoice header",
+    "الإيصال الحراري": "Thermal receipt",
+    "بطاقة المحفظة": "Wallet card",
+    "اعتماد الشعار": "Use this logo",
+    "المقاس الناتج": "Output size",
+    "الشعار كبير جدًا بعد القص، صغّر المساحة المحددة.": "The logo is too large after cropping; select a smaller area.",
+    "اختر صورة PNG أو JPG.": "Choose a PNG or JPG image.",
+    "الصورة أكبر من 15 ميجابايت.": "The image is larger than 15 MB.",
+    "تعذّرت قراءة الصورة.": "The image could not be read."
 }

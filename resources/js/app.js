@@ -1,6 +1,7 @@
 // ترجمة نصوص السكربتات: __('النص العربي') يرجع الإنجليزي من window.I18N (lang/js/en.json) عند اختيار الإنجليزية
 window.__ = (s) => (window.I18N && window.I18N[s]) || s;
 import './datepicker.js';
+import './logo-editor.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 

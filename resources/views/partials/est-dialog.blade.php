@@ -8,13 +8,20 @@
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
     <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
-    <div class="sm:col-span-2"><label class="label">{{ __('شعار المنشأة') }}</label>
-        <div class="flex items-center gap-3">
-            @if ($estLogo)<img src="{{ $estLogo }}" alt="{{ __('الشعار') }}" class="h-14 max-w-40 rounded-lg border border-slate-200 bg-white object-contain p-1 dark:border-slate-700">@endif
-            <input type="file" name="logo" accept="image/png,image/jpeg" class="input">
+    {{-- اختيار الصورة يفتح نافذة القص والمعاينة (resources/js/logo-editor.js)، والناتج في input[name=logo] --}}
+    <div class="sm:col-span-2" data-logo-field><span class="label">{{ __('شعار المنشأة') }}</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="grid h-20 w-44 shrink-0 place-items-center rounded-xl border border-dashed border-slate-300 bg-white p-2 dark:border-slate-600">
+                <img data-logo-preview @if ($estLogo) src="{{ $estLogo }}" @else hidden @endif alt="{{ __('الشعار') }}" class="max-h-full max-w-full object-contain">
+                <span data-logo-empty @if ($estLogo) hidden @endif class="text-xs text-slate-400">{{ __('لا يوجد شعار') }}</span>
+            </div>
+            <div class="space-y-2">
+                <button type="button" class="btn btn-ghost" data-logo-pick>{{ $estLogo ? __('تغيير الشعار') : __('رفع الشعار') }}</button>
+                @if ($estLogo)<label class="flex items-center gap-2 text-sm"><input type="hidden" name="remove_logo" value="0"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار') }}</label>@endif
+            </div>
         </div>
-        <p class="mt-1 text-xs text-slate-500">{{ __('PNG أو JPG حتى 1 ميجابايت، والأفضل خلفية بيضاء أو شفافة. يظهر في الفاتورة وبطاقة المحفظة وأيقونة النظام.') }}</p>
-        @if ($estLogo)<label class="mt-1 flex items-center gap-2 text-sm"><input type="hidden" name="remove_logo" value="0"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار') }}</label>@endif
+        <input type="file" name="logo" accept="image/png,image/jpeg" class="hidden">
+        <p class="mt-1 text-xs text-slate-500">{{ __('بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.') }}</p>
     </div>
     <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
