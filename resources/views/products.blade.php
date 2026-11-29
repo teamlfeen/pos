@@ -87,6 +87,16 @@
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
         <div><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
         <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input"><option value="stock">{{ __('صنف مخزني') }}</option><option value="service">{{ __('خدمة (بدون مخزون)') }}</option><option value="bundle">{{ __('طقم / باقة (يخصم مكوناته عند البيع)') }}</option></select></div>
+        {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type]>[value=bundle]:checked)_&]:block" data-bundle>
+            <legend class="px-1 text-sm font-semibold">{{ __('مكونات الطقم') }}</legend>
+            <p class="mb-2 text-xs text-slate-500">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
+            <div class="space-y-2" id="bundleRows"></div>
+            <div class="mt-2 flex items-center justify-between">
+                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addBundleRow()">+ {{ __('مكوّن') }}</button>
+                <span class="text-sm text-slate-500">{{ __('تكلفة الطقم:') }} <b class="tabular-nums" id="bundleCost">0.00</b></span>
+            </div>
+        </fieldset>
         <div><label class="label">{{ __('الوحدة') }}</label><input name="unit" class="input" required placeholder="{{ __('حبة / كرتون / كجم') }}"></div>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
         <div><label class="label">{{ __('سعر البيع') }}{{ auth()->user()->establishment->prices_include_vat ? ' ('.__('شامل الضريبة').')' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
@@ -176,7 +186,25 @@
             if (f.has_units[1].checked && !document.querySelector('#unitRows [data-k]')) addUnitRow();
             renderBranchPrices();
         }
-        (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {})}, action);
+        (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {}), bundle_rows: Object.values(v.components || {})}, action);
+        // صفوف مكونات الطقم (نفس أصناف الوصفة: المخزنية فقط)
+        let bN = 0;
+        function addBundleRow(row = {}) {
+            const i = bN++, el = document.createElement('div'), self = pf().dataset.productId;
+            el.className = 'flex gap-2';
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="bundleCost()" data-picker="product" data-picker-add="0"><option value="">${__('اختر صنفًا')}</option>${rProducts.filter(p => String(p.id) !== self).map(p => `<option value="${p.id}" ${p.id == row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
+                + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-24" dir="ltr" oninput="bundleCost()" aria-label="${__('الكمية')}">`
+                + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); bundleCost()" aria-label="${__('حذف')}">✕</button>`;
+            document.getElementById('bundleRows').append(el);
+            window.picker?.enhance(el.querySelector('select'));
+            bundleCost();
+        }
+        function bundleCost() {
+            let t = 0;
+            document.querySelectorAll('#bundleRows > div').forEach(r => { const p = rProducts.find(p => p.id == r.querySelector('select').value); t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0); });
+            document.getElementById('bundleCost').textContent = t.toFixed(2);
+        }
+        function syncBundle(f) { if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow(); }
         function openProduct(values, action = null) {
             openForm('dlg-product', values, action);
             const f = pf();
@@ -189,12 +217,16 @@
             // الصنف الأب: الباركود والوحدات والنوع على المتغيرات
             f.querySelectorAll('[data-new-only]').forEach(el => el.hidden = !!action);
             syncOpening(f);
+            f.dataset.productId = action ? (action.match(/products\/(\d+)/) || [])[1] || '' : '';
+            document.getElementById('bundleRows').innerHTML = ''; bN = 0;
+            (values.bundle_rows || []).forEach(r => addBundleRow(r));
+            syncBundle(f);
             f.querySelectorAll('[data-simple-only]').forEach(el => el.hidden = !!values.has_variants);
             f.type.closest('div').hidden = !!values.has_variants;
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
         }
-        addEventListener('DOMContentLoaded', () => pf().unit.addEventListener('input', syncUnits));
+        addEventListener('DOMContentLoaded', () => { pf().unit.addEventListener('input', syncUnits); pf().type.addEventListener('change', () => syncBundle(pf())); });
         // الكمية الافتتاحية للصنف المخزني الجديد فقط (الدفعات والأرقام التسلسلية تُدخل بفاتورة مشتريات)
         function syncOpening(f) {
             const box = f.querySelector('[data-opening]'), on = f.elements._method.value !== 'PUT' && f.type.value === 'stock' && !f.track_batches?.checked && !f.track_serials?.checked && !f.with_variants?.checked;

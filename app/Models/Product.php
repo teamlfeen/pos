@@ -152,6 +152,7 @@ class Product extends Model
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
             ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
+            'bundle_rows' => $this->isBundle() ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
     }

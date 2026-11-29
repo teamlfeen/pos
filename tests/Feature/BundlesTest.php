@@ -94,4 +94,25 @@ class BundlesTest extends TestCase
         // مكونات ما تكفي = مرفوض
         $this->sell(5)->assertStatus(422);
     }
+
+    /** مكونات الطقم من نافذة الصنف نفسها: عند الإنشاء والتعديل، والطقم الجديد بلا مكونات مرفوض */
+    public function test_bundle_components_are_saved_from_the_product_dialog(): void
+    {
+        $base = ['type' => 'bundle', 'unit' => 'طقم', 'price' => 90, 'is_active' => 1];
+        $this->post(route('products.store'), $base + ['name' => 'طقم فارغ', 'sku' => 'KIT-E', 'components' => [['component_id' => '', 'quantity' => 1]]])
+            ->assertSessionHasErrors('components');
+        $this->assertFalse(Product::where('sku', 'KIT-E')->exists()); // المعاملة تراجعت
+
+        $this->post(route('products.store'), $base + ['name' => 'طقم النافذة', 'sku' => 'KIT-D', 'components' => [
+            ['component_id' => $this->a->id, 'quantity' => 2], ['component_id' => $this->b->id, 'quantity' => 1],
+        ]])->assertSessionHasNoErrors();
+        $kit = Product::where('sku', 'KIT-D')->firstOrFail();
+        $this->assertEquals([$this->a->id => 2.0, $this->b->id => 1.0], $kit->components->mapWithKeys(fn ($c) => [$c->id => (float) $c->pivot->quantity])->all());
+        $this->assertEquals(round(2 * $this->a->cost + $this->b->cost, 2), round((float) $kit->cost, 2));
+        $this->assertCount(2, $kit->fresh()->load('components', 'units', 'barcodes', 'branchPrices')->formValues()['bundle_rows']);
+
+        $this->put(route('products.update', $kit), $base + ['name' => 'طقم النافذة', 'sku' => 'KIT-D', 'components' => [['component_id' => $this->b->id, 'quantity' => 3]]])->assertSessionHasNoErrors();
+        $this->assertEquals([$this->b->id => 3.0], $kit->fresh()->components->mapWithKeys(fn ($c) => [$c->id => (float) $c->pivot->quantity])->all());
+        $this->get(route('products'))->assertOk()->assertSee('id="bundleRows"', false);
+    }
 }

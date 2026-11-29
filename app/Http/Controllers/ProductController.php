@@ -127,6 +127,10 @@ class ProductController extends Controller
                 app(StockService::class)->move($loc->id, $product, $qty, 'manual_fill', null, $request->user(), (float) $product->cost);
             }
 
+            if ($product->isBundle() && array_key_exists('components', $data)) {
+                $this->bundleComponents($product, $data, true);
+            }
+
             return $product;
         });
         if ($request->boolean('with_variants') && $product->type === 'stock') {
@@ -190,6 +194,9 @@ class ProductController extends Controller
             }
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
+            if ($product->isBundle() && array_key_exists('components', $data)) {
+                $this->bundleComponents($product, $data, false);
+            }
         });
 
         return back()->with('status', __('تم تحديث الصنف «:name».', ['name' => $product->name]));
@@ -238,7 +245,33 @@ class ProductController extends Controller
             'components.*.component_id' => ['nullable', 'integer'],
             'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ]);
-        $rows = collect($data['components'] ?? [])->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
+        $rows = $this->saveComponents($product, $data['components'] ?? []);
+
+        if ($product->isBundle()) {
+            // تكلفة الطقم = مجموع تكلفة مكوناته (تُحسب في saveComponents)
+            return back()->with('status', __('تم حفظ مكونات الطقم «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
+        }
+
+        return back()->with('status', $rows->isEmpty() ? __('تم حذف وصفة «:name».', ['name' => $product->name]) : __('تم حفظ وصفة «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
+    }
+
+    /** مكونات الطقم من النافذة (الحقل components): الطقم الجديد منها يحتاج مكوّنًا واحدًا على الأقل */
+    private function bundleComponents(Product $product, array $data, bool $required): void
+    {
+        $rows = $this->saveComponents($product, $data['components'] ?? []);
+        if ($rows->isEmpty() && $required) {
+            throw ValidationException::withMessages(['components' => __('أضف مكوّنًا واحدًا على الأقل للطقم.')]);
+        }
+    }
+
+    /**
+     * يحفظ مكونات الصنف (وصفة التصنيع أو مكونات الطقم): أصناف مخزنية من المنشأة، بلا الصنف نفسه ولا دوران.
+     *
+     * @return \Illuminate\Support\Collection<int, array{quantity: float}>
+     */
+    private function saveComponents(Product $product, array $components): \Illuminate\Support\Collection
+    {
+        $rows = collect($components)->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
             ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
         if ($rows->has($product->id)) {
             throw ValidationException::withMessages(['components' => __('الصنف لا يكون مكوّنًا لنفسه.')]);
@@ -253,15 +286,11 @@ class ProductController extends Controller
             throw ValidationException::withMessages(['components' => __('أحد المكونات يستخدم هذا الصنف في وصفته.')]);
         }
         $product->components()->sync($rows->all());
-
         if ($product->isBundle()) {
-            // تكلفة الطقم = مجموع تكلفة مكوناته (تظهر في الأصناف وهامش الربح)
             $product->update(['cost' => $product->load('components')->bundleCost()]);
-
-            return back()->with('status', __('تم حفظ مكونات الطقم «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
         }
 
-        return back()->with('status', $rows->isEmpty() ? __('تم حذف وصفة «:name».', ['name' => $product->name]) : __('تم حفظ وصفة «:name» (:count مكوّن).', ['name' => $product->name, 'count' => $rows->count()]));
+        return $rows;
     }
 
     public function uploadImage(Request $request, Product $product): RedirectResponse|JsonResponse
@@ -306,6 +335,10 @@ class ProductController extends Controller
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'type' => ['required', Rule::in(['stock', 'service', 'bundle'])],
+            // مكونات الطقم من نافذة الصنف نفسها
+            'components' => ['nullable', 'array', 'max:50'],
+            'components.*.component_id' => ['nullable', 'integer'],
+            'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'opening_qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'opening_location_id' => ['nullable', 'integer'], // إلزامي مع الكمية في store (نقطة البيع تضع رصيدها في موقع الصندوق)
             'unit' => ['required', 'string', 'max:20'],
@@ -365,7 +398,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components'])->all(),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
