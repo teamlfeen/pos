@@ -29,6 +29,7 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PlatformController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\RestaurantController;
@@ -93,6 +94,14 @@ Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
 Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
 Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
+// سياسة الخصوصية والكوكيز وطلب حذف البيانات
+Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
+Route::get('/en/privacy', [PrivacyController::class, 'privacy'])->defaults('locale', 'en')->name('privacy.en');
+Route::get('/cookies', [PrivacyController::class, 'cookies'])->name('cookies');
+Route::get('/en/cookies', [PrivacyController::class, 'cookies'])->defaults('locale', 'en')->name('cookies.en');
+Route::get('/data-request', [PrivacyController::class, 'requestForm'])->name('data-request');
+Route::get('/en/data-request', [PrivacyController::class, 'requestForm'])->defaults('locale', 'en')->name('data-request.en');
+Route::post('/data-request', [PrivacyController::class, 'requestStore'])->middleware('throttle:5,1')->name('data-request.store');
 
 // لوحة مشرفي المنصة (حارس platform)
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -117,6 +126,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
+        Route::get('/data-requests', [Admin\DataRequestController::class, 'index'])->name('data-requests.index');
+        Route::put('/data-requests/{dataRequest}', [Admin\DataRequestController::class, 'update'])->name('data-requests.update');
     });
 });
 

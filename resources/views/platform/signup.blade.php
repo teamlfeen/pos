@@ -91,7 +91,7 @@
         @endforeach
         <label class="flex items-start gap-2 text-sm sm:col-span-2">
             <input type="checkbox" name="terms" value="1" class="mt-1" @checked(old('terms'))>
-            <span>{{ __('أوافق على') }} <a href="{{ route($en ? 'terms.en' : 'terms') }}" target="_blank" class="font-medium underline">{{ __('الشروط والأحكام وسياسة الاسترداد') }}</a>.</span>
+            <span>{{ __('أوافق على') }} <a href="{{ route($en ? 'terms.en' : 'terms') }}" target="_blank" class="font-medium underline">{{ __('الشروط والأحكام وسياسة الاسترداد') }}</a> {{ __('و') }}<a href="{{ route($en ? 'privacy.en' : 'privacy') }}" target="_blank" class="font-medium underline">{{ __('سياسة الخصوصية') }}</a>، {{ __('وأقر أن عمري 18 عامًا أو أكثر.') }}</span>
         </label>
         @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر') }}</button>

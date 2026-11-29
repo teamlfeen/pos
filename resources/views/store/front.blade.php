@@ -89,6 +89,7 @@
                         </div>
                         <div><label class="label" for="c-notes">ملاحظات (اختياري)</label><input id="c-notes" name="notes" class="input" maxlength="500" placeholder="مثال: تغليف هدية"></div>
                         <input name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
+                        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" value="1" class="mt-1" required> <span>أوافق على أن يستخدم {{ $store->name }} اسمي وجوالي وعنواني لتنفيذ الطلب والتواصل بشأنه فقط. <a class="underline" href="{{ route('privacy') }}" target="_blank">سياسة الخصوصية</a></span></label>
 
                         <dl class="space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                             <div class="flex justify-between"><dt class="text-slate-500">الأصناف</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>

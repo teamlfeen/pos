@@ -56,8 +56,15 @@
             <h1 class="text-3xl font-extrabold tracking-tight">{{ $heading }}</h1>
             @if ($subheading)<p class="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{{ $subheading }}</p>@endif
             <div class="mt-8">{{ $slot }}</div>
+            @php $sfx = app()->getLocale() === 'en' ? '.en' : ''; @endphp
+            <nav class="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400" aria-label="{{ __('السياسات') }}">
+                <a class="hover:underline" href="{{ route('terms'.$sfx) }}">{{ __('الشروط والأحكام') }}</a>
+                <a class="hover:underline" href="{{ route('privacy'.$sfx) }}">{{ __('سياسة الخصوصية') }}</a>
+                <a class="hover:underline" href="{{ route('cookies'.$sfx) }}">{{ __('سياسة الكوكيز') }}</a>
+            </nav>
         </div>
     </main>
 </div>
+@include('platform.partials.cookie-notice')
 </body>
 </html>

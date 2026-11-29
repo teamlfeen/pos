@@ -29,14 +29,16 @@
             @csrf
             <div>
                 <h1 class="text-2xl font-bold">{{ __('سجّل بياناتك') }}</h1>
-                <p class="mt-1 text-sm text-slate-500">{{ $loyalty ? __('سجّل مرة واحدة واكسب نقاطًا على مشترياتك، وتصلك فواتيرك وعروضنا.') : __('سجّل مرة واحدة لتُحفظ فواتيرك باسمك وتصلك عروضنا.') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ $loyalty ? __('سجّل مرة واحدة واكسب نقاطًا على مشترياتك، وتُحفظ فواتيرك باسمك.') : __('سجّل مرة واحدة لتُحفظ فواتيرك باسمك.') }}</p>
             </div>
             <div><label class="label" for="j-name">{{ __('الاسم') }}</label><input id="j-name" name="name" class="input text-lg" value="{{ old('name') }}" required minlength="2" maxlength="120" autocomplete="name" autofocus>@error('name')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="j-phone">{{ __('الجوال') }}</label><input id="j-phone" name="phone" class="input text-lg" dir="ltr" inputmode="tel" value="{{ old('phone') }}" required placeholder="05xxxxxxxx" autocomplete="tel">@error('phone')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="j-bd">{{ __('تاريخ الميلاد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري — لهدية عيد ميلادك') }})</span></label><input id="j-bd" name="birth_date" type="date" class="input" value="{{ old('birth_date') }}" max="{{ now(config('app.display_timezone'))->subDay()->toDateString() }}">@error('birth_date')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
             <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" value="1" class="mt-1" required @checked(old('consent'))> <span>{{ __('أوافق على أن يحفظ :store اسمي وجوالي لفواتيري وبرنامج الولاء، وأقر أن عمري 18 عامًا أو أكثر أو أني أسجّل بموافقة وليّ أمري.', ['store' => $est->name]) }}</span></label>
+            @error('consent')<p class="-mt-2 text-sm text-rose-600">{{ $message }}</p>@enderror
             <button class="btn btn-primary w-full py-3 text-base">{{ __('تسجيل') }}</button>
-            <p class="text-center text-xs text-slate-500">{{ __('نستخدم بياناتك لفواتيرك وعروض المتجر فقط.') }}</p>
+            <p class="text-center text-xs text-slate-500">{{ __('بياناتك لدى المتجر ولا تُستخدم لغير فواتيرك وبرنامج الولاء.') }} <a class="underline" href="{{ route('privacy') }}" target="_blank">{{ __('سياسة الخصوصية') }}</a> · <a class="underline" href="{{ route('data-request') }}" target="_blank">{{ __('طلب حذف البيانات') }}</a></p>
         </form>
     @endif
 </main>

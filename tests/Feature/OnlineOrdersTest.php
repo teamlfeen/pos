@@ -50,7 +50,7 @@ class OnlineOrdersTest extends TestCase
     private function order(float $qty = 2, array $more = [])
     {
         return $this->postJson(route('store.order', $this->store->slug), $more + [
-            'name' => 'سارة', 'phone' => '+966 55 111 2233', 'fulfilment' => 'pickup',
+            'name' => 'سارة', 'phone' => '+966 55 111 2233', 'fulfilment' => 'pickup', 'consent' => 1,
             'items' => [['product_id' => $this->product->id, 'quantity' => $qty]],
         ]);
     }

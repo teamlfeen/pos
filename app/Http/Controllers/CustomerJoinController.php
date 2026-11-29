@@ -45,7 +45,8 @@ class CustomerJoinController extends Controller
             'phone' => ['required', 'regex:/^(\+?966|0)?5\d{8}$/'],
             'birth_date' => ['nullable', 'date', 'before:today', 'after:1900-01-01'],
             'website' => ['prohibited'], // فخ للبوتات
-        ], ['phone.regex' => __('اكتب رقم الجوال بصيغة 05xxxxxxxx.'), 'name.required' => __('اكتب اسمك.')]);
+            'consent' => ['accepted'],
+        ], ['phone.regex' => __('اكتب رقم الجوال بصيغة 05xxxxxxxx.'), 'name.required' => __('اكتب اسمك.'), 'consent.accepted' => __('وافق على حفظ بياناتك لإكمال التسجيل.')]);
         $phone = '0'.substr(preg_replace('/\D/', '', $data['phone']), -9);
 
         [$party, $isNew] = DB::transaction(function () use ($est, $phone, $data, $reg) {

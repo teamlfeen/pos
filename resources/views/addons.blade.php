@@ -54,7 +54,7 @@
                         @if ($isOwner && $methods)
                             <button type="button" class="btn btn-primary !py-1.5 text-sm" onclick="document.getElementById('dlg-addon-{{ $key }}').showModal()">{{ $asub ? __('تجديد الاشتراك') : __('اشترك') }}</button>
                         @elseif ($isOwner)
-                            <span class="text-xs text-slate-500">{{ __('للاشتراك تواصل مع الدعم:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi></span>
+                            <span class="text-xs text-slate-500">{{ __('للاشتراك تواصل مع الدعم') }}@if (config('platform.support_phone')): <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</span>
                         @else
                             <span class="text-xs text-slate-500">{{ __('يشترك فيها مالك المنشأة.') }}</span>
                         @endif

@@ -37,7 +37,7 @@
                     <div><dt class="text-slate-500">{{ __('اسم المستفيد') }}</dt><dd>{{ config('platform.bank.holder') }}</dd></div>
                     <div><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd class="break-all font-mono" dir="ltr">{{ config('platform.bank.iban') }}</dd></div>
                 </dl>
-                <p class="mt-3 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل. للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi></p>
+                <p class="mt-3 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل.') }}@if (config('platform.support_phone')) {{ __('للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</p>
             </div>
         </div>
 

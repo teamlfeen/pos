@@ -33,13 +33,14 @@ class CustomerJoinTest extends TestCase
         // العميل الجديد
         $this->get($url)->assertOk()->assertSee(__('سجّل بياناتك'));
         $this->post($url, ['name' => 'نورة', 'phone' => '0']) ->assertSessionHasErrors('phone');
-        $this->post($url, ['name' => 'نورة', 'phone' => '+966 55 000 1122', 'birth_date' => '1995-03-10'])->assertOk()->assertSee(__('أهلًا :name!', ['name' => 'نورة']));
+        $this->post($url, ['name' => 'نورة', 'phone' => '+966 55 000 1122'])->assertSessionHasErrors('consent');
+        $this->post($url, ['name' => 'نورة', 'phone' => '+966 55 000 1122', 'birth_date' => '1995-03-10', 'consent' => 1])->assertOk()->assertSee(__('أهلًا :name!', ['name' => 'نورة']));
         $p = Party::where('establishment_id', $est)->where('phone', '0550001122')->firstOrFail();
         $this->assertSame(['نورة', true, '1995-03-10'], [$p->name, (bool) $p->is_customer, $p->birth_date?->format('Y-m-d')]);
         $this->assertStringStartsWith('C-', $p->code);
 
         // العميل الموجود بجواله: لا يتكرر ولا يتغير اسمه
-        $this->post($url, ['name' => 'اسم آخر', 'phone' => '0550001122'])->assertOk()->assertSee(__('أهلًا بعودتك يا :name!', ['name' => 'نورة']));
+        $this->post($url, ['name' => 'اسم آخر', 'phone' => '0550001122', 'consent' => 1])->assertOk()->assertSee(__('أهلًا بعودتك يا :name!', ['name' => 'نورة']));
         $this->assertSame(1, Party::where('establishment_id', $est)->where('phone', '0550001122')->count());
         // فخ البوتات
         $this->post($url, ['name' => 'بوت', 'phone' => '0559999999', 'website' => 'x'])->assertSessionHasErrors('website');

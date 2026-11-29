@@ -22,6 +22,6 @@
     </div>
 </fieldset>
 <label class="mt-3 flex items-start gap-2 text-sm" data-save-card>
-    <input type="checkbox" name="save_card" value="1" class="mt-1" checked>
+    <input type="checkbox" name="save_card" value="1" class="mt-1">
     <span>{{ __('احفظ البطاقة للتجديد التلقائي') }}<span class="block text-xs text-slate-500">{{ __('يُخصم المبلغ نفسه عند نهاية كل مدة، وتوقفه متى شئت. Apple Pay يُدفع مرة واحدة.') }}</span></span>
 </label>

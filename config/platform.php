@@ -10,8 +10,16 @@ return [
     'trial_days' => (int) env('PLATFORM_TRIAL_DAYS', 14), // مهلة يمنحها المشرف يدويًا عند إنشاء متجر من لوحة المنصة
     'grace_days' => (int) env('PLATFORM_GRACE_DAYS', 3), // بعد انتهاء الفترة المدفوعة قبل إيقاف الدخول
     'signup_enabled' => (bool) env('PLATFORM_SIGNUP', true),
-    'support_email' => env('PLATFORM_SUPPORT_EMAIL', 'support@sabeel.test'),
-    'support_phone' => env('PLATFORM_SUPPORT_PHONE', '920000000'),
+    // بيانات تواصل الدعم في الصفحات العامة (تُخفى إن لم تُضبط، فلا تظهر قيمة تجريبية)
+    'support_email' => env('PLATFORM_SUPPORT_EMAIL'),
+    'support_phone' => env('PLATFORM_SUPPORT_PHONE'),
+    // بيانات الجهة المشغّلة للمنصة في تذييل الصفحات العامة والسياسات (يظهر المضبوط منها فقط)
+    'company' => [
+        'name' => env('PLATFORM_COMPANY_NAME', 'RoyDigi'),
+        'cr' => env('PLATFORM_COMPANY_CR'),
+        'vat' => env('PLATFORM_COMPANY_VAT'),
+        'address' => env('PLATFORM_COMPANY_ADDRESS'),
+    ],
     'bank' => [
         'name' => env('PLATFORM_BANK_NAME', 'مصرف الراجحي'),
         'holder' => env('PLATFORM_BANK_HOLDER', 'RoyDigi'),

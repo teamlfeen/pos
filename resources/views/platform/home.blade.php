@@ -169,7 +169,7 @@
                     <p class="text-center text-slate-500">{{ __('لا توجد باقات متاحة حاليًا.') }}</p>
                 @endforelse
             </div>
-            <p class="mt-6 text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.') }}</p>
+            <p class="mt-6 text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة (15%)، ولا رسوم تأسيس أو رسوم أخرى على الاشتراك.') }}</p>
         </div>
     </section>
 
@@ -196,16 +196,8 @@
     </section>
 </main>
 
-<footer class="border-t border-slate-200 py-8 text-sm text-slate-500 dark:border-slate-800">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4">
-        <span>© {{ now()->year }} {{ config('app.name') }}</span>
-        <span class="flex flex-wrap gap-4">
-            <a href="{{ $to('terms') }}" class="hover:underline">{{ __('الشروط والأحكام') }}</a>
-            <a href="mailto:{{ config('platform.support_email') }}" class="hover:underline" dir="ltr">{{ config('platform.support_email') }}</a>
-            <a href="tel:{{ config('platform.support_phone') }}" class="hover:underline" dir="ltr">{{ config('platform.support_phone') }}</a>
-        </span>
-    </div>
-</footer>
+@include('platform.partials.legal-footer')
+@include('platform.partials.cookie-notice')
 
 <script>
     // تبديل الأسعار حسب المدة (شهري/سنوي/سنتان)، وروابط التسجيل تحمل المدة المختارة

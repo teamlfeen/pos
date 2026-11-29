@@ -75,10 +75,12 @@ class StorefrontController extends Controller
             'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
             'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'consent' => ['accepted'],
             'items' => ['required', 'array', 'min:1', 'max:'.OnlineOrderService::MAX_LINES],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'],
-        ]);
+        ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
+        unset($data['consent']);
         $order = $this->orders->place($store, $data);
 
         return response()->json(['number' => $order->number, 'url' => route('store.track', $order->public_token)], 201);
