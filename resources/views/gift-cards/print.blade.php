@@ -78,6 +78,11 @@
     .r .code { font-size: {{ $w == 58 ? '1.05em' : '1.2em' }}; letter-spacing: 1.5px; }
     hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
     table.kv { width: 100%; border-collapse: collapse; } table.kv td { padding: 1.5px 0; } table.kv td.n { text-align: left; direction: ltr; white-space: nowrap; }
+    @if ($forPdf)
+    /* mPDF يتجاهل max-height للصور فيُكبّر الشعار ويدفع الوجه خارج البطاقة: ارتفاع ثابت والعرض بالنسبة */
+    .front td, .front div, .front span { color: #fff; }
+    .r .logo { height: {{ $terms['logo_size'][(string) $w] ?? 18 }}mm; width: auto; }
+    @endif
     @media screen and (max-width: 760px) { .sheet { width: auto; padding: 3mm; } .pair, .pair > tbody, .pair > tbody > tr { display: block; } .pair { border-spacing: 0; } .pair > tbody > tr > td.face { display: block; margin: 0 auto 3mm; } }
     @media print { body { background: #fff; } .toolbar { display: none; } .sheet { padding: 0; width: auto; } .cut { page-break-after: always; } }
 </style>
@@ -124,26 +129,26 @@
         @foreach ($cards as $row)
             @php $c = $row['card']; @endphp
             <table class="pair"><tr>
-                <td class="face front">
+                <td class="face front" @if ($forPdf) style="height:54mm" @endif>
                     {{-- الرأس: الشعار والبراند، ونوع البطاقة في الطرف المقابل --}}
                     <table class="row"><tr>
-                        <td>@if ($logoWhite)<img class="flogo" src="{{ $logoWhite }}" alt="">&nbsp;@elseif ($logo)<span class="chip"><img src="{{ $logo }}" alt=""></span>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
+                        <td>@if ($logoWhite)<img class="flogo" src="{{ $logoWhite }}" alt="" @if ($forPdf) style="height:7mm;width:auto" @endif>&nbsp;@elseif ($logo)<span class="chip"><img src="{{ $logo }}" alt="" @if ($forPdf) style="height:6mm;width:auto" @endif></span>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
                         <td class="end"><span class="pill">{{ __(GiftCard::TYPES[$c->type]) }}</span></td>
                     </tr></table>
                     <div style="margin-top:5mm;height:17mm">
                         <div class="lbl">{{ __('القيمة') }}</div>
-                        <div class="amount"><span class="num">{{ $money($c->initial_amount) }}</span> {!! $sar !!}</div>
+                        <div class="amount" @if ($forPdf) style="font-size:22pt;font-weight:bold" @endif><span class="num">{{ $money($c->initial_amount) }}</span> {!! $sar !!}</div>
                         @if ($c->recipient_name)<div class="to">{{ __('إلى :name', ['name' => $c->recipient_name]) }}</div>@endif
                     </div>
                     {{-- الرقم والصلاحية في سطر واحد لا يلتف --}}
                     <table class="row" style="margin-top:2.5mm"><tr>
-                        <td><div class="lbl">{{ __('رقم البطاقة') }}</div><div class="code">{{ $c->displayCode() }}</div></td>
+                        <td><div class="lbl">{{ __('رقم البطاقة') }}</div><div class="code">@if ($forPdf)<bdo dir="ltr">{{ $c->displayCode() }}</bdo>@else{{ $c->displayCode() }}@endif</div></td>
                         <td class="end" style="width:20mm"><div class="lbl">{{ __('صالحة حتى') }}</div><div class="exp num">{{ $c->expires_on?->format('m/y') ?? '—' }}</div></td>
                     </tr></table>
                 </td>
-                <td class="face back">
+                <td class="face back" @if ($forPdf) style="height:54mm" @endif>
                     <table class="row"><tr>
-                        <td>@if ($logo)<img class="logo" src="{{ $logo }}" alt="">&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
+                        <td>@if ($logo)<img class="logo" src="{{ $logo }}" alt="" @if ($forPdf) style="height:5.5mm;width:auto" @endif>&nbsp;@endif<span class="brand">{{ $brand }}</span></td>
                         <td class="end" style="font-size:6.5pt;color:#71717a">{{ __(GiftCard::TYPES[$c->type]) }}</td>
                     </tr></table>
                     <hr class="rule">
