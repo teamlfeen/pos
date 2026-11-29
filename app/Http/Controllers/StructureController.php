@@ -30,6 +30,10 @@ class StructureController extends Controller
             'employees' => \App\Models\Employee::with('branch:id,public_id,name')->where('establishment_id', $est->id)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code', 'job_title', 'branch_id']),
             // فروع بدون نشاط (لو انحذف النشاط)
             'orphanBranches' => $est->branches()->whereNull('activity_id')->with('locations', 'departments.location', 'departments.members:id,public_id,name', 'cashRegisters')->get(),
+            // تبويب «الوثائق»: السارية بفلتر المالك والحالة، وعددها لكل فرع في جدول الفروع
+            'documents' => OrgDocumentController::filtered($request, $est->id),
+            'docCounts' => \App\Models\OrgDocument::current()->where('establishment_id', $est->id)->whereNotNull('branch_id')
+                ->reorder()->groupBy('branch_id')->selectRaw('branch_id, count(*) as n')->pluck('n', 'branch_id'),
             // عمود «الموظفون» في جدول الفروع: النشطون في كل فرع
             'employeeCounts' => \App\Models\Employee::where('establishment_id', $est->id)->where('status', 'active')->whereNotNull('branch_id')
                 ->reorder()->groupBy('branch_id')->selectRaw('branch_id, count(*) as n')->pluck('n', 'branch_id'),

@@ -101,6 +101,8 @@
     <div class="card min-w-0 !pt-2" data-tabs="structure">
         <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام المنشأة') }}">
             <button type="button" role="tab" class="tab" data-tab="branches">{{ __('الفروع') }} <span class="tab-count">{{ $branchesAll->count() }}</span></button>
+            @php $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count(); @endphp
+            <button type="button" role="tab" class="tab" data-tab="documents">{{ __('الوثائق') }} <span @class(['tab-count', '!bg-rose-600 !text-white' => $docAlerts])>{{ $docAlerts ?: $documents->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
             @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
         </div>
@@ -155,7 +157,8 @@
                                 <td colspan="10" class="!p-4">
                                     {{-- على الشاشة الضيقة يبقى المحتوى بعرض الإطار الظاهر مهما مُرّر الجدول أفقيًا --}}
                                     <div class="sticky start-4 max-w-[calc(100vw-8rem)] md:static md:max-w-none">
-                                    <div class="mb-3 text-xs text-slate-500">{{ $b->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $b->address) : __('العنوان: عنوان المنشأة') }}</div>
+                                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>{{ $b->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $b->address) : __('العنوان: عنوان المنشأة') }}</span>
+                                        <a href="{{ route('structure', ['doc_owner' => $b->id]) }}#tab-documents" class="font-semibold text-slate-700 hover:underline dark:text-slate-200">{{ __('الوثائق (:n)', ['n' => (int) ($docCounts[$b->id] ?? 0)]) }}</a></div>
                                     @include('partials.branch-card', ['branch' => $b, 'embedded' => true])
                                     </div>
                                 </td>
@@ -167,6 +170,8 @@
                 </table>
             </div>
         </section>
+
+        @include('org-documents._tab')
 
         <section data-panel="sales" role="tabpanel" hidden>
             <div class="grid gap-4 md:grid-cols-2">

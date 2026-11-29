@@ -713,6 +713,17 @@ Route::middleware('auth')->group(function () {
             Route::put('/{template}', 'update')->wherePublicId('template')->name('update');
             Route::delete('/{template}', 'destroy')->wherePublicId('template')->name('destroy');
         });
+        // وثائق المنشأة والفروع (التراخيص والشهادات ومرفقاتها، والتجديد يحفظ السجل)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\OrgDocumentController::class)->prefix('documents')->name('org-documents.')->group(function () {
+            Route::post('/', 'store')->name('store');
+            Route::get('/print', 'printList')->name('print-list');
+            Route::put('/{document}', 'update')->wherePublicId('document')->name('update');
+            Route::post('/{document}/renew', 'renew')->wherePublicId('document')->name('renew');
+            Route::delete('/{document}', 'destroy')->wherePublicId('document')->name('destroy');
+            Route::get('/{document}/print', 'print')->wherePublicId('document')->name('print');
+            Route::get('/{document}/files/{file}', 'file')->wherePublicId('document')->whereNumber('file')->name('file');
+            Route::delete('/{document}/files/{file}', 'destroyFile')->wherePublicId('document')->whereNumber('file')->name('file.destroy');
+        });
         Route::get('/', StructureController::class)->name('structure');
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');

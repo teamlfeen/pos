@@ -161,6 +161,14 @@ class Alerts
             $add('prepaid_ending', 'info', __('مصروفات مقدمة تنتهي خلال شهرين'), __(':items — جدّد العقد', ['items' => $ending->pluck('description')->take(2)->implode('، ')]), $ending->count(), route('accounting.prepaids'));
         }
 
+        if ($u->can('settings')) {
+            // وثائق المنشأة والفروع: المنتهية، والتي دخلت مدة التنبيه المختارة لكل وثيقة
+            $docs = \App\Models\OrgDocument::current()->where('establishment_id', $est)->whereNotNull('expires_on')
+                ->whereDate('expires_on', '<=', now($tz)->addDays(max(\App\Models\OrgDocument::ALERT_DAYS))->toDateString())->get(['id', 'expires_on', 'alert_days']);
+            $states = $docs->map(fn ($d) => $d->state()[0]);
+            $add('org_docs_expired', 'bad', __('وثائق منشأة أو فروع منتهية'), __('جدّدها وارفع النسخة الجديدة'), $states->filter(fn ($s) => $s === 'expired')->count(), route('structure', ['doc_state' => 'expired']).'#tab-documents');
+            $add('org_docs_soon', 'warn', __('وثائق منشأة أو فروع تنتهي قريبًا'), __('ابدأ تجديدها قبل الانتهاء'), $states->filter(fn ($s) => $s === 'soon')->count(), route('structure', ['doc_state' => 'soon']).'#tab-documents');
+        }
         if ($u->can('hr')) {
             $leaves = EmployeeLeave::where('establishment_id', $est)->where('status', 'pending')->whereHas('employee', fn ($w) => $w->whereIn('branch_id', $branches));
             $add('leaves', 'info', __('إجازات بانتظار الاعتماد'), __('اعتمدها أو ارفضها'), $leaves->count(), route('hr.leaves'));
