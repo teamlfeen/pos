@@ -11,13 +11,19 @@ class Location extends Model
 {
     use SoftDeletes;
 
-    public const TYPES = ['showroom' => 'معرض', 'warehouse' => 'مستودع'];
+    public const TYPES = ['showroom' => 'معرض', 'warehouse' => 'مستودع', 'service_center' => 'مركز صيانة'];
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['is_sellable' => 'boolean', 'is_active' => 'boolean'];
+        return ['is_sellable' => 'boolean', 'is_active' => 'boolean', 'settings' => 'array'];
+    }
+
+    /** إعداد حجز المواعيد لمركز الصيانة (أيام الأسبوع 0 = الأحد) */
+    public function booking(): array
+    {
+        return array_merge(['on' => false, 'from' => '09:00', 'to' => '21:00', 'slot' => 30, 'capacity' => 1, 'days' => [0, 1, 2, 3, 4, 6]], $this->settings['booking'] ?? []);
     }
 
     public function branch(): BelongsTo

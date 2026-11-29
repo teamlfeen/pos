@@ -16,9 +16,13 @@
 
     <table class="mt-4 w-full border-collapse [&_td]:border [&_td]:border-black/40 [&_td]:px-2 [&_td]:py-1.5 [&_td:nth-child(odd)]:w-32 [&_td:nth-child(odd)]:bg-black/5 [&_td:nth-child(odd)]:font-semibold">
         <tr><td>العميل</td><td>{{ $order->customerLabel() }}</td><td>الجوال</td><td dir="ltr" class="text-end">{{ $order->phone() ?? '—' }}</td></tr>
-        <tr><td>الجهاز / المركبة</td><td>{{ $order->item }}</td><td>الرقم المميز</td><td dir="auto">{{ $order->identifier ?? '—' }}</td></tr>
+        <tr><td>{{ $order->kind === 'vehicle' ? 'المركبة' : ($order->kind === 'device' ? 'الجهاز' : 'الجهاز / المركبة') }}</td><td>{{ $order->item }}</td><td>{{ $order->identifierLabel() }}</td><td dir="auto">{{ $order->identifier ?? '—' }}</td></tr>
+        @php $in = $order->intake ?? []; @endphp
+        @if ($order->kind === 'vehicle')<tr><td>العداد</td><td class="tabular-nums">{{ isset($in['odometer']) ? number_format($in['odometer']).' كم' : '—' }}</td><td>الوقود</td><td>{{ isset($in['fuel']) ? \App\Models\WorkOrder::FUEL[$in['fuel']] : '—' }}</td></tr>@endif
+        @if (! empty($in['accessories']))<tr><td>الملحقات المستلمة</td><td colspan="3">{{ implode('، ', $in['accessories']) }}</td></tr>@endif
+        @if (! empty($in['condition']))<tr><td>الحالة عند الاستلام</td><td colspan="3" class="whitespace-pre-line">{{ $in['condition'] }}</td></tr>@endif
         <tr><td>تاريخ الاستلام</td><td>{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</td><td>موعد التسليم</td><td>{{ $order->promised_on?->format('Y-m-d') ?? '—' }}</td></tr>
-        <tr><td>وصف العميل</td><td colspan="3" class="whitespace-pre-line">{{ $order->problem }}</td></tr>
+        <tr><td>طلب العميل</td><td colspan="3" class="whitespace-pre-line">{{ $order->problem }}</td></tr>
     </table>
 
     <div class="mt-4 font-bold">البنود المطلوبة</div>
@@ -32,6 +36,24 @@
             @endforelse
         </tbody>
     </table>
+    @if ($order->kind === 'vehicle')
+        <div class="mt-4 font-bold">حالة المركبة عند الاستلام</div>
+        <div class="mt-1 [&_figure]:break-inside-avoid">@include('work-orders._car', ['damage' => $in['damage'] ?? []])</div>
+    @endif
+    @if ($order->items)
+        @php $prods = \App\Models\Product::with('units')->whereIn('id', array_column($order->items, 'product_id'))->get()->keyBy('id'); @endphp
+        <div class="mt-4 font-bold">القطع والخدمات (تقديرية)</div>
+        <table class="mt-1 w-full border-collapse [&_td]:border [&_td]:border-black/40 [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-black/40 [&_th]:bg-black/5 [&_th]:px-2 [&_th]:py-1 [&_th]:text-start">
+            <thead><tr><th>الصنف أو الخدمة</th><th class="w-20">الكمية</th><th class="w-24">السعر</th><th class="w-28">الإجمالي</th></tr></thead>
+            <tbody>
+                @foreach ($order->items as $i)
+                    @php $pp = $prods[$i['product_id']] ?? null; $price = (float) ($i['price'] ?? ($pp ? $pp->salePrice($pp->units->firstWhere('id', $i['unit_id'] ?? null)) : 0)); @endphp
+                    <tr><td>{{ $pp?->name }}</td><td class="tabular-nums">{{ (float) $i['quantity'] }}</td><td class="tabular-nums">{{ number_format($price, 2) }}</td><td class="tabular-nums">{{ number_format(max(0, $price * $i['quantity'] - ($i['discount'] ?? 0)), 2) }}</td></tr>
+                @endforeach
+                <tr><td colspan="3" class="font-bold">الإجمالي التقريبي</td><td class="font-bold tabular-nums">{{ number_format($order->itemsTotal(), 2) }}</td></tr>
+            </tbody>
+        </table>
+    @endif
     @if ($order->estimate)<div class="mt-2">التكلفة التقديرية: <b class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</b> ر.س (قبل الفحص النهائي)</div>@endif
     @if ($order->notes)<div class="mt-2"><b>ملاحظات الاستلام:</b> <span class="whitespace-pre-line">{{ $order->notes }}</span></div>@endif
 

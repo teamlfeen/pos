@@ -17,7 +17,8 @@ class InvoiceRequestService
 {
     public function __construct(private readonly SaleService $sales) {}
 
-    public function submit(CashRegister $register, array $data, User $user): InvoiceRequest
+    /** $withPrices: أسعار مثبّتة من مصدر موثوق (أمر الشغل)، وإلا يُحسب السعر وقت التحصيل */
+    public function submit(CashRegister $register, array $data, User $user, bool $withPrices = false): InvoiceRequest
     {
         $register->loadMissing('branch');
         $ids = array_column($data['items'] ?? [], 'product_id');
@@ -46,7 +47,7 @@ class InvoiceRequestService
                 'unit_id' => ! empty($i['unit_id']) ? (int) $i['unit_id'] : null,
                 'quantity' => (float) $i['quantity'],
                 'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
-            ], $data['items']),
+            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : []), $data['items']),
             'notes' => $data['notes'] ?? null,
         ]);
     }

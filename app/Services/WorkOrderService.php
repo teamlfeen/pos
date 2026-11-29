@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
@@ -26,10 +27,18 @@ class WorkOrderService
     {
         $branch = $user->establishment->branches()->whereIn('id', $user->branchIds())->findOrFail($data['branch_id']);
         $party = ! empty($data['party_id']) ? Party::where('establishment_id', $user->establishment_id)->findOrFail($data['party_id']) : null;
+        $center = ! empty($data['location_id'])
+            ? Location::where('branch_id', $branch->id)->where('type', 'service_center')->where('is_active', true)->find($data['location_id'])
+                ?? throw ValidationException::withMessages(['location_id' => __('اختر مركز صيانة من الفرع.')])
+            : null;
+        $kind = isset(WorkOrder::KINDS[$data['kind'] ?? '']) ? $data['kind'] : ($center?->service_kind ?? 'general');
 
         return WorkOrder::create([
-            'establishment_id' => $user->establishment_id, 'branch_id' => $branch->id,
+            'establishment_id' => $user->establishment_id, 'branch_id' => $branch->id, 'location_id' => $center?->id, 'kind' => $kind,
             'number' => DocumentNumber::next($user->establishment_id, $branch->id, 'work_order', $branch->code),
+            'queue_no' => $this->nextQueue($branch->id, $center?->id),
+            'intake' => self::intake($data['intake'] ?? [], $kind) ?: null,
+            'items' => $this->items($user, $data['items'] ?? []) ?: null,
             'party_id' => $party?->id,
             'customer_name' => $party ? null : ($data['customer_name'] ?? null),
             'customer_phone' => $party ? null : (isset($data['customer_phone']) ? preg_replace('/^(\+?966)/', '0', $data['customer_phone']) : null),
@@ -44,6 +53,9 @@ class WorkOrderService
     public function update(WorkOrder $order, array $data, User $user): WorkOrder
     {
         $fields = collect($data)->only(['report', 'notes', 'estimate', 'promised_on', 'item', 'identifier', 'problem'])->all();
+        if (array_key_exists('intake', $data)) {
+            $fields['intake'] = self::intake($data['intake'] ?? [], $order->kind) ?: null;
+        }
         if (array_key_exists('tasks', $data)) {
             $fields['tasks'] = self::tasks($data['tasks'] ?? []);
         }
@@ -54,7 +66,7 @@ class WorkOrderService
             if ($order->invoice_request_id && $order->invoiceRequest?->status !== 'cancelled' && $order->invoiceRequest?->status !== 'rejected') {
                 throw ValidationException::withMessages(['items' => __('أُرسل طلب الفاتورة — ألغِه من «طلبات الفواتير» قبل تعديل القطع والأجور.')]);
             }
-            $fields['items'] = $this->items($order->establishment_id, $data['items'] ?? []);
+            $fields['items'] = $this->items($user, $data['items'] ?? []);
         }
         $order->update($fields);
 
@@ -97,7 +109,7 @@ class WorkOrderService
             $req = $this->requests->submit($register, [
                 'party_id' => $order->party_id, 'items' => $order->items,
                 'notes' => mb_substr(trim('أمر شغل '.$order->number.' — '.$order->item.($order->identifier ? ' ('.$order->identifier.')' : '')), 0, 500),
-            ], $user);
+            ], $user, true);
             $order->update(['invoice_request_id' => $req->id]);
 
             return $req;
@@ -105,7 +117,7 @@ class WorkOrderService
     }
 
     /** صورة من الفني: تتصغّر إلى 1280 بكسل وتُحفظ WebP على القرص الخاص */
-    public function addPhoto(WorkOrder $order, UploadedFile $file, ?string $caption, User $user): WorkOrderPhoto
+    public function addPhoto(WorkOrder $order, UploadedFile $file, ?string $caption, User $user, string $stage = 'work'): WorkOrderPhoto
     {
         if ($order->photos()->count() >= self::MAX_PHOTOS) {
             throw ValidationException::withMessages(['photo' => __('الحد :n صورة لكل أمر.', ['n' => self::MAX_PHOTOS])]);
@@ -127,7 +139,8 @@ class WorkOrderService
         $path = 'work-orders/'.$order->establishment_id.'/'.$order->id.'-'.Str::lower(Str::random(12)).'.webp';
         Storage::disk('local')->put($path, $bytes);
 
-        return $order->photos()->create(['path' => $path, 'caption' => $caption ? mb_substr($caption, 0, 120) : null, 'user_id' => $user->id]);
+        return $order->photos()->create(['path' => $path, 'caption' => $caption ? mb_substr($caption, 0, 120) : null, 'user_id' => $user->id,
+            'stage' => isset(WorkOrder::PHOTO_STAGES[$stage]) ? $stage : 'work']);
     }
 
     /** بنود العمل بأنواعها (الفارغة تُحذف) */
@@ -135,6 +148,40 @@ class WorkOrderService
     {
         return collect($rows)->map(fn ($r) => ['type' => isset(WorkOrder::TASK_TYPES[$r['type'] ?? '']) ? $r['type'] : 'other', 'text' => trim((string) ($r['text'] ?? ''))])
             ->filter(fn ($r) => $r['text'] !== '')->values()->all();
+    }
+
+    /** بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، والرمز للجهاز، والملحقات والحالة ونقاط الضرر للكل */
+    public static function intake(array $in, string $kind): array
+    {
+        $out = [
+            'accessories' => collect($in['accessories'] ?? [])->map(fn ($a) => mb_substr(trim((string) $a), 0, 60))->filter()->unique()->values()->take(30)->all(),
+            'condition' => mb_substr(trim((string) ($in['condition'] ?? '')), 0, 1000),
+            'damage' => collect($in['damage'] ?? [])->filter(fn ($d) => isset(WorkOrder::VIEWS[$d['v'] ?? '']) && is_numeric($d['x'] ?? null) && is_numeric($d['y'] ?? null))
+                ->map(fn ($d) => ['v' => $d['v'], 'x' => round(min(100, max(0, (float) $d['x'])), 1), 'y' => round(min(100, max(0, (float) $d['y'])), 1), 'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 120)])
+                ->values()->take(40)->all(),
+        ];
+        if ($kind === 'vehicle') {
+            $out['odometer'] = is_numeric($in['odometer'] ?? null) ? (int) min(9999999, max(0, $in['odometer'])) : null;
+            $out['fuel'] = is_numeric($in['fuel'] ?? null) ? (int) min(8, max(0, $in['fuel'])) : null;
+        }
+        if ($kind === 'device') {
+            $out['passcode'] = mb_substr(trim((string) ($in['passcode'] ?? '')), 0, 40);
+        }
+        if ($kind !== 'vehicle') {
+            $out['damage'] = [];
+        }
+
+        return array_filter($out, fn ($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /** رقم الدور اليومي لكل مركز (أو للفرع) */
+    private function nextQueue(int $branchId, ?int $locationId): int
+    {
+        $tz = config('app.display_timezone');
+        $from = now($tz)->startOfDay()->timezone(config('app.timezone'));
+
+        return 1 + (int) WorkOrder::where('branch_id', $branchId)->where('location_id', $locationId)
+            ->where('created_at', '>=', $from)->max('queue_no');
     }
 
     /** رابط رفع الصور من الهاتف: رمز جديد صالح ساعتين */
@@ -159,9 +206,11 @@ class WorkOrderService
         $photo->delete();
     }
 
-    /** @return list<array{product_id:int, unit_id:?int, quantity:float, discount:float}> */
-    private function items(int $estId, array $items): array
+    /** @return list<array{product_id:int, unit_id:?int, quantity:float, discount:float, price?:float}> */
+    private function items(User $user, array $items): array
     {
+        $estId = $user->establishment_id;
+        $override = $user->can('price-override');
         $items = array_values(array_filter($items, fn ($i) => ! empty($i['product_id']) && (float) ($i['quantity'] ?? 0) > 0));
         $ids = array_unique(array_map(fn ($i) => (int) $i['product_id'], $items));
         $products = Product::with('units:id,product_id')->where('establishment_id', $estId)->whereIn('id', $ids)->get()->keyBy('id');
@@ -169,13 +218,20 @@ class WorkOrderService
             throw ValidationException::withMessages(['items' => __('تحقق من الأصناف.')]);
         }
 
-        return array_map(function ($i) use ($products) {
+        return array_map(function ($i) use ($products, $override) {
             $unit = ! empty($i['unit_id']) ? (int) $i['unit_id'] : null;
             if ($unit && ! $products[(int) $i['product_id']]->units->contains('id', $unit)) {
                 throw ValidationException::withMessages(['items' => __('وحدة غير صحيحة للصنف.')]);
             }
 
-            return ['product_id' => (int) $i['product_id'], 'unit_id' => $unit, 'quantity' => round((float) $i['quantity'], 3), 'discount' => round((float) ($i['discount'] ?? 0), 2)];
+            $row = ['product_id' => (int) $i['product_id'], 'unit_id' => $unit, 'quantity' => round((float) $i['quantity'], 3), 'discount' => round((float) ($i['discount'] ?? 0), 2)];
+            // السعر المكتوب في الأمر يُثبَّت في طلب الفاتورة (فارغ = سعر الصنف وقت التحصيل)
+            // بلا صلاحية تعديل السعر: يُكتب السعر للصنف الذي بلا سعر فقط (مثل أجرة العمل)
+            if (isset($i['price']) && $i['price'] !== '' && $i['price'] !== null && ($override || (float) $products[(int) $i['product_id']]->price <= 0)) {
+                $row['price'] = round((float) $i['price'], 2);
+            }
+
+            return $row;
         }, $items);
     }
 

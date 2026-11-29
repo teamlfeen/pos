@@ -42,6 +42,9 @@ class ManageController extends Controller
     {
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
+        if ($type === 'location' && isset($data['type'])) {
+            $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
+        }
         if (in_array($type, ['branch', 'register'], true)) {
             app(PlanLimits::class)->assertCanAdd($request->user()->establishment_id, $type === 'branch' ? 'branches' : 'registers');
         }
@@ -58,6 +61,9 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
+        if ($type === 'location' && isset($data['type'])) {
+            $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
+        }
         if ($type === 'terminal') {
             // الحقول الفارغة لا تمسح المحفوظ (مفتاح API لا يُعرض في النموذج)، وwss يُضبط صراحة من الخانة
             $connection = array_merge($model->connection ?? [], $data['connection'] ?? []);
@@ -285,6 +291,7 @@ class ManageController extends Controller
             'location' => [
                 'branch_id' => ['required', $branch],
                 'type' => ['required', Rule::in(array_keys(Location::TYPES))],
+                'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(\App\Models\WorkOrder::KINDS))],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('locations', 'code')],
                 'name' => ['required', 'string', 'max:255'],
                 'is_sellable' => ['boolean'],

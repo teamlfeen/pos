@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\Location;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\WorkOrder;
@@ -98,12 +99,12 @@ class WorkOrderTest extends TestCase
         $owner = User::where('email', 'admin@sabeel.test')->first();
         $branch = $owner->branchIds()->first();
 
-        // نوع العمل في نافذة الإضافة يصير أول بند، وشرحه وصف العميل
+        // بنود العمل من نافذة الإضافة (البند الفارغ يُحذف)
         $this->actingAs($owner)->post(route('work-orders.store'), [
-            'branch_id' => $branch, 'customer_name' => 'سالم', 'item' => 'لابتوب', 'problem' => 'لا يشحن', 'tasks' => [['type' => 'fault']],
+            'branch_id' => $branch, 'customer_name' => 'سالم', 'item' => 'لابتوب', 'problem' => 'لا يشحن', 'tasks' => [['type' => 'fault', 'text' => 'فحص الشاحن'], ['type' => 'repair']],
         ])->assertRedirect();
         $wo = WorkOrder::latest('id')->firstOrFail();
-        $this->assertEquals([['type' => 'fault', 'text' => 'لا يشحن']], $wo->tasks); // MySQL يعيد ترتيب مفاتيح JSON
+        $this->assertEquals([['type' => 'fault', 'text' => 'فحص الشاحن']], $wo->tasks); // MySQL يعيد ترتيب مفاتيح JSON
 
         // البنود: عدة أنواع، والفارغ يُحذف، والنوع المجهول مرفوض
         $this->put(route('work-orders.update', $wo), ['task_rows' => 1, 'tasks' => [
@@ -137,5 +138,85 @@ class WorkOrderTest extends TestCase
         $this->get(route('work-orders.show', $wo))->assertSee('وقّع سالم');
         $this->post(route('work-orders.approve', $wo), ['undo' => 1])->assertSessionHasNoErrors();
         $this->assertNull($wo->fresh()->approved_at);
+    }
+
+    public function test_vehicle_intake_service_center_queue_and_priced_lines(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $branch = $owner->branchIds()->first();
+        $register = CashRegister::where('branch_id', $branch)->where('is_active', true)->first();
+        $part = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
+
+        // مركز صيانة سيارات نوعًا للموقع
+        $this->actingAs($owner)->post(route('manage.store', 'location'), ['branch_id' => $branch, 'type' => 'service_center', 'code' => 'SC1', 'name' => 'ورشة السيارات', 'is_sellable' => 1, 'is_active' => 1])
+            ->assertSessionHasErrors('service_kind');
+        $this->post(route('manage.store', 'location'), ['branch_id' => $branch, 'type' => 'service_center', 'service_kind' => 'vehicle', 'code' => 'SC1', 'name' => 'ورشة السيارات', 'is_sellable' => 1, 'is_active' => 1])
+            ->assertSessionHasNoErrors();
+        $center = Location::where('code', 'SC1')->firstOrFail();
+        $this->assertSame('vehicle', $center->service_kind);
+        $this->get(route('work-orders.index'))->assertOk()->assertSee('ورشة السيارات')->assertSee('data-car', false);
+
+        // الاستلام: النوع من المركز، والعداد والوقود والملحقات ونقاط الضرر، والبنود بسعر الأجرة
+        $labor = Product::create(['establishment_id' => $owner->establishment_id, 'name' => 'أجرة فحص كمبيوتر', 'sku' => 'LAB-1', 'type' => 'service', 'price' => 0, 'unit' => 'piece', 'is_active' => true]);
+        $this->post(route('work-orders.store'), [
+            'branch_id' => $branch, 'location_id' => $center->id, 'customer_name' => 'فهد', 'customer_phone' => '0551112233',
+            'item' => 'تويوتا كامري 2020', 'identifier' => 'أ ب ج 1234', 'problem' => 'صوت في المكابح',
+            'intake' => ['odometer' => 84500, 'fuel' => 3, 'passcode' => '1111', 'accessories' => ['الإطار الاحتياطي', 'الاستمارة', ''], 'condition' => 'خدش في الباب',
+                'damage' => [['v' => 'side', 'x' => 40.25, 'y' => 55, 'note' => 'خدش'], ['v' => 'front', 'x' => 99.96, 'y' => 20, 'note' => 'صدمة']]],
+            'tasks' => [['type' => 'maintenance', 'text' => 'تغيير الفحمات']],
+            'items' => [['product_id' => $part->id, 'quantity' => 2, 'price' => 1], ['product_id' => $labor->id, 'quantity' => 1, 'price' => 150]],
+        ])->assertSessionHasNoErrors();
+        $wo = WorkOrder::latest('id')->firstOrFail();
+        $this->assertSame(['vehicle', $center->id, 1], [$wo->kind, $wo->location_id, $wo->queue_no]);
+        $this->assertSame(84500, $wo->intake['odometer']);
+        $this->assertSame(3, $wo->intake['fuel']);
+        $this->assertArrayNotHasKey('passcode', $wo->intake); // رمز القفل للأجهزة فقط
+        $this->assertSame(['الإطار الاحتياطي', 'الاستمارة'], $wo->intake['accessories']);
+        $this->assertEquals([40.3, 100.0], [$wo->intake['damage'][0]['x'], $wo->intake['damage'][1]['x']]); // تُقرَّب وتُقصّ إلى 0–100
+        // المالك يعدّل السعر؛ والأجرة (صنف بلا سعر) تُثبَّت
+        $this->assertEquals([1, 150], array_column($wo->items, 'price'));
+
+        // الأمر الثاني في اليوم = الدور 2، والجهاز بلا عداد لكن برمز قفل
+        $this->post(route('work-orders.store'), ['branch_id' => $branch, 'location_id' => $center->id, 'kind' => 'device', 'customer_name' => 'نورة', 'item' => 'آيفون', 'problem' => 'الشاشة',
+            'intake' => ['odometer' => 5, 'passcode' => '1234', 'damage' => [['v' => 'top', 'x' => 1, 'y' => 1]]]])->assertSessionHasNoErrors();
+        $dev = WorkOrder::latest('id')->firstOrFail();
+        $this->assertSame(['device', 2], [$dev->kind, $dev->queue_no]);
+        $this->assertSame(['passcode' => '1234'], $dev->intake);
+
+        // الصفحة والطباعة: الرسمة والملصق والموافقة
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('بيانات الاستلام')->assertSee('رقم اللوحة')->assertSee('data-car', false);
+        $this->get(route('work-orders.print', $wo))->assertOk()->assertSee('84,500')->assertSee('⅜')->assertSee('الإطار الاحتياطي')->assertSee('رقم الدور');
+        $this->get(route('work-orders.approval', $wo))->assertOk()->assertSee('حالة المركبة عند الاستلام')->assertSee('أجرة فحص كمبيوتر')->assertSee('152.00');
+        $this->get(route('work-orders.label', $dev))->assertOk()->assertSee($dev->number)->assertSee('<svg', false);
+
+        // تحديث بيانات الاستلام من صفحة الأمر
+        $this->put(route('work-orders.update', $wo), ['intake_form' => 1, 'item' => 'تويوتا كامري 2021', 'intake' => ['odometer' => 84600]])->assertSessionHasNoErrors();
+        $this->assertSame([84600, 'تويوتا كامري 2021'], [$wo->fresh()->intake['odometer'], $wo->fresh()->item]);
+        $this->assertArrayNotHasKey('damage', $wo->fresh()->intake);
+
+        // صورة بمرحلتها
+        $this->post(route('work-orders.photos.store', $wo), ['photos' => [UploadedFile::fake()->image('in.jpg', 400, 300)], 'stage' => 'intake'])->assertSessionHasNoErrors();
+        $this->assertSame('intake', $wo->photos()->first()->stage);
+
+        // طلب الفاتورة يحمل السعر المثبّت، والكاشير يحصّل به
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasNoErrors();
+        $req = $wo->fresh()->invoiceRequest;
+        $this->assertEquals([1, 150], array_column($req->items, 'price'));
+    }
+
+    public function test_price_without_override_permission_only_for_unpriced_items(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $part = Product::where('establishment_id', $cashier->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
+        $labor = Product::create(['establishment_id' => $cashier->establishment_id, 'name' => 'أجرة', 'sku' => 'LAB-2', 'type' => 'service', 'price' => 0, 'unit' => 'piece', 'is_active' => true]);
+        $this->assertFalse($cashier->can('price-override'));
+        $this->actingAs($cashier)->post(route('work-orders.store'), ['branch_id' => $cashier->branchIds()->first(), 'customer_name' => 'خالد', 'item' => 'جوال', 'problem' => 'بطارية',
+            'items' => [['product_id' => $part->id, 'quantity' => 1, 'price' => 1], ['product_id' => $labor->id, 'quantity' => 1, 'price' => 80]]])->assertSessionHasNoErrors()->assertRedirect();
+        $items = WorkOrder::latest('id')->firstOrFail()->items;
+        $this->assertArrayNotHasKey('price', $items[0]);
+        $this->assertEquals(80, $items[1]['price']);
     }
 }

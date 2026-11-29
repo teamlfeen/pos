@@ -27,6 +27,7 @@
                     <span class="text-xs text-slate-500" data-count>{{ __('حتى :n صورة للأمر', ['n' => \App\Services\WorkOrderService::MAX_PHOTOS]) }}</span>
                     <input name="photos[]" type="file" accept="image/*" capture="environment" multiple required class="sr-only" onchange="this.form.querySelector('[data-count]').textContent = this.files.length + ' {{ __('صورة مختارة') }}'">
                 </label>
+                <div><label class="label" for="stg">{{ __('المرحلة') }}</label><select id="stg" name="stage" class="input">@foreach (\App\Models\WorkOrder::PHOTO_STAGES as $k => $l)<option value="{{ $k }}" @selected($k === match ($order->status) { 'new' => 'intake', 'ready' => 'delivery', default => 'work' })>{{ __($l) }}</option>@endforeach</select></div>
                 <div><label class="label" for="cap">{{ __('وصف (اختياري)') }}</label><input id="cap" name="caption" class="input" maxlength="120" placeholder="{{ __('قبل الإصلاح، القطعة التالفة…') }}"></div>
                 <button class="btn btn-primary w-full">{{ __('رفع الصور') }}</button>
             </form>

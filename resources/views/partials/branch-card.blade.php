@@ -14,13 +14,13 @@
 
     <div class="mb-4">
         <div class="mb-2 flex items-center justify-between text-sm font-semibold text-slate-500">
-            <span>{{ __('المعارض والمستودعات') }}</span>
+            <span>{{ __('المعارض والمستودعات ومراكز الصيانة') }}</span>
             <button type="button" class="font-normal hover:text-brand-600" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('إضافة') }}</button>
         </div>
         <div class="flex flex-wrap gap-2">
             @foreach ($branch->locations as $location)
-                <button type="button" onclick='openForm("dlg-location", {{ json_encode($location->only(["branch_id", "type", "code", "name", "is_sellable", "is_active"])) }}, "{{ route('manage.update', ['location', $location->id]) }}")' @class(['badge px-3 py-1 hover:ring-1 hover:ring-slate-400', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' => $location->type === 'showroom', 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' => $location->type === 'warehouse', 'line-through opacity-60' => ! $location->is_active])>
-                    {{ __(\App\Models\Location::TYPES[$location->type]) }}: {{ $location->name }} ({{ $location->code }})
+                <button type="button" onclick='openForm("dlg-location", {{ json_encode($location->only(["branch_id", "type", "service_kind", "code", "name", "is_sellable", "is_active"])) }}, "{{ route('manage.update', ['location', $location->id]) }}")' @class(['badge px-3 py-1 hover:ring-1 hover:ring-slate-400', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' => $location->type === 'showroom', 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' => $location->type === 'warehouse', 'border border-slate-400 dark:border-slate-500' => $location->type === 'service_center', 'line-through opacity-60' => ! $location->is_active])>
+                    {{ __(\App\Models\Location::TYPES[$location->type]) }}@if ($location->service_kind) ({{ __(\App\Models\WorkOrder::KINDS[$location->service_kind] ?? '') }})@endif: {{ $location->name }} ({{ $location->code }})
                 </button>
             @endforeach
         </div>

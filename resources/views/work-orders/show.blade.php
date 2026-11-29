@@ -14,6 +14,7 @@
 <x-layouts.app :title="__('أمر شغل :number', ['number' => $order->number])">
     <x-slot:actions>
         <a href="{{ route('work-orders.print', $order) }}" target="_blank" class="btn btn-ghost">{{ __('إيصال الاستلام') }}</a>
+        <a href="{{ route('work-orders.label', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ملصق باركود') }}</a>
         <a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ورقة الموافقة') }}</a>
         @if ($wa)
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($order->status === 'ready'
@@ -57,15 +58,28 @@
             {{-- البيانات --}}
             <div class="card grid gap-4 sm:grid-cols-2">
                 <div><div class="text-xs text-slate-500">{{ __('العميل') }}</div><div class="font-semibold">@if ($order->party)<a class="hover:underline" href="{{ route('parties.show', $order->party) }}">{{ $order->party->name }}</a>@else{{ $order->customerLabel() }}@endif</div>@if ($phone)<div class="text-sm text-slate-500" dir="ltr">{{ $phone }}</div>@endif</div>
-                <div><div class="text-xs text-slate-500">{{ __('الجهاز / المركبة') }}</div><div class="font-semibold">{{ $order->item }}</div>@if ($order->identifier)<div class="text-sm text-slate-500" dir="auto">{{ $order->identifier }}</div>@endif</div>
-                <div class="sm:col-span-2"><div class="text-xs text-slate-500">{{ __('العطل كما وصفه العميل') }}</div><div class="whitespace-pre-line">{{ $order->problem }}</div></div>
+                <div><div class="text-xs text-slate-500">{{ __(\App\Models\WorkOrder::KINDS[$order->kind] ?? 'عام') }}@if ($order->location) · {{ $order->location->name }}@endif @if ($order->queue_no) · {{ __('الدور :n', ['n' => $order->queue_no]) }}@endif</div><div class="font-semibold">{{ $order->item }}</div>@if ($order->identifier)<div class="text-sm text-slate-500" dir="auto">{{ $order->identifierLabel() }}: {{ $order->identifier }}</div>@endif</div>
+                <div class="sm:col-span-2"><div class="text-xs text-slate-500">{{ __('طلب العميل كما وصفه') }}</div><div class="whitespace-pre-line">{{ $order->problem }}</div></div>
                 <div class="text-sm text-slate-500 sm:col-span-2">{{ __('استلمه :user في :date · :branch', ['user' => $order->user->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}</div>
             </div>
+
+            {{-- بيانات الاستلام: حسب النوع، ورسمة المركبة للسيارات --}}
+            <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="intake">
+                @csrf @method('PUT') <input type="hidden" name="intake_form" value="1">
+                <div class="font-bold">{{ __('بيانات الاستلام') }}</div>
+                <div class="grid gap-3 sm:grid-cols-2" data-intake data-kind="{{ $order->kind }}">
+                    @include('work-orders._intake', ['p' => 'in', 'in' => $order->intake ?? []])
+                </div>
+                @if ($order->kind === 'vehicle')
+                    <div><div class="label">{{ __('رسمة المركبة') }}</div>@include('work-orders._car', ['damage' => $order->intake['damage'] ?? [], 'editable' => $order->isOpen()])</div>
+                @endif
+                @if ($order->isOpen())<div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ بيانات الاستلام') }}</button></div>@endif
+            </form>
 
             {{-- بنود العمل: لكل بند نوع وشرح --}}
             <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3" id="tasks">
                 @csrf @method('PUT') <input type="hidden" name="task_rows" value="1">
-                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('البنود') }}</div><span class="text-xs text-slate-500">{{ __('عطل، أو إضافة، أو إصلاح، أو غيره، ولكل بند شرحه.') }}</span></div>
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('بنود العمل') }}</div><span class="text-xs text-slate-500">{{ __('فحص، أو إصلاح، أو تركيب، أو صيانة دورية، ولكل بند شرحه.') }}</span></div>
                 @error('tasks')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                 <div id="woTasks" class="space-y-2"></div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -91,12 +105,13 @@
             {{-- القطع والأجور --}}
             <form method="POST" action="{{ route('work-orders.update', $order) }}" class="card space-y-3">
                 @csrf @method('PUT') <input type="hidden" name="lines" value="1">
-                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('القطع والأجور') }}</div><span class="text-xs text-slate-500">{{ __('الأجور صنف من نوع «خدمة» في الأصناف.') }}</span></div>
+                <div class="flex items-center justify-between gap-2"><div class="font-bold">{{ __('القطع والخدمات') }}</div><span class="text-xs text-slate-500">{{ __('الأجرة صنف من نوع «خدمة»، والسعر الفارغ يعني سعر الصنف.') }}</span></div>
                 @error('items')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                <div class="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5rem_1.5rem] gap-2 text-xs text-slate-500 max-sm:hidden"><span>{{ __('الصنف أو الخدمة') }}</span><span>{{ __('الوحدة') }}</span><span>{{ __('الكمية') }}</span><span>{{ __('السعر') }}</span><span class="text-end">{{ __('الإجمالي') }}</span><span></span></div>
                 <div id="woItems" class="space-y-2"></div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    @unless ($locked)<button type="button" class="btn btn-ghost" onclick="woAdd()">+ {{ __('قطعة أو أجر') }}</button>@endunless
-                    <div class="text-sm">{{ __('الإجمالي التقريبي') }} <span id="woTotal" class="font-bold tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></div>
+                    @unless ($locked)<button type="button" class="btn btn-ghost" onclick="woEditor.add()">+ {{ __('قطعة أو خدمة') }}</button>@endunless
+                    <div class="text-sm">{{ __('الإجمالي') }} <span id="woTotal" class="font-bold tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></div>
                 </div>
                 @unless ($locked)<div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ القطع والأجور') }}</button></div>@endunless
             </form>
@@ -123,14 +138,16 @@
                     <form method="POST" action="{{ route('work-orders.photos.store', $order) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-2">
                         @csrf
                         <div class="min-w-0 flex-1 basis-52"><label class="label" for="wo-ph">{{ __('صور قبل أو بعد الإصلاح') }}</label><input id="wo-ph" name="photos[]" type="file" accept="image/*" capture="environment" multiple required class="input !py-1.5 text-sm"></div>
+                        <div class="basis-36"><label class="label" for="wo-stage">{{ __('المرحلة') }}</label><select id="wo-stage" name="stage" class="input">@foreach (\App\Models\WorkOrder::PHOTO_STAGES as $k => $l)<option value="{{ $k }}" @selected($k === match ($order->status) { 'new' => 'intake', 'ready' => 'delivery', default => 'work' })>{{ __($l) }}</option>@endforeach</select></div>
                         <div class="min-w-0 flex-1 basis-40"><label class="label" for="wo-cap">{{ __('وصف') }}</label><input id="wo-cap" name="caption" class="input" maxlength="120" placeholder="{{ __('قبل الإصلاح، القطعة التالفة…') }}"></div>
                         <button class="btn btn-primary">{{ __('رفع') }}</button>
                     </form>
                     @error('photos')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror @error('photos.*')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror @error('photo')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
                 @endif
-                @if ($order->photos->isNotEmpty())
+                @foreach ($order->photos->groupBy('stage')->sortBy(fn ($g, $k) => array_search($k, array_keys(\App\Models\WorkOrder::PHOTO_STAGES))) as $stage => $group)
+                    <div class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __(\App\Models\WorkOrder::PHOTO_STAGES[$stage] ?? $stage) }} <span class="font-normal text-slate-400 tabular-nums">{{ $group->count() }}</span></div>
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                        @foreach ($order->photos as $ph)
+                        @foreach ($group as $ph)
                             <figure class="group relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
                                 <a href="{{ route('work-orders.photos.show', [$order, $ph]) }}" target="_blank"><img src="{{ route('work-orders.photos.show', [$order, $ph]) }}" alt="{{ $ph->caption ?? __('صورة') }}" class="aspect-square w-full object-cover" loading="lazy"></a>
                                 <figcaption class="px-2 py-1.5 text-xs"><span class="block truncate">{{ $ph->caption ?? '—' }}</span><span class="text-slate-500">{{ $ph->user->name }} · {{ $ph->created_at->timezone($tz)->format('m-d H:i') }}</span></figcaption>
@@ -138,8 +155,9 @@
                             </figure>
                         @endforeach
                     </div>
-                @else
-                    <p class="py-4 text-center text-sm text-slate-500">{{ __('لا توجد صور بعد. صوّر الجهاز عند الاستلام وبعد الإصلاح.') }}</p>
+                @endforeach
+                @if ($order->photos->isEmpty())
+                    <p class="py-4 text-center text-sm text-slate-500">{{ __('لا توجد صور بعد. صوّر عند الاستلام، وأثناء العمل، وقبل التسليم.') }}</p>
                 @endif
             </div>
         </div>
@@ -187,35 +205,12 @@
         </aside>
     </div>
 
+    @include('work-orders._js')
     <script>
-        const woProducts = @json($products), woLines = @json($order->items ?? []), woLocked = @json($locked);
-        let woN = 0;
         const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-        function woTotal() {
-            let t = 0;
-            document.querySelectorAll('#woItems [data-line]').forEach((row) => {
-                const p = woProducts.find((x) => x.id === +row.querySelector('[data-p]').value); if (!p) return;
-                const u = p.units.find((x) => x.id === +row.querySelector('[data-u]').value);
-                t += (u ? +u.price : +p.price) * (+row.querySelector('[data-q]').value || 0) - (+row.querySelector('[data-d]').value || 0);
-            });
-            document.getElementById('woTotal').textContent = t.toFixed(2);
-        }
-        function woAdd(line = null) {
-            const i = woN++, row = document.createElement('div');
-            row.dataset.line = 1; row.className = 'grid grid-cols-[minmax(0,1fr)_6rem_5rem_2rem] gap-2 max-sm:grid-cols-[minmax(0,1fr)_5rem_2rem]';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input" data-p data-picker="product" data-picker-add="0" ${woLocked ? 'disabled' : ''}>${woProducts.map((p) => `<option value="${p.id}">${esc(p.name)} · ${(+p.price).toFixed(2)}</option>`).join('')}</select>
-                <select name="items[${i}][unit_id]" class="input max-sm:hidden" data-u ${woLocked ? 'disabled' : ''}></select>
-                <input name="items[${i}][quantity]" type="number" min="0.001" step="0.001" value="${line?.quantity ?? 1}" class="input tabular-nums" data-q aria-label="${__('الكمية')}" ${woLocked ? 'disabled' : ''}>
-                <input type="hidden" name="items[${i}][discount]" value="${line?.discount ?? 0}" data-d>
-                ${woLocked ? '<span></span>' : `<button type="button" class="text-slate-400 hover:text-rose-600" aria-label="${__('حذف')}" onclick="this.parentElement.remove(); woTotal()">✕</button>`}`;
-            const [ps, us] = row.querySelectorAll('select');
-            if (line) ps.value = line.product_id;
-            const fill = () => { const p = woProducts.find((x) => x.id === +ps.value); if (!p) return; us.innerHTML = `<option value="">${esc(p.unit)}</option>` + p.units.map((u) => `<option value="${u.id}">${esc(u.name)} — ${(+u.price).toFixed(2)}</option>`).join(''); if (line?.unit_id) us.value = line.unit_id; woTotal(); };
-            ps.addEventListener('change', () => { line = null; fill(); }); us.onchange = woTotal; row.querySelector('[data-q]').oninput = woTotal;
-            document.getElementById('woItems').append(row); fill();
-            window.picker?.enhance(ps);
-        }
-        woLines.forEach((l) => woAdd(l));
+        const woEditor = woLines(document.getElementById('woItems'), @json($order->items ?? []), {products: @json($products), canPrice: @json($canPrice), locked: @json($locked), total: document.getElementById('woTotal')});
+        (() => { const f = document.querySelector('[data-intake]'); woKind(f, f.dataset.kind); woCar(document.querySelector('#intake [data-car]'));
+            @unless ($order->isOpen()) document.querySelectorAll('#intake input, #intake textarea').forEach((el) => (el.disabled = true)); @endunless })();
         const woTypes = @json(collect(\App\Models\WorkOrder::TASK_TYPES)->map(fn ($l) => __($l))), woTaskRows = @json($order->tasks ?? []);
         let woT = 0;
         function woTask(t = null) {
@@ -228,6 +223,6 @@
         }
         woTaskRows.forEach((t) => woTask(t));
         if (!woTaskRows.length) woTask();
-        if (!woLines.length && !woLocked && woProducts.length) document.getElementById('woTotal').textContent = '0.00';
+        if (!@json($order->items ?? []).length && !@json($locked)) woEditor.add();
     </script>
 </x-layouts.app>

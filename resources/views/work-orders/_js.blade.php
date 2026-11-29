@@ -1,0 +1,99 @@
+{{-- سكربت أمر الشغل المشترك (النافذة وصفحة الأمر): إظهار الحقول حسب النوع، ورسمة السيارة، ومحرر البنود --}}
+<script>
+    // النوع: يظهر [data-k~=kind] ويتعطل غيره (لا يُرسل)، وتتغير أمثلة الحقول
+    function woKind(root, kind) {
+        root.querySelectorAll('[data-k]').forEach((el) => (el.hidden = !el.dataset.k.split(' ').includes(kind)));
+        root.querySelectorAll('[data-k] input, [data-k] select, [data-k] textarea, input[data-k]').forEach((f) => {
+            let off = false;
+            for (let a = f; a && a !== root; a = a.parentElement) if (a.dataset?.k && a.hidden) { off = true; break; }
+            f.disabled = off;
+        });
+        root.querySelectorAll('[data-ph-' + kind + ']').forEach((el) => (el.placeholder = el.dataset['ph' + kind[0].toUpperCase() + kind.slice(1)]));
+    }
+
+    // رسمة السيارة: النقر يضيف نقطة (نسبة مئوية من المنظر)، ولكل نقطة وصف وحذف، وتُرسل intake[damage][i][v|x|y|note]
+    function woCar(el) {
+        if (!el || el.dataset.ready) return; el.dataset.ready = 1;
+        const NS = 'http://www.w3.org/2000/svg', VIEWS = @json(collect(\App\Models\WorkOrder::VIEWS)->map(fn ($l) => __($l)));
+        let pts = JSON.parse(el.querySelector('[data-car-init]').textContent || '[]');
+        const list = el.querySelector('[data-car-list]'), esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+        const draw = () => {
+            el.querySelectorAll('svg[data-view]').forEach((svg) => {
+                const g = svg.querySelector('[data-pts]'), [x0, y0, w, h] = svg.getAttribute('viewBox').split(' ').map(Number);
+                g.innerHTML = '';
+                pts.forEach((p, i) => { if (p.v !== svg.dataset.view) return;
+                    const x = x0 + p.x * w / 100, y = y0 + p.y * h / 100, c = document.createElementNS(NS, 'g');
+                    c.setAttribute('class', 'text-rose-600');
+                    c.innerHTML = `<circle cx="${x}" cy="${y}" r="7" fill="currentColor" stroke="none"/><text x="${x}" y="${y + 3.2}" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" stroke="none">${i + 1}</text>`;
+                    g.append(c); });
+            });
+            list.innerHTML = pts.map((p, i) => `<li class="flex items-center gap-2"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-rose-600 text-xs font-bold text-white">${i + 1}</span><span class="w-14 shrink-0 text-xs text-slate-500">${esc(VIEWS[p.v])}</span>
+                <input class="input !py-1 min-w-0 flex-1 text-sm" maxlength="120" name="intake[damage][${i}][note]" value="${esc(p.note)}" placeholder="${__('خدش، صدمة، كسر…')}" data-i="${i}">
+                <input type="hidden" name="intake[damage][${i}][v]" value="${p.v}"><input type="hidden" name="intake[damage][${i}][x]" value="${p.x}"><input type="hidden" name="intake[damage][${i}][y]" value="${p.y}">
+                <button type="button" class="text-slate-400 hover:text-rose-600" data-del="${i}" aria-label="${__('حذف')}">✕</button></li>`).join('');
+        };
+        el.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-del]');
+            if (del) { pts.splice(+del.dataset.del, 1); return draw(); }
+            const svg = e.target.closest('svg[data-view]'); if (!svg || pts.length >= 40) return;
+            // إحداثيات الرسمة نفسها (الرسمة متوسطة داخل إطارها)
+            const [x0, y0, w, h] = svg.getAttribute('viewBox').split(' ').map(Number), m = svg.getScreenCTM().inverse();
+            const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m), clamp = (v) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+            pts.push({v: svg.dataset.view, x: clamp((pt.x - x0) / w * 100), y: clamp((pt.y - y0) / h * 100), note: ''});
+            draw(); list.querySelector(`[data-i="${pts.length - 1}"]`)?.focus();
+        });
+        list.addEventListener('input', (e) => { if (e.target.dataset.i) pts[+e.target.dataset.i].note = e.target.value; });
+        el.reset = (p = []) => { pts = p; draw(); };
+        draw();
+    }
+
+    // البنود: صنف أو خدمة، ووحدة، وكمية، وسعر (يُكتب لمن له صلاحية تعديل السعر، أو للصنف بلا سعر)، والإجمالي
+    function woLines(box, lines, {products, canPrice, locked = false, total}) {
+        let n = 0;
+        const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])), fmt = (v) => (+v || 0).toFixed(2);
+        const sum = () => {
+            let t = 0;
+            box.querySelectorAll('[data-line]').forEach((row) => {
+                const p = products.find((x) => x.id === +row.querySelector('[data-p]').value), q = +row.querySelector('[data-q]').value || 0;
+                const price = row.querySelector('[data-pr]').value !== '' ? +row.querySelector('[data-pr]').value : +row.dataset.base || 0;
+                const line = Math.max(0, price * q - (+row.querySelector('[data-d]').value || 0));
+                row.querySelector('[data-t]').textContent = p ? fmt(line) : '—'; if (p) t += line;
+            });
+            if (total) total.textContent = fmt(t);
+        };
+        const add = (line = null) => {
+            const i = n++, row = document.createElement('div');
+            row.dataset.line = 1; row.className = 'grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5rem_1.5rem] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_4.5rem_5rem_1.5rem]';
+            const dis = locked ? 'disabled' : '';
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input" data-p data-picker="product" data-picker-add="0" ${dis}><option value="">${__('اختر صنفًا أو خدمة')}</option>${products.map((p) => `<option value="${p.id}">${esc(p.name)}${p.sku ? ' #' + esc(p.sku) : ''}${p.service ? ' · ' + __('خدمة') : ''}</option>`).join('')}</select>
+                <select name="items[${i}][unit_id]" class="input max-sm:hidden" data-u aria-label="${__('الوحدة')}" ${dis}></select>
+                <input name="items[${i}][quantity]" type="number" min="0.001" step="0.001" value="${line?.quantity ?? 1}" class="input tabular-nums" data-q aria-label="${__('الكمية')}" ${dis}>
+                <input name="items[${i}][price]" type="number" min="0" step="0.01" value="${line?.price ?? ''}" class="input tabular-nums" data-pr aria-label="${__('السعر')}" ${dis}>
+                <span class="text-end text-sm font-semibold tabular-nums max-sm:hidden" data-t>—</span>
+                <input type="hidden" name="items[${i}][discount]" value="${line?.discount ?? 0}" data-d>
+                ${locked ? '<span></span>' : `<button type="button" class="text-slate-400 hover:text-rose-600" aria-label="${__('حذف')}" data-x>✕</button>`}`;
+            const ps = row.querySelector('[data-p]'), us = row.querySelector('[data-u]'), pr = row.querySelector('[data-pr]');
+            if (line) ps.value = line.product_id;
+            const fill = (keep) => {
+                const p = products.find((x) => x.id === +ps.value);
+                us.innerHTML = p ? `<option value="">${esc(p.unit)}</option>` + p.units.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('') : '';
+                if (keep && line?.unit_id) us.value = line.unit_id;
+                const u = p?.units.find((x) => x.id === +us.value), base = u ? +u.price : +(p?.price ?? 0);
+                row.dataset.base = base; pr.placeholder = fmt(base);
+                // بلا صلاحية: السعر للصنف الذي بلا سعر فقط
+                pr.readOnly = locked || !(canPrice || base <= 0); pr.classList.toggle('opacity-60', pr.readOnly);
+                if (pr.readOnly && !locked) pr.value = '';
+                sum();
+            };
+            ps.addEventListener('change', () => fill(false));
+            us.addEventListener('change', () => fill(false));
+            row.addEventListener('input', sum);
+            row.querySelector('[data-x]')?.addEventListener('click', () => { row.remove(); sum(); });
+            box.append(row); fill(true);
+            window.picker?.enhance(ps);
+            return row;
+        };
+        (lines || []).forEach((l) => add(l));
+        return {add, sum, clear: () => { box.innerHTML = ''; sum(); }};
+    }
+</script>
