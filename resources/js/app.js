@@ -758,7 +758,10 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
         const bar = document.createElement('div');
         bar.className = 'mb-2 flex justify-end print:hidden';
         bar.append(box);
-        (table.closest('.card') || table).before(bar);
+        // البطاقة داخل شبكة أو صف: الزر داخلها (وإلا صار خانة في الشبكة ودفع ما بعده)
+        const card = table.closest('.card');
+        if (card && /grid|flex/.test(getComputedStyle(card.parentElement).display)) card.prepend(bar);
+        else (card || table).before(bar);
     }
     apply();
 }));

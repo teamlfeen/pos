@@ -144,6 +144,45 @@ class CustomerGoalsTest extends TestCase
         $this->get(route('invoices.print', [$plain, 'format' => 'thermal']))->assertOk()->assertDontSee('مكافأة هدف الشراء');
     }
 
+    public function test_several_goals_for_a_date_range_and_per_invoice(): void
+    {
+        $this->settings('points', 200, 0); // بلا الهدف القديم
+        $this->assertSame([], CustomerGoals::all($this->owner->establishment->fresh()));
+        $add = fn (array $g) => $this->actingAs($this->owner)->post(route('loyalty.goals.store'), $g + ['active' => 1])->assertSessionHasNoErrors();
+        // فاتورة واحدة 250 فأكثر ← 30 نقطة، وفترة 20–30 نوفمبر بمبلغ 500 ← قسيمة 25، وفترة انتهت لا تُحسب
+        $add(['name' => 'فاتورة كبيرة', 'amount' => 250, 'period' => 'invoice', 'type' => 'points', 'reward' => 30]);
+        $add(['name' => 'أسبوع العروض', 'amount' => 500, 'period' => 'range', 'from' => '2026-11-20', 'to' => '2026-11-30', 'type' => 'voucher', 'reward' => 25]);
+        $add(['amount' => 100, 'period' => 'range', 'from' => '2026-10-01', 'to' => '2026-10-31', 'type' => 'points', 'reward' => 5]);
+        $this->actingAs($this->owner)->post(route('loyalty.goals.store'), ['amount' => 100, 'period' => 'range', 'type' => 'points', 'reward' => 5])->assertSessionHasErrors(['from', 'to']);
+        $goals = CustomerGoals::all($this->owner->establishment->fresh());
+        $this->assertSame(['g1', 'g2', 'g3'], array_column($goals, 'key'));
+
+        $this->sale(1); // 115: لا شيء
+        $this->assertSame(0, CustomerGoalReward::count());
+        $r = $this->sale(3); // 345: الفاتورة تبلغ 250، والمجموع 460 دون 500
+        $this->assertCount(1, $r->json('goal_rewards'));
+        $this->assertStringContainsString('30 نقطة', $r->json('goal_rewards.0'));
+        $r = $this->sale(1); // 115: المجموع 575 يكمل هدف الفترة، والفاتورة دون 250
+        $this->assertCount(1, $r->json('goal_rewards'));
+        $this->assertStringContainsString('25', $r->json('goal_rewards.0'));
+        $this->assertSame(['g1', 'g2'], CustomerGoalReward::orderBy('id')->pluck('goal_key')->all());
+        $this->assertSame(0, CustomerGoalReward::where('goal_key', 'g3')->count());
+
+        // تقدّم العميل لكل هدف فعّال، ونقطة البيع تعرض الأقرب
+        $all = CustomerGoals::progressAll($this->customer->fresh());
+        $this->assertSame(['g1', 'g2'], array_column($all, 'key'));
+        $this->actingAs($this->owner)->get(route('parties.show', $this->customer))->assertOk()->assertSee('أسبوع العروض')->assertSee('فاتورة كبيرة');
+        $this->actingAs($this->owner)->get(route('loyalty.index'))->assertOk()->assertSee('أسبوع العروض')->assertSee('مكافآت صُرفت: 1');
+
+        // حفظ القواعد لا يمس الأهداف، والتعديل والحذف
+        $this->actingAs($this->owner)->put(route('loyalty.update'), ['enabled' => 1, 'earn_rate' => 2, 'point_value' => 0.1, 'min_redeem' => 50, 'max_redeem_pct' => 50, 'expiry_months' => 12])->assertSessionHasNoErrors();
+        $this->assertCount(3, CustomerGoals::all($this->owner->establishment->fresh()));
+        $this->actingAs($this->owner)->put(route('loyalty.goals.update', 'g1'), ['amount' => 300, 'period' => 'invoice', 'type' => 'points', 'reward' => 40, 'active' => 0])->assertSessionHasNoErrors();
+        $this->assertFalse(CustomerGoals::all($this->owner->establishment->fresh())[0]['active']);
+        $this->actingAs($this->owner)->delete(route('loyalty.goals.destroy', 'g3'))->assertRedirect();
+        $this->assertSame(['g1', 'g2'], array_column(CustomerGoals::all($this->owner->establishment->fresh()), 'key'));
+    }
+
     public function test_goal_off_when_amount_zero_or_loyalty_disabled(): void
     {
         $this->settings('points', 200, 0);

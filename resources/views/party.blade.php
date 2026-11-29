@@ -173,17 +173,20 @@
                     </div>
                     @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-points", {direction: "add"})'>{{ __('تعديل النقاط') }}</button>@endcan
                 </div>
-                @php $goalP = \App\Services\CustomerGoals::progress($party); @endphp
-                @if ($goalP)
+                @foreach (\App\Services\CustomerGoals::progressAll($party) as $goalP)
                     <div class="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                            <span class="font-semibold">🎯 {{ __('هدف الشراء') }} <span class="font-normal text-slate-500">({{ $goalP['period_label'] }} · {{ __('المكافأة: :r', ['r' => $goalP['reward']]) }})</span></span>
-                            <span class="tabular-nums text-slate-500">{{ number_format($goalP['into'], 2) }} / {{ number_format($goalP['goal'], 2) }}</span>
+                            <span class="font-semibold">🎯 {{ $goalP['name'] ?: __('هدف الشراء') }} <span class="font-normal text-slate-500">({{ $goalP['period_label'] }} · {{ __('المكافأة: :r', ['r' => $goalP['reward']]) }})</span></span>
+                            @unless ($goalP['period'] === 'invoice')<span class="tabular-nums text-slate-500">{{ number_format($goalP['into'], 2) }} / {{ number_format($goalP['goal'], 2) }}</span>@endunless
                         </div>
-                        <div class="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width: {{ $goalP['pct'] }}%"></div></div>
-                        <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x ر.س على المكافأة التالية', ['x' => number_format($goalP['remaining'], 2)]) }}@if ($goalP['rewarded']) · {{ __('حصل على :n مكافأة في هذه الفترة', ['n' => $goalP['rewarded']]) }}@endif</div>
+                        @if ($goalP['period'] === 'invoice')
+                            <div class="text-xs text-slate-500">{{ __('كل فاتورة بقيمة :x ر.س أو أكثر تُكافأ مرة.', ['x' => number_format($goalP['goal'], 2)]) }}</div>
+                        @else
+                            <div class="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div class="h-full rounded-full bg-brand-600" style="width: {{ $goalP['pct'] }}%"></div></div>
+                            <div class="mt-1.5 text-xs text-slate-500">{{ __('باقي :x ر.س على المكافأة التالية', ['x' => number_format($goalP['remaining'], 2)]) }}@if ($goalP['rewarded']) · {{ __('حصل على :n مكافأة في هذه الفترة', ['n' => $goalP['rewarded']]) }}@endif</div>
+                        @endif
                     </div>
-                @endif
+                @endforeach
                 @if ($loyTx->isNotEmpty())
                     <div class="mt-3 overflow-x-auto">
                         <table class="table min-w-[36rem]">

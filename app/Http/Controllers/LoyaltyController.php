@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\LoyaltyTransaction;
 use App\Models\Party;
+use App\Models\CustomerGoalReward;
+use App\Services\CustomerGoals;
 use App\Services\Loyalty;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ class LoyaltyController extends Controller
 
         return view('loyalty', [
             'settings' => Loyalty::settings($est),
+            'goals' => CustomerGoals::all($est),
+            'goalStats' => CustomerGoalReward::where('establishment_id', $est->id)->selectRaw('goal_key, count(*) n')->groupBy('goal_key')->pluck('n', 'goal_key'),
             'stats' => [
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
                 'outstanding' => (int) Party::where('establishment_id', $est->id)->sum('loyalty_points'),
@@ -50,8 +54,9 @@ class LoyaltyController extends Controller
             'max_redeem_pct' => ['required', 'integer', 'min:1', 'max:100'],
             'expiry_months' => ['required', 'integer', 'min:0', 'max:120'],
             'birthday_points' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            // الحقول القديمة لهدف واحد (للتوافق): تصير الهدف g1
             'goal_amount' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'goal_period' => ['nullable', Rule::in(array_keys(\App\Services\CustomerGoals::PERIODS))],
+            'goal_period' => ['nullable', Rule::in(['month', 'year', 'lifetime'])],
             'goal_reward_type' => ['nullable', Rule::in(['points', 'voucher'])],
             'goal_reward' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [], [
@@ -61,14 +66,66 @@ class LoyaltyController extends Controller
         ]);
         $data['enabled'] = $request->boolean('enabled');
         $data['birthday_points'] = (int) ($data['birthday_points'] ?? 0);
-        $data['goal_amount'] = (float) ($data['goal_amount'] ?? 0);
-        $data['goal_reward'] = (float) ($data['goal_reward'] ?? 0);
-        $data['goal_period'] ??= 'month';
-        $data['goal_reward_type'] ??= 'points';
         $est = $request->user()->establishment;
-        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $data])]);
+        $loyalty = $est->settings['loyalty'] ?? [];
+        $loyalty['goals'] = CustomerGoals::all($est); // القواعد لا تمس الأهداف
+        if ($request->has('goal_amount')) {
+            $loyalty['goals'] = array_values(array_filter($loyalty['goals'], fn ($g) => $g['key'] !== 'g1'));
+            if ((float) $data['goal_amount'] > 0) {
+                array_unshift($loyalty['goals'], ['key' => 'g1', 'name' => null, 'amount' => (float) $data['goal_amount'], 'period' => $data['goal_period'] ?? 'month',
+                    'type' => $data['goal_reward_type'] ?? 'points', 'reward' => (float) ($data['goal_reward'] ?? 0), 'active' => true]);
+            }
+        }
+        unset($data['goal_amount'], $data['goal_period'], $data['goal_reward_type'], $data['goal_reward'], $loyalty['goal_amount'], $loyalty['goal_period'], $loyalty['goal_reward_type'], $loyalty['goal_reward']);
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => array_merge($loyalty, $data)])]);
 
         return back()->with('status', $data['enabled'] ? __('تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.') : __('تم حفظ برنامج الولاء (موقوف).'));
+    }
+
+    /** إضافة هدف شراء أو تعديله ($key) */
+    public function saveGoal(Request $request, ?string $key = null): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $goals = CustomerGoals::all($est);
+        abort_if($key !== null && ! collect($goals)->contains('key', $key), 404);
+        abort_if($key === null && count($goals) >= CustomerGoals::MAX_GOALS, 422, __('الحد الأقصى :n أهداف.', ['n' => CustomerGoals::MAX_GOALS]));
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:60'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'period' => ['required', Rule::in(array_keys(CustomerGoals::PERIODS))],
+            'from' => ['nullable', 'required_if:period,range', 'date'],
+            'to' => ['nullable', 'required_if:period,range', 'date', 'after_or_equal:from'],
+            'type' => ['required', Rule::in(['points', 'voucher'])],
+            'reward' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'active' => ['boolean'],
+        ], ['from.required_if' => __('حدد بداية الفترة.'), 'to.required_if' => __('حدد نهاية الفترة.')], [
+            'amount' => __('مبلغ الهدف'), 'reward' => __('قيمة المكافأة'), 'to' => __('نهاية الفترة'), 'from' => __('بداية الفترة'),
+        ]);
+        $goal = ['key' => $key ?? 'g'.(collect($goals)->map(fn ($g) => (int) substr($g['key'], 1))->max() + 1), 'name' => trim((string) ($data['name'] ?? '')) ?: null,
+            'amount' => (float) $data['amount'], 'period' => $data['period'],
+            'from' => $data['period'] === 'range' ? substr($data['from'], 0, 10) : null, 'to' => $data['period'] === 'range' ? substr($data['to'], 0, 10) : null,
+            'type' => $data['type'], 'reward' => $data['type'] === 'points' ? (float) (int) $data['reward'] : (float) $data['reward'], 'active' => $request->boolean('active', true)];
+        $goals = $key === null ? [...$goals, $goal] : array_map(fn ($g) => $g['key'] === $key ? $goal : $g, $goals);
+        $this->storeGoals($est, $goals);
+
+        return redirect()->to(route('loyalty.index').'#goals')->with('status', $key ? __('تم تعديل الهدف.') : __('أُضيف الهدف.'));
+    }
+
+    public function destroyGoal(Request $request, string $key): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $est = $request->user()->establishment;
+        $this->storeGoals($est, array_values(array_filter(CustomerGoals::all($est), fn ($g) => $g['key'] !== $key)));
+
+        return redirect()->to(route('loyalty.index').'#goals')->with('status', __('حُذف الهدف، وتبقى مكافآته السابقة في السجل.'));
+    }
+
+    private function storeGoals($est, array $goals): void
+    {
+        $loyalty = $est->settings['loyalty'] ?? [];
+        unset($loyalty['goal_amount'], $loyalty['goal_period'], $loyalty['goal_reward_type'], $loyalty['goal_reward']);
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => ['goals' => array_values($goals)] + $loyalty])]);
     }
 
     public function adjust(Request $request, Party $party, Loyalty $loyalty): RedirectResponse
