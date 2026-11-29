@@ -100,13 +100,14 @@ class ProductController extends Controller
             'products' => $products,
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
-            'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(),
+            'categories' => Category::where('establishment_id', $est->id)->withCount('products')->orderBy('sort')->orderBy('name')->get(),
             'brands' => Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
+            'menuOn' => \App\Support\Addons::on($est, 'restaurant') && \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
             'stockProducts' => Product::where('establishment_id', $est->id)->where('type', 'stock')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost']),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'name']),
         ]);
@@ -227,10 +228,43 @@ class ProductController extends Controller
     public function storeCategory(Request $request): RedirectResponse
     {
         abort_unless($request->user()->can('stock'), 403);
-        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
-        Category::create($data + ['establishment_id' => $request->user()->establishment_id]);
+        $est = $request->user()->establishment_id;
+        $data = $this->categoryData($request);
+        Category::create(['establishment_id' => $est, 'sort' => $data['sort'] ?? (int) Category::where('establishment_id', $est)->max('sort') + 1] + $data);
 
         return back()->with('status', __('تمت إضافة التصنيف.'));
+    }
+
+    public function updateCategory(Request $request, Category $category): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
+        $data = $this->categoryData($request, $category);
+        $category->update(['sort' => $data['sort'] ?? $category->sort] + $data);
+
+        return back()->with('status', __('حُفظ التصنيف «:name».', ['name' => $category->name]));
+    }
+
+    /** يُحذف التصنيف الفارغ فقط (قوائم الأسعار تحذف قواعده معه) */
+    public function destroyCategory(Request $request, Category $category): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
+        if (Product::withTemplates()->where('category_id', $category->id)->exists() || DB::table('price_list_items')->where('category_id', $category->id)->exists()) {
+            return back()->with('error', __('لا يمكن حذف «:name» لأن فيه أصنافًا أو قواعد أسعار. انقلها أولًا.', ['name' => $category->name]));
+        }
+        $category->delete();
+
+        return back()->with('status', __('حُذف التصنيف «:name».', ['name' => $category->name]));
+    }
+
+    private function categoryData(Request $request, ?Category $category = null): array
+    {
+        $est = $request->user()->establishment_id;
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $est)->ignore($category?->id)],
+            'name_en' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب')]);
     }
 
     /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */
@@ -354,6 +388,10 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'description_en' => ['nullable', 'string', 'max:5000'],
+            'menu_tags' => ['nullable', 'array'],
+            'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
+            'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
@@ -427,6 +465,8 @@ class ProductController extends Controller
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
+            // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
+            ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),

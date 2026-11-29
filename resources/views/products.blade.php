@@ -1,6 +1,6 @@
 @php $canStock = auth()->user()->can('stock'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
-    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">{{ __('ملصقات') }}</a><button type="button" class="btn btn-ghost" onclick="openForm('dlg-category')">+ {{ __('تصنيف') }}</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif</x-slot:actions>
+    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">{{ __('ملصقات') }}</a><button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif</x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <x-stat :label="__('الأصناف')" :value="$summary['products']" :hint="__(':a غير مفعّل · :b خدمة', ['a' => $summary['inactive'], 'b' => $summary['services']])" />
         @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
@@ -126,6 +126,21 @@
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
         <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
         @include('partials.custom-fields', ['entity' => 'product'])
+        @if ($menuOn)
+            <div class="fd-sec">{{ __('قائمة الطعام') }}</div>
+            <input type="hidden" name="menu_form" value="1">
+            <p class="sm:col-span-2 text-xs text-slate-500">{{ __('تظهر في قائمة الطعام التي يفتحها الزبون من رمز QR. الاسم بالإنجليزي في «البيانات الأساسية».') }}</p>
+            <div class="sm:col-span-2"><label class="label" for="p-desc-en">{{ __('الوصف بالإنجليزي') }}</label><textarea id="p-desc-en" name="description_en" rows="2" class="input" maxlength="5000" dir="ltr"></textarea></div>
+            <fieldset class="sm:col-span-2 min-w-0">
+                <legend class="label">{{ __('الشارات') }}</legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (\App\Models\Product::MENU_TAGS as $k => $t)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="checkbox" name="menu_tags[]" value="{{ $k }}" class="sr-only">{{ __($t) }}</label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
+        @endif
         <div class="fd-sec">{{ __('الوحدات والفروع والضمان') }}</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">{{ __('الوحدات') }}</legend>
@@ -272,8 +287,34 @@
     @endcan
 
     <x-form-dialog id="dlg-category" :label="__('تصنيف')" :action="route('categories.store')">
-        <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+        <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required maxlength="100"></div>
+        <div><label class="label" for="c-name-en">{{ __('الاسم بالإنجليزي') }}</label><input id="c-name-en" name="name_en" class="input" dir="ltr" maxlength="100"></div>
+        <div><label class="label" for="c-sort">{{ __('الترتيب') }}</label><input id="c-sort" name="sort" type="number" min="0" max="9999" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('الأصغر يظهر أولًا في نقطة البيع وقائمة الطعام') }}</p></div>
     </x-form-dialog>
+
+    @can('stock')
+        <dialog id="dlg-cats" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cats-title">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h3 id="cats-title" class="text-lg font-bold">{{ __('التصنيفات') }}</h3>
+                <div class="flex items-center gap-2"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-cats').close(); openForm('dlg-category', {sort: {{ (int) $categories->max('sort') + 1 }}})">+ {{ __('تصنيف') }}</button><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            </div>
+            <ul class="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+                @forelse ($categories as $c)
+                    <li class="flex items-center gap-3 px-5 py-2.5">
+                        <span class="w-8 shrink-0 text-center text-xs tabular-nums text-slate-500" title="{{ __('الترتيب') }}">{{ $c->sort }}</span>
+                        <div class="min-w-0 flex-1"><div class="truncate font-semibold">{{ $c->name }}</div>@if ($c->name_en)<div class="truncate text-xs text-slate-500" dir="ltr">{{ $c->name_en }}</div>@endif</div>
+                        <span class="shrink-0 text-xs text-slate-500">{{ __(':n صنف', ['n' => $c->products_count]) }}</span>
+                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openForm("dlg-category", @json($c->only("name", "name_en", "sort")), @json(route("categories.update", $c)))'>{{ __('تعديل') }}</button>
+                        @unless ($c->products_count)
+                            <form method="POST" action="{{ route('categories.destroy', $c) }}" onsubmit="return confirm(@js(__('حذف التصنيف «:name»؟', ['name' => $c->name])))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
+                        @endunless
+                    </li>
+                @empty
+                    <li class="px-5 py-8 text-center text-sm text-slate-500">{{ __('لا توجد تصنيفات بعد.') }}</li>
+                @endforelse
+            </ul>
+        </dialog>
+    @endcan
 
     <x-form-dialog id="dlg-adjust" :label="__('جرد')" :action="'#'">
         <div class="sm:col-span-2 text-sm text-slate-500" id="adjName"></div>

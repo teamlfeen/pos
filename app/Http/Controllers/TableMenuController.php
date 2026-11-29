@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\SetLocale;
 use App\Models\DiningTable;
 use App\Models\TableRequest;
 use App\Services\RestaurantOrders;
@@ -17,9 +18,15 @@ class TableMenuController extends Controller
 {
     public function __construct(private readonly TableRequests $requests) {}
 
-    public function show(string $token): View
+    public function show(Request $request, string $token): View|\Illuminate\Http\RedirectResponse
     {
         $table = $this->table($token);
+        // زر اللغة يحفظ الاختيار في الجلسة ثم يعود إلى الرابط النظيف (فلا يتغير رابط QR)
+        if (in_array($request->query('lang'), SetLocale::LOCALES, true)) {
+            $request->session()->put('menu_lang', $request->query('lang'));
+
+            return redirect()->route('table.menu', $token);
+        }
         $est = $table->branch->establishment;
         $menu = $this->requests->menu($table->branch);
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
@@ -73,8 +80,19 @@ class TableMenuController extends Controller
         ]);
     }
 
+    /** لغة القائمة: اختيار الزبون المحفوظ، وإلا لغة متصفحه (الإنجليزية لمن لا يفضّل العربية) */
+    public static function locale(Request $request): string
+    {
+        $lang = $request->hasSession() ? $request->session()->get('menu_lang') : null;
+        $lang = in_array($lang, SetLocale::LOCALES, true) ? $lang : ($request->getPreferredLanguage(SetLocale::LOCALES) ?: 'ar');
+        app()->setLocale($lang);
+
+        return $lang;
+    }
+
     private function table(string $token): DiningTable
     {
+        self::locale(request());
         $table = DiningTable::with('branch.establishment', 'branch.activity')->where(['qr_token' => $token, 'is_active' => true])->firstOrFail();
         abort_unless(RestaurantOrders::branchOn($table->branch), 404);
 

@@ -14,6 +14,9 @@ class Product extends Model
 
     protected $guarded = ['id'];
 
+    /** شارات الصنف في قائمة الطعام (المفتاح => التسمية بالعربية، وترجمتها في lang/en.json) */
+    public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
+
     /**
      * الصنف الأب لمتغيرات (قالب) ما يظهر في البيع والشراء والمخزون — المتغيرات أصناف عادية.
      * شاشة الأصناف تستخدم withTemplates().
@@ -52,6 +55,7 @@ class Product extends Model
             'track_serials' => 'boolean',
             'variant_options' => 'array',
             'variant_values' => 'array',
+            'menu_tags' => 'array',
         ];
     }
 
@@ -146,9 +150,10 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
+            'menu_tags' => $this->menu_tags ?? [],
             'wholesale_price' => $this->wholesaleItem?->price,
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),

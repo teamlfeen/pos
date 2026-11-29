@@ -232,6 +232,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
+    Route::put('/categories/{category}', [ProductController::class, 'updateCategory'])->name('categories.update');
+    Route::delete('/categories/{category}', [ProductController::class, 'destroyCategory'])->name('categories.destroy');
 
     // الأعمدة المخفية في جداول القوائم (لكل مستخدم)
     Route::post('/me/table-columns', [UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');

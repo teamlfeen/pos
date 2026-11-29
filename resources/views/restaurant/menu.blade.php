@@ -1,4 +1,8 @@
-@php $f = fn ($v) => number_format((float) $v, 2); $brand = $est->brand_name ?: $est->name; @endphp
+@php
+    $f = fn ($v) => number_format((float) $v, 2); $brand = $est->brand_name ?: $est->name; $en = app()->getLocale() === 'en';
+    $brand = $en && $est->name_en && ! $est->brand_name ? $est->name_en : $brand;
+    $tags = collect(\App\Models\Product::MENU_TAGS)->map(fn ($t) => __($t));
+@endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'en' ? 'ltr' : 'rtl' }}">
 <head>
@@ -26,6 +30,7 @@
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
                 <div class="truncate text-xs text-slate-500">{{ $table->name }}@if ($table->area) · {{ $table->area }}@endif</div>
             </div>
+            <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
         </div>
         <div class="mx-auto max-w-3xl px-4 pb-2">
@@ -67,9 +72,11 @@
                         <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] || ! $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
                             <div class="min-w-0 flex-1">
                                 <div class="font-semibold">{{ $p['name'] }}</div>
+                                @if ($p['tags'])<div class="mt-1 flex flex-wrap gap-1">@foreach ($p['tags'] as $t)<span @class(['rounded-full px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => in_array($t, ['new', 'chef'], true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, ['new', 'chef'], true)])>{{ $tags[$t] }}</span>@endforeach</div>@endif
                                 @if ($p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
                                 <div class="mt-1.5 flex items-center gap-2 text-sm">
                                     <b class="tabular-nums">{{ $f($p['price']) }} ⃁</b>
+                                    @if ($p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                     @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                 </div>
                             </div>
@@ -103,7 +110,7 @@
         <form method="dialog" id="mItemForm">
             <img id="mItemImg" alt="" class="hidden h-52 w-full object-cover">
             <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><p id="mItemDesc" class="text-sm text-slate-500"></p></div>
+                <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
                 <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div class="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
@@ -157,8 +164,9 @@
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
                 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
-                'empty' => __('السلة فارغة.'), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
+                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
+            const TAGS = @js($tags);
             const SK = 'tq.' + @js($table->qr_token), CK = SK + '.cart';
             const csrf = document.querySelector('meta[name=csrf-token]').content;
             const $ = id => document.getElementById(id);
@@ -192,6 +200,8 @@
             function openItem(id) {
                 cur = MENU[id]; qty = 1;
                 $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
+                $('mItemTags').innerHTML = (cur.tags || []).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
+                $('mItemCal').textContent = cur.cal ? T.cal.replace(':n', cur.cal) : '';
                 $('mItemImg').classList.toggle('hidden', !cur.img); if (cur.img) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
@@ -279,7 +289,7 @@
                 let any = false;
                 document.querySelectorAll('main section[id^=c]').forEach(sec => {
                     let shown = 0;
-                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '')), ok = words.every(w => hay.includes(w)); b.classList.toggle('hidden', !ok); b.classList.toggle('flex', ok); shown += ok; });
+                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '') + ' ' + (p.tags || []).map(t => TAGS[t]).join(' ')), ok = words.every(w => hay.includes(w)); b.classList.toggle('hidden', !ok); b.classList.toggle('flex', ok); shown += ok; });
                     sec.classList.toggle('hidden', !shown); any ||= shown > 0;
                 });
                 $('mTop')?.classList.toggle('hidden', words.length > 0);

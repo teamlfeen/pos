@@ -58,6 +58,7 @@ class TableQrTest extends TestCase
         $this->waiter->branches()->attach($this->register->branch_id);
         $this->mode('confirm'); // الإرسال المباشر له اختباره، والباقي على التأكيد
         auth()->logout();
+        $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9'); // عميل الاختبار يرسل الإنجليزية افتراضيًا
     }
 
     private function mode(string $mode): void
@@ -275,5 +276,72 @@ class TableQrTest extends TestCase
         auth()->logout();
         $this->get('/t/'.$old)->assertNotFound();
         $this->get('/t/'.$t->fresh()->qr_token)->assertOk();
+    }
+
+    public function test_menu_in_english_uses_english_names_and_falls_back_to_arabic(): void
+    {
+        $t = $this->table();
+        $this->actingAs($this->owner)->post(route('categories.store'), ['name' => 'المشويات', 'name_en' => 'Grills', 'sort' => 1])->assertSessionHasNoErrors();
+        $cat = \App\Models\Category::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'المشويات'])->firstOrFail();
+        $this->put(route('products.update', $this->burger), ['name' => 'برجر لحم', 'name_en' => 'Beef Burger', 'description' => 'لحم بقري', 'description_en' => 'Angus beef', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1, 'category_id' => $cat->id, 'menu_form' => 1])->assertSessionHasNoErrors();
+        $g = ModifierGroup::where('name', 'الحجم')->firstOrFail();
+        $this->put(route('restaurant.modifiers.update', $g), ['name' => 'الحجم', 'name_en' => 'Size', 'required' => '1', 'max_select' => '1', 'products' => [$this->burger->id],
+            'options' => [['id' => $this->option('عادي'), 'name' => 'عادي', 'name_en' => 'Regular', 'is_default' => '1'], ['id' => $this->option('كبير'), 'name' => 'كبير', 'price' => '5']]])->assertSessionHasNoErrors();
+        auth()->logout();
+
+        // لغة المتصفح الإنجليزية تفتح القائمة بالإنجليزية، والناقص يبقى بالعربية
+        $this->withHeader('Accept-Language', 'en-US,en;q=0.9')->get('/t/'.$t->qr_token)->assertOk()
+            ->assertSee('Grills')->assertSee('Beef Burger')->assertSee('Angus beef')->assertSee('Size')->assertSee('Regular')->assertSee('كبير')->assertSee('عصير برتقال')
+            ->assertSee('Call waiter', false)->assertSee('dir="ltr"', false)->assertDontSee('لحم بقري');
+        // الزر يحفظ الاختيار ويعود إلى رابط الطاولة نفسه
+        $this->get('/t/'.$t->qr_token.'?lang=ar')->assertRedirect(route('table.menu', $t->qr_token));
+        $this->withHeader('Accept-Language', 'en')->get('/t/'.$t->qr_token)->assertOk()->assertSee('المشويات')->assertSee('برجر لحم')->assertSee('الحجم')->assertDontSee('Beef Burger');
+        $this->get('/t/'.$t->qr_token.'?lang=en')->assertRedirect();
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('Beef Burger');
+
+        // المطبخ يبقى بالعربية مهما كانت لغة الزبون
+        $this->guestOrder($t, [['product_id' => $this->burger->id, 'quantity' => 1, 'modifiers' => [$this->option('عادي')]]])->assertCreated();
+        $this->assertSame('برجر لحم', TableRequest::latest('id')->first()->items[0]['name']);
+    }
+
+    public function test_menu_badges_and_calories_come_from_the_item_dialog(): void
+    {
+        $t = $this->table();
+        $base = ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1];
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('الشارات')->assertSee('توصية الشيف');
+        $this->put(route('products.update', $this->burger), $base + ['menu_form' => 1, 'menu_tags' => ['hot']])->assertSessionHasErrors('menu_tags.0');
+        $this->put(route('products.update', $this->burger), $base + ['menu_form' => 1, 'menu_tags' => ['spicy', 'new'], 'calories' => 650])->assertSessionHasNoErrors();
+        $this->assertSame(['new', 'spicy'], $this->burger->fresh()->menu_tags);
+        // حفظ لا يأتي من تبويب القائمة (الإضافة السريعة) لا يمسح الشارات
+        $this->put(route('products.update', $this->burger), $base)->assertSessionHasNoErrors();
+        $this->assertSame(['new', 'spicy'], $this->burger->fresh()->menu_tags);
+        auth()->logout();
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSeeInOrder(['برجر لحم', 'جديد', 'حار', '650 سعرة']);
+        $this->withHeader('Accept-Language', 'en')->get('/t/'.$t->qr_token.'?lang=en');
+        $this->get('/t/'.$t->qr_token)->assertSee('Spicy')->assertSee('650 kcal');
+
+        $this->actingAs($this->owner)->put(route('products.update', $this->burger), $base + ['menu_form' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($this->burger->fresh()->menu_tags);
+    }
+
+    public function test_categories_can_be_edited_ordered_and_deleted_when_empty(): void
+    {
+        $this->actingAs($this->owner)->post(route('categories.store'), ['name' => 'الأطباق الموسمية', 'sort' => ''])->assertSessionHasNoErrors();
+        $this->post(route('categories.store'), ['name' => 'الأطباق الموسمية'])->assertSessionHasErrors('name');
+        $cat = \App\Models\Category::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'الأطباق الموسمية'])->firstOrFail();
+        $this->put(route('categories.update', $cat), ['name' => 'الحلى', 'name_en' => 'Desserts', 'sort' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(['الحلى', 'Desserts', 0], [$cat->fresh()->name, $cat->fresh()->name_en, (int) $cat->fresh()->sort]);
+        $this->get(route('products'))->assertOk()->assertSee('Desserts');
+
+        $this->juice->update(['category_id' => $cat->id]);
+        $this->delete(route('categories.destroy', $cat))->assertSessionHas('error');
+        $this->assertModelExists($cat);
+        $this->juice->update(['category_id' => null]);
+        $this->delete(route('categories.destroy', $cat))->assertSessionHas('status');
+        $this->assertModelMissing($cat);
+
+        $other = \App\Models\Category::create(['establishment_id' => \App\Models\Establishment::where('id', '!=', $this->owner->establishment_id)->value('id'), 'name' => 'غيرنا']);
+        $this->put(route('categories.update', $other), ['name' => 'x'])->assertNotFound();
+        $this->delete(route('categories.destroy', $other))->assertNotFound();
     }
 }

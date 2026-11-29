@@ -55,9 +55,12 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name', 'modifierGroups')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en', 'modifierGroups')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
-        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name'])->keyBy('id');
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'name_en'])->keyBy('id');
+        // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
+        $en = app()->getLocale() === 'en';
+        $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
         $gross = fn (float $price, float $vat) => Pricing::line(1, $price, 0, $vat, $incl)['line_total'];
 
         $groups = [];
@@ -69,18 +72,19 @@ class TableRequests
             }
             $cid = $p->category_id && isset($cats[$p->category_id]) ? (int) $p->category_id : 0;
             $groups[$cid][] = [
-                'id' => $p->id, 'name' => $p->parent_id ? trim($p->parent?->name.' — '.$p->variantLabel(), ' —') : $p->name,
-                'desc' => $p->description ? mb_substr($p->description, 0, 240) : null, 'img' => $p->imageUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
+                'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$p->variantLabel(), ' —') : $tr($p),
+                'desc' => ($d = $tr($p, 'description')) ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
+                'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
-                    'id' => $g->id, 'name' => $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
-                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
+                    'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
+                    'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
                 ])->values()->all(),
             ];
         }
         $menu = [];
         foreach ($cats as $id => $c) {
             if (isset($groups[$id])) {
-                $menu[] = ['id' => $id, 'name' => $c->name, 'items' => $groups[$id]];
+                $menu[] = ['id' => $id, 'name' => $tr($c), 'items' => $groups[$id]];
             }
         }
         if (isset($groups[0])) {

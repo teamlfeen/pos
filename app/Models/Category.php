@@ -10,6 +10,12 @@ class Category extends Model
 {
     protected $guarded = ['id'];
 
+    /** الاسم بلغة العرض (الإنجليزي إن وُجد) */
+    public function label(): string
+    {
+        return app()->getLocale() === 'en' && $this->name_en ? $this->name_en : $this->name;
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');

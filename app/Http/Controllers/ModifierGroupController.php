@@ -62,12 +62,14 @@ class ModifierGroupController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
+            'name_en' => ['nullable', 'string', 'max:80'],
             'required' => ['nullable', 'boolean'],
             'max_select' => ['nullable', 'integer', 'min:1', 'max:50'],
             'is_active' => ['nullable', 'boolean'],
             'options' => ['required', 'array', 'min:1', 'max:50'],
             'options.*.id' => ['nullable', 'integer'],
             'options.*.name' => ['nullable', 'string', 'max:80'],
+            'options.*.name_en' => ['nullable', 'string', 'max:80'],
             'options.*.price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'options.*.is_default' => ['nullable', 'boolean'],
             'options.*.product_id' => ['nullable', 'integer'],
@@ -108,7 +110,7 @@ class ModifierGroupController extends Controller
 
     private function fields(array $data): array
     {
-        return ['name' => trim($data['name']), 'min_select' => ! empty($data['required']) ? 1 : 0, 'max_select' => $data['max_select'] ?? null];
+        return ['name' => trim($data['name']), 'name_en' => trim((string) ($data['name_en'] ?? '')) ?: null, 'min_select' => ! empty($data['required']) ? 1 : 0, 'max_select' => $data['max_select'] ?? null];
     }
 
     /** الخيارات بترتيبها في النافذة (الموجود يُحدَّث والمحذوف من النافذة يُحذف)، والأصناف المربوطة من المنشأة نفسها */
@@ -117,7 +119,7 @@ class ModifierGroupController extends Controller
         $keep = [];
         foreach ($data['options'] as $n => $o) {
             $part = (int) ($o['product_id'] ?? 0) ?: null;
-            $row = ['name' => trim($o['name']), 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
+            $row = ['name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
                 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;
             $opt ? $opt->update($row) : $opt = $group->options()->create($row);

@@ -32,8 +32,8 @@
                     @endif
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
-                            'name' => $g->name, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
+                            'name' => $g->name, 'name_en' => $g->name_en, 'required' => $g->min_select > 0 ? '1' : '0', 'max_select' => $g->max_select, 'is_active' => $g->is_active ? '1' : '0',
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -45,7 +45,8 @@
 
     <x-form-dialog id="dlg-mod" :label="__('مجموعة إضافات')" :action="route('restaurant.modifiers.store')" :wide="true" :tabs="true">
         <div class="fd-sec">{{ __('المجموعة والخيارات') }}</div>
-        <div class="sm:col-span-2"><label class="label" for="m-name">{{ __('اسم المجموعة') }}</label><input id="m-name" name="name" class="input" required maxlength="80" placeholder="{{ __('الحجم، الإضافات، بدون…') }}"></div>
+        <div><label class="label" for="m-name">{{ __('اسم المجموعة') }}</label><input id="m-name" name="name" class="input" required maxlength="80" placeholder="{{ __('الحجم، الإضافات، بدون…') }}"></div>
+        <div><label class="label" for="m-name-en">{{ __('الاسم بالإنجليزي') }}</label><input id="m-name-en" name="name_en" class="input" maxlength="80" dir="ltr" placeholder="Size, Extras…"></div>
         <div><label class="label" for="m-req">{{ __('الاختيار') }}</label><select id="m-req" name="required" class="input"><option value="0">{{ __('اختياري') }}</option><option value="1">{{ __('إجباري (لا يُضاف الصنف قبل الاختيار)') }}</option></select></div>
         <div><label class="label" for="m-max">{{ __('أقصى عدد للاختيار') }}</label><select id="m-max" name="max_select" class="input">
             <option value="1">{{ __('خيار واحد') }}</option>
@@ -105,6 +106,7 @@
                 <label class="flex shrink-0 items-center gap-1 text-xs text-slate-600 dark:text-slate-300" title="${__('مختار مسبقًا في نقطة البيع')}"><input type="checkbox" name="options[${n}][is_default]" value="1" class="rounded">${__('افتراضي')}</label>
                 <button type="button" data-del class="shrink-0 px-1 text-rose-600" aria-label="${__('حذف الخيار')}">✕</button></div>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <input name="options[${n}][name_en]" class="input w-full !py-1 text-sm sm:w-36" maxlength="80" dir="ltr" placeholder="${__('الاسم بالإنجليزي')}" aria-label="${__('الاسم بالإنجليزي')}">
                     <span class="w-full shrink-0 text-xs text-slate-500 sm:w-auto">${__('يخصم من المخزون')}</span>
                     <select name="options[${n}][product_id]" class="input min-w-0 flex-1 !py-1 text-sm" aria-label="${__('يخصم من المخزون')}">
                         <option value="">${mParts.length ? __('— لا يخصم —') : __('لا توجد أصناف مخزنية')}</option>
@@ -114,6 +116,7 @@
                     <span data-unit-label class="shrink-0 text-xs text-slate-500"></span>
                 </div>`;
             div.querySelector('[name$="[name]"]').value = o.name || '';
+            div.querySelector('[name$="[name_en]"]').value = o.name_en || '';
             div.querySelector('[name$="[price]"]').value = o.price ? (+o.price).toFixed(2) : '';
             div.querySelector('[type=checkbox]').checked = !!o.is_default;
             const part = div.querySelector('[name$="[product_id]"]'), qty = div.querySelector('[name$="[quantity]"]');
@@ -128,7 +131,7 @@
         // فتح النافذة: الخيارات صفوف تُبنى من القيم، والأصناف مربعات products[]
         function openMod(v = null, url = null) {
             const opts = v?.options?.length ? v.options : [{}, {}];
-            openForm('dlg-mod', v ? {name: v.name, required: v.required, max_select: v.max_select ?? '', is_active: v.is_active, products: v.products || []} : {max_select: '1', products: []}, url);
+            openForm('dlg-mod', v ? {name: v.name, name_en: v.name_en || '', required: v.required, max_select: v.max_select ?? '', is_active: v.is_active, products: v.products || []} : {max_select: '1', products: []}, url);
             mOpts.innerHTML = ''; mRow = 0; opts.forEach(mAddRow);
             mDlg.querySelectorAll('[data-edit-only]').forEach(el => el.classList.toggle('hidden', !url));
             document.getElementById('m-q').value = ''; mFilter(); mCount();
