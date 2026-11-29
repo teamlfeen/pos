@@ -242,7 +242,7 @@ class HrService
             throw ValidationException::withMessages(['starts_on' => __('لدى الموظف إجازة في الفترة نفسها.')]);
         }
         $days = (int) $from->diffInDays($to) + 1;
-        if ($data['type'] === 'annual' && $days > $employee->leaveBalance()['balance']) {
+        if ($data['type'] === 'annual' && $employee->tracksLeaveBalance() && $days > $employee->leaveBalance()['balance']) {
             throw ValidationException::withMessages(['ends_on' => __('رصيد الإجازة السنوية :balance يوم فقط.', ['balance' => $employee->leaveBalance()['balance']])]);
         }
         $auto = (bool) ($data['approve'] ?? false);

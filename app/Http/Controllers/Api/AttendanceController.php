@@ -62,7 +62,7 @@ class AttendanceController extends Controller
                 'work_days' => $month['work_days'], 'present_days' => $month['present_days'], 'absent_days' => $month['absent_days'],
                 'late_minutes' => $month['late_minutes'], 'overtime_minutes' => $month['overtime_minutes'],
             ],
-            'leave_balance' => $e->leaveBalance()['balance'],
+            'leave_balance' => $e->tracksLeaveBalance() ? $e->leaveBalance()['balance'] : null,
         ];
     }
 }

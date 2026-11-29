@@ -115,6 +115,27 @@ class Employee extends Model
         return $this->hasMany(EmployeeLeave::class);
     }
 
+    public function exitVisas(): HasMany
+    {
+        return $this->hasMany(EmployeeExitVisa::class);
+    }
+
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo(Establishment::class);
+    }
+
+    /** رصيد الإجازة السنوية متابَع في المنشأة؟ (إعداد «رصيد الإجازات»؛ إذا أُطفئ لا يُفرض ولا يُخصم) */
+    public function tracksLeaveBalance(): bool
+    {
+        return self::leaveBalanceEnabled($this->establishment?->settings);
+    }
+
+    public static function leaveBalanceEnabled(?array $settings): bool
+    {
+        return (bool) ($settings['hr']['leave_balance'] ?? true);
+    }
+
     public function attendances(): HasMany
     {
         return $this->hasMany(Attendance::class);
@@ -243,7 +264,15 @@ class Employee extends Model
         $accrued = round(min($days, 5 * 365) / 365 * $this->annual_leave_days + max(0, $days - 5 * 365) / 365 * $rate, 1);
         $taken = (int) $this->leaves()->where('type', 'annual')->where('status', 'approved')->sum('days');
 
-        return ['accrued' => $accrued, 'taken' => $taken, 'balance' => round($accrued - $taken, 1), 'rate' => $rate];
+        return ['accrued' => $accrued, 'taken' => $taken, 'balance' => round($accrued - $taken, 1), 'rate' => $rate, 'tracked' => $this->tracksLeaveBalance()];
+    }
+
+    /** آخر تأشيرة خروج وعودة قائمة (لم تُلغَ ولم يعد صاحبها) */
+    public function openExitVisa(): ?EmployeeExitVisa
+    {
+        $visas = $this->relationLoaded('exitVisas') ? $this->exitVisas : $this->exitVisas()->get();
+
+        return $visas->whereNull('cancelled_at')->whereNull('returned_on')->sortByDesc('id')->first();
     }
 
     /** الوثائق المنتهية أو اللي تنتهي خلال $days يوم: [[الوثيقة، التاريخ، الأيام المتبقية]] */
@@ -259,6 +288,11 @@ class Employee extends Model
             if ($date && $date->lte($today->copy()->addDays($days))) {
                 $out[] = [__($label), $date, (int) $today->diffInDays($date, false)];
             }
+        }
+        // تأشيرة الخروج والعودة: من غادر وقربت (أو فاتت) العودة المتوقعة
+        $visa = $this->openExitVisa();
+        if ($visa?->return_by && $visa->departs_on->lte($today) && $visa->return_by->lte($today->copy()->addDays(min($days, EmployeeExitVisa::ALERT_DAYS)))) {
+            $out[] = [__('العودة من التأشيرة'), $visa->return_by, (int) $today->diffInDays($visa->return_by, false)];
         }
 
         return $out;

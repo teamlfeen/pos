@@ -28,6 +28,19 @@
                     </div>
                 </div>
             @endforeach
+            @if ($visa = $e->openExitVisa())
+                <div @class(['rounded-xl border p-3', 'border-rose-200 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/30' => $visa->state() === 'overdue',
+                    'border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/30' => $visa->state() === 'out', 'border-slate-200 dark:border-slate-800' => ! in_array($visa->state(), ['out', 'overdue'], true)])>
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-sm font-semibold">{{ __('تأشيرة خروج وعودة :type', ['type' => $visa->typeLabel()]) }}</span>
+                        <span class="badge shrink-0 {{ $visa->stateBadge() }}">{{ $visa->stateLabel() }}</span>
+                    </div>
+                    <div class="mt-2 flex items-end justify-between gap-2 text-sm">
+                        <span class="truncate text-slate-500" dir="ltr">{{ $visa->number ?? '' }}</span>
+                        <span class="shrink-0 text-end"><span class="block text-[11px] text-slate-500">{{ __('العودة المتوقعة') }}</span><b class="tabular-nums" dir="ltr">{{ $visa->return_by?->format('Y-m-d') ?? '—' }}</b></span>
+                    </div>
+                </div>
+            @endif
         </div>
     </section>
 
@@ -57,8 +70,9 @@
     </section>
 
     <section class="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
+        @if ($duty)<div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('الدوام اليوم') }}</div><span class="badge {{ $duty['badge'] }}">{{ $duty['label'] }}</span>@if ($duty['note'])<div class="mt-1 text-[11px] text-slate-500">{{ $duty['note'] }}</div>@endif</div>@endif
         @can('hr-salaries')<div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('الراتب الشهري') }}</div><b class="tabular-nums">{{ number_format($e->gross(), 2) }}</b></div>@endcan
-        <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('رصيد الإجازة') }}</div><b class="tabular-nums">{{ __(':count يوم', ['count' => $balance['balance']]) }}</b></div>
+        @if ($balance['tracked'])<div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('رصيد الإجازة') }}</div><b class="tabular-nums">{{ __(':count يوم', ['count' => $balance['balance']]) }}</b></div>@endif
         <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><div class="text-xs text-slate-500">{{ __('السلف المتبقية') }}</div><b @class(['tabular-nums', 'text-amber-600 dark:text-amber-400' => $advance > 0])>{{ number_format($advance, 2) }}</b></div>
     </section>
 

@@ -3,7 +3,7 @@
 <x-form-dialog id="dlg-leave" :label="__('إجازة')" :action="route('hr.leaves.store')">
     @isset($fixed)
         <input type="hidden" name="employee_id" value="{{ $fixed->id }}">
-        <div class="sm:col-span-2 text-sm text-slate-500">{{ __('رصيد الإجازة السنوية:') }} <b class="text-slate-800 dark:text-slate-100">{{ $fixed->leaveBalance()['balance'] }} {{ __('يوم') }}</b></div>
+        @if ($fixed->tracksLeaveBalance())<div class="sm:col-span-2 text-sm text-slate-500">{{ __('رصيد الإجازة السنوية:') }} <b class="text-slate-800 dark:text-slate-100">{{ $fixed->leaveBalance()['balance'] }} {{ __('يوم') }}</b></div>@endif
     @else
         <div class="sm:col-span-2"><label class="label">{{ __('الموظف') }}</label><select name="employee_id" class="input" required>@foreach ($employeesList as $emp)<option value="{{ $emp->id }}">{{ $emp->name }} ({{ $emp->code }})</option>@endforeach</select></div>
     @endisset

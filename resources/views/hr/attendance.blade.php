@@ -32,7 +32,7 @@
                     $off = $e->isOffDay($day);
                     $open = $row && $row->punches->contains(fn ($p) => ! $p->out_at);
                     $missed = $row ? $hr->missedPeriods($row, $e) : [];
-                    $status = $row ? ($open ? [__('حاضر'), 'badge-good'] : [__('انصرف'), 'badge-good']) : ($leave ? [__('إجازة :type', ['type' => __($leave->typeLabel())]), 'badge-warn'] : ($off ? [__('راحة'), ''] : [$isToday ? __('لم يحضر') : __('غائب'), 'badge-bad']));
+                    $status = $row ? ($open ? [__('حاضر'), 'badge-good'] : [__('انصرف'), 'badge-good']) : (isset($abroad[$e->id]) ? [__('خارج المملكة'), 'badge-warn'] : ($leave ? [__('إجازة :type', ['type' => __($leave->typeLabel())]), 'badge-warn'] : ($off ? [__('راحة'), ''] : [$isToday ? __('لم يحضر') : __('غائب'), 'badge-bad'])));
                 @endphp
                 <tr @class(['opacity-60' => $off && ! $row])>
                     <td class="min-w-40"><a href="{{ route('hr.employees.show', $e) }}" data-peek="{{ route('hr.employees.show', $e) }}" class="font-semibold hover:underline">{{ $e->name }}</a><div class="text-xs text-slate-500">{{ $e->job_title }} · {{ $e->branch->name }}</div></td>

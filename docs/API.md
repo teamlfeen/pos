@@ -117,7 +117,7 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 
 | الطريقة | المسار | الوصف |
 |---|---|---|
-| GET | `/attendance` | `employee` (و`shifts` فترات الدوام `[{start, end}]`، فترة أو فترتان)، و`today` (`periods` فترات اليوم `[{in, out}]` و`out=null` للمفتوحة، و`check_in` أول حضور، و`check_out` آخر انصراف أو null ما دام حاضرًا، والتأخير والعمل والإضافي بالدقائق، و`can_check_in`/`can_check_out`)، و`month`، و`leave_balance` |
+| GET | `/attendance` | `employee` (و`shifts` فترات الدوام `[{start, end}]`، فترة أو فترتان)، و`today` (`periods` فترات اليوم `[{in, out}]` و`out=null` للمفتوحة، و`check_in` أول حضور، و`check_out` آخر انصراف أو null ما دام حاضرًا، والتأخير والعمل والإضافي بالدقائق، و`can_check_in`/`can_check_out`)، و`month`، و`leave_balance` (null إذا أوقفت المنشأة متابعة رصيد الإجازات) |
 | POST | `/attendance/check-in` | حضور فترة جديدة (يتكرر في اليوم حتى 6 فترات، بعد كل انصراف) |
 | POST | `/attendance/check-out` | انصراف الفترة المفتوحة (ولو بدأت أمس في الدوام الليلي) |
 

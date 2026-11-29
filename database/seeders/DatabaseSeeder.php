@@ -894,12 +894,19 @@ class DatabaseSeeder extends Seeder
         $hr->requestLeave($employees[5], ['type' => 'sick', 'starts_on' => $today->copy()->subDay()->toDateString(), 'ends_on' => $today->copy()->addDay()->toDateString(), 'reason' => 'تقرير طبي', 'approve' => true], $owner);
         $hr->requestLeave($employees[2], ['type' => 'annual', 'starts_on' => $today->copy()->addDays(10)->toDateString(), 'ends_on' => $today->copy()->addDays(16)->toDateString(), 'reason' => 'إجازة سنوية'], $users[1]);
 
+        // تأشيرات الخروج والعودة: فني الصيانة خارج المملكة الآن (العودة بعد 12 يومًا فتظهر في تنبيهات الوثائق)،
+        // وأمين المستودع عاد من تأشيرة إجازته، وموظف المبيعات صدرت له تأشيرة ولم يغادر بعد
+        $visa = fn (Employee $e, array $a) => $e->exitVisas()->create($a + ['establishment_id' => $est->id, 'created_by' => $owner->id]);
+        $visa($employees[7], ['type' => 'single', 'number' => '6012345871', 'issued_on' => $today->copy()->subDays(9)->toDateString(), 'departs_on' => $today->copy()->subDays(2)->toDateString(), 'duration_days' => 14, 'notes' => 'زيارة عائلية']);
+        $visa($employees[3], ['type' => 'single', 'number' => '6012340533', 'issued_on' => $today->copy()->subDays(50)->toDateString(), 'departs_on' => $today->copy()->subDays(41)->toDateString(), 'duration_days' => 12, 'returned_on' => $today->copy()->subDays(30)->toDateString()]);
+        $visa($employees[6], ['type' => 'multiple', 'number' => '6012349920', 'issued_on' => $today->copy()->subDays(3)->toDateString(), 'duration_days' => 90]);
+
         // حضور آخر 14 يوم (بعض التأخير والإضافي، وغياب يوم لموظف)
         $now = now($tz);
         foreach ($employees as $n => $e) {
             for ($back = 13; $back >= 0; $back--) {
                 $day = $today->copy()->subDays($back);
-                if ($e->isOffDay($day) || ($n === 6 && $back === 4) || ($n === 5 && $back <= 1)) {
+                if ($e->isOffDay($day) || ($n === 6 && $back === 4) || ($n === 5 && $back <= 1) || ($n === 7 && $back <= 2)) {
                     continue;
                 }
                 $periods = [];

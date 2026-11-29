@@ -555,6 +555,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/employees', 'store')->name('employees.store');
         Route::get('/employees/{employee}', 'show')->name('employees.show');
         Route::put('/employees/{employee}', 'update')->name('employees.update');
+        Route::match(['post', 'put'], '/settings', 'settings')->name('settings');
+        Route::post('/employees/{employee}/exit-visas', 'storeExitVisa')->name('exit-visas.store');
+        Route::put('/exit-visas/{visa}', 'updateExitVisa')->wherePublicId('visa')->name('exit-visas.update');
+        Route::match(['post', 'put'], '/exit-visas/{visa}/{action}', 'exitVisaAction')->wherePublicId('visa')->whereIn('action', ['return', 'cancel'])->name('exit-visas.action');
         Route::get('/attendance', 'attendance')->name('attendance');
         Route::post('/attendance/{employee}/punch', 'punch')->name('attendance.punch');
         Route::put('/attendance/{employee}', 'saveDay')->name('attendance.save');

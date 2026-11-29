@@ -169,7 +169,8 @@ class EndOfServiceService
         $ratio = $excluded ? 0 : EosSettlement::ratioFor($reason, $years);
         $award = round($eos['full'] * $ratio, 2);
         $leave = $e->leaveBalance($end);
-        $leaveDays = round(max(0, $leaveDays ?? $leave['balance']), 1);
+        // رصيد الإجازات غير متابَع في المنشأة: أيام الإجازة المستحقة تُكتب يدويًا (0 افتراضيًا)
+        $leaveDays = round(max(0, $leaveDays ?? ($leave['tracked'] ? $leave['balance'] : 0)), 1);
         $leaveAmount = round($leaveDays * $eos['wage'] / 30, 2);
         $dues = round($award + $leaveAmount + $otherDues, 2);
         $advances = EmployeeAdvance::where(['employee_id' => $e->id, 'status' => 'active'])->orderBy('issued_on')->orderBy('id')->get();

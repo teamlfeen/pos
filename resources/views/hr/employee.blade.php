@@ -2,6 +2,7 @@
     use App\Models\Attendance;
     use App\Models\Employee;
     use App\Models\EmployeeLeave;
+    use App\Models\EmployeeExitVisa;
     $tz = config('app.display_timezone');
     $today = now($tz)->toDateString();
     $years = intdiv($e->serviceDays(), 365);
@@ -19,10 +20,11 @@
         @can('hr-employees-manage')<button type="button" class="btn btn-primary" onclick='openForm("dlg-employee", {{ json_encode($e->formValues()) }}, "{{ route('hr.employees.update', $e) }}")'>{{ __('تعديل البيانات') }}</button>@endcan
     </x-slot:actions>
 
-    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <x-stat :label="__('الحالة')" :value="__(Employee::STATUSES[$e->status])" :tone="$e->isActive() ? 'good' : 'bad'" :hint="__(Employee::EMPLOYMENT_TYPES[$e->employment_type] ?? '')" />
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <x-stat :label="__('الحالة الوظيفية')" :value="__(Employee::STATUSES[$e->status])" :tone="$e->isActive() ? 'good' : 'bad'" :hint="__(Employee::EMPLOYMENT_TYPES[$e->employment_type] ?? '')" />
+        <x-stat :label="__('الدوام اليوم')" :value="$duty['label'] ?? '—'" :tone="['badge-good' => 'good', 'badge-warn' => 'warn', 'badge-bad' => 'bad'][$duty['badge'] ?? ''] ?? null" :hint="$duty['note'] ?? ($duty ? $e->shiftLabel() : __('ليس على رأس العمل'))" />
         @can('hr-salaries')<x-stat :label="__('الراتب الشهري')" :value="$e->gross()" money :hint="__('الأساسي :amount', ['amount' => number_format((float) $e->basic_salary, 2)])" />@endcan
-        <x-stat :label="__('رصيد الإجازة السنوية')" :value="__(':count يوم', ['count' => $balance['balance']])" :hint="__('مستحق :accrued · مأخوذ :taken (:rate يوم/سنة)', ['accrued' => $balance['accrued'], 'taken' => $balance['taken'], 'rate' => $balance['rate']])" />
+        @if ($balance['tracked'])<x-stat :label="__('رصيد الإجازة السنوية')" :value="__(':count يوم', ['count' => $balance['balance']])" :hint="__('مستحق :accrued · مأخوذ :taken (:rate يوم/سنة)', ['accrued' => $balance['accrued'], 'taken' => $balance['taken'], 'rate' => $balance['rate']])" />@endif
         <x-stat :label="__('مدة الخدمة')" :value="__(':years سنة :months شهر', ['years' => $years, 'months' => $months])" :hint="__('منذ :date', ['date' => $ltr($e->hire_date)])" />
         @can('hr-salaries')<x-stat :label="__('مكافأة نهاية الخدمة')" :value="$eos[0]['amount']" money :hint="__('بالاستقالة :resign · المخصص :provision', ['resign' => number_format($eos[1]['amount'], 2), 'provision' => number_format($eosBalance, 2)])" :href="route('hr.eos')" />@endcan
     </div>
@@ -71,6 +73,7 @@
                         <span @class(['badge shrink-0', 'badge-'.$d['tone'] => $d['tone']])>{{ $d['status'] }}</span></div>
                 @endforeach
             </div>
+            @include('hr._exit-visas')
             </div>
             @can('hr-salaries')
             <div>
@@ -197,6 +200,7 @@
 
     @include('hr._form')
     @include('hr._leave', ['fixed' => $e])
+    @can('hr-employees-manage')@include('hr._exit-visa-dialogs')@endcan
     @include('hr._advance', ['employee' => $e])
     @include('hr._day-dialog', ['action' => route('hr.attendance.save', $e)])
 </x-layouts.app>

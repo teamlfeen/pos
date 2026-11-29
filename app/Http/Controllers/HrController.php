@@ -8,12 +8,14 @@ use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeAdvance;
+use App\Models\EmployeeExitVisa;
 use App\Models\EmployeeLeave;
 use App\Models\FinancialAccount;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
 use App\Services\AdvanceService;
+use App\Services\DutyStatus;
 use App\Services\EmployeeImport;
 use App\Services\EndOfServiceService;
 use App\Support\Spreadsheet;
@@ -40,7 +42,7 @@ class HrController extends Controller
 
     /** الصلاحية الفرعية لكل مجموعة مسارات (مع صلاحية القسم hr) */
     private const ROUTE_PERMISSIONS = [
-        'hr.employees.store' => 'hr-employees-manage', 'hr.employees.update' => 'hr-employees-manage',
+        'hr.employees.store' => 'hr-employees-manage', 'hr.employees.update' => 'hr-employees-manage', 'hr.settings' => 'hr-employees-manage', 'hr.exit-visas*' => 'hr-employees-manage',
         'hr.attendance*' => 'hr-attendance', 'hr.leaves*' => 'hr-leaves', 'hr.advance*' => 'hr-advances', 'hr.payroll*' => 'hr-payroll',
     ];
 
@@ -76,19 +78,27 @@ class HrController extends Controller
         $u = $this->guard($request);
         $q = trim((string) $request->query('q'));
         $today = now($this->tz())->toDateString();
-        $all = $this->scope($u)->get();
+        $all = $this->scope($u)->with('exitVisas')->get();
         $active = $all->where('status', 'active');
-        $onLeave = EmployeeLeave::where('status', 'approved')->whereIn('employee_id', $active->pluck('id'))
-            ->where('starts_on', '<=', $today)->where('ends_on', '>=', $today)->pluck('employee_id');
+        $duty = DutyStatus::for($all);
+        $dutyCounts = collect($duty)->countBy('key');
         $alerts = $active->map(fn ($e) => [$e, $e->documentAlerts()])->filter(fn ($x) => $x[1])->values();
+        $status = (string) $request->query('status', 'active');
+        // فلتر الجنسية: الجنسيات الموجودة فعلًا بين الموظفين (بحسب فلتر الحالة الوظيفية) وعدد كل منها، والأكثر أولًا
+        $nationalities = ($status === 'all' ? $all : $all->where('status', $status))->countBy('nationality')
+            ->sortDesc()->map(fn ($n, $code) => ['label' => __(Employee::NATIONALITIES[$code] ?? $code), 'count' => $n]);
+        $nationality = (string) $request->query('nationality');
+        $dutyKey = (string) $request->query('duty');
 
         $employees = $this->scope($u)->with('branch', 'department')
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('code', $q)->orWhere('id_number', $q)->orWhere('phone', 'like', "%{$q}%")->orWhere('job_title', 'like', "%{$q}%")))
             ->when($request->integer('branch'), fn ($w, $v) => $w->where('branch_id', $v))
             ->when($request->integer('department'), fn ($w, $v) => $w->where('department_id', $v))
-            ->when($request->query('status', 'active'), fn ($w, $v) => $v === 'all' ? $w : $w->where('status', $v))
-            ->when($request->query('nationality') === 'saudi', fn ($w) => $w->where('nationality', 'SA'))
-            ->when($request->query('nationality') === 'foreign', fn ($w) => $w->where('nationality', '!=', 'SA'))
+            ->when($status !== 'all', fn ($w) => $w->where('status', $status))
+            ->when($nationality === 'saudi', fn ($w) => $w->where('nationality', 'SA'))
+            ->when($nationality === 'foreign', fn ($w) => $w->where('nationality', '!=', 'SA'))
+            ->when(isset(Employee::NATIONALITIES[$nationality]), fn ($w) => $w->where('nationality', $nationality))
+            ->when(isset(DutyStatus::STATES[$dutyKey]), fn ($w) => $w->whereIn('id', array_keys(array_filter($duty, fn ($d) => $d['key'] === $dutyKey))))
             ->when($request->query('docs') === 'expiring', fn ($w) => $w->whereIn('id', $alerts->map(fn ($x) => $x[0]->id)))
             ->orderBy('code');
         // التصدير بنفس الفلتر وبأعمدة الاستيراد، فيُعدَّل الملف ويُعاد استيراده
@@ -103,13 +113,17 @@ class HrController extends Controller
             'stats' => [
                 'active' => $active->count(),
                 'saudi' => $active->where('nationality', 'SA')->count(),
-                'on_leave' => $onLeave->unique()->count(),
+                'on_leave' => $dutyCounts['leave'] ?? 0,
+                'abroad' => $dutyCounts['abroad'] ?? 0,
                 'alerts' => $alerts->count(),
                 'payroll' => round($active->sum(fn ($e) => $e->gross()), 2),
                 'present' => Attendance::whereIn('employee_id', $active->pluck('id'))->where('date', $today)->whereNotNull('check_in_at')->count(),
             ],
             'alerts' => $alerts->sortBy(fn ($x) => min(array_column($x[1], 2)))->take(8),
-            'onLeave' => $onLeave,
+            'duty' => $duty,
+            'dutyCounts' => $dutyCounts,
+            'nationalities' => $nationalities,
+            'hrSettings' => ['leave_balance' => Employee::leaveBalanceEnabled($u->establishment->settings)],
         ] + $this->formData($u));
     }
 
@@ -128,7 +142,7 @@ class HrController extends Controller
     {
         $this->own($request, $employee);
         if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
-            return view('hr._peek', ['e' => $employee->load('branch', 'department', 'user'), 'balance' => $employee->leaveBalance(),
+            return view('hr._peek', ['e' => $employee->load('branch', 'department', 'user', 'exitVisas'), 'balance' => $employee->leaveBalance(), 'duty' => DutyStatus::forOne($employee),
                 'advance' => (float) EmployeeAdvance::where('employee_id', $employee->id)->get()->sum(fn ($a) => $a->remaining())]);
         }
         $month = $this->month($request->query('month'));
@@ -137,7 +151,8 @@ class HrController extends Controller
         $leaves = $employee->leaves()->latest('starts_on')->get();
 
         return view('hr.employee', [
-            'e' => $employee->load('branch', 'department', 'user'),
+            'e' => $employee->load('branch', 'department', 'user', 'exitVisas'),
+            'duty' => DutyStatus::forOne($employee),
             'month' => $month,
             'days' => collect(CarbonPeriod::create($start, $end))->map(fn ($d) => [$d, $rows[$d->toDateString()] ?? null,
                 $leaves->first(fn ($l) => $l->status === 'approved' && $l->starts_on->toDateString() <= $d->toDateString() && $l->ends_on->toDateString() >= $d->toDateString())]),
@@ -277,7 +292,7 @@ class HrController extends Controller
             'other_allowance' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
-            'annual_leave_days' => ['required', 'integer', 'min:21', 'max:60'],
+            'annual_leave_days' => [Employee::leaveBalanceEnabled($u->establishment->settings) ? 'required' : 'nullable', 'integer', 'min:21', 'max:60'],
             'shift_start' => ['required', 'date_format:H:i'],
             'shift_end' => ['required', 'date_format:H:i', 'different:shift_start'],
             'shift2_start' => ['nullable', 'date_format:H:i', 'required_with:shift2_end'],
@@ -314,11 +329,94 @@ class HrController extends Controller
             $data[$k] = $data[$k] ?? 0;
         }
 
+        if (! isset($data['annual_leave_days'])) {
+            unset($data['annual_leave_days']); // رصيد الإجازات غير متابَع: يبقى الاستحقاق الحالي (21 افتراضيًا)
+        }
         if (empty($data['code'])) {
             unset($data['code']); // الإضافة: رقم تلقائي، والتعديل: يبقى الرقم الحالي
         }
 
         return $data + ['gosi_registered' => $request->boolean('gosi_registered'), 'weekly_off' => array_values(array_map('intval', $data['weekly_off'] ?? []))];
+    }
+
+    // ── إعدادات الموظفين ──
+
+    public function settings(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $data = $request->validate(['leave_balance' => ['required', 'boolean']]);
+        $est = $u->establishment;
+        $settings = $est->settings ?? [];
+        $settings['hr'] = ['leave_balance' => (bool) $data['leave_balance']] + ($settings['hr'] ?? []);
+        $est->update(['settings' => $settings]);
+
+        return back()->with('status', $data['leave_balance'] ? __('رصيد الإجازات مفعّل: تُخصم الإجازة السنوية من رصيد كل موظف.') : __('رصيد الإجازات موقوف: لا يُفرض حد على الإجازة السنوية ولا يُخصم منها.'));
+    }
+
+    // ── تأشيرة الخروج والعودة ──
+
+    private function ownVisa(Request $request, EmployeeExitVisa $visa): Employee
+    {
+        $this->own($request, $visa->employee);
+
+        return $visa->employee;
+    }
+
+    private function visaData(Request $request): array
+    {
+        return $request->validate([
+            'type' => ['required', Rule::in(array_keys(EmployeeExitVisa::TYPES))],
+            'number' => ['nullable', 'string', 'max:30'],
+            'issued_on' => ['nullable', 'date'],
+            'departs_on' => ['nullable', 'date', 'after_or_equal:issued_on'],
+            'duration_days' => ['required', 'integer', 'min:1', 'max:730'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'departs_on.after_or_equal' => __('تاريخ الخروج قبل تاريخ إصدار التأشيرة.'),
+            'duration_days.max' => __('مدة التأشيرة لا تتجاوز 730 يومًا.'),
+        ]);
+    }
+
+    public function storeExitVisa(Request $request, Employee $employee): RedirectResponse
+    {
+        $u = $this->guard($request);
+        $this->own($request, $employee);
+        $data = $this->visaData($request);
+        if ($employee->exitVisas()->open()->exists()) {
+            throw ValidationException::withMessages(['number' => __('لدى الموظف تأشيرة خروج وعودة قائمة؛ سجّل عودته منها أو ألغها أولًا.')]);
+        }
+        $employee->exitVisas()->create($data + ['establishment_id' => $employee->establishment_id, 'created_by' => $u->id]);
+
+        return redirect(route('hr.employees.show', $employee).'#tab-info')->with('status', __('سُجّلت تأشيرة الخروج والعودة لـ:name.', ['name' => $employee->name]));
+    }
+
+    public function updateExitVisa(Request $request, EmployeeExitVisa $visa): RedirectResponse
+    {
+        $this->guard($request);
+        $employee = $this->ownVisa($request, $visa);
+        $visa->update($this->visaData($request));
+
+        return redirect(route('hr.employees.show', $employee).'#tab-info')->with('status', __('حُفظت تأشيرة الخروج والعودة.'));
+    }
+
+    public function exitVisaAction(Request $request, EmployeeExitVisa $visa, string $action): RedirectResponse
+    {
+        $this->guard($request);
+        $employee = $this->ownVisa($request, $visa);
+        abort_unless($visa->returned_on === null && $visa->cancelled_at === null, 422, __('التأشيرة منتهية مسبقًا.'));
+        if ($action === 'cancel') {
+            abort_if($visa->departs_on && $visa->departs_on->toDateString() <= now($this->tz())->toDateString(), 422, __('غادر الموظف بهذه التأشيرة؛ سجّل عودته بدل إلغائها.'));
+            $visa->update(['cancelled_at' => now()]);
+
+            return back()->with('status', __('أُلغيت تأشيرة الخروج والعودة.'));
+        }
+        $data = $request->validate(['returned_on' => ['required', 'date', 'before_or_equal:today']]);
+        if (! $visa->departs_on || $data['returned_on'] < $visa->departs_on->toDateString()) {
+            throw ValidationException::withMessages(['returned_on' => __('تاريخ العودة قبل تاريخ الخروج.')]);
+        }
+        $visa->update(['returned_on' => $data['returned_on']]);
+
+        return back()->with('status', __('سُجّلت عودة :name.', ['name' => $employee->name]));
     }
 
     // ── الحضور ──
@@ -333,18 +431,19 @@ class HrController extends Controller
         $rows = Attendance::with('punches')->whereIn('employee_id', $employees->pluck('id'))->where('date', $date)->get()->keyBy('employee_id');
         $leaves = EmployeeLeave::whereIn('employee_id', $employees->pluck('id'))->where('status', 'approved')
             ->where('starts_on', '<=', $date)->where('ends_on', '>=', $date)->get()->keyBy('employee_id');
+        $abroad = EmployeeExitVisa::whereIn('employee_id', $employees->pluck('id'))->abroadOn($date)->get()->keyBy('employee_id');
         $day = Carbon::parse($date, $this->tz());
-        $working = $employees->reject(fn ($e) => $e->isOffDay($day) || isset($leaves[$e->id]));
+        $working = $employees->reject(fn ($e) => $e->isOffDay($day) || isset($leaves[$e->id]) || isset($abroad[$e->id]));
 
         return view('hr.attendance', [
             'date' => $date, 'day' => $day, 'isToday' => $date === now($this->tz())->toDateString(),
-            'employees' => $employees, 'rows' => $rows, 'leaves' => $leaves,
+            'employees' => $employees, 'rows' => $rows, 'leaves' => $leaves, 'abroad' => $abroad,
             'stats' => [
                 'expected' => $working->count(),
                 'present' => $working->filter(fn ($e) => isset($rows[$e->id]))->count(),
                 'late' => $rows->where('late_minutes', '>', 0)->count(),
                 'absent' => $working->reject(fn ($e) => isset($rows[$e->id]))->count(),
-                'leave' => $leaves->count(),
+                'leave' => $leaves->count() + $abroad->keys()->diff($leaves->keys())->count(),
             ],
         ] + $this->formData($u));
     }
