@@ -787,7 +787,7 @@ window.printFrame = (url) => {
 };
 
 // المعاينة والطباعة في نافذة داخل الصفحة بدل صفحة جديدة: روابط الطباعة (target=_blank) ونماذجها تُفتح في إطار داخل نافذة،
-// وفيها «طباعة» و«إغلاق». رابط عليه data-newtab يبقى في صفحة جديدة.
+// وفيها «طباعة» و«إغلاق»، وإن كان للصفحة شريط [data-pd-toolbar] تُنقل مقاساتها ([data-pd-format]) وتحميل PDF ([data-pd-pdf]) إلى رأس النافذة ويُخفى الشريط. رابط عليه data-newtab يبقى في صفحة جديدة.
 const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report|label|approval)(\/|$)|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
 const printable = (href) => {
     try { const u = new URL(href, location.href); return u.origin === location.origin && PRINTABLE.test(u.pathname); } catch { return false; }
@@ -798,8 +798,9 @@ window.printDialog = (() => {
         dlg = document.createElement('dialog');
         dlg.className = 'pd-dlg';
         dlg.innerHTML = `
-            <div class="flex items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
+            <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
                 <h3 class="min-w-0 flex-1 truncate font-bold" data-pd-title>${__('معاينة')}</h3>
+                <div class="flex items-center gap-2 max-sm:order-last max-sm:w-full max-sm:justify-center" data-pd-tools></div>
                 <button type="button" class="btn btn-primary !py-1.5" data-pd-print>${__('طباعة')}</button>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-pd-close aria-label="${__('إغلاق')}">✕</button>
             </div>
@@ -819,6 +820,7 @@ window.printDialog = (() => {
             if (!doc || frame.src === 'about:blank' && !doc.body?.childElementCount) return;
             dlg.querySelector('[data-pd-wait]').hidden = true;
             dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
+            tools(doc);
             // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
             doc.querySelectorAll('a').forEach((a) => {
                 if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
@@ -826,8 +828,38 @@ window.printDialog = (() => {
             });
         });
     };
+    // أزرار الصفحة في رأس النافذة: مقاسات الطباعة (تُحمّل في الإطار نفسه) وتحميل PDF
+    const tools = (doc) => {
+        const box = dlg.querySelector('[data-pd-tools]'), bar = doc.querySelector('[data-pd-toolbar]');
+        box.replaceChildren();
+        if (!bar) return;
+        bar.style.display = 'none';
+        const formats = [...bar.querySelectorAll('a[data-pd-format]')];
+        if (formats.length) {
+            const seg = document.createElement('div');
+            seg.className = 'flex rounded-full border border-slate-200 p-0.5 text-sm dark:border-slate-700';
+            formats.forEach((a) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = a.textContent.trim();
+                b.className = a.hasAttribute('data-pd-active') ? 'whitespace-nowrap rounded-full bg-slate-900 px-3 py-1 max-sm:px-2 font-bold text-white dark:bg-white dark:text-slate-900' : 'whitespace-nowrap rounded-full px-3 py-1 max-sm:px-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white';
+                b.onclick = () => { dlg.querySelector('[data-pd-wait]').hidden = false; frame.src = a.href; };
+                seg.append(b);
+            });
+            box.append(seg);
+        }
+        const pdf = bar.querySelector('a[data-pd-pdf]');
+        if (pdf) {
+            const d = document.createElement('a');
+            d.href = pdf.href; d.download = ''; d.dataset.newtab = '';
+            d.className = 'btn btn-ghost whitespace-nowrap !py-1.5 max-sm:!px-3';
+            d.textContent = __('تحميل PDF');
+            box.append(d);
+        }
+    };
     const open = (url = null) => {
         if (!dlg) build();
+        dlg.querySelector('[data-pd-tools]').replaceChildren();
         dlg.querySelector('[data-pd-wait]').hidden = false;
         dlg.querySelector('[data-pd-title]').textContent = __('معاينة');
         frame.src = url || 'about:blank';

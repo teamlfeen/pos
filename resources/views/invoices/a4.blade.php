@@ -84,6 +84,7 @@
     .toolbar { max-width: 210mm; margin: 12px auto; text-align: left; }
     .toolbar a, .toolbar button { display: inline-block; margin-inline-start: 6px; padding: 8px 16px; border-radius: 999px; border: 1px solid #d4d4d8; background: #fff; color: #18181b; text-decoration: none; font: inherit; cursor: pointer; }
     .toolbar .primary { background: #09090b; color: #fff; border-color: #09090b; }
+    .toolbar a.on { border-color: #09090b; font-weight: bold; }
     @media print { body { background: #fff; } .toolbar { display: none; } .page { padding: 0; } }
     @unless ($forPdf)
     /* الرابط العام يفتحه العميل من جواله: الأقسام فوق بعض، وجدول الأصناف يمرر أفقيًا */
@@ -100,10 +101,11 @@
 </head>
 <body>
 @unless ($forPdf)
-    <div class="toolbar">
+    {{-- نافذة المعاينة (printDialog) تنقل المقاسات وتحميل PDF إلى رأسها وتخفي هذا الشريط --}}
+    <div class="toolbar" data-pd-toolbar>
         <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
-        <a href="{{ $pdfUrl ?? '#' }}">{{ __('تحميل PDF') }}</a>
-        @isset($thermalUrl)<a href="{{ $thermalUrl }}">{{ __('طباعة حرارية') }}</a>@endisset
+        @foreach ($formats ?? [] as $f)<a href="{{ $f['url'] }}" data-pd-format @class(['on' => $f['active']]) @if ($f['active']) data-pd-active @endif>{{ $f['label'] }}</a>@endforeach
+        <a href="{{ $pdfUrl ?? '#' }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>
     </div>
 @endunless
 <div class="page">

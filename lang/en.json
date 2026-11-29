@@ -6651,5 +6651,7 @@
     "لا يوجد شعار": "No logo",
     "تغيير الشعار": "Change logo",
     "رفع الشعار": "Upload logo",
-    "بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.": "After choosing the image you crop it in the preview window, then it is saved with the business details. The logo appears centred on invoices, on the wallet card and as the app icon."
+    "بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.": "After choosing the image you crop it in the preview window, then it is saved with the business details. The logo appears centred on invoices, on the wallet card and as the app icon.",
+    "حراري 80 ملم": "Thermal 80 mm",
+    "حراري 58 ملم": "Thermal 58 mm"
 }

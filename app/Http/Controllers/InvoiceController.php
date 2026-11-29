@@ -100,18 +100,33 @@ class InvoiceController extends Controller
 
         if ($format === 'a4') {
             return view('invoices.a4', $accounting + InvoiceView::data($invoice) + [
-                'pdfUrl' => route('invoices.pdf', $invoice),
-                'thermalUrl' => route('invoices.print', [$invoice, 'format' => 'thermal'] + ($accounting ? ['copy' => 'accounting'] : [])),
+                'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1]),
+                'formats' => $this->printFormats($invoice, 'a4', (bool) $accounting),
             ]);
         }
 
         $width = (int) $request->query('width', $invoice->cashRegister?->printer_type === 'thermal58' ? 58 : 80);
 
+        $width = in_array($width, [58, 80], true) ? $width : 80;
+
         return view('invoices.thermal', $accounting + InvoiceView::data($invoice) + [
-            'width' => in_array($width, [58, 80], true) ? $width : 80,
-            'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width]),
+            'width' => $width,
+            'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1]),
             'backUrl' => route('invoices.show', $invoice),
+            'formats' => $this->printFormats($invoice, (string) $width, (bool) $accounting),
         ]);
+    }
+
+    /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
+    private function printFormats(Invoice $invoice, string $current, bool $accounting): array
+    {
+        $copy = $accounting ? ['copy' => 'accounting'] : [];
+
+        return collect(['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'])->map(fn ($label, $key) => [
+            'label' => __($label),
+            'url' => route('invoices.print', [$invoice, 'format' => $key === 'a4' ? 'a4' : 'thermal'] + ($key === 'a4' ? [] : ['width' => (int) $key]) + $copy),
+            'active' => (string) $key === $current, // مفتاحا 80 و58 يصيران أرقامًا في المصفوفة
+        ])->values()->all();
     }
 
     /** تسليم أصناف مكان صرف للعميل؛ التراجع عن التسليم لصاحب صلاحية الموافقة */
@@ -169,7 +184,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
 
-        return $this->pdfResponse($invoice, (string) $request->query('format', 'a4'));
+        return $this->pdfResponse($invoice, (string) $request->query('format', 'a4'), $request->boolean('download'));
     }
 
     /** رابط عام برمز 40 حرف (للعميل عبر واتساب/SMS) */
@@ -218,13 +233,13 @@ class InvoiceController extends Controller
             : __('تم إصدار إشعار دائن :number.', ['number' => $note->number]));
     }
 
-    private function pdfResponse(Invoice $invoice, string $format): Response
+    private function pdfResponse(Invoice $invoice, string $format, bool $download = false): Response
     {
         $format = in_array($format, ['a4', '58', '80'], true) ? $format : 'a4';
 
         return response(InvoicePdf::render($invoice, $format), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$invoice->number.'.pdf"',
+            'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.$invoice->number.'.pdf"',
         ]);
     }
 

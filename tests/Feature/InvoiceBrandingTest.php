@@ -68,6 +68,21 @@ class InvoiceBrandingTest extends TestCase
         $this->assertNull($this->owner->establishment->fresh()->settings['invoice']['logo']);
     }
 
+    public function test_print_pages_offer_formats_and_pdf_download(): void
+    {
+        $this->actingAs($this->owner);
+        $invoice = Invoice::findOrFail($this->sell()->json('id'));
+        $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()
+            ->assertSee('data-pd-toolbar', false)->assertSee('حراري 58 ملم')
+            ->assertSee(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 80]))
+            ->assertSee(route('invoices.pdf', [$invoice, 'download' => 1]), false);
+        $this->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()
+            ->assertSee(route('invoices.print', [$invoice, 'format' => 'a4']), false)
+            ->assertSee(route('invoices.pdf', [$invoice, 'format' => '58', 'download' => 1]));
+        $this->assertStringStartsWith('attachment;', $this->get(route('invoices.pdf', [$invoice, 'download' => 1]))->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('inline;', $this->get(route('invoices.pdf', $invoice))->headers->get('Content-Disposition'));
+    }
+
     public function test_establishment_without_vat_number_prints_plain_invoice_without_tax(): void
     {
         $this->owner->establishment->update(['vat_number' => null]);
