@@ -461,7 +461,7 @@ class StorefrontController extends Controller
             ->sortBy('name')->values();
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
-            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency),
+            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
             'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
     }
 

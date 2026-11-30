@@ -25,7 +25,7 @@
                         <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
                         <div><label class="label" for="c-phone">{{ __('الجوال') }}</label><input id="c-phone" name="phone" class="input" required inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel"></div>
                     </div>
-                    @if ($loginOn)<p class="mt-2 text-xs text-slate-500">{{ __('لديك حساب؟') }} <a class="underline" href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']) }}">{{ __('سجّل الدخول برقم جوالك') }}</a> {{ __('لمتابعة طلباتك.') }}</p>@endif
+                    @if ($loginOn)<p class="mt-2 text-xs text-slate-500">{{ __('لديك حساب؟') }} <a class="underline" href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']) }}" data-login data-login-checkout>{{ __('سجّل الدخول برقم جوالك') }}</a> {{ __('لمتابعة طلباتك.') }}</p>@endif
                 @endif
             </section>
 
@@ -260,7 +260,7 @@ const CO = (() => {
         try {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.order', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});
             const data = await res.json().catch(() => ({}));
-            if (res.status === 401 && data.login) { location.href = data.login; return; }
+            if (res.status === 401 && data.login) { window.StoreLogin ? StoreLogin.open('', true) : location.href = data.login; return; }
             if (!res.ok) throw new Error(res.status === 429 ? __('طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.') : res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذر إرسال الطلب.'));
             const prev = (() => { try { return JSON.parse(localStorage.getItem(ME) || '{}'); } catch { return {}; } })();
             localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', zone_id: body.zone_id || '', addr: body.addr || prev.addr || null}));

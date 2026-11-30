@@ -114,7 +114,7 @@
                         </div>
                     </details>
                 @elseif ($loginOn)
-                    <a href="{{ $r('login') }}" class="icon-btn gap-1.5" data-account aria-label="{{ __('تسجيل الدخول') }}">
+                    <a href="{{ $r('login') }}" class="icon-btn gap-1.5" data-account data-login aria-label="{{ __('تسجيل الدخول') }}">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
                         <span class="hidden text-sm font-medium lg:inline">{{ __('دخول') }}</span>
                     </a>
@@ -175,7 +175,7 @@
             <div class="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
                 @if ($mapsOn)<a href="{{ $r('branches') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('مواقع الفروع') }}</a>@endif
                 <a href="{{ $r('favorites') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('المفضلة') }}<span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
-                @if ($loginOn || $customer)<a href="{{ $r('orders') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
+                @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
                 <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
             </div>
         </nav>
@@ -251,7 +251,7 @@
                     <li><a class="hover:underline" href="{{ $r('products') }}">{{ __('كل المنتجات') }}</a></li>
                     <li><a class="hover:underline" href="{{ $r('cart') }}">{{ __('السلة') }}</a></li>
                     <li><a class="hover:underline" href="{{ $r('favorites') }}">{{ __('المفضلة') }}</a></li>
-                    @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}">{{ __('طلباتي') }}</a></li>@endif
+                    @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif>{{ __('طلباتي') }}</a></li>@endif
                 </ul>
             </div>
             <div>
@@ -290,6 +290,16 @@
     @endif
 
     {{-- «نبّهني عند التوفر» للزائر (TAS-2781): جوال أو بريد --}}
+    {{-- نافذة الدخول (TAS-2782): من أي صفحة بدل التحويل إلى /login، ثم يكمل العميل في مكانه --}}
+    @if (($loginOn ?? false) && ! $customer && ! request()->routeIs('store.login'))
+        <dialog id="loginDlg" aria-labelledby="loginTitle" class="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+            <div class="relative p-6 sm:p-7">
+                <button type="button" class="icon-btn absolute end-3 top-3" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                @include('store.login-card', ['dialog' => true, 'next' => ''])
+            </div>
+        </dialog>
+    @endif
+
     <dialog id="notifyDlg" aria-labelledby="notifyTitle" class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
         <form method="dialog" data-notify-form class="space-y-4 p-5">
             <div class="flex items-start justify-between gap-3">

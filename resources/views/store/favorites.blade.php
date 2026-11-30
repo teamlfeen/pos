@@ -9,7 +9,7 @@
             <p class="mt-1 text-sm text-slate-500">{{ __('بالأسعار الحالية والتوفر الآن') }}</p>
         </div>
         @if (! $customer && $loginOn)
-            <a href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => \App\Support\StoreDomain::route('store.favorites', $store->slug)]) }}" class="btn btn-ghost text-sm" data-fav-login>{{ __('سجّل الدخول لحفظها في حسابك') }}</a>
+            <a href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => 'favorites']) }}" class="btn btn-ghost text-sm" data-fav-login data-login>{{ __('سجّل الدخول لحفظها في حسابك') }}</a>
         @endif
     </div>
 

@@ -29,7 +29,7 @@
                 <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
             </dl>
             @if ($store->pickup)<div class="mt-4">@include('store.pickup-row', ['id' => 'pickupRow'])</div>@endif
-            <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" class="btn btn-primary mt-5 w-full !py-3 text-base">{{ __('متابعة الشراء') }}</a>
+            <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" @if ($loginRequired ?? false) data-login="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" data-login-checkout @endif class="btn btn-primary mt-5 w-full !py-3 text-base">{{ __('متابعة الشراء') }}</a>
             @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">{{ __('ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.') }}</p>@endif
         </aside>
     </div>
