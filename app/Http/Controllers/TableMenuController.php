@@ -71,7 +71,7 @@ class TableMenuController extends Controller
             'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
-                'map' => $address ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(($est->brand_name ?: $est->name).' '.$address) : null,
+                'map' => $branch->directionsUrl(),
                 'store' => $store?->url(),
                 'address' => $address,
             ]),

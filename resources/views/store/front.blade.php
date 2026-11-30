@@ -43,6 +43,7 @@
                 @elseif ($store->delivery)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">توصيل {{ (float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني' }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · مجاني فوق {{ $f($store->free_delivery_over) }}@endif</span>@endif
                 <span class="rounded-full border border-current px-2.5 py-1 opacity-80">التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span>
                 <span class="rounded-full border border-current px-2.5 py-1 opacity-80">الدفع عند الاستلام</span>
+                @if ($store->pickup)@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->name.' — '.$store->branch->name, 'class' => 'rounded-full border border-current px-2.5 py-1 font-semibold hover:bg-white/10 dark:hover:bg-slate-900/10'])@endif
                 @if ((float) $store->min_order)<span class="rounded-full border border-current px-2.5 py-1 opacity-80">أقل طلب {{ $f($store->min_order) }} ⃁</span>@endif
             </div>
             @if ($store->notice)<div class="mt-3 text-sm opacity-80">{{ $store->notice }}</div>@endif

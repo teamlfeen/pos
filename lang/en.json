@@ -7693,5 +7693,10 @@
     "للمنشأة نشاط رئيسي واحد، والأنشطة الأخرى فرعية. تُضاف الأنشطة الفرعية من بطاقة المنشأة.": "A business has one primary activity; the others are secondary. Add secondary activities from the business card.",
     "الفئات المفعّلة": "Enabled categories",
     "فعّل فئة واحدة على الأقل.": "Enable at least one category.",
-    "فئة «:name» فيها النشاط الرئيسي للمنشأة. اختر نشاطًا رئيسيًا من فئة أخرى أولًا.": "The “:name” category holds the primary activity. Choose a primary activity from another category first."
+    "فئة «:name» فيها النشاط الرئيسي للمنشأة. اختر نشاطًا رئيسيًا من فئة أخرى أولًا.": "The “:name” category holds the primary activity. Choose a primary activity from another category first.",
+    "الاتجاهات": "Directions",
+    "مشاركة الموقع": "Share location",
+    "الموقع على الخريطة (اختياري)": "Location on map (optional)",
+    "الصق رابط «مشاركة» من Google Maps أو Apple Maps، أو اكتب الإحداثيات مثل 24.7136, 46.6753. يظهر للعملاء زرّا «الاتجاهات» و«مشاركة الموقع» في المنيو والمتجر الإلكتروني.": "Paste a “Share” link from Google Maps or Apple Maps, or type coordinates like 24.7136, 46.6753. Customers see “Directions” and “Share location” in the menu and the online store.",
+    "الصق رابط الموقع من Google Maps أو Apple Maps (يبدأ بـ https)، أو اكتب الإحداثيات مثل 24.7136, 46.6753.": "Paste the location link from Google Maps or Apple Maps (starting with https), or type coordinates like 24.7136, 46.6753."
 }

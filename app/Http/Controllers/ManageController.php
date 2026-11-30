@@ -45,6 +45,7 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
         $type === 'activity' && $data = $this->activityData($data);
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = \App\Support\MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -67,6 +68,7 @@ class ManageController extends Controller
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
         $type === 'activity' && $data = $this->activityData($data, $model);
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = \App\Support\MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -439,6 +441,9 @@ class ManageController extends Controller
                 'address.postal_code' => ['nullable', 'digits:5'],
                 'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
                 'address.note' => ['nullable', 'string', 'max:200'],
+                // موقع الفرع على الخريطة (TAS-2744): رابط Google Maps أو Apple Maps بـ https، أو «خط العرض، خط الطول»
+                'map_url' => ['nullable', 'string', 'max:500', fn ($a, $v, $fail) => \App\Support\MapLink::normalize($v) === false
+                    && $fail(__('الصق رابط الموقع من Google Maps أو Apple Maps (يبدأ بـ https)، أو اكتب الإحداثيات مثل 24.7136, 46.6753.'))],
             ],
             'location' => [
                 'branch_id' => ['required', $branch],

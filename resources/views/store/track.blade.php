@@ -56,7 +56,8 @@
 
         <div class="card">
             <div class="mb-2 flex justify-between text-sm"><b>{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</b><span class="text-slate-500">الدفع عند الاستلام</span></div>
-            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($store->branch->address) — {{ is_array($store->branch->address) ? implode('، ', array_filter($store->branch->address)) : $store->branch->address }}@endif</div>@endif
+            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($line = \App\Models\Branch::addressLine($store->branch->sellerAddress())) — {{ $line }}@endif</div>
+                <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->name.' — '.$store->branch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
             @foreach ($order->items as $i)
                 <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
                     <span>{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} × {{ $i->name }}@if ($i->promotion_name)<span class="block text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</span>@endif</span>

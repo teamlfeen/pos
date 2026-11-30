@@ -73,8 +73,20 @@ class Branch extends Model
     {
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
 
-        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active'])
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active', 'map_url'])
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all();
+    }
+
+    /** رابط الاتجاهات (TAS-2744): الموقع المحفوظ على الخريطة، وإلا بحث في Google Maps باسم المنشأة وعنوان الفرع */
+    public function directionsUrl(): ?string
+    {
+        if ($this->map_url) {
+            return $this->map_url;
+        }
+        $address = self::addressLine($this->sellerAddress());
+        $est = $this->establishment;
+
+        return $address ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(trim(($est?->brand_name ?: $est?->name).' '.$address)) : null;
     }
 
     /** سطر العنوان للطباعة: المبنى والشارع، الحي، المدينة والرمز البريدي، والعنوان المختصر */
