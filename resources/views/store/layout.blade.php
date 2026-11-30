@@ -26,7 +26,7 @@
         <meta property="og:locale" content="{{ $lang === 'ar' ? 'ar_SA' : 'en_US' }}">
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
-    @if ($logo)<link rel="icon" href="{{ $est->tabIconUrl('light') }}">@endif
+    @if ($logo)<link rel="icon" type="image/png" href="{{ $est->tabIconUrl('light') }}" media="(prefers-color-scheme: light)"><link rel="icon" type="image/png" href="{{ $est->tabIconUrl('dark') }}" media="(prefers-color-scheme: dark)">@endif
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -54,7 +54,7 @@
                 <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             @endif
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
-                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" class="h-10 w-auto max-w-28 shrink-0 object-contain">@endif
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
                 <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]" data-store-title>{{ $store->title() }}</span>
             </a>
             @if ($navCats->isNotEmpty())
