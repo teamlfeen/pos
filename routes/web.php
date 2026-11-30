@@ -239,6 +239,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
+        Route::get('/search', [StorefrontController::class, 'search'])->name('search');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
         Route::post('/login/code', [StoreAccountController::class, 'sendCode'])->middleware('throttle:5,1,store-code')->name('login.code');

@@ -152,6 +152,42 @@ class StorefrontController extends Controller
         ]);
     }
 
+    /**
+     * البحث السريع في رأس المتجر (TAS-2773): أول 8 نتائج (صورة واسم وسعر) بالقسم المختار، والعدد الكلي
+     * ورابط صفحة النتائج. البحث في الاسم والعلامة وأسماء المتغيرات كما في صفحة المنتجات.
+     */
+    public function search(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $q = mb_strtolower(trim(mb_substr((string) $request->query('q'), 0, 80)));
+        $cat = (string) $request->query('c');
+        $tiles = $this->tiles($this->catalog($store))
+            ->when($cat !== '', fn ($c) => $c->where('cat', $cat))
+            ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)))
+            // يبدأ بالكلمة أولًا، ثم الأبجدي
+            ->sortBy(fn ($t) => [$q !== '' && str_starts_with(mb_strtolower($t['name']), $q) ? 0 : 1, $t['name']]);
+        $sym = Currency::symbol($store->establishment->currency);
+
+        return response()->json([
+            'total' => $tiles->count(),
+            'url' => StoreDomain::route('store.products', [$store->slug, ...array_filter(['q' => $request->query('q'), 'c' => $cat])]),
+            'items' => $tiles->take(8)->values()->map(fn ($t) => [
+                'name' => $t['name'], 'url' => $t['url'], 'img' => $t['img'], 'category' => $t['category'],
+                'price' => ($t['price_max'] > $t['price'] ? __('من').' ' : '').number_format((float) $t['price'], 2).' '.$sym,
+                'out' => $t['stock'] !== null && $t['stock'] <= 0,
+            ]),
+        ]);
+    }
+
+    /** أقسام رأس المتجر في الصفحات التي لا تحمّل الكتالوج (طلباتي، والسياسات): من استعلام خفيف بلا أسعار ولا أرصدة */
+    private function navCategories(OnlineStore $store): Collection
+    {
+        return OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en')->get(['id', 'category_id'])
+            ->groupBy(fn (Product $p) => $p->category?->public_id ?? '')
+            ->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()->category?->label() ?? __('أخرى'), 'count' => $g->count(), 'img' => null])
+            ->sortBy('name')->values();
+    }
+
     /** سياسات المتجر (TAS-2769): المرتجع والاستبدال من سياسة المنشأة، ثم الشحن والضمان والخصوصية كما كتبها التاجر */
     public function policies(string $slug): View
     {
@@ -313,7 +349,7 @@ class StorefrontController extends Controller
     private function shared(OnlineStore $store, ?array $products): array
     {
         $zones = $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect();
-        $cats = collect($products ?? [])->groupBy('cat')->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()['category'], 'count' => $g->count(), 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null])
+        $cats = $products === null ? $this->navCategories($store) : collect($products)->groupBy('cat')->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()['category'], 'count' => $g->count(), 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null])
             ->sortBy('name')->values();
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,

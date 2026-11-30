@@ -8146,5 +8146,7 @@
     "يومين": "2 days",
     ":n أيام": ":n days",
     "يُقبل حسب المدة": "Accepted within the period",
-    "مكان الطباعة: :place": "Print position: :place"
+    "مكان الطباعة: :place": "Print position: :place",
+    "تصفّح الأقسام": "Browse categories",
+    "لا توجد منتجات تطابق بحثك.": "No products match your search."
 }

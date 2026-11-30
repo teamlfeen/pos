@@ -39,22 +39,54 @@
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     @yield('announcement')
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto flex max-w-none items-center gap-3 px-4 lg:px-8 2xl:px-12 py-3">
-            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-store-home>
-                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" class="h-11 w-auto max-w-32 shrink-0 object-contain">@endif
-                <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl" data-store-title>{{ $store->title() }}</span>
+    {{-- رأس المتجر بصف واحد (TAS-2773): القائمة على الجوال، والشعار، والأقسام، والبحث، ثم الوضع واللغة والعملة والحساب والسلة --}}
+    @php
+        $navCats = collect($cats);
+        // الأكثر أصنافًا تظهر في الشريط على الشاشات الواسعة، والكل في قائمة «الأقسام»
+        $topCats = $navCats->where('cat', '!=', '')->sortByDesc('count')->take(4)->values();
+        $curCat = request()->routeIs('store.products') ? (string) request('c') : null;
+    @endphp
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>
+        <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
+            @if ($navCats->isNotEmpty())
+                <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+            @endif
+            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" class="h-10 w-auto max-w-28 shrink-0 object-contain">@endif
+                <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]" data-store-title>{{ $store->title() }}</span>
             </a>
-            <form action="{{ $r('products') }}" method="get" class="mx-auto hidden w-full max-w-md md:block" role="search">
-                <label class="relative block">
-                    <span class="sr-only">{{ __('بحث') }}</span>
-                    <input name="q" value="{{ request('q') }}" class="input !rounded-full !ps-10" placeholder="{{ __('ابحث عن منتج…') }}" autocomplete="off">
-                    <svg class="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                </label>
-            </form>
-            <div class="ms-auto flex items-center gap-1 md:ms-0">
-                <a href="{{ $r('products') }}" class="icon-btn md:hidden" aria-label="{{ __('بحث') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a>
-                <button type="button" class="icon-btn" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+            @if ($navCats->isNotEmpty())
+                <nav class="hidden min-w-0 items-center gap-0.5 text-sm lg:flex" aria-label="{{ __('الأقسام') }}" data-cats-nav>
+                    <details class="relative" data-cats-menu>
+                        <summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-2 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>{{ __('الأقسام') }}
+                            <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </summary>
+                        <div class="absolute start-0 top-full z-40 mt-2 grid max-h-[70vh] w-[min(40rem,80vw)] grid-cols-2 gap-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                            <a href="{{ $r('products') }}" class="col-span-2 flex items-center justify-between rounded-xl px-3 py-2.5 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}<span class="text-xs font-normal text-slate-400 tabular-nums">{{ $navCats->sum('count') }}</span></a>
+                            @foreach ($navCats as $c)
+                                <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 font-semibold dark:bg-slate-800' => $curCat === $c['cat'] && $c['cat'] !== ''])>
+                                    @if ($c['img'])<img src="{{ $c['img'] }}" alt="" class="h-9 w-9 shrink-0 rounded-lg object-cover" loading="lazy">@else<span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
+                                    <span class="min-w-0 flex-1 truncate">{{ $c['name'] }}</span>
+                                    <span class="text-xs text-slate-400 tabular-nums">{{ $c['count'] }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    </details>
+                    @foreach ($topCats as $i => $c)
+                        <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['shrink-0 truncate rounded-full px-3 py-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 max-w-40', 'hidden xl:block' => $i >= 2, 'hidden 2xl:block' => $i >= 3, 'bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white' => $curCat === $c['cat']]) data-top-cat>{{ $c['name'] }}</a>
+                    @endforeach
+                </nav>
+            @endif
+            {{-- البحث: زر يفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
+            <button type="button" class="ms-auto hidden h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm text-slate-400 transition hover:border-slate-300 md:flex lg:max-w-sm xl:max-w-md dark:border-slate-700 dark:bg-slate-800/60" data-search-open aria-haspopup="dialog" aria-controls="storeSearch">
+                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span class="min-w-0 flex-1 truncate text-start">{{ request()->routeIs('store.products') && request('q') ? request('q') : __('ابحث عن منتج…') }}</span>
+                <kbd class="hidden rounded border border-slate-200 px-1.5 text-[11px] font-sans text-slate-400 lg:inline dark:border-slate-700">/</kbd>
+            </button>
+            <div class="ms-auto flex shrink-0 items-center gap-0.5 md:ms-0">
+                <button type="button" class="icon-btn md:hidden" data-search-open aria-label="{{ __('بحث') }}" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+                <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
                 <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="icon-btn gap-1 text-sm font-semibold" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
                 <span class="hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 sm:inline-flex dark:border-slate-700 dark:text-slate-300" data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
@@ -92,17 +124,102 @@
                 </a>
             </div>
         </div>
-        @if (count($cats))
-        <nav class="border-t border-slate-100 dark:border-slate-800" aria-label="{{ __('التصنيفات') }}">
-            <div class="mx-auto flex max-w-none gap-1 overflow-x-auto px-4 lg:px-8 2xl:px-12 py-1.5 text-sm [scrollbar-width:none]">
-                <a href="{{ $r('products') }}" class="shrink-0 rounded-full px-3 py-1.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800 {{ request()->routeIs('store.products') && ! request('c') ? 'bg-slate-100 dark:bg-slate-800' : '' }}">{{ __('كل المنتجات') }}</a>
-                @foreach ($cats as $c)
-                    <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="shrink-0 rounded-full px-3 py-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 {{ request('c') === $c['cat'] && $c['cat'] !== '' ? 'bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-white' : '' }}">{{ $c['name'] }}</a>
-                @endforeach
+    </header>
+
+    {{-- البحث السريع (TAS-2773): القسم داخل الحقل نفسه وبجانبه البحث، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
+    <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-3 mb-auto w-[min(44rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm sm:mt-16 dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
+        <form action="{{ $r('products') }}" method="get" role="search" class="flex items-center gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
+            <div class="flex h-12 min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white focus-within:border-slate-900 focus-within:ring-1 focus-within:ring-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:focus-within:border-white dark:focus-within:ring-white">
+                <label class="sr-only" for="searchCat">{{ __('القسم') }}</label>
+                <select id="searchCat" name="c" class="h-full max-w-[40%] shrink-0 cursor-pointer truncate rounded-s-xl border-0 border-e border-slate-200 bg-slate-50 py-0 ps-3 pe-8 text-sm font-semibold shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0 dark:border-slate-700 dark:bg-slate-900" data-search-cat>
+                    <option value="">{{ __('كل الأقسام') }}</option>
+                    @foreach ($navCats as $c)<option value="{{ $c['cat'] }}" @selected($curCat === $c['cat'] && $c['cat'] !== '')>{{ $c['name'] }}</option>@endforeach
+                </select>
+                <svg class="ms-3 h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <label class="sr-only" for="searchQ">{{ __('بحث') }}</label>
+                <input id="searchQ" name="q" type="search" value="{{ request()->routeIs('store.products') ? request('q') : '' }}" class="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent px-2 text-base shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ __('ابحث عن منتج…') }}" autocomplete="off" enterkeyhint="search" data-search-q
+                    role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
+            </div>
+            <button type="button" class="icon-btn shrink-0" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </form>
+        <div class="max-h-[min(60vh,28rem)] overflow-y-auto p-2">
+            <ul id="searchResults" role="listbox" class="space-y-0.5" data-search-results></ul>
+            <p class="px-3 py-6 text-center text-sm text-slate-500" data-search-empty hidden>{{ __('لا توجد منتجات تطابق بحثك.') }}</p>
+            @if ($topCats->isNotEmpty())
+                <div class="px-3 py-3" data-search-hint>
+                    <div class="mb-2 text-xs font-semibold text-slate-500">{{ __('تصفّح الأقسام') }}</div>
+                    <div class="flex flex-wrap gap-1.5">@foreach ($topCats as $c)<a href="{{ $r('products', ['c' => $c['cat']]) }}" class="rounded-full border border-slate-200 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{{ $c['name'] }}</a>@endforeach</div>
+                </div>
+            @endif
+        </div>
+        <a href="{{ $r('products') }}" class="hidden items-center justify-between border-t border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60" data-search-all><span data-search-all-text></span><span aria-hidden="true" class="rtl:rotate-180">→</span></a>
+    </dialog>
+
+    {{-- القائمة الجانبية على الجوال: الأقسام والروابط والوضع الداكن --}}
+    <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" class="ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)] overflow-y-auto bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+        <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <span class="truncate font-bold">{{ $store->title() }}</span>
+            <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <nav class="p-2 text-sm" aria-label="{{ __('الأقسام') }}">
+            <a href="{{ $home }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الرئيسية') }}</a>
+            <a href="{{ $r('products') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}<span class="text-xs text-slate-400 tabular-nums">{{ $navCats->sum('count') }}</span></a>
+            <div class="mt-2 px-3 pb-1 text-xs font-semibold text-slate-500">{{ __('الأقسام') }}</div>
+            @foreach ($navCats as $c)
+                <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 font-semibold dark:bg-slate-800' => $curCat === $c['cat'] && $c['cat'] !== '']) data-menu-cat><span class="truncate">{{ $c['name'] }}</span><span class="text-xs text-slate-400 tabular-nums">{{ $c['count'] }}</span></a>
+            @endforeach
+            <div class="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+                @if ($loginOn || $customer)<a href="{{ $r('orders') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
+                <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
             </div>
         </nav>
-        @endif
-    </header>
+    </dialog>
+    <script>
+        (() => {
+            const dlg = document.getElementById('storeSearch'), menu = document.getElementById('storeMenu');
+            const q = dlg.querySelector('[data-search-q]'), cat = dlg.querySelector('[data-search-cat]'), list = dlg.querySelector('[data-search-results]');
+            const empty = dlg.querySelector('[data-search-empty]'), hint = dlg.querySelector('[data-search-hint]'), all = dlg.querySelector('[data-search-all]');
+            const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+            let timer, seq = 0, active = -1;
+            const open = () => { if (!dlg.open) dlg.showModal(); active = -1; q.focus(); q.select(); if (q.value.trim()) run(); };
+            document.querySelectorAll('[data-search-open]').forEach((b) => b.addEventListener('click', open));
+            document.querySelectorAll('[data-menu-open]').forEach((b) => b.addEventListener('click', () => menu.showModal()));
+            // النقر خارج اللوحة يغلقها
+            [dlg, menu].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+            document.addEventListener('keydown', (e) => {
+                const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+                if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); open(); }
+            });
+            function mark(i) {
+                const rows = [...list.children]; active = Math.max(-1, Math.min(rows.length - 1, i));
+                rows.forEach((r, k) => { r.firstElementChild.classList.toggle('bg-slate-100', k === active); r.firstElementChild.classList.toggle('dark:bg-slate-800', k === active); r.setAttribute('aria-selected', k === active); });
+                rows[active]?.scrollIntoView({block: 'nearest'});
+            }
+            async function run() {
+                const term = q.value.trim(), id = ++seq;
+                if (!term) { list.innerHTML = ''; empty.hidden = true; if (hint) hint.hidden = false; all.classList.add('hidden'); all.classList.remove('flex'); q.setAttribute('aria-expanded', 'false'); return; }
+                const url = new URL(dlg.dataset.searchUrl, location.href); url.searchParams.set('q', term); if (cat.value) url.searchParams.set('c', cat.value);
+                let data; try { data = await (await fetch(url, {headers: {Accept: 'application/json'}})).json(); } catch { return; }
+                if (id !== seq) return; // نتيجة طلب أقدم
+                if (hint) hint.hidden = true;
+                list.innerHTML = data.items.map((p) => `<li role="option"><a href="${esc(p.url)}" class="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">`
+                    + `<span class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">${p.img ? `<img src="${esc(p.img)}" alt="" class="h-full w-full object-cover" onerror="this.remove()">` : ''}</span>`
+                    + `<span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(p.name)}</span><span class="block truncate text-xs text-slate-500">${esc(p.category)}${p.out ? ' · ' + esc(__('نفد')) : ''}</span></span>`
+                    + `<span class="shrink-0 text-sm font-bold tabular-nums">${esc(p.price)}</span></a></li>`).join('');
+                empty.hidden = data.items.length > 0; active = -1;
+                q.setAttribute('aria-expanded', data.items.length ? 'true' : 'false');
+                all.href = data.url; all.classList.toggle('hidden', !data.total); all.classList.toggle('flex', !!data.total);
+                dlg.querySelector('[data-search-all-text]').textContent = __('عرض كل النتائج (:n)').replace(':n', data.total);
+            }
+            q.addEventListener('input', () => { active = -1; clearTimeout(timer); timer = setTimeout(run, 180); });
+            cat.addEventListener('change', () => { run(); q.focus(); });
+            q.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(active + (e.key === 'ArrowDown' ? 1 : -1)); }
+                // Enter على نتيجة مظللة يفتحها، وإلا يرسل النموذج إلى صفحة النتائج
+                else if (e.key === 'Enter' && list.children[active]) { e.preventDefault(); location.href = list.children[active].querySelector('a').href; }
+            });
+        })();
+    </script>
 
     @if (session('status'))<div class="mx-auto mt-4 w-full max-w-none px-4 lg:px-8 2xl:px-12"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
 
@@ -166,9 +283,12 @@
     </div>
 
     <style>
-        .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem; padding: 0 .5rem; border-radius: .75rem; }
-        .icon-btn:hover { background: rgb(241 245 249); }
-        .dark .icon-btn:hover { background: rgb(30 41 59); }
+        /* في طبقة components حتى تتغلب عليها أدوات Tailwind (md:hidden وmax-sm:hidden) */
+        @layer components {
+            .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem; padding: 0 .5rem; border-radius: .75rem; }
+            .icon-btn:hover { background: rgb(241 245 249); }
+            .dark .icon-btn:hover { background: rgb(30 41 59); }
+        }
     </style>
     <script>
         // قائمة الحساب تُغلق بالنقر خارجها أو بـ Esc

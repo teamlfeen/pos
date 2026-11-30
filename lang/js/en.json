@@ -841,5 +841,6 @@
     "فرع المتجر": "Store branch",
     "الاتجاهات": "Directions",
     "متوفر في :branches — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.": "Available at :branches — change the branch, or your order will be prepared from more than one branch.",
-    "لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.": "No single branch can cover your order — it will be prepared from several branches and may take a little longer."
+    "لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.": "No single branch can cover your order — it will be prepared from several branches and may take a little longer.",
+    "عرض كل النتائج (:n)": "View all results (:n)"
 }
