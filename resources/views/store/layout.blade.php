@@ -399,7 +399,9 @@
             document.querySelectorAll('[data-notify]').forEach(b => {
                 const on = has(b.dataset.notify);
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
-                b.innerHTML = BELL + (on ? __('سننبّهك عند التوفر') : __('نبّهني عند التوفر'));
+                // البطاقة ضيقة على الجوال: نص مختصر
+                const short = b.hasAttribute('data-notify-short');
+                b.innerHTML = BELL + (on ? (short ? __('سننبّهك') : __('سننبّهك عند التوفر')) : (short ? __('نبّهني بالتوفر') : __('نبّهني عند التوفر')));
             });
             document.dispatchEvent(new CustomEvent('notify:change'));
         }

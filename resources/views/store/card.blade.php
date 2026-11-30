@@ -23,7 +23,7 @@
         <div class="mt-2 font-bold tabular-nums">@if ($t['price_max'] > $t['price'])<span class="text-xs font-normal text-slate-500">{{ __('من') }} </span>@endif{{ $money($t['price']) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>
         <div class="mt-auto pt-3">
             @if ($out)
-                <button type="button" class="btn btn-ghost w-full !py-2 text-sm" data-notify="{{ $t['pid'] }}" aria-pressed="false">{{ __('نبّهني عند التوفر') }}</button>
+                <button type="button" class="btn btn-ghost w-full !py-2 text-sm" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ __('نبّهني عند التوفر') }}</button>
             @elseif ($t['add'])
                 <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}">{{ __('أضف للسلة') }}</button>
             @else
