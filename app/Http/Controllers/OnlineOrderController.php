@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountTransfer;
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Cheque;
@@ -217,6 +218,7 @@ class OnlineOrderController extends Controller
         $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'name', 'parent_id', 'variant_values']);
 
         return view('online-store-design', ['store' => $store, 'design' => $store->designed(),
+            'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
 
@@ -240,6 +242,8 @@ class OnlineOrderController extends Controller
             'banners.*.remove' => ['nullable', 'boolean'],
             'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
             'featured.*' => ['integer'],
+            'branches_shown' => ['nullable', 'array'],
+            'branches_shown.*' => ['integer'],
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
@@ -265,6 +269,8 @@ class OnlineOrderController extends Controller
             'announcement' => ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null],
             'banners' => $banners,
             'featured' => array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
+            // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
+            'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
         ]]);
 
         return redirect()->route('online-stores.design', $store)->with('status', __('تم حفظ تصميم المتجر.'));

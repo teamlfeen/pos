@@ -162,7 +162,7 @@ function trimBox() {
     return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k };
 }
 
-/** يجعل لون الخلفية المتصل بحواف الصورة شفافًا (ملء من الحواف)، فيبقى البياض داخل الشعار كما هو */
+/** يجعل لون الخلفية شفافًا: المتصل بالحواف، وكذلك الفراغات داخل الشعار بلون الخلفية نفسه (مثل فتحة حرف P) — طلب حسن 30/11 */
 function clearBackground(cv) {
     const w = cv.width, h = cv.height, cx = cv.getContext('2d', { willReadFrequently: true });
     const im = cx.getImageData(0, 0, w, h), d = im.data;
@@ -170,23 +170,14 @@ function clearBackground(cv) {
     if (!corners.length) return;
     const bg = [0, 1, 2].map((k) => Math.round(corners.reduce((s, i) => s + d[i + k], 0) / corners.length));
     const diff = (p) => Math.abs(d[p * 4] - bg[0]) + Math.abs(d[p * 4 + 1] - bg[1]) + Math.abs(d[p * 4 + 2] - bg[2]);
-    const seen = new Uint8Array(w * h), stack = [];
-    const push = (p) => { if (!seen[p] && d[p * 4 + 3] > 0 && diff(p) < 60) { seen[p] = 1; stack.push(p); } };
-    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
-    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
-    while (stack.length) {
-        const p = stack.pop(), x = p % w;
-        if (x > 0) push(p - 1);
-        if (x < w - 1) push(p + 1);
-        if (p >= w) push(p - w);
-        if (p < w * (h - 1)) push(p + w);
-    }
+    const seen = new Uint8Array(w * h);
+    for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] > 0 && diff(p) < 60) seen[p] = 1;
     for (let p = 0; p < w * h; p++) {
         if (seen[p]) d[p * 4 + 3] = 0;
-        else if (diff(p) < 60) {
+        else if (diff(p) < 120) {
             // حافة ناعمة: البكسل القريب من لون الخلفية بجوار منطقة مُزالة يصير شبه شفاف
             const x = p % w, n = (x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (p >= w && seen[p - w]) || (p < w * (h - 1) && seen[p + w]);
-            if (n) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * diff(p) / 60);
+            if (n) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * (diff(p) - 60) / 60);
         }
     }
     cx.putImageData(im, 0, 0);

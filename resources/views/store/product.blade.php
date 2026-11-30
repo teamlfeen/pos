@@ -85,16 +85,29 @@
     </div>
 
     <div class="mt-10 grid items-start gap-6 lg:grid-cols-3">
-        <section class="card lg:col-span-2" data-section="details">
-            <h2 class="text-lg font-bold">الوصف</h2>
-            <div class="mt-2 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{{ $desc ?: 'لا يوجد وصف لهذا المنتج.' }}</div>
+        <div class="space-y-3 lg:col-span-2" data-section="details">
+            <details class="card group" open>
+                <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">الوصف <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
+                <div class="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{{ $desc ?: 'لا يوجد وصف لهذا المنتج.' }}</div>
+            </details>
             @if ($specs)
-                <h2 class="mt-6 text-lg font-bold">المواصفات</h2>
-                <dl class="mt-2 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-specs>
-                    @foreach ($specs as $k => $v)<div class="grid grid-cols-3 gap-3 px-3 py-2.5"><dt class="text-slate-500">{{ $k }}</dt><dd class="col-span-2 font-medium">{{ $v }}</dd></div>@endforeach
-                </dl>
+                <details class="card group" open>
+                    <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">المواصفات <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
+                    <dl class="mt-3 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-specs>
+                        @foreach ($specs as $k => $v)<div class="grid grid-cols-3 gap-3 px-3 py-2.5"><dt class="text-slate-500">{{ $k }}</dt><dd class="col-span-2 font-medium">{{ $v }}</dd></div>@endforeach
+                    </dl>
+                </details>
             @endif
-        </section>
+            <details class="card group" data-shipping>
+                <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">الشحن والاسترجاع <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
+                <ul class="mt-3 list-disc space-y-1.5 ps-5 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                    @if ($store->pickup)<li>الاستلام من {{ $store->branch->name }} بعد التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريبًا.</li>@endif
+                    @if ($store->delivery)<li>التوصيل {{ $zones->isNotEmpty() ? 'لمناطق محددة تظهر رسومها ومدتها عند إتمام الطلب' : ((float) $store->delivery_fee ? 'برسوم '.$f($store->delivery_fee).' ⃁' : 'مجاني') }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee)، ومجاني للطلبات فوق {{ $f($store->free_delivery_over) }} ⃁@endif.</li>@endif
+                    <li>يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.</li>
+                    <li>الاسترجاع والاستبدال من الفرع بالفاتورة وفق سياسة المتجر.@if ($store->phone) للاستفسار: <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
+                </ul>
+            </details>
+        </div>
         @if ($branches)
             <section class="card" data-section="branches">
                 <h2 class="text-lg font-bold">التوفر في الفروع</h2>
@@ -139,7 +152,7 @@
         const q = BR.qty[cur.id] || {};
         $('branchList').innerHTML = BR.branches.map(b => {
             const n = +(q[b.id] || 0), label = n <= 0 ? ['غير متوفر', 'text-slate-400'] : n <= 5 ? ['كمية محدودة', 'text-amber-600'] : ['متوفر', 'text-emerald-700 dark:text-emerald-400'];
-            return `<li class="flex items-center justify-between gap-2 py-2.5"><span><span class="font-medium">${esc(b.name)}</span>${b.id === STORE_BRANCH ? ' <span class="text-xs text-slate-500">(فرع المتجر)</span>' : ''}${b.map ? ` · <a class="text-xs underline" href="${esc(b.map)}" target="_blank" rel="noopener">الاتجاهات</a>` : ''}</span><span class="text-xs font-semibold ${label[1]}" data-branch-status="${b.id}">${label[0]}</span></li>`;
+            return `<li class="flex items-center justify-between gap-2 py-2.5"><span><span class="font-medium">${esc(b.name)}</span>${b.city ? ` <span class="text-xs text-slate-500">· ${esc(b.city)}</span>` : ''}${b.id === STORE_BRANCH ? ' <span class="text-xs text-slate-500">(فرع المتجر)</span>' : ''}${b.map ? ` · <a class="text-xs underline" href="${esc(b.map)}" target="_blank" rel="noopener">الاتجاهات</a>` : ''}</span><span class="text-xs font-semibold ${label[1]}" data-branch-status="${b.id}">${label[0]}</span></li>`;
         }).join('');
     }
     function render() {

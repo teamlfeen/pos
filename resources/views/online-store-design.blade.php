@@ -74,6 +74,16 @@
                     @endforeach
                 </div>
             </section>
+            <section class="card" data-branches-shown>
+                <h2 class="text-base font-bold">{{ __('التوفر في الفروع') }}</h2>
+                <p class="mt-1 text-xs text-slate-500">{{ __('الفروع التي تظهر في صفحة المنتج مع حالة توفره (متوفر، كمية محدودة، غير متوفر) دون كشف الكمية.') }}</p>
+                <input type="hidden" name="branches_form" value="1">
+                <div class="mt-3 space-y-1">
+                    @foreach ($branches as $b)
+                        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="branches_shown[]" value="{{ $b->id }}" @checked(! in_array($b->id, $design['hidden_branches'], true))> {{ $b->name }}</label>
+                    @endforeach
+                </div>
+            </section>
             <div class="sticky bottom-4 flex justify-end"><button class="btn btn-primary px-6">{{ __('حفظ التصميم') }}</button></div>
         </div>
     </form>

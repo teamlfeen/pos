@@ -122,6 +122,7 @@ class OnlineStore extends Model
             'announcement' => ['text' => $d['announcement']['text'] ?? null, 'link' => $d['announcement']['link'] ?? null],
             'banners' => array_values(array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null))),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
+            'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
         ];
     }
 

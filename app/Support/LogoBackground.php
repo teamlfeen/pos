@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-/** إزالة خلفية الشعار: لون الخلفية المتصل بالحواف يصير شفافًا (ملء من الحواف)، والبياض داخل الشعار يبقى. مثل clearBackground في resources/js/logo-editor.js */
+/** إزالة خلفية الشعار: كل بكسل بلون الخلفية (لون الزوايا) يصير شفافًا، ومنه الفراغات داخل الشعار. مثل clearBackground في resources/js/logo-editor.js */
 class LogoBackground
 {
     private const TOLERANCE = 60;
@@ -42,48 +42,14 @@ class LogoBackground
         $bg = array_map(fn ($v) => $v / count($corners), $bg);
         $diff = fn (int $c) => abs(($c >> 16 & 255) - $bg[0]) + abs(($c >> 8 & 255) - $bg[1]) + abs(($c & 255) - $bg[2]);
 
-        $seen = array_fill(0, $w * $h, false);
-        $stack = [];
-        $push = function (int $x, int $y) use (&$seen, &$stack, $w, $px, $diff) {
-            $p = $y * $w + $x;
-            if (! $seen[$p]) {
+        // كل بكسل بلون الخلفية يصير شفافًا: المتصل بالحواف والفراغات داخل الشعار (مثل فتحة حرف P)
+        $clear = imagecolorallocatealpha($img, 0, 0, 0, 127);
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
                 $c = $px($x, $y);
                 if (($c >> 24 & 127) < 127 && $diff($c) < self::TOLERANCE) {
-                    $seen[$p] = true;
-                    $stack[] = $p;
+                    imagesetpixel($img, $x, $y, $clear);
                 }
-            }
-        };
-        for ($x = 0; $x < $w; $x++) {
-            $push($x, 0);
-            $push($x, $h - 1);
-        }
-        for ($y = 0; $y < $h; $y++) {
-            $push(0, $y);
-            $push($w - 1, $y);
-        }
-        while ($stack) {
-            $p = array_pop($stack);
-            $x = $p % $w;
-            $y = intdiv($p, $w);
-            if ($x > 0) {
-                $push($x - 1, $y);
-            }
-            if ($x < $w - 1) {
-                $push($x + 1, $y);
-            }
-            if ($y > 0) {
-                $push($x, $y - 1);
-            }
-            if ($y < $h - 1) {
-                $push($x, $y + 1);
-            }
-        }
-
-        $clear = imagecolorallocatealpha($img, 0, 0, 0, 127);
-        for ($p = 0, $n = $w * $h; $p < $n; $p++) {
-            if ($seen[$p]) {
-                imagesetpixel($img, $p % $w, intdiv($p, $w), $clear);
             }
         }
         ob_start();

@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\LogoBackground;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 class Establishment extends Model
 {
@@ -81,15 +84,13 @@ class Establishment extends Model
         if ($brand === '' && blank($this->brand_name_en)) {
             return $this->displayName($locale);
         }
-        $parts = array_values(array_filter(array_map('trim', preg_split('/\s+[|\/•·]\s+/u', $brand))));
-        $ar = array_values(array_filter($parts, fn ($p) => self::isArabic($p)));
-        $latin = array_values(array_filter($parts, fn ($p) => ! self::isArabic($p)));
+        // العلامة تُعرض كما كُتبت في حقلها كاملة (طلب حسن 30/11)
         if ($locale === 'ar') {
-            return ($ar && $latin ? $ar[0] : $brand) ?: $this->displayName($locale);
+            return $brand ?: $this->displayName($locale);
         }
 
-        // علامة عربية بلا مقابل: الاسم الإنجليزي للمنشأة إن وُجد، فلا يظهر نص عربي في واجهة إنجليزية
-        return trim((string) $this->brand_name_en) ?: ($latin ? ($ar ? $latin[0] : $brand) : (trim((string) $this->name_en) ?: $brand));
+        // الإنجليزية: العلامة الإنجليزية، ثم العلامة نفسها إن فيها حروف لاتينية، وإلا الاسم الإنجليزي للمنشأة
+        return trim((string) $this->brand_name_en) ?: ($brand !== '' && preg_match('/[A-Za-z]/', $brand) ? $brand : (trim((string) $this->name_en) ?: $brand));
     }
 
     /** الاسم القانوني تحت العلامة (رأس القائمة)، إن اختلف عنها */
@@ -110,12 +111,12 @@ class Establishment extends Model
     public function logoMono(): bool
     {
         $path = $this->settings['invoice']['logo'] ?? null;
-        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+        if (! $path || ! Storage::disk('local')->exists($path)) {
             return false;
         }
 
-        return \Illuminate\Support\Facades\Cache::rememberForever('logo-mono:'.md5($path),
-            fn () => \App\Support\LogoBackground::isMonochrome(\Illuminate\Support\Facades\Storage::disk('local')->get($path)));
+        return Cache::rememberForever('logo-mono:'.md5($path),
+            fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path)));
     }
 
     public function activities(): HasMany

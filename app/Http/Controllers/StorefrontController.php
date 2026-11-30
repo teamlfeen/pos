@@ -341,13 +341,13 @@ class StorefrontController extends Controller
         if ($services) {
             return [];
         }
-        $branches = Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'establishment_id', 'name', 'map_url', 'address']);
+        $branches = Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotIn('id', $store->designed()['hidden_branches'])->orderBy('id')->get(['id', 'establishment_id', 'name', 'map_url', 'address']);
         $rows = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->whereIn('stock_levels.product_id', $ids)->whereIn('locations.branch_id', $branches->pluck('id'))
             ->groupBy('stock_levels.product_id', 'locations.branch_id')
             ->select('stock_levels.product_id', 'locations.branch_id', DB::raw('SUM(stock_levels.quantity) as qty'))->get();
 
-        return ['branches' => $branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'map' => $b->directionsUrl()])->all(),
+        return ['branches' => $branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'city' => $b->sellerAddress()['city'] ?? null, 'map' => $b->directionsUrl()])->all(),
             'qty' => collect($ids)->mapWithKeys(fn ($id) => [$id => $rows->where('product_id', $id)->mapWithKeys(fn ($r) => [$r->branch_id => max(0, (float) $r->qty)])->all()])->all()];
     }
 }

@@ -7758,5 +7758,7 @@
     "تسوّق حسب التصنيف": "Shop by category",
     "وصل حديثًا": "New arrivals",
     "{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.": "{1} Wrong code — 1 attempt left.|[2,*] Wrong code — :count attempts left.",
-    "{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا": "{1} 1 month|[2,*] :count months"
+    "{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا": "{1} 1 month|[2,*] :count months",
+    "التوفر في الفروع": "Availability in branches",
+    "الفروع التي تظهر في صفحة المنتج مع حالة توفره (متوفر، كمية محدودة، غير متوفر) دون كشف الكمية.": "Branches shown on the product page with its availability (in stock, limited, out of stock) without revealing quantities."
 }

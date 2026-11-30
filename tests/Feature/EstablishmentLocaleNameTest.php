@@ -28,9 +28,9 @@ class EstablishmentLocaleNameTest extends TestCase
         $est = new Establishment(['name' => 'مؤسسة الشخص المهم', 'name_en' => 'Important Person Trading Establishment', 'brand_name' => 'في اي بي | VIP']);
         $this->assertSame('مؤسسة الشخص المهم', $est->displayName('ar'));
         $this->assertSame('Important Person Trading Establishment', $est->displayName('en'));
-        // علامة مزدوجة: لكل لغة جزؤها
-        $this->assertSame('في اي بي', $est->displayBrand('ar'));
-        $this->assertSame('VIP', $est->displayBrand('en'));
+        // العلامة تُعرض بقيمة حقلها كاملة، وفي الإنجليزية كذلك ما دام فيها حروف لاتينية
+        $this->assertSame('في اي بي | VIP', $est->displayBrand('ar'));
+        $this->assertSame('في اي بي | VIP', $est->displayBrand('en'));
         $this->assertSame('Important Person Trading Establishment', $est->displaySubtitle('en'));
 
         // المقابل المحفوظ يتقدّم
@@ -56,11 +56,11 @@ class EstablishmentLocaleNameTest extends TestCase
         $owner->establishment->forceFill(['name' => 'مؤسسة الشخص المهم', 'name_en' => 'Important Person Trading Establishment', 'brand_name' => 'في اي بي | VIP'])->save();
 
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()
-            ->assertSee('<title>في اي بي</title>', false)->assertSee('مؤسسة الشخص المهم');
+            ->assertSee('<title>في اي بي | VIP</title>', false)->assertSee('مؤسسة الشخص المهم');
 
         $owner->forceFill(['ui_prefs' => ['locale' => 'en'] + ($owner->ui_prefs ?? [])])->save();
         $this->actingAs($owner->fresh())->withSession(['locale' => 'en'])->get(route('dashboard'))->assertOk()
-            ->assertSee('<title>VIP</title>', false)->assertSee('Important Person Trading Establishment')
+            ->assertSee('<title>في اي بي | VIP</title>', false)->assertSee('Important Person Trading Establishment')
             ->assertDontSee('مؤسسة الشخص المهم');
     }
 
