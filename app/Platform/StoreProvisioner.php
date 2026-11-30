@@ -35,7 +35,7 @@ class StoreProvisioner
         $food = ($data['business_mode'] ?? 'retail') === 'restaurant';
         $mode = $food ? 'restaurant' : 'retail';
         // النشاط الفعلي من أنواع فئته، وإلا النوع الافتراضي للفئة
-        $kind = isset(Activity::KINDS[$mode][$data['business_kind'] ?? '']) ? $data['business_kind'] : Activity::defaultKind($mode);
+        $kind = isset(Activity::kinds($mode)[$data['business_kind'] ?? '']) ? $data['business_kind'] : Activity::defaultKind($mode);
 
         return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food, $mode, $kind) {
             $est = Establishment::create([
@@ -76,7 +76,7 @@ class StoreProvisioner
                 self::restaurant($est, $branch);
             }
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
-            foreach (Activity::STARTER_CATEGORIES[$kind] ?? ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
+            foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
                 Category::create(['establishment_id' => $est->id, 'name' => $name, 'sort' => $i + 1]);
             }
 

@@ -81,7 +81,7 @@ class PlatformController extends Controller
             'plan' => ['required', Rule::exists('plans', 'code')->where('is_active', true)],
             'cycle' => ['required', Rule::in(array_keys(Plan::CYCLE_MONTHS))],
             'business_mode' => ['required', Rule::in(['retail', 'restaurant'])],
-            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::KINDS[$request->input('business_mode')] ?? []))],
+            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) $request->input('business_mode'))))],
             'terms' => ['accepted'],
         ], [
             'business_mode.required' => __('اختر فئة النشاط: التجزئة أو المطاعم والمقاهي.'),

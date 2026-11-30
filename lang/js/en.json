@@ -768,5 +768,8 @@
     "تعذّر البحث الآن.": "Search is unavailable right now.",
     "المتصفح لا يدعم تحديد الموقع.": "This browser can't detect location.",
     "جارٍ تحديد موقعك…": "Detecting your location…",
-    "لم يُسمح بتحديد الموقع.": "Location permission was denied."
+    "لم يُسمح بتحديد الموقع.": "Location permission was denied.",
+    "النشاط": "Activity",
+    "نشاطًا": "activity",
+    "ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…": "Search for your activity, e.g. tires, pharmacy or café…"
 }

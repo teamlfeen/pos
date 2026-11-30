@@ -145,10 +145,11 @@
     @endif
 
     {{-- نافذة نشاط لكل فئة: النوع من أنواعها، والاسم اختياري (فارغ = تسمية النوع). الفئة لا تتغير بعد الإنشاء --}}
-    @foreach (\App\Models\Activity::KINDS as $mode => $kinds)
+    @foreach (\App\Models\Activity::MODES as $mode => $modeLabel)
         <x-form-dialog id="dlg-activity-{{ $mode }}" :label="__('نشاط — :cat', ['cat' => __(\App\Models\Activity::MODES[$mode])])" :action="route('manage.store', 'activity')" :hint="__('النشاط يحدد التسمية وتصنيفات البداية، والفئة تحدد طريقة البيع.')">
             <input type="hidden" name="mode" value="{{ $mode }}">
-            <div><label class="label">{{ __('النشاط') }}</label><select name="kind" class="input" required>@foreach ($kinds as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            {{-- الأنشطة مجمّعة حسب قطاعات الدليل، وتُختار من نافذة بحث بتصميم النظام --}}
+            <div><label class="label">{{ __('النشاط') }}</label><select name="kind" class="input" required data-picker="activity" data-picker-add="0">@foreach (\App\Support\ActivityCatalog::sectors($mode) as $sector)<optgroup label="{{ __($sector['label']) }}">@foreach ($sector['kinds'] as $k => $d)<option value="{{ $k }}">{{ __($d[0]) }}</option>@endforeach</optgroup>@endforeach</select></div>
             <div><label class="label">{{ __('اسم مخصص (اختياري)') }}</label><input name="name" class="input" maxlength="100" placeholder="{{ __('مثل: قسم الإلكترونيات') }}"></div>
         </x-form-dialog>
     @endforeach

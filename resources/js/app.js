@@ -177,7 +177,7 @@ const picker = (() => {
     const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
+    const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'], activity: ['النشاط', 'نشاطًا', 'ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
     let dlg, sel, rows = [], hi = 0, editId = null; // editId = الطرف الجاري تعديله من النافذة
 
     const build = () => {
@@ -252,7 +252,9 @@ const picker = (() => {
     const opts = () => [...sel.options].map((o) => {
         const [name, ...rest] = o.textContent.split(' · '), phone = o.dataset.phone || '';
         const meta = [phone && !o.textContent.includes(phone) ? phone : '', ...rest.map((x) => x.trim())].filter(Boolean).join(' · ');
-        return { value: o.value, name: name.trim(), meta, hay: norm(o.textContent + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
+        // الخيارات داخل optgroup تُعرض تحت عنوان مجموعتها، والبحث باسم المجموعة يجد كل خياراتها
+        const group = o.parentElement?.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+        return { value: o.value, name: name.trim(), meta, group, hay: norm(o.textContent + ' ' + group + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
     });
     // الجوال بأي صيغة: ‎+966 و966 و00966 تصير 0 (والأرقام العربية يوحّدها norm)
     const phoneQ = (w) => (/^(\+|00)?9665\d*$/.test(w) ? w.replace(/^(\+|00)?966/, '0') : w);
@@ -260,11 +262,11 @@ const picker = (() => {
     const list = () => {
         const q = norm($('[data-pk-q]').value), words = q.split(' ').filter(Boolean).map(phoneQ);
         const all = opts();
-        rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, 80);
+        rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, all.some((r) => r.group) ? 300 : 80);
         const total = all.filter((r) => !r.empty).length, found = rows.filter((r) => !r.empty).length;
         $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : `${total} ${T[sel.dataset.picker][1]}`;
         const add = sel.dataset.pickerAdd !== '0';
-        $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `
+        $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `${r.group && r.group !== rows[i - 1]?.group ? `<li role="presentation" class="pk-group">${esc(r.group)}</li>` : ''}
             <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}" aria-current="${r.value === sel.value}">
                 ${r.value === sel.value
                     ? `<span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" title="${__('المختار')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`

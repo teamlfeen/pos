@@ -145,6 +145,7 @@
     /* نافذة اختيار العميل/المورد (picker في app.js) */
     .pk-dlg { @apply m-auto w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100; }
     .pk-row { @apply flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800; }
+    .pk-group { @apply sticky top-0 z-10 bg-white/95 px-3 pt-3 pb-1 text-xs font-semibold text-slate-500 backdrop-blur dark:bg-slate-900/95; }
     .pk-row.pk-hi { @apply bg-slate-100 ring-1 ring-slate-300 dark:bg-slate-800 dark:ring-slate-600; }
     .pk-row.pk-cur { @apply font-semibold; }
     .pk-edit { @apply grid size-8 shrink-0 place-items-center rounded-full text-slate-400 opacity-0 transition hover:bg-slate-200 hover:text-slate-900 focus-visible:opacity-100 dark:hover:bg-slate-700 dark:hover:text-white; }

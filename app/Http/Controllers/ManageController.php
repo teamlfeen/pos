@@ -355,7 +355,7 @@ class ManageController extends Controller
             'activity' => [
                 'name' => ['nullable', 'string', 'max:100'],
                 'mode' => ['required', Rule::in(array_keys(Activity::MODES))],
-                'kind' => ['required', Rule::in(array_keys(Activity::KINDS[$model?->mode ?? $request->input('mode')] ?? []))],
+                'kind' => ['required', Rule::in(array_keys(Activity::kinds((string) ($model?->mode ?? $request->input('mode')))))],
             ],
             'branch' => [
                 'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId)],
