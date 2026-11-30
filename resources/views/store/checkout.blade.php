@@ -100,7 +100,9 @@
                 <div id="tHint" class="hidden text-xs text-slate-500"></div>
             </dl>
             <input name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
-            <label class="mt-4 flex items-start gap-2 text-xs"><input type="checkbox" name="consent" value="1" class="mt-0.5" required> <span>{{ __('أوافق على أن يستخدم :store اسمي وجوالي وعنواني لتنفيذ الطلب والتواصل بشأنه فقط.', ['store' => $store->title()]) }} <a class="underline" href="{{ route('privacy') }}" target="_blank">{{ __('سياسة الخصوصية') }}</a></span></label>
+            {{-- الموافقة بالمتابعة بلا مربع اختيار (#88): الإشعار ظاهر قبل الزر، والخادم يبقى يشترطها --}}
+            <input type="hidden" name="consent" value="1">
+            <p class="mt-4 text-xs leading-5 text-slate-500" data-consent-note>{{ __('بإتمام الطلب، توافق على أن يستخدم :store اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.', ['store' => $store->title()]) }} <a class="underline" href="{{ route('privacy') }}" target="_blank">{{ __('سياسة الخصوصية') }}</a></p>
             <div id="err" class="mt-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
             <button id="sendBtn" class="btn btn-primary mt-4 w-full !py-3 text-base">{{ __('تأكيد الطلب') }}</button>
         </aside>

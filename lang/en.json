@@ -8374,5 +8374,6 @@
     "إعادة طلب الاعتماد": "Request approval again",
     "طلب اعتماد المنصة": "Request platform approval",
     "بانتظار اعتماد المنصة": "Awaiting platform approval",
-    "يحتاج اعتماد المنصة": "Needs platform approval"
+    "يحتاج اعتماد المنصة": "Needs platform approval",
+    "بإتمام الطلب، توافق على أن يستخدم :store اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.": "By placing the order, you agree that :store uses your name, mobile and address only to fulfil and communicate about this order."
 }
