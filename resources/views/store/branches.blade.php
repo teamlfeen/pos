@@ -22,8 +22,9 @@
     <div @class(['grid gap-4', 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' => $mapsKey])>
         @if ($mapsKey)
             {{-- الخريطة: فوق القائمة على الجوال، وبجانبها على الشاشات الواسعة --}}
-            <div class="lg:order-last">
-                <div id="branchMap" class="h-72 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-96 lg:sticky lg:top-24 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
+            {{-- التثبيت على الغلاف: Google تضع position: relative على حاوية الخريطة --}}
+            <div class="lg:sticky lg:top-24 lg:order-last lg:self-start">
+                <div id="branchMap" class="h-72 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-96 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
             </div>
         @endif
         <ul @class(['space-y-3', 'grid gap-3 space-y-0 sm:grid-cols-2 xl:grid-cols-3' => ! $mapsKey]) data-branch-list>
@@ -116,7 +117,7 @@
         const bounds = new google.maps.LatLngBounds();
         B.filter(b => b.lat != null).forEach(b => { const m = new Pin(b); m.setMap(map); markers[b.id] = m; bounds.extend({lat: b.lat, lng: b.lng}); });
         const n = Object.keys(markers).length;
-        if (n > 1) map.fitBounds(bounds, 60); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+        if (n > 1) map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110}); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
         if (n) select(B.find(b => markers[b.id]).id, false);
     };
     const s = document.createElement('script');
@@ -130,8 +131,9 @@
     [dir=rtl] .branch-pin { padding: .25rem .25rem .25rem .625rem; }
     .branch-pin::after { content: ''; position: absolute; inset-inline-start: 50%; bottom: -6px; width: 10px; height: 10px; background: inherit; border: inherit; border-top: 0; border-inline-start: 0; transform: translateX(-50%) rotate(45deg); }
     [dir=rtl] .branch-pin::after { transform: translateX(50%) rotate(45deg); }
-    .branch-pin__logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; overflow: hidden; background: #fff; border: 1px solid rgb(226 232 240); font-size: 13px; }
+    .branch-pin__logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; overflow: hidden; background: #fff; color: #0f172a; border: 1px solid rgb(226 232 240); font-size: 13px; }
     .branch-pin__logo img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
     .branch-pin.is-active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .dark .branch-pin.is-active { background: #fff; color: #0f172a; border-color: #fff; }
 </style>
 @endpush
