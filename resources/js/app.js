@@ -916,11 +916,19 @@ window.peek = (() => {
             const html = await r.text();
             if (n !== seq) return;
             dlg.innerHTML = html;
+            const hash = new URL(url, location.href).hash.slice(1);
+            if (hash) dlg.querySelector('#' + CSS.escape(hash))?.scrollIntoView({ block: 'start' });
         } catch { if (n === seq) location.href = url; }
     };
     return { open };
 })();
 document.addEventListener('click', (e) => { if (e.target.closest('[data-peek-close]')) e.target.closest('dialog')?.close(); });
+document.addEventListener('click', (e) => {
+    const a = e.target.closest('.pv-dlg a[data-legal-jump]');
+    if (!a) return;
+    e.preventDefault();
+    a.closest('.pv-dlg').querySelector(a.getAttribute('href'))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
 document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-peek]');
     if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;

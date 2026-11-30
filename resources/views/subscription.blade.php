@@ -97,7 +97,7 @@
                                 @else
                                     {{ __('انتهت مدة الضمان في :date. ويبقى لك إلغاء التجديد في أي وقت.', ['date' => $fmt($sub->guaranteeEndsOn())]) }}
                                 @endif
-                                <a href="{{ $terms }}#refund" target="_blank" class="underline">{{ __('الشروط والأحكام') }}</a>
+                                <a href="{{ $terms }}#refund" target="_blank" data-peek="{{ $terms }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a>
                             </p>
                         </div>
                     </div>
@@ -137,7 +137,7 @@
                         <textarea id="cancel-reason" name="reason" rows="3" class="input" required minlength="3" maxlength="1000" placeholder="{{ __('ما الذي لم يناسبك؟ رأيك يساعدنا على التحسين.') }}">{{ old('reason') }}</textarea>
                         @error('reason')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                     </div>
-                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-1" required> <span>{{ __('أؤكد إلغاء الاشتراك وفق') }} <a href="{{ $terms }}#refund" target="_blank" class="underline">{{ __('الشروط والأحكام') }}</a>.</span></label>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-1" required> <span>{{ __('أؤكد إلغاء الاشتراك وفق') }} <a href="{{ $terms }}#refund" target="_blank" data-peek="{{ $terms }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a>.</span></label>
                     @error('confirm')<p class="-mt-3 text-sm text-red-600">{{ $message }}</p>@enderror
                     <div class="flex justify-end gap-2">
                         <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button>

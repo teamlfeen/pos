@@ -59,9 +59,9 @@
             <div class="mt-8">{{ $slot }}</div>
             @php $sfx = app()->getLocale() === 'en' ? '.en' : ''; @endphp
             <nav class="mt-10 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400" aria-label="{{ __('السياسات') }}">
-                <a class="hover:underline" href="{{ route('terms'.$sfx) }}">{{ __('الشروط والأحكام') }}</a>
-                <a class="hover:underline" href="{{ route('privacy'.$sfx) }}">{{ __('سياسة الخصوصية') }}</a>
-                <a class="hover:underline" href="{{ route('cookies'.$sfx) }}">{{ __('سياسة الكوكيز') }}</a>
+                <a class="hover:underline" href="{{ route('terms'.$sfx) }}" data-peek="{{ route('terms'.$sfx) }}">{{ __('الشروط والأحكام') }}</a>
+                <a class="hover:underline" href="{{ route('privacy'.$sfx) }}" data-peek="{{ route('privacy'.$sfx) }}">{{ __('سياسة الخصوصية') }}</a>
+                <a class="hover:underline" href="{{ route('cookies'.$sfx) }}" data-peek="{{ route('cookies'.$sfx) }}">{{ __('سياسة الكوكيز') }}</a>
             </nav>
         </div>
     </main>
