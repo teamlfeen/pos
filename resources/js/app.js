@@ -938,6 +938,68 @@ document.addEventListener('click', (e) => {
     window.peek.open(el.dataset.peek);
 });
 
+// معاينة الصور والمرفقات في نافذة بدل تبويب جديد: <a href="الملف" data-preview="image|pdf" data-preview-group="…" data-preview-title="…">
+// المجموعة تتنقل بالأسهم (الأزرار ولوحة المفاتيح)، والنوع غير المعروف يعرض زر التنزيل. Ctrl/⌘ يفتح الرابط كما هو.
+window.preview = (() => {
+    let dlg, items = [], i = 0;
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const chev = (d) => `<svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    const build = () => {
+        dlg = document.createElement('dialog');
+        dlg.className = 'pv-dlg pv-media';
+        dlg.innerHTML = `<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                <div class="min-w-0 flex-1"><div class="truncate font-bold" data-pv-title></div><div class="text-xs tabular-nums text-slate-500" data-pv-count></div></div>
+                <a class="act" data-pv-download download title="${esc(__('تنزيل'))}" aria-label="${esc(__('تنزيل'))}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg></a>
+                <button type="button" class="act" data-pv-close aria-label="${esc(__('إغلاق'))}">✕</button>
+            </div>
+            <div class="pv-stage" data-pv-stage></div>
+            <button type="button" class="pv-nav start-3" data-pv-step="-1" aria-label="${esc(__('السابق'))}">${chev('M15 6l-6 6 6 6')}</button>
+            <button type="button" class="pv-nav end-3" data-pv-step="1" aria-label="${esc(__('التالي'))}">${chev('M9 6l6 6-6 6')}</button>`;
+        document.body.append(dlg);
+        dlg.addEventListener('click', (e) => {
+            if (e.target === dlg || e.target.closest('[data-pv-close]')) dlg.close();
+            const step = e.target.closest('[data-pv-step]');
+            if (step) show(i + Number(step.dataset.pvStep));
+        });
+        dlg.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            show(i + ((e.key === 'ArrowLeft') === rtl() ? 1 : -1));
+        });
+        dlg.addEventListener('close', () => { dlg.querySelector('[data-pv-stage]').innerHTML = ''; });
+    };
+    const show = (n) => {
+        if (n < 0 || n >= items.length) return;
+        i = n;
+        const it = items[i], stage = dlg.querySelector('[data-pv-stage]');
+        dlg.querySelector('[data-pv-title]').textContent = it.title;
+        dlg.querySelector('[data-pv-count]').textContent = items.length > 1 ? __(':i من :n').replace(':i', i + 1).replace(':n', items.length) : '';
+        const dl = dlg.querySelector('[data-pv-download]');
+        dl.href = it.url; dl.setAttribute('download', it.name || '');
+        stage.innerHTML = it.type === 'image' ? `<img src="${esc(it.url)}" alt="${esc(it.title)}">`
+            : it.type === 'pdf' ? `<iframe src="${esc(it.url)}" title="${esc(it.title)}"></iframe>`
+            : `<div class="p-10 text-center text-sm text-slate-500">${esc(__('لا تتوفر معاينة لهذا الملف.'))}<div class="mt-3"><a class="btn btn-primary" href="${esc(it.url)}" download>${esc(__('تنزيل'))}</a></div></div>`;
+        dlg.querySelectorAll('[data-pv-step]').forEach((b) => { b.hidden = items.length < 2; b.disabled = i + Number(b.dataset.pvStep) < 0 || i + Number(b.dataset.pvStep) >= items.length; });
+    };
+    const open = (list, start = 0) => {
+        if (!dlg) build();
+        items = list;
+        if (!dlg.open) dlg.showModal();
+        show(start);
+    };
+    const itemOf = (a) => ({ url: a.href, type: a.dataset.preview || (/\.(png|jpe?g|webp|gif)$/i.test(a.pathname) ? 'image' : /\.pdf$/i.test(a.pathname) ? 'pdf' : ''), title: a.dataset.previewTitle || a.textContent.trim() || __('مرفق'), name: a.dataset.previewName || '' });
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-preview]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+        e.preventDefault();
+        const g = a.dataset.previewGroup;
+        const links = g ? [...document.querySelectorAll('a[data-preview]')].filter((x) => x.dataset.previewGroup === g) : [a];
+        open(links.map(itemOf), Math.max(0, links.indexOf(a)));
+    });
+    return { open };
+})();
+
 // نموذج يُرسل مرة واحدة (form[data-once]): يتعطّل زره بعد أول ضغطة ويظهر «جارٍ التنفيذ…» حتى تعود الصفحة
 document.addEventListener('submit', (e) => {
     const f = e.target;

@@ -112,7 +112,8 @@ class PaymentMethodsTest extends TestCase
         Storage::disk('local')->assertExists($a->path);
 
         // تظهر في الفاتورة وسجل الحركات، والمرفق يُفتح للمنشأة فقط
-        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('اسم المحوِّل')->assertSee('خالد')->assertSee($a->url(), false);
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('اسم المحوِّل')->assertSee('خالد')->assertSee($a->url(), false)
+            ->assertSee('data-preview="image"', false); // المرفق يُعاين في نافذة
         $this->get(route('cash.index'))->assertOk()->assertSee('إيصال التحويل');
         $this->get($a->url())->assertOk();
         $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();

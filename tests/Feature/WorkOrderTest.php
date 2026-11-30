@@ -49,6 +49,8 @@ class WorkOrderTest extends TestCase
         $ph = $wo->photos()->first();
         Storage::disk('local')->assertExists($ph->path);
         $this->get(route('work-orders.photos.show', [$wo, $ph]))->assertOk()->assertHeader('Content-Type', 'image/webp');
+        // الصورة تُعاين في نافذة (مجموعة واحدة للتنقل) بدل تبويب جديد
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('data-preview="image" data-preview-group="wo-photos"', false)->assertSee('قبل');
         $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
         $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
         $this->post(route('work-orders.status', $wo), ['status' => 'ready'])->assertSessionHasNoErrors();

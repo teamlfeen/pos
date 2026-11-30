@@ -1,4 +1,10 @@
 {
+    ":i من :n": ":i of :n",
+    "تنزيل": "Download",
+    "السابق": "Previous",
+    "التالي": "Next",
+    "لا تتوفر معاينة لهذا الملف.": "No preview is available for this file.",
+    "مرفق": "Attachment",
     " (مربوط)": " (integrated)",
     " الفواتير محفوظة في متصفح هذا الجهاز فقط.": " Invoices are stored in this device's browser only.",
     " بسعر ": " at ",
