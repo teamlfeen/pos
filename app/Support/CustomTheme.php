@@ -6,7 +6,8 @@ use App\Models\Establishment;
 use Illuminate\Http\Request;
 
 /**
- * تخصيص مظهر المنشأة (TAS-2724): متغيرات جاهزة (اللون الأساسي والخلفية للفاتح والداكن، والخط) وCSS متقدم اختياري.
+ * تخصيص مظهر المنشأة (TAS-2724، TAS-2732): رموز ألوان لكل وضع (TOKENS) تُبنى منها متغيرات الواجهة كلها، وقوالب جاهزة،
+ * وتصدير القالب واستيراده بـ JSON، والخط، وCSS متقدم اختياري.
  * يُحفظ في establishments.settings.theme ويُحقن في تخطيط لوحة التحكم ونقطة البيع فقط (x-layouts.app)، لا في /admin.
  * لا JavaScript إطلاقًا، والـ CSS يُنقّى في الخادم عند الحفظ وعند الحقن.
  */
@@ -14,10 +15,32 @@ class CustomTheme
 {
     public const MAX_CSS = 20000;
 
+    public const SCHEMA = 'sabeel-pos/theme@1';
+
+    /** رموز الألوان لكل وضع. الأساسي والخلفية إجباريان، والباقي null = يُشتق تلقائيًا بتباين مقروء */
+    public const TOKENS = ['primary', 'background', 'surface', 'sidebar', 'border', 'text', 'muted'];
+
+    public const REQUIRED = ['primary', 'background'];
+
     /** القيم الافتراضية للهوية (أبيض وأسود) كما في resources/css/app.css */
     public const DEFAULTS = [
-        'light' => ['primary' => '#09090b', 'background' => '#fafafa'],
-        'dark' => ['primary' => '#fafafa', 'background' => '#0a0a0a'],
+        'light' => ['primary' => '#09090b', 'background' => '#fafafa', 'surface' => '#ffffff', 'sidebar' => '#ffffff', 'border' => '#e4e4e7', 'text' => '#18181b', 'muted' => '#71717a'],
+        'dark' => ['primary' => '#fafafa', 'background' => '#0a0a0a', 'surface' => '#18181b', 'sidebar' => '#18181b', 'border' => '#27272a', 'text' => '#f4f4f5', 'muted' => '#a1a1aa'],
+    ];
+
+    /**
+     * قوالب جاهزة: الأساسي والخلفية والسطح والشريط لكل وضع، والحدود والنص والنص الثانوي تُشتق تلقائيًا.
+     * الشريط الجانبي الداكن في الوضع الفاتح مقصود في بعضها (ويُحسب نصه تلقائيًا).
+     */
+    public const PRESETS = [
+        'neutral' => ['name' => 'محايد', 'light' => ['primary' => '#09090b', 'background' => '#fafafa', 'surface' => '#ffffff', 'sidebar' => '#ffffff'], 'dark' => ['primary' => '#fafafa', 'background' => '#0a0a0a', 'surface' => '#18181b', 'sidebar' => '#18181b']],
+        'emerald' => ['name' => 'زمردي', 'light' => ['primary' => '#047857', 'background' => '#f3f7f5', 'surface' => '#ffffff', 'sidebar' => '#064e3b'], 'dark' => ['primary' => '#34d399', 'background' => '#06110d', 'surface' => '#0d1f19', 'sidebar' => '#0a1813']],
+        'navy' => ['name' => 'أزرق داكن', 'light' => ['primary' => '#1e3a8a', 'background' => '#f3f5fa', 'surface' => '#ffffff', 'sidebar' => '#0f1d3d'], 'dark' => ['primary' => '#93b4ff', 'background' => '#070b16', 'surface' => '#101828', 'sidebar' => '#0b1220']],
+        'brown' => ['name' => 'بني دافئ', 'light' => ['primary' => '#7c4a2d', 'background' => '#f6f1ea', 'surface' => '#fffdf9', 'sidebar' => '#fffdf9'], 'dark' => ['primary' => '#dba97e', 'background' => '#13100c', 'surface' => '#1f1913', 'sidebar' => '#1a1510']],
+        'maroon' => ['name' => 'عنابي', 'light' => ['primary' => '#8b1e3f', 'background' => '#f8f3f4', 'surface' => '#ffffff', 'sidebar' => '#4a0f22'], 'dark' => ['primary' => '#f29ab4', 'background' => '#13090c', 'surface' => '#1f1116', 'sidebar' => '#190d12']],
+        'rose' => ['name' => 'وردي ترابي', 'light' => ['primary' => '#9c4f4f', 'background' => '#f6efed', 'surface' => '#fffaf9', 'sidebar' => '#6a4444'], 'dark' => ['primary' => '#e3a6a6', 'background' => '#140e0e', 'surface' => '#221818', 'sidebar' => '#1c1414']],
+        'sand' => ['name' => 'ذهبي رملي', 'light' => ['primary' => '#8a6a1f', 'background' => '#f8f5ec', 'surface' => '#fffefa', 'sidebar' => '#fffefa'], 'dark' => ['primary' => '#e2c06b', 'background' => '#12100a', 'surface' => '#1d1a10', 'sidebar' => '#18150d']],
+        'olive' => ['name' => 'زيتي', 'light' => ['primary' => '#4d5b23', 'background' => '#f4f5ee', 'surface' => '#ffffff', 'sidebar' => '#2f3816'], 'dark' => ['primary' => '#b8ca7d', 'background' => '#0e100a', 'surface' => '#181b11', 'sidebar' => '#14170e']],
     ];
 
     /** الخطوط المتاحة: Cairo مضمّن في النظام، والباقي خطوط الجهاز (لا تحميل من مصدر خارجي) */
@@ -31,19 +54,55 @@ class CustomTheme
 
     public const SESSION_OFF = 'custom_css_off';
 
-    /** الإعدادات المحفوظة بعد إكمالها بالافتراضي */
+    /** وصف الرموز (في الواجهة وفي ملف التصدير) */
+    public static function tokenLabels(): array
+    {
+        return [
+            'primary' => [__('اللون الأساسي'), __('الأزرار الرئيسية والعناصر المختارة. ولون النص فوقه يُختار تلقائيًا.')],
+            'background' => [__('الخلفية'), __('خلفية الصفحات وشريط العنوان ورؤوس الجداول.')],
+            'surface' => [__('السطح'), __('البطاقات والنوافذ والقوائم المنسدلة والحقول.')],
+            'sidebar' => [__('الشريط الجانبي والعلوي'), __('القائمة الجانبية والشريط العلوي. ونصه يُحسب تلقائيًا ليبقى مقروءًا.')],
+            'border' => [__('الحدود'), __('حدود البطاقات والجداول والحقول والفواصل.')],
+            'text' => [__('النص'), __('العناوين والنص الأساسي.')],
+            'muted' => [__('النص الثانوي'), __('الشروح والتسميات والأرقام الثانوية.')],
+        ];
+    }
+
+    /** الإعدادات المحفوظة: الرموز (null = تلقائي) والخط والكود */
     public static function settings(?Establishment $est): array
     {
-        $t = $est?->settings['theme'] ?? [];
+        return self::clean($est?->settings['theme'] ?? []);
+    }
+
+    /** يكمل مصفوفة قالب ويطبّعها (بلا تحقق صارم: القيمة غير الصالحة تُهمل) */
+    public static function clean(array $t): array
+    {
         $out = ['font' => isset(self::FONTS[$t['font'] ?? '']) ? $t['font'] : 'cairo', 'css' => (string) ($t['css'] ?? '')];
-        foreach (self::DEFAULTS as $mode => $colors) {
-            foreach ($colors as $key => $default) {
+        foreach (self::DEFAULTS as $mode => $defaults) {
+            foreach (self::TOKENS as $key) {
                 $v = $t[$mode][$key] ?? null;
-                $out[$mode][$key] = is_string($v) && self::isColor($v) ? strtolower($v) : $default;
+                $v = is_string($v) && self::isColor($v) ? strtolower($v) : null;
+                $out[$mode][$key] = $v ?? (in_array($key, self::REQUIRED, true) ? $defaults[$key] : null);
             }
         }
 
         return $out;
+    }
+
+    /** هل القالب مطابق للافتراضي (فلا يُحفظ ولا يُحقن شيء)؟ */
+    public static function isDefault(array $theme): bool
+    {
+        $theme = self::clean($theme);
+        if ($theme['font'] !== 'cairo' || trim($theme['css']) !== '') {
+            return false;
+        }
+        foreach (self::DEFAULTS as $mode => $defaults) {
+            if (self::resolve($theme[$mode], $mode) !== $defaults) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** عدد الإعدادات المختلفة عن الافتراضي (للبطاقة في صفحة الإعدادات) */
@@ -54,13 +113,222 @@ class CustomTheme
         }
         $s = self::settings($est);
         $n = ($s['font'] !== 'cairo') + (trim($s['css']) !== '');
-        foreach (self::DEFAULTS as $mode => $colors) {
-            foreach ($colors as $key => $default) {
-                $n += $s[$mode][$key] !== $default;
+        foreach (self::DEFAULTS as $mode => $defaults) {
+            foreach (self::TOKENS as $key) {
+                $n += $s[$mode][$key] !== null && $s[$mode][$key] !== $defaults[$key];
             }
         }
 
         return $n;
+    }
+
+    /**
+     * الرموز السبعة بقيم فعلية لوضع واحد: المحدد كما هو، والتلقائي يُشتق من الخلفية والسطح بتباين مقروء.
+     * الخلفية الافتراضية بلا رموز أخرى = ألوان النظام نفسها.
+     */
+    public static function resolve(array $tokens, string $mode): array
+    {
+        $d = self::DEFAULTS[$mode];
+        $bg = $tokens['background'] ?? $d['background'];
+        $pick = fn ($k) => $tokens[$k] ?? null;
+        $plain = $bg === $d['background'];
+
+        $surface = $pick('surface') ?? ($plain ? $d['surface'] : (self::luminance($bg) >= 0.4 ? self::mix($bg, '#ffffff', 0.7) : self::mix($bg, '#ffffff', 0.06)));
+        $text = $pick('text') ?? ($plain && $surface === $d['surface'] ? $d['text'] : self::readable(self::luminance($surface) >= 0.4 ? self::mix('#18181b', $bg, 0.1) : self::mix('#f4f4f5', $bg, 0.08), [$surface, $bg], 7));
+        $border = $pick('border') ?? ($plain && $surface === $d['surface'] && $text === $d['text'] ? $d['border'] : self::mix($surface, $text, 0.13));
+        $muted = $pick('muted') ?? ($plain && $surface === $d['surface'] && $text === $d['text'] ? $d['muted'] : self::readable(self::mix($surface, $text, 0.55), [$surface, $bg], 4.6, $text));
+
+        return [
+            'primary' => $tokens['primary'] ?? $d['primary'], 'background' => $bg, 'surface' => $surface,
+            'sidebar' => $pick('sidebar') ?? $surface, 'border' => $border, 'text' => $text, 'muted' => $muted,
+        ];
+    }
+
+    /** يقرّب اللون من $toward (أو الأسود/الأبيض) حتى يبلغ التباين المطلوب مع كل الخلفيات */
+    private static function readable(string $color, array $backs, float $ratio, ?string $toward = null): string
+    {
+        $toward ??= self::luminance($backs[0]) >= 0.4 ? '#000000' : '#ffffff';
+        for ($t = 0; $t <= 1.0001; $t += 0.05) {
+            $c = self::mix($color, $toward, $t);
+            if (min(array_map(fn ($b) => self::contrast($c, $b), $backs)) >= $ratio) {
+                return $c;
+            }
+        }
+
+        return self::luminance($backs[0]) >= 0.4 ? '#000000' : '#ffffff';
+    }
+
+    /** نص الشريط الجانبي: نص القالب إن كان مقروءًا عليه، وإلا لون مشتق من الشريط نفسه */
+    private static function sideTokens(array $r): array
+    {
+        $side = $r['sidebar'];
+        $text = self::contrast($r['text'], $side) >= 7 ? $r['text'] : self::readable(self::mix(self::luminance($side) >= 0.4 ? '#18181b' : '#fafafa', $side, 0.08), [$side], 7);
+        $muted = self::contrast($r['muted'], $side) >= 4.5 ? $r['muted'] : self::readable(self::mix($side, $text, 0.55), [$side], 4.6, $text);
+
+        return ['primary' => self::contrast($r['primary'], $side) >= 2 ? $r['primary'] : $text, 'background' => self::mix($side, $text, 0.04), 'surface' => $side,
+            'sidebar' => $side, 'border' => self::mix($side, $text, 0.14), 'text' => $text, 'muted' => $muted];
+    }
+
+    /**
+     * متغيرات Tailwind لوضع: سلّم الرمادي (slate) والأبيض يُبنيان من السطح والنص، فتتبع البطاقات والحقول والجداول
+     * والقوائم والنوافذ ونقطة البيع القالبَ دون تعديل صفحاتها. في الفاتح: الأبيض = السطح و50 = الخلفية.
+     * وفي الداكن: 950 = الخلفية و900 = السطح و800 = الحدود والأبيض = النص (كما في app.css).
+     */
+    public static function vars(array $r, string $mode): array
+    {
+        ['primary' => $p, 'background' => $bg, 'surface' => $s, 'border' => $b, 'text' => $t, 'muted' => $m] = $r;
+        $edge = self::luminance($t) >= 0.4 ? '#ffffff' : '#000000';
+        $scale = $mode === 'light' ? [
+            'white' => $s, 'slate-50' => $bg, 'slate-100' => self::mix($s, $t, 0.06), 'slate-200' => $b, 'slate-300' => self::mix($b, $t, 0.14),
+            'slate-400' => self::mix($m, $s, 0.3), 'slate-500' => $m, 'slate-600' => self::mix($m, $t, 0.45), 'slate-700' => self::mix($m, $t, 0.7),
+            'slate-800' => $t, 'slate-900' => self::mix($t, $edge, 0.3), 'slate-950' => self::mix($t, $edge, 0.55),
+        ] : [
+            'white' => $t, 'slate-50' => $t, 'slate-100' => $t, 'slate-200' => self::mix($m, $t, 0.75), 'slate-300' => self::mix($m, $t, 0.45),
+            'slate-400' => $m, 'slate-500' => $m, 'slate-600' => self::mix($m, $s, 0.3), 'slate-700' => self::mix($b, $t, 0.14),
+            'slate-800' => $b, 'slate-900' => $s, 'slate-950' => $bg,
+        ];
+        $pEdge = $mode === 'light' ? '#000000' : '#ffffff';
+        $brand = [
+            'brand-600' => $p, 'brand-700' => self::mix($p, $pEdge, 0.18), 'brand-500' => self::mix($p, $s, 0.3),
+            'brand-100' => self::mix($p, $s, 0.84), 'brand-50' => self::mix($p, $s, 0.92), 'on-brand' => self::onColor($p),
+        ];
+
+        return $scale + $brand;
+    }
+
+    private static function declare(array $vars): string
+    {
+        return implode(';', array_map(fn ($k, $v) => "--color-$k:$v", array_keys($vars), $vars));
+    }
+
+    /** الـ CSS الناتج عن الرموز والخط فقط (بلا الكود المتقدم) — للحقن وللمعاينة الحية */
+    public static function tokensCss(array $theme): array
+    {
+        $theme = self::clean($theme);
+        $out = [];
+        foreach (['light' => 'html:not(.dark)', 'dark' => 'html.dark'] as $mode => $root) {
+            $r = self::resolve($theme[$mode], $mode);
+            if ($r === self::DEFAULTS[$mode]) {
+                continue;
+            }
+            $out[] = "$root{".self::declare(self::vars($r, $mode)).'}';
+            // الشريط الجانبي والعلوي بسلّم خاص به، فيبقى نصه وعناصره مقروءة ولو كان داكنًا في الوضع الفاتح
+            if ($r['sidebar'] !== $r['surface']) {
+                $side = self::sideTokens($r);
+                // color صريح: النص بلا كلاس يرث لون الجسم المحسوب (الداكن) لا المتغير
+                $out[] = "$root :is(.app-side,.app-top){".self::declare(self::vars($side, $mode)).';color:'.$side['text'].'}';
+            }
+        }
+        if ($out) {
+            // النص الأبيض فوق ألوان الحالة (أحمر وأخضر…) يبقى أبيض مهما كان السطح
+            $out[] = ':is([class*="bg-rose-"],[class*="bg-emerald-"],[class*="bg-amber-"],[class*="bg-red-"],[class*="bg-green-"],[class*="bg-sky-"],[class*="bg-blue-"],[class*="bg-black"]).text-white{color:#fff}';
+        }
+        if ($theme['font'] !== 'cairo') {
+            $out[] = ":root{--font-sans:'SaudiRiyal', ".self::FONTS[$theme['font']][1].'}';
+        }
+
+        return $out;
+    }
+
+    /** تحذيرات التباين (WCAG AA): النص 4.5:1، والأساسي مقابل الخلفية 3:1 */
+    public static function warnings(array $theme): array
+    {
+        $theme = self::clean($theme);
+        $labels = self::tokenLabels();
+        $out = [];
+        foreach (['light' => __('الفاتح'), 'dark' => __('الداكن')] as $mode => $modeLabel) {
+            $r = self::resolve($theme[$mode], $mode);
+            foreach ([['text', 'surface', 4.5], ['text', 'background', 4.5], ['muted', 'surface', 4.5], ['primary', 'background', 3], ['primary', 'surface', 3]] as [$a, $b, $min]) {
+                $c = self::contrast($r[$a], $r[$b]);
+                if ($c < $min) {
+                    $out[] = __('الوضع :mode: تباين «:a» مع «:b» :c:1، والأدنى المقروء :min:1.', ['mode' => $modeLabel, 'a' => $labels[$a][0], 'b' => $labels[$b][0], 'c' => number_format($c, 1), 'min' => $min]);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** للمعاينة الحية: الرموز الفعلية لكل وضع ورموز الشريط الجانبي */
+    public static function preview(array $theme): array
+    {
+        $theme = self::clean($theme);
+        $modes = [];
+        foreach (['light', 'dark'] as $mode) {
+            $r = self::resolve($theme[$mode], $mode);
+            $side = self::sideTokens($r);
+            $modes[$mode] = $r + ['on_primary' => self::onColor($r['primary']), 'side_text' => $side['text'], 'side_muted' => $side['muted'],
+                'side_primary' => $side['primary'], 'side_on_primary' => self::onColor($side['primary']), 'side_hover' => self::mix($side['surface'], $side['text'], 0.08)];
+        }
+
+        return ['modes' => $modes, 'css' => implode("\n", self::tokensCss($theme)), 'warnings' => self::warnings($theme)];
+    }
+
+    /** ملف القالب للتصدير: موثّق ليُعدَّل يدويًا أو في ChatGPT أو Claude ثم يُستورد */
+    public static function export(array $theme, string $name): array
+    {
+        $theme = self::clean($theme);
+        $tokens = [];
+        foreach (self::tokenLabels() as $key => [$label, $desc]) {
+            $tokens[$key] = $label.' — '.$desc.(in_array($key, self::REQUIRED, true) ? '' : ' '.__('(null = تلقائي)'));
+        }
+
+        return [
+            '$schema' => self::SCHEMA,
+            'name' => $name,
+            'instructions' => __('قالب ألوان نظام سبيل. عدّل القيم داخل theme فقط، واحفظ المفاتيح كما هي. الألوان بصيغة #rrggbb، والقيمة null تعني أن النظام يحسب اللون تلقائيًا بتباين مقروء. primary وbackground إجباريان. اجعل تباين text مع surface وbackground ‏4.5:1 على الأقل. font واحد من fonts. css اختياري (CSS فقط بلا @import ولا روابط خارجية). أعد الملف كاملًا بصيغة JSON صحيحة.'),
+            'tokens' => $tokens,
+            'fonts' => array_map(fn ($f) => __($f[0]), self::FONTS),
+            'theme' => [
+                'light' => $theme['light'], 'dark' => $theme['dark'], 'font' => $theme['font'], 'css' => $theme['css'],
+            ],
+        ];
+    }
+
+    /**
+     * يقرأ ملف قالب (التصدير كاملًا أو كائن theme وحده) بتحقق صارم: مفاتيح معروفة فقط، وألوان hex أو null،
+     * والخط من القائمة، والكود بالتنقية نفسها. يُرجع [القالب، الأخطاء].
+     */
+    public static function import(string $json): array
+    {
+        $data = json_decode(trim(preg_replace('/^\xEF\xBB\xBF|^```(?:json)?|```$/m', '', $json)), true);
+        if (! is_array($data)) {
+            return [null, [__('الملف ليس JSON صحيحًا.')]];
+        }
+        if (isset($data['$schema']) && $data['$schema'] !== self::SCHEMA) {
+            return [null, [__('الملف ليس قالب مظهر لهذا النظام (:s).', ['s' => mb_strimwidth((string) json_encode($data['$schema']), 0, 40, '…')])]];
+        }
+        $t = isset($data['theme']) ? $data['theme'] : $data;
+        if (! is_array($t) || ! isset($t['light'], $t['dark']) || ! is_array($t['light']) || ! is_array($t['dark'])) {
+            return [null, [__('القالب يحتاج الكائنين light وdark.')]];
+        }
+        $errors = [];
+        foreach (array_diff(array_keys($t), ['light', 'dark', 'font', 'css', 'name']) as $k) {
+            $errors[] = __('مفتاح غير معروف: :k.', ['k' => $k]);
+        }
+        foreach (['light', 'dark'] as $mode) {
+            foreach (array_diff(array_keys($t[$mode]), self::TOKENS) as $k) {
+                $errors[] = __('رمز غير معروف في :mode: :k.', ['mode' => $mode, 'k' => $k]);
+            }
+            foreach (self::TOKENS as $key) {
+                $v = $t[$mode][$key] ?? null;
+                if ($v === null && in_array($key, self::REQUIRED, true)) {
+                    $errors[] = __(':mode.:k مطلوب.', ['mode' => $mode, 'k' => $key]);
+                } elseif ($v !== null && (! is_string($v) || ! self::isColor($v))) {
+                    $errors[] = __(':mode.:k ليس لونًا بصيغة #rrggbb.', ['mode' => $mode, 'k' => $key]);
+                }
+            }
+        }
+        if (isset($t['font']) && (! is_string($t['font']) || ! isset(self::FONTS[$t['font']]))) {
+            $errors[] = __('الخط غير معروف، والمسموح: :list.', ['list' => implode('، ', array_keys(self::FONTS))]);
+        }
+        if (isset($t['css']) && ! is_string($t['css'])) {
+            $errors[] = __('css يجب أن يكون نصًا.');
+        } else {
+            array_push($errors, ...self::violations((string) ($t['css'] ?? '')));
+        }
+
+        return $errors ? [null, array_values(array_unique($errors))] : [self::clean($t), []];
     }
 
     public static function isColor(string $v): bool
@@ -144,24 +412,7 @@ class CustomTheme
             return null;
         }
         $s = self::settings($est);
-        $out = [];
-        foreach (['light' => ':root', 'dark' => '.dark'] as $mode => $sel) {
-            ['primary' => $p, 'background' => $bg] = $s[$mode];
-            $d = self::DEFAULTS[$mode];
-            if ($p !== $d['primary']) {
-                $edge = $mode === 'light' ? '#000' : '#fff';
-                $soft = $mode === 'light' ? '#fff' : '#000';
-                $out[] = "$sel{--color-brand-600:$p;--color-brand-700:color-mix(in srgb,$p 82%,$edge);--color-brand-500:color-mix(in srgb,$p 70%,$soft);"
-                    ."--color-brand-100:color-mix(in srgb,$p 16%,$soft);--color-brand-50:color-mix(in srgb,$p 8%,$soft);--color-on-brand:".self::onColor($p).'}';
-            }
-            if ($bg !== $d['background']) {
-                // الجسم وشريط عنوان الصفحة الثابت (#pageHead) بلون الخلفية نفسه
-                $out[] = ($mode === 'light' ? 'body,#pageHead' : '.dark body,.dark #pageHead').'{background-color:'.$bg.'}';
-            }
-        }
-        if ($s['font'] !== 'cairo') {
-            $out[] = ":root{--font-sans:'SaudiRiyal', ".self::FONTS[$s['font']][1].'}';
-        }
+        $out = self::tokensCss($s);
         // يُعاد الفحص عند الحقن أيضًا: كود محفوظ قبل تشديد القواعد لا يُحقن
         if (trim($s['css']) !== '' && self::violations($s['css']) === []) {
             $out[] = $s['css'];
@@ -181,6 +432,14 @@ class CustomTheme
         [$x, $y] = [self::luminance($a), self::luminance($b)];
 
         return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
+    }
+
+    /** خلط لونين: $t = نسبة الثاني (0 = الأول كما هو) */
+    public static function mix(string $a, string $b, float $t): string
+    {
+        $t = max(0, min(1, $t));
+
+        return '#'.implode('', array_map(fn ($i) => sprintf('%02x', (int) round(hexdec(substr($a, $i, 2)) * (1 - $t) + hexdec(substr($b, $i, 2)) * $t)), [1, 3, 5]));
     }
 
     private static function luminance(string $hex): float

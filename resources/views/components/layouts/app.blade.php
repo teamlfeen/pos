@@ -183,7 +183,7 @@
 <div class="flex min-h-screen">
     {{-- التابلت الأفقي (1024–1279): السايد بار أيقونات بس ويتوسع فوق المحتوى بالماوس (side-rail في app.css) --}}
     <div class="side-rail shrink-0 print:hidden">
-    <aside tabindex="-1" class="print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
+    <aside tabindex="-1" class="app-side print:!hidden sticky top-0 hidden h-screen w-72 outline-none shrink-0 flex-col border-e border-slate-200 bg-white p-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-5 flex items-center gap-3 px-2">
             @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
@@ -224,7 +224,7 @@
     <div class="flex min-w-0 flex-1 flex-col">
         {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
         <div id="topBar" class="print:hidden sticky top-0 z-30">
-        <header class="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+        <header class="app-top relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
             {{-- طيّ السايد بار وفتحه (الشاشات الكبيرة) --}}
             <button type="button" id="navRailToggle" class="hidden size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 xl:grid dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('طيّ القائمة الجانبية أو فتحها') }}" aria-label="{{ __('طيّ القائمة الجانبية أو فتحها') }}"
                 onclick="const on = document.documentElement.classList.toggle('nav-rail'); if (document.body.dataset.route !== 'pos') localStorage.navRail = on ? '1' : '0'; this.setAttribute('aria-pressed', on)">
@@ -313,7 +313,7 @@
                 </details>
             </div>
         </header>
-        <nav id="mobileNav" class="print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+        <nav id="mobileNav" class="app-top print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
                 <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}</a>
             @endforeach

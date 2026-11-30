@@ -71,7 +71,7 @@ class StoreLoginPageTest extends TestCase
             ->assertSee('<img src="'.e($this->est->logoUrl()).'"', false)
             ->assertSee('id="est-custom-css"', false)
             ->assertSee('--color-brand-600:#0f766e', false)
-            ->assertSee('.dark{--color-brand-600:#5eead4', false)
+            ->assertSee('html.dark{', false)->assertSee('--color-brand-600:#5eead4', false)
             ->assertSee('Tahoma', false);
 
         // ونسيت كلمة المرور بالهوية نفسها

@@ -235,3 +235,24 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
 /* خريطة العنوان (address-map.js): البلاطات بألوان خافتة في الوضع الداكن، والخلفية بلون البطاقة */
 .dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
 .dark .leaflet-container { background: #0f172a; }
+
+/* تخصيص المظهر (TAS-2732): أزرار القوالب الجاهزة والمعاينة المصغّرة (ألوانها من متغيرات --t-* يضبطها السكربت) */
+@layer components {
+    .theme-preset { @apply rounded-xl border border-slate-200 p-2 text-start transition hover:border-slate-400 aria-pressed:border-brand-600 aria-pressed:ring-2 aria-pressed:ring-brand-600 dark:border-slate-700 dark:hover:border-slate-500; }
+    .theme-mock { @apply h-52 overflow-hidden rounded-xl text-xs; background: var(--t-bg); color: var(--t-text); border: 1px solid var(--t-border); }
+    .tm-side { @apply w-24 shrink-0 space-y-1 p-2; background: var(--t-side); color: var(--t-side-text); border-inline-end: 1px solid var(--t-border); }
+    .tm-nav { @apply truncate rounded-full px-2 py-1 text-[11px]; }
+    .tm-nav:not(.tm-nav-on):hover { background: var(--t-side-hover); }
+    .tm-nav-on { @apply font-semibold; background: var(--t-side-primary); color: var(--t-side-on-primary); }
+    .tm-muted-side { color: var(--t-side-muted); }
+    .tm-top { @apply flex items-center justify-between gap-2 px-2.5 py-1.5; background: var(--t-side); color: var(--t-side-text); border-bottom: 1px solid var(--t-border); }
+    .tm-pill { @apply truncate rounded-full px-2 py-0.5 text-[10px]; background: var(--t-side-hover); }
+    .tm-card { @apply rounded-lg p-2; background: var(--t-surface); border: 1px solid var(--t-border); }
+    .tm-muted { color: var(--t-muted); }
+    .tm-th { @apply flex justify-between px-2 py-1 text-[10px] font-semibold; background: var(--t-bg); color: var(--t-muted); border-bottom: 1px solid var(--t-border); }
+    .tm-td { @apply flex justify-between px-2 py-1; border-bottom: 1px solid var(--t-border); }
+    .tm-td:last-child { border-bottom: 0; }
+    .tm-input { @apply min-w-0 flex-1 truncate rounded-lg px-2 py-1; background: var(--t-surface); color: var(--t-muted); border: 1px solid var(--t-border); }
+    .tm-btn { @apply shrink-0 rounded-full px-3 py-1 font-semibold; background: var(--t-primary); color: var(--t-on-primary); }
+    .tm-ghost { @apply shrink-0 rounded-full px-3 py-1; border: 1px solid var(--t-border); }
+}
