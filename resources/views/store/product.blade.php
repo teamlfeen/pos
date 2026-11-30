@@ -41,7 +41,21 @@
         {{-- البيانات والشراء --}}
         <div>
             @if ($head->brand?->name)<div class="text-sm uppercase tracking-wide text-slate-500">{{ $head->brand->name }}</div>@endif
-            <h1 class="mt-1 text-2xl font-bold leading-9 sm:text-3xl">{{ $name }}</h1>
+            {{-- العنوان، وبجانبه المشاركة وواتساب والمفضلة (TAS-2776) --}}
+            <div class="mt-1 flex items-start justify-between gap-3">
+                <h1 class="text-2xl font-bold leading-9 sm:text-3xl">{{ $name }}</h1>
+                <div class="flex shrink-0 items-center gap-1.5 pt-0.5" data-product-actions>
+                    <button type="button" id="shareBtn" data-share-url="{{ $url }}" class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white" aria-label="{{ __('مشاركة') }}" title="{{ __('مشاركة') }}">
+                        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+                    </button>
+                    <a href="https://wa.me/?text={{ rawurlencode($name.' '.$url) }}" id="waBtn" target="_blank" rel="noopener" class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white" aria-label="{{ __('مشاركة عبر واتساب') }}" title="{{ __('مشاركة عبر واتساب') }}">
+                        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5 2.5 1 3 .8 3.6.7.6-.1 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.2-.3-.3-.6-.4zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>
+                    </a>
+                    <button type="button" data-fav="{{ $head->public_id }}" aria-pressed="false" class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white" aria-label="{{ __('أضف إلى المفضلة') }}">
+                        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>
+                    </button>
+                </div>
+            </div>
             {{-- السعر والكمية في سطر واحد --}}
             <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -79,12 +93,6 @@
             <div class="mt-3 grid grid-cols-2 gap-3">
                 <button type="button" id="addBtn" class="btn btn-primary !py-3 text-base">{{ __('أضف للسلة') }}</button>
                 <button type="button" id="buyBtn" class="btn btn-ghost !py-3 text-base">{{ __('اشترِ الآن') }}</button>
-            </div>
-            <div class="mt-4 flex flex-wrap gap-2 text-sm">
-                <button type="button" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1.5 dark:border-slate-700" id="shareBtn" data-share-url="{{ $url }}">
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>{{ __('مشاركة') }}
-                </button>
-                <a href="https://wa.me/?text={{ rawurlencode($name.' '.$url) }}" target="_blank" rel="noopener" class="inline-flex items-center rounded-full border border-slate-300 px-3 py-1.5 dark:border-slate-700">{{ __('واتساب') }}</a>
             </div>
             <ul class="mt-6 space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800">
                 @if ($store->pickup)<li>✓ {{ __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif

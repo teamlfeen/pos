@@ -842,5 +842,10 @@
     "الاتجاهات": "Directions",
     "متوفر في :branches — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.": "Available at :branches — change the branch, or your order will be prepared from more than one branch.",
     "لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.": "No single branch can cover your order — it will be prepared from several branches and may take a little longer.",
-    "عرض كل النتائج (:n)": "View all results (:n)"
+    "عرض كل النتائج (:n)": "View all results (:n)",
+    "إزالة من المفضلة": "Remove from wishlist",
+    "أضف إلى المفضلة": "Add to wishlist",
+    "أُضيف إلى المفضلة": "Added to wishlist",
+    "أُزيل من المفضلة": "Removed from wishlist",
+    "تعذّر الحفظ — حاول مرة أخرى": "Could not save — please try again"
 }

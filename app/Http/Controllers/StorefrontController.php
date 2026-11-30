@@ -12,6 +12,7 @@ use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
+use App\Services\StoreFavorites;
 use App\Services\Tax;
 use App\Support\Addons;
 use App\Support\Barcode;
@@ -109,6 +110,43 @@ class StorefrontController extends Controller
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             'similar' => $tiles->where('cat', $selected['cat'])->reject(fn ($t) => $t['key'] === $key)->take(8)->values(),
         ]);
+    }
+
+    /** المفضلة (TAS-2776): للعميل من حسابه، وللزائر من جهازه (?ids=) — بالأسعار الحالية والتوفر، وتنبيه بما عاد متوفرًا */
+    public function favorites(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $customer = StoreCustomers::current($store->establishment_id);
+        $ids = $customer ? StoreFavorites::ids($store, $customer)
+            : array_slice(array_values(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v))), 0, StoreFavorites::MAX);
+        $order = array_flip($ids);
+        $tiles = $this->tiles($products)->filter(fn ($t) => isset($order[$t['pid']]))->sortBy(fn ($t) => $order[$t['pid']])->values();
+        $back = $customer ? StoreFavorites::restocked($store, $customer, $tiles->mapWithKeys(fn ($t) => [$t['pid'] => $t['stock'] !== null && $t['stock'] <= 0])->all()) : [];
+
+        return view('store.favorites', $this->shared($store, $products) + ['tiles' => $tiles, 'back' => $back, 'guestIds' => $customer ? null : $ids]);
+    }
+
+    /** إضافة صنف إلى مفضلة العميل أو إزالته؛ يرجع القائمة كلها */
+    public function favorite(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['product' => ['required', 'string', 'max:40'], 'on' => ['required', 'boolean']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+
+        return response()->json(['ids' => StoreFavorites::toggle($store, $customer, $data['product'], (bool) $data['on'])]);
+    }
+
+    /** دمج مفضلة الجهاز في الحساب بعد الدخول */
+    public function syncFavorites(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['ids' => ['present', 'array', 'max:'.StoreFavorites::MAX], 'ids.*' => ['string', 'max:40']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+
+        return response()->json(['ids' => StoreFavorites::merge($store, $customer, $data['ids'])]);
     }
 
     public function cart(string $slug): View
@@ -337,7 +375,7 @@ class StorefrontController extends Controller
 
             return [
                 'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
-                'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id,
+                'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id, 'head' => $p->parent?->public_id ?? $p->public_id,
                 'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'stock' => $stock, // null = خدمة بدون مخزون
@@ -353,7 +391,8 @@ class StorefrontController extends Controller
             ->sortBy('name')->values();
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
-            'customer' => StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency)];
+            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency),
+            'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null];
     }
 
     /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */
@@ -364,7 +403,7 @@ class StorefrontController extends Controller
             $stock = $g->contains(fn ($p) => $p['stock'] === null) ? null : $g->sum('stock');
 
             return [
-                'key' => $key, 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
+                'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
                 'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] ? null : $first['id'],
                 'cat' => $first['cat'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],

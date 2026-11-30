@@ -105,6 +105,7 @@
                             </div>
                             <nav class="p-1.5 text-sm">
                                 <a href="{{ $r('orders') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>{{ __('طلباتي') }}</a>
+                                <a href="{{ $r('favorites') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>{{ __('المفضلة') }}</a>
                                 <a href="{{ $r('orders') }}#profile" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>{{ __('بياناتي') }}</a>
                                 <form method="post" action="{{ $r('logout') }}" class="mt-1 border-t border-slate-100 pt-1 dark:border-slate-800">@csrf
                                     <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-red-600 hover:bg-slate-100 dark:text-red-400 dark:hover:bg-slate-800"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>{{ __('تسجيل الخروج') }}</button>
@@ -118,6 +119,10 @@
                         <span class="hidden text-sm font-medium lg:inline">{{ __('دخول') }}</span>
                     </a>
                 @endif
+                <a href="{{ $r('favorites') }}" class="icon-btn relative max-sm:hidden" aria-label="{{ __('المفضلة') }}" data-fav-link>
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>
+                    <span data-fav-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-slate-900 px-1 text-center text-[11px] font-bold leading-5 text-white tabular-nums dark:bg-white dark:text-slate-900">0</span>
+                </a>
                 <a href="{{ $r('cart') }}" class="icon-btn relative" aria-label="{{ __('السلة') }}" data-cart-link>
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
                     <span data-cart-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-brand-600 px-1 text-center text-[11px] font-bold leading-5 text-on-brand tabular-nums">0</span>
@@ -169,6 +174,7 @@
                 <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 font-semibold dark:bg-slate-800' => $curCat === $c['cat'] && $c['cat'] !== '']) data-menu-cat><span class="truncate">{{ $c['name'] }}</span><span class="text-xs text-slate-400 tabular-nums">{{ $c['count'] }}</span></a>
             @endforeach
             <div class="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+                <a href="{{ $r('favorites') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('المفضلة') }}<span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
                 @if ($loginOn || $customer)<a href="{{ $r('orders') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
                 <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
             </div>
@@ -240,6 +246,7 @@
                     <li><a class="hover:underline" href="{{ $home }}">{{ __('الرئيسية') }}</a></li>
                     <li><a class="hover:underline" href="{{ $r('products') }}">{{ __('كل المنتجات') }}</a></li>
                     <li><a class="hover:underline" href="{{ $r('cart') }}">{{ __('السلة') }}</a></li>
+                    <li><a class="hover:underline" href="{{ $r('favorites') }}">{{ __('المفضلة') }}</a></li>
                     @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}">{{ __('طلباتي') }}</a></li>@endif
                 </ul>
             </div>
@@ -289,6 +296,10 @@
             .icon-btn:hover { background: rgb(241 245 249); }
             .dark .icon-btn:hover { background: rgb(30 41 59); }
         }
+        /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
+        [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }
+        .dark [data-fav][aria-pressed="true"] { color: #fff; }
+        [data-fav][aria-pressed="true"] svg { fill: currentColor; }
     </style>
     <script>
         // قائمة الحساب تُغلق بالنقر خارجها أو بـ Esc
@@ -322,6 +333,38 @@
         });
         badge();
         return {read, write, add, set, count, badge, clear: () => { localStorage.removeItem(KEY); badge(); }, toast};
+    })();
+
+    // المفضلة (TAS-2776): للعميل في حسابه، وللزائر على جهازه ثم تُدمج في حسابه عند الدخول. الأزرار [data-fav=<معرّف الصنف>]
+    window.Fav = (() => {
+        const KEY = 'store.fav.' + @json($store->slug), SERVER = @json($favIds ?? null), LOGGED = SERVER !== null;
+        const URL_TOGGLE = @json($r('favorite')), URL_SYNC = @json($r('favorites.sync'));
+        const local = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+        let ids = LOGGED ? SERVER.slice() : local();
+        const post = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify(body)})
+            .then(r => r.ok ? r.json() : Promise.reject(r));
+        const has = pid => ids.includes(pid);
+        function paint() {
+            document.querySelectorAll('[data-fav]').forEach(b => {
+                const on = has(b.dataset.fav);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                b.setAttribute('aria-label', on ? __('إزالة من المفضلة') : __('أضف إلى المفضلة'));
+                b.title = b.getAttribute('aria-label');
+            });
+            document.querySelectorAll('[data-fav-count]').forEach(c => { c.textContent = ids.length; c.classList.toggle('hidden', !ids.length); });
+        }
+        function set(next) { ids = next; if (!LOGGED) localStorage.setItem(KEY, JSON.stringify(ids)); paint(); document.dispatchEvent(new CustomEvent('fav:change', {detail: ids})); }
+        async function toggle(pid) {
+            const on = !has(pid), before = ids;
+            set(on ? [pid, ...ids] : ids.filter(x => x !== pid));
+            Cart.toast(on ? __('أُضيف إلى المفضلة') : __('أُزيل من المفضلة'));
+            if (LOGGED) { try { set((await post(URL_TOGGLE, {product: pid, on})).ids); } catch { set(before); Cart.toast(__('تعذّر الحفظ — حاول مرة أخرى')); } }
+        }
+        document.addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) { e.preventDefault(); toggle(b.dataset.fav); } });
+        // بعد الدخول: ما حُفظ على الجهاز يُدمج في الحساب ثم يُمسح من الجهاز
+        if (LOGGED && local().length) post(URL_SYNC, {ids: local()}).then(d => { localStorage.removeItem(KEY); set(d.ids); }).catch(() => {});
+        paint();
+        return {ids: () => ids.slice(), has, toggle, logged: LOGGED, paint};
     })();
 
     // فرع الاستلام: اختيار العميل يُحفظ على جهازه، والتوفر من الخادم لكل فرع {id,name,city,map,store,qty:{صنف: متاح}}

@@ -239,6 +239,9 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
+        Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
+        Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
+        Route::post('/favorites/sync', [StorefrontController::class, 'syncFavorites'])->middleware('throttle:20,1,store-fav-sync')->name('favorites.sync');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
