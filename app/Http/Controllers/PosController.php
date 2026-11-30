@@ -148,6 +148,7 @@ class PosController extends Controller
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
             'autoOnline' => $request->integer('online') ?: null,
+            'autoRequest' => $request->integer('request') ?: null, // «تحصيل» من صفحة طلبات الفواتير
             // أوامر البيع المؤكدة لفرع الصندوق: تُستدعى إلى السلة وتُقفل كلها أو ببعض بنودها
             'salesOrders' => $register ? PosOrderController::forRegister($register, $user) : collect(),
             'autoOrder' => $order && $register && $order->branch_id === $register->branch_id ? $order->id : null,

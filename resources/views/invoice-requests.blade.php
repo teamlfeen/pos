@@ -35,7 +35,7 @@
                         <td class="whitespace-nowrap">
                             @if ($r->status === 'pending')
                                 @can('sell')
-                                    <a class="btn btn-primary !px-3 !py-1" href="{{ route('pos', ['register' => $r->cash_register_id]) }}">{{ __('تحصيل') }}</a>
+                                    <a class="btn btn-primary !px-3 !py-1" href="{{ route('pos', ['register' => $r->cash_register_id, 'request' => $r->id]) }}">{{ __('تحصيل') }}</a>
                                     <form method="POST" action="{{ route('invoice-requests.reject', $r) }}" class="inline" onsubmit="const x=prompt('{{ __('سبب الرفض') }}');if(!x)return false;this.reason.value=x">@csrf<input type="hidden" name="reason"><button class="btn btn-ghost !px-3 !py-1">{{ __('رفض') }}</button></form>
                                 @endcan
                                 @if ($r->requested_by === auth()->id())

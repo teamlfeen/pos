@@ -791,5 +791,6 @@
     "مربوط": "Linked",
     "المدفوع أقل من الإجمالي بـ :x — أضف دفعة أو «على الحساب».": "Paid is :x less than the total — add a payment or “On account”.",
     "الطريقة": "Method",
-    "تعذر الحفظ": "Couldn't save"
+    "تعذر الحفظ": "Couldn't save",
+    "هذا الطلب لم يعد بانتظار هذا الصندوق.": "This request is no longer waiting at this register."
 }

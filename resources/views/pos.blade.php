@@ -2763,6 +2763,10 @@
         @if ($autoOnline)
             (o => o && loadRequest(o))(onlineNow.find(o => o.key === 'w{{ (int) $autoOnline }}'));
         @endif
+        // «تحصيل» من طلبات الفواتير: ?request=<id> يحمّل أصناف طلب الموظف مباشرة
+        @if ($autoRequest)
+            (b => b ? loadRequest(JSON.parse(b.dataset.request)) : flash(__('هذا الطلب لم يعد بانتظار هذا الصندوق.')))(document.querySelector('#staffDlg [data-req="r{{ (int) $autoRequest }}"]'));
+        @endif
         // من صفحة أمر البيع: ?order=<id> يفتح بطاقة الأمر لاختيار البنود
         @if ($autoOrder)
             (o => o && (salesOrders(), soCard(o)))(soNow.find(o => o.key === 'q{{ (int) $autoOrder }}'));
