@@ -6,6 +6,7 @@ use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
 use App\Payments\HyperPay;
+use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
 use App\Support\Addons;
@@ -32,6 +33,7 @@ class StoreAddonController extends Controller
             'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
             'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
             'payments' => app(StorePayments::class),
+            'reviews' => $store->paymentReviews()->latest('id')->limit(10)->get(),
         ]);
     }
 
@@ -141,6 +143,16 @@ class StoreAddonController extends Controller
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
+    }
+
+    /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */
+    public function requestApproval(Request $request, OnlineStore $store, StoreApproval $approval): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_unless($request->user()->isOwner(), 403);
+        $approval->request($store, $request->user());
+
+        return redirect()->to(route('online-stores.addons', $store).'#payments')->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
     }
 
     private function own(Request $request, OnlineStore $store): void

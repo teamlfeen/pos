@@ -13,14 +13,73 @@
 
     <div class="mt-4 flex flex-wrap items-center gap-2" role="tablist">
         @foreach (\App\Http\Controllers\Admin\StorePaymentController::TABS as $k => $label)
-            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ $label }}</a>
+            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ $label }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif</a>
         @endforeach
         @if ($tab === 'payouts')
             <form method="POST" action="{{ route('admin.store-payments.prepare') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">إنشاء التسويات المستحقة الآن</button></form>
         @endif
     </div>
 
-    @if ($tab === 'payouts')
+    @if ($tab === 'approvals')
+        @php $st = \App\Services\StoreApproval::STATUSES; $acts = \App\Services\StoreApproval::ACTIONS; @endphp
+        <div class="mt-4 flex flex-wrap items-center gap-2 text-sm" data-approval-filter>
+            <a href="?tab=approvals" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => ! $status, 'border-slate-300 dark:border-slate-700' => $status])>الكل</a>
+            @foreach ($st as $k => [$label])
+                <a href="?tab=approvals&status={{ $k }}" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $status === $k, 'border-slate-300 dark:border-slate-700' => $status !== $k])>{{ $label }}</a>
+            @endforeach
+            <span class="ms-auto text-xs text-slate-500">الاعتماد شرط للدفع الإلكتروني بحساب المنصة فقط، والمتجر بحسابه الخاص لا يحتاجه.</span>
+        </div>
+        <div class="mt-3 space-y-3" data-approvals>
+            @forelse ($stores as $s)
+                @php $pr = \App\Services\StoreApproval::profile($s); $methods = \App\Services\StoreApproval::platformMethods($s); @endphp
+                <section class="card" data-approval="{{ $s->public_id }}">
+                    <div class="flex flex-wrap items-start gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="font-bold">{{ $s->name }}</h2>
+                                <span class="badge {{ $st[$s->payments_status][1] ?? 'badge' }}">{{ $st[$s->payments_status][0] ?? $s->payments_status }}</span>
+                            </div>
+                            <p class="mt-0.5 text-sm text-slate-500"><a class="underline" href="{{ route('admin.stores.show', $s->establishment) }}">{{ $s->establishment->name }}</a> · <a class="underline" href="{{ $pr['url'] }}" target="_blank" rel="noopener"><bdi dir="ltr">{{ preg_replace('#^https?://#', '', $pr['url']) }}</bdi></a></p>
+                        </div>
+                        <p class="text-xs text-slate-500">طلب في <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>آخر قرار <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
+                    </div>
+                    <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
+                        <div><dt class="text-xs text-slate-500">السجل التجاري</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">غير مسجّل</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">الرقم الضريبي</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">غير مسجّل</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">حساب التسوية</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi>@else<span class="badge badge-bad">لم يحدده</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">المنتجات المعروضة للبيع</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">الطرق بحساب المنصة</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => \App\Services\StorePayments::METHODS[$m][0])->join('، ') : '—' }}</dd></div>
+                    </dl>
+                    @if ($s->payments_reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">السبب المُبلغ للتاجر: {{ $s->payments_reason }}</p>@endif
+                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        @if (in_array($s->payments_status, ['pending', 'rejected', 'suspended'], true))
+                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" data-approve>@csrf<input type="hidden" name="action" value="approved"><button class="btn btn-primary !py-1.5 text-sm">{{ $s->payments_status === 'pending' ? 'اعتماد' : 'إعادة الاعتماد' }}</button></form>
+                        @endif
+                        @if (in_array($s->payments_status, ['pending', 'approved'], true))
+                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" class="flex min-w-0 flex-1 items-center gap-2" data-{{ $s->payments_status === 'pending' ? 'reject' : 'suspend' }}>@csrf
+                                <input type="hidden" name="action" value="{{ $s->payments_status === 'pending' ? 'rejected' : 'suspended' }}">
+                                <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" required maxlength="500" placeholder="{{ $s->payments_status === 'pending' ? 'سبب الرفض (يصل التاجر)' : 'سبب الإيقاف (يصل التاجر)' }}" aria-label="السبب">
+                                <button class="btn btn-ghost border border-rose-300 !py-1.5 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-300" @if ($s->payments_status === 'approved') onclick="return confirm('إيقاف الدفع الإلكتروني في هذا المتجر فورًا؟')" @endif>{{ $s->payments_status === 'pending' ? 'رفض' : 'إيقاف' }}</button>
+                            </form>
+                        @endif
+                    </div>
+                    @if ($s->paymentReviews->isNotEmpty())
+                        <details class="mt-3 text-sm" data-approval-log>
+                            <summary class="cursor-pointer text-slate-500">سجل القرارات ({{ $s->paymentReviews->count() }})</summary>
+                            <ol class="mt-2 space-y-1.5 border-s border-slate-200 ps-4 dark:border-slate-700">
+                                @foreach ($s->paymentReviews as $r)
+                                    <li><span class="font-medium">{{ $acts[$r->action] ?? $r->action }}</span> · <span class="text-slate-500">{{ $r->admin?->name ?? $r->user?->name ?? '—' }} · <bdi>{{ $fmt($r->created_at) }}</bdi></span>@if ($r->reason)<div class="text-slate-600 dark:text-slate-300">{{ $r->reason }}</div>@endif</li>
+                                @endforeach
+                            </ol>
+                        </details>
+                    @endif
+                </section>
+            @empty
+                <div class="card py-8 text-center text-sm text-slate-500">لا توجد طلبات اعتماد{{ $status ? ' بهذه الحالة' : '' }}. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.</div>
+            @endforelse
+        </div>
+        <div class="mt-3">{{ $stores->links() }}</div>
+    @elseif ($tab === 'payouts')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
                 <thead><tr><th>التسوية</th><th>المنشأة</th><th>الحساب المستلم</th><th class="text-end">المدفوعات</th><th class="text-end">الرسوم</th><th class="text-end">الصافي</th><th>الحالة</th><th></th></tr></thead>

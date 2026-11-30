@@ -49,7 +49,7 @@ class StoreOnlinePaymentTest extends TestCase
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'pay-shop', 'name' => 'متجر الدفع', 'is_active' => true, 'pickup' => true, 'delivery' => true,
-            'addons' => ['store_online_payment', 'store_bnpl']]);
+            'addons' => ['store_online_payment', 'store_bnpl'], 'payments_status' => 'approved']); // معتمد من المنصة (TAS-2774)
         DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl'])->delete();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();

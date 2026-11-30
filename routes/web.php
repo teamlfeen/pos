@@ -161,6 +161,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
+        Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
         Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
@@ -471,6 +472,7 @@ Route::middleware('auth')->group(function () {
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
+            'store_payments' => ($st = \App\Models\OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -942,6 +944,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
+            Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');

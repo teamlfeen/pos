@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
 use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StoreWalletEntry;
+use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,11 +24,14 @@ use Illuminate\View\View;
  */
 class StorePaymentController extends Controller
 {
-    public const TABS = ['payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settings' => 'الإعداد'];
+    public const TABS = ['approvals' => 'اعتماد المتاجر', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settings' => 'الإعداد'];
 
     public function index(Request $request): View
     {
-        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'payouts';
+        $pendingCount = OnlineStore::where('payments_status', 'pending')->count();
+        // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، وإلا على التسويات
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : 'payouts');
+        $status = array_key_exists((string) $request->query('status'), StoreApproval::STATUSES) ? $request->query('status') : null;
         $now = now();
 
         return view('admin.store-payments', [
@@ -38,6 +43,11 @@ class StorePaymentController extends Controller
                 'due' => (float) StorePayout::where('status', 'pending')->sum('net'),
                 'fees' => (float) -StoreWalletEntry::whereIn('kind', ['fee', 'fee_refund'])->sum('amount'),
             ],
+            'pendingCount' => $pendingCount,
+            'status' => $status,
+            'stores' => $tab === 'approvals' ? OnlineStore::with(['establishment:id,public_id,name,cr_number,vat_number,settings', 'paymentReviews' => fn ($q) => $q->with('user:id,name', 'admin:id,name')->latest('id')])
+                ->whereNotNull('payments_status')->when($status, fn ($q) => $q->where('payments_status', $status))
+                ->orderByRaw("CASE payments_status WHEN 'pending' THEN 0 ELSE 1 END")->orderByDesc('payments_requested_at')->paginate(30)->withQueryString() : null,
             'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
                 ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => StorePayments::payoutAccount($e->id)]) : null,
@@ -74,6 +84,19 @@ class StorePaymentController extends Controller
     }
 
     /** إنشاء التسويات المستحقة الآن (بدل انتظار يوم التسوية) */
+    /** قرار اعتماد المتجر للدفع الإلكتروني بحساب المنصة: اعتماد، أو رفض أو إيقاف بسبب (TAS-2774) */
+    public function review(Request $request, OnlineStore $store, StoreApproval $approval): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', Rule::in(['approved', 'rejected', 'suspended'])], 'reason' => ['nullable', 'string', 'max:500']]);
+        $approval->decide($store, $data['action'], $data['reason'] ?? null, auth('platform')->id());
+
+        return back()->with('status', match ($data['action']) {
+            'approved' => 'اعتُمد «'.$store->name.'»، وتظهر طرق الدفع الإلكتروني لعملائه الآن.',
+            'rejected' => 'رُفض طلب «'.$store->name.'»، وأُبلغ التاجر بالسبب.',
+            default => 'أُوقف الدفع الإلكتروني في «'.$store->name.'»، وبقي الدفع عند الاستلام.',
+        });
+    }
+
     public function prepare(StorePayments $payments): RedirectResponse
     {
         $n = $payments->preparePayouts();

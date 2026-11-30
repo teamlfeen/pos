@@ -60,7 +60,13 @@ class StorePayments
     public function methods(OnlineStore $store): array
     {
         return array_values(array_filter(array_keys(self::METHODS), fn ($m) => Addons::storeOn($store, self::METHODS[$m][1])
-            && (self::setting($store, $m)['on'] ?? true) && $this->ready($store, $m)));
+            && (self::setting($store, $m)['on'] ?? true) && $this->allowed($store, $m) && $this->ready($store, $m)));
+    }
+
+    /** حساب المنصة يشترط اعتماد المتجر منها (TAS-2774)، والحساب الخاص لا يشترطه */
+    public function allowed(OnlineStore $store, string $method): bool
+    {
+        return (self::setting($store, $method)['mode'] ?? 'platform') === 'own' || StoreApproval::approved($store);
     }
 
     /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */

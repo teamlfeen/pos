@@ -128,12 +128,49 @@
         </script>
     @endif
     @if ($payOn)
-        <section class="mt-6" data-store-payments>
+        <section class="mt-6 scroll-mt-20" id="payments" data-store-payments>
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold">{{ __('الدفع الإلكتروني') }}</h2>
                 <span class="text-sm text-slate-500">{{ __('حساب المنصة: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك أسبوعيًا. حسابك الخاص: تصلك المبالغ مباشرة من المزود.') }}</span>
                 <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات') }}</a>
             </div>
+            @php
+                $apSt = $store->payments_status;
+                $apNeed = \App\Services\StoreApproval::platformMethods($store);
+                $apAccount = StorePayments::payoutAccount($store->establishment_id);
+            @endphp
+            @if ($apNeed || $apSt)
+                <div @class(['card mb-3 flex flex-col gap-3 sm:flex-row sm:items-start', 'border-emerald-300 dark:border-emerald-800' => $apSt === 'approved', 'border-amber-300 dark:border-amber-800' => $apSt === 'pending' || ! $apSt, 'border-rose-300 dark:border-rose-800' => in_array($apSt, ['rejected', 'suspended'], true)]) data-approval-box="{{ $apSt ?? 'none' }}">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-semibold">
+                            @switch($apSt)
+                                @case('approved') {{ __('متجرك معتمد من المنصة للدفع الإلكتروني') }} @break
+                                @case('pending') {{ __('طلب الاعتماد قيد المراجعة لدى المنصة') }} @break
+                                @case('rejected') {{ __('لم تعتمد المنصة طلبك') }} @break
+                                @case('suspended') {{ __('أوقفت المنصة الدفع الإلكتروني في متجرك') }} @break
+                                @default {{ __('الدفع بحساب المنصة يحتاج اعتماد متجرك') }}
+                            @endswitch
+                        </p>
+                        <p class="mt-1 text-sm text-slate-500">
+                            @switch($apSt)
+                                @case('approved') {{ __('تظهر طرق الدفع المفعّلة بحساب المنصة لعملائك.') }} @break
+                                @case('pending') {{ __('أُرسل الطلب في :date. لا تظهر طرق الدفع بحساب المنصة لعملائك حتى يُعتمد، وسيصلك تنبيه بالقرار.', ['date' => $store->payments_requested_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }} @break
+                                @case('rejected')
+                                @case('suspended') <span class="block text-slate-700 dark:text-slate-200">{{ __('السبب: :reason', ['reason' => $store->payments_reason]) }}</span>{{ __('عدّل ما يلزم ثم أعد الطلب. يبقى الدفع عند الاستلام متاحًا.') }} @break
+                                @default {{ __('تراجع المنصة رابط المتجر والسجل التجاري والرقم الضريبي وحساب التسوية والمنتجات، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.') }}
+                            @endswitch
+                        </p>
+                        @if (\App\Services\StoreApproval::canRequest($store) && ! $apAccount)
+                            <p class="mt-2 text-sm text-rose-600 dark:text-rose-400">{{ __('حدّد الحساب البنكي لاستلام التسويات أولًا:') }} <a class="underline" href="{{ route('online-stores.wallet') }}">{{ __('محفظة المدفوعات') }}</a></p>
+                        @endif
+                    </div>
+                    @if ($isOwner && \App\Services\StoreApproval::canRequest($store))
+                        <form method="POST" action="{{ route('online-stores.payments.approval', $store) }}">@csrf
+                            <button class="btn btn-primary w-full sm:w-auto" @disabled(! $apAccount) data-approval-request>{{ $apSt ? __('إعادة طلب الاعتماد') : __('طلب اعتماد المنصة') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
             <div class="card overflow-x-auto p-0">
                 <table class="table">
                     <thead><tr><th>{{ __('الطريقة') }}</th><th>{{ __('الحساب') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
@@ -149,6 +186,7 @@
                                 <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</td>
                                 <td class="whitespace-nowrap">
                                     @if (! ($ps['on'] ?? true))<span class="badge">{{ __('متوقفة') }}</span>
+                                    @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار اعتماد المنصة') : __('يحتاج اعتماد المنصة') }}</span>
                                     @elseif ($ready)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
                                     @else<span class="badge badge-bad">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('بيانات الحساب ناقصة') : __('لم تفعّلها المنصة بعد') }}</span>
                                     @endif

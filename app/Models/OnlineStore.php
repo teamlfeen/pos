@@ -23,7 +23,14 @@ class OnlineStore extends Model
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
             'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
+            'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
         ];
+    }
+
+    /** سجل طلبات اعتماد الدفع الإلكتروني وقرارات المنصة (TAS-2774) */
+    public function paymentReviews(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(StorePaymentReview::class);
     }
 
     public function establishment(): BelongsTo
