@@ -159,6 +159,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/sms', [Admin\SmsSettingsController::class, 'edit'])->name('sms.edit');
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
+        Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
+        Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
+        Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');
         Route::get('/data-requests', [Admin\DataRequestController::class, 'index'])->name('data-requests.index');
         Route::put('/data-requests/{dataRequest}', [Admin\DataRequestController::class, 'update'])->name('data-requests.update');
     });
@@ -240,6 +243,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
+        Route::get('/branches', [StorefrontController::class, 'branches'])->name('branches');
         Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
         Route::post('/favorites/sync', [StorefrontController::class, 'syncFavorites'])->middleware('throttle:20,1,store-fav-sync')->name('favorites.sync');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');

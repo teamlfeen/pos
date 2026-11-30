@@ -847,5 +847,10 @@
     "أضف إلى المفضلة": "Add to wishlist",
     "أُضيف إلى المفضلة": "Added to wishlist",
     "أُزيل من المفضلة": "Removed from wishlist",
-    "تعذّر الحفظ — حاول مرة أخرى": "Could not save — please try again"
+    "تعذّر الحفظ — حاول مرة أخرى": "Could not save — please try again",
+    "م": "m",
+    "كم": "km",
+    "موقعي": "My location",
+    "المتصفح لا يدعم تحديد الموقع": "Your browser does not support location",
+    "تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع": "Could not get your location — allow location access in your browser"
 }

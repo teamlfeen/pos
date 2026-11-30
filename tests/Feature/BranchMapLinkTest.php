@@ -20,6 +20,7 @@ class BranchMapLinkTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Support\Facades\Http::fake(['maps.app.goo.gl/*' => \Illuminate\Support\Facades\Http::response('', 302, ['Location' => 'https://www.google.com/maps/place/x/@24.7136,46.6753,17z'])]);
         $this->seed(DatabaseSeeder::class);
     }
 

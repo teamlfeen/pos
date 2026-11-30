@@ -45,6 +45,8 @@
         // الأكثر أصنافًا تظهر في الشريط على الشاشات الواسعة، والكل في قائمة «الأقسام»
         $topCats = $navCats->where('cat', '!=', '')->sortByDesc('count')->take(4)->values();
         $curCat = request()->routeIs('store.products') ? (string) request('c') : null;
+        // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
+        $mapsOn = \App\Support\GoogleMaps::enabled();
     @endphp
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
@@ -119,6 +121,7 @@
                         <span class="hidden text-sm font-medium lg:inline">{{ __('دخول') }}</span>
                     </a>
                 @endif
+                @if ($mapsOn)<a href="{{ $r('branches') }}" class="icon-btn max-lg:hidden" aria-label="{{ __('مواقع الفروع') }}" title="{{ __('مواقع الفروع') }}" data-branches-link><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></a>@endif
                 <a href="{{ $r('favorites') }}" class="icon-btn relative max-sm:hidden" aria-label="{{ __('المفضلة') }}" data-fav-link>
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>
                     <span data-fav-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-slate-900 px-1 text-center text-[11px] font-bold leading-5 text-white tabular-nums dark:bg-white dark:text-slate-900">0</span>
@@ -174,6 +177,7 @@
                 <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 font-semibold dark:bg-slate-800' => $curCat === $c['cat'] && $c['cat'] !== '']) data-menu-cat><span class="truncate">{{ $c['name'] }}</span><span class="text-xs text-slate-400 tabular-nums">{{ $c['count'] }}</span></a>
             @endforeach
             <div class="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+                @if ($mapsOn)<a href="{{ $r('branches') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('مواقع الفروع') }}</a>@endif
                 <a href="{{ $r('favorites') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('المفضلة') }}<span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
                 @if ($loginOn || $customer)<a href="{{ $r('orders') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
                 <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
@@ -238,7 +242,8 @@
             <div>
                 <div class="text-base font-bold">{{ $store->title() }}</div>
                 <p class="mt-2 leading-6 text-slate-500">{{ $store->tagline ?: ($store->delivery ? __('تسوّق بسهولة واستلم طلبك من الفرع أو بالتوصيل.') : __('تسوّق بسهولة واستلم طلبك من الفرع.')) }}</p>
-                @if ($store->pickup)<div class="mt-3 flex flex-wrap gap-4">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline'])</div>@endif
+                @if ($mapsOn)<div class="mt-3"><a href="{{ $r('branches') }}" class="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline" data-branches-link><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>{{ __('مواقع الفروع') }}</a></div>
+                @elseif ($store->pickup)<div class="mt-3 flex flex-wrap gap-4">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline'])</div>@endif
             </div>
             <div>
                 <div class="font-bold">{{ __('تسوّق') }}</div>

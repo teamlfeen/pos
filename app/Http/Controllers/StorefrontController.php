@@ -13,6 +13,7 @@ use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
+use App\Support\GoogleMaps;
 use App\Services\Tax;
 use App\Support\Addons;
 use App\Support\Barcode;
@@ -147,6 +148,14 @@ class StorefrontController extends Controller
         abort_unless($customer, 401);
 
         return response()->json(['ids' => StoreFavorites::merge($store, $customer, $data['ids'])]);
+    }
+
+    /** مواقع الفروع (TAS-2777): قائمة الفروع الظاهرة، وخريطة Google حين يُضبط مفتاحها من لوحة المنصة */
+    public function branches(string $slug): View
+    {
+        $store = $this->store($slug);
+
+        return view('store.branches', $this->shared($store, null) + ['branches' => $store->locations(), 'mapsKey' => GoogleMaps::key()]);
     }
 
     public function cart(string $slug): View

@@ -26,6 +26,7 @@
         ['admin.addons.index', 'أسعار الإضافات'],
         ['admin.payments.index', 'المدفوعات الإلكترونية'],
         ['admin.sms.edit', 'الرسائل النصية'],
+        ['admin.maps.edit', 'الخرائط'],
         ['admin.data-requests.index', 'طلبات البيانات'],
     ];
     $admin = auth('platform')->user();

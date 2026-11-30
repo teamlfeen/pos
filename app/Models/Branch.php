@@ -20,6 +20,17 @@ class Branch extends Model
     {
         static::creating(fn (self $b) => $b->menu_token ??= Str::random(32));
         static::replicating(fn (self $m) => $m->menu_token = null); // النسخة تأخذ رمزًا جديدًا
+        // الإحداثيات من رابط الخريطة عند تغييره أو تغيّر العنوان (TAS-2777)، والرابط المختصر أو العنوان وحده في الطابور
+        static::saving(function (self $b) {
+            if ($b->isDirty(['map_url', 'address']) && ! $b->isDirty(['lat', 'lng'])) {
+                [$b->lat, $b->lng] = \App\Support\MapLink::coords($b->map_url) ?? [null, null];
+            }
+        });
+        static::saved(function (self $b) {
+            if ($b->lat === null && ($b->wasChanged(['map_url', 'address']) || $b->wasRecentlyCreated) && ($b->map_url || $b->hasOwnAddress())) {
+                \App\Jobs\LocateBranch::dispatch($b->id)->afterCommit();
+            }
+        });
     }
 
     /** رابط قائمة الفرع العام (عرض فقط، بلا طاولة)، ويُولَّد الرمز للفرع القديم عند أول طلب */
@@ -39,7 +50,7 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'is_active' => 'boolean'];
+        return ['address' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float'];
     }
 
     /** حقول العنوان الوطني (المنشأة والفرع) */

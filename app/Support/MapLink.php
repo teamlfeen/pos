@@ -59,4 +59,38 @@ class MapLink
 
         return null;
     }
+
+    /** الإحداثيات [lat, lng] من رابط خرائط كامل (q= أو ll= أو query= أو @lat,lng أو !3d…!4d…)، بلا اتصال بالشبكة */
+    public static function coords(?string $url): ?array
+    {
+        $url = rawurldecode((string) $url);
+        $num = '(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)';
+        foreach (['~!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)~', '~[?&](?:q|ll|query|sll|daddr|destination)='.$num.'~', '~@'.$num.'~'] as $re) {
+            if (preg_match($re, $url, $m) && abs((float) $m[1]) <= 90 && abs((float) $m[2]) <= 180) {
+                return [round((float) $m[1], 7), round((float) $m[2], 7)];
+            }
+        }
+
+        return null;
+    }
+
+    /** الرابط المختصر (maps.app.goo.gl) يُتبع تحويله حتى ثلاث مرات للوصول إلى الرابط الكامل، ثم تُستخرج إحداثياته */
+    public static function resolve(?string $url): ?array
+    {
+        for ($i = 0; $url && $i < 4; $i++) {
+            if (! self::allowed($url)) {
+                return null;
+            }
+            if ($c = self::coords($url)) {
+                return $c;
+            }
+            try {
+                $url = \Illuminate\Support\Facades\Http::timeout(6)->withoutRedirecting()->get($url)->header('Location') ?: null;
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        return null;
+    }
 }

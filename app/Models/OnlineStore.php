@@ -131,6 +131,27 @@ class OnlineStore extends Model
         })->values()->all();
     }
 
+    /**
+     * فروع المنشأة الظاهرة للعملاء (TAS-2777)، فرع المتجر أولًا: {id,name,address,phone,map,lat,lng,store}.
+     * الفرع بلا عنوان خاص لا يأخذ عنوان المنشأة إلا فرع المتجر (كما في pickupBranches).
+     */
+    public function locations(): array
+    {
+        $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
+
+        return Branch::with('establishment')->where('establishment_id', $this->establishment_id)->where('is_active', true)->whereNotIn('id', $hidden ?: [0])
+            ->get(['id', 'establishment_id', 'name', 'phone', 'map_url', 'address', 'lat', 'lng'])
+            ->sortBy(fn (Branch $b) => [$b->id === (int) $this->branch_id ? 0 : 1, $b->name])->values()
+            ->map(function (Branch $b) {
+                $own = $b->hasOwnAddress() || $b->id === (int) $this->branch_id;
+                $addr = $own ? $b->sellerAddress() : [];
+
+                return ['id' => $b->id, 'name' => $b->name, 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
+                    'city' => $addr['city'] ?? null, 'phone' => $b->phone, 'map' => $own ? $b->directionsUrl() : $b->map_url,
+                    'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $this->branch_id];
+            })->all();
+    }
+
     public function pooledStock(): bool
     {
         return ($this->stock_source ?? 'location') !== 'location';
