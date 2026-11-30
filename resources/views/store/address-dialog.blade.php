@@ -138,6 +138,15 @@ window.AddrDlg = (() => {
         const get = (...types) => { for (const r of results) for (const c of r.address_components || []) if (types.some(t => c.types.includes(t))) return c.long_name; return ''; };
         const v = {region: get('administrative_area_level_1').replace(/^منطقة\s+/, '').replace(/\s+(Province|Region)$/i, ''), city: get('locality', 'administrative_area_level_2'),
             district: get('sublocality_level_1', 'sublocality', 'neighborhood').replace(/^حي\s+/, ''), street: get('route'), building: get('street_number'), postal_code: get('postal_code')};
+        // Google تكتب العنوان الوطني في النص المنسّق: «GAUA2384، 2384 فراس ابن نضر، 6805 حي الاراك، جيزان 82635، السعودية»:
+        // العنوان المختصر 4 أحرف و4 أرقام، والرقم الإضافي 4 أرقام في أول مقطع الحي (ليست رقم المبنى ولا الرمز البريدي) — #91/#92
+        const text = results.map(r => r.formatted_address || '').find(Boolean) || '';
+        const toLatin = t => t.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        const segs = toLatin(text).split(/[،,]/).map(x => x.trim());
+        const short = segs.map(x => x.match(/^([A-Za-z]{4})\s?(\d{4})$/)).find(Boolean);
+        if (short) v.short_address = (short[1] + short[2]).toUpperCase();
+        const extra = segs.map(x => x.match(/^(\d{4})\s+\D/)?.[1]).find(n => n && n !== toLatin(v.building || '') && n !== toLatin(v.postal_code || ''));
+        if (extra) v.additional_number = extra;
         Object.entries(v).forEach(([k, val]) => { if (val) el(k).value = val; });
     }
     async function place(lat, lng, reverse) {
@@ -185,10 +194,10 @@ window.AddrDlg = (() => {
         const it = picks[i]; if (!it) return;
         q('[data-ad-search]').value = it.main; closeList(); status(__('جارٍ تحديد الموقع…'));
         try {
-            const {lat, lng, parts} = await it.loc(); map.setZoom(17);
+            const {lat, lng, parts, text} = await it.loc(); map.setZoom(17);
             // مكوّنات النتيجة نفسها أدق من القراءة العكسية للإحداثيات (رقم المبنى والشارع)، فلا قراءة عكسية حين تتوفر
             await place(lat, lng, !parts?.length);
-            if (parts?.length) { apply([{address_components: parts}]); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.')); }
+            if (parts?.length) { apply([{address_components: parts, formatted_address: text}]); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.')); }
         }
         catch { status(__('تعذّر تحديد هذا الموقع — اختر غيره أو حرّك الخريطة.')); }
     }
@@ -203,13 +212,13 @@ window.AddrDlg = (() => {
             token ??= new google.maps.places.AutocompleteSessionToken();
             const {suggestions} = await P.fetchAutocompleteSuggestions({input: text, includedRegionCodes: ['sa'], language: LANG, region: 'sa', sessionToken: token, locationBias: map.getCenter()});
             items = suggestions.filter(s => s.placePrediction).slice(0, 6).map(({placePrediction: pp}) => ({main: pp.mainText?.text || pp.text.text, sub: pp.secondaryText?.text,
-                loc: async () => { const pl = pp.toPlace(); await pl.fetchFields({fields: ['location', 'addressComponents']}); token = null;
-                    return {lat: pl.location.lat(), lng: pl.location.lng(), parts: (pl.addressComponents || []).map(c => ({long_name: c.longText, types: c.types}))}; }}));
+                loc: async () => { const pl = pp.toPlace(); await pl.fetchFields({fields: ['location', 'addressComponents', 'formattedAddress']}); token = null;
+                    return {lat: pl.location.lat(), lng: pl.location.lng(), text: pl.formattedAddress, parts: (pl.addressComponents || []).map(c => ({long_name: c.longText, types: c.types}))}; }}));
         } catch (e) {
             if (e) placesOff = true; // خطأ من Places نفسها (غير مفعّلة أو مرفوضة)، لا التخطي المقصود
             try {
                 const r = await geocoder.geocode({address: text, region: 'SA', componentRestrictions: {country: 'SA'}});
-                items = (r.results || []).slice(0, 6).map(g => { const [main, ...rest] = (g.formatted_address || text).split(/[،,]\s*/); return {main, sub: rest.join('، '), loc: async () => ({lat: g.geometry.location.lat(), lng: g.geometry.location.lng(), parts: g.address_components})}; });
+                items = (r.results || []).slice(0, 6).map(g => { const [main, ...rest] = (g.formatted_address || text).split(/[،,]\s*/); return {main, sub: rest.join('، '), loc: async () => ({lat: g.geometry.location.lat(), lng: g.geometry.location.lng(), text: g.formatted_address, parts: g.address_components})}; });
             } catch {}
         }
         if (my !== seq) return; // نتيجة بحث أقدم

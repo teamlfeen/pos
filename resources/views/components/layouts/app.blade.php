@@ -261,7 +261,7 @@
                             <svg class="size-5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg><span class="hidden sm:inline">{{ __('لوحة التحكم') }}</span>
                         </a>
                     @else
-                        <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full border border-slate-200 px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}">
+                        <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}" data-to-settings>
                             <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg><span class="hidden sm:inline">{{ __('الإعدادات') }}</span>
                         </a>
                     @endif
