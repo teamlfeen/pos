@@ -1,10 +1,12 @@
 <div><label class="label" for="{{ $p }}-vat">{{ __('الرقم الضريبي') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="{{ $p }}-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" pattern="\d{15}" placeholder="3xxxxxxxxxxxxx3"><p class="mt-1 text-xs text-slate-500">{{ __('مطلوب لإصدار فاتورة ضريبية للشركة') }}</p></div>
 <div><label class="label" for="{{ $p }}-cr">{{ __('السجل التجاري') }}</label><input id="{{ $p }}-cr" name="cr_number" class="input" dir="ltr"></div>
-{{-- العنوان الوطني بترتيب سبل (NationalAddress::KEYS): العنوان المختصر أولًا. «تحديد الموقع» يفتح خريطة (addressMap في app.js) تعبّئ الحقول من النقطة المختارة --}}
+{{-- العنوان الوطني بترتيب سبل (NationalAddress::KEYS): العنوان المختصر أولًا وبجواره «جلب الموقع» و«من الخريطة» (geo-picker.js)، وبلا مفتاح Google خريطة addressMap (address-map.js) --}}
 <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
     <p class="text-xs text-slate-500">{{ __('العنوان الوطني يطبع في الفاتورة الضريبية (مطلوب في فواتير الشركات B2B).') }}</p>
-    <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addressMap(this)" data-addr-toggle>{{ __('تحديد الموقع على الخريطة') }}</button>
+    @unless (\App\Support\GoogleMaps::enabled())<button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addressMap(this)" data-addr-toggle>{{ __('تحديد الموقع على الخريطة') }}</button>@endunless
 </div>
+{{-- مع مفتاح Google: «جلب الموقع» و«من الخريطة» بجوار العنوان المختصر (TAS-2791)، وبلا مفتاح خريطة OpenStreetMap المضمّنة --}}
+@unless (\App\Support\GoogleMaps::enabled())
 <div data-addr-map hidden class="space-y-2 sm:col-span-2">
     <div class="flex gap-2">
         <input type="search" data-addr-q class="input" placeholder="{{ __('ابحث عن حي أو شارع…') }}" aria-label="{{ __('البحث في الخريطة') }}">
@@ -14,8 +16,9 @@
     <div data-addr-canvas dir="ltr" class="z-0 h-64 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"></div>
     <p data-addr-status class="text-xs text-slate-500">{{ __('اضغط على الخريطة أو اسحب العلامة إلى موقع العميل، وتُعبّأ الحقول تلقائيًا. راجعها قبل الحفظ.') }}</p>
 </div>
+@endunless
 <input type="hidden" name="address[lat]" data-addr="lat"><input type="hidden" name="address[lng]" data-addr="lng">
-<div><label class="label" for="{{ $p }}-short">{{ __('العنوان المختصر') }}</label><input id="{{ $p }}-short" name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" pattern="[A-Za-z]{4}\d{4}" placeholder="RRRD2929" data-addr="short_address"></div>
+@include('partials.geo-short', ['id' => $p.'-short', 'name' => 'address[short_address]', 'prefix' => 'address', 'addr' => true])
 <div><label class="label" for="{{ $p }}-region">{{ __('المنطقة') }}</label><select id="{{ $p }}-region" name="address[region]" class="input" data-addr="region"><option value="">—</option>@foreach (\App\Support\NationalAddress::REGIONS as $r)<option value="{{ $r }}">{{ __($r) }}</option>@endforeach</select></div>
 <div><label class="label" for="{{ $p }}-city">{{ __('المدينة') }}</label><input id="{{ $p }}-city" name="address[city]" class="input" data-addr="city"></div>
 <div><label class="label" for="{{ $p }}-dist">{{ __('الحي') }}</label><input id="{{ $p }}-dist" name="address[district]" class="input" data-addr="district"></div>

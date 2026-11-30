@@ -337,6 +337,14 @@ class PartyController extends Controller
     }
 
     /** بيانات الطرف لنافذة التعديل السريع (من نافذة الاختيار) */
+    /** العنوان الوطني لموقع مختار في نافذة الخريطة (العنوان المختصر والرقم الإضافي لا تعرفهما خرائط Google) — TAS-2791 */
+    public function addressLookup(Request $request): JsonResponse
+    {
+        $data = $request->validate(['lat' => ['required', 'numeric', 'between:16,33'], 'lng' => ['required', 'numeric', 'between:34,56']]);
+
+        return response()->json(['address' => \App\Support\SplAddress::lookup((float) $data['lat'], (float) $data['lng'], app()->getLocale())]);
+    }
+
     public function quickShow(Request $request, Party $party): JsonResponse
     {
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
@@ -504,8 +512,10 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:5000'], // يزيد بسجل نقل الجوال
-        ] + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
+        ] + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : (is_string($x) && str_starts_with($x, 'required_with:') ? 'required_with:primary.'.substr($x, 14) : $x), $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
             'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
+            'primary.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
+            'primary.lat.required_with' => __('حدّد الموقع على الخريطة من جديد.'), 'primary.lng.required_with' => __('حدّد الموقع على الخريطة من جديد.'),
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
             'iban.regex' => __('الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.'),

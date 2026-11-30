@@ -60,7 +60,7 @@
                 <dt>{{ __('الجوال') }}</dt><dd dir="ltr">@if ($party->phone)<a href="tel:{{ $party->phone }}" class="hover:underline">{{ $party->phone }}</a>@else—@endif</dd>
                 @if ($party->email)<dt>{{ __('البريد') }}</dt><dd dir="ltr">{{ $party->email }}</dd>@endif
                 <dt>{{ __('الرقم الضريبي') }}</dt><dd dir="ltr">{{ $party->vat_number ?? '—' }}</dd>
-                @if ($mainAddr && $mainAddr->line())<dt>{{ __('العنوان') }}</dt><dd>{{ $mainAddr->line() }}</dd>
+                @if ($mainAddr && $mainAddr->line())<dt>{{ __('العنوان') }}</dt><dd>{{ $mainAddr->line() }}@if ($mainAddr->lat !== null) · <a href="https://www.google.com/maps?q={{ $mainAddr->lat }},{{ $mainAddr->lng }}" target="_blank" rel="noopener" class="font-medium underline-offset-2 hover:underline"><x-pin /> {{ __('الخريطة') }}</a>@endif</dd>
                 @elseif ($party->address)<dt>{{ __('العنوان') }}</dt><dd>{{ \App\Support\NationalAddress::line($party->address) }}</dd>@endif
                 @foreach ($party->paymentMethods->take(2) as $pm)<dt>{{ $pm->typeLabel() }}</dt><dd dir="ltr">{{ $pm->line() ?: '—' }}</dd>@endforeach
             </dl>

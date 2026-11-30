@@ -3,6 +3,7 @@ window.__ = (s) => (window.I18N && window.I18N[s]) || s;
 import './datepicker.js';
 import './logo-editor.js';
 import './address-map.js';
+import './geo-picker.js';
 import './prefs-format.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
@@ -265,10 +266,17 @@ const picker = (() => {
                         <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
                         <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr data-geo-row><label class="label" for="pk-short">${__('العنوان المختصر')}</label>
+                            <div class="flex flex-wrap gap-2"><input id="pk-short" name="short_address" class="input min-w-0 flex-1 basis-36 font-mono uppercase tracking-wider" dir="ltr" maxlength="8" placeholder="ABCD1234" autocomplete="off">
+                            ${window.GeoPick?.enabled ? `<button type="button" class="btn btn-ghost shrink-0" data-geo-fetch>${__('جلب الموقع')}</button><button type="button" class="btn btn-ghost shrink-0" data-geo-map>${__('من الخريطة')}</button>` : ''}</div>
+                            <p class="pk-err" data-err="primary.short_address"></p><input type="hidden" name="region"><input type="hidden" name="lat"><input type="hidden" name="lng"></div>
                         <div data-pk-addr><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
                         <div data-pk-addr><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
                         <div data-pk-addr><label class="label" for="pk-street">${__('الشارع')}</label><input id="pk-street" name="street" class="input"><p class="pk-err" data-err="primary.street"></p></div>
-                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف أو رابط الموقع')}</label><input id="pk-details" name="details" class="input" placeholder="${__('بجانب…، أو رابط خرائط Google')}"><p class="pk-err" data-err="primary.details"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-bld">${__('رقم المبنى')}</label><input id="pk-bld" name="building" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20"><p class="pk-err" data-err="primary.building"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-add">${__('الرقم الإضافي')}</label><input id="pk-add" name="additional_number" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4"><p class="pk-err" data-err="primary.additional_number"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-zip">${__('الرمز البريدي')}</label><input id="pk-zip" name="postal_code" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5"><p class="pk-err" data-err="primary.postal_code"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف المبنى')}</label><input id="pk-details" name="details" class="input" maxlength="255" placeholder="${__('مثال: عمارة بيضاء، الدور الثاني')}"><p class="pk-err" data-err="primary.details"></p></div>
                         <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
                     </div>
                 </details>
@@ -450,7 +458,7 @@ const picker = (() => {
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
                 body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: v('phone'), vat_number: co ? v('vat_number') : null,
                     email: v('email'), notes: v('notes'), national_id: co ? null : v('national_id'), cr_number: co ? v('cr_number') : null,
-                    move_phone: move, ...(editId ? {} : { primary: { city: v('city'), district: v('district'), street: v('street'), details: v('details') } }) }),
+                    move_phone: move, ...(editId ? {} : { primary: Object.fromEntries(['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'].map((k) => [k, v(k)])) }) }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) {

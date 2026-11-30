@@ -366,6 +366,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
     Route::post('/parties/by-vat', [PartyController::class, 'byVat'])->middleware('throttle:30,1')->name('parties.by-vat');
     Route::post('/parties/quick', [PartyController::class, 'quick'])->middleware('throttle:30,1')->name('parties.quick');
+    Route::get('/parties/address-lookup', [PartyController::class, 'addressLookup'])->middleware('throttle:60,1')->name('parties.address-lookup');
     Route::get('/parties/{party:id}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
     Route::put('/parties/{party:id}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');
     Route::get('/parties/{party}', [PartyController::class, 'show'])->name('parties.show');

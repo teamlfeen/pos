@@ -57,7 +57,7 @@
                 @php $mainPm = $party->paymentMethods->first(); @endphp
                 @if ($mainPm)<div class="truncate text-slate-500" title="{{ $mainPm->typeLabel() }} {{ $mainPm->line() }}">{{ $mainPm->typeLabel() }}@if ($mainPm->line()): <span dir="ltr" class="tabular-nums">{{ $mainPm->line() }}</span>@endif</div>@endif
                 @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
-                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>@endif
+                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}@if ($mainAddr->lat !== null) · <a href="https://www.google.com/maps?q={{ $mainAddr->lat }},{{ $mainAddr->lng }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
                 @php $natLine = \App\Support\NationalAddress::line($party->address); $geo = $party->address['lat'] ?? null ? $party->address['lat'].','.$party->address['lng'] : null; @endphp
                 @if ($natLine !== '')<div class="truncate text-slate-500" title="{{ __('العنوان الوطني') }}: {{ $natLine }}">{{ __('العنوان الوطني') }}: {{ $natLine }}@if ($geo) · <a href="https://www.google.com/maps?q={{ $geo }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
                 @php $cfShown = collect(['customer' => $party->is_customer, 'supplier' => $party->is_supplier])->filter()->keys()->flatMap(fn ($e) => \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $e), $party->custom_fields))->all(); @endphp
@@ -291,7 +291,7 @@
                                     <div class="min-w-0 flex-1 truncate font-semibold">{{ $a->label }}</div>
                                     @if ($a->is_default)<span class="badge">{{ __('الافتراضي') }}</span>@endif
                                 </div>
-                                <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $a->line() ?: __('بدون تفاصيل عنوان') }}</div>
+                                <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $a->line() ?: __('بدون تفاصيل عنوان') }}@if ($a->lat !== null) · <a href="https://www.google.com/maps?q={{ $a->lat }},{{ $a->lng }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"><x-pin /> {{ __('الخريطة') }}</a>@endif</div>
                                 @if ($a->contact_name || $a->phone)
                                     <div class="mt-1 text-xs text-slate-500">{{ $a->contact_name }}{{ $a->contact_name && $a->phone ? ' · ' : '' }}@if ($a->phone)<a href="tel:{{ $a->phone }}" dir="ltr" class="tabular-nums hover:underline">{{ $a->phone }}</a>@endif</div>
                                 @endif
@@ -378,10 +378,7 @@
         <x-form-dialog :id="'dlg-'.$aKind" :label="$aOne" :action="route('parties.addresses.store', $party)" wide>
             <input type="hidden" name="kind" value="{{ $aKind }}">
             <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-label">{{ $aKind === 'branch' ? __('اسم الفرع') : __('التسمية') }}</label><input id="ad-{{ $aKind }}-label" name="label" class="input" required maxlength="100" placeholder="{{ $aKind === 'branch' ? __('فرع جدة، المستودع الرئيسي…') : __('المنزل، العمل، المستودع…') }}"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-city">{{ __('المدينة') }}</label><input id="ad-{{ $aKind }}-city" name="city" class="input"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-dist">{{ __('الحي') }}</label><input id="ad-{{ $aKind }}-dist" name="district" class="input"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-street">{{ __('الشارع') }}</label><input id="ad-{{ $aKind }}-street" name="street" class="input"></div>
-            <div class="grid grid-cols-2 gap-2"><div><label class="label" for="ad-{{ $aKind }}-bld">{{ __('المبنى') }}</label><input id="ad-{{ $aKind }}-bld" name="building" class="input" dir="ltr"></div><div><label class="label" for="ad-{{ $aKind }}-zip">{{ __('الرمز البريدي') }}</label><input id="ad-{{ $aKind }}-zip" name="postal_code" class="input" dir="ltr" inputmode="numeric" maxlength="5"></div></div>
+            @include('partials.geo-address', ['id' => 'ad-'.$aKind, 'prefix' => ''])
             <div><label class="label" for="ad-{{ $aKind }}-contact">{{ $aKind === 'branch' ? __('مسؤول التواصل') : __('اسم المستلم') }}</label><input id="ad-{{ $aKind }}-contact" name="contact_name" class="input"></div>
             <div><label class="label" for="ad-{{ $aKind }}-phone">{{ __('الجوال') }}</label><input id="ad-{{ $aKind }}-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
             <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-details">{{ __('وصف أو رابط الموقع') }}</label><input id="ad-{{ $aKind }}-details" name="details" class="input" maxlength="255" placeholder="{{ __('بجوار…، أو رابط خرائط Google') }}"></div>

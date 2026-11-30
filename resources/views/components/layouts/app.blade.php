@@ -20,6 +20,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- مفتاح خرائط Google للمتصفح (نافذة الموقع في عناوين العملاء، resources/js/geo-picker.js) --}}
+    @if ($mapsKey = \App\Support\GoogleMaps::key())<meta name="maps-key" content="{{ $mapsKey }}">@endif
     {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
     @php $storeName = auth()->user()?->establishment?->displayBrand() ?? config('app.name'); @endphp
     <title>{{ $storeName }}</title>

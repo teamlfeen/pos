@@ -24,11 +24,9 @@
 
     <div class="fd-sec">{{ __('عنوان التوصيل') }}</div>
     <div class="sm:col-span-2"><label class="label" for="cd-a-label">{{ __('التسمية') }}</label><input id="cd-a-label" name="primary[label]" class="input" placeholder="{{ __('البيت، العمل، المستودع…') }}" list="cd-a-labels"><datalist id="cd-a-labels"><option value="{{ __('البيت') }}"><option value="{{ __('العمل') }}"><option value="{{ __('المستودع') }}"></datalist></div>
-    <div><label class="label" for="cd-a-city">{{ __('المدينة') }}</label><input id="cd-a-city" name="primary[city]" class="input"></div>
-    <div><label class="label" for="cd-a-dist">{{ __('الحي') }}</label><input id="cd-a-dist" name="primary[district]" class="input"></div>
-    <div><label class="label" for="cd-a-street">{{ __('الشارع') }}</label><input id="cd-a-street" name="primary[street]" class="input"></div>
+    @include('partials.geo-address', ['id' => 'cd-a', 'prefix' => 'primary'])
     <div><label class="label" for="cd-a-phone">{{ __('جوال المستلم') }}</label><input id="cd-a-phone" name="primary[phone]" class="input" dir="ltr" inputmode="tel" placeholder="{{ __('جوال العميل نفسه') }}"></div>
-    <div class="sm:col-span-2"><label class="label" for="cd-a-details">{{ __('وصف أو رابط الموقع') }}</label><input id="cd-a-details" name="primary[details]" class="input" placeholder="{{ __('بجانب…، أو رابط خرائط Google') }}"></div>
+    <div><label class="label" for="cd-a-details">{{ __('وصف المبنى') }}</label><input id="cd-a-details" name="primary[details]" class="input" maxlength="255" placeholder="{{ __('مثال: عمارة بيضاء، الدور الثاني') }}"></div>
     <p class="text-xs text-slate-500 sm:col-span-2">{{ __('هذا العنوان الافتراضي. للعميل أكثر من عنوان؟ أضفها من صفحته ← تبويب «العناوين»، ويمكنك الاختيار منها في أمر البيع.') }}</p>
 
     <div class="fd-sec">{{ __('الآجل والأسعار') }}</div>
