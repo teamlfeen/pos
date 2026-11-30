@@ -43,11 +43,14 @@
                 <p class="mt-1 text-sm text-slate-500">{{ __('رقم الشحنة') }} <bdi class="font-mono font-semibold" dir="ltr">{{ $order->awb }}</bdi>@if ($u = $order->trackingUrl()) · <a class="underline" href="{{ $u }}" target="_blank" rel="noopener">{{ __('تتبّعها لدى الشركة') }}</a>@endif</p>
             @elseif ($order->status === 'out_for_delivery' && $order->arrived_at)<p class="mt-3 text-sm font-semibold">🛵 {{ __('وصل المندوب إلى موقعك — جهّز المبلغ (نقد أو شبكة).') }}</p>
             @elseif ($order->status === 'out_for_delivery')<p class="mt-3 text-sm font-semibold">{{ __('طلبك مع المندوب في الطريق إليك.') }}@if ($order->eta_minutes && $order->out_at) {{ __('يصل تقريبًا :time', ['time' => $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('g:i')]) }} {{ $order->out_at->copy()->addMinutes($order->eta_minutes)->timezone('Asia/Riyadh')->format('A') === 'AM' ? __('ص') : __('م') }}.@endif</p>
+            @elseif ($order->status === 'pending_payment')<p class="mt-3 text-sm text-slate-500">{{ __('لم يكتمل الدفع بعد، ولا يصل طلبك إلى المتجر حتى تدفع.') }}</p>
+                <a href="{{ \App\Support\StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-primary mt-3 w-full" data-pay-link>{{ __('أكمل الدفع') }}</a>
+            @elseif ($order->status === 'unpaid')<p class="mt-3 text-sm text-slate-500">{{ __('انتهت مهلة الدفع فأُغلق الطلب. يمكنك الطلب من جديد.') }}</p>
             @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">{{ __('أُلغي الطلب') }} — {{ $order->cancel_reason }}</p>
             @else<p class="mt-3 text-sm text-slate-500">{{ __('شكرًا لك! تم التسليم.') }}</p>@endif
         </div>
 
-        @if ($order->status !== 'cancelled')
+        @if (! in_array($order->status, ['cancelled', ...OnlineOrder::UNPAID], true))
             <ol class="card space-y-0 !py-3">
                 @foreach ($steps as $n => [$key, $label, $at])
                     @php $on = $reached !== false && $n <= $reached; @endphp
@@ -72,7 +75,7 @@
         @endif
 
         <div class="card">
-            <div class="mb-2 flex justify-between text-sm"><b>{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</b><span class="text-slate-500">{{ __('الدفع عند الاستلام') }}</span></div>
+            <div class="mb-2 flex justify-between text-sm"><b>{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</b><span class="text-slate-500" data-pay-method>{{ $order->paymentLabel() }}@if ($order->paid_online && $order->payment_method) · <span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ __('مدفوع') }}</span>@endif</span></div>
             @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> {{ __('موقعك المحدد') }}</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</div>
                 @if ($order->pickup_split)<div class="mb-2 text-xs text-amber-700 dark:text-amber-400" data-pickup-split>{{ __('نجهّز طلبك من أكثر من فرع، ثم تستلمه من :branch — قد يتأخر التجهيز قليلًا.', ['branch' => $pickBranch->name]) }}</div>@endif
                 <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif

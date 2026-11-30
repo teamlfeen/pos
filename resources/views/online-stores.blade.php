@@ -9,6 +9,9 @@
     <x-slot:actions>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('الطلبات') }}</a>
         @php $alertsWaiting = \App\Models\StockAlert::whereIn('online_store_id', $stores->pluck('id'))->whereNull('notified_at')->count(); @endphp
+        @if ($stores->contains(fn ($s) => \App\Support\Addons::storeOn($s, 'store_online_payment') || \App\Support\Addons::storeOn($s, 'store_bnpl')) || \App\Models\StoreWalletEntry::where('establishment_id', auth()->user()->establishment_id)->exists())
+            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost" data-wallet-link>{{ __('محفظة المدفوعات') }}</a>
+        @endif
         <a href="{{ route('online-stores.stock-alerts') }}" class="btn btn-ghost" data-stock-alerts-link>{{ __('طلبات التنبيه') }}@if ($alertsWaiting) <span class="badge badge-warn tabular-nums">{{ $alertsWaiting }}</span>@endif</a>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>

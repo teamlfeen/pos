@@ -178,6 +178,19 @@ Artisan::command('billing:renew', function () {
 })->purpose('تجديد الاشتراكات والإضافات من البطاقات المحفوظة');
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 
+// مدفوعات المتجر الإلكتروني (TAS-2771): متابعة الدفعات التي لم تعد نتيجتها وإغلاق الطلبات المتروكة بلا دفع، والتسوية الأسبوعية
+Artisan::command('store-payments:reconcile', function (\App\Services\StorePayments $payments) {
+    $this->info('الطلبات المتابعة: '.$payments->reconcile());
+})->purpose('متابعة دفعات طلبات المتجر الإلكتروني');
+Schedule::command('store-payments:reconcile')->everyFiveMinutes()->withoutOverlapping();
+Artisan::command('store-payouts:prepare {--force : بلا انتظار يوم التسوية}', function (\App\Services\StorePayments $payments) {
+    if (! $this->option('force') && ! \App\Services\StorePayments::payoutDay()) {
+        return $this->line('ليس يوم التسوية.');
+    }
+    $this->info('التسويات المنشأة: '.$payments->preparePayouts());
+})->purpose('إنشاء تسويات مدفوعات المتاجر المستحقة');
+Schedule::command('store-payouts:prepare')->dailyAt('06:00')->timezone(config('app.display_timezone'));
+
 // البريد (TAS-2689): جلب الرسائل الواردة لكل حساب مفعّل الاستقبال وربطها بالسلاسل والعملاء والموردين
 Artisan::command('mail:sync', function (\App\Mailbox\InboxSync $inbox) {
     foreach ($inbox->syncAll() as $id => $n) {

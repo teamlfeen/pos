@@ -20,17 +20,23 @@ class OnlineOrder extends Model
         'out_for_delivery' => 'مع المندوب',
         'completed' => 'مكتمل',
         'cancelled' => 'ملغي',
+        'pending_payment' => 'بانتظار الدفع', // لا يصل التاجر حتى يتأكد الدفع الإلكتروني (TAS-2771)
+        'unpaid' => 'لم يكتمل الدفع',
     ];
 
     public const TONES = [
         'new' => 'badge badge-warn', 'accepted' => 'badge', 'ready' => 'badge badge-good',
         'out_for_delivery' => 'badge', 'completed' => 'badge badge-good', 'cancelled' => 'badge badge-bad',
+        'pending_payment' => 'badge badge-warn', 'unpaid' => 'badge',
     ];
 
     public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل'];
 
     /** الحالات اللي تحجز المخزون (مقبولة وما انفوترت) */
     public const HOLDING = ['accepted', 'ready', 'out_for_delivery'];
+
+    /** طلبات لم يكتمل دفعها الإلكتروني: لا تظهر للتاجر ولا في التقارير */
+    public const UNPAID = ['pending_payment', 'unpaid'];
 
     protected $guarded = ['id'];
 
@@ -136,6 +142,17 @@ class OnlineOrder extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);
+    }
+
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(OnlinePayment::class, 'online_payment_id');
+    }
+
+    /** طريقة الدفع للعرض: عند الاستلام، أو الإلكترونية (البطاقات البنكية، تابي، تمارا) */
+    public function paymentLabel(): string
+    {
+        return $this->payment_method ? __(\App\Services\StorePayments::METHODS[$this->payment_method][0] ?? $this->payment_method) : __('الدفع عند الاستلام');
     }
 
     public function invoice(): BelongsTo

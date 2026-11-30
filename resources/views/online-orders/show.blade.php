@@ -22,7 +22,7 @@
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ $order->statusLabel() }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">{{ __('متأخر عن مدة المنطقة') }}</span>@endif
                     <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
                     @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
-                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}">{{ $order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : __('الدفع عند الاستلام') }}</span>
+                    <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : __('الدفع عند الاستلام')) }}</span>
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>

@@ -1,8 +1,10 @@
 {{-- متجر إضافات المتجر الإلكتروني (TAS-2741): بطاقة لكل إضافة بسعرها وتفعيلها لهذا المتجر، وشركات الشحن تحت إضافتها --}}
 @php
     use App\Shipping\Carriers;
+    use App\Services\StorePayments;
     $f = fn ($v) => number_format((float) $v, 2);
     $shippingOn = in_array('store_shipping', $enabled, true);
+    $payOn = array_values(array_filter(array_keys(StorePayments::METHODS), fn ($m) => in_array(StorePayments::METHODS[$m][1], $enabled, true)));
 @endphp
 <x-layouts.app :title="__('إضافات المتجر').' — '.$store->name" :subtitle="__('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')">
     <x-slot:actions>
@@ -123,6 +125,80 @@
                     : code === 'test' ? @js(__('بلا اتصال خارجي: بوليصة برقم تجريبي، والتتبع يتقدم مرحلة مع كل تحديث.'))
                     : editing ? @js(__('الحقول تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.')) : @js(__('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة.'));
             }
+        </script>
+    @endif
+    @if ($payOn)
+        <section class="mt-6" data-store-payments>
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-bold">{{ __('الدفع الإلكتروني') }}</h2>
+                <span class="text-sm text-slate-500">{{ __('حساب المنصة: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك أسبوعيًا. حسابك الخاص: تصلك المبالغ مباشرة من المزود.') }}</span>
+                <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات') }}</a>
+            </div>
+            <div class="card overflow-x-auto p-0">
+                <table class="table">
+                    <thead><tr><th>{{ __('الطريقة') }}</th><th>{{ __('الحساب') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach ($payOn as $m)
+                            @php
+                                $ps = StorePayments::setting($store, $m);
+                                $ready = $payments->ready($store, $m);
+                                $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? false, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
+                            @endphp
+                            <tr data-pay-row="{{ $m }}">
+                                <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m]])</div></td>
+                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</td>
+                                <td class="whitespace-nowrap">
+                                    @if (! ($ps['on'] ?? true))<span class="badge">{{ __('متوقفة') }}</span>
+                                    @elseif ($ready)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
+                                    @else<span class="badge badge-bad">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('بيانات الحساب ناقصة') : __('لم تفعّلها المنصة بعد') }}</span>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap text-end text-sm">@if ($isOwner)<button type="button" class="underline" onclick="openForm('dlg-pay', {{ json_encode($vals) }}, '{{ route('online-stores.payments.update', [$store, $m]) }}')">{{ __('إعداد') }}</button>@endif</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">{{ __('تظهر للعميل باسم «البطاقات البنكية» برموز الشبكات، و«قسّمها على دفعات» لتابي وتمارا. الطلب لا يصلك حتى يتأكد الدفع، والفاتورة تُصدر بطريقة الدفع الإلكترونية.') }}</p>
+        </section>
+
+        <x-form-dialog id="dlg-pay" :label="__('طريقة الدفع')" :action="route('online-stores.payments.update', [$store, 'card'])">
+            <input type="hidden" name="pay_method" data-on-open onchange="payUi(this.form)">
+            <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" checked> {{ __('متاحة للعميل') }}</label>
+            </div>
+            <div class="sm:col-span-2"><span class="label">{{ __('الحساب الذي تدخل فيه المبالغ') }}</span>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="platform" class="mt-1" checked onchange="payUi(this.form)"><span><b>{{ __('حساب المنصة') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تعاقد منك: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك في دورة التسوية بعد خصم الرسوم.') }}</span></span></label>
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="radio" name="mode" value="own" class="mt-1" onchange="payUi(this.form)"><span><b>{{ __('حسابي الخاص') }}</b><span class="block text-xs text-slate-500">{{ __('اربط حسابك لدى المزود فتصلك المبالغ منه مباشرة.') }}</span></span></label>
+                </div>
+            </div>
+            <div data-own class="contents">
+                <div class="fd-sec">{{ __('بيانات الحساب') }}</div>
+                <div data-for="card"><label class="label" for="pay-token">{{ __('رمز الوصول (Access Token)') }}</label><input id="pay-token" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="card"><label class="label" for="pay-wh">{{ __('مفتاح الإشعارات (Webhook Secret)') }}</label><input id="pay-wh" name="webhook_secret" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="card"><label class="label" for="pay-e-mada">{{ __('معرّف مدى (Entity ID)') }}</label><input id="pay-e-mada" name="entities[mada]" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="card"><label class="label" for="pay-e-card">{{ __('معرّف فيزا وماستركارد') }}</label><input id="pay-e-card" name="entities[card]" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="card"><label class="label" for="pay-e-ap">{{ __('معرّف Apple Pay') }}</label><input id="pay-e-ap" name="entities[applepay]" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="tabby"><label class="label" for="pay-tb-sk">{{ __('المفتاح السري (Secret Key)') }}</label><input id="pay-tb-sk" name="secret_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="tabby"><label class="label" for="pay-tb-pk">{{ __('المفتاح العام (Public Key)') }}</label><input id="pay-tb-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="tabby"><label class="label" for="pay-tb-mc">{{ __('رمز التاجر (Merchant Code)') }}</label><input id="pay-tb-mc" name="merchant_code" class="input" dir="ltr" maxlength="600"></div>
+                <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="live" value="0"><input type="checkbox" name="live" value="1"> {{ __('الحساب الحقيقي (أوقفه لبيئة التجربة لدى المزود)') }}</label>
+                <p class="text-xs text-slate-500 sm:col-span-2" data-for="card">{{ __('رابط الإشعارات في لوحة البوابة:') }} <bdi dir="ltr" class="break-all font-mono">{{ route('payments.store-webhook', $store) }}</bdi></p>
+                <p class="text-xs text-slate-500 sm:col-span-2" data-for="tabby tamara">{{ __('الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.') }}</p>
+            </div>
+        </x-form-dialog>
+        <script>
+            function payUi(form) {
+                const m = form.pay_method.value, own = form.querySelector('[name=mode]:checked')?.value === 'own';
+                form.action = form.action.replace(/\/payments\/[a-z]+$/, '/payments/' + m);
+                form.querySelector('[data-own]').hidden = !own;
+                form.querySelector('[data-own]').style.display = own ? '' : 'none';
+                form.querySelectorAll('[data-for]').forEach(d => { const on = d.dataset.for.split(' ').includes(m); d.hidden = !on; d.querySelectorAll('input').forEach(i => i.disabled = !on); });
+            }
+            document.querySelectorAll('#dlg-pay [name=mode]').forEach(r => r.addEventListener('change', () => payUi(r.form)));
         </script>
     @endif
 </x-layouts.app>

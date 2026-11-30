@@ -32,7 +32,7 @@ class SubscriptionController extends Controller
             'methods' => $gateway->enabled() ? $gateway->methods() : [],
             'card' => PaymentCard::query()->where('establishment_id', $est->id)->latest('id')->first(),
             // المحاولات التي فُتحت صفحتها ولم يُدخل فيها شيء لا تهم المالك (تبقى في سجل المشرف)
-            'online' => OnlinePayment::query()->where('establishment_id', $est->id)->whereNotIn('status', ['initiated', 'expired'])->with('plan')->latest('id')->limit(12)->get(),
+            'online' => OnlinePayment::query()->where('establishment_id', $est->id)->where('purpose', '!=', 'store_order')->whereNotIn('status', ['initiated', 'expired'])->with('plan')->latest('id')->limit(12)->get(),
         ]);
     }
 

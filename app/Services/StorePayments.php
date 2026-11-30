@@ -1,0 +1,487 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\FinancialAccount;
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\PlatformSetting;
+use App\Models\StorePayout;
+use App\Models\StoreWalletEntry;
+use App\Models\User;
+use App\Payments\Bnpl;
+use App\Payments\GatewayException;
+use App\Payments\HyperPay;
+use App\Support\Addons;
+use App\Support\StoreDomain;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * الدفع الإلكتروني في المتجر الإلكتروني (TAS-2771): البطاقات البنكية (HyperPay) وتابي وتمارا،
+ * بحساب المنصة (المبالغ في محفظة مدفوعات المنشأة ثم تسوية دورية) أو بحساب المتجر الخاص (المبالغ له مباشرة).
+ * الطلب ينتظر الدفع (pending_payment) ولا يصل التاجر حتى يتأكد الدفع من الخادم.
+ */
+class StorePayments
+{
+    /** طريقة الدفع => [الاسم للعميل، الإضافة التي تتيحها] */
+    public const METHODS = ['card' => ['البطاقات البنكية', 'store_online_payment'], 'tabby' => ['تابي', 'store_bnpl'], 'tamara' => ['تمارا', 'store_bnpl']];
+
+    /** الطلب المتروك بلا دفع يُغلق بعد هذه المدة (صفحة HyperPay تنتهي بعد 30 دقيقة) */
+    public const EXPIRE_MINUTES = 40;
+
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0];
+
+    public function __construct(private readonly HyperPay $hyperpay) {}
+
+    /** إعداد المنصة: العمولات ومدة الحجز ويوم التسوية ومفاتيح تابي وتمارا (مشفّرة) */
+    public static function platform(): array
+    {
+        $s = PlatformSetting::get('store_payments') + self::DEFAULTS;
+        foreach (['tabby', 'tamara'] as $p) {
+            $s[$p] = array_map(fn ($v) => is_string($v) && str_starts_with($v, 'enc:') ? rescue(fn () => Crypt::decryptString(substr($v, 4)), null, false) : $v, (array) ($s[$p] ?? []));
+        }
+
+        return $s;
+    }
+
+    /** إعداد طريقة في متجر: on، وmode (platform|own)، ومفاتيح الحساب الخاص */
+    public static function setting(OnlineStore $store, string $method): array
+    {
+        return (((array) ($store->payment_settings ?? []))[$method] ?? []) + ['on' => true, 'mode' => 'platform'];
+    }
+
+    /** الطرق المتاحة للعميل الآن في هذا المتجر @return list<string> */
+    public function methods(OnlineStore $store): array
+    {
+        return array_values(array_filter(array_keys(self::METHODS), fn ($m) => Addons::storeOn($store, self::METHODS[$m][1])
+            && (self::setting($store, $m)['on'] ?? true) && $this->ready($store, $m)));
+    }
+
+    /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */
+    public function ready(OnlineStore $store, string $method): bool
+    {
+        return $method === 'card' ? $this->gateway($store)->enabled() : $this->bnpl($store, $method)->configured();
+    }
+
+    public function gateway(OnlineStore $store): HyperPay
+    {
+        $s = self::setting($store, 'card');
+
+        return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => ! empty($s['live'])]) : $this->hyperpay;
+    }
+
+    public function bnpl(OnlineStore $store, string $provider): Bnpl
+    {
+        $s = self::setting($store, $provider);
+
+        return Bnpl::make($provider, ($s['mode'] ?? 'platform') === 'own' ? $s : (self::platform()[$provider] ?? []));
+    }
+
+    /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر @return list<string> */
+    public function cardBrands(OnlineStore $store): array
+    {
+        return $this->gateway($store)->methods();
+    }
+
+    /**
+     * يبدأ دفعة للطلب: البطاقات تهيّئ صفحة HyperPay بوسيلتها، وتابي وتمارا تنشئ جلسة ويُحوَّل العميل إلى رابطها.
+     *
+     * @throws GatewayException|ValidationException
+     */
+    public function start(OnlineOrder $order, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
+    {
+        $store = $order->store;
+        if ($order->status !== 'pending_payment') {
+            throw ValidationException::withMessages(['order' => __('هذا الطلب لا ينتظر الدفع.')]);
+        }
+        if (! in_array($method, $this->methods($store), true)) {
+            throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
+        }
+        if ($method === 'card') {
+            $brand = in_array($brand, $this->cardBrands($store), true) ? $brand : ($this->cardBrands($store)[0] ?? 'card');
+        }
+        $s = self::setting($store, $method);
+        $payment = OnlinePayment::create([
+            'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
+            'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
+            'method' => $method === 'card' ? $brand : $method, 'amount' => $order->total, 'currency' => config('hyperpay.currency'),
+            'merchant_reference' => 'SBS'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'store',
+        ]);
+        $order->update(['payment_method' => $method, 'online_payment_id' => $payment->id]);
+
+        try {
+            if ($method === 'card') {
+                $checkout = $this->gateway($store)->prepareCheckout($payment, $this->cardCustomer($order, $ip));
+                $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity'], 'entity_id' => $checkout['entity']]);
+            } else {
+                [$id, $url] = $this->bnpl($store, $method)->start($payment, $this->bnplOrder($order, $payment));
+                $payment->update(['gateway_id' => $id, 'redirect_url' => $url]);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+            $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+            throw $e instanceof GatewayException ? $e : new GatewayException($e->getMessage());
+        }
+
+        return $payment;
+    }
+
+    /** نتيجة البطاقة من الخادم (صفحة الرجوع أو المتابعة)، كما في دفع الاشتراك */
+    public function verify(OnlinePayment $payment, ?string $bnplId = null): OnlinePayment
+    {
+        if ($payment->isFinal()) {
+            return $payment;
+        }
+        $store = $payment->order?->store;
+        if (! $store) {
+            return $payment;
+        }
+        if ($payment->provider !== 'hyperpay') {
+            try {
+                $r = $this->bnpl($store, $payment->provider)->confirm($payment, $bnplId);
+            } catch (\Throwable $e) {
+                report($e);
+
+                return $payment;
+            }
+            if ($r['status'] === 'paid' && $r['amount'] !== null && abs($r['amount'] - (float) $payment->amount) > 0.005) {
+                $r = ['status' => 'failed', 'message' => 'Amount mismatch'] + $r;
+            }
+
+            return $this->apply($payment, $r['status'], ['gateway_id' => $r['id'] ?? $payment->gateway_id, 'result_message' => $r['message'] ? Str::limit($r['message'], 250) : null]);
+        }
+        if (! $payment->checkout_id) {
+            return $payment;
+        }
+        $gw = $this->gateway($store);
+        try {
+            $data = $gw->checkoutStatus($payment);
+            if (str_starts_with((string) data_get($data, 'result.code'), '200.300.404')) {
+                $charge = $gw->findCharge($payment);
+                $code = (string) data_get($charge, 'result.code', '');
+                if ($charge === null || HyperPay::classify($code) === 'pending') {
+                    return $payment;
+                }
+                if (str_starts_with($code, '700.400.580')) {
+                    return $this->apply($payment, 'expired', ['result_code' => '700.400.580']);
+                }
+                $data = $charge;
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $payment;
+        }
+
+        return $this->completeCard($payment, $data);
+    }
+
+    /** نتيجة HyperPay (من الرجوع أو الـ webhook) بعد مطابقة المبلغ والعملة والمرجع */
+    public function completeCard(OnlinePayment $payment, array $data): OnlinePayment
+    {
+        $code = (string) data_get($data, 'result.code', '');
+        $status = HyperPay::classify($code);
+        $amount = data_get($data, 'amount');
+        $ref = data_get($data, 'merchantTransactionId');
+        if ($status === 'paid' && ($amount === null || abs((float) $amount - (float) $payment->amount) > 0.005 || ($ref !== null && $ref !== $payment->merchant_reference)
+            || (($cur = data_get($data, 'currency')) !== null && strtoupper((string) $cur) !== strtoupper($payment->currency)))) {
+            Log::warning('Store payment: mismatched HyperPay result', ['payment' => $payment->id, 'amount' => $amount, 'ref' => $ref]);
+            $status = 'failed';
+        }
+        if ($status === 'pending' && $payment->status === 'initiated' && ! data_get($data, 'id')) {
+            return $payment;
+        }
+
+        return $this->apply($payment, $status, [
+            'result_code' => Str::limit($code, 20, ''), 'result_message' => Str::limit((string) data_get($data, 'result.description', ''), 250),
+            'gateway_id' => data_get($data, 'id', $payment->gateway_id), 'brand' => data_get($data, 'paymentBrand', $payment->brand),
+            'last4' => data_get($data, 'card.last4Digits', $payment->last4),
+        ]);
+    }
+
+    /** يطبّق النتيجة مرة واحدة: المدفوعة تفتح الطلب للتاجر وتدخل المحفظة (وضع المنصة) */
+    private function apply(OnlinePayment $payment, string $status, array $fields): OnlinePayment
+    {
+        return DB::transaction(function () use ($payment, $status, $fields) {
+            $p = OnlinePayment::whereKey($payment->id)->lockForUpdate()->first();
+            if ($p->isFinal()) {
+                return $p;
+            }
+            $p->fill(array_filter($fields, fn ($v) => $v !== null) + ['status' => $status]);
+            if ($status !== 'paid') {
+                $p->save();
+
+                return $p;
+            }
+            $order = OnlineOrder::whereKey($p->online_order_id)->lockForUpdate()->first();
+            $p->paid_at = now();
+            if ($p->mode === 'platform') {
+                $p->fee = self::feeFor($p->provider, (float) $p->amount);
+            }
+            $p->save();
+            if (! in_array($order->status, OnlineOrder::UNPAID, true)) {
+                // دُفع مرتين (صفحتان مفتوحتان) أو بعد إلغاء الطلب: تُسترد هذه الدفعة
+                $p->update(['fee' => 0]);
+                DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لطلب '.$order->number.' '.__(OnlineOrder::STATUSES[$order->status])));
+
+                return $p;
+            }
+            // «لم يكتمل الدفع» ثم وصلت الدفعة متأخرة: يعود الطلب جديدًا ويُراجع المخزون عند قبوله كباقي الطلبات
+            $order->update(['status' => 'new', 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
+            if ($p->mode === 'platform') {
+                $label = self::label($p).' — '.$order->number;
+                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $order->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label]);
+                if ((float) $p->fee > 0) {
+                    StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $order->id, 'kind' => 'fee', 'amount' => -$p->fee, 'description' => $label]);
+                }
+            }
+
+            return $p;
+        });
+    }
+
+    public static function feeFor(string $provider, float $amount): float
+    {
+        $s = self::platform();
+
+        return $provider === 'hyperpay'
+            ? round($amount * (float) $s['card_fee_percent'] / 100 + (float) $s['card_fee_fixed'], 2)
+            : round($amount * (float) $s['bnpl_fee_percent'] / 100, 2);
+    }
+
+    /** اسم الطريقة كما يراه العميل والتاجر (بلا اسم مزود البطاقات) */
+    public static function label(OnlinePayment $p): string
+    {
+        return $p->provider === 'hyperpay' ? 'البطاقات البنكية'.($p->brand ? ' ('.$p->brand.')' : '') : (Bnpl::NAMES[$p->provider] ?? $p->provider);
+    }
+
+    /** الطلب اكتمل وفوتر: مبالغه في المحفظة تصير متاحة بعد مدة الحجز */
+    public function released(OnlineOrder $order): void
+    {
+        StoreWalletEntry::where('online_order_id', $order->id)->whereNull('available_at')->update(['available_at' => now()->addDays((int) self::platform()['hold_days'])]);
+    }
+
+    /** الحساب المالي الذي تُسجَّل فيه دفعة الفاتورة: الوسيط لمدفوعات المنصة، أو حساب مستحقات المزود للحساب الخاص */
+    public static function account(OnlinePayment $p): FinancialAccount
+    {
+        [$key, $type, $name] = match (true) {
+            $p->mode === 'platform' => ['store_wallet', 'wallet', 'محفظة مدفوعات المتجر الإلكتروني'],
+            $p->provider === 'hyperpay' => ['store_card', 'wallet', 'مستحقات بوابة الدفع — المتجر الإلكتروني'],
+            default => ['store_'.$p->provider, 'bnpl', Bnpl::NAMES[$p->provider] ?? $p->provider],
+        };
+
+        return FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => $key], ['type' => $type, 'name' => $name, 'is_active' => true, 'all_branches' => true]);
+    }
+
+    /** دفعة فاتورة الطلب المدفوع في المتجر */
+    public static function invoicePayment(OnlineOrder $order): ?array
+    {
+        $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
+        if (! $p || $p->status !== 'paid') {
+            return null;
+        }
+
+        return ['method' => 'transfer', 'amount' => (float) $order->total, 'financial_account_id' => self::account($p)->id, 'reference' => Str::limit(self::label($p).' '.$p->merchant_reference, 100, '')];
+    }
+
+    /** إلغاء طلب مدفوع: يُسترد المبلغ من المزود، وتُعكس حركته في المحفظة */
+    public function refundOrder(OnlineOrder $order, string $reason): bool
+    {
+        $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
+        if (! $p || $p->status !== 'paid' || (float) $p->refunded_amount >= (float) $p->amount) {
+            return true;
+        }
+
+        return $this->refundPayment($p, (float) $p->amount - (float) $p->refunded_amount, $reason);
+    }
+
+    private function refundPayment(OnlinePayment $p, float $amount, string $reason): bool
+    {
+        $store = $p->order?->store;
+        try {
+            $ok = $store && ($p->provider === 'hyperpay' ? $this->gateway($store)->refund($p, $amount) : $this->bnpl($store, $p->provider)->refund($p, $amount, $reason));
+        } catch (\Throwable $e) {
+            report($e);
+            $ok = false;
+        }
+        if (! $ok) {
+            Log::warning('Store payment refund failed', ['payment' => $p->id]);
+            $p->update(['result_message' => Str::limit('تعذّر الاسترداد آليًا: '.$reason, 250)]);
+
+            return false;
+        }
+        DB::transaction(function () use ($p, $amount, $reason) {
+            $p->update(['refunded_amount' => round((float) $p->refunded_amount + $amount, 2), 'refunded_at' => now()]);
+            $entries = StoreWalletEntry::where('online_payment_id', $p->id)->whereIn('kind', ['payment', 'fee'])->get();
+            if ($entries->isEmpty()) {
+                return;
+            }
+            // العمولة لا تُحتسب على المبلغ المسترد؛ والمبالغ المعلّقة تُفتح مع عكسها فيصير أثرهما صفرًا
+            StoreWalletEntry::whereKey($entries->pluck('id'))->whereNull('available_at')->update(['available_at' => now()]);
+            $ratio = $amount / max(0.01, (float) $p->amount);
+            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'refund', 'amount' => -$amount, 'available_at' => now(), 'description' => Str::limit('استرداد — '.$reason, 160, '')]);
+            if ((float) $p->fee > 0) {
+                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'fee_refund', 'amount' => round((float) $p->fee * $ratio, 2), 'available_at' => now(), 'description' => 'رد رسوم الدفع']);
+            }
+        });
+
+        return true;
+    }
+
+    /**
+     * المتابعة (كل 5 دقائق): الدفعات التي لم تعد نتيجتها تُسأل، والطلب الذي لم يُدفع خلال EXPIRE_MINUTES يُغلق «لم يكتمل الدفع»
+     * ويُعاد حجز العرض، ولا يصل التاجر.
+     */
+    public function reconcile(): int
+    {
+        $n = 0;
+        OnlineOrder::with('store')->where('status', 'pending_payment')->where('created_at', '<=', now()->subMinutes(self::EXPIRE_MINUTES))->orderBy('id')->limit(200)
+            ->each(function (OnlineOrder $order) use (&$n) {
+                $n++;
+                foreach (OnlinePayment::where('online_order_id', $order->id)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
+                    $p = $this->verify($p);
+                    if (! $p->isFinal()) {
+                        $p->update(['status' => 'expired']);
+                    }
+                }
+                DB::transaction(function () use ($order) {
+                    $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+                    if ($o->status === 'pending_payment') {
+                        Promotions::release($o->items()->pluck('promotion_id')->all());
+                        $o->update(['status' => 'unpaid', 'cancelled_at' => now(), 'cancel_reason' => 'لم يكتمل الدفع', 'cancelled_by' => 'customer']);
+                    }
+                });
+            });
+
+        return $n;
+    }
+
+    /** أرصدة المحفظة: المعلّق (طلبات لم تكتمل أو في مدة الحجز)، والمتاح للتسوية، وما حُوّل @return array{pending:float, available:float, paid:float} */
+    public static function balances(int $estId): array
+    {
+        $open = StoreWalletEntry::where('establishment_id', $estId)->whereNull('store_payout_id');
+        $now = now();
+
+        return [
+            'pending' => round((float) (clone $open)->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'), 2),
+            'available' => round((float) (clone $open)->whereNotNull('available_at')->where('available_at', '<=', $now)->sum('amount'), 2),
+            'paid' => round((float) StorePayout::where('establishment_id', $estId)->where('status', 'paid')->sum('net'), 2),
+        ];
+    }
+
+    /** حساب استلام التسويات للمنشأة (حساب بنكي فيه IBAN) */
+    public static function payoutAccount(int $estId): ?FinancialAccount
+    {
+        $id = \App\Models\Establishment::find($estId)?->settings['store_payout_account_id'] ?? null;
+
+        return $id ? FinancialAccount::where('establishment_id', $estId)->where('type', 'bank')->where('is_active', true)->find($id) : null;
+    }
+
+    /**
+     * دورة التسوية (أسبوعيًا في يومها، أو يدويًا من لوحة المنصة): لكل منشأة لها رصيد متاح موجب وحساب استلام، تسوية «مستحقة» بكشف حركاتها.
+     *
+     * @return int عدد التسويات المنشأة
+     */
+    public function preparePayouts(?int $estId = null): int
+    {
+        $n = 0;
+        $ids = StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())
+            ->when($estId, fn ($q) => $q->where('establishment_id', $estId))->distinct()->pluck('establishment_id');
+        foreach ($ids as $id) {
+            $account = self::payoutAccount($id);
+            if (! $account || StorePayout::where('establishment_id', $id)->where('status', 'pending')->exists()) {
+                continue; // بلا حساب استلام، أو تسوية سابقة لم تُنفّذ بعد (تُضم حركاتها الجديدة للدورة التالية)
+            }
+            DB::transaction(function () use ($id, $account, &$n) {
+                $entries = StoreWalletEntry::where('establishment_id', $id)->whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())->lockForUpdate()->get();
+                $net = round((float) $entries->sum('amount'), 2);
+                if ($net <= 0) {
+                    return;
+                }
+                $sum = fn (array $kinds) => round((float) $entries->whereIn('kind', $kinds)->sum('amount'), 2);
+                $payout = StorePayout::create([
+                    'establishment_id' => $id, 'number' => 'PO-'.now()->format('ymd').'-'.str_pad((string) (StorePayout::where('establishment_id', $id)->count() + 1), 3, '0', STR_PAD_LEFT),
+                    'period_from' => $entries->min('created_at'), 'period_to' => now()->toDateString(),
+                    'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'refunds' => -$sum(['refund']), 'net' => $net,
+                    'iban' => $account->iban, 'bank_name' => $account->bank_name, 'holder' => $account->name,
+                ]);
+                StoreWalletEntry::whereKey($entries->pluck('id'))->update(['store_payout_id' => $payout->id]);
+                $n++;
+            });
+        }
+
+        return $n;
+    }
+
+    /** يوم التسوية الأسبوعي (أمر store-payouts:prepare يوميًا، ويعمل في اليوم المحدد فقط) */
+    public static function payoutDay(?Carbon $at = null): bool
+    {
+        return ($at ?? now(config('app.display_timezone')))->dayOfWeek === (int) self::platform()['payout_weekday'];
+    }
+
+    /**
+     * تنفيذ التسوية بعد التحويل البنكي من المنصة: سند تحويل في دفاتر المنشأة من الحساب الوسيط إلى بنكها (الصافي)،
+     * والرسوم مصروفًا على الحساب الوسيط، فيعود رصيده إلى ما لم يُسوَّ بعد.
+     */
+    public function markPaid(StorePayout $payout, string $reference, ?int $adminId = null): StorePayout
+    {
+        return DB::transaction(function () use ($payout, $reference, $adminId) {
+            $p = StorePayout::whereKey($payout->id)->lockForUpdate()->first();
+            if ($p->status !== 'pending') {
+                throw ValidationException::withMessages(['payout' => __('التسوية ليست مستحقة.')]);
+            }
+            $owner = User::where('establishment_id', $p->establishment_id)->where('role', 'owner')->orderBy('id')->first();
+            $bank = self::payoutAccount($p->establishment_id);
+            $transfer = null;
+            if ($owner && $bank) {
+                $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);
+                $transfer = app(AccountTransferService::class)->create([
+                    'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => (float) $p->fees,
+                    'reference' => Str::limit($reference, 60, ''), 'notes' => 'تسوية مدفوعات المتجر الإلكتروني '.$p->number,
+                ], $owner, true);
+            }
+            $p->update(['status' => 'paid', 'reference' => $reference, 'paid_at' => now(), 'paid_by' => $adminId, 'account_transfer_id' => $transfer?->id]);
+
+            return $p;
+        });
+    }
+
+    /** بيانات العميل التي تطلبها HyperPay للتحقق ثلاثي الأبعاد */
+    private function cardCustomer(OnlineOrder $order, ?string $ip): array
+    {
+        $parts = preg_split('/\s+/u', trim($order->customer_name)) ?: [];
+        $given = $parts[0] ?? 'Customer';
+        $city = $order->city ?: ($order->address_meta['city'] ?? null) ?: 'Riyadh';
+        $email = $order->party?->email ?: 'customer+'.$order->public_token.'@'.(parse_url(config('app.url'), PHP_URL_HOST) ?: 'example.com');
+
+        return [
+            'email' => Str::limit($email, 120, ''), 'given' => Str::limit($given, 48, ''), 'surname' => Str::limit(count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : $given, 48, ''),
+            'street' => Str::limit($order->address ?: $city, 95, ''), 'city' => Str::limit($city, 48, ''), 'state' => Str::limit($city, 48, ''),
+            'postcode' => preg_match('/^\d{5}$/', (string) ($order->address_meta['postal_code'] ?? '')) ? $order->address_meta['postal_code'] : '00000', 'ip' => $ip,
+        ];
+    }
+
+    private function bnplOrder(OnlineOrder $order, OnlinePayment $p): array
+    {
+        $order->loadMissing('items.product:id,sku', 'party:id,email');
+        $back = fn (string $outcome) => StoreDomain::route('store.pay.back', [$order->public_token, $p->public_id, $outcome]);
+        $items = $order->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity, 'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2)])->all();
+        if ((float) $order->delivery_fee > 0) {
+            $items[] = ['name' => 'رسوم التوصيل', 'sku' => 'delivery', 'quantity' => 1.0, 'price' => round((float) $order->total - (float) $order->subtotal, 2)];
+        }
+
+        return [
+            'name' => $order->customer_name, 'phone' => $order->customer_phone, 'email' => $order->party?->email,
+            'city' => $order->city ?: ($order->address_meta['city'] ?? null), 'address' => $order->address,
+            'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
+            'notify' => route('payments.bnpl.notify', $p->provider),
+        ];
+    }
+}

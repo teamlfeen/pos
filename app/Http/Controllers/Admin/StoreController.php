@@ -51,7 +51,7 @@ class StoreController extends Controller
             'usage' => $limits->usage($store->id),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
-            'online' => OnlinePayment::query()->where('establishment_id', $store->id)->with('plan')->latest('id')->limit(30)->get(),
+            'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
             'card' => PaymentCard::query()->where('establishment_id', $store->id)->latest('id')->first(),
             'addonSubs' => AddonSubscription::query()->where('establishment_id', $store->id)->get(),
             'stats' => [

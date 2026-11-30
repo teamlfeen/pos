@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Payments;
+
+use App\Models\OnlinePayment;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * تابي وتمارا (اشترِ الآن وادفع لاحقًا): جلسة دفع يُحوَّل إليها العميل، ثم التحقق من الخادم والاعتماد بعد رجوعه، والاسترداد.
+ * بلا مفاتيح في البيئة المحلية أو الاختبارات يعمل المحاكي (BnplSimulator) بدل الاتصال الخارجي.
+ */
+abstract class Bnpl
+{
+    public const PROVIDERS = ['tabby' => Tabby::class, 'tamara' => Tamara::class];
+
+    public const NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا'];
+
+    /** @param  array{secret_key?:string, token?:string, merchant_code?:string, live?:bool}  $creds */
+    public function __construct(protected array $creds = []) {}
+
+    public static function make(string $provider, array $creds): self
+    {
+        $class = self::PROVIDERS[$provider] ?? throw new \InvalidArgumentException($provider);
+
+        return new $class($creds);
+    }
+
+    abstract public function key(): string;
+
+    /** المفاتيح الإلزامية للحساب @return list<string> */
+    abstract public static function fields(): array;
+
+    /**
+     * ينشئ جلسة الدفع → [رقم الجلسة أو الطلب لدى المزود، رابط صفحة الدفع]
+     *
+     * @param  array{name:string, phone:string, email:?string, city:?string, address:?string, items:list<array{name:string, sku:string, quantity:float, price:float}>, success:string, cancel:string, failure:string, notify:string}  $order
+     *
+     * @throws GatewayException
+     */
+    abstract public function start(OnlinePayment $p, array $order): array;
+
+    /**
+     * بعد رجوع العميل أو الإشعار: يسأل المزود عن الحالة ويعتمد الدفعة ويحصّلها.
+     *
+     * @return array{status:string, id:?string, message:?string, amount:?float}  status = paid | pending | failed
+     */
+    abstract public function confirm(OnlinePayment $p, ?string $id = null): array;
+
+    abstract public function refund(OnlinePayment $p, float $amount, string $reason): bool;
+
+    public function simulated(): bool
+    {
+        return app()->environment('local', 'testing') && collect(static::fields())->every(fn ($f) => blank($this->creds[$f] ?? null));
+    }
+
+    public function configured(): bool
+    {
+        return $this->simulated() || collect(static::fields())->every(fn ($f) => filled($this->creds[$f] ?? null));
+    }
+
+    protected function http(string $token): PendingRequest
+    {
+        $client = Http::withToken($token)->acceptJson()->asJson()->timeout(30)->connectTimeout(10);
+
+        return $this->simulated() ? $client->stub([fn ($request) => app(BnplSimulator::class)->handle($request)]) : $client;
+    }
+
+    protected static function money(float $v): string
+    {
+        return number_format($v, 2, '.', '');
+    }
+
+    /** الجوال بالصيغة الدولية بلا + (9665xxxxxxxx) */
+    protected static function intlPhone(string $phone): string
+    {
+        $d = preg_replace('/\D+/', '', $phone);
+
+        return str_starts_with($d, '05') ? '966'.substr($d, 1) : $d;
+    }
+}

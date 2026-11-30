@@ -889,5 +889,7 @@
     "حُفظ العنوان": "Address saved",
     "صار العنوان الافتراضي": "Now your default address",
     "حذف العنوان «:name»؟": "Delete the address “:name”?",
-    "حُذف العنوان": "Address deleted"
+    "حُذف العنوان": "Address deleted",
+    "الدفعة": "Payment",
+    "الانتقال إلى الدفع": "Continue to payment"
 }

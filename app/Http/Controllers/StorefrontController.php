@@ -14,6 +14,7 @@ use App\Services\SaleService;
 use App\Services\StoreCustomers;
 use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
+use App\Services\StorePayments;
 use App\Services\StoreFavorites;
 use App\Support\GoogleMaps;
 use App\Services\Tax;
@@ -197,6 +198,8 @@ class StorefrontController extends Controller
             'mapsKey' => GoogleMaps::key(),
             'carriers' => $store->carriers(),
             'ownDelivery' => $store->ownDelivery(),
+            'payMethods' => app(StorePayments::class)->methods($store),
+            'cardBrands' => app(StorePayments::class)->cardBrands($store),
         ]);
     }
 
@@ -347,6 +350,8 @@ class StorefrontController extends Controller
             'split' => ['nullable', 'boolean'],
             'address_id' => ['nullable', 'string', 'max:30'],
             'addr' => ['nullable', 'array'],
+            'payment' => ['nullable', 'in:on_delivery,'.implode(',', array_keys(StorePayments::METHODS))],
+            'brand' => ['nullable', 'in:'.implode(',', array_keys(\App\Payments\HyperPay::BRANDS))],
         ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
             ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));
         unset($data['consent']);
@@ -356,9 +361,23 @@ class StorefrontController extends Controller
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }
+        $brand = $data['brand'] ?? null;
+        unset($data['brand']);
         $order = $this->orders->place($store, $data, $customer);
+        if ($order->status !== 'pending_payment') {
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
+        }
+        // الدفع الإلكتروني (TAS-2771): تابي وتمارا إلى صفحتهما مباشرة، والبطاقة إلى نموذجها، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
+        try {
+            $p = app(StorePayments::class)->start($order, $order->payment_method, $brand, $request->ip());
+            $url = $p->provider === 'hyperpay' ? StoreDomain::route('store.pay', [$order->public_token, 'p' => $p->public_id]) : $p->redirect_url;
+        } catch (\Throwable $e) {
+            report($e);
+            session()->flash('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
+            $url = StoreDomain::route('store.pay', $order->public_token);
+        }
 
-        return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
+        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true], 201);
     }
 
     public function track(string $token): View

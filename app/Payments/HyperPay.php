@@ -18,8 +18,28 @@ class HyperPay
     /** وسيلة الدفع → العلامات التي يعرضها الـ widget */
     public const BRANDS = ['mada' => 'MADA', 'card' => 'VISA MASTER', 'applepay' => 'APPLEPAY'];
 
+    /** حساب خاص (متجر يربط حسابه لدى HyperPay): token وentities وwebhook_secret وlive، وإلا إعداد المنصة */
+    private ?array $own = null;
+
+    /** نسخة تعمل بحساب المتجر الخاص @param array{token?:string, entities?:array, webhook_secret?:string, live?:bool} $creds */
+    public function using(array $creds): static
+    {
+        $clone = clone $this;
+        $clone->own = $creds;
+
+        return $clone;
+    }
+
+    private function cfg(string $key): mixed
+    {
+        return $this->own === null ? config('hyperpay.'.$key) : data_get($this->own, $key);
+    }
+
     public function mode(): string
     {
+        if ($this->own !== null) {
+            return ! empty($this->own['live']) ? 'live' : 'test';
+        }
         $mode = (string) config('hyperpay.mode');
 
         return $mode === 'simulator' && ! app()->environment('local', 'testing') ? 'test' : $mode;
@@ -38,7 +58,7 @@ class HyperPay
     /** الدفع الإلكتروني مفعّل: في المحاكي دائمًا، وإلا بالتوكن وEntity واحد على الأقل */
     public function enabled(): bool
     {
-        return $this->mode() === 'simulator' || (filled(config('hyperpay.token')) && $this->methods() !== []);
+        return $this->mode() === 'simulator' || (filled($this->cfg('token')) && $this->methods() !== []);
     }
 
     /** الوسائل المفعّلة (لها Entity ID)، وكلها في المحاكي @return list<string> */
@@ -48,7 +68,7 @@ class HyperPay
             return array_keys(self::BRANDS);
         }
 
-        return array_values(array_filter(array_keys(self::BRANDS), fn ($m) => filled(config('hyperpay.entities.'.$m))));
+        return array_values(array_filter(array_keys(self::BRANDS), fn ($m) => filled($this->cfg('entities.'.$m))));
     }
 
     /** تحفظ البطاقة للخصم المتكرر (Apple Pay لا يعطي رمزًا صالحًا للتجديد هنا) */
@@ -59,7 +79,7 @@ class HyperPay
 
     public function entity(string $method, bool $recurring = false): string
     {
-        $id = ($recurring ? config('hyperpay.recurring_entities.'.$method) : null) ?: config('hyperpay.entities.'.$method);
+        $id = ($recurring ? $this->cfg('recurring_entities.'.$method) : null) ?: $this->cfg('entities.'.$method);
         if (! $id && $this->mode() === 'simulator') {
             $id = 'sim-'.$method;
         }
@@ -172,6 +192,20 @@ class HyperPay
         return $res->json() ?? ['result' => ['code' => 'HTTP'.$res->status(), 'description' => 'HTTP '.$res->status()]];
     }
 
+    /** استرداد دفعة (RF) بمبلغها أو جزء منه، بالـ entity الذي دُفعت به */
+    public function refund(OnlinePayment $p, float $amount): bool
+    {
+        if (! $p->gateway_id) {
+            return false;
+        }
+        $res = $this->client()->asForm()->post($this->baseUrl().'/v1/payments/'.rawurlencode($p->gateway_id), [
+            'entityId' => $p->entity_id ?: $this->entity($p->method), 'amount' => number_format($amount, 2, '.', ''),
+            'currency' => $p->currency, 'paymentType' => 'RF',
+        ]);
+
+        return $res->successful() && self::classify(data_get($res->json(), 'result.code')) === 'paid';
+    }
+
     /** حذف البطاقة لدى HyperPay (لا يوقف الحذف المحلي إن فشل) */
     public function deleteCard(PaymentCard $card): bool
     {
@@ -280,7 +314,7 @@ class HyperPay
 
     private function client(): PendingRequest
     {
-        $client = Http::withToken((string) config('hyperpay.token', ''))->acceptJson()->timeout(30)->connectTimeout(10);
+        $client = Http::withToken((string) $this->cfg('token'))->acceptJson()->timeout(30)->connectTimeout(10);
 
         return $this->mode() === 'simulator' ? $client->stub([fn ($request) => app(Simulator::class)->handle($request)]) : $client;
     }

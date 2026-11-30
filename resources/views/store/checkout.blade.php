@@ -67,7 +67,18 @@
 
             <section class="card" data-step="payment">
                 <h2 class="mb-3 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-sm text-on-brand">3</span> {{ __('الدفع') }}</h2>
-                <label class="ff flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="payment" value="on_delivery" class="sr-only" checked><span><b>{{ __('الدفع عند الاستلام') }}</b><span class="block text-xs text-slate-500">{{ __('نقدًا أو بالشبكة (مدى والبطاقات) عند الاستلام') }}</span></span></label>
+                <div class="grid gap-2" data-pay-options>
+                    @if (in_array('card', $payMethods, true))
+                        @php $icons = collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(); @endphp
+                        <label class="ff flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="card"><input type="radio" name="payment" value="card" class="sr-only" checked><span class="min-w-48 flex-1"><b>{{ __('البطاقات البنكية') }}</b><span class="block text-xs text-slate-500">{{ __('ادفع الآن بأمان، ويصل طلبك إلى المتجر فورًا.') }}</span></span>@include('store.pay-icons', ['only' => $icons])</label>
+                    @endif
+                    @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
+                        @if (in_array($bnpl, $payMethods, true))
+                            <label class="ff flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only"><span class="min-w-48 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])</label>
+                        @endif
+                    @endforeach
+                    <label class="ff flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-pay="on_delivery"><input type="radio" name="payment" value="on_delivery" class="sr-only" @checked(! in_array('card', $payMethods, true))><span><b>{{ __('الدفع عند الاستلام') }}</b><span class="block text-xs text-slate-500">{{ __('نقدًا أو بالشبكة (مدى والبطاقات) عند الاستلام') }}</span></span></label>
+                </div>
             </section>
         </div>
 
@@ -132,6 +143,7 @@ const CO = (() => {
         const local = ids.reduce((s, id) => s + products.find(p => p.id === +id).price * c[id], 0);
         const sub = quote ? quote.subtotal : local, total = quote ? quote.total : local, save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
         $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(total);
+        document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
         // فرع الاستلام وتغطيته لأصناف السلة المخزنية
@@ -203,6 +215,10 @@ const CO = (() => {
         box.textContent = bits.join(' · '); box.classList.toggle('hidden', !bits.length);
     }
     document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
+    // الدفع الإلكتروني: الزر يصير «الانتقال إلى الدفع» (TAS-2771)
+    const sendLabel = () => document.querySelector('[name=payment]:checked')?.value === 'on_delivery' ? __('تأكيد الطلب') : __('الانتقال إلى الدفع');
+    document.querySelectorAll('[name=payment]').forEach(r => r.addEventListener('change', () => { $('sendBtn').textContent = sendLabel(); }));
+    $('sendBtn').textContent = sendLabel();
     $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
     document.querySelectorAll('[name=carrier_id]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
     $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
@@ -241,7 +257,7 @@ const CO = (() => {
             location.href = data.url;
         } catch (err) {
             $('err').textContent = err.message || __('تعذر الاتصال — تحقق من الإنترنت.'); $('err').classList.remove('hidden');
-            btn.disabled = false; btn.textContent = __('تأكيد الطلب');
+            btn.disabled = false; btn.textContent = sendLabel();
         }
     }
     renderAddrs(); autoZone(); zoneInfo(); syncFulfilment(); refresh();

@@ -68,6 +68,11 @@ class OnlineOrderService
             }
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
+        // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد
+        $pay = in_array($data['payment'] ?? null, array_keys(StorePayments::METHODS), true) ? $data['payment'] : null;
+        if ($pay && ! in_array($pay, app(StorePayments::class)->methods($store), true)) {
+            throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
+        }
 
         $items = [];
         foreach ($data['items'] ?? [] as $i) {
@@ -111,7 +116,7 @@ class OnlineOrderService
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
@@ -146,6 +151,8 @@ class OnlineOrderService
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => round($subtotal + $feeTotal, 2),
+                'status' => $pay ? 'pending_payment' : 'new',
+                'payment_method' => $pay,
             ]);
             foreach ($lines as $l) {
                 $order->items()->create([
@@ -312,7 +319,9 @@ class OnlineOrderService
      */
     public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
     {
-        if (! in_array($method, ['cash', 'card'], true)) {
+        if ($order->paid_online) {
+            $method = 'online'; // دفعه العميل في المتجر: لا تحصيل عند التسليم
+        } elseif (! in_array($method, ['cash', 'card'], true)) {
             throw ValidationException::withMessages(['method' => __('طريقة التحصيل نقد أو شبكة.')]);
         }
         if ($order->status !== 'out_for_delivery') {
@@ -331,7 +340,7 @@ class OnlineOrderService
         return DB::transaction(function () use ($order, $register, $payment, $method, $driver, $user) {
             $custody = $method === 'cash' ? self::custodyAccount($driver, (int) $order->branch_id) : null;
             $invoice = $this->invoice($order, $register, [$payment], $driver, $custody ? ['custody_account_id' => $custody->id] : []);
-            OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method, 'collected_amount' => $invoice->total,
+            OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method === 'online' ? null : $method, 'collected_amount' => $method === 'online' ? 0 : $invoice->total,
                 'processed_by' => $user->id]);
 
             return $invoice;
@@ -408,15 +417,21 @@ class OnlineOrderService
     public function cancel(OnlineOrder $order, string $reason, ?User $user = null, bool $external = false): OnlineOrder
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
-        $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new'];
+        $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'pending_payment'];
 
-        return $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
+        $order = $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
             app(RestaurantOrders::class)->cancelOnline($o, $user);
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
         });
+        // المدفوع إلكترونيًا يُسترد آليًا من المزود (TAS-2771)؛ إن تعذّر يبقى ظاهرًا للتاجر ليسترده يدويًا
+        if ($order->paid_online && $order->online_payment_id && ! app(StorePayments::class)->refundOrder($order, 'إلغاء الطلب '.$order->number.': '.$reason)) {
+            $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد المبلغ آليًا، استرده من لوحة المزود.')])->save();
+        }
+
+        return $order;
     }
 
     /** التسليم: فاتورة من صندوق الفرع بنفس بنود الطلب وأسعاره + رسوم التوصيل، والطلب يكتمل */
@@ -435,7 +450,10 @@ class OnlineOrderService
             if ((float) $locked->delivery_fee > 0) {
                 $items[] = ['product_id' => self::deliveryProduct($locked->establishment_id)->id, 'quantity' => 1, 'price' => (float) $locked->delivery_fee];
             }
-            if ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
+            if ($online = StorePayments::invoicePayment($locked)) {
+                // دفعه العميل في المتجر (TAS-2771): على الحساب الوسيط لمدفوعات المنصة أو مستحقات المزود حتى يُحوَّل
+                $payments = [$online];
+            } elseif ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
                 // دفعه العميل في المتجر الخارجي: المبلغ مستحق على المتجر (زد/سلة) حتى يحوّله
                 $payments = [['method' => 'transfer', 'amount' => (float) $locked->total, 'financial_account_id' => $account, 'reference' => StoreIntegration::PROVIDERS[$locked->source].' '.$locked->external_number]];
             }
@@ -451,6 +469,7 @@ class OnlineOrderService
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
             app(RestaurantOrders::class)->closeOnline($locked, $invoice, $cashier);
+            app(StorePayments::class)->released($locked);
             Alerts::forget($cashier);
 
             return $invoice;

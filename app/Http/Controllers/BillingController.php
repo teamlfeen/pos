@@ -129,7 +129,10 @@ class BillingController extends Controller
         $payload = (array) ($data['payload'] ?? []);
         if (($data['type'] ?? null) === 'PAYMENT' && ($ref = $payload['merchantTransactionId'] ?? null)) {
             $payment = OnlinePayment::query()->where('merchant_reference', $ref)->first();
-            if ($payment) {
+            if ($payment?->purpose === 'store_order') {
+                // طلب متجر بحساب المنصة (TAS-2771)
+                app(\App\Services\StorePayments::class)->completeCard($payment, $payload);
+            } elseif ($payment) {
                 $this->billing->complete($payment, $payload);
             }
         }

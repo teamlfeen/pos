@@ -74,6 +74,8 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StorefrontController;
+use App\Http\Controllers\StorePaymentController;
+use App\Http\Controllers\StoreWalletController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
@@ -156,6 +158,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
+        // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
+        Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
+        Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
+        Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
+        Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
+        Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
+        Route::post('/store-payments/payouts/{payout}/cancel', [Admin\StorePaymentController::class, 'cancel'])->wherePublicId('payout')->name('store-payments.cancel');
         Route::get('/sms', [Admin\SmsSettingsController::class, 'edit'])->name('sms.edit');
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
@@ -265,7 +274,18 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+    // الدفع الإلكتروني للطلب (TAS-2771)
+    Route::prefix('o/{token}/pay')->where(['token' => '[A-Za-z0-9]{40}', 'payment' => '[a-z0-9]{20,24}'])->controller(StorePaymentController::class)->name('store.pay')->group(function () {
+        Route::get('/', 'page');
+        Route::post('/', 'start')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
+        Route::get('/{payment}/result', 'result')->name('.result');
+        Route::get('/{payment}/{outcome}', 'back')->whereIn('outcome', ['success', 'cancel', 'failure'])->name('.back');
+    });
+    Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
+    Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
 });
+Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'notify'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:120,1')->name('payments.bnpl.notify');
+Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class, 'hyperpayWebhook'])->wherePublicId('store')->middleware('throttle:120,1')->name('payments.store-webhook');
 
 // إشعارات HyperPay (مشفّرة، بلا جلسة ولا CSRF)، والمحاكي المحلي (HYPERPAY_MODE=simulator)
 Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.webhook');
@@ -897,6 +917,14 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             Route::get('/online-stores/stock-alerts', 'stockAlerts')->name('online-stores.stock-alerts');
+        });
+        // محفظة مدفوعات المتجر الإلكتروني وتسوياتها (TAS-2771)
+        Route::middleware('can:settings')->controller(StoreWalletController::class)->group(function () {
+            Route::get('/online-stores/wallet', 'index')->name('online-stores.wallet');
+            Route::put('/online-stores/wallet/account', 'account')->name('online-stores.wallet.account');
+            Route::get('/online-stores/wallet/payouts/{payout}', 'payout')->wherePublicId('payout')->name('online-stores.wallet.payout');
+        });
+        Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');
             Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
             Route::get('/online-stores/{store}/design', 'design')->name('online-stores.design');
@@ -912,6 +940,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/carriers', 'saveCarrier')->name('carriers.store');
             Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
+            Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');

@@ -25,6 +25,7 @@
         ['admin.plans.index', 'الباقات والأسعار'],
         ['admin.addons.index', 'أسعار الإضافات'],
         ['admin.payments.index', 'المدفوعات الإلكترونية'],
+        ['admin.store-payments.index', 'مدفوعات المتاجر'],
         ['admin.sms.edit', 'الرسائل النصية'],
         ['admin.maps.edit', 'الخرائط'],
         ['admin.data-requests.index', 'طلبات البيانات'],

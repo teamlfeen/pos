@@ -103,7 +103,7 @@ class ReportController extends Controller
                 'pricing_view' => $need('pricing_view') ? Reports\Sales\SalesByPriceList::VIEWS : null,
                 'view' => $need('stock_view') ? ['product' => __('حسب الصنف'), 'location' => __('حسب الموقع')] : null,
                 'card_type' => $need('card_type') ? GiftCard::TYPES : null,
-                'order_status' => $need('order_status') ? OnlineOrder::STATUSES : null,
+                'order_status' => $need('order_status') ? \Illuminate\Support\Arr::except(OnlineOrder::STATUSES, OnlineOrder::UNPAID) : null,
                 'collector' => $need('collector') ? User::where('establishment_id', $estId)->whereIn('id', CashMovement::where('establishment_id', $estId)->where('category', 'customer_payment')->distinct()->pluck('user_id'))->orderBy('name')->pluck('name', 'id') : null,
                 'collection_channel' => $need('collection_channel') ? Reports\Finance\CollectorCollections::CHANNELS : null,
                 'collection_view' => $need('collection_view') ? Reports\Finance\CollectorCollections::VIEWS : null,

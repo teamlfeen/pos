@@ -22,7 +22,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'own_delivery' => 'boolean',
+            'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
         ];
     }
 

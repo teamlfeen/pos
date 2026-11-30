@@ -6,6 +6,7 @@ use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
 use App\Payments\HyperPay;
+use App\Services\StorePayments;
 use App\Shipping\Carriers;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +31,7 @@ class StoreAddonController extends Controller
             'isOwner' => $request->user()->isOwner(),
             'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
             'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
+            'payments' => app(StorePayments::class),
         ]);
     }
 
@@ -107,6 +109,38 @@ class StoreAddonController extends Controller
         $carrier->delete();
 
         return back()->with('status', __('حُذفت شركة الشحن.'));
+    }
+
+    /**
+     * إعداد طريقة دفع إلكتروني في المتجر (TAS-2771): تشغيلها، ووضعها (حساب المنصة أو حساب المتجر الخاص)، ومفاتيح الحساب الخاص.
+     * الحقول السرية الفارغة تُبقي القيمة المحفوظة.
+     */
+    public function savePayment(Request $request, OnlineStore $store, string $method): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_unless(isset(StorePayments::METHODS[$method]), 404);
+        abort_unless($request->user()->isOwner(), 403);
+        $secrets = ['card' => ['token', 'webhook_secret'], 'tabby' => ['secret_key'], 'tamara' => ['token', 'notification_key']][$method];
+        $plain = ['card' => ['entities.mada', 'entities.card', 'entities.applepay'], 'tabby' => ['public_key', 'merchant_code'], 'tamara' => []][$method];
+        $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
+            + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', 'max:600']])->all());
+        $old = StorePayments::setting($store, $method);
+        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => $request->boolean('live')];
+        foreach ($plain as $k) {
+            data_set($new, $k, trim((string) data_get($data, $k)) ?: null);
+        }
+        foreach ($secrets as $k) {
+            $new[$k] = trim((string) ($data[$k] ?? '')) ?: ($old[$k] ?? null);
+        }
+        if ($new['mode'] === 'own' && $new['on']) {
+            $missing = $method === 'card' ? (blank($new['token']) || ! array_filter((array) ($new['entities'] ?? []))) : collect(\App\Payments\Bnpl::PROVIDERS[$method]::fields())->contains(fn ($f) => blank($new[$f] ?? null));
+            if ($missing) {
+                return back()->withErrors(['mode' => __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])])])->withInput();
+            }
+        }
+        $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
+
+        return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
     }
 
     private function own(Request $request, OnlineStore $store): void

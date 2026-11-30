@@ -50,6 +50,10 @@ class Simulator
                 'card' => ['last4Digits' => $reg['last4'], 'expiryMonth' => $reg['month'], 'expiryYear' => $reg['year']],
             ];
         }
+        if ($request->method() === 'POST' && preg_match('#^/v1/payments/([^/]+)$#', $path, $m)) {
+            return ['id' => 'SIMR'.strtoupper(Str::random(16)), 'referencedId' => $m[1], 'paymentType' => 'RF', 'amount' => $request->data()['amount'] ?? null,
+                'result' => ['code' => '000.100.110', 'description' => 'Request successfully processed']];
+        }
         if ($request->method() === 'DELETE' && preg_match('#^/v1/registrations/([^/]+)$#', $path, $m)) {
             Cache::forget('hpsim:reg:'.$m[1]);
 

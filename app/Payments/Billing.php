@@ -309,7 +309,7 @@ class Billing
     public function reconcile(): int
     {
         $n = 0;
-        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->whereNotNull('checkout_id')
+        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->where('purpose', '!=', 'store_order')->whereNotNull('checkout_id')
             ->where('updated_at', '<=', now()->subMinutes(config('hyperpay.abandoned_after_minutes', 35)))->orderBy('id')->limit(100)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;

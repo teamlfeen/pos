@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Payments\BnplSimulator;
+use App\Payments\GatewayException;
+use App\Payments\HyperPay;
+use App\Services\StorePayments;
+use App\Support\Currency;
+use App\Services\StoreCustomers;
+use App\Support\StoreDomain;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * الدفع الإلكتروني لطلب المتجر (TAS-2771): صفحة الدفع (البطاقات البنكية أو تابي أو تمارا)، والرجوع من البوابة والتحقق من الخادم،
+ * وإشعارات المزودين، ومحاكي تابي وتمارا المحلي.
+ */
+class StorePaymentController extends Controller
+{
+    public function __construct(private readonly StorePayments $payments) {}
+
+    /** صفحة الدفع: اختيار الطريقة، ونموذج البطاقة (COPYandPAY) حين تُختار وسيلة بطاقة */
+    public function page(Request $request, string $token): View|RedirectResponse
+    {
+        $order = $this->order($token);
+        if ($order->status !== 'pending_payment') {
+            return redirect(StoreDomain::route('store.track', $token));
+        }
+        $store = $order->store;
+        $payment = $request->filled('p') ? OnlinePayment::where('online_order_id', $order->id)->where('public_id', (string) $request->query('p'))->first() : null;
+        $payment = $payment && $payment->provider === 'hyperpay' && $payment->status === 'initiated' && $payment->checkout_id ? $payment : null;
+        $gateway = $this->payments->gateway($store);
+
+        return view('store.pay', [
+            'order' => $order, 'store' => $store, 'est' => $store->establishment, 'customer' => StoreCustomers::current($order->establishment_id),
+            'cur' => Currency::symbol($store->establishment->currency),
+            'methods' => $this->payments->methods($store), 'brands' => in_array('card', $this->payments->methods($store), true) ? $this->payments->cardBrands($store) : [],
+            'payment' => $payment, 'widget' => $payment ? $gateway->widgetUrl($payment->checkout_id) : null,
+            'widgetBrands' => $payment ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
+            'simulator' => $gateway->mode() === 'simulator', 'live' => $gateway->isLive(),
+            'expiresAt' => $order->created_at->copy()->addMinutes(StorePayments::EXPIRE_MINUTES),
+        ]);
+    }
+
+    /** يبدأ الدفع بالطريقة المختارة */
+    public function start(Request $request, string $token): RedirectResponse
+    {
+        $order = $this->order($token);
+        $data = $request->validate(['method' => ['required', Rule::in(array_keys(StorePayments::METHODS))], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
+        try {
+            $p = $this->payments->start($order, $data['method'], $data['brand'] ?? null, $request->ip());
+        } catch (ValidationException $e) {
+            return redirect(StoreDomain::route('store.pay', $token))->with('error', collect($e->errors())->flatten()->first());
+        } catch (GatewayException) {
+            return redirect(StoreDomain::route('store.pay', $token))->with('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
+        }
+
+        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.pay', [$token, 'p' => $p->public_id])) : redirect()->away($p->redirect_url);
+    }
+
+    /** الرجوع من نموذج البطاقة (shopperResultUrl): النتيجة من الخادم لا من رابط المتصفح */
+    public function result(string $token, string $payment): RedirectResponse
+    {
+        $order = $this->order($token);
+        $p = OnlinePayment::where('online_order_id', $order->id)->where('public_id', $payment)->firstOrFail();
+
+        return $this->finish($order, $this->payments->verify($p));
+    }
+
+    /** الرجوع من تابي أو تمارا (success | cancel | failure) */
+    public function back(Request $request, string $token, string $payment, string $outcome): RedirectResponse
+    {
+        $order = $this->order($token);
+        $p = OnlinePayment::where('online_order_id', $order->id)->where('public_id', $payment)->firstOrFail();
+        if ($outcome === 'cancel' && ! $p->isFinal()) {
+            $p = $this->payments->verify($p, $request->query('payment_id') ?: $request->query('orderId'));
+            if (! $p->isFinal()) {
+                $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
+            }
+        } else {
+            $p = $this->payments->verify($p, $request->query('payment_id') ?: $request->query('orderId'));
+        }
+
+        return $this->finish($order, $p);
+    }
+
+    private function finish(OnlineOrder $order, OnlinePayment $p): RedirectResponse
+    {
+        if ($p->status === 'paid') {
+            return redirect(StoreDomain::route('store.track', $order->public_token))->with('status', __('تم الدفع، ووصل طلبك إلى المتجر.'));
+        }
+        if ($p->status === 'pending') {
+            return redirect(StoreDomain::route('store.track', $order->public_token))->with('status', __('الدفع قيد التأكيد. يصل طلبك إلى المتجر فور تأكيده.'));
+        }
+        $reason = $p->provider === 'hyperpay' ? HyperPay::message($p->result_code) : ($p->result_message === 'cancelled' ? __('ألغيت عملية التقسيط.') : __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'));
+
+        return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $reason ?? __('لم تكتمل عملية الدفع.'));
+    }
+
+    /** إشعار تابي أو تمارا: يُستخدم لتحديد الدفعة فقط، والحالة تُسأل من المزود */
+    public function notify(Request $request, string $provider): Response
+    {
+        $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
+        $p = $id !== '' ? OnlinePayment::where('purpose', 'store_order')->where('provider', $provider)->where('gateway_id', $id)->first() : null;
+        if ($p && ! $p->isFinal()) {
+            $this->payments->verify($p);
+        }
+
+        return response('ok');
+    }
+
+    /** إشعار HyperPay لحساب متجر خاص (مفتاح فك التشفير من إعداد المتجر) */
+    public function hyperpayWebhook(Request $request, OnlineStore $store): Response
+    {
+        $secret = (string) (StorePayments::setting($store, 'card')['webhook_secret'] ?? '');
+        $data = $secret !== '' ? HyperPay::decryptWebhook($request->getContent(), $request->header('X-Initialization-Vector'), $request->header('X-Authentication-Tag'), $secret) : null;
+        if ($data === null) {
+            Log::warning('Store HyperPay webhook rejected', ['store' => $store->id, 'ip' => $request->ip()]);
+
+            return response('invalid', 400);
+        }
+        $payload = (array) ($data['payload'] ?? []);
+        if (($data['type'] ?? null) === 'PAYMENT' && ($ref = $payload['merchantTransactionId'] ?? null)) {
+            $p = OnlinePayment::where('purpose', 'store_order')->where('merchant_reference', $ref)->first();
+            if ($p && $p->order?->online_store_id === $store->id) {
+                $this->payments->completeCard($p, $payload);
+            }
+        }
+
+        return response('ok');
+    }
+
+    /** محاكي تابي وتمارا (بلا مفاتيح، في local وtesting فقط) */
+    public function simulate(string $id): View
+    {
+        abort_unless(app()->environment('local', 'testing') && ($s = BnplSimulator::find($id)), 404);
+
+        return view('store.pay-simulator', ['id' => $id, 'tabby' => str_starts_with($id, 'sim-tabby-'), 'amount' => (float) $s['amount']]);
+    }
+
+    public function decide(Request $request, string $id): RedirectResponse
+    {
+        abort_unless(app()->environment('local', 'testing'), 404);
+        $url = BnplSimulator::decide($id, $request->boolean('approve')) ?? abort(404);
+
+        return redirect()->away($url);
+    }
+
+    private function order(string $token): OnlineOrder
+    {
+        return OnlineOrder::with('store.establishment', 'items')->where('public_token', $token)->firstOrFail();
+    }
+}

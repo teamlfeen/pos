@@ -42,7 +42,7 @@ class OnlineOrderController extends Controller
     {
         $user = $request->user();
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'active';
-        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
+        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->whereNotIn('status', OnlineOrder::UNPAID)
             ->when($request->integer('store'), fn ($q, $v) => $q->where('online_store_id', $v))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($v) ?? $v).'%')->orWhere('customer_name', 'like', "%{$v}%")));
         $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');

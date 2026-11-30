@@ -6,7 +6,7 @@ use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** محاولة دفع إلكتروني عبر HyperPay (اشتراك أو إضافة)، من المالك أو من التجديد التلقائي */
+/** محاولة دفع إلكتروني: اشتراك أو إضافة عبر HyperPay (من المالك أو التجديد التلقائي)، أو طلب في المتجر الإلكتروني (البطاقات وتابي وتمارا) */
 class OnlinePayment extends Model
 {
     use HasPublicId;
@@ -30,6 +30,9 @@ class OnlinePayment extends Model
             'recurring' => 'boolean',
             'save_card' => 'boolean',
             'paid_at' => 'datetime',
+            'fee' => 'decimal:2',
+            'refunded_amount' => 'decimal:2',
+            'refunded_at' => 'datetime',
         ];
     }
 
@@ -41,6 +44,12 @@ class OnlinePayment extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /** طلب المتجر الإلكتروني (purpose = store_order) */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(OnlineOrder::class, 'online_order_id');
     }
 
     public function card(): BelongsTo
@@ -56,6 +65,9 @@ class OnlinePayment extends Model
     /** ما دُفع له: اسم الباقة أو الإضافة، مع المدة */
     public function label(): string
     {
+        if ($this->purpose === 'store_order') {
+            return __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
+        }
         $what = $this->purpose === 'addon'
             ? __(\App\Support\Addons::name((string) $this->addon_key))
             : ($this->plan?->name ?? __('الاشتراك'));
@@ -75,6 +87,9 @@ class OnlinePayment extends Model
 
     public function methodLabel(): string
     {
+        if ($this->purpose === 'store_order') {
+            return __(\App\Services\StorePayments::label($this));
+        }
         return __(self::METHODS[$this->method] ?? $this->method);
     }
 }
