@@ -57,7 +57,7 @@
 <script>
 (() => {
     const B = {{ Illuminate\Support\Js::from(collect($branches)->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'address' => $b['address'], 'city' => $b['city'], 'map' => $b['map'], 'lat' => $b['lat'], 'lng' => $b['lng']])) }};
-    const LOGO = @json($logo), INITIAL = @json(mb_substr(trim($store->title()), 0, 1));
+    const LOGO = @json($logo), INITIAL = @json(mb_substr(trim($store->title()), 0, 1)), BRAND = @json(filled($est->brand_name) ? $est->displayBrand() : null);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const items = id => document.querySelector(`[data-branch="${id}"]`);
     let map = null, markers = {}, me = null;
@@ -73,24 +73,35 @@
         li.addEventListener('click', go); li.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go(e)));
     });
 
-    // الأقرب إليّ: المسافة لكل فرع له موقع، وترتيب القائمة بها
+    // الأقرب إليّ: المسافة لكل فرع له موقع في بطاقته وعلامته على الخريطة، وترتيب القائمة بها (#121)
     const km = (a, b) => { const r = x => x * Math.PI / 180, d = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(d)); };
-    document.querySelector('[data-nearest]')?.addEventListener('click', e => {
-        const btn = e.currentTarget;
-        if (!navigator.geolocation) return Cart.toast(__('المتصفح لا يدعم تحديد الموقع'));
-        btn.disabled = true;
+    const dist = d => d < 1 ? Math.round(d * 1000) + ' ' + __('م') : d.toFixed(d < 10 ? 1 : 0) + ' ' + __('كم');
+    let meMarker = null;
+    function placed(selectFirst) {
+        if (!me) return;
+        const list = document.querySelector('[data-branch-list]');
+        B.filter(b => b.lat != null).map(b => ({b, d: km(me, b)})).sort((x, y) => x.d - y.d).reverse().forEach(({b, d}) => {
+            const li = items(b.id), el = li.querySelector('[data-distance]');
+            el.textContent = dist(d); el.classList.remove('hidden');
+            markers[b.id]?.km(dist(d));
+            list.prepend(li);
+        });
+        if (selectFirst) { const first = list.querySelector('[data-branch]'); if (first) select(+first.dataset.branch); }
+        if (map && !meMarker) meMarker = new google.maps.Marker({map, position: me, title: __('موقعي'), icon: {path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: '#2563eb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2}});
+    }
+    function locate(btn, selectFirst) {
+        if (!navigator.geolocation) return btn && Cart.toast(__('المتصفح لا يدعم تحديد الموقع'));
+        if (btn) btn.disabled = true;
         navigator.geolocation.getCurrentPosition(p => {
-            btn.disabled = false; me = {lat: p.coords.latitude, lng: p.coords.longitude};
-            const list = document.querySelector('[data-branch-list]');
-            B.filter(b => b.lat != null).map(b => ({b, d: km(me, b)})).sort((x, y) => x.d - y.d).reverse().forEach(({b, d}) => {
-                const li = items(b.id), el = li.querySelector('[data-distance]');
-                el.textContent = (d < 1 ? Math.round(d * 1000) + ' ' + __('م') : d.toFixed(d < 10 ? 1 : 0) + ' ' + __('كم')); el.classList.remove('hidden');
-                list.prepend(li);
-            });
-            const first = list.querySelector('[data-branch]'); if (first) select(+first.dataset.branch);
-            if (map) new google.maps.Marker({map, position: me, title: __('موقعي'), icon: {path: google.maps.SymbolPath.CIRCLE, scale: 7, fillColor: '#2563eb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2}});
-        }, () => { btn.disabled = false; Cart.toast(__('تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع')); }, {enableHighAccuracy: true, timeout: 10000});
-    });
+            if (btn) btn.disabled = false;
+            me = {lat: p.coords.latitude, lng: p.coords.longitude}; placed(selectFirst);
+        }, () => { if (btn) { btn.disabled = false; Cart.toast(__('تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع')); } }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 300000});
+    }
+    document.querySelector('[data-nearest]')?.addEventListener('click', e => locate(e.currentTarget, true));
+    // المسافة تظهر من أول فتح: الموقع بلا سؤال إن سمح به العميل من قبل، وإلا يسأله المتصفح مرة
+    if (B.some(b => b.lat != null || b.address)) {
+        navigator.permissions?.query({name: 'geolocation'}).then(st => st.state !== 'denied' && locate(null, false)).catch(() => locate(null, false)) ?? locate(null, false);
+    }
 
     @if ($mapsKey)
     // خريطة Google: علامة لكل فرع بشعار المنشأة واسم الفرع، والنقر عليها يحدد بطاقته
@@ -101,12 +112,14 @@
             constructor(b) {
                 super(); this.b = b; this.el = document.createElement('button'); this.el.type = 'button';
                 this.el.className = 'branch-pin'; this.el.setAttribute('aria-label', b.name);
-                this.el.innerHTML = `<span class="branch-pin__logo">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : esc(INITIAL)}</span><span class="branch-pin__name">${esc(b.name)}</span>`;
+                // الشعار، ثم العلامة التجارية (إن وُجدت) واسم الفرع، ثم المسافة حين يُعرف موقع العميل (#121)
+                this.el.innerHTML = `<span class="branch-pin__logo">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : esc(INITIAL)}</span><span class="branch-pin__name">${BRAND ? `<b>${esc(BRAND)}</b> ` : ''}${esc(b.name)}</span><span class="branch-pin__km" hidden></span>`;
                 this.el.addEventListener('click', e => { e.stopPropagation(); select(b.id, false); const li = items(b.id); li.scrollIntoView({behavior: 'smooth', block: 'nearest'}); });
             }
             onAdd() { this.getPanes().overlayMouseTarget.appendChild(this.el); }
             draw() { const p = this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.b.lat, this.b.lng)); if (p) { this.el.style.left = p.x + 'px'; this.el.style.top = p.y + 'px'; } }
             onRemove() { this.el.remove(); }
+            km(text) { const el = this.el.querySelector('.branch-pin__km'); el.textContent = text; el.hidden = false; }
             active(on) { this.el.classList.toggle('is-active', on); this.el.style.zIndex = on ? 10 : ''; }
         }
         const dark = document.documentElement.classList.contains('dark');
@@ -119,6 +132,7 @@
         const n = Object.keys(markers).length;
         if (n > 1) map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110}); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
         if (n) select(B.find(b => markers[b.id]).id, false);
+        placed(false);
     };
     const s = document.createElement('script');
     s.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({key: @json($mapsKey), callback: 'initBranchMap', language: LANG, region: 'SA', loading: 'async'});
@@ -127,13 +141,16 @@
 })();
 </script>
 <style>
-    .branch-pin { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: .375rem; padding: .25rem .625rem .25rem .25rem; border-radius: 9999px; background: #fff; color: #0f172a; font: 600 12px/1.2 inherit; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .25); border: 1px solid rgb(226 232 240); cursor: pointer; }
+    .branch-pin { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: .375rem; padding: .25rem .625rem .25rem .25rem; border-radius: 9999px; background: #fff; color: #0f172a; font: 600 12px/1.2 inherit; white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / .22); border: 0; cursor: pointer; }
     [dir=rtl] .branch-pin { padding: .25rem .25rem .25rem .625rem; }
-    .branch-pin::after { content: ''; position: absolute; inset-inline-start: 50%; bottom: -6px; width: 10px; height: 10px; background: inherit; border: inherit; border-top: 0; border-inline-start: 0; transform: translateX(-50%) rotate(45deg); }
+    .branch-pin::after { content: ''; position: absolute; inset-inline-start: 50%; bottom: -6px; width: 10px; height: 10px; background: inherit; transform: translateX(-50%) rotate(45deg); }
     [dir=rtl] .branch-pin::after { transform: translateX(50%) rotate(45deg); }
-    .branch-pin__logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; overflow: hidden; background: #fff; color: #0f172a; border: 1px solid rgb(226 232 240); font-size: 13px; }
+    .branch-pin__logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; overflow: hidden; background: #fff; color: #0f172a; font-size: 13px; }
     .branch-pin__logo img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
-    .branch-pin.is-active { background: #0f172a; color: #fff; border-color: #0f172a; }
-    .dark .branch-pin.is-active { background: #fff; color: #0f172a; border-color: #fff; }
+    .branch-pin__name b { font-weight: 800; }
+    .branch-pin__km { font-weight: 500; opacity: .7; font-variant-numeric: tabular-nums; }
+    .branch-pin__km::before { content: '· '; }
+    .branch-pin.is-active { background: #0f172a; color: #fff; }
+    .dark .branch-pin.is-active { background: #fff; color: #0f172a; }
 </style>
 @endpush

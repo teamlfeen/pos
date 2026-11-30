@@ -453,7 +453,8 @@
             d.querySelector('[data-pk-list]').onclick = e => { const li = e.target.closest('[data-pk-pick]'); if (li && !e.target.closest('a')) choose(li); };
             d.querySelector('[data-pk-list]').onkeydown = e => { const li = e.target.closest('[data-pk-pick]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(li); } };
             d.querySelector('[data-pk-close]').onclick = () => d.close();
-            d.onclick = e => e.target === d && d.close();
+            // بأقواس: معالج onclick الذي يُرجع false يلغي النقرة، فلا تفتح روابط «الاتجاهات» داخل النافذة (#120)
+            d.onclick = e => { if (e.target === d) d.close(); };
             d.showModal();
         }
         // سطر «الاستلام من» في صفحة: opts = {list, need, hint, onChange}

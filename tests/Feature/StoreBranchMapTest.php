@@ -128,4 +128,20 @@ class StoreBranchMapTest extends TestCase
         $this->get($this->url('branches').'?lang=en');
         $this->get($this->url('branches'))->assertOk()->assertSee('Branch locations')->assertSee('Main store branch')->assertSee('3 branches');
     }
+
+    /** طلبا حسن #120 و#121: رابط «الاتجاهات» في نافذة فرع الاستلام يفتح، وعلامة الفرع فيها العلامة التجارية والمسافة بلا حد */
+    public function test_branch_pins_show_the_brand_and_distance_and_pickup_directions_links_are_not_cancelled(): void
+    {
+        PlatformSetting::put('maps', ['key' => Crypt::encryptString(self::KEY)]);
+        $this->store->establishment->update(['brand_name' => 'سبيل']);
+        $html = $this->get($this->url('branches'))->assertOk()->getContent();
+        $this->assertStringContainsString('BRAND = "\u0633\u0628\u064a\u0644"', $html);
+        $this->assertStringContainsString('branch-pin__km', $html);
+        $this->assertDoesNotMatchRegularExpression('/\.branch-pin \{[^}]*border: 1px/', $html);
+
+        // معالج النقر في النافذة لا يُرجع false (كان يلغي فتح روابط «الاتجاهات»)
+        $cart = $this->get($this->url('cart'))->assertOk()->getContent();
+        $this->assertStringContainsString('d.onclick = e => { if (e.target === d) d.close(); };', $cart);
+        $this->assertStringNotContainsString('d.onclick = e => e.target === d && d.close()', $cart);
+    }
 }
