@@ -147,6 +147,7 @@ class Permissions
             'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],
+            'tourist' => ['وضع السائح', ['tourist'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],

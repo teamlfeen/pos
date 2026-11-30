@@ -57,6 +57,12 @@ class Invoice extends Model
         return $this->meta['work_order'] ?? null;
     }
 
+    /** فاتورة السائح (وضع السائح): {name, passport, nationality} */
+    public function tourist(): ?array
+    {
+        return $this->meta['tourist'] ?? null;
+    }
+
     public function zatcaBadge(): array
     {
         [$label, $tone] = self::ZATCA_STATUSES[$this->zatca_status ?? 'not_applicable'] ?? [$this->zatca_status, ''];

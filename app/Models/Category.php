@@ -13,6 +13,11 @@ class Category extends Model
 
     protected $guarded = ['id'];
 
+    protected function casts(): array
+    {
+        return ['tourist_excluded' => 'boolean'];
+    }
+
     /** الاسم بلغة العرض (الإنجليزي إن وُجد) */
     public function label(): string
     {

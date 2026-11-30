@@ -59,6 +59,12 @@ class SaleService
             throw ValidationException::withMessages(['party_id' => __('الفاتورة الضريبية تحتاج عميل له رقم ضريبي.')]);
         }
 
+        // فاتورة السائح: مبسطة، وبلا ضريبة على السلع غير المستثناة (TouristSales)
+        $tourist = TouristSales::buyer($est, $data['tourist'] ?? null);
+        if ($tourist && $type === 'standard') {
+            throw ValidationException::withMessages(['tourist' => __('فاتورة السائح مبسطة: لا تُصدر لعميل شركة أو بفاتورة ضريبية.')]);
+        }
+
         $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
         // فاتورة بدون اتصال: العروض تُحسب بوقت البيع على الجهاز، والإجمالي لازم يطابق اللي دفعه العميل
         // كود الخصم: يُرفض الكود الخطأ أو المنتهي بدل تجاهله (بيع بدون اتصال يُحسب بوقت البيع)
@@ -66,7 +72,12 @@ class SaleService
         if ($code && ($err = Promotions::byCode($est->id, (int) $register->branch_id, $code, $extra['offline_at'] ?? null)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
-        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est));
+        $lines = $this->lines($est, $data['items'] ?? [], (int) $register->branch_id, $priceList, $extra['offline_at'] ?? null, $code, Loyalty::tierPromotion($party, $est), (bool) $tourist);
+        if ($tourist) {
+            TouristSales::assertMinimum($est, $lines);
+            $extra['meta'] = array_merge($extra['meta'] ?? [], ['tourist' => $tourist]);
+            $data['buyer_name'] ??= $tourist['name'];
+        }
         $total = round(array_sum(array_column($lines, 'line_total')), 2);
         if (isset($data['expected_total']) && abs($total - (float) $data['expected_total']) > 0.009) {
             throw ValidationException::withMessages(['expected_total' => __('الإجمالي تغيّر عند المزامنة (:device على الجهاز، :now الآن).', ['device' => number_format((float) $data['expected_total'], 2), 'now' => number_format($total, 2)])]);
@@ -162,7 +173,7 @@ class SaleService
 
             foreach ($lines as $line) {
                 $product = $line['product'];
-                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked']);
+                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked'], $line['tourist_free']);
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
@@ -269,7 +280,7 @@ class SaleService
     }
 
     /** @return list<array<string, mixed>> */
-    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null, ?Promotion $tier = null): array
+    private function lines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null, ?Promotion $tier = null, bool $tourist = false): array
     {
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('أضف صنفًا واحدًا على الأقل.')]);
@@ -282,6 +293,7 @@ class SaleService
             throw ValidationException::withMessages(['items' => __('«:name» عليه استدعاء مفتوح (:recall) — البيع موقوف حتى يُغلق الاستدعاء.', ['name' => $p->name, 'recall' => $blocked[$p->id]])]);
         }
         $running = Promotions::running($est->id, $branchId, $at, $code);
+        $touristOut = $tourist ? TouristSales::excludedIds($est->id) : [];
         if ($tier) {
             $running->push($tier); // خصم مستوى العميل (بلا رقم عرض)
         }
@@ -329,6 +341,12 @@ class SaleService
             $promoDiscount = round(min($promo['discount'], max(0, $qty * $price - $discount)), 2);
             $tax = Tax::forSale($product, $est);
             $calc = Pricing::line($qty, $price, $discount + $promoDiscount, $tax['vat_rate'], (bool) $est->prices_include_vat);
+            // السائح: السلعة غير المستثناة بسعرها قبل الضريبة، ونسبة صفرية برمز التصدير
+            $touristFree = $tourist && $tax['tax_category'] === 'S' && $tax['vat_rate'] > 0 && ! isset($touristOut[$product->id]);
+            if ($touristFree) {
+                $tax = ['vat_rate' => 0.0, 'tax_category' => 'Z', 'tax_exemption_code' => TouristSales::EXEMPTION_CODE, 'tax_exemption_reason' => TouristSales::EXEMPTION_REASON];
+                $calc = ['vat' => 0.0, 'line_total' => $calc['net']] + $calc;
+            }
 
             $lines[] = [
                 'product' => $product,
@@ -359,6 +377,7 @@ class SaleService
                 // الطقم: نسخة المكونات وقت البيع (للمرتجع)
                 'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values()->all() : null,
                 'net' => $calc['net'],
+                'tourist_free' => $touristFree,
                 // نسخة الضمان وقت البيع
                 'warranty_months' => $product->hasWarranty() ? (int) $product->warranty_months : null,
                 'warranty_by' => $product->hasWarranty() ? ($product->warranty_by ?: 'store') : null,

@@ -42,6 +42,7 @@ use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\Tax;
+use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
 use App\Support\ScaleBarcode;
@@ -91,6 +92,7 @@ class PosController extends Controller
             $reserved = Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
+            $touristOut = TouristSales::on($est) ? TouristSales::excludedIds($est->id) : []; // تبقى عليها الضريبة للسائح
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
@@ -105,7 +107,7 @@ class PosController extends Controller
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
-                    'vat' => Tax::forSale($p, $est)['vat_rate'],
+                    'vat' => Tax::forSale($p, $est)['vat_rate'], 'tfx' => isset($touristOut[$p->id]),
                     'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle(),
                     // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق
                     'stock' => $p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
@@ -173,6 +175,8 @@ class PosController extends Controller
             // بلا رقم ضريبي لا ضريبة، ولا يظهر في نقطة البيع شيء عنها
             'vatRate' => $user->establishment->vat_number ? (float) $user->establishment->vat_rate : 0.0,
             'taxFree' => ! $user->establishment->vat_number,
+            // وضع السائح: فاتورة بلا ضريبة على السلع غير المستثناة (TouristSales)
+            'tourist' => TouristSales::on($user->establishment) ? ['countries' => TouristSales::countries(), 'nationality' => TouristSales::settings($user->establishment)['nationality_required'], 'min' => TouristSales::settings($user->establishment)['min_total']] : null,
             'allowNegative' => (bool) ($user->establishment->settings['allow_negative_stock'] ?? false),
             'pricesIncludeVat' => (bool) $user->establishment->prices_include_vat,
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
@@ -530,7 +534,7 @@ class PosController extends Controller
         return response()->json(['product' => [
             'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => null, 'price' => $product->salePrice(null, (int) $register->branch_id),
             'unit' => Product::unitLabel($product->unit), 'min' => null, 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
-            'vat' => Tax::forSale($product, $est)['vat_rate'], 'category' => null, 'category_id' => null,
+            'vat' => Tax::forSale($product, $est)['vat_rate'], 'tfx' => TouristSales::excluded($product), 'category' => null, 'category_id' => null,
             'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
             'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,
             'barcodes' => $product->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null])->values(),
@@ -682,6 +686,11 @@ class PosController extends Controller
             'payments.*.attachments.*' => ['nullable', 'string', 'max:24'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
+            // فاتورة سائح: بياناته من جوازه (TouristSales::buyer يتحقق منها)
+            'tourist' => ['nullable', 'array:name,passport,nationality'],
+            'tourist.name' => ['nullable', 'string', 'max:120'],
+            'tourist.passport' => ['nullable', 'string', 'max:30'],
+            'tourist.nationality' => ['nullable', 'string', 'size:2'],
             // وضع المطعم: الطلب المفتوح (أو طلب جديد سفري/توصيل يُدفع مباشرة) وسطوره بملاحظات المطبخ
             'restaurant' => ['nullable', 'array'],
             'restaurant.order_id' => ['nullable', 'integer'],

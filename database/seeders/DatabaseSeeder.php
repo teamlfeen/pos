@@ -706,6 +706,8 @@ class DatabaseSeeder extends Seeder
         if ($c = $cat('أغذية')) {
             $wholesale->items()->create(['category_id' => $c, 'min_quantity' => 1, 'adjust_pct' => -12]);
         }
+        // وضع السائح: الأغذية تُستهلك داخل المملكة فتبقى عليها الضريبة
+        Category::query()->where('establishment_id', $est->id)->where('name', 'أغذية')->update(['tourist_excluded' => true]);
         if ($shoe = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHOE')->first()) {
             $wholesale->items()->create(['product_id' => $shoe->id, 'min_quantity' => 6, 'price' => 199]); // كل المتغيرات من 6 أزواج
         }

@@ -20,6 +20,10 @@
                     <div class="card-h">المشتري <span class="en">Buyer</span></div>
                     <table class="kv">
                         <tr><td class="k">الاسم <span class="en">Name</span></td><td class="v">{{ $invoice->buyer_name ?? 'عميل نقدي' }}</td></tr>
+                        @if ($tour = $invoice->tourist())
+                            <tr><td class="k">رقم الجواز <span class="en">Passport No.</span></td><td class="v mono" style="text-align:right">{{ $tour['passport'] }}</td></tr>
+                            @if (! empty($tour['nationality']))<tr><td class="k">الجنسية <span class="en">Nationality</span></td><td class="v" style="font-weight:normal">{{ \App\Services\TouristSales::COUNTRIES[$tour['nationality']][0] ?? $tour['nationality'] }} <span class="en">{{ \App\Services\TouristSales::COUNTRIES[$tour['nationality']][1] ?? '' }}</span></td></tr>@endif
+                        @endif
                         @if ($invoice->buyer_vat_number)<tr><td class="k">الرقم الضريبي <span class="en">VAT No.</span></td><td class="v mono" style="text-align:right">{{ $invoice->buyer_vat_number }}</td></tr>@endif
                         @if ($invoice->party?->cr_number)<tr><td class="k">السجل التجاري <span class="en">CR No.</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->cr_number }}</td></tr>@endif
                         @if ($invoice->party?->phone && $on('buyer_phone'))<tr><td class="k">الجوال <span class="en">Mobile</span></td><td class="v mono" style="text-align:right">{{ $invoice->party->phone }}</td></tr>@endif

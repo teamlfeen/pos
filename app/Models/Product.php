@@ -49,6 +49,7 @@ class Product extends Model
             'is_active' => 'boolean',
             'is_sellable' => 'boolean',
             'no_discount' => 'boolean',
+            'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
             'branch_pricing' => 'boolean',
             'has_variants' => 'boolean',

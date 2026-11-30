@@ -64,6 +64,7 @@
                     <div><dt class="text-xs text-slate-500">{{ __('الفرع') }}</dt><dd>{{ $invoice->branch->name }}</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('الصندوق') }}</dt><dd>{{ $invoice->cashRegister?->name ?? '—' }}</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('البائع') }}</dt><dd>{{ $invoice->user->name }}</dd></div>
+                    @if ($tour = $invoice->tourist())<div><dt class="text-xs text-slate-500">{{ __('سائح — جواز') }}</dt><dd class="tabular-nums"><span dir="ltr">{{ $tour['passport'] }}</span>@if (! empty($tour['nationality'])) · {{ \App\Services\TouristSales::countryName($tour['nationality']) }}@endif</dd></div>@endif
                     @if ($invoice->buyer_vat_number)<div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي للعميل') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->buyer_vat_number }}</dd></div>@endif
                     @if ($invoice->due_date)<div><dt class="text-xs text-slate-500">{{ __('تاريخ الاستحقاق') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->due_date->format('Y-m-d') }}</dd></div>@endif
                     @if ($deposit)<div><dt class="text-xs text-slate-500">{{ __('العربون') }}</dt><dd><a class="text-brand-600" dir="ltr" href="{{ route('deposits.voucher', $deposit) }}">{{ $deposit->number }}</a> · {{ __('المتبقي') }} {{ V::money($deposit->remaining()) }}</dd></div>@endif

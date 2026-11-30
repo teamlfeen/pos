@@ -68,6 +68,7 @@
             ['restaurant.modifiers.index', 'إضافات الأصناف', 'M12 5v14M5 12h14M4 4h4M16 20h4', $food && $u->can('settings')],
             ['online-stores.index', 'المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('settings')],
             ['integrations.index', 'ربط زد وسلة', 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', $u->can('settings')],
+            ['tourist.index', 'وضع السائح', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18', $u->can('settings')],
             ['loyalty.index', 'برنامج الولاء', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings')],
         ],
         'الوصول' => [

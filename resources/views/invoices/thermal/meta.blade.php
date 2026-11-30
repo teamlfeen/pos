@@ -8,6 +8,10 @@
             @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ $food['delivery']['address'] }}</td></tr>@endif
             @if (! empty($food['delivery']['time']))<tr><td>الاستلام</td><td class="n">{{ $food['delivery']['time'] }}</td></tr>@endif
         @endif
+        @if ($tour = $invoice->tourist())
+            <tr><td>السائح</td><td style="text-align:left">{{ $tour['name'] }}</td></tr>
+            <tr><td>الجواز</td><td class="n">{{ $tour['passport'] }}@if (! empty($tour['nationality'])) · {{ $tour['nationality'] }}@endif</td></tr>
+        @endif
         @if ($on('cashier'))<tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>@endif
         @if ($invoice->buyer_name && $on('customer'))<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
         @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif

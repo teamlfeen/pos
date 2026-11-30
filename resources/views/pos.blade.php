@@ -120,6 +120,14 @@
                         <span id="codeTag" class="hidden min-w-0 items-center gap-1.5 text-xs"><span class="truncate text-slate-500" id="codeName"></span><b id="codeVal" class="rounded border border-dashed border-slate-400 px-1.5 py-0.5 font-mono tracking-wider dark:border-slate-500" dir="ltr"></b><button type="button" class="text-slate-400 hover:text-rose-600" onclick="POS.promoCodeClear()" aria-label="{{ __('إزالة كود الخصم') }}" title="{{ __('إزالة الكود') }}">✕</button></span>
                     </div>
                     @endif
+                    @if ($tourist ?? null)
+                    {{-- وضع السائح: فاتورة بلا ضريبة على السلع غير المستثناة، باسمه وجوازه --}}
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" id="tourBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.tourist()">{{ __('+ سائح (بلا ضريبة)') }}</button>
+                        <span id="tourTag" class="hidden min-w-0 items-center gap-1.5 text-xs"><span class="truncate text-slate-500" id="tourName"></span><b id="tourPass" class="rounded border border-dashed border-slate-400 px-1.5 py-0.5 font-mono tracking-wider dark:border-slate-500" dir="ltr"></b><button type="button" class="text-slate-400 hover:text-rose-600" onclick="POS.touristClear()" aria-label="{{ __('إلغاء وضع السائح') }}" title="{{ __('إلغاء وضع السائح') }}">✕</button></span>
+                    </div>
+                    <p id="tourNote" class="hidden text-xs text-slate-500"></p>
+                    @endif
                     <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
@@ -277,6 +285,20 @@
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" id="codeOk">{{ __('تطبيق') }}</button></div>
         </form>
     </dialog>
+    @if ($tourist ?? null)
+    <dialog id="tourDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="tourTitle">
+        <form id="tourForm" class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="tourTitle" class="text-lg font-bold">{{ __('فاتورة سائح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <p class="text-xs text-slate-500">{{ __('تُصدر بلا ضريبة على السلع التي يخرج بها السائح، وتبقى الضريبة على المستثنى (الخدمات والمستهلَك داخل المملكة). اكتب البيانات كما في جوازه.') }}</p>
+            <div><label class="label" for="tourN">{{ __('الاسم') }}</label><input id="tourN" class="input" maxlength="120" required autocomplete="off"></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="label" for="tourP">{{ __('رقم الجواز') }}</label><input id="tourP" class="input font-mono uppercase" dir="ltr" maxlength="30" required autocomplete="off"></div>
+                <div><label class="label" for="tourC">{{ __('الجنسية') }}</label><select id="tourC" class="input" @required($tourist['nationality'])><option value="">{{ __('اختر…') }}</option>@foreach ($tourist['countries'] as $code => $name)<option value="{{ $code }}">{{ $name }}</option>@endforeach</select></div>
+            </div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('تطبيق') }}</button></div>
+        </form>
+    </dialog>
+    @endif
     <dialog id="clrDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="clrTitle">
         <form id="clrForm" class="space-y-3">
             <div class="flex items-center justify-between"><h3 id="clrTitle" class="text-lg font-bold">{{ __('مسح الفاتورة الحالية') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
@@ -611,6 +633,8 @@
     window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
         const products = @json($products);
+        const TOURIST = @json($tourist ?? null); // وضع السائح: {countries, nationality, min} أو null
+        let tourist = null; // {name, passport, nationality} لفاتورة السائح الحالية
         const terminals = @json($terminals);
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
@@ -734,10 +758,13 @@
             // التقريب نفسه الذي يحسب به الخادم (Pricing::line): كل سطر إلى هللتين، فيتطابق الإجمالي مع الفاتورة
             const r100 = n => Math.round((n + Number.EPSILON) * 100) / 100;
             const gross = r100(l.qty * l.price - r100((l.discount || 0) + (inv ? l.idisc || 0 : 0)) - (promoFor(l)?.d || 0)), r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100;
-            if (INCL) { const net = r100(gross / (1 + r)); return {net, vat: r100(gross - net), total: gross}; }
+            if (INCL) { const net = r100(gross / (1 + r)); return touristFree(l, r) ? {net, vat: 0, total: net} : {net, vat: r100(gross - net), total: gross}; }
+            if (touristFree(l, r)) return {net: gross, vat: 0, total: gross};
             const vat = r100(gross * r);
             return {net: gross, vat, total: r100(gross + vat)};
         }
+        // السائح: السلعة غير المستثناة (tfx) بسعرها قبل الضريبة، مثل SaleService
+        function touristFree(l, r) { return !!tourist && r > 0 && !products.find(p => p.id === l.id)?.tfx; }
         const totals = (inv = true) => cart.reduce((t, l) => { const x = line(l, inv); t.net += x.net; t.vat += x.vat; t.total += x.total; return t; }, {net: 0, vat: 0, total: 0});
 
         // خصم الفاتورة: invDisc = {type: 'pct'|'amt', value}. النسبة على صافي كل بند، والمبلغ من الإجمالي يتوزع بنسبة إجمالي البنود
@@ -753,7 +780,7 @@
             if (invDisc.type === 'pct') { const pc = Math.min(100, invDisc.value); rows.forEach(x => x.l.idisc = r2(x.base * pc / 100)); return; }
             const A = Math.min(invDisc.value, T);
             let want = 0;
-            rows.forEach(x => { const sh = A * x.tot / T, b = INCL ? sh : sh / (1 + x.r); want += b; x.l.idisc = Math.min(x.base, r2(b)); });
+            rows.forEach(x => { const sh = A * x.tot / T, free = touristFree(x.l, x.r), b = INCL ? (free ? sh * (1 + x.r) : sh) : (free ? sh : sh / (1 + x.r)); want += b; x.l.idisc = Math.min(x.base, r2(b)); });
             const big = rows.reduce((a, x) => x.base > a.base ? x : a, rows[0]);
             big.l.idisc = Math.max(0, Math.min(big.base, r2(big.l.idisc + r2(want) - r2(rows.reduce((s, x) => s + x.l.idisc, 0)))));
         }
@@ -766,6 +793,13 @@
             if ($('codeTag')) {
                 $('codeTag').classList.toggle('hidden', !codePromo); $('codeTag').classList.toggle('flex', !!codePromo); $('codeBtn').textContent = codePromo ? __('كود الخصم') : __('+ كود خصم');
                 if (codePromo) { $('codeVal').textContent = codePromo.code; $('codeName').textContent = codePromo.name; $('codeTag').title = codePromo.summary; }
+            }
+            if ($('tourTag')) {
+                $('tourTag').classList.toggle('hidden', !tourist); $('tourTag').classList.toggle('flex', !!tourist); $('tourBtn').textContent = tourist ? __('فاتورة سائح') : __('+ سائح (بلا ضريبة)');
+                if (tourist) { $('tourName').textContent = tourist.name; $('tourPass').textContent = tourist.passport; }
+                const taxed = tourist ? cart.filter(l => products.find(p => p.id === l.id)?.tfx && (l.vat ?? VAT) > 0) : [];
+                $('tourNote').textContent = taxed.length ? __('تبقى الضريبة على: :x').replace(':x', taxed.map(l => l.name).join(__('، '))) : '';
+                $('tourNote').classList.toggle('hidden', !taxed.length);
             }
         }
         function discountDlg() {
@@ -1545,7 +1579,7 @@
             render();
         }
 
-        function clear() { invDisc = null; codePromo = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -1655,6 +1689,7 @@
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 promo_code: codePromo?.code || null,
+                tourist: tourist || undefined,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
                 items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
@@ -2753,7 +2788,17 @@
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
         });
-        return {promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        function touristDlg() {
+            $('tourN').value = tourist?.name || ''; $('tourP').value = tourist?.passport || ''; $('tourC').value = tourist?.nationality || '';
+            $('tourDlg').showModal(); $('tourN').focus();
+        }
+        $('tourForm')?.addEventListener('submit', e => {
+            e.preventDefault();
+            tourist = {name: $('tourN').value.trim(), passport: $('tourP').value.trim().toUpperCase(), nationality: $('tourC').value || null};
+            $('tourDlg').close(); render();
+            flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
+        });
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

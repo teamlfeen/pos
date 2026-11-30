@@ -783,6 +783,13 @@ Route::middleware('auth')->group(function () {
             Route::post('/{customField}/move', 'move')->name('move');
             Route::delete('/{customField}', 'destroy')->name('destroy');
         });
+        // وضع السائح: الحد الأدنى والجنسية، والتصنيفات والأصناف التي تبقى عليها الضريبة
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\TouristController::class)->prefix('tourist')->name('tourist.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/', 'update')->name('update');
+            Route::post('/products', 'addProducts')->name('products.add');
+            Route::delete('/products/{product}', 'removeProduct')->name('products.remove');
+        });
         Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
         Route::post('/taxes', [TaxController::class, 'store'])->name('taxes.store');
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
