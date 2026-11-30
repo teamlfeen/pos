@@ -177,7 +177,7 @@
                 <section data-panel="payments" role="tabpanel" hidden>
                 @foreach ($invoice->payments as $p)
                     <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
-                        <span>{{ __($methods[$p->method] ?? $p->method) }}
+                        <span>{{ __($p->methodLabel($methods)) }}
                             @if ($p->terminal)<span class="text-slate-500">· {{ $p->terminal->name }} (TID {{ $p->terminal->terminal_id }})</span>@endif
                             @if ($p->financialAccount)<span class="text-slate-500">· {{ $p->financialAccount->name }}</span>@endif
                             @if ($p->giftCard)<a href="{{ route('gift-cards.show', $p->giftCard) }}" class="text-slate-500 hover:underline" dir="ltr">· {{ $p->giftLabel() }}</a>@endif

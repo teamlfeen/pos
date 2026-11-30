@@ -131,6 +131,20 @@ class InvoiceView
         return '<img src="data:image/svg+xml;base64,'.$data.'" alt="ر.س" style="height:'.$px.'px;width:'.round($px * 0.9).'px;vertical-align:middle">';
     }
 
+    /**
+     * تفصيل الخصم قبل الضريبة حسب الأصول: الإجمالي قبل الخصم، والخصم (خصم السطر والعروض وخصم الفاتورة)، والإجمالي بعده = subtotal.
+     * سعر الوحدة محفوظ قبل الضريبة، فالإجمالي قبل الخصم = مجموع الكمية × سعر الوحدة. null إن لم يكن هناك خصم.
+     *
+     * @return array{before: float, discount: float, after: float}|null
+     */
+    public static function discountSplit(Invoice $invoice): ?array
+    {
+        $before = round((float) $invoice->items->sum(fn ($i) => (float) $i->quantity * (float) $i->unit_price), 2);
+        $discount = round($before - (float) $invoice->subtotal, 2);
+
+        return $discount >= 0.01 ? ['before' => $before, 'discount' => $discount, 'after' => (float) $invoice->subtotal] : null;
+    }
+
     public static function money($v): string
     {
         return number_format((float) $v, 2);

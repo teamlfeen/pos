@@ -8533,5 +8533,8 @@
     "وتُجاوز :n سطر غير صالح.": "and skipped :n invalid lines.",
     "وحدات سُلِّمت": "Units delivered",
     "يتوقف رابط التسليم، ويُلغى الرمز فلا يعود إلى المخزون.": "The delivery link stops and the code is voided, so it does not return to stock.",
-    "يُلغى الرمز المتاح فقط — المباع يُلغى بالمرتجع.": "Only available codes can be voided — sold codes are voided through a return."
+    "يُلغى الرمز المتاح فقط — المباع يُلغى بالمرتجع.": "Only available codes can be voided — sold codes are voided through a return.",
+    "الإجمالي قبل الخصم": "Total before discount",
+    "بعد الخصم (قبل الضريبة)": "After discount (excl. VAT)",
+    "الإجمالي بعد الخصم": "Total after discount"
 }

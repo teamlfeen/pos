@@ -30,6 +30,16 @@ class InvoicePayment extends Model
     }
 
     /** وصف البطاقة للطباعة: في الفاتورة آخر 4 أرقام، وفي المرتجع (رصيد استرجاع جديد) الرقم كامل لأنه سند العميل، مع الرصيد بعد العملية */
+    /** اسم طريقة الدفع، والبطاقة باسم نوعها الصحيح: بطاقة هدية، أو رصيد استرجاع، أو قسيمة ترويجية */
+    public function methodLabel(array $methods): string
+    {
+        if ($this->method === 'gift_card' && $this->giftCard) {
+            return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');
+        }
+
+        return $methods[$this->method] ?? $this->method;
+    }
+
     public function giftLabel(): ?string
     {
         if (! $this->giftCard) {

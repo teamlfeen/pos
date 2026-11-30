@@ -929,5 +929,7 @@
     "قسيمة المنتجات الرقمية": "Digital products voucher",
     "عدد الأصناف :n": "Items: :n",
     "حرارية": "Thermal",
-    "واتساب": "WhatsApp"
+    "واتساب": "WhatsApp",
+    "بعد الخصم (قبل الضريبة)": "After discount (excl. VAT)",
+    "الإجمالي بعد الخصم": "Total after discount"
 }

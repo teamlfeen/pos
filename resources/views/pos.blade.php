@@ -81,7 +81,7 @@
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
                 @if ($restaurant) @include('pos.restaurant-bar') @endif
                 <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <select id="party" class="input" data-picker="customer">
+                    <select id="party" class="input" data-picker="customer" data-picker-plus="0">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
                             <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>
@@ -128,7 +128,10 @@
                     </div>
                     <p id="tourNote" class="hidden text-xs text-slate-500"></p>
                     @endif
-                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    {{-- مع الخصم حسب الأصول: الإجمالي قبل الخصم، ثم الخصم، ثم الإجمالي بعده (قبل الضريبة)، ثم الضريبة، ثم الإجمالي --}}
+                    <div id="tBaseRow" class="hidden justify-between"><span>{{ __('الإجمالي قبل الخصم') }}</span><span class="whitespace-nowrap"><span id="tBase" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div id="tDiscRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><span>{{ __('الخصم') }}</span><span class="whitespace-nowrap"><span id="tDiscAll" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
+                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span id="tNetLbl">{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
                     <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                 </div>
@@ -1185,6 +1188,12 @@
             applyInvDisc(); renderInvDisc();
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
+            // الإجمالي قبل الخصم (قبل الضريبة) والخصم كله: خصم السطر والعروض وخصم الفاتورة
+            const base = cart.reduce((sum, l) => { const r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100, g = Math.round(l.qty * l.price * 100) / 100; return sum + (INCL && !touristFree(l, r) ? g / (1 + r) : g); }, 0);
+            const off = Math.round((base - t.net) * 100) / 100;
+            ['tBaseRow', 'tDiscRow'].forEach(id => { $(id).classList.toggle('hidden', !(off >= 0.01)); $(id).classList.toggle('flex', off >= 0.01); });
+            $('tBase').textContent = money(base); $('tDiscAll').textContent = '−' + money(off);
+            $('tNetLbl').textContent = off >= 0.01 ? (TAX_FREE ? __('الإجمالي بعد الخصم') : __('بعد الخصم (قبل الضريبة)')) : __('قبل الضريبة');
             $('mTotal').textContent = money(t.total); $('mCount').textContent = cart.length;
             if (pays.length === 1 && !pays[0].touched) pays[0].amount = money(t.total);
             applyExchange();
@@ -1199,7 +1208,7 @@
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="w-12 text-sm font-semibold">${names[p.method]}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
+                    <span class="min-w-12 whitespace-nowrap text-sm font-semibold">${esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
@@ -1250,7 +1259,7 @@
         // ومع نافذة الدفع الطريقة المختارة، والنقد بالمبلغ الذي استلمه الكاشير بعد كتابته
         function payName(p) {
             const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية')};
-            return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : names[p.method];
+            return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : (p.method === 'gift_card' && p.label ? p.label : names[p.method]);
         }
         function castPays() {
             const dlg = $('payDlg').open;
@@ -1457,7 +1466,7 @@
                 pays.filter(p => p.method === 'cash' && !p.fixed).forEach(p => { const take = Math.min(over, +p.amount || 0); if (take > 0) { p.amount = money((+p.amount || 0) - take); over -= take; } });
                 pays = pays.filter(p => p.method !== 'cash' || +p.amount > 0);
                 pays.forEach(p => p.touched = true);
-                pays.unshift({method: 'gift_card', amount: money(amount), gift_card: data.code, gift_card_pin: pin || null, masked: data.masked, balance: data.balance, touched: true});
+                pays.unshift({method: 'gift_card', amount: money(amount), gift_card: data.code, gift_card_pin: pin || null, masked: data.masked, balance: data.balance, label: data.type_label, touched: true});
                 renderPays(); $('giftDlg').close();
                 if ($('payDlg').open && !split) qRefresh();
             } catch (err) { $('gErr').textContent = err.message; $('gErr').classList.remove('hidden'); }
@@ -2050,7 +2059,7 @@
             const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل')};
             const paidPre = pre.reduce((t, p) => t + (+p.amount || 0), 0);
             $('qPre').innerHTML = pre.length ? `<table class="w-full text-sm"><tbody>${pre.map(p => `<tr class="border-b border-slate-100 dark:border-slate-800">
-                    <td class="px-3 py-2 font-medium">${p.method === 'transfer' ? esc(accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : names[p.method]}${p.masked ? ' <span class="text-xs text-slate-500" dir="ltr">' + esc(p.masked) + '</span>' : ''}${p.method === 'card' && terminals.length > 1 ? ' <span class="text-xs text-slate-500">' + esc(terminals.find(t => t.id === +p.payment_terminal_id)?.name || '') + '</span>' : ''}${p.reference ? ' <span class="text-xs text-slate-500" dir="ltr">#' + esc(p.reference) + '</span>' : ''}</td>
+                    <td class="px-3 py-2 font-medium">${p.method === 'transfer' ? esc(accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}${p.masked ? ' <span class="text-xs text-slate-500" dir="ltr">' + esc(p.masked) + '</span>' : ''}${p.method === 'card' && terminals.length > 1 ? ' <span class="text-xs text-slate-500">' + esc(terminals.find(t => t.id === +p.payment_terminal_id)?.name || '') + '</span>' : ''}${p.reference ? ' <span class="text-xs text-slate-500" dir="ltr">#' + esc(p.reference) + '</span>' : ''}</td>
                     <td class="px-3 py-2 text-end font-semibold">${sarHtml(+p.amount)}</td>
                     <td class="w-10 px-2 text-center"><button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button></td></tr>`).join('')}</tbody>
                 <tfoot class="bg-slate-50 dark:bg-slate-800/60"><tr><td class="px-3 py-1.5 text-slate-500">${__('الإجمالي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(totals().total)}</td><td></td></tr>
