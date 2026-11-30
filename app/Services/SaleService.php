@@ -180,6 +180,12 @@ class SaleService
                 $item = $invoice->items()->create($line);
                 $from = $line['location_id'] ?? $locationId; // سطر يُصرف من مستودع أو فرع آخر (ورقة فسح)
                 $this->deductModifierParts($from, $line['modifiers'] ?? null, (float) $line['quantity'], $invoice, $user, $allowNegative);
+                if ($product->isDigital()) {
+                    // المنتج الرقمي: رمز من مخزون الرموز أو ترخيص أو رابط تحميل، داخل معاملة الفاتورة (TAS-2775)
+                    app(DigitalGoods::class)->deliverItem($invoice, $item, $product, $user);
+
+                    continue;
+                }
                 if ($product->isBundle() || $product->isMade()) {
                     // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
                     foreach ($product->components as $c) {

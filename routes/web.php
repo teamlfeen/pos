@@ -17,6 +17,8 @@ use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\DataImportController;
+use App\Http\Controllers\DigitalDeliveryController;
+use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
@@ -226,6 +228,13 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
 
+// تسليم المنتجات الرقمية (TAS-2775): صفحة عامة بالرمز، والتحميل برابط موقّع مؤقت
+Route::prefix('dl/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(DigitalDeliveryController::class)->name('digital.')->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1')->name('show');
+    Route::post('/open', 'open')->middleware('throttle:30,1')->name('open');
+    Route::get('/file', 'download')->middleware(['signed', 'throttle:20,1'])->name('download');
+});
+
 // صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
 Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
 Route::get('/media/products/t/{file}', [ProductController::class, 'thumb'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.thumb');
@@ -253,6 +262,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
+        Route::get('/digital', [StorefrontController::class, 'digital'])->name('digital');
         Route::get('/branches', [StorefrontController::class, 'branches'])->name('branches');
         Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
         Route::post('/favorites/sync', [StorefrontController::class, 'syncFavorites'])->middleware('throttle:20,1,store-fav-sync')->name('favorites.sync');
@@ -769,6 +779,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/labels/print', fn () => redirect()->route('labels.index'))->name('labels.print.get'); // تحديث صفحة الطباعة أو فتحها برابط: ترجع لصفحة الملصقات بدل 405
     Route::get('/serials', [SerialNumberController::class, 'index'])->name('serials.index');
     Route::get('/serials/{serial}', [SerialNumberController::class, 'show'])->where('serial', '[A-Za-z0-9\-_./]{1,60}')->name('serials.show');
+    // المنتجات الرقمية (TAS-2775)
+    Route::controller(DigitalGoodsController::class)->prefix('digital')->name('digital.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{product}', 'show')->wherePublicId('product')->name('product');
+        Route::post('/{product}/codes', 'import')->wherePublicId('product')->name('import');
+        Route::post('/{product}/file', 'upload')->wherePublicId('product')->name('upload');
+        Route::match(['post', 'put'], '/codes/{code}/void', 'void')->whereNumber('code')->name('void');
+        Route::get('/codes/{code}', 'reveal')->whereNumber('code')->name('reveal');
+        Route::match(['post', 'put'], '/deliveries/{delivery}/revoke', 'revoke')->whereNumber('delivery')->name('revoke');
+        Route::post('/deliveries/{delivery}/email', 'email')->whereNumber('delivery')->middleware('throttle:20,1')->name('email');
+    });
+    Route::get('/invoices/{invoice}/digital', [DigitalGoodsController::class, 'voucher'])->name('invoices.digital');
     Route::get('/batches', [StockBatchController::class, 'index'])->name('batches.index');
     Route::match(['post', 'put'], '/batches/{batch}/dispose', [StockBatchController::class, 'dispose'])->name('batches.dispose');
     Route::post('/stock-planning/reorder-levels', [ProductController::class, 'autoReorder'])->name('stock-planning.reorder-levels');

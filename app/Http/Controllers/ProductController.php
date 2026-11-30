@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomField;
+use App\Models\DigitalDelivery;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Location;
@@ -14,6 +15,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Services\DigitalGoods;
 use App\Services\PriceLists;
 use App\Services\StockPlanning;
 use App\Services\StockService;
@@ -438,7 +440,14 @@ class ProductController extends Controller
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
-            'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made'])],
+            'type' => ['required', Rule::in(['stock', 'service', 'bundle', 'made', 'digital'])],
+            // المنتج الرقمي (TAS-2775): شكله وإعداداته، والملف والرموز من صفحة «المنتجات الرقمية»
+            'digital_kind' => ['nullable', 'required_if:type,digital', Rule::in(array_keys(DigitalGoods::KINDS))],
+            'digital_max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'digital_link_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'digital_low_at' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'digital_pattern' => ['nullable', 'string', 'max:60', 'regex:/^[A-Z0-9X9\-\.]*[X9][A-Z0-9X9\-\.]*$/'],
+            'digital_instructions' => ['nullable', 'string', 'max:1000'],
             // مكونات الطقم من نافذة الصنف نفسها
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -482,6 +491,8 @@ class ProductController extends Controller
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => __('اختر الوكيل المسؤول عن الضمان.'),
             'scale_code.unique' => __('رقم الميزان مستخدم لصنف آخر.'),
+            'digital_kind.required_if' => __('اختر شكل المنتج الرقمي.'),
+            'digital_pattern.regex' => __('قالب الترخيص: X لحرف، و9 لرقم، والشرطة فاصل (مثل XXXX-9999).'),
             'min_price.lte' => __('أقل سعر بيع يجب ألا يتجاوز سعر البيع.'),
             'min_price.numeric' => __('أقل سعر بيع يجب أن يكون رقمًا.'),
             'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
@@ -502,7 +513,8 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
             ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null)] : []),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
@@ -528,6 +540,24 @@ class ProductController extends Controller
                 ? ['warranty_agent_id' => ($data['warranty_by'] ?? null) === 'agent' ? $data['warranty_agent_id'] : null]
                 : ['warranty_months' => null, 'warranty_by' => null, 'warranty_agent_id' => null, 'warranty_terms' => null]),
         ];
+    }
+
+    /** شكل المنتج الرقمي وإعداداته (الملف المرفوع يبقى كما هو) */
+    private function digitalAttributes(array $data, ?Product $product): array
+    {
+        if ($data['type'] !== 'digital') {
+            return ['digital_kind' => null];
+        }
+        if ($product?->isDigital() && $product->digital_kind !== $data['digital_kind'] && DigitalDelivery::where('product_id', $product->id)->exists()) {
+            throw ValidationException::withMessages(['digital_kind' => __('بيع هذا المنتج من قبل، فلا يتغير شكله — أنشئ صنفًا جديدًا.')]);
+        }
+        $keep = array_intersect_key($product?->digital ?? [], array_flip(['file', 'file_name', 'file_size']));
+
+        return ['digital_kind' => $data['digital_kind'], 'digital' => $keep + array_filter([
+            'max_downloads' => $data['digital_max_downloads'] ?? null, 'link_days' => $data['digital_link_days'] ?? null,
+            'low_at' => $data['digital_low_at'] ?? null, 'pattern' => $data['digital_pattern'] ?? null,
+            'instructions' => filled($data['digital_instructions'] ?? null) ? trim($data['digital_instructions']) : null,
+        ], fn ($v) => $v !== null)];
     }
 
     /**

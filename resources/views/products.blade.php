@@ -86,7 +86,20 @@
         <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
         <div><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
-        <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input"><option value="stock">{{ __('صنف مخزني') }}</option><option value="service">{{ __('خدمة (بدون مخزون)') }}</option><option value="bundle">{{ __('طقم / باقة (يخصم مكوناته عند البيع)') }}</option><option value="made">{{ __('يُحضَّر عند البيع (بلا رصيد، ويخصم وصفته إن وُجدت)') }}</option></select></div>
+        <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input"><option value="stock">{{ __('صنف مخزني') }}</option><option value="service">{{ __('خدمة (بدون مخزون)') }}</option><option value="bundle">{{ __('طقم / باقة (يخصم مكوناته عند البيع)') }}</option><option value="made">{{ __('يُحضَّر عند البيع (بلا رصيد، ويخصم وصفته إن وُجدت)') }}</option><option value="digital">{{ __('منتج رقمي (رموز وقسائم، أو ملف، أو ترخيص)') }}</option></select></div>
+        {{-- المنتج الرقمي (TAS-2775): شكله وإعداداته، والرموز والملف من صفحة «المنتجات الرقمية» بعد الحفظ --}}
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type]>[value=digital]:checked)_&]:block" data-digital>
+            <legend class="px-1 text-sm font-semibold">{{ __('المنتج الرقمي') }}</legend>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="sm:col-span-2"><label class="label">{{ __('الشكل') }}</label><select name="digital_kind" class="input" data-dkind>@foreach (\App\Services\DigitalGoods::KINDS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
+                <div class="hidden [form:has([data-dkind]>[value=codes]:checked)_&]:block"><label class="label">{{ __('تنبيه عند بقاء') }}</label><input name="digital_low_at" type="number" min="0" class="input" dir="ltr" placeholder="5"><p class="mt-1 text-xs text-slate-500">{{ __('رموز أو أقل، والرصيد = الرموز المتاحة.') }}</p></div>
+                <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('حد التحميل') }}</label><input name="digital_max_downloads" type="number" min="1" max="100" class="input" dir="ltr" placeholder="5"></div>
+                <div class="hidden [form:has([data-dkind]>[value=file]:checked)_&]:block"><label class="label">{{ __('صلاحية الرابط (أيام)') }}</label><input name="digital_link_days" type="number" min="1" max="3650" class="input" dir="ltr" placeholder="7"></div>
+                <div class="hidden [form:has([data-dkind]>[value=license]:checked)_&]:block"><label class="label">{{ __('قالب الترخيص') }}</label><input name="digital_pattern" class="input font-mono uppercase" dir="ltr" maxlength="60" placeholder="XXXX-XXXX-XXXX-XXXX"><p class="mt-1 text-xs text-slate-500">{{ __('X حرف، و9 رقم، والشرطة فاصل.') }}</p></div>
+                <div class="sm:col-span-2"><label class="label">{{ __('تعليمات الاستخدام للعميل') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="digital_instructions" rows="2" maxlength="1000" class="input" placeholder="{{ __('مثل: ادخل إلى المتجر ← استرداد الرمز') }}"></textarea></div>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>
+        </fieldset>
         {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
         <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type]>[value=bundle]:checked)_&]:block [form:has([name=type]>[value=made]:checked)_&]:block" data-bundle>
             <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type]>[value=made]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type]>[value=made]:checked)_&]:inline">{{ __('الوصفة (اختيارية)') }}</span></legend>
@@ -114,8 +127,8 @@
         <label class="fd-check"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يصرف الأقرب انتهاءً أولًا') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">{{ __('الرقم التسلسلي / IMEI') }}</span><span class="text-xs text-slate-500">{{ __('لكل قطعة رقم مربوط بالضمان') }}</span></span></label>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'scale'))
-        <label class="fd-check"><input type="hidden" name="is_weighed" value="0"><input type="checkbox" name="is_weighed" value="1"><span><span class="block font-medium">{{ __('منتج موزون') }}</span><span class="text-xs text-slate-500">{{ __('يباع بالكيلو ويُقرأ وزنه من باركود الميزان') }}</span></span></label>
-        <div class="hidden [form:has(input[name=is_weighed]:checked)_&]:block"><label class="label">{{ __('رقم الصنف في الميزان (PLU)') }}</label><input name="scale_code" class="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="{{ __('مثال: 1024') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الرقم نفسه المبرمج في الميزان') }}</p></div>
+        <label class="fd-check"><input type="hidden" name="is_weighed" value="0"><input type="checkbox" name="is_weighed" value="1" data-weighed><span><span class="block font-medium">{{ __('منتج موزون') }}</span><span class="text-xs text-slate-500">{{ __('يباع بالكيلو ويُقرأ وزنه من باركود الميزان') }}</span></span></label>
+        <div class="hidden [form:has([data-weighed]:checked)_&]:block"><label class="label">{{ __('رقم الصنف في الميزان (PLU)') }}</label><input name="scale_code" class="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="{{ __('مثال: 1024') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الرقم نفسه المبرمج في الميزان') }}</p></div>
         @endif
         {{-- الكمية الافتتاحية: عند الإنشاء فقط، للصنف المخزني بلا دفعات ولا أرقام تسلسلية --}}
         <div data-new-only data-opening class="grid grid-cols-2 gap-2 sm:col-span-2">
@@ -274,6 +287,8 @@
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
         }
+        // «+ منتج رقمي» من صفحة المنتجات الرقمية
+        addEventListener('DOMContentLoaded', () => { if (new URLSearchParams(location.search).get('new') === 'digital') openProduct({type: 'digital', digital_kind: 'codes'}); });
         addEventListener('DOMContentLoaded', () => { pf().unit.addEventListener('input', syncUnits); pf().type.addEventListener('change', () => syncBundle(pf())); });
         // الكمية الافتتاحية للصنف المخزني الجديد فقط (الدفعات والأرقام التسلسلية تُدخل بفاتورة مشتريات)
         function syncOpening(f) {

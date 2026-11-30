@@ -136,6 +136,7 @@
             ['stock-orders.index', 'التعبئة والإنتاج والإتلاف', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10', $u->can('stock-orders')],
             ['labels.index', 'ملصقات الباركود', 'M4 6v12M7 6v12M10 6v12M13 6v12M17 6v12M20 6v12', $u->can('stock') || $u->can('purchase')],
             ['serials.index', 'الأرقام التسلسلية', 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zm2 15h4M10 7h4m-4 3h4', $u->can('stock') || $u->can('sell')],
+            ['digital.index', 'المنتجات الرقمية', 'M12 4v11m0 0l-4-4m4 4l4-4M5 19h14', $u->can('stock') || $u->can('sell')],
             ['batches.index', 'الدفعات والصلاحية', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zm7 9v3m0-3h.01', $u->can('stock')],
             ['recalls.index', 'استدعاء المنتجات', 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z', $u->can('stock') || $u->can('sell')],
         ],

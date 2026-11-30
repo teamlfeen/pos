@@ -25,6 +25,9 @@ class SalesByProduct extends Report
 
     protected bool $byBrand = false;
 
+    /** المنتجات الرقمية فقط (TAS-2775) */
+    protected bool $digitalOnly = false;
+
     public function filters(): array { return ['range', 'branch', 'department', 'cashier', 'category', 'product']; }
 
     public function columns(ReportContext $ctx): array
@@ -46,6 +49,7 @@ class SalesByProduct extends Report
             ->leftJoin('brands', 'brands.id', '=', 'products.brand_id')
             ->when($ctx->int('category'), fn ($q, $v) => $q->where('products.category_id', $v))
             ->when($ctx->int('product'), fn ($q, $v) => $q->where('invoice_items.product_id', $v))
+            ->when($this->digitalOnly, fn ($q) => $q->where('products.type', 'digital'))
             ->groupBy($key)
             ->selectRaw(match (true) {
                 $this->byBrand => 'COALESCE(MAX(brands.name), '.DB::escape(__('بدون ماركة')).') name, COUNT(DISTINCT invoice_items.product_id) products',

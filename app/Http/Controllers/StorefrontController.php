@@ -7,6 +7,8 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Services\OnlineOrderService;
+use App\Models\DigitalDelivery;
+use App\Services\DigitalGoods;
 use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\Promotions;
@@ -219,6 +221,21 @@ class StorefrontController extends Controller
         ]);
     }
 
+    /** مشترياتي الرقمية (TAS-2775): كل ما سُلِّم للعميل من رموز وتراخيص وملفات */
+    public function digital(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'digital']));
+        }
+
+        return view('store.digital', $this->shared($store, null) + [
+            'deliveries' => DigitalDelivery::with('product', 'order:id,number,public_token', 'invoice:id,number')->where('establishment_id', $store->establishment_id)
+                ->where('party_id', $customer->id)->latest('id')->paginate(20),
+        ]);
+    }
+
     /**
      * البحث السريع في رأس المتجر (TAS-2773): أول 8 نتائج (صورة واسم وسعر) بالقسم المختار، والعدد الكلي
      * ورابط صفحة النتائج. البحث في الاسم والعلامة وأسماء المتغيرات كما في صفحة المنتجات.
@@ -278,7 +295,7 @@ class StorefrontController extends Controller
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }
@@ -333,7 +350,7 @@ class StorefrontController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'max:20'],
-            'fulfilment' => ['required', 'in:pickup,delivery'],
+            'fulfilment' => ['required', 'in:pickup,delivery,digital'],
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
             'carrier_id' => ['nullable', 'integer'],
@@ -417,12 +434,13 @@ class StorefrontController extends Controller
             ->groupBy('location_id')->map(fn ($g) => $g->pluck('quantity', 'product_id'));
 
         $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
+        $codes = DigitalGoods::available($products->where('digital_kind', 'codes')->where('type', 'digital')->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes) {
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
-            $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : null);
+            $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : ($p->digital_kind === 'codes' ? $codes[$p->id] ?? 0 : null));
 
             return [
                 'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
@@ -430,6 +448,7 @@ class StorefrontController extends Controller
                 'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'stock' => $stock, // null = خدمة بدون مخزون
+                'digital' => $p->isDigital(),
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
     }
@@ -443,7 +462,7 @@ class StorefrontController extends Controller
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency),
-            'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
+            'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
     }
 
     /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */

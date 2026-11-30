@@ -137,7 +137,10 @@ class ReturnService
                         $this->stock->move($back, $part, $line['quantity'] * $parts[$part->id], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
                     }
                 }
-                if ($item->components) {
+                if ($item->product?->isDigital()) {
+                    // المنتج الرقمي: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار (restock_codes)، والملف المحمَّل لا يُرتجع
+                    app(DigitalGoods::class)->returnItem($item, $line['quantity'], (bool) ($data['restock_codes'] ?? false), $user, $note);
+                } elseif ($item->components) {
                     // الطقم: ترجع مكوناته حسب نسختها وقت البيع
                     $factor = (float) $item->unit_factor ?: 1;
                     $parts = Product::whereIn('id', array_column($item->components, 'product_id'))->get()->keyBy('id');

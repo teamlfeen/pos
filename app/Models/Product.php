@@ -62,6 +62,7 @@ class Product extends Model
             'menu_tags' => 'array',
             'specs' => 'array',
             'gallery' => 'array',
+            'digital' => 'array',
         ];
     }
 
@@ -156,7 +157,9 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind']) + [
+            'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
+            'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null,
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
@@ -302,6 +305,12 @@ class Product extends Model
     public function isStocked(): bool
     {
         return $this->type === 'stock';
+    }
+
+    /** منتج رقمي (TAS-2775): رموز وقسائم بمخزون خاص، أو ملف للتحميل، أو ترخيص يُولَّد — بلا رصيد في المواقع */
+    public function isDigital(): bool
+    {
+        return $this->type === 'digital';
     }
 
     /** طقم / باقة: يُباع كصنف واحد ويخصم مكوناته من المخزون */

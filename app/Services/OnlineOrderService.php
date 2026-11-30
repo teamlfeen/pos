@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AccountTransfer;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\DigitalDelivery;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Branch;
@@ -45,8 +46,9 @@ class OnlineOrderService
         if (! $store->is_active || ! $store->branch?->is_active) {
             throw ValidationException::withMessages(['store' => __('المتجر لا يستقبل طلبات الآن.')]);
         }
-        $fulfilment = $data['fulfilment'];
-        if (! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
+        // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، وتُسلَّم بعد الدفع في صفحة الطلب وبالبريد
+        $fulfilment = self::allDigital($store->establishment_id, $data['items'] ?? []) ? 'digital' : $data['fulfilment'];
+        if ($fulfilment !== 'digital' && ! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
         // التوصيل بشركة شحن (إضافة store_shipping) أو بمندوب المتجر حسب مناطقه
@@ -418,10 +420,14 @@ class OnlineOrderService
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
         $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'pending_payment'];
+        if (! $user && ! $external && DigitalDelivery::where('online_order_id', $order->id)->whereNull('revoked_at')->exists()) {
+            throw ValidationException::withMessages(['order' => __('سُلِّمت المنتجات الرقمية في هذا الطلب، فلا يُلغى من المتجر — تواصل مع المتجر.')]);
+        }
 
         $order = $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
             app(RestaurantOrders::class)->cancelOnline($o, $user);
+            app(DigitalGoods::class)->cancelOrder($o, $user);
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
@@ -543,7 +549,15 @@ class OnlineOrderService
     }
 
     /** صنف خدمة «رسوم التوصيل» للمنشأة (ينشأ أول مرة) */
-    public static function deliveryProduct(int $establishmentId): Product
+    /** أصناف السلة كلها رقمية؟ */
+    public static function allDigital(int $establishmentId, array $items): bool
+    {
+        $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));
+
+        return $ids && Product::where('establishment_id', $establishmentId)->whereIn('id', $ids)->where('type', 'digital')->count() === count($ids);
+    }
+
+        public static function deliveryProduct(int $establishmentId): Product
     {
         return Product::firstOrCreate(['establishment_id' => $establishmentId, 'sku' => 'DELIVERY'], ['name' => 'رسوم التوصيل', 'name_en' => 'Delivery fee', 'type' => 'service', 'unit' => 'pcs', 'price' => 0]);
     }
@@ -604,6 +618,7 @@ class OnlineOrderService
      */
     private function assertStock(OnlineStore $store, array $lines, ?int $exceptOrderId = null, ?int $orderLocation = null, bool $here = false): void
     {
+        app(DigitalGoods::class)->assertAvailable($lines);
         $need = $this->need($lines);
         if (! $need || ($lines[0]['product']->establishment->settings['allow_negative_stock'] ?? false)) {
             return;

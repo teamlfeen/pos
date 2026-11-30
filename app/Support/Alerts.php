@@ -141,6 +141,10 @@ class Alerts
             $trq = TransferRequest::whereIn('from_branch_id', $branches)->where('status', 'pending');
             $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', __('طلبات تحويل مخزون مطلوب منك صرفها'), __('من فروع/مواقع أخرى — اصرفها أو ارفضها'), $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
             $add('low_stock', 'info', __('أصناف وصلت حد الطلب'), __('اطلبها من المورد أو حوّلها من مستودع آخر'), $low, route('products', ['low' => 1]));
+            // رموز المنتجات الرقمية عند حد التنبيه أو أقل (TAS-2775)
+            $digital = \App\Models\Product::where('establishment_id', $u->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->where('is_active', true)->get(['id', 'digital']);
+            $codes = \App\Services\DigitalGoods::available($digital->pluck('id')->all());
+            $add('digital_low', 'warn', __('منتجات رقمية قاربت رموزها على النفاد'), __('استورد رموزًا جديدة قبل أن يتوقف البيع'), $digital->filter(fn ($p) => $codes[$p->id] <= (int) \App\Services\DigitalGoods::setting($p, 'low_at'))->count(), route('digital.index'));
         }
 
         // «نبّهني عند التوفر» (TAS-2781): أصناف نافدة عليها طلبات عملاء المتجر الإلكتروني

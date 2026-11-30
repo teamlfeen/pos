@@ -920,5 +920,14 @@
     "رقم المبنى": "Building no.",
     "الرقم الإضافي": "Additional no.",
     "الرمز البريدي": "Postal code",
-    "وصف المبنى": "Building description"
+    "وصف المبنى": "Building description",
+    "تعذّر إظهار الرمز، أعد المحاولة.": "Could not show the code, please try again.",
+    "تعذّر إظهار الرمز.": "Could not show the code.",
+    "نُسخ": "Copied",
+    "التسليم الرقمي": "Digital delivery",
+    "سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»، وعلى بريدك إن كان مسجلًا في حسابك.": "Your cart is all digital products: they arrive after payment is confirmed on the order page and in “My digital purchases”, and by email if your account has one.",
+    "قسيمة المنتجات الرقمية": "Digital products voucher",
+    "عدد الأصناف :n": "Items: :n",
+    "حرارية": "Thermal",
+    "واتساب": "WhatsApp"
 }

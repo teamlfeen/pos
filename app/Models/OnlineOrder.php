@@ -30,7 +30,7 @@ class OnlineOrder extends Model
         'pending_payment' => 'badge badge-warn', 'unpaid' => 'badge',
     ];
 
-    public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل'];
+    public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل', 'digital' => 'تسليم رقمي'];
 
     /** الحالات اللي تحجز المخزون (مقبولة وما انفوترت) */
     public const HOLDING = ['accepted', 'ready', 'out_for_delivery'];

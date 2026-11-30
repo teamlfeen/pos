@@ -241,6 +241,8 @@ class StorePayments
             }
             // «لم يكتمل الدفع» ثم وصلت الدفعة متأخرة: يعود الطلب جديدًا ويُراجع المخزون عند قبوله كباقي الطلبات
             $order->update(['status' => 'new', 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
+            // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
+            app(DigitalGoods::class)->deliverOrder($order);
             if ($p->mode === 'platform') {
                 $label = self::label($p).' — '.$order->number;
                 StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $order->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label]);

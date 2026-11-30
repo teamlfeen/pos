@@ -74,9 +74,20 @@
             </div>
         @endif
 
+        @php $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get(); @endphp
+        @if ($digital->isNotEmpty())
+            <div class="card" data-track-digital>
+                <h2 class="mb-1 font-bold">{{ __('منتجاتك الرقمية') }}</h2>
+                <p class="mb-3 text-sm text-slate-500">{{ __('سُلِّمت بعد تأكيد الدفع. احتفظ بها ولا تشاركها مع أحد.') }}</p>
+                @include('digital._items', ['rows' => $digital, 'inline' => false])
+            </div>
+        @elseif ($order->fulfilment === 'digital' && in_array($order->status, OnlineOrder::UNPAID, true))
+            <div class="card text-sm text-slate-500">{{ __('تصلك منتجاتك الرقمية هنا فور تأكيد الدفع.') }}</div>
+        @endif
         <div class="card">
             <div class="mb-2 flex justify-between text-sm"><b>{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</b><span class="text-slate-500" data-pay-method>{{ $order->paymentLabel() }}@if ($order->paid_online && $order->payment_method) · <span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ __('مدفوع') }}</span>@endif</span></div>
-            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> {{ __('موقعك المحدد') }}</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</div>
+            @if ($order->fulfilment === 'digital')<div class="mb-2 text-sm text-slate-500">{{ __('بلا شحن: تُسلَّم المنتجات الرقمية في هذه الصفحة وبالبريد.') }}</div>
+            @elseif ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> {{ __('موقعك المحدد') }}</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</div>
                 @if ($order->pickup_split)<div class="mb-2 text-xs text-amber-700 dark:text-amber-400" data-pickup-split>{{ __('نجهّز طلبك من أكثر من فرع، ثم تستلمه من :branch — قد يتأخر التجهيز قليلًا.', ['branch' => $pickBranch->name]) }}</div>@endif
                 <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
             @foreach ($order->items as $i)
@@ -92,7 +103,7 @@
         @if ($order->invoice)
             <a href="{{ \App\Support\StoreDomain::route('invoices.public', $order->invoice->public_token) }}" class="btn btn-primary w-full">{{ __('عرض الفاتورة الضريبية') }}</a>
         @endif
-        @if ($order->status === 'new')
+        @if ($order->status === 'new' && $digital->whereNull('revoked_at')->isEmpty())
             <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(__('إلغاء الطلب؟'))">@csrf
                 <button class="btn btn-ghost w-full">{{ __('إلغاء الطلب') }}</button></form>
         @endif

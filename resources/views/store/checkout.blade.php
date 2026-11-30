@@ -122,7 +122,7 @@
 @push('scripts')
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -132,7 +132,15 @@ const CO = (() => {
     const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: __('التوفر لكل منتجات سلتك بكمياتها')}) : null;
     if ($('c-code') && promo) $('c-code').value = promo;
     const cart = () => Cart.read();
-    const fulfilment = () => document.querySelector('[name=fulfilment]:checked')?.value || 'pickup';
+    // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب وبالبريد
+    const DIGITAL = (() => { const ids = Object.keys(cart()); return ids.length > 0 && ids.every(id => products.find(p => p.id === +id)?.digital); })();
+    const fulfilment = () => DIGITAL ? 'digital' : (document.querySelector('[name=fulfilment]:checked')?.value || 'pickup');
+    if (DIGITAL) {
+        const sec = document.querySelector('[data-step=fulfilment]');
+        sec.innerHTML = `<h2 class="mb-2 text-lg font-bold">${__('التسليم الرقمي')}</h2><p class="text-sm text-slate-600 dark:text-slate-300">${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»، وعلى بريدك إن كان مسجلًا في حسابك.')}</p>`;
+        const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
+        if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
+    }
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
 
     function render() {
@@ -233,6 +241,7 @@ const CO = (() => {
         const form = e.target, btn = $('sendBtn');
         if (!form.reportValidity()) return;
         const body = Object.fromEntries(new FormData(form).entries());
+        if (DIGITAL) body.fulfilment = 'digital';
         delete body.address_pick; delete body.split;
         if (!body.carrier_id) delete body.carrier_id; else delete body.zone_id;
         if (body.fulfilment === 'delivery') {

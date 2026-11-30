@@ -220,6 +220,7 @@ class InvoiceController extends Controller
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'restock_codes' => ['boolean'], // رموز المنتجات الرقمية المرتجعة تعود إلى المخزون (إن لم يُعرض الرمز في صفحة التسليم)
             'items.*.serials' => ['nullable', 'string', 'max:2000'],
             'recall_id' => ['nullable', 'integer'],
         ]);

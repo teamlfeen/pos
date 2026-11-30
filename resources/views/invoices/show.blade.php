@@ -1,5 +1,6 @@
 @php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 @php $returnState = $invoice->returnState(); $canReturn = $isSale && $returnState !== 'full' && $invoice->status === 'issued' && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
+@php $digital = \App\Models\DigitalDelivery::with('product', 'code:id,hint')->where('invoice_id', $invoice->id)->orderBy('id')->get(); @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
         <a href="{{ route('invoices.index') }}" class="btn btn-ghost">→ {{ __('الفواتير') }}</a>
@@ -23,6 +24,7 @@
                 <div class="menu-sep"></div><div class="menu-sec">{{ __('أوامر الفسح') }}</div>
                 <a role="menuitem" class="menu-item" href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank">{{ __('كل أوامر الفسح (A4)') }}</a>
             @endif
+            @if ($digital->isNotEmpty())<div class="menu-sep"></div><a role="menuitem" class="menu-item" href="{{ route('invoices.digital', $invoice) }}" target="_blank" data-newtab>{{ __('قسيمة المنتجات الرقمية') }}<small>{{ __('حرارية، وواتساب') }}</small></a>@endif
         </x-menu>
     </x-slot:actions>
     @php
@@ -85,6 +87,7 @@
                     <button type="button" role="tab" class="tab" data-tab="items">{{ __('الأصناف') }} <span class="tab-count">{{ $invoice->items->count() }}</span></button>
                     <button type="button" role="tab" class="tab" data-tab="payments">{{ __('الدفعات') }} <span class="tab-count">{{ $invoice->payments->count() }}</span></button>
                     @if ($view['prepaid']->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="prepaid">{{ __('الدفعات المقدمة') }} <span class="tab-count">{{ $view['prepaid']->count() }}</span></button>@endif
+                    @if ($digital->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="digital">{{ __('المنتجات الرقمية') }} <span class="tab-count">{{ $digital->count() }}</span></button>@endif
                     @if ($creditNotes->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="returns">{{ __('المرتجعات') }} <span class="tab-count">{{ $creditNotes->count() }}</span></button>@endif
                     <button type="button" role="tab" class="tab" data-tab="zatca">{{ __('الفوترة الإلكترونية') }}</button>
                 </div>
@@ -197,6 +200,17 @@
                         </div>
                     @endforeach
                     <div class="mt-2 flex justify-between text-sm font-bold"><span>{{ __('المستحق بعد الدفعات المقدمة') }}</span><span class="tabular-nums">{{ V::money((float) $invoice->total - $view['prepaidTotal']) }}</span></div>
+                </section>
+                @endif
+
+                @if ($digital->isNotEmpty())
+                <section data-panel="digital" role="tabpanel" hidden class="overflow-x-auto" data-invoice-digital>
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><p class="text-sm text-slate-500">{{ __('ما سُلِّم للعميل في هذه الفاتورة. صفحة التسليم فيها الرمز أو التحميل.') }}</p><a href="{{ route('invoices.digital', $invoice) }}" target="_blank" data-newtab class="btn btn-ghost !py-1.5 text-sm">{{ __('القسيمة الحرارية') }}</a></div>
+                    <table class="table"><tbody>
+                    @foreach ($digital as $d)
+                        <tr><td>{{ $d->product?->name }}</td><td class="whitespace-nowrap text-sm">@if ($d->kind === 'codes')<span class="font-mono" dir="ltr">•••• {{ $d->code?->hint }}</span>@elseif ($d->kind === 'file'){{ __(':n من :max تحميل', ['n' => $d->downloads, 'max' => $d->max_downloads ?? '∞']) }}@else{{ __('ترخيص') }}@endif</td><td><span class="badge whitespace-nowrap">{{ $d->statusLabel() }}</span></td><td class="text-end">@unless ($d->isRevoked())<a href="{{ $d->url() }}" target="_blank" rel="noopener" class="text-sm text-brand-600 hover:underline">{{ __('الصفحة') }}</a>@endunless</td></tr>
+                    @endforeach
+                    </tbody></table>
                 </section>
                 @endif
 
@@ -339,6 +353,8 @@
                     <select id="rT" hidden name="refund[payment_terminal_id]" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
                     <select id="rA" hidden name="refund[financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>
                     <input name="refund[reference]" class="input" placeholder="{{ __('مرجع العملية (اختياري)') }}">
+                    @if ($digital->whereNull('revoked_at')->where('kind', 'codes')->isNotEmpty())<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="restock_codes" value="1" class="mt-1"><span>{{ __('إعادة رموز المنتجات الرقمية المرتجعة إلى المخزون') }}<span class="block text-xs text-slate-500">{{ __('بدونها يُلغى الرمز. لا يعود الرمز الذي عرضه العميل في صفحة التسليم.') }}</span></span></label>@endif
+                    @if ($digital->where('kind', 'file')->where('downloads', '>', 0)->isNotEmpty())<p class="text-xs text-amber-700 dark:text-amber-400">{{ __('ملف رقمي في الفاتورة حُمِّل، والمنتج الرقمي لا يُسترد بعد استعماله.') }}</p>@endif
                     <input name="reason" class="input" placeholder="{{ __('سبب الإرجاع') }}" maxlength="255" value="{{ $recallContact ? mb_substr(__('استدعاء').' '.$recallContact->recall->number.': '.__(\App\Models\ProductRecall::REASONS[$recallContact->recall->reason] ?? $recallContact->recall->reason), 0, 255) : '' }}">
                     <button class="btn btn-primary w-full" onclick="return confirm(@js(__('تأكيد إصدار إشعار دائن؟')))">{{ __('إصدار المرتجع') }}</button>
             </form>

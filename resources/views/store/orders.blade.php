@@ -16,6 +16,7 @@
         @foreach (['orders' => __('طلباتي'), 'addresses' => __('عناويني'), 'profile' => __('بياناتي')] as $key => $name)
             <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="{{ $key }}" aria-selected="false" data-tab="{{ $key }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900 dark:hover:text-white dark:aria-selected:border-white dark:aria-selected:text-white">{{ $name }}@if ($key === 'addresses')<span class="ms-1 text-xs text-slate-400" data-addr-count>{{ count($addresses) ?: '' }}</span>@endif</button>
         @endforeach
+        @if ($hasDigital)<a href="{{ \App\Support\StoreDomain::route('store.digital', $store->slug) }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white">{{ __('مشترياتي الرقمية') }}</a>@endif
     </div>
 
     <section id="addresses" role="tabpanel" aria-labelledby="tab-addresses" class="hidden" data-panel>

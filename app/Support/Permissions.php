@@ -92,6 +92,7 @@ class Permissions
             'stock-orders' => ['التعبئة والإنتاج والإتلاف', ['stock-orders'], ['stock-orders']],
             'labels' => ['ملصقات الباركود', ['labels'], ['stock', 'purchase']],
             'serials' => ['الأرقام التسلسلية', ['serials'], ['stock', 'sell']],
+            'digital' => ['المنتجات الرقمية', ['digital'], ['stock', 'sell']],
             'batches' => ['الدفعات والصلاحية', ['batches'], ['stock']],
             'recalls' => ['استدعاء المنتجات', ['recalls'], ['stock', 'sell']],
         ]],

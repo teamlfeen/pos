@@ -96,9 +96,11 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
+            $codes = \App\Services\DigitalGoods::available(Product::where('establishment_id', $user->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->pluck('id')->all()); // رصيد الرموز الرقمية
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->map(fn (Product $p) => [
+                    'digital' => $p->isDigital() ? $p->digital_kind : null,
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
                     'nod' => (bool) $p->no_discount, // سعر نهائي: بلا زر خصم ولا نصيب من خصم الفاتورة
@@ -108,9 +110,9 @@ class PosController extends Controller
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => Tax::forSale($p, $est)['vat_rate'], 'tfx' => isset($touristOut[$p->id]),
-                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle(),
-                    // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق
-                    'stock' => $p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3),
+                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle() || isset($codes[$p->id]),
+                    // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق، والرموز الرقمية: المتاح منها
+                    'stock' => isset($codes[$p->id]) ? $codes[$p->id] : ($p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3)),
                     'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
                     'reserved' => $reserved[$p->id] ?? 0,
                     'weighed' => (bool) $p->is_weighed, 'plu' => $p->is_weighed ? $p->scale_code : null,
@@ -611,6 +613,9 @@ class PosController extends Controller
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $invoice),
             'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
+            // قسيمة المنتجات الرقمية (TAS-2775): الرموز والتراخيص وQR التحميل، حرارية منفصلة
+            'digital_url' => ($n = \App\Models\DigitalDelivery::where('invoice_id', $invoice->id)->count()) ? route('invoices.digital', $invoice) : null,
+            'digital_count' => $n,
             'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
             'public_url' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير

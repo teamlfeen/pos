@@ -51,6 +51,7 @@ use App\Services\ChequeService;
 use App\Services\CustomerCollection;
 use App\Services\EndOfServiceService;
 use App\Services\FixedAssetService;
+use App\Services\DigitalGoods;
 use App\Services\GiftCardService;
 use App\Services\HrService;
 use App\Services\InvoiceRequestService;
@@ -250,6 +251,7 @@ class DatabaseSeeder extends Seeder
             $this->seedImportedSalesHistory($est);
             $this->seedBundles($est, $cashier);
             $this->seedGiftCards($est, $owner, $cashier);
+            $this->seedDigital($est, $owner);
             $this->seedOnlineStore($est, $cashier);
             $this->seedWorkOrders($est, $owner, $cashier);
         }
@@ -1299,6 +1301,22 @@ class DatabaseSeeder extends Seeder
         if ($register && $kit->bundleAvailable(DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id')) >= 1) {
             app(SaleService::class)->create($register, ['items' => [['product_id' => $kit->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 200]]], $cashier);
         }
+    }
+
+    /** المنتجات الرقمية (TAS-2775): بطاقة شحن برموز مستوردة، وترخيص يُولَّد، ودليل PDF للتحميل */
+    private function seedDigital(Establishment $est, User $owner): void
+    {
+        $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'منتجات رقمية']);
+        $card = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-TOPUP50', 'type' => 'digital', 'digital_kind' => 'codes',
+            'digital' => ['low_at' => 5, 'instructions' => 'افتح المتجر ← استرداد بطاقة، ثم أدخل الرمز.'], 'name' => 'بطاقة شحن متجر الألعاب 50 ريال', 'name_en' => 'Game store top-up card 50 SAR', 'price' => 50, 'cost' => 46, 'unit' => 'بطاقة']);
+        app(DigitalGoods::class)->import($card, collect(range(1, 12))->map(fn ($i) => 'SBL-'.strtoupper(substr(md5('topup'.$i), 0, 4)).'-'.strtoupper(substr(md5('code'.$i), 0, 4)).'-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT))->join("\n"), 46, null, $owner);
+        Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-LIC', 'type' => 'digital', 'digital_kind' => 'license',
+            'digital' => ['pattern' => 'SBL-XXXX-XXXX-9999', 'instructions' => 'فعّل البرنامج من الإعدادات ← الترخيص.'], 'name' => 'ترخيص برنامج المحاسبة (سنة)', 'name_en' => 'Accounting software license (1 year)', 'price' => 299, 'unit' => 'ترخيص']);
+        $guide = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-GUIDE', 'type' => 'digital', 'digital_kind' => 'file',
+            'digital' => ['max_downloads' => 3, 'link_days' => 7], 'name' => 'دليل التصوير بالجوال (PDF)', 'name_en' => 'Mobile photography guide (PDF)', 'price' => 39, 'unit' => 'ملف']);
+        $path = 'digital/'.$est->id.'/'.$guide->id.'-sample.pdf';
+        \Illuminate\Support\Facades\Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Sabeel sample guide\n");
+        $guide->update(['digital' => $guide->digital + ['file' => $path, 'file_name' => 'mobile-photography-guide.pdf', 'file_size' => 2_480_000]]);
     }
 
     /** بطاقة هدية مستخدمة جزئيًا، بطاقة شركة بإصدار جماعي، وقسائم ترويجية */
