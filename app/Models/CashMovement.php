@@ -71,7 +71,13 @@ class CashMovement extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2', 'allocations' => 'array', 'cancelled_at' => 'datetime'];
+        return ['amount' => 'decimal:2', 'allocations' => 'array', 'cancelled_at' => 'datetime', 'details' => 'array'];
+    }
+
+    /** مرفقات الدفعة (إيصال التحويل، صورة الشيك…) — طرق الدفع TAS-2696 */
+    public function attachments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PaymentAttachment::class);
     }
 
     public function department(): BelongsTo

@@ -42,7 +42,7 @@ class NationalAddressTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $p = Party::where('name', 'شركة العنوان')->firstOrFail();
-        $this->assertSame(['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'lat', 'lng'], array_keys($p->address));
+        $this->assertEqualsCanonicalizing(['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'lat', 'lng'], array_keys($p->address)); // MySQL يرتّب مفاتيح JSON بنفسه، والعرض بالترتيب الرسمي من NationalAddress::line
         $this->assertSame('RRRD2929', $p->address['short_address']);
 
         $this->get(route('parties.show', $p))->assertOk()

@@ -430,6 +430,8 @@ class ManageController extends Controller
                 'bank_name' => ['nullable', 'required_if:type,bank', 'string', 'max:100'],
                 'iban' => ['nullable', 'required_if:type,bank', 'regex:/^SA\d{22}$/'],
                 'account_number' => ['nullable', 'string', 'max:40'],
+                // حقول الطريقة ومرفقاتها (طرق الدفع): req[inherit] = حسب النوع، وreq[fields|attachments][key] = optional|required
+                'req' => ['nullable', 'array'],
             ],
         };
         if ($type === 'account' && $request->filled('iban')) {
@@ -452,6 +454,10 @@ class ManageController extends Controller
             } elseif ($data['type'] !== 'bank') {
                 $data['iban'] = null;
             }
+            if ($request->has('req')) {
+                $data['requirements'] = \App\Services\PaymentMethods::fromRequest(\App\Services\PaymentMethods::typeOfAccount(new FinancialAccount(['type' => $data['type']])), $data['req'] ?? null);
+            }
+            unset($data['req']);
         }
         if ($type === 'branch') {
             $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));

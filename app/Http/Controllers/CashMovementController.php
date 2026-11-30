@@ -22,7 +22,7 @@ class CashMovementController extends Controller
         $estId = $request->user()->establishment_id;
         $filters = $request->only(['direction', 'method', 'cash_register_id', 'from', 'to', 'department_id', 'category']);
 
-        $query = CashMovement::with(['cashRegister.branch', 'financialAccount', 'terminal', 'user'])
+        $query = CashMovement::with(['cashRegister.branch', 'financialAccount', 'terminal', 'user', 'attachments'])
             ->where('establishment_id', $estId)
             ->when($filters['direction'] ?? null, fn ($q, $v) => $q->where('direction', $v))
             ->when($filters['method'] ?? null, fn ($q, $v) => $q->where('method', $v))

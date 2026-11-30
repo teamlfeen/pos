@@ -24,6 +24,7 @@ class PaymentTerminal extends Model
             'is_active' => 'boolean',
             'connection' => 'encrypted:array',
             'last_seen_at' => 'datetime',
+            'requirements' => 'array',
         ];
     }
 

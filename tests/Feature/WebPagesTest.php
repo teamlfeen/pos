@@ -60,7 +60,8 @@ class WebPagesTest extends TestCase
         $found = $this->get('/products?q='.urlencode('شاحن'))->assertOk()->assertSee('شاحن سريع')->viewData('products');
         $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
         $this->get('/customers?tab=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
-        $this->get('/settings/accounts')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('data-cols="accounts"', false)->assertSee('الآيبان / الرقم'); // جدول لا بطاقات
+        $this->get('/settings/accounts')->assertRedirect('/settings/payment-methods'); // الرابط القديم للحسابات المالية
+        $this->get('/settings/payment-methods')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('id="pm-bank"', false)->assertSee('الآيبان / الرقم'); // جدول لكل نوع
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
         $this->get('/settings/users')->assertOk()->assertSee('cashier@sabeel.test');
     }
@@ -109,7 +110,7 @@ class WebPagesTest extends TestCase
     {
         $cashier = User::where('email', 'cashier@sabeel.test')->first();
         $this->actingAs($cashier)->get('/')->assertOk()->assertDontSee('الإعدادات');
-        foreach (['/settings', '/settings/home', '/settings/registers', '/settings/accounts', '/settings/users', '/settings/roles'] as $url) {
+        foreach (['/settings', '/settings/home', '/settings/registers', '/settings/payment-methods', '/settings/users', '/settings/roles'] as $url) {
             $this->get($url)->assertForbidden();
         }
     }

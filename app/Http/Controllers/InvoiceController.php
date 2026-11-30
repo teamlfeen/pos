@@ -70,7 +70,7 @@ class InvoiceController extends Controller
         if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
             return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => \App\Support\InvoiceView::data($invoice)]);
         }
-        $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
+        $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'payments.movement.attachments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');
 

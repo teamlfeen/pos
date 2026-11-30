@@ -48,6 +48,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/customers/{party}/account', [CustomerAccountController::class, 'show']);
         Route::post('/customers/{party}/statement-link', [CustomerAccountController::class, 'statementLink']);
         Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->middleware('throttle:30,1');
+        // طرق الدفع بحقولها ومرفقاتها، ورفع المرفق قبل إرسال الدفعة (TAS-2696)
+        Route::get('/payment-methods', [CustomerAccountController::class, 'paymentMethods']);
+        Route::post('/payment-attachments', [\App\Http\Controllers\PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1');
         Route::get('/suppliers', [CustomerAccountController::class, 'suppliers']);
         Route::get('/suppliers/{party}/account', [CustomerAccountController::class, 'show']);
         Route::get('/collections/mine', [CustomerAccountController::class, 'mine']);

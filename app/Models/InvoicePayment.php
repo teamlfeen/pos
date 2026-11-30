@@ -42,6 +42,12 @@ class InvoicePayment extends Model
         return $code.($after !== null ? ' · '.__('الرصيد :amount', ['amount' => number_format((float) $after, 2)]) : '');
     }
 
+    /** حركة الصندوق: فيها حقول الطريقة (details) ومرفقاتها */
+    public function movement(): BelongsTo
+    {
+        return $this->belongsTo(CashMovement::class, 'cash_movement_id');
+    }
+
     public function financialAccount(): BelongsTo
     {
         return $this->belongsTo(FinancialAccount::class);

@@ -31,6 +31,7 @@ use App\Services\CustomerGoals;
 use App\Services\CustomerScreens;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
+use App\Services\PaymentMethods;
 use App\Services\PosApprovalService;
 use App\Services\PriceLists;
 use App\Services\Promotions;
@@ -134,9 +135,13 @@ class PosController extends Controller
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
                 ->selectSub(CustomerDeposit::whereColumn('party_id', 'parties.id')->where('status', 'open')->selectRaw('COALESCE(SUM(amount - used_amount - refunded_amount), 0)'), 'deposit_balance')
                 ->get(),
+            // لكل جهاز وحساب حقوله ومرفقاته المطلوبة عند الدفع (req، طرق الدفع TAS-2696)
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
-                ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id']) : collect(),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(['id', 'name', 'type']),
+                ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id', 'requirements'])
+                ->map(fn ($t) => $t->only('id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'card', $t), 'card')]) : collect(),
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
+                ->map(fn ($a) => $a->only('id', 'name', 'type', 'bank_name') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, $a->type, $a), $a->type)]),
+            'cashReq' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'cash', $register ? FinancialAccount::find($register->cash_account_id) : null), 'cash'),
             'requests' => $register ? InvoiceRequest::with('requester:id,public_id,name', 'party:id,public_id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
             'onlineOrders' => $register && $user->can('sell') ? self::onlineFor($register) : collect(),
@@ -255,6 +260,7 @@ class PosController extends Controller
         $tickets = [];
         try {
             $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
+                $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
@@ -669,6 +675,11 @@ class PosController extends Controller
             'payments.*.terminal_transaction' => ['nullable', 'uuid'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            // حقول الطريقة ومرفقاتها المرفوعة مسبقًا (PaymentMethods)
+            'payments.*.details' => ['nullable', 'array:'.implode(',', array_keys(\App\Services\PaymentMethods::FIELDS))],
+            'payments.*.details.*' => ['nullable', 'string', 'max:100'],
+            'payments.*.attachments' => ['nullable', 'array:'.implode(',', array_keys(\App\Services\PaymentMethods::ATTACHMENTS))],
+            'payments.*.attachments.*' => ['nullable', 'string', 'max:24'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
             // وضع المطعم: الطلب المفتوح (أو طلب جديد سفري/توصيل يُدفع مباشرة) وسطوره بملاحظات المطبخ

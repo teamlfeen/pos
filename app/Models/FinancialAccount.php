@@ -30,7 +30,7 @@ class FinancialAccount extends Model
 
     protected function casts(): array
     {
-        return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean'];
+        return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean', 'requirements' => 'array'];
     }
 
     /** حساب الشيكات الوسيط للمنشأة (مستلمة in / صادرة out) */

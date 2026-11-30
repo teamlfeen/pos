@@ -83,7 +83,7 @@
                                 @if ($m->budget_overrun)<span class="badge badge-warn" title="{{ __('سُجّل رغم تجاوز الموازنة') }}">{{ __('تجاوز الموازنة') }} {{ number_format($m->budget_overrun, 2) }}</span>@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
                             <td>{{ __(\App\Models\CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method) }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
                             <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
-                            <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
+                            <td class="text-slate-500"><span dir="ltr">{{ $m->reference }}</span>@include('partials.pay-details', ['m' => $m])</td>
                             <td>{{ $m->user->name }}</td>
                             <td @class(['text-end font-semibold tabular-nums whitespace-nowrap', 'text-emerald-600' => $m->direction === 'in', 'text-rose-600' => $m->direction === 'out'])>
                                 {{ $m->direction === 'in' ? '+' : '−' }}{{ number_format($m->amount, 2) }}

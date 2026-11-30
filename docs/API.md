@@ -34,8 +34,14 @@
 `POST /customers/{id}/statement-link` (`renew`: true يبدّل الرابط ويبطل القديم) ← `{statement_url, whatsapp_url}` — رابط الكشف العام `/st/{token}` (بدون دخول، طباعة وPDF).
 
 ### تحصيل دفعة من العميل (صلاحية `collect`)
-- `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id}], accounts[{id, name, type}]}` لمن عنده الصلاحية، وإلا null.
+- `collect` في `GET /customers/{id}/account` = `{terminals[{id, name, terminal_id, branch_id, fields, attachments}], accounts[{id, name, type, fields, attachments}], cash, cheque}` لمن عنده الصلاحية، وإلا null.
 `POST /customers/{id}/payments` `{method: cash|card|transfer|cheque, amount, payment_terminal_id (للشبكة), financial_account_id + reference (للتحويل), cheque_number + cheque_bank + due_date (للشيك — يدخل «تحت التحصيل» مو العهدة), allocations?: {<open_documents.id>: amount} (فواتير محددة، الباقي على الأقدم), note?, register_id?}` ← 201 `{id, amount, method, method_label, in_custody, balance, voucher_number (RV-…), voucher_url (رابط السند العام A4/حراري/PDF), receipt_whatsapp_url}`
+- طرق الدفع (TAS-2696): كل جهاز وحساب في `collect` معه `fields[{key, label, input: text|date|phone|last4|id, required}]` و`attachments[{key, label, required}]`، ومعهما `collect.cash` و`collect.cheque` لهذين النوعين. أرسل القيم في `details: {<key>: value}` (المرجع `reference` في حقله كما هو)، والمرفقات أرقامًا في `attachments: {<key>: id}` بعد رفعها. الناقص أو غير الصحيح ← 422 على `reference` أو `details.<key>` أو `attachments.<key>`.
+
+### طرق الدفع والمرفقات
+`GET /payment-methods` ← `{data: [{type: cash|card|bank|wallet|bnpl|cheque, label, methods: [{method: cash|card|transfer|cheque, id (الجهاز أو الحساب، null للنقد والشيك), name, provider?, terminal_id?, integrated?, fields[…], attachments[…]}]}]}` — النوع ثم طرقه (البنوك تحت التحويل، والأجهزة تحت الشبكة، وتابي وتمارا تحت الدفع الآجل)، والأنواع بلا طرق لا تظهر.
+`POST /payment-attachments` (multipart: `kind` = transfer_receipt | card_slip | order_confirmation | cheque_image | payer_id_copy | other، و`file` صورة أو PDF حتى 5 ميجابايت) ← 201 `{data: {id, kind, label, name, size}}`. المرفق لمن رفعه فقط ويُستخدم مرة واحدة.
+
 - النقد يدخل عهدة المحصّل (`in_custody` = true، خارج وردية الدرج) ويظهر في «عهدة المندوبين» على الويب ليتسلّمه الكاشير بسند تحويل. الشبكة على حساب الجهاز (صندوق فرع الجهاز)، والتحويل على الحساب المختار. رصيد العميل ينقص فوراً.
 - `custody.amount` في `GET /deliveries` يشمل التحصيلات النقدية اللي ما تسلّمت.
 

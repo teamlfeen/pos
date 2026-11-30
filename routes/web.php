@@ -237,6 +237,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
+    Route::post('/payment-attachments', [\App\Http\Controllers\PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1')->name('payment-attachments.store');
+    Route::get('/payment-attachments/{paymentAttachment}', [\App\Http\Controllers\PaymentAttachmentController::class, 'show'])->name('payment-attachments.show');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
@@ -745,7 +747,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');
-        Route::get('/accounts', [RegisterController::class, 'accounts'])->name('accounts');
+        // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
+        Route::get('/payment-methods', [\App\Http\Controllers\PaymentMethodController::class, 'index'])->name('accounts');
+        Route::redirect('/accounts', '/settings/payment-methods', 301);
+        Route::put('/payment-methods/types/{type}', [\App\Http\Controllers\PaymentMethodController::class, 'saveType'])->whereAlpha('type')->name('payment-methods.type');
+        Route::put('/payment-methods/terminals/{terminal}', [\App\Http\Controllers\PaymentMethodController::class, 'saveTerminal'])->name('payment-methods.terminal');
         Route::middleware('can:settings')->controller(CustomFieldController::class)->prefix('custom-fields')->name('custom-fields.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');

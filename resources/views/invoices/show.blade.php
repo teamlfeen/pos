@@ -178,6 +178,7 @@
                             @if ($p->financialAccount)<span class="text-slate-500">· {{ $p->financialAccount->name }}</span>@endif
                             @if ($p->giftCard)<a href="{{ route('gift-cards.show', $p->giftCard) }}" class="text-slate-500 hover:underline" dir="ltr">· {{ $p->giftLabel() }}</a>@endif
                             @if ($p->reference)<span class="text-slate-500" dir="ltr">· {{ $p->reference }}</span>@endif
+                            @include('partials.pay-details', ['m' => $p->movement])
                         </span>
                         <span class="font-semibold tabular-nums">{{ V::money($p->amount) }}</span>
                     </div>

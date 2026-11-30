@@ -412,7 +412,8 @@ class SaleService
             if ($p['method'] === 'gift_card') {
                 $p['gift_card_id'] = $this->giftCard($p, $establishmentId ?? $party?->establishment_id, $payments);
             }
-            if ($p['method'] === 'transfer' && empty($p['reference'])) {
+            // المرجع حسب إعداد طريقة الدفع إن تحقق منها الكونترولر (PaymentMethods::check)، وإلا إجباري كما كان
+            if ($p['method'] === 'transfer' && empty($p['reference']) && ! array_key_exists('attachment_ids', $p)) {
                 throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
             }
             $p['method'] === 'cash' ? $cash += $p['amount'] : $nonCash += $p['amount'];
@@ -507,6 +508,7 @@ class SaleService
                 $charged[$i]->update(['source_type' => $doc->getMorphClass(), 'source_id' => $doc->id]);
                 $movementId = $movement->id;
                 $p['payment_terminal_id'] = $charged[$i]->payment_terminal_id;
+                PaymentMethods::persist($movement, $p);
             } else {
                 $movementId = $this->payments->record($register, $direction, $p, $category, $user, $doc, $party?->id, $label)->id;
             }

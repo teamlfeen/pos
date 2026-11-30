@@ -771,5 +771,18 @@
     "لم يُسمح بتحديد الموقع.": "Location permission was denied.",
     "النشاط": "Activity",
     "نشاطًا": "activity",
-    "ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…": "Search for your activity, e.g. tires, pharmacy or café…"
+    "ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…": "Search for your activity, e.g. tires, pharmacy or café…",
+    "أرفق :x.": "Attach :x.",
+    "تعذّر رفع المرفق.": "Could not upload the attachment.",
+    "رفع المرفق يحتاج اتصالًا بالإنترنت.": "Uploading an attachment needs an internet connection.",
+    "صورة أو PDF": "Image or PDF",
+    "صورة أو PDF حتى 5 ميجابايت": "Image or PDF up to 5 MB",
+    "تغيير": "Change",
+    "اختياري": "Optional",
+    "الدفع الآجل": "Buy now, pay later",
+    "المزود": "Provider",
+    "رقم الطلب": "Order number",
+    "مربوط": "Linked",
+    "المدفوع أقل من الإجمالي بـ :x — أضف دفعة أو «على الحساب».": "Paid is :x less than the total — add a payment or “On account”.",
+    "الطريقة": "Method"
 }

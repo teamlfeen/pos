@@ -383,6 +383,8 @@
                 <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">{{ __('نقاط الولاء') }}</button>
                 <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">{{ __('العربون') }}</button>
             </div>
+            {{-- طرق النوع المختار (البنوك تحت التحويل، والأجهزة تحت الشبكة، وتابي وتمارا تحت الدفع الآجل) --}}
+            <div id="qLeaf" class="hidden flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-label="{{ __('الطريقة') }}"></div>
             {{-- جدول الدفعات المسجلة تحت طرق الدفع (بطاقة، نقاط، عربون، أو مبلغ جزئي): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
             <div id="qPre" class="hidden overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"></div>
             <div data-panel="cash" class="space-y-3">
@@ -392,15 +394,17 @@
             </div>
             <div data-panel="card" class="hidden grid-cols-2 gap-2">
                 <div class="col-span-2"><label class="label" for="qCardAmt">{{ __('المبلغ') }}</label><input id="qCardAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
-                <div class="col-span-2"><label class="label" for="qTerm">{{ __('جهاز الشبكة') }}</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' ('.__('مربوط').')' : '' }}</option>@endforeach</select></div>
-                <div class="col-span-2"><label class="label" for="qCardRef">{{ __('رقم الموافقة (اختياري)') }}</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
+                <div class="hidden"><label class="label" for="qTerm">{{ __('جهاز الشبكة') }}</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' ('.__('مربوط').')' : '' }}</option>@endforeach</select></div>
+                <div class="col-span-2" id="qCardRefRow"><label class="label" for="qCardRef" id="qCardRefL">{{ __('رقم الموافقة') }}</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
                 <div class="col-span-2"><label class="label" for="qTrAmt">{{ __('المبلغ') }}</label><input id="qTrAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
-                <div id="qAccRow" class="col-span-2"><label class="label" for="qAcc" id="qAccL">{{ __('إلى حساب') }}</label><select id="qAcc" class="input"></select></div>
-                <div class="col-span-2"><label class="label" for="qTrRef" id="qTrRefL">{{ __('رقم التحويل') }}</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
+                <div id="qAccRow" class="hidden"><label class="label" for="qAcc" id="qAccL">{{ __('إلى حساب') }}</label><select id="qAcc" class="input"></select></div>
+                <div class="col-span-2" id="qTrRefRow"><label class="label" for="qTrRef" id="qTrRefL">{{ __('رقم التحويل') }}</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="credit" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+            {{-- حقول الطريقة ومرفقاتها كما حددها المالك في «طرق الدفع» --}}
+            <div id="qReq" class="hidden grid-cols-2 gap-2"></div>
             </div>
             {{-- تقسيم المبلغ على أكثر من طريقة --}}
             <div id="qSplit" class="hidden space-y-2">
@@ -409,7 +413,7 @@
                     <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('cash')">{{ __('+ نقد') }}</button>
                     @if (count($terminals))<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('card')">{{ __('+ شبكة') }}</button>@endif
                     @if (count($accounts))<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('transfer')">{{ __('+ تحويل') }}</button>@endif
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-needs-party onclick="POS.addPay('credit')">{{ __('+ آجل') }}</button>
+                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-needs-party onclick="POS.addPay('credit')">{{ __('+ على الحساب') }}</button>
                 </div>
                 <div class="space-y-1 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
                     <div class="flex justify-between"><span>{{ __('المدفوع') }}</span><span class="whitespace-nowrap"><span id="tPaid" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
@@ -610,6 +614,8 @@
         const terminals = @json($terminals);
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
+        // حقول طريقة الدفع ومرفقاتها (req = {fields: [{key,label,input,required}], attachments: [{key,label,required}]})
+        const CASH_REQ = @json($cashReq), ATT_URL = @json(route('payment-attachments.store'));
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
         const VAT = {{ $vatRate }}, TAX_FREE = {{ ($taxFree ?? false) ? 'true' : 'false' }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
@@ -1152,7 +1158,7 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة')};
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
@@ -1160,7 +1166,7 @@
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
-                    ${['card', 'transfer'].includes(p.method) ? `<input data-p="${i}" data-f="reference" value="${esc(p.reference || '')}" class="input w-32 !py-1" placeholder="${p.method === 'card' ? __('رقم الموافقة') : __('رقم التحويل')}">` : ''}
+                    ${['cash', 'card', 'transfer'].includes(p.method) ? reqHtml(reqOf(p), p, i, true) : ''}
                     ${owe > 0.004 && !["deposit", "points", "gift_card"].includes(p.method) ? `<button type="button" data-pfill="${i}" class="rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" title="${__('إضافة المتبقي لهذه الدفعة')}">${__('+ الباقي')} <span class="tabular-nums">${money(owe)}</span></button>` : ''}
                     <button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>
                 </div>`).join('');
@@ -1206,7 +1212,7 @@
         // ما يظهر للعميل من الدفع: الدفعات المسجلة فعلًا فقط (الافتراضي «نقد بكامل المبلغ» لا يُعد مدفوعًا)،
         // ومع نافذة الدفع الطريقة المختارة، والنقد بالمبلغ الذي استلمه الكاشير بعد كتابته
         function payName(p) {
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية')};
             return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : names[p.method];
         }
         function castPays() {
@@ -1652,7 +1658,7 @@
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
                 items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
-                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin})),
+                payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
             try {
@@ -1728,7 +1734,7 @@
         const queue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
         const saveQueue = q => { localStorage.setItem(QKEY, JSON.stringify(q)); renderNet(); };
         const synced = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch { return []; } };
-        const PAY_NAMES = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('آجل')};
+        const PAY_NAMES = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب')};
         let lastOff = null;
 
         function saveOffline(body) {
@@ -1844,6 +1850,53 @@
         $('oPrint').addEventListener('click', () => printReceipt(lastOff));
         const syncDlg = () => { renderSync(); $('syncDlg').showModal(); if (online) syncNow(); else ping(); };
 
+        // ===== حقول طريقة الدفع ومرفقاتها (كما حددها المالك في «طرق الدفع») =====
+        const NO_REQ = {fields: [], attachments: []};
+        const reqOf = p => (p.method === 'card' ? terminals.find(t => t.id === +p.payment_terminal_id)?.req : p.method === 'transfer' ? accounts.find(a => a.id === +p.financial_account_id)?.req : p.method === 'cash' ? CASH_REQ : null) || NO_REQ;
+        const REQ_IN = {date: 'type="date" dir="ltr"', phone: 'type="tel" dir="ltr" inputmode="tel" maxlength="14" placeholder="05xxxxxxxx"', last4: 'dir="ltr" inputmode="numeric" maxlength="4"', id: 'dir="ltr" inputmode="numeric" maxlength="10"', text: 'dir="auto" maxlength="100"'};
+        const CLIP = '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/></svg>';
+        // حقول الدفعة p ومرفقاتها (scope = q لنافذة الدفع أو رقم الدفعة في التقسيم). المرجع للشبكة والتحويل حقل ثابت في النافذة، وللنقد يُرسم هنا
+        function reqHtml(req, p, scope, small = false) {
+            const ref = p.method === 'cash' || small;
+            return req.fields.filter(f => ref || f.key !== 'reference').map(f => { const v = f.key === 'reference' ? p.reference : p.details?.[f.key];
+                return small
+                    ? `<input data-rq="${scope}" data-d="${f.key}" class="input w-36 !py-1 text-sm" ${REQ_IN[f.input] || REQ_IN.text} placeholder="${esc(f.label)}${f.required ? ' *' : ''}" aria-label="${esc(f.label)}" value="${esc(v || '')}">`
+                    : `<div class="${req.fields.length === 1 ? 'col-span-2' : ''}"><label class="label" for="rq-${scope}-${f.key}">${esc(f.label)}${f.required ? ' <span class="text-rose-500">*</span>' : ''}</label><input id="rq-${scope}-${f.key}" data-rq="${scope}" data-d="${f.key}" class="input" autocomplete="off" ${REQ_IN[f.input] || REQ_IN.text} value="${esc(v || '')}"></div>`; }).join('')
+              + req.attachments.map(a => { const got = p.attachments?.[a.key];
+                return `<label class="${small ? '' : 'col-span-2 '}flex cursor-pointer items-center gap-2 rounded-xl border border-dashed ${got ? 'border-emerald-500 text-emerald-700 dark:text-emerald-400' : 'border-slate-300 text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300'} px-3 ${small ? 'py-1 text-xs' : 'py-2.5 text-sm'}">
+                    <input type="file" class="sr-only" accept="image/*,application/pdf" data-rq="${scope}" data-a="${a.key}">${CLIP}
+                    <span class="min-w-0 flex-1 truncate">${got ? esc(a.label) + ': ' + esc(got.name) : esc(a.label) + (a.required ? ' <span class="text-rose-500">*</span>' : ' <span class="text-xs text-slate-400">(' + __('اختياري') + ')</span>')}</span>
+                    <span class="shrink-0 text-xs ${got ? '' : 'text-slate-400'}">${got ? '✓ ' + __('تغيير') : __('صورة أو PDF')}</span>
+                </label>`; }).join('');
+        }
+        // أول نقص في الدفعة: المرجع (إلا الجهاز المربوط فيرجعه بنفسه) ثم الحقول ثم المرفقات (دون اتصال تُكمل لاحقًا)
+        function reqMissing(p) {
+            const req = reqOf(p), linked = p.method === 'card' && terminals.find(t => t.id === +p.payment_terminal_id)?.integration === 'integrated';
+            for (const f of req.fields) {
+                const v = f.key === 'reference' ? p.reference : p.details?.[f.key];
+                if (f.required && !String(v || '').trim() && !(f.key === 'reference' && linked)) return __('اكتب :x.').replace(':x', f.label);
+            }
+            for (const a of req.attachments) if (a.required && !p.attachments?.[a.key] && online) return __('أرفق :x.').replace(':x', a.label);
+            return null;
+        }
+        async function uploadAtt(file, kind) {
+            const fd = new FormData(); fd.append('kind', kind); fd.append('file', file);
+            let r; try { r = await fetch(ATT_URL, {method: 'POST', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: fd}); } catch { throw new Error(__('رفع المرفق يحتاج اتصالًا بالإنترنت.')); }
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.errors ? Object.values(d.errors)[0][0] : (d.message || __('تعذّر رفع المرفق.')));
+            return {id: d.data.id, name: d.data.name};
+        }
+        // للخادم: details بلا فراغ، وattachments = أرقام المرفقات المرفوعة
+        const payExtras = p => ({details: Object.fromEntries(Object.entries(p.details || {}).filter(([, v]) => String(v).trim())), attachments: Object.fromEntries(Object.entries(p.attachments || {}).map(([k, v]) => [k, v.id]))});
+        // قيمة حقل أو مرفق في الدفعة p من عنصر data-d / data-a
+        async function reqInput(el, p, after) {
+            if (el.dataset.d) { el.dataset.d === 'reference' ? p.reference = el.value : (p.details ??= {})[el.dataset.d] = el.value; return; }
+            const file = el.files?.[0]; if (!file) return;
+            const box = $('payDlg').open ? $('qErr') : $('err');
+            try { (p.attachments ??= {})[el.dataset.a] = await uploadAtt(file, el.dataset.a); box.classList.add('hidden'); } catch (e) { box.textContent = e.message; box.classList.remove('hidden'); }
+            after();
+        }
+
         // ===== الدفع السريع =====
         const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقًا تبقى كما هي
         const isPre = p => PRE.includes(p.method) || p.fixed; // fixed = مبلغ جزئي سجّله الكاشير بطريقة، والباقي بطريقة أخرى
@@ -1855,12 +1908,12 @@
             ...(terminals.length ? [{k: 'card', m: 'card', n: __('شبكة')}] : []),
             ...(accOf('bank').length ? [{k: 'bank', m: 'transfer', n: __('تحويل بنكي'), accs: accOf('bank'), acc: __('إلى حساب'), ref: __('رقم التحويل')}] : []),
             ...(accOf('wallet').length ? [{k: 'wallet', m: 'transfer', n: __('محفظة إلكترونية'), accs: accOf('wallet'), acc: __('المحفظة'), ref: __('رقم العملية')}] : []),
-            ...accOf('bnpl').map(a => ({k: 'acc' + a.id, m: 'transfer', n: a.name, accs: [a], acc: '', ref: __('رقم الطلب لدى :x').replace(':x', a.name)})),
-            {k: 'credit', m: 'credit', n: __('آجل'), party: true},
+            ...(accOf('bnpl').length ? [{k: 'bnpl', m: 'transfer', n: __('الدفع الآجل'), accs: accOf('bnpl'), acc: __('المزود'), ref: __('رقم الطلب')}] : []),
+            {k: 'credit', m: 'credit', n: __('على الحساب'), party: true},
         ];
         const qmList = () => QM_ALL.filter(x => !x.party || $('party').value);
         const QMx = k => QM_ALL.find(x => x.k === k) || QM_ALL[0];
-        let qm = 'cash', qTouched = false; // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
+        let qm = 'cash', qTouched = false, qDraft = {details: {}, attachments: {}}, qDraftKey = null; // qDraft = حقول الطريقة ومرفقاتها في النافذة // qTouched = كتب الكاشير المبلغ المستلم نقدًا (يظهر للعميل)
         const preSum = () => pays.filter(isPre).reduce((s, p) => s + (+p.amount || 0), 0);
         const qDue = () => Math.max(0, Math.round((totals().total - preSum()) * 100) / 100);
         const num = v => +String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(',', '.');
@@ -1879,8 +1932,10 @@
                 const keep = $('qAcc').value;
                 $('qAcc').innerHTML = x.accs.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
                 if (x.accs.some(a => String(a.id) === keep)) $('qAcc').value = keep;
-                $('qAccRow').classList.toggle('hidden', x.accs.length < 2); $('qAccL').textContent = x.acc; $('qTrRefL').textContent = x.ref;
+                $('qAccL').textContent = x.acc;
             }
+            if (k !== qDraftKey) { qDraft = {details: {}, attachments: {}}; qDraftKey = k; }
+            qReqRender();
             $('qAddPay').classList.toggle('hidden', panel === 'credit' || qDue() <= 0);
             if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
             $('qErr').classList.add('hidden');
@@ -1888,6 +1943,28 @@
             f.focus(); if (f.select) f.select();
             cast();
         }
+        // الطرق تحت النوع المختار (أزرار)، ورقم المرجع وحقول الطريقة ومرفقاتها حسب إعدادها
+        const qCur = () => ({method: QMx(qm).m, payment_terminal_id: +$('qTerm').value, financial_account_id: +$('qAcc').value, ...qDraft});
+        function qReqRender() {
+            const x = QMx(qm), sel = x.m === 'card' ? $('qTerm') : $('qAcc');
+            const leaves = x.m === 'card' ? terminals.map(t => ({id: t.id, n: t.name + (t.integration === 'integrated' ? ' · ' + __('مربوط') : '')})) : x.m === 'transfer' ? x.accs.map(a => ({id: a.id, n: a.name})) : [];
+            $('qLeaf').innerHTML = leaves.map(l => `<button type="button" role="radio" aria-checked="${+sel.value === l.id}" data-leaf="${l.id}" class="min-w-0 flex-1 truncate rounded-lg px-3 py-1.5 text-sm ${+sel.value === l.id ? 'bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}">${esc(l.n)}</button>`).join('');
+            $('qLeaf').classList.toggle('hidden', leaves.length < 2); $('qLeaf').classList.toggle('flex', leaves.length > 1);
+            const req = ['cash', 'card', 'transfer'].includes(x.m) ? reqOf(qCur()) : NO_REQ, rf = req.fields.find(f => f.key === 'reference');
+            if (x.m === 'card' || x.m === 'transfer') {
+                (x.m === 'card' ? $('qCardRefRow') : $('qTrRefRow')).classList.toggle('hidden', !rf);
+                if (rf) (x.m === 'card' ? $('qCardRefL') : $('qTrRefL')).innerHTML = esc(rf.label) + (rf.required ? ' <span class="text-rose-500">*</span>' : ` <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span>`);
+            }
+            const html = ['cash', 'card', 'transfer'].includes(x.m) ? reqHtml(req, {method: x.m, ...qDraft}, 'q') : '';
+            $('qReq').innerHTML = html; $('qReq').classList.toggle('hidden', !html); $('qReq').classList.toggle('grid', !!html);
+        }
+        $('qLeaf').addEventListener('click', e => {
+            const b = e.target.closest('[data-leaf]'); if (!b) return;
+            (QMx(qm).m === 'card' ? $('qTerm') : $('qAcc')).value = b.dataset.leaf;
+            qDraft = {details: {}, attachments: {}}; qReqRender(); cast();
+        });
+        $('qReq').addEventListener('input', e => { if (e.target.dataset.d) reqInput(e.target, qDraft, () => {}); });
+        $('qReq').addEventListener('change', e => { if (e.target.dataset.a) reqInput(e.target, qDraft, qReqRender); });
         function qChange() {
             const due = qDue(), got = num($('qTender').value || 0), d = Math.round((got - due) * 100) / 100;
             $('qChangeL').textContent = d < 0 ? __('ناقص') : __('الباقي للعميل');
@@ -1914,6 +1991,7 @@
             if (short.length) return flash(__('الكمية غير كافية: ') + short.map(p => `${p.name} (${__('المتوفر')} ${Math.max(0, p.stock)})`).join(__('، ')));
             setSplit(false);
             pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
+            qDraft = {details: {}, attachments: {}}; qDraftKey = null; $('qCardRef').value = ''; $('qTrRef').value = '';
             if (!pays.length) pays = [{method: 'cash', amount: money(totals().total)}];
             qRefresh();
             syncType();
@@ -1974,7 +2052,9 @@
             e.preventDefault();
             if (split) {
                 const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
-                if (paid + 0.004 < t) { $('qErr').textContent = __('المدفوع أقل من الإجمالي بـ :x — أضف دفعة أو «آجل».').replace(':x', money(t - paid)); $('qErr').classList.remove('hidden'); return; }
+                if (paid + 0.004 < t) { $('qErr').textContent = __('المدفوع أقل من الإجمالي بـ :x — أضف دفعة أو «على الحساب».').replace(':x', money(t - paid)); $('qErr').classList.remove('hidden'); return; }
+                const miss = pays.filter(p => (+p.amount || 0) > 0).map(reqMissing).find(Boolean);
+                if (miss) { $('qErr').textContent = miss; $('qErr').classList.remove('hidden'); return; }
                 return submit();
             }
             const due = qDue(), pre = pays.filter(isPre);
@@ -1995,19 +2075,23 @@
             const due = qDue(), x = QMx(qm);
             if (x.m === 'cash') {
                 const got = num($('qTender').value || 0);
-                return got > 0 ? {pay: {method: 'cash', amount: money(got)}} : {err: __('أدخل المبلغ المستلم.'), el: $('qTender')};
+                if (!(got > 0)) return {err: __('أدخل المبلغ المستلم.'), el: $('qTender')};
+                const pay = {method: 'cash', amount: money(got), reference: qDraft.reference, details: {...qDraft.details}, attachments: {...qDraft.attachments}}, miss = reqMissing(pay);
+                return miss ? {err: miss, el: $('qReq').querySelector('input')} : {pay};
             }
             if (x.m === 'credit') return {pay: {method: 'credit', amount: money(due)}};
             const el = x.m === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
             if (!(amt > 0)) return {err: __('أدخل المبلغ.'), el};
-            // التحويل والمحفظة والتقسيط تُطابق مع كشف الحساب برقم العملية، فهو مطلوب (كما في الخادم)
-            if (x.m === 'transfer' && !$('qTrRef').value.trim()) return {err: __('اكتب :x.').replace(':x', x.ref), el: $('qTrRef')};
-            return {pay: x.m === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
-                : {method: 'transfer', amount: money(amt), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()}};
+            const pay = {...(x.m === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
+                : {method: 'transfer', amount: money(amt), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()}), details: {...qDraft.details}, attachments: {...qDraft.attachments}};
+            // المرجع والحقول والمرفقات حسب إعداد الطريقة (والخادم يتحقق منها كذلك)
+            const miss = reqMissing(pay);
+            if (miss) return {err: miss, el: !pay.reference && reqOf(pay).fields.some(f => f.key === 'reference' && f.required) ? (x.m === 'card' ? $('qCardRef') : $('qTrRef')) : $('qReq').querySelector('input')};
+            return {pay};
         }
         // تُسجَّل الدفعة الجزئية في الجدول، وتبقى الطريقة نفسها مختارة للشبكة (بطاقة ثانية) وإلا تنتقل إلى النقد
         function qPartial(pay) {
-            pays = [...pays.filter(isPre), {...pay, fixed: true, touched: true}]; renderPays(); qRefresh();
+            pays = [...pays.filter(isPre), {...pay, fixed: true, touched: true}]; qDraft = {details: {}, attachments: {}}; qDraftKey = null; renderPays(); qRefresh();
             qMethod(QMx(qm).m === 'card' ? 'card' : qm !== 'cash' ? 'cash' : (qmList().find(x => x.k !== 'cash')?.k || 'cash'));
         }
         $('qAddPay').addEventListener('click', () => {
@@ -2463,7 +2547,8 @@
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i], before = snap(l); l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); auditLine({...l, item: l.name + ' · ' + e.target.dataset.sn}, before); render(); } });
         $('cart').addEventListener('click', e => { const lb = e.target.closest('[data-loc]'); if (lb) return pickLoc(+lb.dataset.loc); const i = e.target.dataset.del; if (i !== undefined) { const l = cart[i], before = snap(l); cart.splice(i, 1); auditLine({...l, qty: 0}, before); render(); } });
-        $('pays').addEventListener('change', e => { const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
+        $('pays').addEventListener('input', e => { const i = e.target.dataset.rq; if (i !== undefined && e.target.dataset.d) { reqInput(e.target, pays[+i], () => {}); pays[+i].touched = true; } });
+        $('pays').addEventListener('change', e => { const r = e.target.dataset.rq; if (r !== undefined) { if (e.target.dataset.a) reqInput(e.target, pays[+r], renderPays); return; } const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => {
             const f = e.target.closest('[data-pfill]');
             if (f) { const p = pays[+f.dataset.pfill], t = totals().total, paid = pays.reduce((s, x) => s + (+x.amount || 0), 0); p.amount = money((+p.amount || 0) + Math.max(0, t - paid)); p.touched = true; return renderPays(); }

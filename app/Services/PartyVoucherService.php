@@ -31,7 +31,12 @@ class PartyVoucherService
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'payment_terminal_id' => ['nullable', 'integer'],
             'financial_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+            // المرجع والحقول والمرفقات حسب طريقة الدفع (PaymentMethods::check داخل create)
+            'reference' => ['nullable', 'string', 'max:100'],
+            'details' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::FIELDS))],
+            'details.*' => ['nullable', 'string', 'max:100'],
+            'attachments' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::ATTACHMENTS))],
+            'attachments.*' => ['nullable', 'max:'.PaymentMethods::MAX_FILE_KB],
             // الشيك الصادر من دفتر: الرقم والبنك من الدفتر
             'cheque_book_id' => ['nullable', 'integer'],
             'cheque_number' => ['exclude_with:cheque_book_id', 'nullable', 'string', 'max:40', 'required_if:method,cheque'],
@@ -55,6 +60,7 @@ class PartyVoucherService
     public function create(Party $party, CashRegister $register, string $direction, array $payment, User $user, ?string $description = null, ?string $channel = null): CashMovement
     {
         return DB::transaction(function () use ($party, $register, $direction, $payment, $user, $description, $channel) {
+            $payment = app(PaymentMethods::class)->check($register, $payment, $user);
             $locked = Party::lockForUpdate()->findOrFail($party->id);
             $amount = round((float) $payment['amount'], 2);
             $allocations = self::allocate($locked, $direction, $amount, $payment['allocations'] ?? [], self::branchScope($register));

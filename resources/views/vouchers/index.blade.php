@@ -84,7 +84,7 @@
 
     @if ($canCash)
         @foreach (['rv' => ['in', 'سند قبض من عميل', 'العميل', $customers, 1], 'pv' => ['out', 'سند صرف لمورد', 'المورد', $suppliers, -1]] as $px => [$dir, $label, $who, $parties, $sign])
-            <x-form-dialog :id="'dlg-'.$px" :label="__($label)" :action="route('vouchers.store')" wide>
+            <x-form-dialog :id="'dlg-'.$px" :label="__($label)" :action="route('vouchers.store')" wide multipart>
                 <input type="hidden" name="direction" value="{{ $dir }}">
                 <div class="sm:col-span-2"><label class="label" for="{{ $px }}-party">{{ __($who) }}</label>
                     <select id="{{ $px }}-party" name="party_id" class="input" required data-picker="{{ $dir === 'in' ? 'customer' : 'supplier' }}" onchange="vchParty('{{ $px }}', '{{ $dir }}', this)">
@@ -104,6 +104,7 @@
                     </div>
                 </div>
                 @include('partials.pay-fields', ['prefix' => $px, 'cheque' => true, 'chequeBooks' => $dir === 'out' ? $books : null])
+                @include('partials.pay-requirements')
                 <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الفواتير المختارة تُسدد بمبالغها، والباقي من المبلغ يتوزع على الأقدم، والزائد يبقى دفعة على الحساب. التوزيع يظهر في السند وكشف الحساب.') }}</p>
             </x-form-dialog>
         @endforeach

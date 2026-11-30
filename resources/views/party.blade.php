@@ -410,7 +410,7 @@
 
     @can('manage-cash')
         <dialog id="dlg-pay" class="{{ $dlgClass }}">
-            <form method="POST" action="{{ route('parties.payment', $party) }}" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
+            <form method="POST" action="{{ route('parties.payment', $party) }}" enctype="multipart/form-data" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
                 <div class="flex items-center justify-between"><h3 class="text-lg font-bold">{{ __('سند قبض / صرف') }} — {{ $party->name }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
                 @csrf
                 <select name="direction" class="input" required>
@@ -418,7 +418,7 @@
                     <option value="out" @selected($party->balance < 0)>{{ __('سند صرف (ندفع للمورد)') }}</option>
                 </select>
                 <select name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select>
-                <select name="method" class="input" required onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden);this.form.reference.hidden=!c.hidden">
+                <select name="method" class="input" required onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden)">
                     @foreach (\App\Models\CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach
                 </select>
                 <div id="pC" hidden class="grid grid-cols-2 gap-2">
@@ -451,7 +451,8 @@
                         }
                     </script>
                 @endif
-                <input name="reference" class="input" placeholder="{{ __('رقم العملية / التحويل') }}">
+                <div><label class="label" for="pRef">{{ __('رقم العملية / التحويل') }}</label><input id="pRef" name="reference" class="input" dir="auto" maxlength="100"></div>
+                <div class="space-y-3">@include('partials.pay-requirements', ['terminals' => $registers->flatMap->terminals, 'accounts' => $accounts])</div>
                 <input name="description" class="input" placeholder="{{ __('البيان') }}">
                 <button class="btn btn-primary w-full">{{ __('تسجيل وطباعة السند') }}</button>
                 <a href="{{ route('vouchers.index', ['q' => $party->name, 'from' => now(config('app.display_timezone'))->subYear()->toDateString()]) }}" class="block text-center text-sm text-slate-500 hover:underline">{{ __('كل سندات :name', ['name' => $party->name]) }}</a>
