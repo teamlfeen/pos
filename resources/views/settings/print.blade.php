@@ -28,28 +28,7 @@
         {{-- كل المستندات المطبوعة يمينًا (مجمّعة)، وقوالب المستند المختار لكل نوع: القياسي أولًا ثم قوالب العميل، والافتراضي عليه شارة --}}
         <section data-panel="templates" role="tabpanel" hidden>
             <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
-                <nav aria-label="{{ __('المستندات المطبوعة') }}" class="min-w-0">
-                    <select class="input lg:hidden" aria-label="{{ __('المستند') }}" onchange="location.href = this.value">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <optgroup label="{{ __($gl) }}">@foreach (PT::DOCUMENTS as $k => [$n, $dg])@continue($dg !== $g)<option value="{{ route('print-templates.index', ['doc' => $k]) }}" @selected($k === $doc)>{{ __($n) }}</option>@endforeach</optgroup>
-                        @endforeach
-                    </select>
-                    <div class="hidden space-y-4 lg:block">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <div>
-                                <div class="mb-1 px-2 text-xs font-bold text-slate-500">{{ __($gl) }}</div>
-                                <ul class="space-y-0.5">
-                                    @foreach (PT::DOCUMENTS as $k => [$n, $dg])
-                                        @continue($dg !== $g)
-                                        <li><a href="{{ route('print-templates.index', ['doc' => $k]) }}" @if ($k === $doc) aria-current="page" @endif
-                                            class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm {{ $k === $doc ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                                            <span class="truncate">{{ __($n) }}</span>@if ($counts[$k] ?? 0)<span class="text-xs tabular-nums opacity-70">{{ $counts[$k] }}</span>@endif</a></li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endforeach
-                    </div>
-                </nav>
+                @include('settings.print-nav')
                 <div class="min-w-0 space-y-6">
                     <div>
                         <h2 class="text-lg font-bold">{{ __($docName) }}</h2>

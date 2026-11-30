@@ -143,7 +143,7 @@ class Permissions
             'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
-            'print-templates' => ['الطباعة والقوالب', ['print-templates'], ['settings']],
+            'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
             'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],

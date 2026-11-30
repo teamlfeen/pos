@@ -46,6 +46,14 @@ class UserPreferenceController extends Controller
         $path = $establishment->settings['invoice']['logo'] ?? null;
         abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
 
+        // ?theme=mono: نسخة أسود على شفاف لملصقات الباركود (LabelTemplates::monoLogo)
+        if (request()->query('theme') === 'mono') {
+            $png = \App\Support\LabelTemplates::monoLogo($path);
+            abort_unless($png, 404);
+
+            return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+        }
+
         // ?theme=light|dark: أيقونة التبويب المناسبة لوضع المتصفح (تُبنى مرة لكل شعار وتُحفظ)
         $theme = request()->query('theme');
         if (in_array($theme, ['light', 'dark'], true)) {

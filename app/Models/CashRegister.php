@@ -50,6 +50,12 @@ class CashRegister extends Model
         return $this->belongsTo(PrintTemplate::class);
     }
 
+    /** قالب ملصقات الباركود لهذا الجهاز (LabelTemplates)، وnull = افتراضي المنشأة */
+    public function labelTemplate(): BelongsTo
+    {
+        return $this->belongsTo(PrintTemplate::class, 'label_template_id');
+    }
+
     /** نوع طباعة الجهاز: a4 أو 80 أو 58 */
     public function printFormat(): string
     {

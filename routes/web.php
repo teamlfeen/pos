@@ -724,6 +724,16 @@ Route::middleware('auth')->group(function () {
             Route::put('/{group}', 'update')->name('update');
             Route::delete('/{group}', 'destroy')->name('destroy');
         });
+        // قوالب ملصقات الباركود (المقاس وترتيب العناصر والعلامة التجارية والشعار، والافتراضي للمنشأة ولكل جهاز)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\LabelTemplateController::class)->prefix('print/labels')->name('label-templates.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/preview', 'preview')->name('preview');
+            Route::post('/', 'store')->name('store');
+            Route::put('/defaults', 'makeDefault')->name('default');
+            Route::put('/registers', 'registers')->name('registers');
+            Route::put('/{template}', 'update')->wherePublicId('template')->name('update');
+            Route::delete('/{template}', 'destroy')->wherePublicId('template')->name('destroy');
+        });
         // الطباعة والقوالب: محتوى الفاتورة المطبوعة، وقوالب لكل نوع، والافتراضي للمنشأة ولكل جهاز
         Route::middleware('can:settings')->controller(\App\Http\Controllers\PrintTemplateController::class)->prefix('print')->name('print-templates.')->group(function () {
             Route::get('/', 'index')->name('index');

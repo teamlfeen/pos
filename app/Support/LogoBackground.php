@@ -141,6 +141,39 @@ class LogoBackground
     }
 
     /**
+     * نسخة بلونين فقط (أسود على شفاف) للطابعة الحرارية: البكسل الظاهر الأغمق من الحد يصير أسود، والفاتح والشفاف يُحذفان.
+     * تُصغَّر إلى 600 بكسل على الأكثر لأن الملصق صغير.
+     */
+    public static function mono(string $bytes, int $threshold = 190): ?string
+    {
+        $src = @imagecreatefromstring($bytes);
+        if (! $src) {
+            return null;
+        }
+        [$w, $h] = [imagesx($src), imagesy($src)];
+        $k = min(1, 600 / max($w, $h));
+        [$nw, $nh] = [max(1, (int) round($w * $k)), max(1, (int) round($h * $k))];
+        $img = imagecreatetruecolor($nw, $nh);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        $clear = imagecolorallocatealpha($img, 255, 255, 255, 127);
+        imagefill($img, 0, 0, $clear);
+        imagecopyresampled($img, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        $black = imagecolorallocatealpha($img, 0, 0, 0, 0);
+        for ($y = 0; $y < $nh; $y++) {
+            for ($x = 0; $x < $nw; $x++) {
+                $c = imagecolorat($img, $x, $y);
+                $lum = 0.299 * (($c >> 16) & 0xFF) + 0.587 * (($c >> 8) & 0xFF) + 0.114 * ($c & 0xFF);
+                imagesetpixel($img, $x, $y, (($c >> 24) & 0x7F) < 64 && $lum < $threshold ? $black : $clear);
+            }
+        }
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * أيقونة التبويب (64×64 شفافة) لشريط تبويبات فاتح أو داكن: الشعار أحادي اللون يُعكس متى كان لونه قريبًا من لون الشريط
      * (الداكن على الداكن أو الفاتح على الفاتح)، والملوّن يوضع على شريحة بيضاء مستديرة في الوضع الداكن.
      */
