@@ -33,6 +33,7 @@
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
+    @include('partials.surface-theme', ['surface' => 'menu'])
 </head>
 <body class="min-h-screen bg-slate-100 {{ $table || $contact ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
@@ -40,7 +41,7 @@
             @if ($logo)
                 <img src="{{ $logo }}" alt="" class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
             @else
-                <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr($brand, 0, 1) }}</div>
+                <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
             @endif
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
@@ -97,7 +98,7 @@
                                 </div>
                             </div>
                             @if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="size-20 shrink-0 rounded-xl object-cover">@endif
-                            @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">+</span>@endif
+                            @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
                         </button>
                     @endforeach
                 </div>
@@ -309,7 +310,7 @@
                 if (!en.isIntersecting) return;
                 chips.forEach(c => {
                     const on = c.getAttribute('href') === '#' + en.target.id;
-                    ['bg-slate-900', 'text-white', 'border-slate-900', 'dark:bg-white', 'dark:text-slate-900', 'dark:border-white'].forEach(k => c.classList.toggle(k, on));
+                    ['bg-brand-600', 'text-on-brand', 'border-brand-600', 'dark:border-brand-600'].forEach(k => c.classList.toggle(k, on));
                     if (on) c.parentNode.scrollTo({left: c.offsetLeft - c.parentNode.clientWidth / 2 + c.clientWidth / 2, behavior: 'smooth'});
                 });
             }), {rootMargin: '-140px 0px -60% 0px'}) : null;

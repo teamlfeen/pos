@@ -10,17 +10,47 @@
         'set' => ['light' => $p['light'], 'dark' => $p['dark']],
     ]);
     $val = fn ($mode, $key) => old("$mode.$key", $theme[$mode][$key]);
+    $main = $surface === 'main';
+    $tabLabels = ['main' => __('لوحة التحكم ونقطة البيع')] + array_map(fn ($s) => __($s[0]), $T::SURFACES);
+    $q = $main ? [] : ['surface' => $surface];
+    $mode = old('mode', $surfaceMode);
 @endphp
 <x-layouts.app :title="__('تخصيص المظهر')">
-    <x-slot:subtitle>{{ __('ألوان النظام وخطه في لوحة التحكم ونقطة البيع وصفحة الدخول على نطاق متجرك، ولا يتغير شيء في الفواتير المطبوعة ولا عند المنشآت الأخرى.') }}</x-slot:subtitle>
+    <x-slot:subtitle>{{ __('ألوان النظام وخطه في لوحة التحكم ونقطة البيع وصفحة الدخول على نطاق متجرك، وفي المتجر الإلكتروني والمنيو الإلكتروني إن كانت إضافتاهما مفعّلتين. ولا يتغير شيء في الفواتير المطبوعة ولا عند المنشآت الأخرى.') }}</x-slot:subtitle>
     <x-slot:actions>
-        <a href="{{ route('appearance.export') }}" class="btn btn-ghost" download>{{ __('تصدير القالب') }}</a>
+        @if ($openUrl)<a href="{{ $openUrl }}" data-open-surface target="_blank" rel="noopener" class="btn btn-ghost">{{ $surface === 'store' ? __('فتح المتجر') : __('فتح المنيو') }}</a>@endif
+        <a href="{{ route('appearance.export', $q) }}" class="btn btn-ghost" download>{{ __('تصدير القالب') }}</a>
         <button type="button" class="btn btn-ghost" onclick="openForm('dlg-theme-import')">{{ __('استيراد قالب') }}</button>
     </x-slot:actions>
 
-    <form method="POST" action="{{ route('appearance.update') }}" id="appearanceForm" class="grid gap-6 xl:grid-cols-[1fr_26rem]" data-preview-url="{{ route('appearance.preview') }}">
+    @if (count($surfaces) > 1)
+        <nav class="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" aria-label="{{ __('الواجهات') }}">
+            @foreach ($surfaces as $s)
+                <a href="{{ route('appearance.index', $s === 'main' ? [] : ['surface' => $s]) }}" data-surface-tab="{{ $s }}" @if ($s === $surface) aria-current="page" @endif
+                    @class(['-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium', 'border-slate-900 text-slate-900 dark:border-white dark:text-white' => $s === $surface, 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200' => $s !== $surface])>{{ $tabLabels[$s] }}</a>
+            @endforeach
+        </nav>
+    @endif
+
+    <form method="POST" action="{{ route('appearance.update') }}" id="appearanceForm" class="grid gap-6 xl:grid-cols-[1fr_26rem]" data-preview-url="{{ route('appearance.preview') }}" data-surface="{{ $surface }}">
         @csrf @method('PUT')
         <div class="min-w-0 space-y-6">
+            @unless ($main)
+                <input type="hidden" name="surface" value="{{ $surface }}">
+                <section class="card !p-4">
+                    <h2 class="font-bold">{{ __('مظهر :name', ['name' => $tabLabels[$surface]]) }}</h2>
+                    <p class="mt-1 text-sm text-slate-500">{{ __($T::SURFACES[$surface][1]) }} {{ __('ويختار العميل فيها الوضع الفاتح أو الداكن.') }}</p>
+                    <div class="mt-4 grid gap-2 sm:grid-cols-3" role="radiogroup">
+                        @foreach (['same' => [__('مثل لوحة التحكم'), __('ألوانها وخطها، دون CSS المتقدم.')], 'default' => [__('المظهر الافتراضي'), __('ألوان النظام الأصلية.')], 'custom' => [__('مظهر خاص'), __('ألوان وخط وكود CSS خاصة بها.')]] as $m => [$mLabel, $mHint])
+                            <label class="flex cursor-pointer gap-2 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-slate-800">
+                                <input type="radio" name="mode" value="{{ $m }}" class="mt-1" @checked($mode === $m)>
+                                <span><span class="block text-sm font-semibold">{{ $mLabel }}</span><span class="block text-xs text-slate-500">{{ $mHint }}</span></span>
+                            </label>
+                        @endforeach
+                    </div>
+                </section>
+            @endunless
+            <div id="customEditor" class="space-y-6" @if (! $main && $mode !== 'custom') hidden @endif>
             <section class="card !p-4">
                 <h2 class="font-bold">{{ __('قوالب جاهزة') }}</h2>
                 <p class="mt-1 text-sm text-slate-500">{{ __('اختر قالبًا ثم عدّل ما تريد من ألوانه، ولا يُحفظ شيء قبل الضغط على «حفظ».') }}</p>
@@ -102,20 +132,44 @@
                 @endif
                 <p class="mt-3 text-xs text-slate-500">{{ __('متغيرات يمكن استعمالها:') }} <span class="font-mono" dir="ltr">--color-brand-600, --color-on-brand, --color-white, --color-slate-50 … 950, --font-sans</span></p>
             </details>
+            </div>
         </div>
 
         <aside class="min-w-0 space-y-4 xl:sticky xl:top-[calc(var(--stick2,0px)+1rem)] xl:self-start">
             <div class="card !p-4">
                 <div class="mb-3 flex items-center justify-between gap-2">
                     <h2 class="font-bold">{{ __('معاينة حية') }}</h2>
-                    <label class="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                        <input type="checkbox" id="livePage" checked> {{ __('على الصفحة كلها') }}
-                    </label>
+                    @if ($main)
+                        <label class="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                            <input type="checkbox" id="livePage" checked> {{ __('على الصفحة كلها') }}
+                        </label>
+                    @endif
                 </div>
                 <div class="space-y-3">
                     @foreach ($modes as $mode => $modeLabel)
                         {{-- ألوان من متغيرات --t-* يضبطها السكربت من رموز الوضع، فتظهر المعاينتان معًا مهما كان وضع الصفحة --}}
                         <div data-preview="{{ $mode }}" class="theme-mock" role="img" aria-label="{{ __('معاينة :mode', ['mode' => $modeLabel]) }}">
+                            @if (! $main)
+                                <div class="tm-top"><span class="font-semibold">{{ auth()->user()->establishment->brand_name ?: auth()->user()->establishment->name }}</span><span class="tm-pill">{{ $modeLabel }}</span></div>
+                                <div class="space-y-2 p-2.5">
+                                    <div class="flex gap-1.5">
+                                        <span class="tm-btn">{{ __('الكل') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('المشروبات') : __('العروض') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('الحلويات') : __('الأكثر طلبًا') }}</span>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        @foreach ($surface === 'menu' ? [[__('قهوة عربية'), '12.00'], [__('كيكة التمر'), '18.50']] : [[__('تمر سكري'), '35.00'], [__('قهوة مختصة'), '48.00']] as [$pName, $pPrice])
+                                            <div class="tm-card">
+                                                <div class="mb-1.5 h-8 rounded" style="background: var(--t-bg)"></div>
+                                                <div class="truncate font-semibold">{{ $pName }}</div>
+                                                <div class="mt-1 flex items-center justify-between gap-1"><span class="tm-muted tabular-nums">{{ $pPrice }}</span><span class="tm-btn !px-2">+</span></div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="tm-input">{{ $surface === 'menu' ? __('ملاحظة للمطبخ') : __('رقم الجوال') }}</span>
+                                        <span class="tm-btn">{{ $surface === 'menu' ? __('إرسال الطلب') : __('إتمام الطلب') }}</span>
+                                    </div>
+                                </div>
+                            @else
                             <div class="flex h-full">
                                 <div class="tm-side">
                                     <div class="mb-2 text-[11px] font-bold">{{ $modeLabel }}</div>
@@ -144,6 +198,7 @@
                                     </div>
                                 </div>
                             </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -151,7 +206,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <button class="btn btn-primary flex-1">{{ __('حفظ') }}</button>
-                @if ($customized)
+                @if ($customized && $main)
                     <button type="submit" form="appearanceReset" class="btn btn-ghost">{{ __('استعادة الافتراضي') }}</button>
                 @endif
             </div>
@@ -163,12 +218,13 @@
                 <summary class="cursor-pointer font-bold text-slate-900 dark:text-slate-100">{{ __('إذا تعطلت الواجهة') }}</summary>
                 <p class="mt-2">{{ __('أضف ?nocss=1 إلى أي رابط في النظام ليُعطَّل التخصيص في جلستك حتى تصلحه، ثم ?nocss=0 أو زر «إعادة التفعيل» ليعود.') }}</p>
                 <a href="{{ route('appearance.index', ['nocss' => 1]) }}" class="mt-2 inline-block font-medium underline" dir="ltr">{{ route('appearance.index', ['nocss' => 1], false) }}</a>
+                @unless ($main)<p class="mt-2">{{ __('ويعمل الرابط نفسه في صفحات المتجر والمنيو.') }}</p>@endunless
             </details>
         </aside>
     </form>
     <form method="POST" action="{{ route('appearance.reset') }}" id="appearanceReset" class="hidden" onsubmit="return confirm(@js(__('إعادة المظهر الافتراضي وحذف التخصيص كله، ومنه كود CSS؟')))">@csrf @method('DELETE')</form>
 
-    <x-form-dialog id="dlg-theme-import" :label="__('قالب')" :action="route('appearance.import')" multipart wide :hint="__('ملف JSON صدّرته من هذه الصفحة أو عدّله ChatGPT أو Claude. يُستبدل به التخصيص الحالي كله.')">
+    <x-form-dialog id="dlg-theme-import" :label="__('قالب')" :action="route('appearance.import', $q)" multipart wide :hint="$main ? __('ملف JSON صدّرته من هذه الصفحة أو عدّله ChatGPT أو Claude. يُستبدل به التخصيص الحالي كله.') : __('ملف JSON صدّرته من هذه الصفحة أو عدّله ChatGPT أو Claude. يصير مظهرًا خاصًّا بهذه الواجهة.')">
         <div class="sm:col-span-2">
             <label class="label" for="ti-file">{{ __('ملف القالب') }}</label>
             <input type="file" id="ti-file" name="file" accept=".json,application/json,text/plain" class="input">
@@ -194,7 +250,11 @@
 
             const inputs = [...form.querySelectorAll('input[type=color]')];
             const autoBox = (input) => form.querySelector(`[data-auto="${input.id}"]`);
+            // في تبويب المتجر أو المنيو: «مثل لوحة التحكم» و«الافتراضي» تعاينان قالبهما
+            const bases = {same: {{ \Illuminate\Support\Js::from($dashboardTheme) }}, default: {{ \Illuminate\Support\Js::from($defaultTheme) }}};
+            const surfaceMode = () => form.querySelector('[name=mode]:checked')?.value ?? 'custom';
             const payload = () => {
+                if (bases[surfaceMode()]) return bases[surfaceMode()];
                 const data = {font: form.font.value, light: {}, dark: {}};
                 inputs.forEach((i) => { const [, mode, key] = i.id.split('-'); data[mode][key] = i.disabled ? null : i.value; });
                 return data;
@@ -206,14 +266,15 @@
                 Object.entries({bg: t.background, surface: t.surface, side: t.sidebar, border: t.border, text: t.text, muted: t.muted, primary: t.primary, 'on-primary': t.on_primary,
                     'side-text': t.side_text, 'side-muted': t.side_muted, 'side-primary': t.side_primary, 'side-on-primary': t.side_on_primary, 'side-hover': t.side_hover})
                     .forEach(([k, v]) => box.style.setProperty(`--t-${k}`, v));
-                box.style.fontFamily = `'SaudiRiyal', ${form.font.selectedOptions[0].dataset.stack}`;
+                const font = bases[surfaceMode()]?.font ?? form.font.value;
+                box.style.fontFamily = `'SaudiRiyal', ${form.font.querySelector(`[value="${font}"]`).dataset.stack}`;
             };
 
             let timer, seq = 0, last = null;
             const livePage = document.getElementById('livePage');
             const applyPage = () => {
                 let style = document.getElementById('theme-live');
-                if (!livePage.checked || last === null) { style?.remove(); document.getElementById('est-custom-css')?.removeAttribute('media'); return; }
+                if (!livePage?.checked || last === null) { style?.remove(); document.getElementById('est-custom-css')?.removeAttribute('media'); return; }
                 if (!style) { style = document.createElement('style'); style.id = 'theme-live'; document.head.append(style); }
                 // أثناء المعاينة يُعطَّل التخصيص المحفوظ ويُطبَّق ما في النموذج
                 document.getElementById('est-custom-css')?.setAttribute('media', 'not all');
@@ -246,6 +307,7 @@
             form.addEventListener('change', (e) => {
                 if (e.target.dataset.auto) document.getElementById(e.target.dataset.auto).disabled = e.target.checked;
                 if (e.target === livePage) return applyPage();
+                if (e.target.name === 'mode') { document.getElementById('customEditor').hidden = e.target.value !== 'custom'; return refresh(); }
                 markPreset(null);
                 schedule();
             });

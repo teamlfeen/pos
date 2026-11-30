@@ -8,7 +8,8 @@ use Illuminate\Http\Request;
 /**
  * تخصيص مظهر المنشأة (TAS-2724، TAS-2732): رموز ألوان لكل وضع (TOKENS) تُبنى منها متغيرات الواجهة كلها، وقوالب جاهزة،
  * وتصدير القالب واستيراده بـ JSON، والخط، وCSS متقدم اختياري.
- * يُحفظ في establishments.settings.theme ويُحقن في تخطيط لوحة التحكم ونقطة البيع فقط (x-layouts.app)، لا في /admin.
+ * يُحفظ في establishments.settings.theme ويُحقن في تخطيط لوحة التحكم ونقطة البيع (x-layouts.app)، لا في /admin.
+ * وللمتجر الإلكتروني والمنيو مظهر مستقل أو موروث (SURFACES، TAS-2731) يُحقن في صفحاتهما العامة.
  * لا JavaScript إطلاقًا، والـ CSS يُنقّى في الخادم عند الحفظ وعند الحقن.
  */
 class CustomTheme
@@ -414,6 +415,68 @@ class CustomTheme
         $s = self::settings($est);
         $out = self::tokensCss($s);
         // يُعاد الفحص عند الحقن أيضًا: كود محفوظ قبل تشديد القواعد لا يُحقن
+        if (trim($s['css']) !== '' && self::violations($s['css']) === []) {
+            $out[] = $s['css'];
+        }
+
+        return $out ? implode("\n", $out) : null;
+    }
+
+    /**
+     * واجهات العميل (TAS-2731): لكل منها مظهر في settings.theme_<surface>: غائب = مثل لوحة التحكم (الألوان والخط بلا الكود المتقدم)،
+     * و'default' = مظهر النظام الافتراضي، ومصفوفة قالب = ألوان وخط وكود خاصّة بها. تظهر فقط إن كانت إضافتها مفعّلة.
+     */
+    public const SURFACES = [
+        'store' => ['المتجر الإلكتروني', 'صفحة المتجر وتتبع الطلب.', 'online_store'],
+        'menu' => ['المنيو الإلكتروني', 'قائمة الفرع وقائمة الطاولة.', 'restaurant'],
+    ];
+
+    public const SURFACE_MODES = ['same', 'default', 'custom'];
+
+    /** الواجهات المتاحة للمنشأة: main (لوحة التحكم) دائمًا، ثم ما فُعّلت إضافته */
+    public static function surfaces(?Establishment $est): array
+    {
+        return ['main', ...array_keys(array_filter(self::SURFACES, fn ($s) => Addons::on($est, $s[2])))];
+    }
+
+    /** مفتاح الإعداد في establishments.settings */
+    public static function key(string $surface): string
+    {
+        return $surface === 'main' ? 'theme' : 'theme_'.$surface;
+    }
+
+    /** same | default | custom (لوحة التحكم دائمًا custom) */
+    public static function mode(?Establishment $est, string $surface): string
+    {
+        if ($surface === 'main') {
+            return 'custom';
+        }
+        $raw = $est?->settings[self::key($surface)] ?? null;
+
+        return is_array($raw) ? 'custom' : ($raw === 'default' ? 'default' : 'same');
+    }
+
+    /** القالب الفعلي لواجهة: الخاص بها، أو قالب لوحة التحكم، أو الافتراضي */
+    public static function settingsFor(?Establishment $est, string $surface): array
+    {
+        return match (self::mode($est, $surface)) {
+            'custom' => self::clean($surface === 'main' ? ($est?->settings['theme'] ?? []) : $est->settings[self::key($surface)]),
+            'same' => ['css' => ''] + self::settings($est),
+            default => self::clean([]),
+        };
+    }
+
+    /** الـ CSS الذي يُحقن في صفحات واجهة عميل (المتجر أو المنيو)، بالتنقية نفسها */
+    public static function surfaceCss(?Establishment $est, string $surface): ?string
+    {
+        if (! $est || ! isset(self::SURFACES[$surface]) || self::mode($est, $surface) === 'default') {
+            return null;
+        }
+        if (self::mode($est, $surface) === 'same' && empty($est->settings['theme'])) {
+            return null;
+        }
+        $s = self::settingsFor($est, $surface);
+        $out = self::tokensCss($s);
         if (trim($s['css']) !== '' && self::violations($s['css']) === []) {
             $out[] = $s['css'];
         }

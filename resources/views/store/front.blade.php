@@ -19,11 +19,12 @@
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
+    @include('partials.surface-theme', ['surface' => 'store'])
 </head>
 <body class="min-h-screen bg-slate-100 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
         <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-lg font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr($store->name, 0, 1) }}</div>
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($store->name, 0, 1) }}</div>
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $store->name }}</h1>
                 <div class="truncate text-xs text-slate-500">{{ $est->name }} · {{ $store->branch->name }}</div>
@@ -131,10 +132,9 @@
     </div>
 
     <style>
-        .chip { border-color: rgb(203 213 225); }
-        .chip.on { background: #0f172a; color: #fff; border-color: transparent; }
-        .dark .chip { border-color: rgb(51 65 85); }
-        .dark .chip.on { background: #fff; color: #0f172a; }
+        .chip { border-color: var(--color-slate-300, rgb(203 213 225)); }
+        .chip.on { background: var(--color-brand-600); color: var(--color-on-brand); border-color: transparent; }
+        .dark .chip { border-color: var(--color-slate-700, rgb(51 65 85)); }
         .ff { border-color: rgb(203 213 225); }
         .ff:has(input:checked) { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
         .dark .ff { border-color: rgb(51 65 85); }
