@@ -42,7 +42,7 @@ class CustomerAccountController extends Controller
                 'debit' => $r['debit'], 'credit' => $r['credit'], 'balance' => $r['balance'], 'url' => $r['url'],
             ])->values(),
             'statement_url' => $customer ? $party->statementUrl() : null,
-            'reminder_url' => $customer && $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->name) : null,
+            'reminder_url' => $customer && $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->displayBrand()) : null,
             'collect' => $customer ? $this->collectOptions($request) : null,
         ]]);
     }
@@ -172,7 +172,7 @@ class CustomerAccountController extends Controller
         $this->authorizeParty($request, $party, true);
         $url = $party->statement_token && ! $request->boolean('renew') ? $party->statementUrl() : $party->issueStatementToken();
         $phone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
-        $text = __('السلام عليكم :name، كشف حسابكم لدى :business (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'business' => $party->establishment->name, 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $url]);
+        $text = __('السلام عليكم :name، كشف حسابكم لدى :business (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'business' => $party->establishment->displayBrand(), 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $url]);
 
         return response()->json(['data' => ['statement_url' => $url, 'whatsapp_url' => $phone ? 'https://wa.me/'.$phone.'?text='.rawurlencode($text) : null]]);
     }

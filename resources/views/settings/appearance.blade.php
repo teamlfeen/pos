@@ -150,7 +150,7 @@
                         {{-- ألوان من متغيرات --t-* يضبطها السكربت من رموز الوضع، فتظهر المعاينتان معًا مهما كان وضع الصفحة --}}
                         <div data-preview="{{ $mode }}" class="theme-mock" role="img" aria-label="{{ __('معاينة :mode', ['mode' => $modeLabel]) }}">
                             @if (! $main)
-                                <div class="tm-top"><span class="font-semibold">{{ auth()->user()->establishment->brand_name ?: auth()->user()->establishment->name }}</span><span class="tm-pill">{{ $modeLabel }}</span></div>
+                                <div class="tm-top"><span class="font-semibold">{{ auth()->user()->establishment->displayBrand() }}</span><span class="tm-pill">{{ $modeLabel }}</span></div>
                                 <div class="space-y-2 p-2.5">
                                     <div class="flex gap-1.5">
                                         <span class="tm-btn">{{ __('الكل') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('المشروبات') : __('العروض') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('الحلويات') : __('الأكثر طلبًا') }}</span>

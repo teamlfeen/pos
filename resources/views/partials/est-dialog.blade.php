@@ -6,6 +6,7 @@
     <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('اسم العلامة التجارية (اختياري)') }}</label><input name="brand_name" class="input" maxlength="120"></div>
+    <div><label class="label">{{ __('اسم العلامة التجارية بالإنجليزي (اختياري)') }}</label><input name="brand_name_en" class="input" maxlength="120" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُعرض في الواجهة الإنجليزية، وإلا تُعرض العلامة العربية أو الاسم الإنجليزي.') }}</p></div>
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
     <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>

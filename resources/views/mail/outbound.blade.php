@@ -1,5 +1,5 @@
 @php
-    $name = $est?->brand_name ?: ($est?->name ?? $account->from_name);
+    $name = $est?->displayBrand() ?? $account->from_name;
     $logo = rescue(fn () => $est?->logoUrl(), null, false);
     $rtl = ! preg_match('/^[\x00-\x7F\s]*$/', mb_substr($message->body, 0, 200));
 @endphp

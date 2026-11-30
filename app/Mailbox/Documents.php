@@ -91,7 +91,7 @@ class Documents
             'purchase_order' => self::purchaseOrder($doc),
             'statement' => self::statement($doc, $prepare),
         };
-        $values += ['{establishment}' => $est->brand_name ?: $est->name, '{branch}' => $branch?->name ?? '', '{name}' => $party?->name ?? ''];
+        $values += ['{establishment}' => $est->displayBrand(), '{branch}' => $branch?->name ?? '', '{name}' => $party?->name ?? ''];
         $tpl = self::template($est, $kind);
 
         return [

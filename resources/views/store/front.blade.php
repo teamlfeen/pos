@@ -27,7 +27,7 @@
             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($store->name, 0, 1) }}</div>
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $store->name }}</h1>
-                <div class="truncate text-xs text-slate-500">{{ $est->name }} · {{ $store->branch->name }}</div>
+                <div class="truncate text-xs text-slate-500">{{ $est->displayBrand() }} · {{ $store->branch->name }}</div>
             </div>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="الوضع الداكن">◐</button>
             <button type="button" id="cartBtn" class="btn btn-primary relative lg:hidden" onclick="S.openCart()">السلة <span id="cartCount" class="tabular-nums">0</span></button>
@@ -117,7 +117,7 @@
     </main>
 
     <footer class="mx-auto max-w-6xl px-4 pb-24 pt-4 text-center text-xs text-slate-500 lg:pb-8">
-        {{ $est->name }}@if ($est->vat_number) · الرقم الضريبي <span dir="ltr">{{ $est->vat_number }}</span>@endif @if ($store->phone) · <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif
+        {{ $est->displayName() }}@if ($est->vat_number) · الرقم الضريبي <span dir="ltr">{{ $est->vat_number }}</span>@endif @if ($store->phone) · <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif
     </footer>
 
     <dialog id="vDlg" class="m-auto w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">

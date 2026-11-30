@@ -23,7 +23,7 @@
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-md space-y-4 py-4">
-        <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->name }}</a><div class="text-xs text-slate-500">{{ $est->name }}</div></div>
+        <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->name }}</a><div class="text-xs text-slate-500">{{ $est->displayBrand() }}</div></div>
 
         @if (session('status'))<div class="rounded-xl bg-emerald-50 p-3 text-center text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{{ session('status') }}</div>@endif
         @if (session('error'))<div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ session('error') }}</div>@endif

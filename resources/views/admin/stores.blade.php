@@ -41,7 +41,8 @@
     </div>
 
     <x-form-dialog id="dlg-store" label="متجر" :action="route('admin.stores.store')" hint="ينشأ المتجر بفرع رئيسي وصندوق ومستخدم مالك.">
-        <div class="sm:col-span-2"><label class="label">اسم المتجر</label><input name="store_name" class="input" required maxlength="120"></div>
+        <div><label class="label">اسم المتجر</label><input name="store_name" class="input" required maxlength="120" dir="auto"></div>
+        <div><label class="label">الاسم باللغة الأخرى (اختياري)</label><input name="store_name_other" class="input" maxlength="120" dir="auto"><p class="mt-1 text-xs text-slate-500">يُحفظ الاسم المكتوب بحروف عربية اسمًا عربيًا، والمكتوب بحروف لاتينية اسمًا إنجليزيًا.</p></div>
         <div><label class="label">فئة النشاط</label><select name="business_mode" class="input"><option value="retail">التجزئة</option><option value="restaurant">المطاعم والمقاهي (طاولات ومطبخ)</option></select></div>
         <div><label class="label">النشاط</label>@include('partials.business-kind', ['mode' => 'retail'])</div>
         <div><label class="label">اسم المالك</label><input name="owner_name" class="input" required maxlength="120"></div>

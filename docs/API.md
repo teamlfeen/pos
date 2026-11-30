@@ -9,7 +9,7 @@
 - توكن واحد لكل جهاز: الدخول من نفس `device_name` يلغي توكنه القديم.
 - بعدها أرسل `Authorization: Bearer <token>` مع كل طلب.
 
-`GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
+`GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, name_en, brand (العلامة بلغة الطلب), vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
 `POST /auth/logout` — يلغي التوكن الحالي.
 
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).

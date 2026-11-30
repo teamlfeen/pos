@@ -18,8 +18,8 @@
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <main class="mx-auto max-w-md p-5">
     <div class="mb-6 flex items-center gap-3">
-        <div class="grid size-12 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand">{{ mb_substr($est->name, 0, 1) }}</div>
-        <div><div class="text-lg font-bold">{{ $est->name }}</div><div class="text-sm text-slate-500">{{ $center->name }} · {{ $center->branch->name }}</div></div>
+        <div class="grid size-12 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand">{{ mb_substr($est->displayBrand(), 0, 1) }}</div>
+        <div><div class="text-lg font-bold">{{ $est->displayBrand() }}</div><div class="text-sm text-slate-500">{{ $center->name }} · {{ $center->branch->name }}</div></div>
     </div>
 
     @if (! empty($done))

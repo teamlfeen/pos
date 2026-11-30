@@ -23,8 +23,9 @@
             <div class="flex items-center gap-3">
                 @if ($invoiceTerms['logo'])<img src="{{ $invoiceTerms['logo'] }}" alt="{{ __('الشعار') }}" class="logo-img {{ $est->logoMono() ? 'logo-mono' : '' }} h-14 max-w-40 object-contain">@endif
                 <div>
-                    <h2 class="text-xl font-bold">{{ $est->name }}</h2>
-                    <div class="text-sm text-slate-500">{{ $est->name_en }}</div>
+                    {{-- الاسم بلغة الواجهة أولًا، والآخر تحته --}}
+                    <h2 class="text-xl font-bold">{{ $est->displayName() }}</h2>
+                    @if ($estOther = collect([$est->name, $est->name_en])->filter()->first(fn ($n) => $n !== $est->displayName()))<div class="text-sm text-slate-500">{{ $estOther }}</div>@endif
                 </div>
             </div>
             <dl class="grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
@@ -36,7 +37,7 @@
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + $est->activityFormValues() + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "brand_name_en" => $est->brand_name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + $est->activityFormValues() + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
                 </div>
             @endif
         </div>

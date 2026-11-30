@@ -3,7 +3,7 @@
 <head>
     {{-- هوية المتجر: اسم البراند (أو اسم المنشأة) وشعاره المرفوع، وأيقونة التبويب منه --}}
     @php
-        $brand = $establishment->brand_name ?: $establishment->name;
+        $brand = $establishment->displayBrand();
         $logoPath = $establishment->settings['invoice']['logo'] ?? null;
         $remote ??= null; // شاشة على جهاز مربوط (CustomerScreenController::screen): بلا دخول، فالشعار من رابطها
         $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : $establishment->logoUrl()) : null;

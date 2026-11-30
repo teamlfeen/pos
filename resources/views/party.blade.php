@@ -127,7 +127,7 @@
                     <div><div class="font-semibold">{{ __('أعمار الرصيد') }}</div><div class="text-xs text-slate-500">{{ __('مدة السداد:') }} {{ $party->payment_terms_days ? __(':days يوم', ['days' => $party->payment_terms_days]) : __('فوري (يستحق يوم الفاتورة)') }} · {{ __('يُسدَّد الأقدم أولًا') }}</div></div>
                     <div class="flex flex-wrap items-center gap-2 whitespace-nowrap">
                         @if ($aging['overdue'] > 0)<span class="badge">{{ __('متأخر') }} {{ $f($aging['overdue']) }}</span>@endif
-                        @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->name))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('تذكير بالسداد') }}</a>@endif
+                        @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->displayBrand()))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('تذكير بالسداد') }}</a>@endif
                         @can('reports')<a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">{{ __('تقرير الأعمار') }}</a>@endcan
                     </div>
                 </div>
@@ -360,7 +360,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if ($stUrl)
-                    @if ($stPhone)<a href="https://wa.me/{{ $stPhone }}?text={{ rawurlencode(__('السلام عليكم :name، كشف حسابكم لدى :store (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'store' => $party->establishment->name, 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $stUrl])) }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('إرسال واتساب') }}</a>@endif
+                    @if ($stPhone)<a href="https://wa.me/{{ $stPhone }}?text={{ rawurlencode(__('السلام عليكم :name، كشف حسابكم لدى :store (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'store' => $party->establishment->displayBrand(), 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $stUrl])) }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('إرسال واتساب') }}</a>@endif
                     <a href="{{ $stUrl }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('معاينة') }}</a>
                     <form method="POST" action="{{ route('parties.statement-link', $party) }}" onsubmit="return confirm(@js(__('الرابط الحالي سيتوقف عن العمل. متابعة؟')))">@csrf<button class="btn btn-ghost">{{ __('رابط جديد') }}</button></form>
                     <form method="POST" action="{{ route('parties.statement-link.revoke', $party) }}" onsubmit="return confirm(@js(__('إيقاف رابط الكشف؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('إيقاف الرابط') }}</button></form>

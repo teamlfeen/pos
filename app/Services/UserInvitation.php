@@ -29,7 +29,7 @@ class UserInvitation
         $url = route('invite.show', ['token' => $token, 'email' => $user->email]);
         $user->forceFill(['invited_at' => now()])->save();
         try {
-            $user->notify(new InvitationMail($url, $by?->name, $user->establishment?->name));
+            $user->notify(new InvitationMail($url, $by?->name, $user->establishment?->displayBrand()));
         } catch (\Throwable $e) {
             report($e); // الرابط يبقى متاحًا للمدير لينسخه
         }

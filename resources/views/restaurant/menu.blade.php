@@ -1,6 +1,5 @@
 @php
-    $f = fn ($v) => number_format((float) $v, 2); $brand = $est->brand_name ?: $est->name; $en = app()->getLocale() === 'en';
-    $brand = $en && $est->name_en && ! $est->brand_name ? $est->name_en : $brand;
+    $f = fn ($v) => number_format((float) $v, 2); $brand = $est->displayBrand(); $en = app()->getLocale() === 'en';
     $tags = collect(\App\Models\Product::MENU_TAGS)->map(fn ($t) => __($t));
 @endphp
 <!DOCTYPE html>
@@ -116,7 +115,7 @@
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
                 <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
                     @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost flex-1 !px-2 text-sm">{{ __('اتصل بنا') }}</a>@endif
-                    @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => ($est->brand_name ?: $est->name).' — '.$branch->name, 'class' => 'btn btn-ghost flex-1 !px-2 text-sm'])
+                    @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost flex-1 !px-2 text-sm'])
                     @if (! empty($contact['store']))<a href="{{ $contact['store'] }}" class="btn btn-primary flex-[1.4] !px-3 text-sm">{{ __('اطلب أونلاين') }}</a>@endif
                 </div>
             </div>

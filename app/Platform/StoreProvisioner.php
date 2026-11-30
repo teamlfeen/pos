@@ -28,8 +28,23 @@ class StoreProvisioner
      * المطعم أو المقهى (business_mode = restaurant) يبدأ جاهزًا لوضع المطعم: نشاط «مطاعم» للفرع، والصالة والمخزن،
      * و10 طاولات، وتصنيفات القائمة، ودور «المطبخ»، وإضافة المطعم مفعّلة.
      *
-     * @param  array{store_name:string, owner_name:string, email:string, phone?:?string, password?:?string, brand_name?:?string, business_mode?:?string, business_kind?:?string}  $data
+     * @param  array{store_name:string, store_name_other?:?string, owner_name:string, email:string, phone?:?string, password?:?string, brand_name?:?string, business_mode?:?string, business_kind?:?string}  $data
      */
+    /**
+     * اسم المنشأة بلغتيه من حقلي التسجيل (TAS-2748): المكتوب بحروف عربية هو name، والمكتوب بغيرها name_en.
+     * وبلا اسم عربي يُنسخ الاسم اللاتيني إلى name (حقل إجباري في المستندات).
+     *
+     * @return array{0:string, 1:?string}
+     */
+    public static function names(string $primary, ?string $other = null): array
+    {
+        $all = array_values(array_filter([trim($primary), trim((string) $other)], fn ($n) => $n !== ''));
+        $ar = current(array_filter($all, fn ($n) => Establishment::isArabic($n))) ?: null;
+        $latin = current(array_filter($all, fn ($n) => ! Establishment::isArabic($n))) ?: null;
+
+        return [$ar ?? $latin ?? trim($primary), $latin];
+    }
+
     public function create(array $data, Plan $plan, string $cycle = 'monthly', ?int $trialDays = null): User
     {
         $food = ($data['business_mode'] ?? 'retail') === 'restaurant';
@@ -38,8 +53,10 @@ class StoreProvisioner
         $kind = isset(Activity::kinds($mode)[$data['business_kind'] ?? '']) ? $data['business_kind'] : Activity::defaultKind($mode);
 
         return DB::transaction(function () use ($data, $plan, $cycle, $trialDays, $food, $mode, $kind) {
+            [$name, $nameEn] = self::names($data['store_name'], $data['store_name_other'] ?? null);
             $est = Establishment::create([
-                'name' => $data['store_name'],
+                'name' => $name,
+                'name_en' => $nameEn,
                 'brand_name' => filled($data['brand_name'] ?? null) ? trim($data['brand_name']) : null,
                 'business_mode' => $mode,
                 'business_kind' => $kind,

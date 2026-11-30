@@ -62,7 +62,7 @@ class CustomerCollection
             .$m->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').".\n"
             .($bal > 0 ? 'الرصيد المتبقي: '.number_format($bal, 2).' ر.س.' : ($bal < 0 ? 'رصيدكم الدائن: '.number_format(-$bal, 2).' ر.س.' : 'تم سداد الحساب بالكامل.'))
             .($m->voucher_token ? "\nالسند: ".$m->voucherPublicUrl() : '')
-            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->name;
+            .($party->statement_token ? "\nكشف الحساب: ".$party->statementUrl() : '')."\nشكرًا لكم — ".$party->establishment->displayBrand('ar');
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
     }

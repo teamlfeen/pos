@@ -73,6 +73,7 @@ class PlatformController extends Controller
         $this->useLocale($request);
         $data = $request->validate([
             'store_name' => ['required', 'string', 'min:2', 'max:120'],
+            'store_name_other' => ['nullable', 'string', 'min:2', 'max:120'],
             'owner_name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['required', 'regex:/^05\d{8}$/'],
@@ -90,7 +91,7 @@ class PlatformController extends Controller
             'phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
             'terms.accepted' => __('وافق على شروط الاستخدام للمتابعة.'),
         ], [
-            'store_name' => __('اسم المنشأة'), 'brand_name' => __('اسم العلامة التجارية'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
+            'store_name' => __('اسم المنشأة'), 'store_name_other' => __('اسم المنشأة باللغة الأخرى'), 'brand_name' => __('اسم العلامة التجارية'), 'owner_name' => __('الاسم'), 'email' => __('البريد الإلكتروني'), 'phone' => __('رقم الجوال'),
             'password' => __('كلمة المرور'), 'plan' => __('الباقة'), 'cycle' => __('دورة الدفع'), 'business_mode' => __('فئة النشاط'), 'business_kind' => __('النشاط'),
         ]);
 

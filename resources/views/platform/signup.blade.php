@@ -72,6 +72,7 @@
         @error('plan')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         @foreach ([
             ['store_name', 'اسم المنشأة', 'text', 'organization', false, true],
+            ['store_name_other', 'اسم المنشأة بالإنجليزية (اختياري)', 'text', 'off', false, true],
             ['brand_name', 'اسم العلامة التجارية (اختياري)', 'text', 'off', false, true],
             ['owner_name', 'اسمك', 'text', 'name', false, false],
             ['phone', 'رقم الجوال', 'tel', 'tel', true, false],
@@ -84,9 +85,11 @@
                 <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $auto }}" @if ($ltr) dir="ltr" @endif
                     @unless ($type === 'password') value="{{ old($name) }}" @endunless
                     @if ($name === 'phone') placeholder="05XXXXXXXX" inputmode="numeric" maxlength="10" @endif
-                    @if ($name !== 'brand_name') required @endif
+                    @if ($name === 'store_name_other') dir="auto" data-other-name @endif
+                    @unless (in_array($name, ['brand_name', 'store_name_other'], true)) required @endunless
                     @class(['input py-2.5', 'border-red-500' => $errors->has($name)])>
                 @if ($name === 'store_name')<p class="mt-1 text-xs text-slate-500">{{ __('كما في السجل التجاري، ويظهر في الفواتير.') }}</p>@endif
+                @if ($name === 'store_name_other')<p class="mt-1 text-xs text-slate-500">{{ __('يُعرض حين تكون لغة الواجهة الأخرى، وإلا يُعرض الاسم الأول.') }}</p>@endif
                 @if ($name === 'brand_name')<p class="mt-1 text-xs text-slate-500">{{ __('الاسم الذي يعرفك به عملاؤك، إن كان غير اسم المنشأة.') }}</p>@endif
                 @error($name)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 @if ($name === 'password')<p class="mt-1 text-xs text-slate-500">{{ __('8 أحرف على الأقل، فيها حروف وأرقام.') }}</p>@endif
@@ -99,5 +102,16 @@
         @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
         <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('إنشاء المتجر') }}</button>
     </form>
+    <script>
+        // لغة اسم المنشأة (TAS-2748): الاسم اللاتيني يجعل الحقل الآخر للاسم العربي، والعكس
+        (() => {
+            const first = document.getElementById('store_name'), other = document.querySelector('[data-other-name]');
+            if (!first || !other) return;
+            const label = document.querySelector('label[for="store_name_other"]');
+            const text = {{ \Illuminate\Support\Js::from(['ar' => __('اسم المنشأة بالعربية (اختياري)'), 'en' => __('اسم المنشأة بالإنجليزية (اختياري)')]) }};
+            const sync = () => { const latin = first.value.trim() !== '' && !/\p{Script=Arabic}/u.test(first.value); label.textContent = latin ? text.ar : text.en; };
+            first.addEventListener('input', sync); sync();
+        })();
+    </script>
     <p class="mt-6 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ $en ? route('login.en') : route('login') }}" class="font-semibold text-slate-900 underline underline-offset-4 dark:text-white">{{ __('سجّل الدخول') }}</a></p>
 </x-auth-shell>

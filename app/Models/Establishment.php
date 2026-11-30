@@ -45,10 +45,59 @@ class Establishment extends Model
         return $url ? $url.'&theme='.($theme === 'dark' ? 'dark' : 'light') : null;
     }
 
-    /** اسم العلامة التجارية (عنوان التبويب وصفحة الدخول على نطاقها)، وإلا اسم المنشأة */
-    public function brandLabel(): string
+    /** اسم العلامة التجارية بلغة الواجهة (عنوان التبويب وصفحة الدخول على نطاقها)، وإلا اسم المنشأة */
+    public function brandLabel(?string $locale = null): string
     {
-        return $this->brand_name ?: ($this->name ?: (string) config('app.name'));
+        return $this->displayBrand($locale);
+    }
+
+    /** في النص حرف عربي؟ */
+    public static function isArabic(?string $text): bool
+    {
+        return (bool) preg_match('/\p{Arabic}/u', (string) $text);
+    }
+
+    /**
+     * اسم المنشأة بلغة الواجهة (TAS-2748): بالعربية name، وبغيرها name_en إن وُجد وإلا name.
+     * كل شاشة تعرض اسم المنشأة تستعمل هذه الدالة، والمستندات الرسمية تبقى بالاسم القانوني.
+     */
+    public function displayName(?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+        $name = $locale === 'ar' ? $this->name : ($this->name_en ?: $this->name);
+
+        return trim((string) $name) ?: (string) config('app.name');
+    }
+
+    /**
+     * العلامة التجارية بلغة الواجهة: المقابل المحفوظ (brand_name_en) أو الجزء المكتوب بحروف تلك اللغة
+     * من علامة مزدوجة مثل «في اي بي | VIP»، وإلا العلامة كما هي (والعربية في واجهة غير عربية يحل محلها name_en)،
+     * وبلا علامة اسم المنشأة بلغة الواجهة.
+     */
+    public function displayBrand(?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+        $brand = trim((string) $this->brand_name);
+        if ($brand === '' && blank($this->brand_name_en)) {
+            return $this->displayName($locale);
+        }
+        $parts = array_values(array_filter(array_map('trim', preg_split('/\s+[|\/•·]\s+/u', $brand))));
+        $ar = array_values(array_filter($parts, fn ($p) => self::isArabic($p)));
+        $latin = array_values(array_filter($parts, fn ($p) => ! self::isArabic($p)));
+        if ($locale === 'ar') {
+            return ($ar && $latin ? $ar[0] : $brand) ?: $this->displayName($locale);
+        }
+
+        // علامة عربية بلا مقابل: الاسم الإنجليزي للمنشأة إن وُجد، فلا يظهر نص عربي في واجهة إنجليزية
+        return trim((string) $this->brand_name_en) ?: ($latin ? ($ar ? $latin[0] : $brand) : (trim((string) $this->name_en) ?: $brand));
+    }
+
+    /** الاسم القانوني تحت العلامة (رأس القائمة)، إن اختلف عنها */
+    public function displaySubtitle(?string $locale = null): ?string
+    {
+        $name = $this->displayName($locale);
+
+        return filled($this->brand_name) && $name !== $this->displayBrand($locale) ? $name : null;
     }
 
     /** أيقونة تبويب بلا شعار: أول حرف من العلامة، داكن على شريط فاتح وفاتح على شريط داكن */
@@ -129,7 +178,7 @@ class Establishment extends Model
     /** قيم نافذة المنشأة (dlg-est) */
     public function formValues(): array
     {
-        return $this->only(['name', 'name_en', 'brand_name', 'vat_number', 'cr_number'])
+        return $this->only(['name', 'name_en', 'brand_name', 'brand_name_en', 'vat_number', 'cr_number'])
             + collect(['city', 'district', 'street', 'building_number', 'additional_number', 'postal_code', 'short_address', 'business_category_en', 'note'])
                 ->mapWithKeys(fn ($k) => ['address['.$k.']' => $this->address[$k] ?? ''])->all()
             + $this->activityFormValues();

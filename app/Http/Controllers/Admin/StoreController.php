@@ -67,6 +67,7 @@ class StoreController extends Controller
     {
         $data = $request->validate([
             'store_name' => ['required', 'string', 'max:120'],
+            'store_name_other' => ['nullable', 'string', 'max:120'],
             'owner_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'regex:/^05\d{8}$/'],

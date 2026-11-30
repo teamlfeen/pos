@@ -56,7 +56,7 @@ class WalletController extends Controller
         if ($request->query('via') === 'whatsapp') {
             $phone = preg_replace('/\D/', '', (string) $party->phone);
             $phone = str_starts_with($phone, '05') ? '966'.substr($phone, 1) : $phone;
-            $text = __('مرحبًا :name، هذه بطاقتك لدى :store، أضفها إلى محفظة جوالك: :url', ['name' => $party->name, 'store' => $party->establishment->name, 'url' => $pass->publicUrl()]);
+            $text = __('مرحبًا :name، هذه بطاقتك لدى :store، أضفها إلى محفظة جوالك: :url', ['name' => $party->name, 'store' => $party->establishment->displayBrand(), 'url' => $pass->publicUrl()]);
 
             return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($text));
         }

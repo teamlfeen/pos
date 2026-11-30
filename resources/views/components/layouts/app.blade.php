@@ -5,7 +5,7 @@
     @php
         $estLogo = auth()->user()?->establishment?->logoUrl();
         $estLogoMono = $estLogo && auth()->user()->establishment->logoMono();
-        $estInitial = mb_substr(auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')), 0, 1);
+        $estInitial = mb_substr(auth()->user()?->establishment?->displayBrand() ?? config('app.name'), 0, 1);
         // بلا شعار: الحرف الأول، داكن على شريط فاتح وفاتح على شريط داكن
         $letterIcon = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>rect{fill:#0f172a}text{fill:#fff}@media (prefers-color-scheme:dark){rect{fill:#fff}text{fill:#0f172a}}</style><rect width="64" height="64" rx="14"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">'.e($estInitial).'</text></svg>');
     @endphp
@@ -21,7 +21,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
-    @php $storeName = auth()->user()?->establishment?->brand_name ?: (auth()->user()?->establishment?->name ?: config('app.name')); @endphp
+    @php $storeName = auth()->user()?->establishment?->displayBrand() ?? config('app.name'); @endphp
     <title>{{ $storeName }}</title>
     <script>
         // قبل الرسم عشان ما يومض الوضع الفاتح
@@ -188,7 +188,7 @@
             @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
-                @if ($u->establishment?->brand_name && $u->establishment->brand_name !== $u->establishment->name)<div class="truncate text-xs text-slate-500">{{ $u->establishment->name }}</div>@endif
+                @if ($estSub = $u->establishment?->displaySubtitle())<div class="truncate text-xs text-slate-500">{{ $estSub }}</div>@endif
             </div>
         </div>
         @if ($inSettings)
@@ -231,7 +231,7 @@
                 <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
-            <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->name }}">{{ mb_substr($u->establishment?->name ?? 'س', 0, 1) }}</div>
+            <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->displayBrand() }}">{{ mb_substr($u->establishment?->displayBrand() ?? 'س', 0, 1) }}</div>
             <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="{{ __('الشاشات المفتوحة') }}">
                 <div id="wsTabs" class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"></div>
                 <button type="button" id="wsNew" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('تبويب جديد') }} (Alt+T)" aria-label="{{ __('تبويب جديد') }}">

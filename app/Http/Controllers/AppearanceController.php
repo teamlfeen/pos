@@ -94,7 +94,7 @@ class AppearanceController extends Controller
     {
         $est = $request->user()->establishment;
         $surface = $this->surface($request);
-        $name = $est->brand_name ?: $est->name;
+        $name = $est->displayBrand();
         $json = json_encode(CustomTheme::export(CustomTheme::settingsFor($est, $surface), $name), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $file = 'theme-'.(Str::slug($name) ?: 'store').($surface === 'main' ? '' : '-'.$surface).'.json';
 

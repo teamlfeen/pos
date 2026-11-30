@@ -18,8 +18,8 @@
         <a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ورقة الموافقة') }}</a>
         @if ($wa)
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($order->status === 'ready'
-                ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->name, 'number' => $order->number])
-                : __('السلام عليكم :name، استلمنا :item في :store برقم أمر الشغل :number، وسنبلغك عند الانتهاء.', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->name, 'number' => $order->number])) }}">{{ __('واتساب العميل') }}</a>
+                ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->displayBrand(), 'number' => $order->number])
+                : __('السلام عليكم :name، استلمنا :item في :store برقم أمر الشغل :number، وسنبلغك عند الانتهاء.', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->displayBrand(), 'number' => $order->number])) }}">{{ __('واتساب العميل') }}</a>
         @endif
     </x-slot:actions>
 
