@@ -227,7 +227,7 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware('throttle:store')->group(function () {
+Route::middleware(['throttle:store', \App\Http\Middleware\StoreLocale::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');

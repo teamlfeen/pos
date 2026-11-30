@@ -164,6 +164,22 @@ class OnlineStoreStockSourceTest extends TestCase
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'relocate']), ['location_id' => $this->other->id])->assertSessionHasErrors('order');
     }
 
+    public function test_settings_list_the_selling_locations_positively(): void
+    {
+        $data = ['name' => 'متجر المصادر', 'slug' => 'pool-shop', 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id, 'pickup' => 1, 'stock_source' => 'all', 'stock_included_sent' => 1];
+        $this->actingAs($this->owner)->get(route('online-stores.index'))->assertOk()->assertSee('المواقع التي يُباع منها أونلاين')->assertSee('name="stock_included[]"', false);
+
+        // كل المواقع مؤشَّرة = لا استثناء
+        $all = Location::whereIn('branch_id', Branch::where('establishment_id', $this->owner->establishment_id)->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->all();
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $data + ['stock_included' => $all])->assertSessionHasNoErrors();
+        $this->assertNull($this->store->fresh()->stock_excluded);
+
+        // إزالة العلامة عن المستودع تستثنيه، وموقع التجهيز يبقى حتى لو لم يُؤشَّر
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $data + ['stock_included' => array_values(array_diff($all, [$this->warehouse->id, $this->store->location_id]))])->assertSessionHasNoErrors();
+        $this->assertSame([$this->warehouse->id], $this->store->fresh()->stock_excluded);
+        $this->assertContains($this->store->location_id, $this->store->fresh()->stockLocationIds());
+    }
+
     public function test_settings_save_the_stock_source(): void
     {
         $data = ['name' => 'متجر المصادر', 'slug' => 'pool-shop', 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id, 'pickup' => 1];

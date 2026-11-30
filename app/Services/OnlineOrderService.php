@@ -597,7 +597,7 @@ class OnlineOrderService
         }
         foreach ($need as $id => $qty) {
             if ($qty - $avail[$id] > 0.0001) {
-                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
                 $msg = __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]))]);
                 if ($here && $store->pooledStock()) {
                     $msg .= ' '.__('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.');
@@ -668,7 +668,7 @@ class OnlineOrderService
                 if ($split) {
                     return [$branchId, true];
                 }
-                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->label();
                 throw ValidationException::withMessages(['pickup_branch_id' => __('«:name»: المتوفر في فرع الاستلام :qty فقط. اختر فرعًا آخر، أو وافق على تجهيز الطلب من أكثر من فرع.', ['name' => $name, 'qty' => Reservations::fmt($stock[$branchId][$id])])]);
             }
         }

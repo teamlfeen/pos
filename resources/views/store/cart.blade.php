@@ -1,36 +1,36 @@
 @extends('store.layout')
-@section('title', 'السلة — '.$store->title())
+@section('title', __('السلة').' — '.$store->title())
 
 @section('content')
-    <h1 class="mb-5 text-2xl font-bold">سلة التسوق</h1>
+    <h1 class="mb-5 text-2xl font-bold">{{ __('سلة التسوق') }}</h1>
     <div id="emptyCart" class="card hidden py-12 text-center">
-        <div class="text-lg font-bold">سلتك فارغة</div>
-        <p class="mt-1 text-sm text-slate-500">تصفّح المنتجات وأضف ما يعجبك.</p>
-        <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">تسوّق الآن</a>
+        <div class="text-lg font-bold">{{ __('سلتك فارغة') }}</div>
+        <p class="mt-1 text-sm text-slate-500">{{ __('تصفّح المنتجات وأضف ما يعجبك.') }}</p>
+        <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>
     </div>
     <div id="cartBody" class="grid gap-6 lg:grid-cols-3">
         <section class="lg:col-span-2">
             <div id="lines" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900"></div>
-            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline">→ متابعة التسوق</a>
+            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline"><span class="inline-block ltr:-scale-x-100" aria-hidden="true">→</span> {{ __('متابعة التسوق') }}</a>
         </section>
         <aside class="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-32 dark:border-slate-800 dark:bg-slate-900">
-            <h2 class="text-lg font-bold">ملخص الطلب</h2>
+            <h2 class="text-lg font-bold">{{ __('ملخص الطلب') }}</h2>
             @if ($hasCodes)
-                <div class="mt-4"><label class="label" for="c-code">كود الخصم</label>
-                    <div class="flex gap-2"><input id="c-code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" autocomplete="off" placeholder="WINTER25"><button type="button" id="codeBtn" class="btn btn-ghost shrink-0">تطبيق</button></div>
+                <div class="mt-4"><label class="label" for="c-code">{{ __('كود الخصم') }}</label>
+                    <div class="flex gap-2"><input id="c-code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" autocomplete="off" placeholder="WINTER25"><button type="button" id="codeBtn" class="btn btn-ghost shrink-0">{{ __('تطبيق') }}</button></div>
                     <p id="codeMsg" class="mt-1 hidden text-xs" role="status" aria-live="polite"></p>
                 </div>
             @endif
             <dl class="mt-4 space-y-2 text-sm">
-                <div class="flex justify-between"><dt class="text-slate-500">المنتجات (<span id="tCount" class="tabular-nums">0</span>)</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>
-                <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>الخصم</dt><dd id="tSave" class="tabular-nums"></dd></div>
-                <div class="flex justify-between text-slate-500"><dt>التوصيل</dt><dd>يُحدد عند إتمام الطلب</dd></div>
-                <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>الإجمالي</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">⃁ شامل الضريبة</span></dd></div>
+                <div class="flex justify-between"><dt class="text-slate-500">{{ __('المنتجات') }} (<span id="tCount" class="tabular-nums">0</span>)</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>
+                <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>{{ __('الخصم') }}</dt><dd id="tSave" class="tabular-nums"></dd></div>
+                <div class="flex justify-between text-slate-500"><dt>{{ __('التوصيل') }}</dt><dd>{{ __('يُحدد عند إتمام الطلب') }}</dd></div>
+                <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>{{ __('الإجمالي') }}</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">{{ $cur }} {{ __('شامل الضريبة') }}</span></dd></div>
                 <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
             </dl>
             @if ($store->pickup)<div class="mt-4">@include('store.pickup-row', ['id' => 'pickupRow'])</div>@endif
-            <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" class="btn btn-primary mt-5 w-full !py-3 text-base">متابعة الشراء</a>
-            @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.</p>@endif
+            <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" class="btn btn-primary mt-5 w-full !py-3 text-base">{{ __('متابعة الشراء') }}</a>
+            @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">{{ __('ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.') }}</p>@endif
         </aside>
     </div>
 @endsection
@@ -42,7 +42,7 @@
     const PROMO = 'store.promo.' + @json($store->slug), MIN = {{ (float) $store->min_order }};
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-    const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: 'التوفر لكل منتجات سلتك بكمياتها'}) : null;
+    const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: __('التوفر لكل منتجات سلتك بكمياتها')}) : null;
     let quote = null, timer = null, promo = sessionStorage.getItem(PROMO) || null;
     if ($('c-code') && promo) $('c-code').value = promo;
 
@@ -63,19 +63,19 @@
                         <div class="min-w-0 flex-1">
                             <a href="${esc(p.url)}" class="line-clamp-2 font-medium hover:underline">${esc(p.group || p.name)}</a>
                             ${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}
-                            <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁ للوحدة</div>
-                            ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
+                            <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ${CUR} ${__('للوحدة')}</div>
+                            ${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
                         </div>
-                        <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${id}" aria-label="حذف" title="حذف"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+                        <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${id}" aria-label="${__('حذف')}" title="${__('حذف')}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
                     </div>
                     <div class="mt-auto flex items-end justify-between gap-3 pt-3">
                         <div>
-                            <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
-                            ${p.stock !== null && q >= p.stock ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">الكمية المتاحة ${p.stock}</div>` : ''}
+                            <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="${__('إنقاص')}">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="${__('زيادة')}" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
+                            ${p.stock !== null && q >= p.stock ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">${__('الكمية المتاحة :n').replace(':n', p.stock)}</div>` : ''}
                         </div>
                         <div class="text-end">
                             ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(p.price * q)}</div>` : ''}
-                            <div class="text-base font-bold tabular-nums">${money(l ? l.total : p.price * q)} <span class="text-xs font-normal text-slate-500">⃁</span></div>
+                            <div class="text-base font-bold tabular-nums">${money(l ? l.total : p.price * q)} <span class="text-xs font-normal text-slate-500">${CUR}</span></div>
                         </div>
                     </div>
                 </div>
@@ -86,7 +86,7 @@
         $('tCount').textContent = Cart.count(); $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(sub);
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const min = quote ? quote.min_order : MIN, short = min > sub + 0.004;
-        $('tHint').textContent = short ? `أقل قيمة للطلب ${money(min)} ⃁ — أضف ${money(min - sub)} ⃁` : ''; $('tHint').classList.toggle('hidden', !short);
+        $('tHint').textContent = short ? __('أقل قيمة للطلب :min — أضف :amount').replace(':min', money(min) + ' ' + CUR).replace(':amount', money(min - sub) + ' ' + CUR) : ''; $('tHint').classList.toggle('hidden', !short);
         $('goCheckout').classList.toggle('pointer-events-none', short); $('goCheckout').classList.toggle('opacity-50', short); $('goCheckout').setAttribute('aria-disabled', short);
         // فرع الاستلام: يغطي أصناف السلة المخزنية بكمياتها؟
         if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(Object.entries(c).filter(([id]) => products.find(p => p.id === +id)?.stock !== null))});

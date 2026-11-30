@@ -217,6 +217,8 @@ class OnlineOrderController extends Controller
             'stock_source' => ['nullable', Rule::in(array_keys(OnlineStore::STOCK_SOURCES))],
             'stock_excluded' => ['nullable', 'array'],
             'stock_excluded.*' => ['integer', Rule::exists('locations', 'id')->whereIn('branch_id', $est->branches()->pluck('id')->all())],
+            'stock_included' => ['nullable', 'array'],
+            'stock_included.*' => ['integer'],
             'tagline' => ['nullable', 'string', 'max:255'],
             'notice' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -230,6 +232,12 @@ class OnlineOrderController extends Controller
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
         $data['stock_source'] ??= 'location';
+        // النافذة ترسل المواقع المؤشَّرة (يُباع منها)، والمستثنى = بقية مواقع المنشأة
+        if ($request->boolean('stock_included_sent')) {
+            $all = \App\Models\Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $data['stock_excluded'] = array_values(array_diff($all, array_map('intval', $data['stock_included'] ?? [])));
+        }
+        unset($data['stock_included']);
         $data['stock_excluded'] = array_values(array_diff(array_map('intval', $data['stock_excluded'] ?? []), [(int) $data['location_id']])) ?: null; // موقع التجهيز لا يُستثنى
         $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
         $data['min_order'] = (float) ($data['min_order'] ?? 0);

@@ -2,7 +2,7 @@
 @php
     $f = fn ($v) => number_format((float) $v, 2);
     $minFee = $zones->min(fn ($z) => (float) $z->fee);
-    $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? 'من '.$f($minFee).' ⃁' : $f($minFee).' ⃁') : 'مجاني لبعض المناطق');
+    $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? __('من :amount', ['amount' => $f($minFee).' '.$cur]) : $f($minFee).' '.$cur) : __('مجاني لبعض المناطق'));
     $sections = collect($design['sections'])->where('on', true);
     $announcement = $sections->contains('key', 'announcement') && filled($design['announcement']['text']) ? $design['announcement'] : null;
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
@@ -19,7 +19,7 @@
 
 @section('content')
     @if (! $store->is_active)
-        <div class="card text-center"><div class="text-lg font-bold">المتجر مغلق حاليًا</div><div class="mt-1 text-sm text-slate-500">نستقبل الطلبات قريبًا.@if ($store->phone) للتواصل: <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div></div>
+        <div class="card text-center"><div class="text-lg font-bold">{{ __('المتجر مغلق حاليًا') }}</div><div class="mt-1 text-sm text-slate-500">{{ __('نستقبل الطلبات قريبًا.') }}@if ($store->phone) {{ __('للتواصل:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div></div>
     @endif
 
     <div class="space-y-10">
@@ -44,23 +44,23 @@
                                 @endforeach
                             </div>
                             @if (count($design['banners']) > 1)
-                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($design['banners'] as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="البنر {{ $i + 1 }}"></button>@endforeach</div>
+                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($design['banners'] as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="{{ __('البنر :n', ['n' => $i + 1]) }}"></button>@endforeach</div>
                             @endif
                         </div>
                     @else
                         <div class="rounded-3xl bg-slate-900 p-6 text-white sm:p-10 dark:bg-white dark:text-slate-900">
-                            <div class="text-2xl font-bold sm:text-4xl">{{ $store->tagline ?: 'اطلب الآن واستلم بسهولة' }}</div>
+                            <div class="text-2xl font-bold sm:text-4xl">{{ $store->tagline ?: __('اطلب الآن واستلم بسهولة') }}</div>
                             @if ($store->notice)<div class="mt-2 text-sm opacity-80 sm:text-base">{{ $store->notice }}</div>@endif
-                            <a href="{{ $r('products') }}" class="mt-5 inline-flex rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-900 dark:bg-slate-900 dark:text-white">تسوّق الآن</a>
+                            <a href="{{ $r('products') }}" class="mt-5 inline-flex rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-900 dark:bg-slate-900 dark:text-white">{{ __('تسوّق الآن') }}</a>
                         </div>
                     @endif
                     <div class="mt-3 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300" data-perks>
-                        @if ($store->pickup)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">استلام من الفرع</span>@endif
-                        @if ($store->delivery && $zones->isNotEmpty())<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">توصيل لـ {{ $zones->count() }} {{ $zones->count() > 2 ? 'مناطق' : 'منطقة' }} · {{ $deliveryFrom }}</span>
-                        @elseif ($store->delivery)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">توصيل {{ (float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني' }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · مجاني فوق {{ $f($store->free_delivery_over) }}@endif</span>@endif
-                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">التجهيز خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span>
-                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">الدفع عند الاستلام</span>
-                        @if ((float) $store->min_order)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">أقل طلب {{ $f($store->min_order) }} ⃁</span>@endif
+                        @if ($store->pickup)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('استلام من الفرع') }}</span>@endif
+                        @if ($store->delivery && $zones->isNotEmpty())<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ app()->isLocale('en') ? 'Delivery to '.$zones->count().' '.($zones->count() === 1 ? 'area' : 'areas') : 'توصيل لـ '.$zones->count().' '.($zones->count() > 2 ? 'مناطق' : 'منطقة') }} · {{ $deliveryFrom }}</span>
+                        @elseif ($store->delivery)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ (float) $store->delivery_fee ? __('توصيل :amount', ['amount' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني') }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · {{ __('مجاني فوق :amount', ['amount' => $f($store->free_delivery_over)]) }}@endif</span>@endif
+                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('التجهيز خلال :minutes دقيقة تقريبًا', ['minutes' => $store->prep_minutes]) }}</span>
+                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('الدفع عند الاستلام') }}</span>
+                        @if ((float) $store->min_order)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('أقل طلب :amount', ['amount' => $f($store->min_order).' '.$cur]) }}</span>@endif
                     </div>
                 </section>
                 @break
@@ -76,7 +76,7 @@
                                     @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-contain p-2 transition group-hover:scale-105">@else<span class="text-2xl font-bold text-slate-300 dark:text-slate-600">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                 </span>
                                 <span class="line-clamp-1 text-sm font-medium">{{ $c['name'] }}</span>
-                                <span class="text-[11px] text-slate-500 tabular-nums">{{ $c['count'] }} منتج</span>
+                                <span class="text-[11px] text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $c['count'].' '.($c['count'] == 1 ? 'item' : 'items') : $c['count'].' منتج' }}</span>
                             </a>
                         @endforeach
                     </div>
@@ -90,7 +90,7 @@
                 @php $list = ['featured' => $featured, 'best' => $best, 'new' => $newest][$s['key']]; @endphp
                 @if ($list->isNotEmpty())
                 <section data-section="{{ $s['key'] }}">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">عرض الكل</a></div>
+                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
                     <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0">
                         @foreach ($list as $t)<div class="w-44 shrink-0 snap-start sm:w-56 lg:w-[calc((100%-3.75rem)/6)]">@include('store.card', ['t' => $t])</div>@endforeach
                     </div>
@@ -100,9 +100,9 @@
 
             @case('all')
                 <section data-section="all">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products') }}" class="text-sm font-medium text-slate-500 hover:underline">عرض الكل ({{ $tiles->count() }})</a></div>
+                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products') }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل (:count)', ['count' => $tiles->count()]) }}</a></div>
                     @if ($tiles->isEmpty())
-                        <div class="card text-center text-slate-500">لا توجد منتجات بعد.</div>
+                        <div class="card text-center text-slate-500">{{ __('لا توجد منتجات بعد.') }}</div>
                     @else
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                             @foreach ($tiles->sortBy('name')->take(20) as $t)@include('store.card', ['t' => $t])@endforeach

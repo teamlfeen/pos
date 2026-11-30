@@ -23,7 +23,7 @@ class StoreAccountController extends Controller
         }
 
         return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(),
-            'customer' => null, 'cats' => collect(), 'products' => [], 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
+            'customer' => null, 'cats' => collect(), 'products' => [], 'cur' => \App\Support\Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
     }
 
     public function sendCode(Request $request, string $slug): JsonResponse
@@ -68,10 +68,10 @@ class StoreAccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['nullable', 'email', 'max:190'],
-        ], [], ['name' => 'الاسم', 'email' => 'البريد الإلكتروني']);
+        ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
         $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
 
-        return redirect(\App\Support\StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', 'حُفظت بياناتك.');
+        return redirect(\App\Support\StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
     }
 
     public function logout(string $slug): RedirectResponse

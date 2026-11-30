@@ -211,6 +211,17 @@ class Product extends Model
     }
 
     /** «أسود / 42» */
+    /** الاسم بلغة العرض (الإنجليزي إن وُجد) — المتجر الإلكتروني */
+    public function label(): string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->name_en) ? $this->name_en : $this->name;
+    }
+
+    public function descriptionLabel(): ?string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->description_en) ? $this->description_en : $this->description;
+    }
+
     public function variantLabel(): string
     {
         return implode(' / ', array_values((array) $this->variant_values));

@@ -123,7 +123,10 @@ class OnlineStore extends Model
             $b = $branches[$id];
             $own = $b->hasOwnAddress() || $id === (int) $this->branch_id;
 
-            return ['id' => $id, 'name' => $b->name, 'city' => $own ? ($b->sellerAddress()['city'] ?? null) : null,
+            $addr = $own ? $b->sellerAddress() : [];
+
+            return ['id' => $id, 'name' => $b->name, 'city' => $addr['city'] ?? null,
+                'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
                 'map' => $own ? $b->directionsUrl() : $b->map_url, 'store' => $id === (int) $this->branch_id, 'qty' => (object) $stock[$id]];
         })->values()->all();
     }

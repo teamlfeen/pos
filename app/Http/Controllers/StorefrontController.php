@@ -15,6 +15,7 @@ use App\Services\StoreCustomers;
 use App\Services\Tax;
 use App\Support\Addons;
 use App\Support\Barcode;
+use App\Support\Currency;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -99,7 +100,7 @@ class StorefrontController extends Controller
 
         return view('store.product', $this->shared($store, $products) + [
             'head' => $source,
-            'name' => $source->name,
+            'name' => $source->label(),
             'variants' => $variants,
             'selected' => $selected,
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]),
@@ -233,7 +234,7 @@ class StorefrontController extends Controller
             'promo_code' => ['nullable', 'string', 'max:40'],
             'pickup_branch_id' => ['nullable', 'integer'],
             'split' => ['nullable', 'boolean'],
-        ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
+        ], ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')]);
         unset($data['consent']);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
@@ -247,7 +248,7 @@ class StorefrontController extends Controller
     {
         $order = OnlineOrder::with('items', 'branch', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
-        return view('store.track', ['customer' => StoreCustomers::current($order->establishment_id), 'order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
+        return view('store.track', ['customer' => StoreCustomers::current($order->establishment_id), 'order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'cur' => Currency::symbol($order->store->establishment->currency), 'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
 
     public function cancel(Request $request, string $token): RedirectResponse
@@ -272,7 +273,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,image_path,created_at', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,created_at', 'components')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
@@ -288,10 +289,10 @@ class StorefrontController extends Controller
             $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : null);
 
             return [
-                'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
+                'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
                 'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id,
-                'category' => $p->category?->name ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
-                'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->description,
+                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'stock' => $stock, // null = خدمة بدون مخزون
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
@@ -305,7 +306,7 @@ class StorefrontController extends Controller
             ->sortBy('name')->values();
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
-            'customer' => StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled()];
+            'customer' => StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency)];
     }
 
     /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */

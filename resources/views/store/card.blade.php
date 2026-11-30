@@ -9,20 +9,20 @@
         @else
             <span class="flex h-full w-full items-center justify-center text-5xl font-bold text-slate-200 dark:text-slate-700">{{ mb_substr(trim($t['name']), 0, 1) }}</span>
         @endif
-        @if ($out)<span class="absolute start-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">نفدت الكمية</span>
-        @elseif ($t['stock'] !== null && $t['stock'] <= 5)<span class="absolute start-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">كمية محدودة</span>@endif
+        @if ($out)<span class="absolute start-2 top-2 rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">{{ __('نفدت الكمية') }}</span>
+        @elseif ($t['stock'] !== null && $t['stock'] <= 5)<span class="absolute start-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
     </a>
     <div class="flex flex-1 flex-col p-3">
         @if ($t['brand'])<div class="truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand'] }}</div>@endif
         <a href="{{ $t['url'] }}" class="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:underline">{{ $t['name'] }}</a>
-        <div class="mt-2 font-bold tabular-nums">@if ($t['price_max'] > $t['price'])<span class="text-xs font-normal text-slate-500">من </span>@endif{{ $money($t['price']) }} <span class="text-xs font-normal text-slate-500">⃁</span></div>
+        <div class="mt-2 font-bold tabular-nums">@if ($t['price_max'] > $t['price'])<span class="text-xs font-normal text-slate-500">{{ __('من') }} </span>@endif{{ $money($t['price']) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>
         <div class="mt-auto pt-3">
             @if ($out)
-                <button type="button" class="btn btn-ghost w-full !py-2 text-sm" disabled>غير متوفر</button>
+                <button type="button" class="btn btn-ghost w-full !py-2 text-sm" disabled>{{ __('غير متوفر') }}</button>
             @elseif ($t['add'])
-                <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}">أضف للسلة</button>
+                <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}">{{ __('أضف للسلة') }}</button>
             @else
-                <a href="{{ $t['url'] }}" class="btn btn-ghost w-full !py-2 text-sm">اختر الخيارات</a>
+                <a href="{{ $t['url'] }}" class="btn btn-ghost w-full !py-2 text-sm">{{ __('اختر الخيارات') }}</a>
             @endif
         </div>
     </div>
