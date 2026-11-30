@@ -161,7 +161,7 @@ window.AddrDlg = (() => {
         } catch {}
     }
     // اقتراحات أثناء الكتابة: Google Places (الإصدار الجديد) ثم نتائج Geocoder إن لم تكن Places مفعّلة في المفتاح
-    let picks = [], hi = -1, seq = 0;
+    let picks = [], hi = -1, seq = 0, placesOff = false; // placesOff: Places غير مفعّلة في المفتاح، فلا تُجرَّب مع كل حرف
     const list = () => q('[data-ad-results]');
     // القائمة مفتوحة: تُخفى أزرار الخريطة والتلميح فلا تتداخل معها على الجوال
     const listing = on => dlg.querySelectorAll('[data-ad-mapbox] [data-ad-locate], [data-ad-confirm], [data-ad-mapbox] [data-ad-hint]').forEach(b => { b.hidden = on; });
@@ -184,7 +184,12 @@ window.AddrDlg = (() => {
     async function choose(i) {
         const it = picks[i]; if (!it) return;
         q('[data-ad-search]').value = it.main; closeList(); status(__('جارٍ تحديد الموقع…'));
-        try { const loc = await it.loc(); map.setZoom(17); await place(loc.lat, loc.lng, true); }
+        try {
+            const {lat, lng, parts} = await it.loc(); map.setZoom(17);
+            // مكوّنات النتيجة نفسها أدق من القراءة العكسية للإحداثيات (رقم المبنى والشارع)، فلا قراءة عكسية حين تتوفر
+            await place(lat, lng, !parts?.length);
+            if (parts?.length) { apply([{address_components: parts}]); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.')); }
+        }
         catch { status(__('تعذّر تحديد هذا الموقع — اختر غيره أو حرّك الخريطة.')); }
     }
     async function find() {
@@ -194,15 +199,17 @@ window.AddrDlg = (() => {
         let items = [];
         try {
             const P = google.maps.places?.AutocompleteSuggestion;
-            if (!P || SHORT.test(text)) throw 0;
+            if (!P || placesOff || SHORT.test(text)) throw 0;
             token ??= new google.maps.places.AutocompleteSessionToken();
             const {suggestions} = await P.fetchAutocompleteSuggestions({input: text, includedRegionCodes: ['sa'], language: LANG, region: 'sa', sessionToken: token, locationBias: map.getCenter()});
             items = suggestions.filter(s => s.placePrediction).slice(0, 6).map(({placePrediction: pp}) => ({main: pp.mainText?.text || pp.text.text, sub: pp.secondaryText?.text,
-                loc: async () => { const pl = pp.toPlace(); await pl.fetchFields({fields: ['location']}); token = null; return {lat: pl.location.lat(), lng: pl.location.lng()}; }}));
-        } catch {
+                loc: async () => { const pl = pp.toPlace(); await pl.fetchFields({fields: ['location', 'addressComponents']}); token = null;
+                    return {lat: pl.location.lat(), lng: pl.location.lng(), parts: (pl.addressComponents || []).map(c => ({long_name: c.longText, types: c.types}))}; }}));
+        } catch (e) {
+            if (e) placesOff = true; // خطأ من Places نفسها (غير مفعّلة أو مرفوضة)، لا التخطي المقصود
             try {
                 const r = await geocoder.geocode({address: text, region: 'SA', componentRestrictions: {country: 'SA'}});
-                items = (r.results || []).slice(0, 6).map(g => { const [main, ...rest] = (g.formatted_address || text).split(/[،,]\s*/); return {main, sub: rest.join('، '), loc: async () => ({lat: g.geometry.location.lat(), lng: g.geometry.location.lng()})}; });
+                items = (r.results || []).slice(0, 6).map(g => { const [main, ...rest] = (g.formatted_address || text).split(/[،,]\s*/); return {main, sub: rest.join('، '), loc: async () => ({lat: g.geometry.location.lat(), lng: g.geometry.location.lng(), parts: g.address_components})}; });
             } catch {}
         }
         if (my !== seq) return; // نتيجة بحث أقدم
@@ -243,7 +250,7 @@ window.AddrDlg = (() => {
     }));
     q('[data-ad-locate]').addEventListener('click', locate);
     // البحث أثناء الكتابة بلا زر (TAS-2772 #60)
-    q('[data-ad-search]')?.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(find, 700); });
+    q('[data-ad-search]')?.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(find, 250); });
     q('[data-ad-search]')?.addEventListener('keydown', e => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!picks.length) return; e.preventDefault(); mark((hi + (e.key === 'ArrowDown' ? 1 : picks.length - 1)) % picks.length); }
         else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typing); hi >= 0 ? choose(hi) : find(); }
