@@ -76,6 +76,22 @@ class StorefrontProTest extends TestCase
         $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'best', 'new'], array_column($this->store->fresh()->designed()['sections'], 'key'));
     }
 
+    public function test_header_shows_the_brand_without_the_establishment_name_and_no_letter_box_without_logo(): void
+    {
+        $est = $this->store->establishment;
+        $est->forceFill(['brand_name' => 'في اي بي | VIP', 'settings' => array_merge((array) $est->settings, ['invoice' => array_merge((array) ($est->settings['invoice'] ?? []), ['logo' => null])])])->save();
+        $html = $this->get('/s/pro-shop')->assertOk()->assertSee('<title>في اي بي | VIP', false)->getContent();
+        $header = substr($html, strpos($html, '<header'), strpos($html, '</header>') - strpos($html, '<header'));
+        $this->assertStringContainsString('في اي بي | VIP', $header);
+        $this->assertStringNotContainsString($est->name, $header);
+        $this->assertStringNotContainsString('متجر الاحتراف', $header);
+        $this->assertStringNotContainsString('<img', explode('data-store-title', $header)[0]); // لا شعار ولا مربع حرف
+
+        // بلا علامة: اسم المتجر
+        $est->forceFill(['brand_name' => null])->save();
+        $this->get('/s/pro-shop')->assertOk()->assertSee('data-store-title>متجر الاحتراف<', false);
+    }
+
     public function test_products_page_searches_and_filters_by_category(): void
     {
         $this->get($this->url('products', ['q' => mb_substr($this->product->name, 0, 4)]))->assertOk()->assertSee($this->product->name)->assertSee('نتائج البحث');

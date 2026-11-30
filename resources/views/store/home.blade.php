@@ -7,7 +7,7 @@
     $announcement = $sections->contains('key', 'announcement') && filled($design['announcement']['text']) ? $design['announcement'] : null;
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
 @endphp
-@section('title', $store->name.($store->tagline ? ' — '.$store->tagline : ''))
+@section('title', $store->title().($store->tagline ? ' — '.$store->tagline : ''))
 
 @section('announcement')
     @if ($announcement)
@@ -33,7 +33,7 @@
                                 @foreach ($design['banners'] as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
                                     <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif class="relative block w-full shrink-0 snap-center">
-                                        <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->name }}" class="aspect-[16/9] w-full object-cover sm:aspect-[21/8]" @if ($i) loading="lazy" @endif>
+                                        <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" class="aspect-[16/9] w-full object-cover sm:aspect-[21/8]" @if ($i) loading="lazy" @endif>
                                         @if (filled($b['title'] ?? null) || filled($b['subtitle'] ?? null))
                                             <span class="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10">
                                                 @if (filled($b['title'] ?? null))<span class="text-2xl font-bold sm:text-4xl">{{ $b['title'] }}</span>@endif

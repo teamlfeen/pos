@@ -7,12 +7,12 @@
     $sel = $selected;
     $price = $sel['offer']['price'] ?? $sel['price'];
 @endphp
-@section('title', $name.' — '.$store->name)
-@section('description', \Illuminate\Support\Str::limit($desc ?: $name.' من '.$store->name, 160))
+@section('title', $name.' — '.$store->title())
+@section('description', \Illuminate\Support\Str::limit($desc ?: $name.' من '.$store->title(), 160))
 @section('og')
     <meta property="og:type" content="product">
     <meta property="og:title" content="{{ $name }}">
-    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit($desc ?: $store->name, 200) }}">
+    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit($desc ?: $store->title(), 200) }}">
     <meta property="og:url" content="{{ $url }}">
     @if ($img)<meta property="og:image" content="{{ $img }}">@endif
     <meta property="product:price:amount" content="{{ number_format($price, 2, '.', '') }}">

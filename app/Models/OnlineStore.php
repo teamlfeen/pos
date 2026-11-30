@@ -132,6 +132,14 @@ class OnlineStore extends Model
         return StoreDomain::route('store.banner', [$this->slug, basename($path)]);
     }
 
+    /** اسم المتجر للعميل: العلامة التجارية للمنشأة إن وُجدت (بلا اسم المنشأة)، وإلا اسم المتجر — طلب حسن 30/11 */
+    public function title(): string
+    {
+        $est = $this->establishment;
+
+        return $est && filled($est->brand_name) ? $est->displayBrand() : $this->name;
+    }
+
     public function url(): string
     {
         return StoreDomain::route('store.show', $this->slug);

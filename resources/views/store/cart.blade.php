@@ -1,5 +1,5 @@
 @extends('store.layout')
-@section('title', 'السلة — '.$store->name)
+@section('title', 'السلة — '.$store->title())
 
 @section('content')
     <h1 class="mb-5 text-2xl font-bold">سلة التسوق</h1>

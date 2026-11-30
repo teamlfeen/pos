@@ -4,7 +4,7 @@
     $minFee = $zones->min(fn ($z) => (float) $z->fee);
     $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? 'من '.$f($minFee).' ⃁' : $f($minFee).' ⃁') : 'مجاني لبعض المناطق');
 @endphp
-@section('title', 'إتمام الطلب — '.$store->name)
+@section('title', 'إتمام الطلب — '.$store->title())
 
 @section('content')
     <h1 class="mb-5 text-2xl font-bold">إتمام الطلب</h1>
@@ -76,7 +76,7 @@
                 <div id="tHint" class="hidden text-xs text-slate-500"></div>
             </dl>
             <input name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
-            <label class="mt-4 flex items-start gap-2 text-xs"><input type="checkbox" name="consent" value="1" class="mt-0.5" required> <span>أوافق على أن يستخدم {{ $store->name }} اسمي وجوالي وعنواني لتنفيذ الطلب والتواصل بشأنه فقط. <a class="underline" href="{{ route('privacy') }}" target="_blank">سياسة الخصوصية</a></span></label>
+            <label class="mt-4 flex items-start gap-2 text-xs"><input type="checkbox" name="consent" value="1" class="mt-0.5" required> <span>أوافق على أن يستخدم {{ $store->title() }} اسمي وجوالي وعنواني لتنفيذ الطلب والتواصل بشأنه فقط. <a class="underline" href="{{ route('privacy') }}" target="_blank">سياسة الخصوصية</a></span></label>
             <div id="err" class="mt-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
             <button id="sendBtn" class="btn btn-primary mt-4 w-full !py-3 text-base">تأكيد الطلب</button>
         </aside>

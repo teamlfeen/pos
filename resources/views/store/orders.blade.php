@@ -1,6 +1,6 @@
 @extends('store.layout')
 @php $f = fn ($v) => number_format((float) $v, 2); @endphp
-@section('title', 'طلباتي — '.$store->name)
+@section('title', 'طلباتي — '.$store->title())
 
 @section('content')
     <div class="mb-5 flex flex-wrap items-end justify-between gap-3">

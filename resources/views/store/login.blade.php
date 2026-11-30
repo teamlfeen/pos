@@ -1,5 +1,5 @@
 @extends('store.layout')
-@section('title', 'تسجيل الدخول — '.$store->name)
+@section('title', 'تسجيل الدخول — '.$store->title())
 
 @section('content')
     <div class="mx-auto max-w-md">

@@ -3,7 +3,7 @@
     $current = $cats->firstWhere('cat', $cat);
     $heading = $q ? 'نتائج البحث عن «'.$q.'»' : ($current['name'] ?? 'كل المنتجات');
 @endphp
-@section('title', $heading.' — '.$store->name)
+@section('title', $heading.' — '.$store->title())
 
 @section('content')
     <nav class="mb-3 text-xs text-slate-500" aria-label="مسار التنقل"><a href="{{ $store->url() }}" class="hover:underline">الرئيسية</a> / <span>{{ $heading }}</span></nav>

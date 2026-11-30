@@ -11,7 +11,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>طلب {{ $order->number }} — {{ $store->name }}</title>
+    <title>طلب {{ $order->number }} — {{ $store->title() }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -23,7 +23,7 @@
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-md space-y-4 py-4">
-        <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->name }}</a><div class="text-xs text-slate-500">{{ $est->displayBrand() }}</div></div>
+        <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->title() }}</a></div>
         <div class="flex justify-center gap-4 text-xs font-medium" data-track-links><a href="{{ $store->url() }}" class="underline">متابعة التسوق</a>@if ($customer && $customer->id === $order->party_id)<a href="{{ \App\Support\StoreDomain::route('store.orders', $store->slug) }}" class="underline">طلباتي</a>@endif</div>
 
         @if (session('status'))<div class="rounded-xl bg-emerald-50 p-3 text-center text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{{ session('status') }}</div>@endif
@@ -58,7 +58,7 @@
         <div class="card">
             <div class="mb-2 flex justify-between text-sm"><b>{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}</b><span class="text-slate-500">الدفع عند الاستلام</span></div>
             @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($line = \App\Models\Branch::addressLine($store->branch->sellerAddress())) — {{ $line }}@endif</div>
-                <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->name.' — '.$store->branch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
+                <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
             @foreach ($order->items as $i)
                 <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
                     <span>{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} × {{ $i->name }}@if ($i->promotion_name)<span class="block text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</span>@endif</span>

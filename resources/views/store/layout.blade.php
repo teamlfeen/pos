@@ -9,13 +9,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', $store->name)</title>
-    <meta name="description" content="@yield('description', $store->tagline ?: 'اطلب من '.$store->name.' واستلم من الفرع'.($store->delivery ? ' أو بالتوصيل' : ''))">
+    <title>@yield('title', $store->title())</title>
+    <meta name="description" content="@yield('description', $store->tagline ?: 'اطلب من '.$store->title().' واستلم من الفرع'.($store->delivery ? ' أو بالتوصيل' : ''))">
     @hasSection('og')
         @yield('og')
     @else
         <meta property="og:type" content="website">
-        <meta property="og:title" content="{{ $store->name }}">
+        <meta property="og:title" content="{{ $store->title() }}">
         <meta property="og:url" content="{{ $home }}">
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
@@ -34,15 +34,8 @@
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-store-home>
-                @if ($logo)
-                    <img src="{{ $logo }}" alt="{{ $store->name }}" class="h-10 w-10 shrink-0 rounded-xl bg-white object-contain">
-                @else
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($store->name, 0, 1) }}</span>
-                @endif
-                <span class="min-w-0">
-                    <span class="block truncate text-base font-bold leading-6 sm:text-lg">{{ $store->name }}</span>
-                    <span class="hidden truncate text-xs text-slate-500 sm:block">{{ $est->displayBrand() }}</span>
-                </span>
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" class="h-11 w-auto max-w-32 shrink-0 object-contain">@endif
+                <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl" data-store-title>{{ $store->title() }}</span>
             </a>
             <form action="{{ $r('products') }}" method="get" class="mx-auto hidden w-full max-w-md md:block" role="search">
                 <label class="relative block">
@@ -87,9 +80,9 @@
     <footer class="mt-10 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" data-store-footer>
         <div class="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
-                <div class="text-base font-bold">{{ $store->name }}</div>
+                <div class="text-base font-bold">{{ $store->title() }}</div>
                 <p class="mt-2 leading-6 text-slate-500">{{ $store->tagline ?: 'تسوّق بسهولة واستلم طلبك من الفرع'.($store->delivery ? ' أو بالتوصيل' : '').'.' }}</p>
-                @if ($store->pickup)<div class="mt-3 flex flex-wrap gap-4">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->name.' — '.$store->branch->name, 'class' => 'inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline'])</div>@endif
+                @if ($store->pickup)<div class="mt-3 flex flex-wrap gap-4">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline'])</div>@endif
             </div>
             <div>
                 <div class="font-bold">تسوّق</div>
@@ -119,7 +112,7 @@
             </div>
         </div>
         <div class="border-t border-slate-100 py-4 text-center text-xs text-slate-500 dark:border-slate-800">
-            © {{ now()->year }} {{ $est->displayName() }}@if ($est->vat_number) · الرقم الضريبي <span dir="ltr">{{ $est->vat_number }}</span>@endif
+            © {{ now()->year }} {{ $store->title() }}@if ($est->vat_number) · الرقم الضريبي <span dir="ltr">{{ $est->vat_number }}</span>@endif
         </div>
     </footer>
 
