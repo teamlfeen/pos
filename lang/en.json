@@ -7670,5 +7670,17 @@
     "عنابي": "Maroon",
     "وردي ترابي": "Dusty rose",
     "ذهبي رملي": "Sand gold",
-    "زيتي": "Olive"
+    "زيتي": "Olive",
+    "النطاق الأساسي": "Main domain",
+    "المنيو الإلكتروني": "Online menu",
+    "الدخول ونقطة البيع، وروابط الفواتير وعروض الأسعار والسندات وبطاقات المحفظة.": "Sign-in and the point of sale, and links to invoices, quotations, vouchers and wallet cards.",
+    "صفحة المتجر وتتبع الطلبات، وتفتح صفحته الرئيسية المتجر مباشرة.": "The store page and order tracking; its home page opens the store directly.",
+    "قائمة الفرع وقائمة الطاولات، وتفتح صفحته الرئيسية قائمة الفرع الرئيسي.": "The branch menu and table menus; its home page opens the main branch menu.",
+    "هذا النطاق مربوط بمتجر آخر أو بغرض آخر.": "This domain is linked to another store or another purpose.",
+    "أُزيل النطاق :domain، وصارت روابطه بالنطاق الأساسي أو بنطاق المنصة.": "The domain :domain was removed; its links now use the main domain or the platform domain.",
+    "اربط نطاقًا تملكه لكل غرض بدل :host. والمتجر والمنيو بلا نطاق خاص يعملان على النطاق الأساسي.": "Link a domain you own for each purpose instead of :host. The store and menu without their own domain work on the main domain.",
+    "افتح على نطاقك": "Open on your domain",
+    "إزالة النطاق :domain؟ تعود روابطه إلى النطاق الأساسي أو نطاق المنصة.": "Remove the domain :domain? Its links go back to the main domain or the platform domain.",
+    "نطاق المتجر الإلكتروني ونطاق المنيو الإلكتروني يظهران حين تُفعَّل إضافتهما.": "Online store and online menu domains appear when their add-ons are enabled.",
+    "أضف هذا السجل في لوحة النطاق لدى مزوّدك (GoDaddy أو Namecheap أو Cloudflare…) لكل نطاق تربطه، ثم اضغط «تحقق الآن».": "Add this record at your domain provider (GoDaddy, Namecheap, Cloudflare…) for each domain you link, then press “Verify now”."
 }

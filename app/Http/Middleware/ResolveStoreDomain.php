@@ -2,18 +2,29 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
+use App\Models\EstablishmentDomain;
+use App\Models\OnlineStore;
+use App\Support\Addons;
 use App\Support\StoreDomain;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * الطلب بنطاق متجر (pos.mystore.com): يحدد المنشأة، ويرد 404 لنطاق غير مفعّل ولصفحات المنصة (/admin والأسعار).
- * وتسجيل متجر جديد يُحوَّل إلى الدخول، والشروط والخصوصية متاحة لأن صفحة الدخول تربطها (TAS-2727).
- * ومن هنا لا يُحمَّل أي سجل من منشأة أخرى (مستمع eloquent.retrieved في AppServiceProvider).
+ * الطلب بنطاق متجر (pos.mystore.com): يحدد المنشأة وغرض النطاق، ويرد 404 لنطاق غير مفعّل ولصفحات المنصة (/admin والأسعار).
+ * النطاق الأساسي: تسجيل متجر جديد يُحوَّل إلى الدخول، والشروط والخصوصية متاحة لأن صفحة الدخول تربطها (TAS-2727).
+ * نطاق المتجر الإلكتروني أو المنيو (TAS-2730): صفحاته فقط والصفحات القانونية، وجذره يفتح المتجر أو قائمة الفرع،
+ * ويُغلق إن أُوقفت إضافته. ومن هنا لا يُحمَّل أي سجل من منشأة أخرى (مستمع eloquent.retrieved في AppServiceProvider).
  */
 class ResolveStoreDomain
 {
+    /** مسارات تعمل على كل نطاق: الصفحات القانونية، واللغة، وشعار المنشأة */
+    private const SHARED = ['terms', 'privacy', 'cookies', 'en/terms', 'en/privacy', 'en/cookies', 'locale', 'brand/*', 'up'];
+
+    /** مسارات نطاق كل غرض (مسارات PURPOSE_ROUTES في StoreDomain) */
+    private const PATHS = ['store' => ['s/*', 'o/*'], 'menu' => ['m/*', 't/*']];
+
     public function handle(Request $request, Closure $next): Response
     {
         StoreDomain::setCurrent(null);
@@ -21,8 +32,25 @@ class ResolveStoreDomain
         if (StoreDomain::isMainHost($host)) {
             return $next($request);
         }
-        $est = StoreDomain::establishmentFor($host);
+        $domain = StoreDomain::domainFor($host);
+        $est = $domain?->establishment;
         abort_unless($est && ! $request->is('admin', 'admin/*', 'pricing'), 404);
+
+        if ($domain->purpose !== 'main') {
+            $addon = EstablishmentDomain::PURPOSES[$domain->purpose][2] ?? null;
+            abort_unless(isset(self::PATHS[$domain->purpose]) && (! $addon || Addons::on($est, $addon)), 404);
+            StoreDomain::setCurrent($est, $domain->purpose);
+            if ($request->is('/')) {
+                $landing = $this->landing($domain);
+                abort_unless($landing, 404);
+
+                return redirect($landing);
+            }
+            abort_unless($request->is(...self::PATHS[$domain->purpose], ...self::SHARED), 404);
+
+            return $next($request);
+        }
+
         if ($request->is('signup', 'signup/*', 'en/signup', 'en/signup/*')) {
             abort_unless($request->isMethod('GET') || $request->isMethod('HEAD'), 404);
 
@@ -31,5 +59,20 @@ class ResolveStoreDomain
         StoreDomain::setCurrent($est);
 
         return $next($request);
+    }
+
+    /** الصفحة الرئيسية لنطاق المتجر (أول متجر مفعّل) أو المنيو (قائمة أول فرع مطعم مفعّل) */
+    private function landing(EstablishmentDomain $domain): ?string
+    {
+        if ($domain->purpose === 'store') {
+            $slug = OnlineStore::query()->where('establishment_id', $domain->establishment_id)->where('is_active', true)->orderBy('id')->value('slug');
+
+            return $slug ? route('store.show', $slug, false) : null;
+        }
+        // القائمة لفروع المطاعم فقط (RestaurantOrders::branchOn)
+        $token = Branch::query()->where('establishment_id', $domain->establishment_id)->where('is_active', true)->whereNotNull('menu_token')
+            ->whereHas('activity', fn ($q) => $q->where('mode', 'restaurant')->where('is_active', true))->orderBy('id')->value('menu_token');
+
+        return $token ? route('branch.menu', $token, false) : null;
     }
 }

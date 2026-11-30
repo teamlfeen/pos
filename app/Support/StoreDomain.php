@@ -3,16 +3,27 @@
 namespace App\Support;
 
 use App\Models\Establishment;
+use App\Models\EstablishmentDomain;
 use Closure;
 
 /**
- * النطاق الخاص لكل متجر (pos.mystore.com): التحقق من إشارة DNS، والمتجر الحالي حين يُطلب الموقع بنطاقه،
+ * النطاقات الخاصة لكل متجر (pos.mystore.com): التحقق من إشارة DNS، والمتجر الحالي حين يُطلب الموقع بنطاقه،
  * وبناء الروابط العامة (الفاتورة، والمتجر، والقائمة، والمحفظة…) بنطاق المتجر حين يكون مفعّلًا.
+ * لكل منشأة نطاق لكل غرض (TAS-2730): الأساسي، والمتجر الإلكتروني (store.*)، والمنيو الإلكتروني (branch.menu وtable.menu).
  */
 class StoreDomain
 {
     /** المنشأة التي طُلب الموقع بنطاقها (يضبطها ResolveStoreDomain) */
     private static ?Establishment $current = null;
+
+    /** غرض النطاق المطلوب به الموقع: main أو store أو menu */
+    private static string $purpose = 'main';
+
+    /** بادئات المسارات لكل غرض غير الأساسي: تُبنى روابطها بنطاق الغرض، ولا يُفتح على نطاقه غيرها */
+    public const PURPOSE_ROUTES = [
+        'store' => ['store.'],
+        'menu' => ['branch.menu', 'table.menu'],
+    ];
 
     /** منشأة سياق مؤقت لبناء الروابط خارج طلب مستخدم (المهام الخلفية) */
     private static ?Establishment $context = null;
@@ -20,9 +31,29 @@ class StoreDomain
     /** للاختبارات: بديل dns_get_record ‏(domain) => list<array{type:string, ip?:string, target?:string}> */
     public static ?Closure $resolver = null;
 
-    public static function setCurrent(?Establishment $est): void
+    public static function setCurrent(?Establishment $est, string $purpose = 'main'): void
     {
         self::$current = $est;
+        self::$purpose = $est ? $purpose : 'main';
+    }
+
+    public static function currentPurpose(): string
+    {
+        return self::$purpose;
+    }
+
+    /** غرض الرابط من اسم المسار */
+    public static function purposeOf(string $route): string
+    {
+        foreach (self::PURPOSE_ROUTES as $purpose => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                if (str_starts_with($route, $prefix)) {
+                    return $purpose;
+                }
+            }
+        }
+
+        return 'main';
     }
 
     public static function current(): ?Establishment
@@ -128,44 +159,69 @@ class StoreDomain
         return ['ok' => $ok, 'found' => $found, 'error' => $error];
     }
 
-    /** المنشأة المفعّل لها هذا النطاق (للطلبات ولنقطة ask في Caddy) */
-    public static function establishmentFor(string $host): ?Establishment
+    /** النطاق المفعّل بهذا الاسم مع منشأته (للطلبات ولنقطة ask في Caddy) */
+    public static function domainFor(string $host): ?EstablishmentDomain
     {
-        return Establishment::query()->where('custom_domain', strtolower($host))->whereNotNull('domain_verified_at')->first();
+        return EstablishmentDomain::query()->with('establishment')->where('domain', strtolower($host))->whereNotNull('verified_at')->first();
     }
 
-    /** جذر روابط المتجر العامة (https://pos.mystore.com) أو null إن لم يُفعَّل له نطاق */
-    public static function rootFor(?Establishment $est = null): ?string
+    public static function establishmentFor(string $host): ?Establishment
     {
-        $est ??= self::$context ?? auth()->user()?->establishment;
-
-        return $est?->custom_domain && $est->domain_verified_at ? 'https://'.$est->custom_domain : null;
+        return self::domainFor($host)?->establishment;
     }
 
     /**
-     * رابط عام (فاتورة، متجر، قائمة…) بنطاق المتجر حين يكون مفعّلًا، وإلا بنطاق المنصة.
-     * داخل نطاق المتجر نفسه يكفي route() لأن المضيف هو نطاقه.
+     * جذر روابط غرض (https://shop.mystore.com) أو null إن لم يُفعَّل له نطاق.
+     * المتجر والمنيو بلا نطاق خاص يأخذان النطاق الأساسي إن وُجد.
+     */
+    public static function rootFor(?Establishment $est = null, string $purpose = 'main'): ?string
+    {
+        $est ??= self::$context ?? self::$current ?? auth()->user()?->establishment;
+        $d = $est?->verifiedDomain($purpose) ?? ($purpose !== 'main' ? $est?->verifiedDomain('main') : null);
+
+        return $d ? 'https://'.$d->domain : null;
+    }
+
+    /**
+     * جذر رابط المسار: null = مضيف الطلب الحالي. على نطاق خاص يُبنى الرابط بنطاق غرضه، أو بنطاق المنصة
+     * إن لم يكن لغرضه نطاق، لأن نطاق المتجر أو المنيو لا يفتح الفواتير ولا الدخول.
+     */
+    private static function targetRoot(string $name, ?Establishment $est): ?string
+    {
+        $root = self::rootFor($est, self::purposeOf($name));
+        if (! self::$current) {
+            return $root;
+        }
+        if ($root && parse_url($root, PHP_URL_HOST) === request()->getHost()) {
+            return null;
+        }
+
+        return $root ?? rtrim((string) config('app.url'), '/');
+    }
+
+    /**
+     * رابط عام (فاتورة، متجر، قائمة…) بنطاق غرضه حين يكون مفعّلًا، وإلا بالنطاق الأساسي للمتجر، وإلا بنطاق المنصة.
      */
     public static function route(string $name, mixed $parameters = [], bool $absolute = true, ?Establishment $est = null): string
     {
-        if (! $absolute || self::$current) {
-            return route($name, $parameters, $absolute);
+        if (! $absolute) {
+            return route($name, $parameters, false);
         }
-        $root = self::rootFor($est);
+        $root = self::targetRoot($name, $est);
 
         return $root ? $root.route($name, $parameters, false) : route($name, $parameters);
     }
 
-    /** رابط موقّع (رمز QR للانضمام والحجز): التوقيع يشمل النطاق، فيُبنى بجذر نطاق المتجر */
+    /** رابط موقّع (رمز QR للانضمام والحجز): التوقيع يشمل النطاق، فيُبنى بجذر نطاقه */
     public static function signedRoute(string $name, mixed $parameters = [], ?Establishment $est = null): string
     {
-        $root = self::$current ? null : self::rootFor($est);
+        $root = self::targetRoot($name, $est);
         if (! $root) {
             return \Illuminate\Support\Facades\URL::signedRoute($name, $parameters);
         }
         // البروتوكول يُفرض أيضًا لأن forceRootUrl يأخذ بروتوكول الطلب الحالي
         \Illuminate\Support\Facades\URL::forceRootUrl($root);
-        \Illuminate\Support\Facades\URL::forceScheme('https');
+        \Illuminate\Support\Facades\URL::forceScheme(parse_url($root, PHP_URL_SCHEME) ?: 'https');
         try {
             return \Illuminate\Support\Facades\URL::signedRoute($name, $parameters);
         } finally {

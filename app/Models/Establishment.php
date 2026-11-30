@@ -23,8 +23,6 @@ class Establishment extends Model
             'addons' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
-            'domain_verified_at' => 'datetime',
-            'domain_checked_at' => 'datetime',
         ];
     }
 
@@ -74,6 +72,18 @@ class Establishment extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(Activity::class);
+    }
+
+    /** النطاقات الخاصة لكل غرض (TAS-2730) */
+    public function domains(): HasMany
+    {
+        return $this->hasMany(EstablishmentDomain::class);
+    }
+
+    /** النطاق المفعّل لغرض (main/store/menu)، أو null */
+    public function verifiedDomain(string $purpose): ?EstablishmentDomain
+    {
+        return $this->domains->first(fn (EstablishmentDomain $d) => $d->purpose === $purpose && $d->verified_at);
     }
 
     public function branches(): HasMany

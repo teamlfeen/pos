@@ -774,8 +774,8 @@ Route::middleware('auth')->group(function () {
         });
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         Route::put('/establishment/domain', [ManageController::class, 'domain'])->name('manage.domain');
-        Route::post('/establishment/domain/verify', [ManageController::class, 'verifyDomain'])->name('manage.domain.verify');
-        Route::delete('/establishment/domain', [ManageController::class, 'removeDomain'])->name('manage.domain.destroy');
+        Route::post('/establishment/domain/{domain}/verify', [ManageController::class, 'verifyDomain'])->name('manage.domain.verify');
+        Route::delete('/establishment/domain/{domain}', [ManageController::class, 'removeDomain'])->name('manage.domain.destroy');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::put('/establishment/invoice', [ManageController::class, 'invoiceSettings'])->name('manage.invoice-settings');

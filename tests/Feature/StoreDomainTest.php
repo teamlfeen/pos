@@ -42,11 +42,17 @@ class StoreDomainTest extends TestCase
         parent::tearDown();
     }
 
-    private function link(Establishment $est, string $domain): Establishment
+    private function link(Establishment $est, string $domain, string $purpose = 'main'): Establishment
     {
-        $est->forceFill(['custom_domain' => $domain, 'domain_verified_at' => now()])->save();
+        $est->domains()->updateOrCreate(['purpose' => $purpose], ['domain' => $domain, 'verified_at' => now()]);
+        $est->unsetRelation('domains');
 
         return $est;
+    }
+
+    private function mainDomain(): ?\App\Models\EstablishmentDomain
+    {
+        return $this->owner->establishment->domains()->where('purpose', 'main')->first();
     }
 
     private function invoice(): Invoice
@@ -98,24 +104,29 @@ class StoreDomainTest extends TestCase
             ->assertSee('edge.platform.test')->assertDontSee('203.0.113.10'); // التعليمات CNAME إلى رابط المنصة بلا رقم IP
 
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'https://POS.wrong.test/'])->assertSessionHas('warning');
-        $est = $this->owner->establishment->fresh();
-        $this->assertSame('pos.wrong.test', $est->custom_domain);
-        $this->assertNull($est->domain_verified_at);
-        $this->assertNotNull($est->domain_error);
+        $d = $this->mainDomain();
+        $this->assertSame('pos.wrong.test', $d->domain);
+        $this->assertNull($d->verified_at);
+        $this->assertNotNull($d->error);
 
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'pos.mystore.test'])->assertSessionHas('status');
-        $est->refresh();
-        $this->assertNotNull($est->domain_verified_at);
-        $this->assertNull($est->domain_error);
-        $this->actingAs($this->owner)->post(route('manage.domain.verify'))->assertSessionHas('status');
+        $d->refresh();
+        $this->assertSame('pos.mystore.test', $d->domain);
+        $this->assertNotNull($d->verified_at);
+        $this->assertNull($d->error);
+        $this->actingAs($this->owner)->post(route('manage.domain.verify', $d))->assertSessionHas('status');
 
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'pos.platform.test'])->assertSessionHasErrors('custom_domain');
         $other = Establishment::create(['name' => 'متجر آخر']);
         $this->link($other, 'shop.cname.test');
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'shop.cname.test'])->assertSessionHasErrors('custom_domain');
 
-        $this->actingAs($this->owner)->delete(route('manage.domain.destroy'))->assertSessionHas('status');
-        $this->assertNull($est->fresh()->custom_domain);
+        // نطاق منشأة أخرى لا يُتحقق منه ولا يُزال من هنا
+        $foreign = $other->domains()->first();
+        $this->actingAs($this->owner)->delete(route('manage.domain.destroy', $foreign))->assertForbidden();
+        $this->actingAs($this->owner)->delete(route('manage.domain.destroy', $d))->assertSessionHas('status');
+        $this->assertNull($this->mainDomain());
+        $this->assertNotNull($foreign->fresh());
     }
 
     public function test_only_the_owner_manages_the_domain(): void
@@ -123,13 +134,13 @@ class StoreDomainTest extends TestCase
         $manager = User::where('establishment_id', $this->owner->establishment_id)->where('role', '!=', 'owner')->get()->first(fn ($u) => $u->can('settings'));
         $this->assertNotNull($manager);
         $this->actingAs($manager)->put(route('manage.domain'), ['custom_domain' => 'pos.mystore.test'])->assertForbidden();
-        $this->assertNull($this->owner->establishment->fresh()->custom_domain);
+        $this->assertNull($this->mainDomain());
     }
 
     public function test_caddy_asks_before_issuing_a_certificate(): void
     {
         $this->getJson('/api/caddy/ask?domain=pos.mystore.test')->assertNotFound();
-        $this->owner->establishment->forceFill(['custom_domain' => 'pos.mystore.test'])->save();
+        $this->owner->establishment->domains()->create(['purpose' => 'main', 'domain' => 'pos.mystore.test']);
         $this->getJson('/api/caddy/ask?domain=pos.mystore.test')->assertNotFound(); // غير مُتحقق بعد
         $this->link($this->owner->establishment, 'pos.mystore.test');
         $this->get('/api/caddy/ask?domain=pos.mystore.test')->assertOk();
@@ -186,5 +197,79 @@ class StoreDomainTest extends TestCase
         $this->assertStringStartsWith('https://pos.mystore.test/join/', $join);
         auth()->logout();
         $this->get($join)->assertOk();
+    }
+
+    public function test_store_and_menu_domains_serve_their_pages_and_build_their_links(): void
+    {
+        $est = $this->owner->establishment;
+        $est->forceFill(['addons' => null])->save(); // null = كل الإضافات (المنشآت القديمة)
+        $store = OnlineStore::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first()
+            ?? OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$est->id, 'is_active' => true]);
+        // فرع مطعم (القائمة لفروع المطاعم فقط)، وهو أول فرع مطعم فيفتحه جذر نطاق المنيو
+        $branch = $est->branches()->where('is_active', true)->whereNotNull('menu_token')->orderBy('id')->firstOrFail();
+        \App\Models\Activity::where('establishment_id', $est->id)->where('mode', 'restaurant')->update(['mode' => 'retail']);
+        $branch->update(['activity_id' => \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant'])->id]);
+        $invoice = $this->invoice();
+
+        // الربط من التبويب: الأغراض الثلاثة، ونطاق لكل غرض
+        $this->actingAs($this->owner)->get(route('structure'))->assertOk()
+            ->assertSee('data-domain-purpose="store"', false)->assertSee('data-domain-purpose="menu"', false);
+        $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'store', 'custom_domain' => 'pos.mystore.test'])->assertSessionHas('status');
+        $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'menu', 'custom_domain' => 'shop.cname.test'])->assertSessionHas('status');
+        $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'main', 'custom_domain' => 'pos.mystore.test'])->assertSessionHasErrors('custom_domain'); // مستعمل لغرض آخر
+        $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'kitchen', 'custom_domain' => 'x.mystore.test'])->assertSessionHasErrors('purpose');
+        $this->assertSame(['menu' => 'shop.cname.test', 'store' => 'pos.mystore.test'], $est->domains()->orderBy('purpose')->pluck('domain', 'purpose')->all());
+        auth()->logout();
+
+        // نطاق المتجر: جذره يفتح المتجر، وصفحاته تعمل، والدخول والفواتير لا
+        $this->get('http://pos.mystore.test/')->assertRedirect('/s/'.$store->slug);
+        $this->get('http://pos.mystore.test/s/'.$store->slug)->assertOk();
+        $this->get('http://pos.mystore.test/terms')->assertOk();
+        $this->get('http://pos.mystore.test/login')->assertNotFound();
+        $this->get('http://pos.mystore.test/i/'.$invoice->public_token)->assertNotFound();
+        $this->get('http://pos.mystore.test/m/'.$branch->menu_token)->assertNotFound();
+
+        // نطاق المنيو: جذره يفتح قائمة أول فرع
+        $this->get('http://shop.cname.test/')->assertRedirect('/m/'.$branch->menu_token);
+        $this->get('http://shop.cname.test/m/'.$branch->menu_token)->assertOk();
+        $this->get('http://shop.cname.test/s/'.$store->slug)->assertNotFound();
+
+        // الروابط: كل غرض بنطاقه، والفاتورة بنطاق المنصة لأنه لا نطاق أساسيًا
+        StoreDomain::setCurrent(null); // كأنها طلب من لوحة التحكم على نطاق المنصة
+        $this->actingAs($this->owner);
+        $est->unsetRelation('domains');
+        $this->owner->unsetRelation('establishment');
+        $this->assertSame('https://pos.mystore.test/s/'.$store->slug, $store->fresh()->url());
+        $this->assertSame('https://shop.cname.test/m/'.$branch->menu_token, $branch->fresh()->menuUrl());
+        $this->assertStringStartsWith(url('/i/'), StoreDomain::route('invoices.public', $invoice->public_token));
+        // ومن داخل نطاق المتجر نفسه: رابط الفاتورة يخرج إلى نطاق المنصة
+        StoreDomain::setCurrent($est->fresh(), 'store');
+        $this->assertSame(rtrim(config('app.url'), '/').'/i/'.$invoice->public_token, StoreDomain::route('invoices.public', $invoice->public_token));
+        StoreDomain::setCurrent(null);
+
+        // بنطاق أساسي: الفاتورة به، والمتجر بنطاقه الخاص
+        $this->link($est, 'pos.wrong.test');
+        $this->owner->unsetRelation('establishment');
+        $this->assertSame('https://pos.wrong.test/i/'.$invoice->public_token, StoreDomain::route('invoices.public', $invoice->public_token));
+        $this->assertSame('https://pos.mystore.test/s/'.$store->slug, $store->fresh()->url());
+
+        // إيقاف إضافة المتجر يغلق نطاقه ويخفي غرضه
+        auth()->logout();
+        $est->forceFill(['addons' => ['restaurant']])->save();
+        $this->get('http://pos.mystore.test/s/'.$store->slug)->assertNotFound();
+        $this->get('http://shop.cname.test/m/'.$branch->menu_token)->assertOk();
+        // يبقى ظاهرًا لإزالته، وبعد الإزالة يختفي غرضه
+        $this->owner->unsetRelation('establishment');
+        $structure = 'http://localhost'.route('structure', [], false);
+        $this->actingAs($this->owner)->get($structure)->assertOk()->assertSee('data-domain-purpose="store"', false);
+        $this->actingAs($this->owner)->delete('http://localhost'.route('manage.domain.destroy', $est->domains()->where('purpose', 'store')->first(), false))->assertSessionHas('status');
+        $this->owner->unsetRelation('establishment');
+        $this->actingAs($this->owner)->get($structure)->assertOk()->assertDontSee('data-domain-purpose="store"', false)->assertSee('data-domain-purpose="menu"', false);
+    }
+
+    public function test_domains_live_in_their_own_table(): void
+    {
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('establishments', 'custom_domain'));
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('establishment_domains'));
     }
 }

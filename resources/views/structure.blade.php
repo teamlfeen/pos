@@ -86,7 +86,7 @@
         <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام المنشأة') }}">
             @php $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count(); @endphp
             <button type="button" role="tab" class="tab" data-tab="documents">{{ __('الوثائق') }} <span @class(['tab-count', '!bg-rose-600 !text-white' => $docAlerts])>{{ $docAlerts ?: $documents->count() }}</span></button>
-            <button type="button" role="tab" class="tab" data-tab="domain">{{ __('النطاق') }}@if ($est->custom_domain) <span @class(['tab-count', '!bg-amber-500 !text-white' => ! $est->domain_verified_at])>{{ $est->domain_verified_at ? '✓' : '!' }}</span>@endif</button>
+            <button type="button" role="tab" class="tab" data-tab="domain">{{ __('النطاق') }}@if ($est->domains->isNotEmpty()) @php $pending = $est->domains->whereNull('verified_at')->count(); @endphp<span @class(['tab-count', '!bg-amber-500 !text-white' => $pending])>{{ $pending ? '!' : $est->domains->count() }}</span>@endif</button>
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('البيع') }}</button>
             @if ($scaleOn)<button type="button" role="tab" class="tab" data-tab="scale">{{ __('الميزان') }}</button>@endif
         </div>

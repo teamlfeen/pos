@@ -23,7 +23,8 @@ class StoreLoginPageTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         config(['platform.signup_enabled' => true]);
         $this->est = User::where('email', 'admin@sabeel.test')->firstOrFail()->establishment;
-        $this->est->forceFill(['custom_domain' => 'vip.mystore.test', 'domain_verified_at' => now(), 'brand_name' => 'متجر النخبة'])->save();
+        $this->est->forceFill(['brand_name' => 'متجر النخبة'])->save();
+        $this->est->domains()->create(['purpose' => 'main', 'domain' => 'vip.mystore.test', 'verified_at' => now()]);
     }
 
     protected function tearDown(): void
@@ -87,7 +88,7 @@ class StoreLoginPageTest extends TestCase
         $this->get('http://vip.mystore.test/signup?type=restaurant')->assertRedirect('/login');
         $this->get('http://vip.mystore.test/en/signup')->assertRedirect('/en/login');
         $this->post('http://vip.mystore.test/signup', ['name' => 'x'])->assertNotFound();
-        $this->assertSame(1, Establishment::where('custom_domain', 'vip.mystore.test')->count());
+        $this->assertSame(1, \App\Models\EstablishmentDomain::where('domain', 'vip.mystore.test')->count());
     }
 
     public function test_main_domain_login_is_unchanged(): void
