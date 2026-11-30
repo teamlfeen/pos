@@ -35,8 +35,21 @@
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    {{-- تخصيص مظهر المنشأة (TAS-2724): بعد ملفات النظام ليغلبها، ومنقّى في CustomTheme. ?nocss=1 يعطله للجلسة و?nocss=0 يعيده --}}
+    @php
+        $cssOff = \App\Support\CustomTheme::off(request());
+        $customCss = $cssOff ? null : \App\Support\CustomTheme::css(auth()->user()?->establishment);
+    @endphp
+    @if ($customCss)<style id="est-custom-css">{!! $customCss !!}</style>@endif
 </head>
 <body data-home="{{ route('dashboard', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+@if ($cssOff && ! empty(auth()->user()?->establishment?->settings['theme']))
+    <div id="nocssBar" class="print:hidden flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <span>{{ __('تخصيص المظهر معطّل مؤقتًا في هذه الجلسة، فتظهر الواجهة بمظهر النظام الافتراضي.') }}</span>
+        <a href="{{ request()->fullUrlWithQuery(['nocss' => 0]) }}" class="font-semibold underline">{{ __('إعادة التفعيل') }}</a>
+        @can('settings')<a href="{{ route('appearance.index') }}" class="underline">{{ __('تعديل التخصيص') }}</a>@endcan
+    </div>
+@endif
 @php
     $u = auth()->user();
     $inSettings = request()->is('settings', 'settings/*');
@@ -57,6 +70,7 @@
             ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],
             ['print-templates.index', 'الطباعة والقوالب', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings')],
             ['mail-accounts.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('settings')],
+            ['appearance.index', 'تخصيص المظهر', 'M12 3a9 9 0 000 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 005-5c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01', $u->can('settings')],
             ['custom-fields.index', 'الحقول الإضافية', 'M4 6h16M4 12h10M4 18h7m9-3v6m-3-3h6', $u->can('settings')],
             ['taxes.index', 'الضرائب', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings')],
             ['subscription.show', 'الاشتراك', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->isOwner()],

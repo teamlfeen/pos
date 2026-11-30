@@ -148,6 +148,7 @@ class Permissions
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],
             'tourist' => ['وضع السائح', ['tourist'], ['settings']],
+            'appearance' => ['تخصيص المظهر', ['appearance'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],

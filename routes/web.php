@@ -784,6 +784,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/{customField}/move', 'move')->name('move');
             Route::delete('/{customField}', 'destroy')->name('destroy');
         });
+        // تخصيص المظهر: الألوان والخط للفاتح والداكن، وCSS متقدم منقّى (TAS-2724)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\AppearanceController::class)->prefix('appearance')->name('appearance.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'reset')->name('reset');
+        });
         // وضع السائح: الحد الأدنى والجنسية، والتصنيفات والأصناف التي تبقى عليها الضريبة
         Route::middleware('can:settings')->controller(\App\Http\Controllers\TouristController::class)->prefix('tourist')->name('tourist.')->group(function () {
             Route::get('/', 'index')->name('index');
