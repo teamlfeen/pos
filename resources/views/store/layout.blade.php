@@ -47,10 +47,32 @@
             <div class="ms-auto flex items-center gap-1 md:ms-0">
                 <a href="{{ $r('products') }}" class="icon-btn md:hidden" aria-label="بحث"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></a>
                 <button type="button" class="icon-btn" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="الوضع الداكن"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
-                @if ($loginOn || $customer)
-                    <a href="{{ $customer ? $r('orders') : $r('login') }}" class="icon-btn gap-1.5" data-account aria-label="{{ $customer ? 'طلباتي' : 'تسجيل الدخول' }}">
+                @if ($customer)
+                    {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
+                    <details class="relative" data-account>
+                        <summary class="icon-btn cursor-pointer list-none gap-1.5 [&::-webkit-details-marker]:hidden" aria-label="حسابي">
+                            <span class="grid h-7 w-7 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr(trim($customer->name), 0, 1) }}</span>
+                            <span class="hidden max-w-28 truncate text-sm font-medium sm:inline">{{ \Illuminate\Support\Str::of($customer->name)->trim()->explode(' ')->first() }}</span>
+                            <svg class="hidden h-4 w-4 text-slate-400 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </summary>
+                        <div class="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+                            <div class="border-b border-slate-100 p-4 dark:border-slate-800">
+                                <div class="truncate font-bold">{{ $customer->name }}</div>
+                                <div class="mt-0.5 text-sm text-slate-500"><span dir="ltr">{{ $customer->phone }}</span></div>
+                            </div>
+                            <nav class="p-1.5 text-sm">
+                                <a href="{{ $r('orders') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>طلباتي</a>
+                                <a href="{{ $r('orders') }}#profile" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>بياناتي</a>
+                                <form method="post" action="{{ $r('logout') }}" class="mt-1 border-t border-slate-100 pt-1 dark:border-slate-800">@csrf
+                                    <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-red-600 hover:bg-slate-100 dark:text-red-400 dark:hover:bg-slate-800"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>تسجيل الخروج</button>
+                                </form>
+                            </nav>
+                        </div>
+                    </details>
+                @elseif ($loginOn)
+                    <a href="{{ $r('login') }}" class="icon-btn gap-1.5" data-account aria-label="تسجيل الدخول">
                         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
-                        <span class="hidden max-w-28 truncate text-sm font-medium lg:inline">{{ $customer ? $customer->name : 'دخول' }}</span>
+                        <span class="hidden text-sm font-medium lg:inline">دخول</span>
                     </a>
                 @endif
                 <a href="{{ $r('cart') }}" class="icon-btn relative" aria-label="السلة" data-cart-link>
@@ -126,6 +148,9 @@
         .dark .icon-btn:hover { background: rgb(30 41 59); }
     </style>
     <script>
+        // قائمة الحساب تُغلق بالنقر خارجها أو بـ Esc
+        document.addEventListener('click', e => document.querySelectorAll('details[data-account][open]').forEach(d => d.contains(e.target) || d.removeAttribute('open')));
+        document.addEventListener('keydown', e => e.key === 'Escape' && document.querySelectorAll('details[data-account][open]').forEach(d => d.removeAttribute('open')));
     // السلة على جهاز العميل: {رقم الصنف: الكمية}، والأسعار تُحسب على الخادم عند العرض والطلب
     window.Cart = (() => {
         const KEY = 'store.cart.' + @json($store->slug);

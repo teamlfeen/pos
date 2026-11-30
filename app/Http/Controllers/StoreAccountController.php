@@ -59,6 +59,21 @@ class StoreAccountController extends Controller
         return response()->json(['ok' => true, 'name' => $party->name]);
     }
 
+    /** بياناتي: العميل المسجّل يعدّل اسمه وبريده (الجوال هوية الدخول فلا يتغير) */
+    public function profile(Request $request, string $slug): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $party = StoreCustomers::current($store->establishment_id);
+        abort_unless($party, 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190'],
+        ], [], ['name' => 'الاسم', 'email' => 'البريد الإلكتروني']);
+        $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
+
+        return redirect(\App\Support\StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', 'حُفظت بياناتك.');
+    }
+
     public function logout(string $slug): RedirectResponse
     {
         $store = $this->store($slug);

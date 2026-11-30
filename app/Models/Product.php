@@ -224,9 +224,17 @@ class Product extends Model
     /** رابط الصورة (المتغير بدون صورة ياخذ صورة الأب) */
     public function imageUrl(): ?string
     {
-        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+        $path = $this->coverPath();
 
         return $path ? route('products.image', basename($path)) : null;
+    }
+
+    /** صورة الغلاف: الرئيسية، وإلا أول صورة في المعرض (صنف رُفعت صوره للمعرض فقط)، ثم صورة الأب للمتغير */
+    public function coverPath(): ?string
+    {
+        $own = $this->image_path ?: (((array) ($this->gallery ?? []))[0] ?? null);
+
+        return $own ?: ($this->parent_id && $this->parent ? $this->parent->coverPath() : null);
     }
 
     /** صور صفحة المنتج: الرئيسية ثم المعرض (المتغير بلا معرض يأخذ معرض الأب) */
@@ -234,7 +242,7 @@ class Product extends Model
     {
         $extra = $this->gallery ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : []);
 
-        return array_values(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)]));
+        return array_values(array_unique(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)])));
     }
 
     /** صور المعرض لنافذة الصنف: [{file, url}] */
@@ -275,7 +283,7 @@ class Product extends Model
     /** رابط المصغرة (400 بكسل) للبطاقات */
     public function thumbUrl(): ?string
     {
-        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+        $path = $this->coverPath();
 
         return $path ? route('products.thumb', basename($path)) : null;
     }

@@ -56,17 +56,27 @@
             const p = products.find(x => x.id === +id), l = quote?.lines.find(x => x.product_id === +id), q = c[id];
             return `<div class="flex gap-3 p-4" data-line="${id}">
                 <a href="${esc(p.url)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:ring-slate-700">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="h-full w-full object-contain p-1">` : ''}</a>
-                <div class="min-w-0 flex-1">
-                    <a href="${esc(p.url)}" class="line-clamp-2 font-medium hover:underline">${esc(p.group || p.name)}</a>
-                    ${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}
-                    <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁ للوحدة</div>
-                    ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
-                    <div class="mt-2 flex items-center gap-3">
-                        <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
-                        <button type="button" class="text-xs text-slate-500 underline" data-rm="${id}">حذف</button>
+                <div class="flex min-w-0 flex-1 flex-col">
+                    <div class="flex items-start gap-2">
+                        <div class="min-w-0 flex-1">
+                            <a href="${esc(p.url)}" class="line-clamp-2 font-medium hover:underline">${esc(p.group || p.name)}</a>
+                            ${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}
+                            <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁ للوحدة</div>
+                            ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
+                        </div>
+                        <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${id}" aria-label="حذف" title="حذف"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+                    </div>
+                    <div class="mt-auto flex items-end justify-between gap-3 pt-3">
+                        <div>
+                            <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
+                            ${p.stock !== null && q >= p.stock ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">الكمية المتاحة ${p.stock}</div>` : ''}
+                        </div>
+                        <div class="text-end">
+                            ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(p.price * q)}</div>` : ''}
+                            <div class="text-base font-bold tabular-nums">${money(l ? l.total : p.price * q)} <span class="text-xs font-normal text-slate-500">⃁</span></div>
+                        </div>
                     </div>
                 </div>
-                <div class="text-end font-bold tabular-nums">${money(l ? l.total : p.price * q)}</div>
             </div>`;
         }).join('');
         const sub = quote ? quote.subtotal : ids.reduce((s, id) => s + (products.find(p => p.id === +id)?.price || 0) * c[id], 0);

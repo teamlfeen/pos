@@ -11,6 +11,17 @@
         <form method="post" action="{{ \App\Support\StoreDomain::route('store.logout', $store->slug) }}">@csrf<button class="btn btn-ghost text-sm">تسجيل الخروج</button></form>
     </div>
 
+    {{-- بياناتي: الاسم والبريد، والجوال ثابت لأنه هوية الدخول --}}
+    <details id="profile" class="card group mb-5" @if ($errors->any()) open @endif>
+        <summary class="flex cursor-pointer list-none items-center justify-between font-bold [&::-webkit-details-marker]:hidden">بياناتي <svg class="h-4 w-4 text-slate-400 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="mt-4 grid gap-4 sm:grid-cols-3">@csrf
+            <div><label class="label" for="pf-name">الاسم</label><input id="pf-name" name="name" class="input" required minlength="2" maxlength="120" value="{{ old('name', $customer->name) }}">@error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
+            <div><label class="label" for="pf-email">البريد الإلكتروني <span class="font-normal text-slate-400">(اختياري)</span></label><input id="pf-email" name="email" type="email" class="input" dir="ltr" maxlength="190" value="{{ old('email', $customer->email) }}">@error('email')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
+            <div><label class="label" for="pf-phone">رقم الجوال</label><input id="pf-phone" class="input bg-slate-50 dark:bg-slate-800" dir="ltr" value="{{ $customer->phone }}" disabled></div>
+            <div class="sm:col-span-3"><button class="btn btn-primary">حفظ البيانات</button></div>
+        </form>
+    </details>
+
     @if ($orders->isEmpty())
         <div class="card py-12 text-center">
             <div class="text-lg font-bold">لا توجد طلبات بعد</div>

@@ -267,4 +267,32 @@ class StorefrontProTest extends TestCase
         $this->deleteJson(route('products.gallery.destroy', [$this->product, $file]))->assertOk()->assertJsonCount(0, 'gallery');
         $this->assertNull($this->product->fresh()->gallery);
     }
+
+    public function test_product_with_gallery_images_only_uses_the_first_as_cover_in_cards_and_cart(): void
+    {
+        // صنف رُفعت صوره للمعرض فقط (حالة حسن 30/11): الغلاف = أول صورة في المعرض، ولا تتكرر في صفحة المنتج
+        $file = $this->product->id.'-abcdefghij.webp';
+        $this->product->update(['image_path' => null, 'gallery' => ['product-images/1/'.$file]]);
+        $this->assertSame(route('products.thumb', $file), $this->product->fresh()->thumbUrl());
+        $this->assertSame([route('products.image', $file)], $this->product->fresh()->galleryUrls());
+        $this->get($this->url('products'))->assertOk()->assertSee(route('products.thumb', $file), false);
+        $cart = $this->get($this->url('cart'))->assertOk()->viewData('products');
+        $this->assertSame(route('products.thumb', $file), collect($cart)->firstWhere('id', $this->product->id)['thumb']);
+    }
+
+    public function test_signed_in_customer_has_an_account_menu_and_edits_their_details(): void
+    {
+        $this->get($this->url('products'))->assertOk()->assertSee('تسجيل الدخول')->assertDontSee('بياناتي');
+        $this->login('0559998877');
+        $this->get($this->url('products'))->assertOk()->assertSee('سارة')->assertSee('طلباتي')->assertSee('بياناتي')->assertSee('تسجيل الخروج')->assertSee('0559998877');
+
+        $this->post($this->url('profile'), ['name' => 'سارة أحمد', 'email' => 'sara@example.com'])->assertRedirect();
+        $party = Party::where('phone', '0559998877')->first();
+        $this->assertSame('سارة أحمد', $party->name);
+        $this->assertSame('sara@example.com', $party->email);
+        $this->post($this->url('profile'), ['name' => 'س', 'email' => 'x'])->assertSessionHasErrors(['name', 'email']);
+
+        $this->post($this->url('logout'))->assertRedirect();
+        $this->post($this->url('profile'), ['name' => 'متسلل'])->assertForbidden();
+    }
 }

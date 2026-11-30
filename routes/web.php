@@ -237,6 +237,7 @@ Route::middleware('throttle:store')->group(function () {
         Route::post('/login/verify', [StoreAccountController::class, 'verify'])->middleware('throttle:10,1,store-verify')->name('login.verify');
         Route::post('/login/name', [StoreAccountController::class, 'register'])->middleware('throttle:10,1,store-verify')->name('login.name');
         Route::post('/logout', [StoreAccountController::class, 'logout'])->name('logout');
+        Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
     });
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
