@@ -165,6 +165,11 @@ class StoreAddressBookTest extends TestCase
         }
         // الدايلوج خارج نموذج الإتمام (لا نماذج متداخلة)
         $this->assertGreaterThan(strpos($html, '</form>'), strpos($html, 'id="addrDlg"'));
+        // البحث يعرض قائمة نتائج يختار منها العميل (#84)، ومكتبة Places للاقتراحات
+        \App\Models\PlatformSetting::put('maps', ['key' => \Illuminate\Support\Facades\Crypt::encryptString('AIzaTEST-local')]);
+        $html = $this->get($this->url('checkout'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-ad-results hidden', $html);
+        $this->assertStringContainsString("libraries: 'places'", $html);
     }
 
     public function test_account_page_has_orders_addresses_and_profile_tabs(): void

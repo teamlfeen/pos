@@ -21,6 +21,8 @@
                     <div class="absolute inset-x-3 top-3 rounded-xl bg-white/90 p-2 shadow backdrop-blur dark:bg-slate-900/90">
                         <input data-ad-search type="search" class="input !py-2" placeholder="{{ __('ابحث عن عنوان') }}" autocomplete="off" aria-label="{{ __('ابحث عن عنوان') }}" enterkeyhint="search">
                         <p class="mt-1 text-xs text-slate-500" data-ad-hint>{{ __('الحي أو الشارع، أو العنوان المختصر: 4 أحرف متبوعة بـ 4 أرقام، مثل ABCD1234.') }}</p>
+                        {{-- نتائج البحث: يختار العميل منها فيتحرك الدبوس (#84)، لا تحديد تلقائي --}}
+                        <ul class="mt-1 max-h-44 overflow-y-auto border-t sm:max-h-56 border-slate-200 pt-1 dark:border-slate-700" role="listbox" aria-label="{{ __('نتائج البحث') }}" data-ad-results hidden></ul>
                     </div>
                     <button type="button" class="absolute bottom-3 start-3 flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-medium shadow dark:bg-slate-800" data-ad-locate>
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -95,7 +97,7 @@ window.AddrDlg = (() => {
         el('label').hidden = !other; el('label').required = other;
     };
     const showFields = on => dlg.querySelectorAll('[data-ad-fields]').forEach(f => { f.hidden = !on; });
-    let typing = null;
+    let typing = null, token = null;
     const pin = () => el('lat').value ? {lat: +el('lat').value, lng: +el('lng').value} : null;
 
     function fill(a) {
@@ -108,7 +110,7 @@ window.AddrDlg = (() => {
         done = cb; editId = a?.id && a.id !== 'guest' ? a.id : null;
         q('#addrTitle').textContent = a ? __('تعديل العنوان') : __('إضافة عنوان جديد');
         fill(a || {label: __('المنزل')}); error(''); status(a?.lat ? '' : (KEY ? __('حرّك الخريطة حتى يقع الدبوس على موقعك.') : ''));
-        if (q('[data-ad-search]')) q('[data-ad-search]').value = '';
+        if (q('[data-ad-search]')) { q('[data-ad-search]').value = ''; closeList(); }
         showFields(!KEY || !!a);
         dlg.showModal();
         if (KEY) load().then(() => { google.maps.event.trigger(map, 'resize'); map.setCenter(pin() || HOME); map.setZoom(pin() ? 17 : 11); }).catch(() => status(__('تعذّر تحميل الخريطة — اكتب العنوان في الحقول.')));
@@ -126,7 +128,7 @@ window.AddrDlg = (() => {
                 resolve();
             };
             const s = document.createElement('script');
-            s.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({key: KEY, callback: 'addrMapInit', language: LANG, region: 'SA', loading: 'async'});
+            s.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({key: KEY, callback: 'addrMapInit', language: LANG, region: 'SA', loading: 'async', libraries: 'places'});
             s.async = true; s.onerror = reject; document.head.appendChild(s);
         });
     }
@@ -158,16 +160,54 @@ window.AddrDlg = (() => {
             Object.entries(a).forEach(([k, v]) => { if (v && el(k) && (['short_address', 'additional_number', 'postal_code', 'building'].includes(k) || !el(k).value)) el(k).value = v; });
         } catch {}
     }
+    // اقتراحات أثناء الكتابة: Google Places (الإصدار الجديد) ثم نتائج Geocoder إن لم تكن Places مفعّلة في المفتاح
+    let picks = [], hi = -1, seq = 0;
+    const list = () => q('[data-ad-results]');
+    // القائمة مفتوحة: تُخفى أزرار الخريطة والتلميح فلا تتداخل معها على الجوال
+    const listing = on => dlg.querySelectorAll('[data-ad-mapbox] [data-ad-locate], [data-ad-confirm], [data-ad-mapbox] [data-ad-hint]').forEach(b => { b.hidden = on; });
+    function closeList() { list().hidden = true; list().innerHTML = ''; picks = []; hi = -1; listing(false); }
+    function render(items) {
+        picks = items; hi = -1;
+        const ul = list(); ul.innerHTML = '';
+        if (!items.length) { ul.hidden = true; listing(false); return; }
+        items.forEach((it, i) => {
+            const li = document.createElement('li');
+            li.innerHTML = '<button type="button" role="option" class="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-start hover:bg-slate-100 aria-selected:bg-slate-100 dark:hover:bg-slate-800 dark:aria-selected:bg-slate-800"><svg class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><span class="min-w-0"><span class="block truncate text-sm font-medium"></span><span class="block truncate text-xs text-slate-500"></span></span></button>';
+            const [main, sub] = li.querySelectorAll('span span');
+            main.textContent = it.main; sub.textContent = it.sub || '';
+            li.firstChild.addEventListener('click', () => choose(i));
+            ul.appendChild(li);
+        });
+        ul.hidden = false; listing(true);
+    }
+    function mark(i) { hi = i; list().querySelectorAll('[role=option]').forEach((b, j) => { b.setAttribute('aria-selected', j === i ? 'true' : 'false'); if (j === i) b.scrollIntoView({block: 'nearest'}); }); }
+    async function choose(i) {
+        const it = picks[i]; if (!it) return;
+        q('[data-ad-search]').value = it.main; closeList(); status(__('جارٍ تحديد الموقع…'));
+        try { const loc = await it.loc(); map.setZoom(17); await place(loc.lat, loc.lng, true); }
+        catch { status(__('تعذّر تحديد هذا الموقع — اختر غيره أو حرّك الخريطة.')); }
+    }
     async function find() {
-        const text = q('[data-ad-search]').value.trim();
-        if (text.length < 3 || !geocoder) return;
+        const text = q('[data-ad-search]').value.trim(), my = ++seq;
+        if (text.length < 3 || !geocoder) return closeList();
         if (SHORT.test(text)) el('short_address').value = text.toUpperCase();
-        status(__('جارٍ البحث…'));
+        let items = [];
         try {
-            const r = await geocoder.geocode({address: text, region: 'SA', componentRestrictions: {country: 'SA'}}), loc = r.results?.[0]?.geometry?.location;
-            if (!loc) throw 0;
-            map.setZoom(17); await place(loc.lat(), loc.lng(), false); apply(r.results); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.'));
-        } catch { status(SHORT.test(text) ? __('حفظنا العنوان المختصر — حرّك الخريطة حتى يقع الدبوس على موقعك.') : __('لم نجد هذا العنوان — جرّب اسم الحي أو حرّك الخريطة.')); }
+            const P = google.maps.places?.AutocompleteSuggestion;
+            if (!P || SHORT.test(text)) throw 0;
+            token ??= new google.maps.places.AutocompleteSessionToken();
+            const {suggestions} = await P.fetchAutocompleteSuggestions({input: text, includedRegionCodes: ['sa'], language: LANG, region: 'sa', sessionToken: token, locationBias: map.getCenter()});
+            items = suggestions.filter(s => s.placePrediction).slice(0, 6).map(({placePrediction: pp}) => ({main: pp.mainText?.text || pp.text.text, sub: pp.secondaryText?.text,
+                loc: async () => { const pl = pp.toPlace(); await pl.fetchFields({fields: ['location']}); token = null; return {lat: pl.location.lat(), lng: pl.location.lng()}; }}));
+        } catch {
+            try {
+                const r = await geocoder.geocode({address: text, region: 'SA', componentRestrictions: {country: 'SA'}});
+                items = (r.results || []).slice(0, 6).map(g => { const [main, ...rest] = (g.formatted_address || text).split(/[،,]\s*/); return {main, sub: rest.join('، '), loc: async () => ({lat: g.geometry.location.lat(), lng: g.geometry.location.lng()})}; });
+            } catch {}
+        }
+        if (my !== seq) return; // نتيجة بحث أقدم
+        render(items);
+        status(items.length ? __('اختر موقعك من النتائج.') : SHORT.test(text) ? __('حفظنا العنوان المختصر — حرّك الخريطة حتى يقع الدبوس على موقعك.') : __('لم نجد هذا العنوان — جرّب اسم الحي أو حرّك الخريطة.'));
     }
     function locate() {
         if (!window.isSecureContext || !navigator.geolocation) return status(__('المتصفح لا يسمح بتحديد الموقع هنا — حرّك الخريطة أو اكتب العنوان.'));
@@ -204,7 +244,11 @@ window.AddrDlg = (() => {
     q('[data-ad-locate]').addEventListener('click', locate);
     // البحث أثناء الكتابة بلا زر (TAS-2772 #60)
     q('[data-ad-search]')?.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(find, 700); });
-    q('[data-ad-search]')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typing); find(); } });
+    q('[data-ad-search]')?.addEventListener('keydown', e => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!picks.length) return; e.preventDefault(); mark((hi + (e.key === 'ArrowDown' ? 1 : picks.length - 1)) % picks.length); }
+        else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(typing); hi >= 0 ? choose(hi) : find(); }
+        else if (e.key === 'Escape' && picks.length) { e.preventDefault(); closeList(); }
+    });
     q('[data-ad-confirm]')?.addEventListener('click', () => { const c = map?.getCenter(); if (c) place(c.lat(), c.lng(), true); });
     return {open};
 })();
