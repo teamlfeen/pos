@@ -312,7 +312,7 @@ class QuotationController extends Controller
     {
         $this->authorizeQuote($request, $quotation);
 
-        return view('quotations.a4', $this->docData($quotation) + ['pdfUrl' => route('quotations.pdf', $quotation), 'backUrl' => route('quotations.show', $quotation)]);
+        return view('quotations.a4', self::docData($quotation) + ['pdfUrl' => route('quotations.pdf', $quotation), 'backUrl' => route('quotations.show', $quotation)]);
     }
 
     public function pdf(Request $request, Quotation $quotation): Response
@@ -328,7 +328,7 @@ class QuotationController extends Controller
     {
         $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
 
-        return view('quotations.a4', $this->docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
+        return view('quotations.a4', self::docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
     }
 
     public function publicPdf(string $token): Response
@@ -349,7 +349,7 @@ class QuotationController extends Controller
 
     // ───────────────────────── مشترك ─────────────────────────
 
-    private function docData(Quotation $q, bool $forPdf = false): array
+    public static function docData(Quotation $q, bool $forPdf = false): array
     {
         $q->loadMissing('items.product:id,public_id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
         $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
@@ -370,7 +370,7 @@ class QuotationController extends Controller
 
     private function pdfResponse(Quotation $q): Response
     {
-        $data = $this->docData($q, true);
+        $data = self::docData($q, true);
 
         return response(InvoicePdf::fromHtml(view('quotations.a4', $data)->render(), $data['title'].' '.$q->displayNumber()), 200, [
             'Content-Type' => 'application/pdf',

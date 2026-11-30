@@ -37,7 +37,7 @@ class Permissions
         'destroy' => 'delete', 'remove' => 'delete', 'revoke' => 'delete',
         'approve' => 'approve', 'reject' => 'approve', 'accept' => 'approve', 'decide' => 'approve', 'confirm' => 'approve', 'settle' => 'approve', 'reverse' => 'approve', 'reopen' => 'approve', 'receive' => 'approve', 'release-deliver' => 'approve', 'activate' => 'approve',
         'cancel' => 'cancel', 'cancel-request' => 'cancel', 'withdraw-cancel' => 'cancel',
-        'print' => 'print', 'pdf' => 'print', 'voucher' => 'print', 'label' => 'print', 'print-list' => 'print', 'test-print' => 'print', 'release-slip' => 'print', 'slips' => 'print', 'zatca-xml' => 'print', 'qr' => 'print', 'get' => 'print',
+        'print' => 'print', 'pdf' => 'print', 'voucher' => 'print', 'label' => 'print', 'print-list' => 'print', 'test-print' => 'print', 'release-slip' => 'print', 'slips' => 'print', 'zatca-xml' => 'print', 'qr' => 'print', 'get' => 'print', 'email' => 'print',
         'export' => 'export', 'template' => 'export', 'sample' => 'export', 'errors' => 'export',
     ];
 
@@ -77,6 +77,7 @@ class Permissions
             ]],
             'price-lists' => ['قوائم الأسعار والمجموعات', ['price-lists', 'customer-groups'], ['settings']],
             'promotions' => ['العروض الترويجية والأهداف', ['promotions', 'sales-targets'], ['settings']],
+            'mail' => ['البريد الإلكتروني (الوارد والمرسل)', ['mail'], ['sell', 'quote', 'purchase', 'settings']],
         ]],
         'service' => ['الصيانة والضمان', [
             'work-orders' => ['أوامر الشغل', ['work-orders'], ['sell', 'request-invoice', 'settings']],
@@ -143,6 +144,7 @@ class Permissions
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates'], ['settings']],
+            'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],

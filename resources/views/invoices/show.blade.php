@@ -245,6 +245,7 @@
                         <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
                     </div>
                     <button type="button" class="mt-2 inline-block text-sm text-emerald-600" data-wa-pdf="{{ json_encode(['phone' => preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)), 'text' => \App\Http\Controllers\PosController::shareText($invoice), 'file' => route('invoices.pdf', [$invoice, 'format' => 'a4']), 'download' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]), 'name' => $invoice->number.'.pdf'], JSON_UNESCAPED_UNICODE) }}">{{ __('إرسال PDF عبر واتساب') }}</button>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">@include('partials.mail-send', ['doc' => $invoice, 'action' => route('invoices.email', $invoice), 'btnClass' => 'text-sm font-semibold underline-offset-4 hover:underline'])</div>
                     <script>
                         // ملف PDF مرفق لا رابط: قائمة المشاركة في الجهاز إن كانت تشارك الملفات، وإلا محادثة واتساب بالرسالة مع تنزيل الملف ليُرفق
                         document.querySelector('[data-wa-pdf]').addEventListener('click', async (e) => {

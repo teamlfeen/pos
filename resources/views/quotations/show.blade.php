@@ -175,6 +175,7 @@
                                 <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="navigator.clipboard.writeText(document.getElementById('pubUrl').value); this.textContent = __('تم النسخ ✓')">{{ __('نسخ الرابط') }}</button>
                                 @if ($wa = $q->whatsappUrl())<a href="{{ $wa }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('واتساب') }}</a>@endif
                                 <a href="{{ $publicUrl }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('فتح') }}</a>
+                                @include('partials.mail-send', ['doc' => $q, 'action' => route('quotations.email', $q), 'btnClass' => 'btn btn-ghost !px-3 !py-1 text-xs'])
                             </div>
                             @if ($q->canRespond())<div class="text-xs text-slate-500">{{ __('يمكن للعميل قبول العرض أو رفضه من الرابط.') }}</div>@endif
                         </div>

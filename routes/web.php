@@ -349,6 +349,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
 
+    // البريد (TAS-2689): الوارد والمرسل وسلاسل الرد، وإرسال المستندات من بريد المنشأة أو الفرع
+    Route::controller(\App\Http\Controllers\MailController::class)->group(function () {
+        Route::get('/mail', 'index')->name('mail.index');
+        Route::get('/mail/{message}', 'show')->wherePublicId('message')->name('mail.show');
+        Route::post('/mail/{message}/reply', 'reply')->wherePublicId('message')->middleware('throttle:30,1')->name('mail.reply');
+        Route::post('/mail/{message}/retry', 'retry')->wherePublicId('message')->name('mail.retry');
+        Route::get('/mail/{message}/files/{n}', 'file')->wherePublicId('message')->whereNumber('n')->name('mail.file');
+        Route::post('/invoices/{invoice}/email', 'invoice')->middleware('throttle:30,1')->name('invoices.email');
+        Route::post('/quotations/{quotation}/email', 'quotation')->middleware(['can:quote', 'throttle:30,1'])->name('quotations.email');
+        Route::post('/purchase-orders/{purchaseOrder}/email', 'purchaseOrder')->middleware(['can:purchase', 'throttle:30,1'])->name('purchase-orders.email');
+        Route::post('/parties/{party}/email', 'statement')->middleware('throttle:30,1')->name('parties.email');
+    });
+
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
@@ -731,6 +744,17 @@ Route::middleware('auth')->group(function () {
             Route::get('/{document}/print', 'print')->wherePublicId('document')->name('print');
             Route::get('/{document}/files/{file}', 'file')->wherePublicId('document')->whereNumber('file')->name('file');
             Route::delete('/{document}/files/{file}', 'destroyFile')->wherePublicId('document')->whereNumber('file')->name('file.destroy');
+        });
+        // ربط بريد المنشأة والفروع (SMTP للإرسال وIMAP للاستقبال) وقوالب الرسائل والإرسال التلقائي
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\MailAccountController::class)->prefix('mail')->name('mail-accounts.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/templates', 'templates')->name('templates');
+            Route::put('/{account}', 'update')->wherePublicId('account')->name('update');
+            Route::delete('/{account}', 'destroy')->wherePublicId('account')->name('destroy');
+            Route::post('/{account}/check', 'check')->wherePublicId('account')->middleware('throttle:10,1')->name('check');
+            Route::post('/{account}/test', 'test')->wherePublicId('account')->middleware('throttle:10,1')->name('test');
+            Route::post('/{account}/sync', 'sync')->wherePublicId('account')->middleware('throttle:10,1')->name('sync');
         });
         Route::get('/', StructureController::class)->name('structure');
         Route::middleware('can:settings')->group(function () {

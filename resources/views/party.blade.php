@@ -367,6 +367,8 @@
                 @else
                     <form method="POST" action="{{ route('parties.statement-link', $party) }}">@csrf<button class="btn btn-primary">{{ __('إنشاء رابط الكشف') }}</button></form>
                 @endif
+                @include('partials.mail-send', ['doc' => $party, 'action' => route('parties.email', $party), 'btnClass' => 'btn btn-ghost'])
+                @if (\App\Models\MailMessage::where('party_id', $party->id)->exists())<a href="{{ route('mail.index', ['tab' => 'all', 'party' => $party->public_id]) }}" class="btn btn-ghost">{{ __('المراسلات بالبريد') }}</a>@endif
             </div>
         </section>
     </div>

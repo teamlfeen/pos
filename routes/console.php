@@ -154,3 +154,11 @@ Artisan::command('billing:renew', function () {
     $this->info('التجديد التلقائي: نجح '.$r['renewed'].'، ولم ينجح '.$r['failed'].'. الدفعات المتابعة: '.$billing->reconcile());
 })->purpose('تجديد الاشتراكات والإضافات من البطاقات المحفوظة');
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
+
+// البريد (TAS-2689): جلب الرسائل الواردة لكل حساب مفعّل الاستقبال وربطها بالسلاسل والعملاء والموردين
+Artisan::command('mail:sync', function (\App\Mailbox\InboxSync $inbox) {
+    foreach ($inbox->syncAll() as $id => $n) {
+        $this->line("#{$id}: ".($n === null ? 'خطأ' : "{$n} رسالة"));
+    }
+})->purpose('جلب البريد الوارد (IMAP)');
+Schedule::command('mail:sync')->everyFiveMinutes()->withoutOverlapping();

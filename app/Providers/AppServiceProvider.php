@@ -64,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
             'user' => User::class,
             'party' => \App\Models\Party::class,
             'data_import' => \App\Models\DataImport::class,
+            'quotation' => \App\Models\Quotation::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة

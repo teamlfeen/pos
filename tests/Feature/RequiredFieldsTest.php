@@ -25,6 +25,8 @@ class RequiredFieldsTest extends TestCase
         '/vouchers|cheque_number', '/vouchers|cheque_bank', '/vouchers|due_date',
         // حقول الدفع مع «رد المبلغ من الصندوق» فقط، وتتعطل مع «بدون رد»
         '/gift-cards/{id}/cancel|cash_register_id', '/gift-cards/{id}/cancel|method',
+        // required_if استقبال البريد: حقول IMAP مطلوبة مع خانة «استقبال الرسائل» فقط (مفعّلة افتراضيًا)
+        '/settings/mail|imap_host', '/settings/mail|imap_port', '/settings/mail|imap_encryption',
     ];
 
     /** روابط ليست صفحات نماذج (ملفات، طباعة، JSON، روابط عامة…) */

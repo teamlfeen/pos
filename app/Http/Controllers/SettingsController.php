@@ -32,6 +32,8 @@ class SettingsController extends Controller
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
                 ['print-templates.index', 'الطباعة والقوالب', 'شكل الفاتورة المطبوعة لكل نوع (A4 والحراري): الشعار والتذييل والشروط، وقوالبك الخاصة، والقالب الافتراضي لكل جهاز، مع معاينة حية.', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings'),
                     [[$count('print_templates') + 3, 'قالب']]],
+                ['mail-accounts.index', 'البريد الإلكتروني', 'اربط بريد المنشأة أو الفرع (Gmail، أو Microsoft 365، أو أي مزود آخر) لترسل منه الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب، وتستقبل الردود.', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('settings'),
+                    [[$count('mail_accounts', ['is_active' => true]), 'بريد مربوط'], [DB::table('mail_messages')->where(['establishment_id' => $est, 'direction' => 'out', 'status' => 'sent'])->count(), 'رسالة مرسلة']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
                     [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
                 ['accounts', 'طرق الدفع', 'النقد والشبكة والتحويل البنكي والمحفظة والدفع الآجل والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings'),

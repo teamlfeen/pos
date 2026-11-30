@@ -235,15 +235,20 @@ class PartyController extends Controller
         $party = Party::with('establishment')->where('statement_token', $token)->firstOrFail();
         $tz = config('app.display_timezone');
         $from = rescue(fn () => $request->filled('from') ? Carbon::createFromFormat('Y-m-d', (string) $request->query('from'), $tz)->startOfDay() : null, null, false);
-        $aging = Aging::forParty($party);
 
+        return self::statementData($party, $from);
+    }
+
+    /** بيانات كشف الحساب العام (الصفحة وPDF ومرفق البريد) */
+    public static function statementData(Party $party, ?Carbon $from = null): array
+    {
         return [
             'party' => $party,
             'est' => $party->establishment,
             'rows' => PartyStatement::rows($party, true, $from?->copy()->tz(config('app.timezone'))),
             'from' => $from,
-            'aging' => $aging,
-            'token' => $token,
+            'aging' => Aging::forParty($party),
+            'token' => $party->statement_token,
             'contact' => Branch::where('establishment_id', $party->establishment_id)->whereNotNull('phone')->orderBy('id')->value('phone'),
             'forPdf' => false,
         ];
