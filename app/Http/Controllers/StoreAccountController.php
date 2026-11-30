@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Services\PartyAddressService;
+use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Support\Currency;
 use App\Support\Sms;
@@ -77,6 +80,56 @@ class StoreAccountController extends Controller
         $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
 
         return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
+    }
+
+    /** إضافة عنوان إلى دفتر العميل (من «عناويني» أو من نافذة العنوان في الإتمام) */
+    public function addressStore(Request $request, string $slug): JsonResponse
+    {
+        $customer = $this->customer($slug);
+        $address = StoreAddresses::save($customer, $this->addressData($request));
+
+        return response()->json(['address' => $address->payload(), 'addresses' => $this->addresses($customer)], 201);
+    }
+
+    public function addressUpdate(Request $request, string $slug, string $address): JsonResponse
+    {
+        $customer = $this->customer($slug);
+        $row = StoreAddresses::save($customer, $this->addressData($request), StoreAddresses::find($customer, $address));
+
+        return response()->json(['address' => $row->payload(), 'addresses' => $this->addresses($customer)]);
+    }
+
+    public function addressDestroy(string $slug, string $address): JsonResponse
+    {
+        $customer = $this->customer($slug);
+        app(PartyAddressService::class)->delete(StoreAddresses::find($customer, $address));
+
+        return response()->json(['addresses' => $this->addresses($customer)]);
+    }
+
+    public function addressDefault(string $slug, string $address): JsonResponse
+    {
+        $customer = $this->customer($slug);
+        StoreAddresses::save($customer, ['is_default' => true], StoreAddresses::find($customer, $address));
+
+        return response()->json(['addresses' => $this->addresses($customer)]);
+    }
+
+    private function customer(string $slug): Party
+    {
+        $store = $this->store($slug);
+
+        return StoreCustomers::current($store->establishment_id) ?? abort(401);
+    }
+
+    private function addressData(Request $request): array
+    {
+        return $request->validate(StoreAddresses::rules() + ['is_default' => ['nullable', 'boolean']], StoreAddresses::messages(), StoreAddresses::attributes());
+    }
+
+    private function addresses(Party $customer): array
+    {
+        return StoreAddresses::list($customer)->map->payload()->values()->all();
     }
 
     public function logout(string $slug): RedirectResponse

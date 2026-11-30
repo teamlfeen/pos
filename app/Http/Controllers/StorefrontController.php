@@ -13,6 +13,7 @@ use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
 use App\Services\StockAlerts;
+use App\Services\StoreAddresses;
 use App\Services\StoreFavorites;
 use App\Support\GoogleMaps;
 use App\Services\Tax;
@@ -192,6 +193,8 @@ class StorefrontController extends Controller
         return view('store.checkout', $this->shared($store, $this->catalog($store)) + [
             'hasCodes' => Addons::storeOn($store, 'store_coupons') && Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
             'last' => $last,
+            'addresses' => $customer ? StoreAddresses::list($customer)->map->payload()->values() : collect(),
+            'mapsKey' => GoogleMaps::key(),
             'carriers' => $store->carriers(),
             'ownDelivery' => $store->ownDelivery(),
         ]);
@@ -207,6 +210,8 @@ class StorefrontController extends Controller
         }
 
         return view('store.orders', $this->shared($store, null) + [
+            'addresses' => StoreAddresses::list($customer)->map->payload()->values(),
+            'mapsKey' => GoogleMaps::key(),
             'orders' => OnlineOrder::with('store:id,slug,name')->withCount('items')->where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->latest('id')->paginate(15),
         ]);
     }
@@ -340,8 +345,14 @@ class StorefrontController extends Controller
             'promo_code' => ['nullable', 'string', 'max:40'],
             'pickup_branch_id' => ['nullable', 'integer'],
             'split' => ['nullable', 'boolean'],
-        ], ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')]);
+            'address_id' => ['nullable', 'string', 'max:30'],
+            'addr' => ['nullable', 'array'],
+        ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
+            ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));
         unset($data['consent']);
+        // عنوان التوصيل من دفتر العناوين أو من نافذة العنوان، ويُنسخ في الطلب كما هو الآن (TAS-2772)
+        $data = $data['fulfilment'] === 'delivery' ? StoreAddresses::apply($data, $customer) : $data;
+        unset($data['address_id'], $data['addr']);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }

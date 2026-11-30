@@ -46,7 +46,7 @@ class OnlineOrder extends Model
         return [
             'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2', 'paid_online' => 'boolean',
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
-            'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
+            'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
     }

@@ -44,7 +44,16 @@
                             <label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="{{ $c->id }}" class="sr-only" @checked($last?->shipping_carrier_id === $c->id || (! $ownDelivery && $loop->first && ! $last?->shipping_carrier_id))><b>{{ $c->displayName() }}</b><span class="text-xs text-slate-500"><span data-fee="{{ $c->id }}">{{ (float) $c->base_fee ? $f($c->base_fee).' '.$cur : __('مجاني') }}</span>@if ($c->eta) · {{ $c->eta }}@endif</span></label>
                         @endforeach
                     </div>
-                    <div id="cityBox" class="mt-3 hidden"><label class="label" for="c-city">{{ __('المدينة') }}</label><input id="c-city" name="city" class="input" maxlength="80" autocomplete="address-level2" value="{{ $last?->city }}" placeholder="{{ __('مثال: جدة') }}"></div>
+                </div>
+                @endif
+                {{-- عنوان التوصيل (TAS-2772): العناوين المحفوظة للاختيار، و«عنوان جديد» يفتح نافذة العنوان بالخريطة --}}
+                @if ($store->delivery)
+                <div id="addrBox" class="mt-3 hidden">
+                    <div class="mb-1 flex items-center justify-between gap-2"><span class="label !mb-0">{{ __('عنوان التوصيل') }}</span>
+                        <button type="button" id="addrAdd" class="text-sm font-medium underline" onclick="CO.newAddr()">+ {{ __('عنوان جديد') }}</button></div>
+                    <div id="addrList" class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="{{ __('عنوان التوصيل') }}"></div>
+                    <button type="button" id="addrEmpty" class="hidden w-full rounded-xl border-2 border-dashed border-slate-300 p-4 text-sm font-medium text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-300" onclick="CO.newAddr()">
+                        <x-pin /> {{ __('أضف عنوان التوصيل') }}<span class="mt-0.5 block text-xs font-normal text-slate-500">{{ __('حدّد موقعك على الخريطة، والعنوان الوطني يُعبّأ تلقائيًا') }}</span></button>
                 </div>
                 @endif
                 @if ($zones->isNotEmpty() && $ownDelivery)
@@ -53,14 +62,6 @@
                     <div id="zoneInfo" class="mt-1 hidden text-xs text-slate-500"></div>
                 </div>
                 @endif
-                <div id="addrBox" class="mt-3 hidden"><label class="label" for="c-addr">{{ __('عنوان التوصيل') }}</label><textarea id="c-addr" name="address" rows="2" class="input" maxlength="500" placeholder="{{ __('الحي، الشارع، رقم المبنى، أقرب معلم — أو الصق رابط موقعك') }}">{{ $last?->address }}</textarea>
-                    <input type="hidden" name="lat" id="c-lat" value="{{ $last?->lat }}"><input type="hidden" name="lng" id="c-lng" value="{{ $last?->lng }}">
-                    <div class="mt-2 flex flex-wrap items-center gap-2">
-                        <button type="button" id="locBtn" class="btn btn-ghost text-sm" onclick="CO.locate()"><x-pin /> <span id="locTxt">{{ __('استخدم موقعي') }}</span></button>
-                        <span id="locInfo" class="text-xs text-slate-500">{{ __('يساعد المندوب على الوصول إليك بدقة.') }}</span>
-                        <button type="button" id="locClear" class="hidden text-xs text-slate-500 underline" onclick="CO.clearLoc()">{{ __('إلغاء الموقع') }}</button>
-                    </div>
-                </div>
                 <div class="mt-3"><label class="label" for="c-notes">{{ __('ملاحظات (اختياري)') }}</label><input id="c-notes" name="notes" class="input" maxlength="500" placeholder="{{ __('مثال: تغليف هدية') }}"></div>
             </section>
 
@@ -93,6 +94,7 @@
             <button id="sendBtn" class="btn btn-primary mt-4 w-full !py-3 text-base">{{ __('تأكيد الطلب') }}</button>
         </aside>
     </form>
+    @if ($store->delivery)@include('store.address-dialog')@endif
     @if ($customer)<form id="logoutForm" method="post" action="{{ \App\Support\StoreDomain::route('store.logout', $store->slug) }}" class="hidden">@csrf</form>@endif
     @endif
 
@@ -109,7 +111,7 @@
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
-    const PROMO = 'store.promo.' + @json($store->slug), ME = 'store.me';
+    const PROMO = 'store.promo.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -160,11 +162,39 @@ const CO = (() => {
     }
     function syncFulfilment() {
         const del = fulfilment() === 'delivery';
-        $('addrBox').classList.toggle('hidden', !del); $('c-addr').required = del && !$('c-lat')?.value;
+        $('addrBox')?.classList.toggle('hidden', !del);
         const ship = !!carrier();
-        if ($('shipBox')) { $('shipBox').classList.toggle('hidden', !del); $('cityBox').classList.toggle('hidden', !ship); $('c-city').required = ship; }
+        if ($('shipBox')) $('shipBox').classList.toggle('hidden', !del);
         if ($('zoneBox')) { $('zoneBox').classList.toggle('hidden', !del || ship); $('c-zone').required = del && !ship; }
-        $('locInfo') && !$('c-lat')?.value && ($('locInfo').textContent = ship ? __('اكتب العنوان كاملًا لشركة الشحن.') : __('يساعد المندوب على الوصول إليك بدقة.'));
+    }
+
+    // دفتر العناوين: العميل المسجّل من حسابه، والضيف عنوان واحد محفوظ على جهازه
+    let addrs = {{ Illuminate\Support\Js::from($addresses) }}, pick = null;
+    if (!LOGGED) { try { const g = JSON.parse(localStorage.getItem(ME) || '{}').addr; if (g?.city) addrs = [g]; } catch {} }
+    pick = (addrs.find(a => a.is_default) || addrs[0])?.id ?? null;
+    function renderAddrs() {
+        if (!$('addrList')) return;
+        $('addrList').innerHTML = addrs.map(a => `<label class="ff flex cursor-pointer gap-3 rounded-xl border p-3 text-sm" data-addr="${esc(a.id)}"><input type="radio" name="address_pick" value="${esc(a.id)}" class="sr-only" ${a.id === pick ? 'checked' : ''}>
+            <span class="min-w-0 flex-1"><span class="flex items-center gap-2"><b>${esc(a.label)}</b>${a.is_default ? `<span class="rounded-full bg-slate-100 px-2 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">${__('الافتراضي')}</span>` : ''}</span>
+            <span class="mt-0.5 line-clamp-2 block text-xs text-slate-500">${esc(a.line)}</span></span>
+            <button type="button" class="self-start text-xs text-slate-500 underline" data-edit="${esc(a.id)}">${__('تعديل')}</button></label>`).join('');
+        $('addrList').classList.toggle('hidden', !addrs.length); $('addrEmpty').classList.toggle('hidden', addrs.length > 0); $('addrAdd').classList.toggle('hidden', !addrs.length || !LOGGED);
+        $('addrList').querySelectorAll('[name=address_pick]').forEach(r => r.addEventListener('change', () => { pick = r.value; autoZone(); }));
+        $('addrList').querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); AddrDlg.open(addrs.find(a => a.id === b.dataset.edit), saved); }));
+    }
+    function saved(a, list) {
+        addrs = list || [a]; pick = a.id;
+        if (!LOGGED) { try { localStorage.setItem(ME, JSON.stringify({...JSON.parse(localStorage.getItem(ME) || '{}'), addr: a})); } catch {} }
+        renderAddrs(); autoZone(); $('err').classList.add('hidden');
+    }
+    // منطقة التوصيل حسب العنوان المختار: المنطقة التي تذكر الحي أو المدينة في اسمها أو أحيائها
+    function autoZone() {
+        const a = addrs.find(x => x.id === pick), sel = $('c-zone');
+        if (!a || !sel) return;
+        const norm = t => String(t || '').replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').trim().toLowerCase();
+        const keys = [a.district, a.city].map(norm).filter(Boolean);
+        const z = keys.map(k => ZONES.find(z => norm(z.name + ' ' + (z.areas || '')).includes(k))).find(Boolean);
+        if (z && +sel.value !== z.id) { sel.value = z.id; zoneInfo(); refresh(); }
     }
     function zoneInfo() {
         const z = ZONES.find(x => x.id === +$('c-zone')?.value), box = $('zoneInfo');
@@ -178,34 +208,20 @@ const CO = (() => {
     $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
     $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
     // الضيف: بياناته تُحفظ على جهازه للطلب القادم
-    try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id', 'lat', 'lng', 'city'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && !el.value && me[k]) el.value = me[k]; }); } catch {}
-
-    function showLoc() {
-        const lat = $('c-lat')?.value, lng = $('c-lng')?.value;
-        if (!$('locInfo')) return;
-        $('locClear').classList.toggle('hidden', !lat); syncFulfilment();
-        $('locTxt').textContent = lat ? __('تحديث موقعي') : __('استخدم موقعي');
-        $('locInfo').innerHTML = lat ? `✓ ${__('تم تحديد موقعك')} — <a class="underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}">${__('تأكد على الخريطة')}</a>` : __('يساعد المندوب على الوصول إليك بدقة.');
-    }
-    function locate() {
-        const fail = msg => { $('locInfo').textContent = msg; $('locBtn').disabled = false; };
-        if (!window.isSecureContext || !navigator.geolocation) return fail(__('المتصفح لا يسمح بتحديد الموقع هنا — الصق رابط موقعك من خرائط Google في خانة العنوان.'));
-        $('locBtn').disabled = true; $('locInfo').textContent = __('جارٍ تحديد موقعك…');
-        navigator.geolocation.getCurrentPosition(p => {
-            $('c-lat').value = p.coords.latitude.toFixed(7); $('c-lng').value = p.coords.longitude.toFixed(7);
-            $('locBtn').disabled = false; showLoc();
-        }, err => fail(err.code === 1 ? __('رفضت إذن الموقع — فعّله من إعدادات المتصفح أو الصق رابط موقعك في العنوان.') : __('تعذر تحديد الموقع — حاول مرة أخرى أو اكتب العنوان.')), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
-    }
-    function clearLoc() { $('c-lat').value = ''; $('c-lng').value = ''; showLoc(); }
+    try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'zone_id'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && !el.value && me[k]) el.value = me[k]; }); } catch {}
 
     async function submit(e) {
         e.preventDefault();
         const form = e.target, btn = $('sendBtn');
         if (!form.reportValidity()) return;
         const body = Object.fromEntries(new FormData(form).entries());
-        if (body.fulfilment !== 'delivery' || !body.lat) { delete body.lat; delete body.lng; }
-        if (!body.carrier_id) { delete body.carrier_id; delete body.city; } else delete body.zone_id;
-        delete body.split;
+        delete body.address_pick; delete body.split;
+        if (!body.carrier_id) delete body.carrier_id; else delete body.zone_id;
+        if (body.fulfilment === 'delivery') {
+            const a = addrs.find(x => x.id === pick);
+            if (!a) { $('err').textContent = __('أضف عنوان التوصيل.'); $('err').classList.remove('hidden'); $('addrBox').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
+            if (LOGGED) body.address_id = a.id; else body.addr = Object.fromEntries(['label', 'short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'].map(k => [k, a[k] ?? null]));
+        }
         if (body.fulfilment === 'pickup' && pk) {
             body.pickup_branch_id = pk.branch.id;
             body.split = !pk.ok && !!document.querySelector('#pickupRow [name=split]')?.checked;
@@ -219,7 +235,8 @@ const CO = (() => {
             const data = await res.json().catch(() => ({}));
             if (res.status === 401 && data.login) { location.href = data.login; return; }
             if (!res.ok) throw new Error(res.status === 429 ? __('طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.') : res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذر إرسال الطلب.'));
-            localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', address: body.address || '', zone_id: body.zone_id || '', lat: body.lat || '', lng: body.lng || '', city: body.city || ''}));
+            const prev = (() => { try { return JSON.parse(localStorage.getItem(ME) || '{}'); } catch { return {}; } })();
+            localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', zone_id: body.zone_id || '', addr: body.addr || prev.addr || null}));
             Cart.clear(); sessionStorage.removeItem(PROMO);
             location.href = data.url;
         } catch (err) {
@@ -227,8 +244,8 @@ const CO = (() => {
             btn.disabled = false; btn.textContent = __('تأكيد الطلب');
         }
     }
-    showLoc(); zoneInfo(); syncFulfilment(); refresh();
-    return {submit, locate, clearLoc};
+    renderAddrs(); autoZone(); zoneInfo(); syncFulfilment(); refresh();
+    return {submit, newAddr: () => AddrDlg.open(null, saved)};
 })();
 </script>
 @endpush

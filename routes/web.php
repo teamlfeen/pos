@@ -255,6 +255,11 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::post('/login/name', [StoreAccountController::class, 'register'])->middleware('throttle:10,1,store-verify')->name('login.name');
         Route::post('/logout', [StoreAccountController::class, 'logout'])->name('logout');
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
+        // دفتر عناوين العميل (TAS-2772)
+        Route::post('/addresses', [StoreAccountController::class, 'addressStore'])->middleware('throttle:30,1,store-addr')->name('addresses.store');
+        Route::put('/addresses/{address}', [StoreAccountController::class, 'addressUpdate'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.update');
+        Route::delete('/addresses/{address}', [StoreAccountController::class, 'addressDestroy'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.destroy');
+        Route::post('/addresses/{address}/default', [StoreAccountController::class, 'addressDefault'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.default');
     });
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');

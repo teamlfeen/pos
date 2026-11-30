@@ -131,6 +131,7 @@ class OnlineOrderService
                 'fulfilment' => $fulfilment,
                 'pickup_split' => $split,
                 'address' => $fulfilment === 'delivery' ? (trim((string) ($data['address'] ?? '')) ?: 'الموقع المحدد على الخريطة') : null,
+                'address_meta' => $fulfilment === 'delivery' && ! empty($data['address_meta']) ? $data['address_meta'] : null,
                 'lat' => $pin[0] ?? null,
                 'lng' => $pin[1] ?? null,
                 'zone_id' => $zone?->id,

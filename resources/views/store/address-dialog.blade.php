@@ -1,0 +1,183 @@
+{{--
+    نافذة العنوان (TAS-2772): خريطة Google بدبوس في المنتصف وبحث يقبل العنوان الوطني المختصر و«موقعي الحالي»،
+    وحقول العنوان الوطني تُعبّأ من الخريطة مع إمكان تعديلها. العميل المسجّل يُحفظ عنوانه في دفتره،
+    والضيف يعود العنوان إلى صفحة الإتمام فقط. الاستخدام: AddrDlg.open(address|null, (address, addresses) => …)
+--}}
+@php
+    $adR = fn ($name, $params = []) => route($name, [$store->slug, ...$params], false);
+@endphp
+<dialog id="addrDlg" aria-labelledby="addrTitle" class="m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+    <form class="flex max-h-[calc(100dvh-1.5rem)] flex-col" novalidate>
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <h2 id="addrTitle" class="text-lg font-bold">{{ __('إضافة عنوان جديد') }}</h2>
+            <button type="button" class="icon-btn text-xl" data-ad-close aria-label="{{ __('إغلاق') }}">×</button>
+        </div>
+        <div class="flex-1 space-y-4 overflow-y-auto p-5">
+            <div class="relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" data-ad-mapbox>
+                @if ($mapsKey)
+                    <div id="adMap" class="h-64 w-full bg-slate-100 sm:h-80 dark:bg-slate-800"></div>
+                    {{-- الدبوس ثابت في منتصف الخريطة، والعميل يحرّك الخريطة تحته --}}
+                    <svg class="pointer-events-none absolute start-1/2 top-1/2 h-10 w-10 -translate-y-full text-slate-900 drop-shadow-md ltr:-translate-x-1/2 rtl:translate-x-1/2 dark:text-white" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Z"/><circle cx="12" cy="9" r="2.6" class="fill-white dark:fill-slate-900"/></svg>
+                    <div class="absolute inset-x-3 top-3 rounded-xl bg-white/90 p-2 shadow backdrop-blur dark:bg-slate-900/90">
+                        <div class="flex gap-2">
+                            <input data-ad-search type="search" class="input !py-2" placeholder="{{ __('ابحث عن عنوان') }}" autocomplete="off" aria-label="{{ __('ابحث عن عنوان') }}">
+                            <button type="button" class="btn btn-primary shrink-0 !py-2" data-ad-find>{{ __('بحث') }}</button>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500" data-ad-hint>{{ __('الحي أو الشارع، أو العنوان المختصر: 4 أحرف متبوعة بـ 4 أرقام، مثل ABCD1234.') }}</p>
+                    </div>
+                    <button type="button" class="absolute bottom-3 start-3 flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-medium shadow dark:bg-slate-800" data-ad-locate>
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                        {{ __('موقعي الحالي') }}
+                    </button>
+                @else
+                    <div class="flex flex-wrap items-center gap-3 p-3">
+                        <button type="button" class="btn btn-ghost text-sm" data-ad-locate><x-pin /> {{ __('موقعي الحالي') }}</button>
+                        <span class="text-xs text-slate-500" data-ad-hint>{{ __('يساعد المندوب على الوصول إليك بدقة.') }}</span>
+                    </div>
+                @endif
+            </div>
+            <p class="hidden text-xs text-slate-500" data-ad-status role="status" aria-live="polite"></p>
+            <input type="hidden" name="lat"><input type="hidden" name="lng">
+
+            <div>
+                <label class="label" for="ad-label">{{ __('اسم العنوان') }}</label>
+                <div class="flex flex-wrap items-center gap-2">
+                    @foreach ([__('المنزل'), __('المكتب'), __('أخرى')] as $chip)
+                        <button type="button" class="rounded-full border border-slate-300 px-3 py-1 text-sm aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-600 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-ad-chip="{{ $chip }}" aria-pressed="false">{{ $chip }}</button>
+                    @endforeach
+                    <input id="ad-label" name="label" class="input min-w-0 flex-1 !py-1.5" maxlength="40" required>
+                </div>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="label" for="ad-short">{{ __('العنوان المختصر') }}</label><input id="ad-short" name="short_address" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="8" placeholder="ABCD1234" autocomplete="off" pattern="[A-Za-z]{4}[0-9]{4}"></div>
+                <div><label class="label" for="ad-region">{{ __('المنطقة') }}</label><input id="ad-region" name="region" class="input" maxlength="60" autocomplete="address-level1"></div>
+                <div><label class="label" for="ad-city">{{ __('المدينة') }}</label><input id="ad-city" name="city" class="input" maxlength="100" required autocomplete="address-level2"></div>
+                <div><label class="label" for="ad-district">{{ __('الحي') }}</label><input id="ad-district" name="district" class="input" maxlength="100" autocomplete="address-level3"></div>
+                <div class="sm:col-span-2"><label class="label" for="ad-street">{{ __('الشارع') }}</label><input id="ad-street" name="street" class="input" maxlength="150" autocomplete="address-line1"></div>
+                <div class="grid grid-cols-3 gap-3 sm:col-span-2">
+                    <div><label class="label" for="ad-building">{{ __('رقم المبنى') }}</label><input id="ad-building" name="building" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20"></div>
+                    <div><label class="label" for="ad-extra">{{ __('الرقم الإضافي') }}</label><input id="ad-extra" name="additional_number" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"></div>
+                    <div><label class="label" for="ad-postal">{{ __('الرمز البريدي') }}</label><input id="ad-postal" name="postal_code" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code"></div>
+                </div>
+                <div class="sm:col-span-2"><label class="label" for="ad-details">{{ __('وصف المبنى') }} <span class="font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="ad-details" name="details" class="input" maxlength="255" placeholder="{{ __('مثال: عمارة بيضاء، الدور الثاني، شقة 4') }}"></div>
+            </div>
+            @if ($customer)
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_default" value="1"> {{ __('العنوان الافتراضي') }}</label>
+            @endif
+            <div class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" data-ad-err role="alert"></div>
+        </div>
+        <div class="flex gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+            <button class="btn btn-primary flex-1 sm:flex-none" data-ad-save>{{ __('حفظ العنوان') }}</button>
+            <button type="button" class="btn btn-ghost" data-ad-close>{{ __('إلغاء') }}</button>
+        </div>
+    </form>
+</dialog>
+
+@push('scripts')
+<script>
+window.AddrDlg = (() => {
+    const dlg = document.getElementById('addrDlg'), form = dlg.querySelector('form'), q = s => dlg.querySelector(s), el = n => form.elements[n];
+    const LOGGED = @json((bool) $customer), KEY = @json($mapsKey);
+    const URL_NEW = {{ Illuminate\Support\Js::from($customer ? $adR('store.addresses.store') : null) }}, URL_EDIT = {{ Illuminate\Support\Js::from($customer ? $adR('store.addresses.update', ['__ID__']) : null) }};
+    const FIELDS = ['label', 'short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'];
+    const SHORT = /^[A-Za-z]{4}\d{4}$/, HOME = {lat: 24.7136, lng: 46.6753};
+    let done = null, editId = null, map = null, geocoder = null, ready = null;
+
+    const status = t => { const s = q('[data-ad-status]'); s.textContent = t || ''; s.classList.toggle('hidden', !t); };
+    const error = t => { const s = q('[data-ad-err]'); s.textContent = t || ''; s.classList.toggle('hidden', !t); };
+    const chips = () => dlg.querySelectorAll('[data-ad-chip]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.adChip === el('label').value.trim())));
+    const pin = () => el('lat').value ? {lat: +el('lat').value, lng: +el('lng').value} : null;
+
+    function fill(a) {
+        FIELDS.forEach(k => { el(k).value = a?.[k] ?? ''; });
+        if (el('is_default')) { el('is_default').checked = !!a?.is_default; el('is_default').disabled = !!a?.is_default; }
+        chips();
+    }
+    function open(a, cb) {
+        done = cb; editId = a?.id && a.id !== 'guest' ? a.id : null;
+        q('#addrTitle').textContent = a ? __('تعديل العنوان') : __('إضافة عنوان جديد');
+        fill(a || {label: __('المنزل')}); error(''); status(a?.lat ? '' : (KEY ? __('حرّك الخريطة حتى يقع الدبوس على موقعك.') : ''));
+        if (q('[data-ad-search]')) q('[data-ad-search]').value = '';
+        dlg.showModal();
+        if (KEY) load().then(() => { google.maps.event.trigger(map, 'resize'); map.setCenter(pin() || HOME); map.setZoom(pin() ? 17 : 11); }).catch(() => status(__('تعذّر تحميل الخريطة — اكتب العنوان في الحقول.')));
+    }
+
+    // خريطة Google تُحمَّل عند أول فتح للنافذة فقط
+    function load() {
+        return ready ??= new Promise((resolve, reject) => {
+            window.addrMapInit = () => {
+                const dark = document.documentElement.classList.contains('dark');
+                map = new google.maps.Map(document.getElementById('adMap'), {center: HOME, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy',
+                    styles: dark ? [{elementType: 'geometry', stylers: [{color: '#1f2937'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#cbd5e1'}]}, {elementType: 'labels.text.stroke', stylers: [{color: '#0f172a'}]}, {featureType: 'road', elementType: 'geometry', stylers: [{color: '#334155'}]}, {featureType: 'water', elementType: 'geometry', stylers: [{color: '#0f172a'}]}] : null});
+                geocoder = new google.maps.Geocoder();
+                map.addListener('dragend', () => { const c = map.getCenter(); place(c.lat(), c.lng(), true); });
+                resolve();
+            };
+            const s = document.createElement('script');
+            s.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({key: KEY, callback: 'addrMapInit', language: LANG, region: 'SA', loading: 'async'});
+            s.async = true; s.onerror = reject; document.head.appendChild(s);
+        });
+    }
+
+    // مكوّنات عنوان Google إلى حقول العنوان الوطني (الحقول التي لم تُعرف تبقى كما كتبها العميل)
+    function apply(results) {
+        const get = (...types) => { for (const r of results) for (const c of r.address_components || []) if (types.some(t => c.types.includes(t))) return c.long_name; return ''; };
+        const v = {region: get('administrative_area_level_1').replace(/^منطقة\s+/, '').replace(/\s+(Province|Region)$/i, ''), city: get('locality', 'administrative_area_level_2'),
+            district: get('sublocality_level_1', 'sublocality', 'neighborhood').replace(/^حي\s+/, ''), street: get('route'), building: get('street_number'), postal_code: get('postal_code')};
+        Object.entries(v).forEach(([k, val]) => { if (val) el(k).value = val; });
+    }
+    async function place(lat, lng, reverse) {
+        el('lat').value = (+lat).toFixed(7); el('lng').value = (+lng).toFixed(7);
+        if (map) map.setCenter({lat: +lat, lng: +lng});
+        if (!reverse || !geocoder) return status(__('تم تحديد موقعك.'));
+        status(__('جارٍ قراءة العنوان…'));
+        try { const r = await geocoder.geocode({location: {lat: +lat, lng: +lng}}); apply(r.results || []); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.')); }
+        catch { status(__('حُدّد الموقع — اكتب بقية العنوان في الحقول.')); }
+    }
+    async function find() {
+        const text = q('[data-ad-search]').value.trim();
+        if (!text || !geocoder) return;
+        if (SHORT.test(text)) el('short_address').value = text.toUpperCase();
+        status(__('جارٍ البحث…'));
+        try {
+            const r = await geocoder.geocode({address: text, region: 'SA', componentRestrictions: {country: 'SA'}}), loc = r.results?.[0]?.geometry?.location;
+            if (!loc) throw 0;
+            map.setZoom(17); await place(loc.lat(), loc.lng(), false); apply(r.results); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.'));
+        } catch { status(SHORT.test(text) ? __('حفظنا العنوان المختصر — حرّك الخريطة حتى يقع الدبوس على موقعك.') : __('لم نجد هذا العنوان — جرّب اسم الحي أو حرّك الخريطة.')); }
+    }
+    function locate() {
+        if (!window.isSecureContext || !navigator.geolocation) return status(__('المتصفح لا يسمح بتحديد الموقع هنا — حرّك الخريطة أو اكتب العنوان.'));
+        status(__('جارٍ تحديد موقعك…'));
+        navigator.geolocation.getCurrentPosition(p => { map?.setZoom(17); place(p.coords.latitude, p.coords.longitude, true); },
+            e => status(e.code === 1 ? __('رفضت إذن الموقع — فعّله من إعدادات المتصفح أو حرّك الخريطة.') : __('تعذّر تحديد الموقع — حاول مرة أخرى.')), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+    }
+
+    async function save(e) {
+        e.preventDefault(); error('');
+        el('short_address').value = el('short_address').value.trim().toUpperCase();
+        if (!form.reportValidity()) return;
+        const a = Object.fromEntries(FIELDS.map(k => [k, el(k).value.trim() || null]));
+        if (!a.district && !a.lat) return error(__('اكتب الحي أو حدّد الموقع على الخريطة.'));
+        if (!LOGGED) { a.id = 'guest'; a.line = [a.city, a.district, a.street, a.building && __('مبنى') + ' ' + a.building, a.short_address].filter(Boolean).join('، '); dlg.close(); done?.(a, null); return; }
+        if (el('is_default')?.checked) a.is_default = true;
+        const btn = q('[data-ad-save]'); btn.disabled = true;
+        try {
+            const res = await fetch(editId ? URL_EDIT.replace('__ID__', editId) : URL_NEW, {method: editId ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify(a)});
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذّر الحفظ — حاول مرة أخرى'));
+            dlg.close(); done?.(data.address, data.addresses);
+        } catch (err) { error(err.message); }
+        finally { btn.disabled = false; }
+    }
+
+    form.addEventListener('submit', save);
+    dlg.querySelectorAll('[data-ad-close]').forEach(b => b.addEventListener('click', () => dlg.close()));
+    dlg.querySelectorAll('[data-ad-chip]').forEach(c => c.addEventListener('click', () => { el('label').value = c.dataset.adChip; chips(); if (c.dataset.adChip === __('أخرى')) { el('label').select(); } }));
+    el('label').addEventListener('input', chips);
+    q('[data-ad-locate]').addEventListener('click', locate);
+    q('[data-ad-find]')?.addEventListener('click', find);
+    q('[data-ad-search]')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+    return {open};
+})();
+</script>
+@endpush
