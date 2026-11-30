@@ -256,8 +256,9 @@
                 {{-- زر واحد للتنقل: من لوحة التحكم إلى الإعدادات، ومن الإعدادات إلى لوحة التحكم --}}
                 @if ($canSettings)
                     @if ($inSettings)
-                        <a href="{{ route('dashboard') }}" class="flex h-10 items-center gap-2 rounded-full bg-brand-600 px-3 text-sm font-semibold text-on-brand hover:opacity-90 sm:px-4" title="{{ __('لوحة التحكم') }}">
-                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z"/></svg><span class="hidden sm:inline">{{ __('لوحة التحكم') }}</span>
+                        {{-- نص وأيقونة بلا تعبئة (#90): لا يطغى على الشريط بلون داكن --}}
+                        <a href="{{ route('dashboard') }}" class="flex h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:hover:bg-slate-800" title="{{ __('لوحة التحكم') }}" data-to-dashboard>
+                            <svg class="size-5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg><span class="hidden sm:inline">{{ __('لوحة التحكم') }}</span>
                         </a>
                     @else
                         <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full border border-slate-200 px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}">
