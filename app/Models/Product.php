@@ -51,6 +51,8 @@ class Product extends Model
             'is_active' => 'boolean',
             'is_sellable' => 'boolean',
             'no_discount' => 'boolean',
+            'store_note' => 'boolean',
+            'store_gift' => 'boolean',
             'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
             'branch_pricing' => 'boolean',
@@ -157,12 +159,13 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind']) + [
             'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
             'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null,
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
             'specs' => $this->specsText(),
             'gallery' => $this->galleryItems(),
             'gallery_url' => $this->id ? route('products.gallery.store', $this) : null,
@@ -195,6 +198,12 @@ class Product extends Model
     }
 
     /** مجموعات الإضافات المفعّلة للصنف (وضع المطعم) بخياراتها المفعّلة */
+    /** كل مجموعات الخيارات المربوطة (والموقوفة منها) لنافذة الصنف (TAS-2786) */
+    public function modifierGroupLinks(): BelongsToMany
+    {
+        return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group');
+    }
+
     public function modifierGroups(): BelongsToMany
     {
         return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group')->where('modifier_groups.is_active', true)

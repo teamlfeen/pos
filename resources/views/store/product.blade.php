@@ -1,7 +1,8 @@
 @extends('store.layout')
 @php
     $f = fn ($v) => number_format((float) $v, 2);
-    $desc = trim((string) $head->descriptionLabel());
+    $descRaw = trim((string) $head->descriptionLabel());
+    $desc = \App\Support\RichText::plain($descRaw);
     $img = $images[$selected['id']][0] ?? null;
     $url = \App\Support\StoreDomain::route('store.product', [$store->slug, $head->public_id]);
     $sel = $selected;
@@ -70,6 +71,14 @@
             </div>
             <div id="offerName" dir="auto" class="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-400 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</div>
 
+            {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
+            @if ($descRaw !== '')
+                <div class="mt-4" data-desc>
+                    <div id="descBody" dir="auto" class="desc-clamp text-sm leading-7 text-slate-600 dark:text-slate-300 [&_h3]:mt-2 [&_h3]:font-bold [&_h3]:text-slate-900 dark:[&_h3]:text-white [&_li]:mt-0.5 [&_p+p]:mt-2 [&_p+ul]:mt-1 [&_strong]:font-bold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_ul+p]:mt-2 [&_ul]:list-disc [&_ul]:ps-5">{{ \App\Support\RichText::render($descRaw) }}</div>
+                    <button type="button" id="descMore" class="mt-1 hidden text-sm font-bold underline underline-offset-4" aria-expanded="false" aria-controls="descBody">{{ __('اقرأ المزيد') }}</button>
+                </div>
+            @endif
+
             @if ($variants->count() > 1)
                 <fieldset class="mt-6">
                     <legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend>
@@ -80,6 +89,18 @@
                         @endforeach
                     </div>
                 </fieldset>
+            @endif
+
+            {{-- خيارات المنتج وخدماته الإضافية (إضافات الصنف): اختيار واحد أو متعدد بحدوده، والزيادة تُضاف إلى السعر --}}
+            <div id="mods" class="mt-6 space-y-5 empty:hidden" data-mods></div>
+
+            @if ($head->store_note)
+                <details class="mt-5 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700" data-note>
+                    <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-bold">{{ __('إضافة ملاحظة') }} <span class="text-slate-400" aria-hidden="true">+</span></summary>
+                    <label class="sr-only" for="lineNote">{{ __('ملاحظتك على المنتج') }}</label>
+                    <textarea id="lineNote" rows="2" maxlength="300" class="input mt-2" placeholder="{{ __('مثال: اكتب الاسم على البطاقة') }}"></textarea>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('تصل ملاحظتك إلى المتجر مع الطلب.') }}</p>
+                </details>
             @endif
 
             {{-- التوفر فوق أزرار الشراء: فرع الاستلام وتغييره، أو حالة المخزون للتوصيل فقط --}}
@@ -94,6 +115,18 @@
                 <button type="button" id="addBtn" class="btn btn-primary !py-3 text-base">{{ __('أضف للسلة') }}</button>
                 <button type="button" id="buyBtn" class="btn btn-ghost !py-3 text-base">{{ __('اشترِ الآن') }}</button>
             </div>
+            @if ($applePay)
+                {{-- شراء مباشر بـ Apple Pay: يظهر في أجهزة Apple التي تدعمه، ويفتح إتمام الطلب بالبطاقة وApple Pay مختارين --}}
+                <button type="button" id="appleBtn" class="mt-3 hidden w-full items-center justify-center gap-1.5 rounded-xl bg-black py-3 text-base font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-slate-200" lang="en" aria-label="{{ __('اشترِ بـ Apple Pay') }}">
+                    <span>{{ __('اشترِ بـ') }}</span><svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2-.1 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.2zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg><span class="font-bold">Pay</span>
+                </button>
+            @endif
+            @if ($head->store_gift)
+                <button type="button" id="giftBtn" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-3 text-sm font-semibold transition hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400" data-gift-open>
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>
+                    {{ __('أهدِ من تحب — أرسل كهدية') }}
+                </button>
+            @endif
             <ul class="mt-6 space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800">
                 @if ($store->pickup)<li>✓ {{ __('الاستلام من الفرع الذي تختاره خلال :n دقيقة تقريبًا', ['n' => $store->prep_minutes]) }}</li>@endif
                 @if ($store->delivery)<li>✓ {{ $zones->isNotEmpty() ? __('توصيل لمناطق محددة') : ((float) $store->delivery_fee ? __('توصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني')) }}</li>@endif
@@ -103,10 +136,6 @@
     </div>
 
     <div class="mt-10 max-w-none space-y-3" data-section="details">
-            <details class="card group" open>
-                <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ __('الوصف') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
-                <div class="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{{ $desc ?: __('لا يوجد وصف لهذا المنتج.') }}</div>
-            </details>
             @if ($specs)
                 <details class="card group" open>
                     <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ __('المواصفات') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
@@ -139,6 +168,32 @@
         <button type="button" class="btn btn-primary w-full !py-3 text-base" onclick="document.getElementById('addBtn').click()"><span id="barLead"><span id="barPrice" class="tabular-nums">{{ $f($price) }}</span>&nbsp;{{ $cur }} — </span><span id="barLabel">{{ __('أضف للسلة') }}</span></button>
     </div>
     <div class="h-16 lg:hidden"></div>
+
+    @if ($head->store_gift)
+        <dialog id="giftDlg" aria-labelledby="giftTitle" class="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+            <form method="dialog" class="p-5" id="giftForm" novalidate>
+                <div class="mb-4 flex items-center justify-between gap-3"><h2 id="giftTitle" class="text-lg font-bold">🎁 {{ __('أرسل كهدية') }}</h2><button type="button" class="icon-btn text-xl" data-gift-close aria-label="{{ __('إغلاق') }}">×</button></div>
+                <p class="mb-4 text-sm text-slate-500">{{ __('نجهّز المنتج هدية باسم من تحب، ونرفق رسالتك معه.') }}</p>
+                <div class="space-y-3">
+                    <div><label class="label" for="gf-name">{{ __('اسم المستلم') }}</label><input id="gf-name" class="input" required maxlength="120" autocomplete="off"></div>
+                    <div><label class="label" for="gf-phone">{{ __('جوال المستلم') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="gf-phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" maxlength="20" autocomplete="off"></div>
+                    <div><label class="label" for="gf-msg">{{ __('رسالة الإهداء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea id="gf-msg" class="input" rows="3" maxlength="300" placeholder="{{ __('كل عام وأنت بخير') }}"></textarea></div>
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="gf-hide" class="rounded" checked> {{ __('إخفاء السعر عن المستلم') }}</label>
+                    <p id="gf-err" class="hidden text-sm text-rose-600" role="alert"></p>
+                </div>
+                <button type="submit" class="btn btn-primary mt-5 w-full !py-3">{{ __('متابعة إلى إتمام الطلب') }}</button>
+            </form>
+        </dialog>
+    @endif
+    <style>
+        .desc-clamp.is-clamped { max-height: 8.75rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+        .opt { border-color: rgb(203 213 225); }
+        .opt:has(input:checked) { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+        .opt:has(input:disabled:not(:checked)) { opacity: .45; cursor: not-allowed; }
+        .dark .opt { border-color: rgb(51 65 85); }
+        .dark .opt:has(input:checked) { border-color: #fff; }
+        [data-group].is-invalid { outline: 2px solid rgb(225 29 72); outline-offset: 6px; border-radius: .75rem; }
+    </style>
 @endsection
 
 @push('scripts')
@@ -147,6 +202,7 @@
     const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const CHECKOUT = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.cart', $store->slug)) }};
+    const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0];
@@ -164,10 +220,43 @@
         const out = cur.stock !== null && cur.stock <= 0;
         pickup.update({need: cur.stock === null ? {} : {[cur.id]: qty()}, out: () => out ? __('نفدت الكمية') : '', hint: `${__('التوفر الآن لـ«:name»').replace(':name', document.querySelector('h1').textContent.trim())}${V.length > 1 ? ' — ' + (document.querySelector(`[data-variant="${cur.id}"]`)?.textContent.trim() || '') : ''}`});
     }
+    // خيارات المنتج: مجموعة الاختيار الواحد أزرار اختيار، والمتعددة مربعات بحدها الأعلى، والخيار الافتراضي مختار مسبقًا
+    const groups = () => GROUPS[cur.id] || [];
+    function renderMods() {
+        $('mods').innerHTML = groups().map(g => {
+            const one = g.max === 1, rule = [g.min > 0 ? (g.min > 1 ? __('إجباري (:n على الأقل)').replace(':n', g.min) : __('إجباري')) : __('اختياري'), one ? __('اختر واحدًا') : g.max ? __('حتى :n').replace(':n', g.max) : __('اختر ما يناسبك')].join(' · ');
+            return `<fieldset data-group="${g.id}" class="min-w-0"><legend class="mb-2 flex w-full items-center justify-between gap-2 text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${rule}</span></legend>
+                <div class="grid gap-2 sm:grid-cols-2">${g.options.map(o => `<label class="opt flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm"><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" class="h-4 w-4 shrink-0 accent-current" ${o.default ? 'checked' : ''}><span class="min-w-0 flex-1">${esc(o.name)}</span><span class="shrink-0 text-xs font-semibold tabular-nums ${o.price > 0 ? '' : 'text-emerald-700 dark:text-emerald-400'}">${o.price > 0 ? '+' + money(o.price) + ' ' + CUR : __('مجانًا')}</span></label>`).join('')}</div>
+                <p class="mt-1 hidden text-xs text-rose-600" data-group-err></p></fieldset>`;
+        }).join('');
+        limits();
+    }
+    function limits() {
+        groups().forEach(g => {
+            if (g.max === 1 || !g.max) return;
+            const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = box.querySelectorAll('input:checked').length;
+            box.querySelectorAll('input').forEach(i => i.disabled = !i.checked && n >= g.max);
+        });
+    }
+    const picked = () => groups().flatMap(g => [...$('mods').querySelectorAll(`[data-group="${g.id}"] input:checked`)].map(i => ({g, o: g.options.find(o => o.id === +i.value)})));
+    const plus = () => picked().reduce((s, p) => s + p.o.price, 0);
+    // يمنع الإضافة قبل اختيار المجموعات الإجبارية، ويُبرز المجموعة الناقصة
+    function extra() {
+        let bad = null;
+        groups().forEach(g => {
+            const box = $('mods').querySelector(`[data-group="${g.id}"]`), n = box.querySelectorAll('input:checked').length, miss = n < g.min;
+            box.classList.toggle('is-invalid', miss); const err = box.querySelector('[data-group-err]'); err.textContent = miss ? __('اختر «:group».').replace(':group', g.name) : ''; err.classList.toggle('hidden', !miss);
+            if (miss && !bad) bad = box;
+        });
+        if (bad) { bad.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(bad.querySelector('[data-group-err]').textContent); return false; }
+        const list = picked();
+        return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: list.map(p => p.o.name).join(__('، ')), plus: plus()};
+    }
     function render() {
-        const out = cur.stock !== null && cur.stock <= 0, price = cur.offer ? cur.offer.price : cur.price;
+        // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
+        const out = cur.stock !== null && cur.stock <= 0, price = cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
         $('price').textContent = money(price); $('barPrice').textContent = money(price);
-        $('was').textContent = money(cur.price); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
+        $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
         if ($('stockMsg')) $('stockMsg').textContent = cur.stock === null ? __('متوفر') : out ? __('نفدت الكمية') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
@@ -180,10 +269,12 @@
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
         images(); branches();
+        if ($('appleBtn')) $('appleBtn').disabled = out;
+        if ($('giftBtn')) $('giftBtn').disabled = out;
     }
     document.addEventListener('click', e => {
         const v = e.target.closest('[data-variant]');
-        if (v) { cur = V.find(x => x.id === +v.dataset.variant); history.replaceState(null, '', '?v=' + cur.pid); render(); }
+        if (v) { cur = V.find(x => x.id === +v.dataset.variant); history.replaceState(null, '', '?v=' + cur.pid); renderMods(); render(); }
         const t = e.target.closest('[data-img]');
         if (t) { $('mainImg').src = t.dataset.img; document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
     });
@@ -191,15 +282,52 @@
     $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); };
     $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); };
     $('qty').addEventListener('input', branches);
-    $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) Cart.add(cur.id, qty(), cur.stock); };
+    $('mods').addEventListener('change', e => { const box = e.target.closest('[data-group]'); box?.classList.remove('is-invalid'); box?.querySelector('[data-group-err]')?.classList.add('hidden'); limits(); render(); });
+    // زر الاختيار في مجموعة اختيارية يُلغى بالضغط عليه مرة أخرى
+    $('mods').addEventListener('pointerdown', e => { const i = e.target.closest('label.opt')?.querySelector('input[type=radio]'); if (i) i.dataset.was = i.checked ? '1' : ''; });
+    $('mods').addEventListener('click', e => {
+        const i = e.target;
+        if (i.type !== 'radio' || i.dataset.was !== '1') return;
+        i.dataset.was = '';
+        if (groups().find(x => x.id === +i.closest('[data-group]').dataset.group)?.min === 0) { i.checked = false; render(); }
+    });
+    const put = () => { const x = extra(); return x && Cart.add(cur.id, qty(), cur.stock, x); };
+    $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) put(); };
     document.addEventListener('notify:change', () => $('barLabel').textContent = $('addBtn').textContent);
-    $('buyBtn').onclick = () => { if (Cart.add(cur.id, qty(), cur.stock)) location.href = CHECKOUT; };
+    $('buyBtn').onclick = () => { if (put()) location.href = CHECKOUT; };
+    // Apple Pay: يظهر فقط في المتصفح الذي يدعمه، ويفتح إتمام الطلب مباشرة بالبطاقة وApple Pay
+    if ($('appleBtn') && window.ApplePaySession?.canMakePayments?.()) { $('appleBtn').classList.remove('hidden'); $('appleBtn').classList.add('flex'); }
+    $('appleBtn')?.addEventListener('click', () => { if (put()) { sessionStorage.setItem('store.applepay.' + SLUG, '1'); location.href = PAY; } });
+    // «أرسل كهدية»: بيانات المستلم تُحفظ مع السلة، ثم يُضاف المنتج ويُفتح إتمام الطلب
+    const gd = $('giftDlg');
+    $('giftBtn')?.addEventListener('click', () => {
+        if (!extra()) return;
+        const g = Cart.gift() || {}; $('gf-name').value = g.name || ''; $('gf-phone').value = g.phone || ''; $('gf-msg').value = g.message || ''; if (g.name) $('gf-hide').checked = !!g.hide_price;
+        $('gf-err').classList.add('hidden'); gd.showModal();
+    });
+    gd?.querySelector('[data-gift-close]').addEventListener('click', () => gd.close());
+    $('giftForm')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const name = $('gf-name').value.trim(), phone = $('gf-phone').value.replace(/\s+/g, '');
+        const err = !name ? __('اكتب اسم المستلم.') : phone && !/^(05\d{8}|\+?9665\d{8})$/.test(phone) ? __('يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).') : '';
+        if (err) { $('gf-err').textContent = err; $('gf-err').classList.remove('hidden'); return; }
+        if (!put()) return gd.close();
+        Cart.gift({name, phone: phone || null, message: $('gf-msg').value.trim() || null, hide_price: $('gf-hide').checked});
+        location.href = PAY;
+    });
+    // الوصف: «اقرأ المزيد» يظهر فقط إن كان الوصف أطول من الأسطر المختصرة
+    const db = $('descBody');
+    if (db) {
+        db.classList.add('is-clamped');
+        if (db.scrollHeight > db.clientHeight + 4) $('descMore').classList.remove('hidden'); else db.classList.remove('is-clamped');
+        $('descMore').onclick = () => { const open = db.classList.toggle('is-clamped'); $('descMore').textContent = open ? __('اقرأ المزيد') : __('عرض أقل'); $('descMore').setAttribute('aria-expanded', open ? 'false' : 'true'); };
+    }
     $('shareBtn').onclick = async () => {
         const url = $('shareBtn').dataset.shareUrl + location.search;
         if (navigator.share) { try { await navigator.share({title: document.title, url}); } catch {} return; }
         try { await navigator.clipboard.writeText(url); Cart.toast(__('نُسخ رابط المنتج')); } catch { prompt(__('انسخ الرابط'), url); }
     };
-    render();
+    renderMods(); render();
 })();
 </script>
 @endpush

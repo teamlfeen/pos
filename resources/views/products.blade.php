@@ -165,6 +165,22 @@
                 <label class="btn btn-ghost mt-2 !py-1.5 text-sm" id="galleryAdd">+ {{ __('إضافة صورة') }}<input type="file" accept="image/*" class="sr-only" onchange="galleryUpload(this)"></label>
                 <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n صور، تظهر بعد الصورة الرئيسية في معرض صفحة المنتج.', ['n' => \App\Support\ProductImage::MAX_GALLERY]) }}</p>
             </div>
+            {{-- خيارات المنتج وخدماته الإضافية في صفحته (TAS-2786): مجموعات «إضافات الأصناف» باختيار واحد أو متعدد وأسعارها (0 = مجانًا) --}}
+            <fieldset class="sm:col-span-2 min-w-0" data-mod-groups>
+                <legend class="label">{{ __('الخيارات والخدمات الإضافية') }}</legend>
+                @if ($modifierGroups->isNotEmpty())
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        @foreach ($modifierGroups as $g)
+                            <label class="fd-check"><input type="checkbox" name="modifier_groups[]" value="{{ $g->id }}"><span><span class="block font-medium">{{ $g->name }}@unless ($g->is_active) <span class="text-xs font-normal text-slate-400">({{ __('موقوفة') }})</span>@endunless</span><span class="text-xs text-slate-500">{{ $g->ruleLabel() }} · {{ $g->options->map(fn ($o) => $o->name.((float) $o->price > 0 ? ' +'.number_format((float) $o->price, 2) : ' ('.__('مجانًا').')'))->join(__('، ')) }}</span></span></label>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs text-slate-500">{{ __('لا توجد مجموعات خيارات بعد.') }}</p>
+                @endif
+                <p class="mt-1 text-xs text-slate-500">{{ __('يختار منها العميل في صفحة المنتج، والسعر الإضافي يُضاف إلى سعر المنتج.') }} <a href="{{ route('restaurant.modifiers.index') }}" class="underline" target="_blank">{{ __('إدارة مجموعات الخيارات') }}</a></p>
+            </fieldset>
+            <label class="fd-check"><input type="hidden" name="store_note" value="0"><input type="checkbox" name="store_note" value="1"><span><span class="block font-medium">{{ __('ملاحظة العميل') }}</span><span class="text-xs text-slate-500">{{ __('حقل «إضافة ملاحظة» في صفحة المنتج تصل مع الطلب') }}</span></span></label>
+            <label class="fd-check"><input type="hidden" name="store_gift" value="0"><input type="checkbox" name="store_gift" value="1"><span><span class="block font-medium">{{ __('أرسل كهدية') }}</span><span class="text-xs text-slate-500">{{ __('زر يرسل المنتج هدية باسم المستلم وجواله ورسالة') }}</span></span></label>
         @endif
         <div class="fd-sec">{{ __('الوحدات والفروع والضمان') }}</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">

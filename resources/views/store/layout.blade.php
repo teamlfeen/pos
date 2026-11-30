@@ -298,22 +298,43 @@
         // قائمة الحساب تُغلق بالنقر خارجها أو بـ Esc
         document.addEventListener('click', e => document.querySelectorAll('details[data-account][open]').forEach(d => d.contains(e.target) || d.removeAttribute('open')));
         document.addEventListener('keydown', e => e.key === 'Escape' && document.querySelectorAll('details[data-account][open]').forEach(d => d.removeAttribute('open')));
-    // السلة على جهاز العميل: {رقم الصنف: الكمية}، والأسعار تُحسب على الخادم عند العرض والطلب
+    // السلة على جهاز العميل: {مفتاح السطر: الكمية}، والأسعار تُحسب على الخادم عند العرض والطلب.
+    // المفتاح رقم الصنف، أو «رقم~بصمة» لسطر بخيارات أو ملاحظة (TAS-2786) وتفاصيله في KEY.x: {mods, note, label, plus}
     window.Cart = (() => {
-        const KEY = 'store.cart.' + @json($store->slug);
-        const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
-        const write = c => { localStorage.setItem(KEY, JSON.stringify(c)); badge(); };
+        const KEY = 'store.cart.' + @json($store->slug), XKEY = KEY + '.x', GKEY = KEY + '.gift';
+        const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
+        const read = () => json(KEY, {});
+        const extras = () => json(XKEY, {});
+        const pid = key => parseInt(key, 10);
+        const write = c => {
+            localStorage.setItem(KEY, JSON.stringify(c));
+            const x = extras(); Object.keys(x).forEach(k => { if (!(k in c)) delete x[k]; }); localStorage.setItem(XKEY, JSON.stringify(x));
+            if (!Object.keys(c).length) localStorage.removeItem(GKEY);
+            badge();
+        };
         const count = () => Object.values(read()).reduce((s, q) => s + (+q || 0), 0);
+        const ofProduct = (c, id) => Object.entries(c).filter(([k]) => pid(k) === +id).reduce((s, [, q]) => s + (+q || 0), 0);
+        function lineKey(id, e) {
+            if (!e || (!e.mods?.length && !e.note)) return String(id);
+            let h = 5381; for (const ch of JSON.stringify([[...e.mods || []].sort((a, b) => a - b), e.note || ''])) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+            return id + '~' + h.toString(36);
+        }
         function badge() {
             const n = count();
             document.querySelectorAll('[data-cart-count]').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); });
         }
-        function add(id, qty = 1, stock = null) {
-            const c = read(), next = (c[id] || 0) + qty;
-            if (stock !== null && next > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
-            c[id] = next; write(c); toast(__('أُضيف إلى السلة')); return true;
+        // extra = {mods: [أرقام الخيارات], note, label: نص الخيارات, plus: زيادة السعر للوحدة}
+        function add(id, qty = 1, stock = null, extra = null) {
+            const c = read(), key = lineKey(id, extra);
+            if (stock !== null && ofProduct(c, id) + qty > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
+            if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0}; localStorage.setItem(XKEY, JSON.stringify(x)); }
+            c[key] = (c[key] || 0) + qty; write(c); toast(__('أُضيف إلى السلة')); return true;
         }
-        function set(id, qty) { const c = read(); if (qty > 0) c[id] = qty; else delete c[id]; write(c); }
+        function set(key, qty) { const c = read(); if (qty > 0) c[key] = qty; else delete c[key]; write(c); }
+        // أسطر السلة بتفاصيلها، وجسم الطلب للخادم
+        const lines = () => { const x = extras(); return Object.entries(read()).map(([key, q]) => ({key, id: pid(key), qty: +q, mods: [], note: '', label: '', plus: 0, ...(x[key] || {})})); };
+        const items = () => lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods} : {}), ...(l.note ? {note: l.note} : {})}));
+        const gift = g => { if (g === undefined) return json(GKEY, null); g ? localStorage.setItem(GKEY, JSON.stringify(g)) : localStorage.removeItem(GKEY); };
         let t = null;
         function toast(text) {
             const el = document.getElementById('storeToast');
@@ -325,7 +346,7 @@
             if (b) { e.preventDefault(); add(+b.dataset.add, 1, b.dataset.stock === '' || b.dataset.stock === undefined ? null : +b.dataset.stock); }
         });
         badge();
-        return {read, write, add, set, count, badge, clear: () => { localStorage.removeItem(KEY); badge(); }, toast};
+        return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
     })();
 
     // المفضلة (TAS-2776): للعميل في حسابه، وللزائر على جهازه ثم تُدمج في حسابه عند الدخول. الأزرار [data-fav=<معرّف الصنف>]

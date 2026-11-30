@@ -330,7 +330,9 @@ class SaleService
             // قائمة الأسعار (جملة/شركات) تغيّر السعر الرسمي؛ السعر اليدوي (أو المثبّت من عرض سعر) يبقى كما هو
             $listed = ! $manual && $list ? $list->priceFor($product, $unit, $qty, $base) : null;
             // الإضافات (الحجم، جبن إضافي…) تزيد سعر الوحدة الرسمي، والسعر اليدوي هو السعر النهائي للسطر
-            $mods = Modifiers::resolve($product, array_key_exists('modifiers', $item) ? (array) ($item['modifiers'] ?? []) : null);
+            // طلب المتجر يحمل نسخة خياراته وقت الطلب (modifier_lines)، فتُنقل إلى الفاتورة كما هي ولو تغيّر إعداد الخيارات بعده
+            $mods = isset($item['modifier_lines']) ? array_values((array) $item['modifier_lines'])
+                : Modifiers::resolve($product, array_key_exists('modifiers', $item) ? (array) ($item['modifiers'] ?? []) : null);
             $extra = Modifiers::extra($mods);
             $price = $manual ? (float) $item['price'] : ($listed['price'] ?? $base) + $extra;
             $listId = $listed ? $list->id : ($manual && ! empty($item['price_list_id']) ? (int) $item['price_list_id'] : null);

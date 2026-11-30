@@ -98,6 +98,8 @@
                                             @if ($url)<a href="{{ $url }}" class="font-semibold leading-6 hover:underline">{{ $p->parent?->label() ?? $p->label() }}</a>@else<span class="font-semibold leading-6">{{ $i->name }}</span>@endif
                                             @if ($p?->parent_id)<div class="text-sm text-slate-500">{{ $p->variantLabel() }}</div>@endif
                                             <div class="mt-0.5 text-xs text-slate-500">{{ $q($i->quantity) }} {{ $i->unit_name }} × <span class="tabular-nums">{{ $f((float) $i->line_total / max(0.001, (float) $i->quantity)) }}</span>@if ($p?->sku) · <bdi dir="ltr">{{ $p->sku }}</bdi>@endif</div>
+                                            @if ($i->modifiers)<div class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">+ {{ $i->modifiersText() }}</div>@endif
+                                            @if ($i->note)<div class="mt-0.5 text-xs text-slate-500">{{ __('ملاحظتك:') }} {{ $i->note }}</div>@endif
                                             @if ($i->promotion_name)<div class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</div>@endif
                                         </div>
                                         <div class="shrink-0 text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</div>
@@ -144,6 +146,15 @@
                             <li class="flex gap-3"><span class="w-24 shrink-0 text-xs tabular-nums text-slate-500" dir="ltr">{{ filled($e['at'] ?? null) ? \Illuminate\Support\Carbon::parse($e['at'])->timezone($tz)->format('m-d H:i') : '' }}</span><span>{{ $e['text'] }}@if (! empty($e['city'])) <span class="text-slate-500">— {{ $e['city'] }}</span>@endif</span></li>
                         @endforeach
                     </ol>
+                </section>
+            @endif
+
+            @if ($order->gift)
+                <section class="card" data-track-gift>
+                    <h2 class="mb-2 font-bold">🎁 {{ __('طلبك هدية') }}</h2>
+                    <div class="text-sm">{{ __('إلى:') }} <b>{{ $order->gift['name'] }}</b>@if (! empty($order->gift['phone'])) · <bdi dir="ltr">{{ $order->gift['phone'] }}</bdi>@endif</div>
+                    @if (! empty($order->gift['message']))<div class="mt-2 whitespace-pre-line rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">«{{ $order->gift['message'] }}»</div>@endif
+                    @if (! empty($order->gift['hide_price']))<div class="mt-2 text-xs text-slate-500">{{ __('لن يظهر السعر للمستلم.') }}</div>@endif
                 </section>
             @endif
 

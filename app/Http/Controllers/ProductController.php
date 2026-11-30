@@ -74,7 +74,7 @@ class ProductController extends Controller
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
-        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem'])
+        $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
@@ -116,7 +116,8 @@ class ProductController extends Controller
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
-            'storeOn' => Addons::on($est, 'online_store'),
+            'storeOn' => $storeOn = Addons::on($est, 'online_store'),
+            'modifierGroups' => $storeOn ? \App\Models\ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
@@ -158,6 +159,7 @@ class ProductController extends Controller
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
             $this->syncWholesale($request, $product, $data);
+            $this->syncModifierGroups($request, $product, $data);
             // الكمية الافتتاحية عند الإنشاء: رصيد أول في الموقع المختار بتكلفة الصنف (قيد «رصيد افتتاحي»)
             $qty = (float) ($data['opening_qty'] ?? 0);
             if ($qty > 0 && $product->type === 'stock' && ! $product->track_batches && ! $product->track_serials && ! $request->boolean('with_variants')) {
@@ -226,6 +228,7 @@ class ProductController extends Controller
         DB::transaction(function () use ($request, $data, $product) {
             $product->update($this->attributes($request, $data, $product));
             $this->syncWholesale($request, $product, $data);
+            $this->syncModifierGroups($request, $product, $data);
             if ($product->has_variants) {
                 app(VariantService::class)->syncFromParent($product);
 
@@ -437,6 +440,10 @@ class ProductController extends Controller
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'specs' => ['nullable', 'string', 'max:6000'],
+            'store_note' => ['nullable', 'boolean'],
+            'store_gift' => ['nullable', 'boolean'],
+            'modifier_groups' => ['nullable', 'array', 'max:30'],
+            'modifier_groups.*' => ['integer'],
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
@@ -500,6 +507,19 @@ class ProductController extends Controller
         ]);
     }
 
+    /** مجموعات الخيارات من قسم «المتجر الإلكتروني» في النافذة (TAS-2786): للصنف، ولكل متغيراته إن كان صنفًا بمتغيرات */
+    private function syncModifierGroups(Request $request, Product $product, array $data): void
+    {
+        if (! $request->has('store_form')) {
+            return;
+        }
+        $ids = \App\Models\ModifierGroup::where('establishment_id', $product->establishment_id)->whereIn('id', array_map('intval', $data['modifier_groups'] ?? []))->pluck('id')->all();
+        $targets = $product->has_variants ? Product::where('parent_id', $product->id)->get()->push($product) : collect([$product]);
+        foreach ($targets as $t) {
+            $t->modifierGroups()->sync($ids);
+        }
+    }
+
     private function syncWholesale(Request $request, Product $product, array $data): void
     {
         if ($request->has('wholesale_price')) {
@@ -513,10 +533,10 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'store_note', 'store_gift', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
             ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
-            ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null)] : []),
+            ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),

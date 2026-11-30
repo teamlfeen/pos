@@ -63,6 +63,16 @@
                 </div>
                 @endif
                 <div class="mt-3"><label class="label" for="c-notes">{{ __('ملاحظات (اختياري)') }}</label><input id="c-notes" name="notes" class="input" maxlength="500" placeholder="{{ __('مثال: تغليف هدية') }}"></div>
+                {{-- «أرسل كهدية» من صفحة المنتج (TAS-2786): المستلم وجواله ورسالته، ويُلغى من هنا --}}
+                <div id="giftBox" class="mt-4 hidden rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-gift>
+                    <div class="mb-2 flex items-center justify-between gap-2"><b class="text-sm">🎁 {{ __('هذا الطلب هدية') }}</b><button type="button" class="text-xs text-slate-500 underline" id="giftOff">{{ __('ليس هدية') }}</button></div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="g-name">{{ __('اسم المستلم') }}</label><input id="g-name" class="input" maxlength="120" autocomplete="off"></div>
+                        <div><label class="label" for="g-phone">{{ __('جوال المستلم') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="g-phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" maxlength="20" autocomplete="off"></div>
+                        <div class="sm:col-span-2"><label class="label" for="g-msg">{{ __('رسالة الإهداء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea id="g-msg" class="input" rows="2" maxlength="300"></textarea></div>
+                        <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" id="g-hide" class="rounded"> {{ __('إخفاء السعر عن المستلم') }}</label>
+                    </div>
+                </div>
             </section>
 
             <section class="card" data-step="payment">
@@ -133,7 +143,15 @@ const CO = (() => {
     if ($('c-code') && promo) $('c-code').value = promo;
     const cart = () => Cart.read();
     // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب وبالبريد
-    const DIGITAL = (() => { const ids = Object.keys(cart()); return ids.length > 0 && ids.every(id => products.find(p => p.id === +id)?.digital); })();
+    const DIGITAL = (() => { const rows = Cart.lines(); return rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.digital); })();
+    // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
+    const GIFT = Cart.gift(), APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
+    if (GIFT && $('giftBox')) {
+        $('giftBox').classList.remove('hidden'); $('g-name').value = GIFT.name || ''; $('g-phone').value = GIFT.phone || ''; $('g-msg').value = GIFT.message || ''; $('g-hide').checked = !!GIFT.hide_price;
+        $('g-name').required = true;
+        $('giftOff').onclick = () => { Cart.gift(null); $('giftBox').classList.add('hidden'); $('g-name').required = false; };
+    }
+    if (APPLE) { const card = document.querySelector('[name=payment][value=card]'); if (card) card.checked = true; }
     const fulfilment = () => DIGITAL ? 'digital' : (document.querySelector('[name=fulfilment]:checked')?.value || 'pickup');
     if (DIGITAL) {
         const sec = document.querySelector('[data-step=fulfilment]');
@@ -144,13 +162,13 @@ const CO = (() => {
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
 
     function render() {
-        const c = cart(), ids = Object.keys(c).filter(id => products.some(p => p.id === +id));
-        $('lines').innerHTML = ids.map(id => {
-            const p = products.find(x => x.id === +id), l = quote?.lines.find(x => x.product_id === +id);
-            return `<div class="flex items-center gap-2 py-2 text-sm">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain ring-1 ring-slate-200 dark:ring-slate-700">` : ''}<div class="min-w-0 flex-1"><div class="truncate font-medium">${esc(p.group || p.name)}</div><div class="text-xs text-slate-500 tabular-nums">${p.variant ? esc(p.variant) + ' · ' : ''}× ${c[id]}</div>${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)}</div>` : ''}</div><div class="font-semibold tabular-nums">${money(l ? l.total : p.price * c[id])}</div></div>`;
+        const c = cart(), rows = Cart.lines().filter(r => products.some(p => p.id === r.id)), ids = rows.map(r => r.key);
+        $('lines').innerHTML = rows.map(r => {
+            const p = products.find(x => x.id === r.id), l = quote?.lines.find(x => x.key === r.key);
+            return `<div class="flex items-center gap-2 py-2 text-sm">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-white object-contain ring-1 ring-slate-200 dark:ring-slate-700">` : ''}<div class="min-w-0 flex-1"><div class="truncate font-medium">${esc(p.group || p.name)}</div><div class="text-xs text-slate-500 tabular-nums">${p.variant ? esc(p.variant) + ' · ' : ''}× ${r.qty}</div>${r.label ? `<div class="truncate text-xs text-slate-500">+ ${esc(r.label)}</div>` : ''}${r.note ? `<div class="truncate text-xs text-slate-500">${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)}</div>` : ''}</div><div class="font-semibold tabular-nums">${money(l ? l.total : (p.price + r.plus) * r.qty)}</div></div>`;
         }).join('');
         $('noLines').classList.toggle('hidden', ids.length > 0);
-        const local = ids.reduce((s, id) => s + products.find(p => p.id === +id).price * c[id], 0);
+        const local = rows.reduce((s, r) => s + (products.find(p => p.id === r.id).price + r.plus) * r.qty, 0);
         const sub = quote ? quote.subtotal : local, total = quote ? quote.total : local, save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
         $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(total);
         document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
@@ -159,7 +177,7 @@ const CO = (() => {
         // فرع الاستلام وتغطيته لأصناف السلة المخزنية
         if (pickup) {
             $('pickBox').classList.toggle('hidden', del || !quote?.pickup?.length);
-            if (quote) pk = pickup.update({list: quote.pickup || [], need: Object.fromEntries(ids.filter(id => products.find(p => p.id === +id).stock !== null).map(id => [id, c[id]]))});
+            if (quote) pk = pickup.update({list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id).stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
         }
         $('tDelRow').classList.toggle('hidden', !del); $('tDelRow').classList.toggle('flex', del);
         $('tDel').textContent = needZone ? __('اختر المنطقة') : quote && quote.delivery > 0 ? money(quote.delivery) : __('مجاني');
@@ -178,7 +196,7 @@ const CO = (() => {
         if (!Object.keys(c).length) return;
         timer = setTimeout(async () => {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()},
-                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, promo_code: promo, items: Object.entries(c).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
+                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, promo_code: promo, items: Cart.items()})}).catch(() => null);
             if (res?.ok) { quote = await res.json(); render(); }
         }, 200);
     }
@@ -254,7 +272,9 @@ const CO = (() => {
             body.split = !pk.ok && !!document.querySelector('#pickupRow [name=split]')?.checked;
             if (!pk.ok && !body.split) { $('err').textContent = __('فرع الاستلام لا يغطي طلبك كله: اختر فرعًا آخر، أو وافق على تجهيز طلبك من أكثر من فرع.'); $('err').classList.remove('hidden'); $('pickupRow').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
         }
-        body.items = Object.entries(cart()).map(([id, q]) => ({product_id: +id, quantity: q}));
+        body.items = Cart.items();
+        if (GIFT && !$('giftBox').classList.contains('hidden')) body.gift = {name: $('g-name').value.trim(), phone: $('g-phone').value.trim() || null, message: $('g-msg').value.trim() || null, hide_price: $('g-hide').checked};
+        if (APPLE && body.payment === 'card') body.brand = 'applepay';
         if (quote?.code?.ok) body.promo_code = promo;
         btn.disabled = true; btn.textContent = __('جارٍ الإرسال…'); $('err').classList.add('hidden');
         try {
@@ -264,7 +284,7 @@ const CO = (() => {
             if (!res.ok) throw new Error(res.status === 429 ? __('طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.') : res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذر إرسال الطلب.'));
             const prev = (() => { try { return JSON.parse(localStorage.getItem(ME) || '{}'); } catch { return {}; } })();
             localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', zone_id: body.zone_id || '', addr: body.addr || prev.addr || null}));
-            Cart.clear(); sessionStorage.removeItem(PROMO);
+            Cart.clear(); sessionStorage.removeItem(PROMO); sessionStorage.removeItem('store.applepay.' + @json($store->slug));
             location.href = data.url;
         } catch (err) {
             $('err').textContent = err.message || __('تعذر الاتصال — تحقق من الإنترنت.'); $('err').classList.remove('hidden');

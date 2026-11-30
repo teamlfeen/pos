@@ -7,6 +7,7 @@ use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
 use App\Models\DigitalDelivery;
 use App\Services\DigitalGoods;
@@ -40,6 +41,12 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 /** المتجر الإلكتروني العام: الرئيسية والأصناف وصفحة المنتج والسلة وإتمام الطلب وطلباتي وتتبع الطلب */
 class StorefrontController extends Controller
 {
+    /** سطر السلة: خيارات المنتج وخدماته الإضافية، وملاحظة العميل، ومفتاح السطر في سلة الجهاز (TAS-2786) */
+    private const LINE_RULES = [
+        'items.*.modifiers' => ['nullable', 'array', 'max:40'], 'items.*.modifiers.*' => ['integer'],
+        'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.key' => ['nullable', 'string', 'max:120'],
+    ];
+
     public function __construct(private readonly OnlineOrderService $orders) {}
 
     /** الرئيسية: أقسام يرتبها التاجر (إعلان، بنرات، تصنيفات، مميزة، الأكثر مبيعًا، الجديد، الكل) */
@@ -102,7 +109,7 @@ class StorefrontController extends Controller
         }
         $variants = $variants->map(fn ($p) => $p + ['offer' => $offers[$p['id']] ?? null])->values();
         $selected = $variants->firstWhere('id', $selected['id']);
-        $models = Product::whereIn('id', $variants->pluck('id'))->get()->keyBy('id');
+        $models = Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id');
         $source = $head->has_variants ? $head : $model;
         $tiles = $this->tiles($products);
         $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
@@ -114,6 +121,8 @@ class StorefrontController extends Controller
             'selected' => $selected,
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]),
             'specs' => $this->specs($source, $models[$selected['id']]),
+            'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             'similar' => $tiles->where('cat', $selected['cat'])->reject(fn ($t) => $t['key'] === $key)->take(8)->values(),
         ]);
@@ -329,7 +338,7 @@ class StorefrontController extends Controller
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES, 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }
@@ -341,7 +350,9 @@ class StorefrontController extends Controller
         $zone = $fulfilment === 'delivery' && ! $carrier ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
         $zoned = $fulfilment === 'delivery' && ! $carrier && $store->activeZones()->exists();
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', array_column($data['items'], 'product_id'))->pluck('id')->all();
-        $items = array_values(array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true)));
+        // الخيارات المرسلة تُتحقق وتُسعَّر، والسطر بلا خيارات لا يُفرض عليه حدها الأدنى هنا (يُفرض عند الطلب)
+        $items = array_values(array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null, 'key' => $i['key'] ?? null]),
+            array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true))));
         if (! $items) {
             return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone, 'code' => null]);
         }
@@ -355,7 +366,8 @@ class StorefrontController extends Controller
         $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
 
         return response()->json([
-            'lines' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount']], $lines),
+            'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
+                'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
             'min_order' => $store->minOrderFor($zone),
             'free_over' => $carrier ? ($carrier->free_over !== null ? (float) $carrier->free_over : null) : ($zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null)),
@@ -396,6 +408,12 @@ class StorefrontController extends Controller
             'items' => ['required', 'array', 'min:1', 'max:'.OnlineOrderService::MAX_LINES],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'],
+            ...self::LINE_RULES,
+            'gift' => ['nullable', 'array'],
+            'gift.name' => ['nullable', 'string', 'max:120'],
+            'gift.phone' => ['nullable', 'string', 'max:20'],
+            'gift.message' => ['nullable', 'string', 'max:300'],
+            'gift.hide_price' => ['nullable', 'boolean'],
             'promo_code' => ['nullable', 'string', 'max:40'],
             'pickup_branch_id' => ['nullable', 'integer'],
             'split' => ['nullable', 'boolean'],
@@ -505,7 +523,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,created_at', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
@@ -528,6 +546,8 @@ class StorefrontController extends Controller
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'digital' => $p->isDigital(),
+                // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
+                'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()),
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
     }
@@ -554,7 +574,7 @@ class StorefrontController extends Controller
             return [
                 'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
-                'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] ? null : $first['id'],
+                'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
                 'cat' => $first['cat'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
             ];
@@ -571,9 +591,29 @@ class StorefrontController extends Controller
             ->pluck('invoice_items.product_id')->map(fn ($id) => (int) $id)->all();
     }
 
-    /** جدول المواصفات: الماركة والرمز والوحدة، ثم ما كتبه التاجر */
+    /**
+     * خيارات المنتج وخدماته الإضافية في صفحته (TAS-2786): مجموعات إضافات الصنف بحدها الأدنى والأعلى،
+     * وسعر كل خيار شاملًا الضريبة كما يُعرض سعر المنتج (0 = مجانًا).
+     */
+    private function optionGroups(OnlineStore $store, Product $product): array
+    {
+        $est = $store->establishment;
+        $vat = Tax::forSale($product, $est)['vat_rate'];
+
+        return $product->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
+            'id' => $g->id, 'name' => app()->getLocale() === 'en' && $g->name_en ? $g->name_en : $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
+            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default,
+                'price' => (float) $o->price > 0 ? Pricing::line(1, (float) $o->price, 0, $vat, (bool) $est->prices_include_vat)['line_total'] : 0.0])->values()->all(),
+        ])->values()->all();
+    }
+
+    /** جدول المواصفات: ما كتبه التاجر والماركة والضمان والسعرات مع الرمز والوحدة، ولا يظهر إن لم يكتب التاجر شيئًا من ذلك (TAS-2786) */
     private function specs(Product $head, Product $selected): array
     {
+        $written = (array) ($selected->specs ?: $head->specs ?: []);
+        if (! $written && ! $head->brand?->name && ! $head->warranty_months && ! $head->calories) {
+            return [];
+        }
         $rows = array_filter([
             __('الماركة') => $head->brand?->name,
             __('رمز المنتج') => $selected->sku,
@@ -581,7 +621,7 @@ class StorefrontController extends Controller
             __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,
             __('السعرات الحرارية') => $head->calories ? $head->calories.' '.__('سعرة') : null,
         ]);
-        foreach ((array) ($selected->specs ?: $head->specs ?: []) as $s) {
+        foreach ($written as $s) {
             $rows[$s['label']] = $s['value'];
         }
 

@@ -42,7 +42,7 @@
                     <tbody>
                     @foreach ($order->items as $i)
                         <tr>
-                            <td>{{ $i->name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $i->product?->sku }}</div>@if ($i->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</div>@endif</td>
+                            <td>{{ $i->name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $i->product?->sku }}</div>@if ($i->modifiers)<div class="text-xs text-slate-600 dark:text-slate-300" data-item-mods>+ {{ $i->modifiersText() }}</div>@endif @if ($i->note)<div class="mt-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200" data-item-note>✎ {{ $i->note }}</div>@endif @if ($i->promotion_name)<div class="text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</div>@endif</td>
                             <td class="text-end tabular-nums">{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} {{ $i->unit_name }}</td>
                             <td class="text-end tabular-nums">{{ $f($i->price) }}</td>
                             <td class="text-end tabular-nums text-slate-500">{{ (float) $i->discount ? $f($i->discount) : '—' }}</td>
@@ -57,6 +57,15 @@
                         <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
                     </tfoot>
                 </table>
+                @if ($order->gift)
+                    {{-- «أرسل كهدية» (TAS-2786): المستلم ورسالة الإهداء، وإخفاء السعر يعني ألا تُرفق الفاتورة بالهدية --}}
+                    <div class="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-order-gift>
+                        <div class="mb-1 font-semibold">🎁 {{ __('الطلب هدية') }}</div>
+                        <div>{{ __('المستلم:') }} <b>{{ $order->gift['name'] }}</b>@if (! empty($order->gift['phone'])) · <a href="tel:{{ $order->gift['phone'] }}" dir="ltr" class="underline">{{ $order->gift['phone'] }}</a>@endif</div>
+                        @if (! empty($order->gift['message']))<div class="mt-1 whitespace-pre-line rounded-lg bg-slate-50 px-2 py-1.5 dark:bg-slate-800/60">«{{ $order->gift['message'] }}»</div>@endif
+                        @if (! empty($order->gift['hide_price']))<div class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">{{ __('أخفِ السعر: لا تُرفق الفاتورة مع الهدية.') }}</div>@endif
+                    </div>
+                @endif
                 @if ($order->customer_notes)
                     {{-- ملاحظات العميل بعد الطلب من صفحة طلبه (سياسة المتجر customer_notes) --}}
                     <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40" data-customer-notes>

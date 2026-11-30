@@ -48,40 +48,42 @@
 
     // أصناف انحذفت أو نقص مخزونها منذ آخر زيارة
     const cart = Cart.read();
-    Object.keys(cart).forEach(id => { const p = products.find(x => x.id === +id); if (!p) delete cart[id]; else if (p.stock !== null) cart[id] = Math.min(cart[id], p.stock); if (!(cart[id] > 0)) delete cart[id]; });
+    Object.keys(cart).forEach(k => { const p = products.find(x => x.id === Cart.pid(k)); if (!p) delete cart[k]; else if (p.stock !== null) cart[k] = Math.min(cart[k], Math.max(0, p.stock - (Cart.ofProduct(cart, p.id) - cart[k]))); if (!(cart[k] > 0)) delete cart[k]; });
     Cart.write(cart);
 
     function render() {
-        const c = Cart.read(), ids = Object.keys(c);
+        const c = Cart.read(), rows = Cart.lines(), ids = rows.map(r => r.key);
         $('emptyCart').classList.toggle('hidden', ids.length > 0); $('cartBody').classList.toggle('hidden', !ids.length);
-        $('lines').innerHTML = ids.map(id => {
-            const p = products.find(x => x.id === +id), l = quote?.lines.find(x => x.product_id === +id), q = c[id];
-            return `<div class="flex gap-3 p-4" data-line="${id}">
+        $('lines').innerHTML = rows.map(r => {
+            const id = r.key, p = products.find(x => x.id === r.id), l = quote?.lines.find(x => x.key === id), q = r.qty, unit = p.price + r.plus, full = Cart.ofProduct(c, p.id) >= p.stock;
+            return `<div class="flex gap-3 p-4" data-line="${esc(id)}">
                 <a href="${esc(p.url)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:ring-slate-700">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="h-full w-full object-contain p-1">` : ''}</a>
                 <div class="flex min-w-0 flex-1 flex-col">
                     <div class="flex items-start gap-2">
                         <div class="min-w-0 flex-1">
                             <a href="${esc(p.url)}" class="line-clamp-2 font-medium hover:underline">${esc(p.group || p.name)}</a>
                             ${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}
-                            <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ${CUR} ${__('للوحدة')}</div>
+                            ${r.label ? `<div class="text-xs text-slate-600 dark:text-slate-300" data-line-mods>+ ${esc(r.label)}</div>` : ''}
+                            ${r.note ? `<div class="mt-0.5 line-clamp-2 text-xs text-slate-500" data-line-note>${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}
+                            <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(unit)} ${CUR} ${__('للوحدة')}</div>
                             ${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
                         </div>
-                        <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${id}" aria-label="${__('حذف')}" title="${__('حذف')}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
+                        <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${esc(id)}" aria-label="${__('حذف')}" title="${__('حذف')}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
                     </div>
                     <div class="mt-auto flex items-end justify-between gap-3 pt-3">
                         <div>
-                            <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="${__('إنقاص')}">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="${__('زيادة')}" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
-                            ${p.stock !== null && q >= p.stock ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">${__('الكمية المتاحة :n').replace(':n', p.stock)}</div>` : ''}
+                            <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${esc(id)}" data-v="-1" aria-label="${__('إنقاص')}">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${esc(id)}" data-v="1" aria-label="${__('زيادة')}" ${p.stock !== null && full ? 'disabled' : ''}>+</button></div>
+                            ${p.stock !== null && full ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">${__('الكمية المتاحة :n').replace(':n', p.stock)}</div>` : ''}
                         </div>
                         <div class="text-end">
-                            ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(p.price * q)}</div>` : ''}
-                            <div class="text-base font-bold tabular-nums">${money(l ? l.total : p.price * q)} <span class="text-xs font-normal text-slate-500">${CUR}</span></div>
+                            ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(unit * q)}</div>` : ''}
+                            <div class="text-base font-bold tabular-nums">${money(l ? l.total : unit * q)} <span class="text-xs font-normal text-slate-500">${CUR}</span></div>
                         </div>
                     </div>
                 </div>
             </div>`;
         }).join('');
-        const sub = quote ? quote.subtotal : ids.reduce((s, id) => s + (products.find(p => p.id === +id)?.price || 0) * c[id], 0);
+        const sub = quote ? quote.subtotal : rows.reduce((s, r) => s + ((products.find(p => p.id === r.id)?.price || 0) + r.plus) * r.qty, 0);
         const save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
         $('tCount').textContent = Cart.count(); $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(sub);
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
@@ -89,7 +91,7 @@
         $('tHint').textContent = short ? __('أقل قيمة للطلب :min — أضف :amount').replace(':min', money(min) + ' ' + CUR).replace(':amount', money(min - sub) + ' ' + CUR) : ''; $('tHint').classList.toggle('hidden', !short);
         $('goCheckout').classList.toggle('pointer-events-none', short); $('goCheckout').classList.toggle('opacity-50', short); $('goCheckout').setAttribute('aria-disabled', short);
         // فرع الاستلام: يغطي أصناف السلة المخزنية بكمياتها؟
-        if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(Object.entries(c).filter(([id]) => products.find(p => p.id === +id)?.stock !== null))});
+        if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id)?.stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
         const m = $('codeMsg'), cm = quote?.code;
         if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
     }
@@ -99,7 +101,7 @@
         if (!Object.keys(c).length) return;
         timer = setTimeout(async () => {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
-                body: JSON.stringify({fulfilment: 'pickup', promo_code: promo, items: Object.entries(c).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
+                body: JSON.stringify({fulfilment: 'pickup', promo_code: promo, items: Cart.items()})}).catch(() => null);
             if (res?.ok) { quote = await res.json(); if (quote.code && !quote.code.ok) sessionStorage.removeItem(PROMO); render(); }
         }, 200);
     }

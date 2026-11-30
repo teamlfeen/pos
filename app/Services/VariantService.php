@@ -65,12 +65,14 @@ class VariantService
 
                 continue;
             }
-            Product::create($this->inherited($parent) + [
+            $child = Product::create($this->inherited($parent) + [
                 'parent_id' => $parent->id, 'variant_values' => $values, 'variant_sort' => $i,
                 'name' => $parent->name.' — '.implode(' / ', $values),
                 'sku' => $this->nextSku($parent, ++$n),
                 'price' => $parent->price, 'cost' => $parent->cost ?? 0, 'is_active' => true,
             ]);
+            // المتغير الجديد يأخذ مجموعات خيارات القالب (TAS-2786)
+            $child->modifierGroups()->sync(DB::table('product_modifier_group')->where('product_id', $parent->id)->pluck('modifier_group_id')->all());
             $created++;
         }
         foreach ($existing as $child) {

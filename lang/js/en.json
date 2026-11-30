@@ -937,5 +937,17 @@
     "إلغاء المنتجات المختارة من طلبك؟": "Cancel the selected items from your order?",
     "إلغاء بعض المنتجات": "Cancel some items",
     "لا يوجد بعد": "None yet",
-    "الحد 10 روابط في المجموعة.": "A group can have up to 10 links."
+    "الحد 10 روابط في المجموعة.": "A group can have up to 10 links.",
+    "إجباري": "Required",
+    "إجباري (:n على الأقل)": "Required (at least :n)",
+    "اختر «:group».": "Choose “:group”.",
+    "اختر ما يناسبك": "Choose what suits you",
+    "اختر واحدًا": "Choose one",
+    "اقرأ المزيد": "Read more",
+    "اكتب اسم المستلم.": "Enter the recipient’s name.",
+    "حتى :n": "Up to :n",
+    "عرض أقل": "Show less",
+    "مجانًا": "Free",
+    "ملاحظتك:": "Your note:",
+    "يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).": "The recipient’s mobile must be a Saudi number (05xxxxxxxx)."
 }

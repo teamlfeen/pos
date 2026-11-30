@@ -78,12 +78,17 @@ class OnlineOrderService
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 
+        // السطر = المنتج بخياراته وملاحظته (TAS-2786): المنتج نفسه بخيارات مختلفة سطران، والخيارات تُفرض بحدودها (Modifiers::resolve)
         $items = [];
         foreach ($data['items'] ?? [] as $i) {
             $id = (int) ($i['product_id'] ?? 0);
             $qty = round((float) ($i['quantity'] ?? 0), 3);
+            $mods = array_values(array_unique(array_map('intval', (array) ($i['modifiers'] ?? []))));
+            sort($mods);
+            $note = mb_substr(trim(strip_tags((string) ($i['note'] ?? ''))), 0, 300) ?: null;
+            $key = $id.'|'.implode(',', $mods).'|'.$note;
             if ($id && $qty > 0) {
-                $items[$id] = ['product_id' => $id, 'quantity' => ($items[$id]['quantity'] ?? 0) + $qty];
+                $items[$key] = ['product_id' => $id, 'quantity' => ($items[$key]['quantity'] ?? 0) + $qty, 'modifiers' => $mods, 'note' => $note];
             }
         }
         if (! $items) {
@@ -95,7 +100,7 @@ class OnlineOrderService
         $items = array_values($items);
         // يظهر في المتجر فقط: الأصناف المفعّلة اللي ما هي «أب» لمتغيرات ولا تحتاج دفعة/رقم تسلسلي يحدده العميل
         $sellable = self::catalogQuery($store)->whereIn('id', array_column($items, 'product_id'))->pluck('id')->all();
-        if (count($sellable) !== count($items)) {
+        if (count($sellable) !== count(array_unique(array_column($items, 'product_id')))) {
             throw ValidationException::withMessages(['items' => __('بعض الأصناف لم تعد متاحة — حدّث الصفحة.')]);
         }
 
@@ -120,7 +125,7 @@ class OnlineOrderService
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
@@ -151,6 +156,7 @@ class OnlineOrderService
                 'city' => $carrier ? trim((string) $data['city']) : null,
                 'weight' => $weight,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
+                'gift' => self::gift($data['gift'] ?? null),
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
@@ -158,13 +164,7 @@ class OnlineOrderService
                 'status' => $pay ? 'pending_payment' : 'new',
                 'payment_method' => $pay,
             ]);
-            foreach ($lines as $l) {
-                $order->items()->create([
-                    'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
-                    'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
-                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
-                ]);
-            }
+            $this->saveItems($order, $lines, array_column($items, 'note'));
 
             return $order;
         });
@@ -476,7 +476,7 @@ class OnlineOrderService
                     $removed[] = ['name' => $i->name, 'product_id' => $i->product_id, 'quantity' => $c, 'amount' => round((float) $i->line_total * $c / (float) $i->quantity, 2), 'at' => now()->toIso8601String()];
                 }
                 if (($left = round((float) $i->quantity - $c, 3)) > 0) {
-                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left];
+                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left, 'note' => $i->note] + ($i->modifiers ? ['modifier_lines' => $i->modifiers] : []);
                 }
             }
             if (! $removed) {
@@ -511,13 +511,7 @@ class OnlineOrderService
             Promotions::consume(array_diff($now, $was));
 
             $o->items()->delete();
-            foreach ($lines as $l) {
-                $o->items()->create([
-                    'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
-                    'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
-                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
-                ]);
-            }
+            $this->saveItems($o, $lines, array_column($keep, 'note'));
             $refund = round((float) $o->total - $total, 2);
             $o->forceFill([
                 'subtotal' => $subtotal, 'delivery_fee' => $fee, 'total' => $total, 'weight' => $weight ?? $o->weight,
@@ -646,6 +640,31 @@ class OnlineOrderService
 
     /** صنف خدمة «رسوم التوصيل» للمنشأة (ينشأ أول مرة) */
     /** أصناف السلة كلها رقمية؟ */
+    /** أسطر الطلب من أسطر التسعير: نسخة الخيارات وقت الطلب وملاحظة العميل على كل سطر (بترتيب الأسطر نفسه) */
+    private function saveItems(OnlineOrder $order, array $lines, array $notes): void
+    {
+        foreach (array_values($lines) as $n => $l) {
+            $order->items()->create([
+                'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
+                'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
+                'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
+                'modifiers' => $l['modifiers'] ?: null, 'note' => $notes[$n] ?? null,
+            ]);
+        }
+    }
+
+    /** «أرسل كهدية» (TAS-2786): اسم المستلم وجواله ورسالة اختيارية، أو null إن لم يُطلب */
+    public static function gift(?array $gift): ?array
+    {
+        $name = trim(strip_tags((string) ($gift['name'] ?? '')));
+        if ($name === '') {
+            return null;
+        }
+        $phone = filled($gift['phone'] ?? null) ? (self::phone((string) $gift['phone']) ?? throw ValidationException::withMessages(['gift.phone' => __('يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).')])) : null;
+
+        return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])], fn ($v) => $v !== null && $v !== false);
+    }
+
     public static function allDigital(int $establishmentId, array $items): bool
     {
         $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));

@@ -1432,6 +1432,17 @@ class DatabaseSeeder extends Seeder
         $place('عبدالله المطيري', '0547771122', 'delivery', [[5, 2]], $address + ['notes' => 'اتصل قبل الوصول']);
         $place('خالد الغامدي', '0501234987', 'pickup', [[1, 1], [2, 1], [3, 1]]);
         $svc->cancel($place('منى الحربي', '0596665544', 'pickup', [[3, 1]]), 'طلبت بالغلط');
+        // صفحة المنتج (TAS-2786): وصف منسّق، وخيارات التغليف (اختيار واحد) وخدمات إضافية (متعدد، منها المجاني)، والملاحظة والإهداء، وطلب هدية بها
+        $gift = Product::find($ids[0]);
+        $gift->update(['store_note' => true, 'store_gift' => true, 'description' => trim($gift->description ?? '') !== '' ? $gift->description : "منتج **مختار بعناية** من أفضل المصادر، يصلك بحالة ممتازة ومغلفًا بإحكام.\n\n# المميزات\n- جودة عالية تدوم\n- مناسب للاستخدام اليومي وللإهداء\n- يُحفظ في مكان جاف بعيدًا عن الشمس\n\nللاستفسار عن الكميات الكبيرة تواصل معنا عبر واتساب."]);
+        $wrap = ModifierGroup::create(['establishment_id' => $est->id, 'name' => 'التغليف', 'name_en' => 'Wrapping', 'min_select' => 0, 'max_select' => 1, 'sort' => 20]);
+        $wrap->options()->createMany([['name' => 'تغليف هدية', 'name_en' => 'Gift wrap', 'price' => 10, 'sort' => 1], ['name' => 'تغليف فاخر بصندوق', 'name_en' => 'Luxury box', 'price' => 25, 'sort' => 2]]);
+        $more = ModifierGroup::create(['establishment_id' => $est->id, 'name' => 'خدمات إضافية', 'name_en' => 'Add-on services', 'min_select' => 0, 'max_select' => 2, 'sort' => 21]);
+        $more->options()->createMany([['name' => 'بطاقة إهداء مكتوبة', 'name_en' => 'Written gift card', 'price' => 5, 'sort' => 1], ['name' => 'شريطة ملونة', 'name_en' => 'Coloured ribbon', 'price' => 0, 'sort' => 2], ['name' => 'باقة ورد صغيرة', 'name_en' => 'Small bouquet', 'price' => 35, 'sort' => 3]]);
+        $gift->modifierGroups()->sync([$wrap->id, $more->id]);
+        $svc->place($store, ['name' => 'هيا السبيعي', 'phone' => '0552227788', 'fulfilment' => 'pickup', 'items' => [['product_id' => $gift->id, 'quantity' => 1,
+            'modifiers' => [$wrap->options[1]->id, $more->options[0]->id, $more->options[1]->id], 'note' => 'اكتبوا على البطاقة: مبروك التخرج']],
+            'gift' => ['name' => 'نورة', 'phone' => '0558889900', 'message' => 'مبروك التخرج يا نورة، فخورون بك', 'hide_price' => true]]);
         // تحصيل المندوب من شركة الأفق (نقد في عهدته لين يسلّمه للكاشير)
         if ($company = Party::where('establishment_id', $est->id)->where('balance', '>', 300)->where('kind', 'company')->orderBy('id')->first()) {
             $col = app(CustomerCollection::class);

@@ -13,7 +13,13 @@ class OnlineOrderItem extends Model
 
     protected function casts(): array
     {
-        return ['quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'price' => 'decimal:2', 'discount' => 'decimal:2', 'line_total' => 'decimal:2'];
+        return ['quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'price' => 'decimal:2', 'discount' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers' => 'array'];
+    }
+
+    /** نص الخيارات والخدمات الإضافية تحت اسم المنتج: «تغليف فاخر، بطاقة إهداء» */
+    public function modifiersText(): string
+    {
+        return \App\Services\Modifiers::text($this->modifiers);
     }
 
     public function order(): BelongsTo
