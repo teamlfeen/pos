@@ -68,13 +68,21 @@ class StoreCustomers
     }
 
     /** عميل جديد بعد التحقق من جواله: يُنشأ باسمه */
-    public static function register(OnlineStore $store, string $name): Party
+    public static function register(OnlineStore $store, string $name, ?string $email = null): Party
     {
         $phone = session(self::key($store->establishment_id, 'verified')) ?? throw ValidationException::withMessages(['name' => __('انتهت الجلسة — أعد إدخال رقم الجوال.')]);
+        $email = $email ? strtolower(trim($email)) : null;
+        $existing = self::customerByPhone($store->establishment_id, $phone);
+        // العميل الموجود بالجوال يأخذ البريد إن لم يكن له بريد
+        if ($existing) {
+            $email && ! $existing->email && $existing->update(['email' => $email]);
 
-        return self::customerByPhone($store->establishment_id, $phone) ?? Party::create([
+            return $existing;
+        }
+
+        return Party::create([
             'establishment_id' => $store->establishment_id, 'kind' => 'individual', 'is_customer' => true,
-            'name' => trim($name), 'phone' => $phone, 'notes' => 'من المتجر الإلكتروني',
+            'name' => trim($name), 'phone' => $phone, 'email' => $email, 'notes' => 'من المتجر الإلكتروني',
         ]);
     }
 

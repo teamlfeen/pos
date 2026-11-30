@@ -22,8 +22,9 @@
                     <button type="button" class="w-full text-center text-sm text-slate-500 disabled:opacity-50" id="resendBtn" onclick="L.resend()" disabled></button>
                 </form>
                 <form id="stepName" class="mt-6 hidden space-y-3" onsubmit="L.name(event)">
-                    <p class="text-sm">{{ __('أهلًا بك! اكتب اسمك لإكمال إنشاء حسابك.') }}</p>
+                    <p class="text-sm">{{ __('أهلًا بك! اكتب اسمك وبريدك الإلكتروني لإكمال إنشاء حسابك.') }}</p>
                     <div><label class="label" for="l-name">{{ __('الاسم') }}</label><input id="l-name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
+                    <div><label class="label" for="l-email">{{ __('البريد الإلكتروني') }}</label><input id="l-email" type="email" class="input" dir="ltr" required maxlength="190" autocomplete="email" inputmode="email" placeholder="name@example.com"><p class="mt-1 text-xs text-slate-500">{{ __('نرسل إليه الفواتير وحالة الطلب.') }}</p></div>
                     <button class="btn btn-primary w-full !py-3 text-base">{{ __('إنشاء الحساب والمتابعة') }}</button>
                 </form>
                 <div id="err" class="mt-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
@@ -77,7 +78,7 @@ const L = (() => {
         if (data.need_name) { $('stepCode').classList.add('hidden'); $('stepName').classList.remove('hidden'); $('l-name').focus(); return; }
         location.href = NEXT;
     }
-    async function name(e) { e.preventDefault(); if (await post('/name', {name: $('l-name').value})) location.href = NEXT; }
+    async function name(e) { e.preventDefault(); if (await post('/name', {name: $('l-name').value, email: $('l-email').value})) location.href = NEXT; }
     function back() { $('stepCode').classList.add('hidden'); $('stepPhone').classList.remove('hidden'); $('l-phone').focus(); }
     return {send, resend, verify, name, back};
 })();

@@ -52,7 +52,7 @@ class StorefrontProTest extends TestCase
         $code = $this->postJson($this->url('login.code'), ['phone' => $phone])->assertOk()->json('debug_code');
         $res = $this->postJson($this->url('login.verify'), ['phone' => $phone, 'code' => $code])->assertOk();
         if ($res->json('need_name')) {
-            $this->postJson($this->url('login.name'), ['name' => 'سارة'])->assertOk();
+            $this->postJson($this->url('login.name'), ['name' => 'سارة', 'email' => 'sara@example.com'])->assertOk();
         }
     }
 
@@ -144,9 +144,13 @@ class StorefrontProTest extends TestCase
         $code = $this->postJson($this->url('login.code'), ['phone' => '+966 55 111 2233'])->assertOk()->assertJsonPath('phone', '0551112233')->json('debug_code');
         $this->postJson($this->url('login.verify'), ['phone' => '0551112233', 'code' => $code === '1111' ? '2222' : '1111'])->assertStatus(422)->assertJsonValidationErrors('code');
         $this->postJson($this->url('login.verify'), ['phone' => '0551112233', 'code' => $code])->assertOk()->assertJsonPath('need_name', true);
-        $this->postJson($this->url('login.name'), ['name' => 'سارة العتيبي'])->assertOk();
+        // الاسم والبريد مطلوبان عند إنشاء الحساب
+        $this->postJson($this->url('login.name'), ['name' => 'سارة العتيبي'])->assertStatus(422)->assertJsonValidationErrors('email');
+        $this->postJson($this->url('login.name'), ['name' => 'سارة العتيبي', 'email' => 'not-an-email'])->assertStatus(422)->assertJsonValidationErrors('email');
+        $this->postJson($this->url('login.name'), ['name' => 'سارة العتيبي', 'email' => 'Sara@Example.com'])->assertOk();
         $party = Party::where('establishment_id', $this->owner->establishment_id)->where('phone', '0551112233')->firstOrFail();
         $this->assertSame('سارة العتيبي', $party->name);
+        $this->assertSame('sara@example.com', $party->email);
 
         $this->get($this->url('checkout'))->assertOk()->assertSee('سارة العتيبي')->assertSee('تأكيد الطلب');
         $number = $this->order(['name' => 'اسم آخر يتجاهله الخادم', 'phone' => '0599999999'])->assertCreated()->json('number');

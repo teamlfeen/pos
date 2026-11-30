@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OnlineStore;
 use App\Services\StoreCustomers;
+use App\Support\Currency;
 use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,7 @@ class StoreAccountController extends Controller
         }
 
         return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(),
-            'customer' => null, 'cats' => collect(), 'products' => [], 'cur' => \App\Support\Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
+            'customer' => null, 'cats' => collect(), 'products' => [], 'cur' => Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
     }
 
     public function sendCode(Request $request, string $slug): JsonResponse
@@ -52,8 +53,12 @@ class StoreAccountController extends Controller
     public function register(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:120']]);
-        $party = StoreCustomers::register($store, $data['name']);
+        // الاسم والبريد عند إنشاء الحساب (طلب حسن 30/11 19:28)
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'email' => ['required', 'email', 'max:190'],
+        ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
+        $party = StoreCustomers::register($store, $data['name'], $data['email']);
         StoreCustomers::login($store->establishment_id, $party);
 
         return response()->json(['ok' => true, 'name' => $party->name]);
@@ -71,7 +76,7 @@ class StoreAccountController extends Controller
         ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
         $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
 
-        return redirect(\App\Support\StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
+        return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
     }
 
     public function logout(string $slug): RedirectResponse
