@@ -69,7 +69,7 @@
                 @if ($cats->count() > 1)
                 <section data-section="categories">
                     <h2 class="mb-4 text-xl font-bold">{{ $s['title'] }}</h2>
-                    <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                    <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
                         @foreach ($cats as $c)
                             <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-center transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
                                 <span class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 dark:bg-slate-800">
@@ -92,7 +92,7 @@
                 <section data-section="{{ $s['key'] }}">
                     <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
                     <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0">
-                        @foreach ($list as $t)<div class="w-44 shrink-0 snap-start sm:w-56 lg:w-[calc((100%-3.75rem)/6)]">@include('store.card', ['t' => $t])</div>@endforeach
+                        @foreach ($list as $t)<div class="w-44 shrink-0 snap-start sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]">@include('store.card', ['t' => $t])</div>@endforeach
                     </div>
                 </section>
                 @endif
@@ -104,7 +104,7 @@
                     @if ($tiles->isEmpty())
                         <div class="card text-center text-slate-500">{{ __('لا توجد منتجات بعد.') }}</div>
                     @else
-                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6">
                             @foreach ($tiles->sortBy('name')->take(20) as $t)@include('store.card', ['t' => $t])@endforeach
                         </div>
                     @endif

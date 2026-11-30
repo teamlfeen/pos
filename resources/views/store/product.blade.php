@@ -94,7 +94,7 @@
         </div>
     </div>
 
-    <div class="mt-10 max-w-4xl space-y-3" data-section="details">
+    <div class="mt-10 max-w-none space-y-3" data-section="details">
             <details class="card group" open>
                 <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ __('الوصف') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
                 <div class="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600 dark:text-slate-300">{{ $desc ?: __('لا يوجد وصف لهذا المنتج.') }}</div>
@@ -121,7 +121,7 @@
     @if ($similar->isNotEmpty())
         <section class="mt-10" data-section="similar">
             <h2 class="mb-4 text-xl font-bold">{{ __('منتجات مشابهة') }}</h2>
-            <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+            <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 @foreach ($similar->take(4) as $t)<div class="w-44 shrink-0 snap-start sm:w-auto">@include('store.card', ['t' => $t])</div>@endforeach
             </div>
         </section>

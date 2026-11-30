@@ -31,7 +31,7 @@
             <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-ghost mt-4">{{ __('عرض كل المنتجات') }}</a>
         </div>
     @else
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             @foreach ($page as $t)@include('store.card', ['t' => $t])@endforeach
         </div>
         <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>

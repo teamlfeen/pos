@@ -40,7 +40,7 @@
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     @yield('announcement')
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+        <div class="mx-auto flex max-w-none items-center gap-3 px-4 lg:px-8 2xl:px-12 py-3">
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-store-home>
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" class="h-11 w-auto max-w-32 shrink-0 object-contain">@endif
                 <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl" data-store-title>{{ $store->title() }}</span>
@@ -94,7 +94,7 @@
         </div>
         @if (count($cats))
         <nav class="border-t border-slate-100 dark:border-slate-800" aria-label="{{ __('التصنيفات') }}">
-            <div class="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 py-1.5 text-sm [scrollbar-width:none]">
+            <div class="mx-auto flex max-w-none gap-1 overflow-x-auto px-4 lg:px-8 2xl:px-12 py-1.5 text-sm [scrollbar-width:none]">
                 <a href="{{ $r('products') }}" class="shrink-0 rounded-full px-3 py-1.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800 {{ request()->routeIs('store.products') && ! request('c') ? 'bg-slate-100 dark:bg-slate-800' : '' }}">{{ __('كل المنتجات') }}</a>
                 @foreach ($cats as $c)
                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="shrink-0 rounded-full px-3 py-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 {{ request('c') === $c['cat'] && $c['cat'] !== '' ? 'bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-white' : '' }}">{{ $c['name'] }}</a>
@@ -104,14 +104,14 @@
         @endif
     </header>
 
-    @if (session('status'))<div class="mx-auto mt-4 w-full max-w-7xl px-4"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
+    @if (session('status'))<div class="mx-auto mt-4 w-full max-w-none px-4 lg:px-8 2xl:px-12"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+    <main class="mx-auto w-full max-w-none flex-1 px-4 lg:px-8 2xl:px-12 py-6">
         @yield('content')
     </main>
 
     <footer class="mt-10 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" data-store-footer>
-        <div class="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mx-auto grid max-w-none gap-8 px-4 lg:px-8 2xl:px-12 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
                 <div class="text-base font-bold">{{ $store->title() }}</div>
                 <p class="mt-2 leading-6 text-slate-500">{{ $store->tagline ?: ($store->delivery ? __('تسوّق بسهولة واستلم طلبك من الفرع أو بالتوصيل.') : __('تسوّق بسهولة واستلم طلبك من الفرع.')) }}</p>
@@ -144,7 +144,7 @@
                 @if ($store->phone)<div class="mt-3 text-slate-600 dark:text-slate-300">{{ __('جوال:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a> · <a href="https://wa.me/966{{ substr($store->phone, 1) }}" class="underline" target="_blank" rel="noopener">{{ __('واتساب') }}</a></div>@endif
             </div>
         </div>
-        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 py-4 text-center text-xs text-slate-500 dark:border-slate-800">
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 lg:px-8 2xl:px-12 py-4 text-center text-xs text-slate-500 dark:border-slate-800">
             <span>© {{ now()->year }} {{ $store->title() }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} <span dir="ltr">{{ $est->vat_number }}</span>@endif</span>
             <span class="inline-flex items-center gap-3"><a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="font-medium underline-offset-4 hover:underline" data-lang-switch>{{ $other === 'en' ? 'English' : 'العربية' }}</a><span data-currency>{{ __('العملة:') }} {{ \App\Support\Currency::name($curCode) }} <span class="text-sm">{{ $cur }}</span></span></span>
         </div>
@@ -161,7 +161,7 @@
     @endif
 
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
-        <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>
+        <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 lg:px-8 2xl:px-12 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>
     </div>
 
     <style>
