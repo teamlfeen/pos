@@ -91,6 +91,16 @@ class StoreLoginPageTest extends TestCase
         $this->assertSame(1, \App\Models\EstablishmentDomain::where('domain', 'vip.mystore.test')->count());
     }
 
+    public function test_store_domain_has_no_platform_marketing_pages(): void
+    {
+        // الصفحة التسويقية والرئيسية للزائر تحوّلان إلى الدخول بعلامة المنشأة (طلب حسن 01/12)
+        $this->get('http://vip.mystore.test/welcome')->assertRedirect('/login');
+        $this->get('http://vip.mystore.test/en')->assertRedirect('/en/login');
+        $this->get('http://vip.mystore.test/')->assertRedirect('http://vip.mystore.test/login');
+        // والنطاق الرئيسي للمنصة كما هو
+        $this->get('http://localhost/welcome')->assertOk()->assertSee('سجّل متجرك');
+    }
+
     public function test_main_domain_login_is_unchanged(): void
     {
         $this->est->forceFill(['settings' => array_replace_recursive($this->est->settings ?? [], ['theme' => ['light' => ['primary' => '#0f766e']]])])->save();

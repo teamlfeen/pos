@@ -86,7 +86,7 @@
                 <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
                 <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
-                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="icon-btn gap-1 text-sm font-semibold" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
+                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@include('store.lang-flag', ['lang' => $other])<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
                 <span class="hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 sm:inline-flex dark:border-slate-700 dark:text-slate-300" data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
                 @if ($customer)
                     {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
@@ -322,8 +322,13 @@
         /* في طبقة components حتى تتغلب عليها أدوات Tailwind (md:hidden وmax-sm:hidden) */
         @layer components {
             .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5rem; height: 2.5rem; padding: 0 .5rem; border-radius: .75rem; }
-            .icon-btn:hover { background: rgb(241 245 249); }
-            .dark .icon-btn:hover { background: rgb(30 41 59); }
+            /* بمتغيرات المظهر: يبقى المرور ظاهرًا على رأس بلون المنشأة (TAS-2731) */
+            .icon-btn:hover { background: var(--color-slate-100); }
+            .dark .icon-btn:hover { background: var(--color-slate-800); }
+            /* زر اللغة يعكس لونيه عند المرور (طلب حسن 01/12) */
+            .icon-btn.lang-btn { border: 1px solid transparent; transition: background-color .15s, color .15s; }
+            .icon-btn.lang-btn:hover { background: var(--color-slate-900); color: var(--color-white); }
+            .dark .icon-btn.lang-btn:hover { background: var(--color-white); color: var(--color-slate-900); }
         }
         /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
         [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }

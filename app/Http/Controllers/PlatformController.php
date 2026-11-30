@@ -17,10 +17,14 @@ use Symfony\Component\HttpFoundation\Response;
 class PlatformController extends Controller
 {
     /** «/»: لوحة المعلومات للمستخدم المسجل، والصفحة الرئيسية للزائر */
-    public function home(Request $request): Response|View
+    public function home(Request $request): Response|View|RedirectResponse
     {
         if ($request->user()) {
             return app()->call(DashboardController::class);
+        }
+        // نطاق المنشأة الخاص: الزائر إلى صفحة الدخول بعلامة المنشأة، لا إلى صفحة المنصة التسويقية
+        if (\App\Support\StoreDomain::current()) {
+            return redirect()->route('login');
         }
 
         return $this->welcome($request);

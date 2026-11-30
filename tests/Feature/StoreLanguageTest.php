@@ -50,7 +50,7 @@ class StoreLanguageTest extends TestCase
         $this->get($this->url('show'))->assertOk()
             ->assertSee('<html lang="ar" dir="rtl">', false)
             ->assertSee('قهوة عربية')->assertDontSee('Arabic Coffee')
-            ->assertSee('data-lang-switch', false)->assertSee('lang=en', false)
+            ->assertSee('data-lang-switch', false)->assertSee('lang=en', false)->assertSee('data-flag="us"', false)->assertSee('dir="ltr" class="icon-btn lang-btn', false)
             ->assertSee('data-currency', false)->assertSee('SAR')->assertSee('⃁')
             ->assertSee('كل المنتجات');
     }

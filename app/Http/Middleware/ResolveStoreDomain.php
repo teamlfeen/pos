@@ -56,10 +56,11 @@ class ResolveStoreDomain
             return $next($request);
         }
 
-        if ($request->is('signup', 'signup/*', 'en/signup', 'en/signup/*')) {
+        // نطاق المنشأة للدخول فقط: لا تسجيل متجر ولا صفحات تسويق المنصة (طلب حسن 01/12)
+        if ($request->is('signup', 'signup/*', 'en/signup', 'en/signup/*', 'welcome', 'en')) {
             abort_unless($request->isMethod('GET') || $request->isMethod('HEAD'), 404);
 
-            return redirect($request->is('en/*') ? '/en/login' : '/login');
+            return redirect($request->is('en', 'en/*') ? '/en/login' : '/login');
         }
         StoreDomain::setCurrent($est);
 
