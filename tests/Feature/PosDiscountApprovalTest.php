@@ -153,7 +153,7 @@ class PosDiscountApprovalTest extends TestCase
         $this->actingAs($owner)->put(route('users.update', $this->cashier), $payload(['clear_pin' => 1]))->assertSessionHasNoErrors();
         $this->assertNull($this->cashier->fresh()->pos_pin);
 
-        $this->actingAs($owner)->get(route('roles.index'))->assertOk()->assertSee('حد الخصم: 5% على السطر');
+        $this->actingAs($owner)->get(route('roles.index'))->assertOk()->assertSeeInOrder(['حد الخصم', 'كاشير', '5% على السطر']);
         $this->actingAs($owner)->get(route('users.index'))->assertOk()->assertSee('🔑 رمز موافقة');
     }
 

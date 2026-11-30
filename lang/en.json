@@ -1,4 +1,10 @@
 {
+    ":pct% على السطر": ":pct% per line",
+    "ما يتجاوزه يحتاج موافقة مدير برمزه": "Anything above it needs a manager's approval code",
+    "الإجراءات المسموحة": "Allowed actions",
+    "حد الخصم": "Discount limit",
+    "الأقسام المتاحة": "Accessible sections",
+    "لا يخصم": "No discount",
     "% من المبيعات": "% of sales",
     "(اختياري)": "(optional)",
     "(الأخير :amount)": "(last :amount)",

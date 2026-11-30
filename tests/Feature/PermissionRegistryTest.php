@@ -136,7 +136,9 @@ class PermissionRegistryTest extends TestCase
 
     public function test_owner_saves_a_custom_role_from_the_tree_editor(): void
     {
-        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'));
+        $this->actingAs($this->owner)->get(route('roles.index'))->assertOk()->assertSee('data-perm-tree', false)->assertSee(__('نسخ كدور خاص'))
+            // جدول لا بطاقات: الأساسية أولًا ثم الخاصة
+            ->assertSeeInOrder(['<table class="table">', 'الدور', 'النوع', 'المستخدمون', 'الإجراءات المسموحة', 'حد الخصم', 'الأقسام المتاحة', 'data-role-row'], false);
 
         $this->actingAs($this->owner)->post(route('roles.store'), ['name' => 'مراجع مشتريات', 'permissions' => ['purchases.view', 'purchases.print', 'purchase-orders.view']])
             ->assertSessionHasNoErrors();
