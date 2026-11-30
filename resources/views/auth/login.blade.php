@@ -1,4 +1,4 @@
-<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="__('سجّل الدخول إلى لوحة متجرك ونقطة البيع.')">
+<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="\App\Support\StoreDomain::current() ? __('سجّل الدخول إلى حسابك في :brand.', ['brand' => \App\Support\StoreDomain::current()->brandLabel()]) : __('سجّل الدخول إلى لوحة متجرك ونقطة البيع.')">
     <x-slot:langSwitch>
         {{-- اللغة: زر يبدّل بين العربية والإنجليزية --}}
         <form method="POST" action="{{ route('locale') }}">@csrf
@@ -34,7 +34,8 @@
         </div>
         <button class="btn btn-primary w-full py-3 text-base">{{ __('دخول') }}</button>
     </form>
-    @if (config('platform.signup_enabled'))
+    {{-- على نطاق متجر خاص لا تسجيل متاجر جديدة (TAS-2727) --}}
+    @if (config('platform.signup_enabled') && ! \App\Support\StoreDomain::current())
         <div class="mt-8 rounded-2xl border border-slate-200 p-4 text-center text-sm dark:border-slate-800">
             <span class="text-slate-500">{{ __('ليس لديك متجر؟') }}</span>
             <a href="{{ route(app()->getLocale() === 'en' ? 'signup.en' : 'signup') }}" class="font-semibold text-slate-900 underline underline-offset-4 dark:text-white">{{ __('سجّل متجرك') }}</a>

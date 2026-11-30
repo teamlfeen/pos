@@ -47,6 +47,18 @@ class Establishment extends Model
         return $url ? $url.'&theme='.($theme === 'dark' ? 'dark' : 'light') : null;
     }
 
+    /** اسم العلامة التجارية (عنوان التبويب وصفحة الدخول على نطاقها)، وإلا اسم المنشأة */
+    public function brandLabel(): string
+    {
+        return $this->brand_name ?: ($this->name ?: (string) config('app.name'));
+    }
+
+    /** أيقونة تبويب بلا شعار: أول حرف من العلامة، داكن على شريط فاتح وفاتح على شريط داكن */
+    public function letterIconUrl(): string
+    {
+        return 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>rect{fill:#0f172a}text{fill:#fff}@media (prefers-color-scheme:dark){rect{fill:#fff}text{fill:#0f172a}}</style><rect width="64" height="64" rx="14"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">'.e(mb_substr($this->brandLabel(), 0, 1)).'</text></svg>');
+    }
+
     /** الشعار المرفوع بلون واحد؟ (يُعكس أبيض على الخلفيات الداكنة: CSS ‎.logo-mono وبطاقة المحفظة) */
     public function logoMono(): bool
     {
