@@ -227,6 +227,8 @@ class StorefrontController extends Controller
     }
 
     /** تبويبات «طلباتي» (TAS-2783): الحالات في كل تبويب */
+    private const MAX_CUSTOMER_NOTES = 10;
+
     private const ORDER_TABS = ['open' => ['new', 'accepted', 'ready', 'out_for_delivery'], 'pending' => ['pending_payment'], 'done' => ['completed'], 'cancelled' => ['cancelled', 'unpaid']];
 
     private function customerOrders(int $establishmentId, int $partyId)
@@ -425,11 +427,35 @@ class StorefrontController extends Controller
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:200']]);
         try {
             $this->orders->cancel($order, ($data['reason'] ?? null) ?: 'ألغاه العميل');
-        } catch (ValidationException) {
-            return back()->with('error', __('بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.'));
+        } catch (ValidationException $e) {
+            // رسالة السياسة أو المنتجات الرقمية كما هي، وإلا فقد بدأ التجهيز
+            $msg = collect($e->errors())->flatten()->first();
+
+            return back()->with('error', str_contains((string) $msg, 'سياسة') || str_contains((string) $msg, 'الرقمية') ? $msg : __('بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.'));
         }
 
         return back()->with('status', __('تم إلغاء الطلب.'));
+    }
+
+    /** ملاحظة العميل على طلبه المفتوح (سياسة المتجر customer_notes): تُضاف بوقتها وتظهر للتاجر */
+    public function addNote(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::with('store')->where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['note' => ['required', 'string', 'min:2', 'max:500']], [], ['note' => __('الملاحظة')]);
+        if (! $order->store->customer_notes || ! $order->isOpen() || in_array($order->status, OnlineOrder::UNPAID, true) || $order->source) {
+            return back()->with('error', __('لا يمكن إضافة ملاحظة على هذا الطلب الآن — تواصل مع المتجر.'));
+        }
+        $added = DB::transaction(function () use ($order, $data) {
+            $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if (count($o->customer_notes ?? []) >= self::MAX_CUSTOMER_NOTES) {
+                return false;
+            }
+            $o->forceFill(['customer_notes' => [...($o->customer_notes ?? []), ['text' => trim(strip_tags($data['note'])), 'at' => now()->toIso8601String()]]])->save();
+
+            return true;
+        });
+
+        return $added ? back()->with('status', __('أرسلنا ملاحظتك إلى المتجر.')) : back()->with('error', __('وصلت ملاحظاتك إلى الحد الأقصى — تواصل مع المتجر.'));
     }
 
     /** إلغاء بعض المنتجات قبل التجهيز (TAS-2783): items[رقم السطر] = الكمية الملغاة */

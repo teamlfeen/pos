@@ -144,4 +144,37 @@ class StoreOrderEditTest extends TestCase
         // المفضلة داخل الحساب للعميل المسجّل
         $this->get(route('store.favorites', $this->store->slug))->assertOk()->assertSee('data-account-nav', false);
     }
+
+    public function test_store_policy_decides_what_the_customer_may_change_and_notes_reach_the_merchant(): void
+    {
+        $o = $this->place([[$this->a, 1], [$this->b, 1]], 'pickup');
+        $track = route('store.track', $o->public_token);
+
+        // السياسة الافتراضية: الإلغاء الجزئي والكلي والملاحظة كلها متاحة
+        $this->get($track)->assertSee('data-edit-items aria-expanded', false)->assertSee('إلغاء الطلب كله')->assertSee('data-note-form', false);
+
+        // الملاحظة تصل التاجر بوقتها
+        $this->post(route('store.note', $o->public_token), ['note' => 'اتصل قبل الوصول'])->assertSessionHas('status', 'أرسلنا ملاحظتك إلى المتجر.');
+        $this->assertSame('اتصل قبل الوصول', $o->refresh()->customer_notes[0]['text']);
+        $this->get($track)->assertSee('اتصل قبل الوصول')->assertSee('data-customer-note', false);
+        $this->actingAs($this->owner)->get(route('online-orders.show', $o))->assertSee('ملاحظات العميل')->assertSee('اتصل قبل الوصول');
+        auth()->logout();
+
+        // المتجر يمنع الثلاثة: تختفي من الصفحة ويرفضها الخادم
+        $this->store->update(['customer_cancel_items' => false, 'customer_cancel_order' => false, 'customer_notes' => false]);
+        $this->get($track)->assertDontSee('data-edit-items aria-expanded', false)->assertDontSee('إلغاء الطلب كله')->assertDontSee('data-note-form', false)
+            ->assertSee('اتصل قبل الوصول'); // ما أُرسل يبقى ظاهرًا
+        $this->post(route('store.cancel-items', $o->public_token), ['items' => [$this->line($o, $this->a) => 1]])->assertSessionHas('error', fn ($m) => str_contains($m, 'سياسة المتجر'));
+        $this->post(route('store.cancel', $o->public_token))->assertSessionHas('error', fn ($m) => str_contains($m, 'سياسة المتجر'));
+        $this->post(route('store.note', $o->public_token), ['note' => 'ملاحظة ثانية'])->assertSessionHas('error');
+        $this->assertSame('new', $o->refresh()->status);
+        $this->assertCount(2, $o->items);
+        $this->assertCount(1, $o->customer_notes);
+
+        // إعدادات المتجر تحفظ السياسة
+        $this->actingAs($this->owner)->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id']) + ['pickup' => 1, 'customer_cancel_items' => 1, 'customer_cancel_order' => 0, 'customer_notes' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue($this->store->refresh()->customer_cancel_items);
+        $this->assertFalse($this->store->customer_cancel_order);
+        $this->assertTrue($this->store->customer_notes);
+    }
 }

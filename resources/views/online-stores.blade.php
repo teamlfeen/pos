@@ -13,7 +13,7 @@
             <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost" data-wallet-link>{{ __('محفظة المدفوعات') }}</a>
         @endif
         <a href="{{ route('online-stores.stock-alerts') }}" class="btn btn-ghost" data-stock-alerts-link>{{ __('طلبات التنبيه') }}@if ($alertsWaiting) <span class="badge badge-warn tabular-nums">{{ $alertsWaiting }}</span>@endif</a>
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -78,7 +78,7 @@
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
                     <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                 </div>
             </div>
         @empty
@@ -120,6 +120,11 @@
         <div><label class="label" for="st-min">{{ __('أقل قيمة للطلب') }}</label><input id="st-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
         <div><label class="label" for="st-prep">{{ __('مدة التجهيز (دقيقة)') }}</label><input id="st-prep" name="prep_minutes" type="number" min="0" max="1440" class="input" dir="ltr"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الأسعار والعروض الترويجية هي أسعار الفرع نفسها (شاملة الضريبة). رسوم التوصيل تدخل الفاتورة كخدمة «رسوم التوصيل».') }}</p>
+        <div class="fd-sec">{{ __('سياسة تعديل الطلب') }}</div>
+        <p class="-mt-2 text-xs text-slate-500 sm:col-span-2">{{ __('ما يستطيعه العميل في صفحة طلبه قبل أن يبدأ الفرع التجهيز.') }}</p>
+        <label class="fd-check"><input type="hidden" name="customer_cancel_items" value="0"><input type="checkbox" name="customer_cancel_items" value="1" checked><span><span class="block font-medium">{{ __('إلغاء بعض المنتجات') }}</span><span class="text-xs text-slate-500">{{ __('يُعاد حساب الإجمالي والتوصيل والعروض، ويُسترد الفرق المدفوع إلكترونيًا.') }}</span></span></label>
+        <label class="fd-check"><input type="hidden" name="customer_cancel_order" value="0"><input type="checkbox" name="customer_cancel_order" value="1" checked><span><span class="block font-medium">{{ __('إلغاء الطلب كله') }}</span><span class="text-xs text-slate-500">{{ __('ويُسترد المدفوع إلكترونيًا كاملًا.') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="customer_notes" value="0"><input type="checkbox" name="customer_notes" value="1" checked><span><span class="block font-medium">{{ __('إضافة ملاحظة على الطلب') }}</span><span class="text-xs text-slate-500">{{ __('ما دام الطلب مفتوحًا، وتظهر لك في صفحة الطلب بوقتها.') }}</span></span></label>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-zone" :label="__('منطقة توصيل')" :action="'#'">

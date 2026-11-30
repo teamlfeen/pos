@@ -422,6 +422,9 @@ class OnlineOrderService
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
         $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'pending_payment'];
+        if (! $user && ! $external && ! $order->store->customer_cancel_order) {
+            throw ValidationException::withMessages(['order' => __('سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.')]);
+        }
         if (! $user && ! $external && DigitalDelivery::where('online_order_id', $order->id)->whereNull('revoked_at')->exists()) {
             throw ValidationException::withMessages(['order' => __('سُلِّمت المنتجات الرقمية في هذا الطلب، فلا يُلغى من المتجر — تواصل مع المتجر.')]);
         }
@@ -458,6 +461,9 @@ class OnlineOrderService
             }
             if ($o->source) {
                 throw ValidationException::withMessages(['items' => __('عدّل الطلب من المتجر الذي طلبت منه.')]);
+            }
+            if (! $o->store->customer_cancel_items) {
+                throw ValidationException::withMessages(['items' => __('سياسة المتجر لا تسمح بإلغاء بعض المنتجات — تواصل مع المتجر.')]);
             }
             $delivered = DigitalDelivery::where('online_order_id', $o->id)->whereNull('revoked_at')->pluck('product_id')->all();
             $keep = $removed = [];

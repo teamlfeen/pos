@@ -286,6 +286,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+    Route::post('/o/{token}/note', [StorefrontController::class, 'addNote'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.note');
     Route::post('/o/{token}/items/cancel', [StorefrontController::class, 'cancelItems'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel-items');
     // الدفع الإلكتروني للطلب (TAS-2771)
     Route::prefix('o/{token}/pay')->where(['token' => '[A-Za-z0-9]{40}', 'payment' => '[a-z0-9]{20,24}'])->controller(StorePaymentController::class)->name('store.pay')->group(function () {

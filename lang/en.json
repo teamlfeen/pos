@@ -8564,5 +8564,22 @@
     "وسيعيد المتجر إليك :amount.": "The store will refund you :amount.",
     "وغيرها": "and more",
     "ويُعاد إليك :amount إلى وسيلة الدفع نفسها.": ":amount will be refunded to the same payment method.",
-    "ألغى العميل قبل التجهيز": "Cancelled by the customer before preparation"
+    "ألغى العميل قبل التجهيز": "Cancelled by the customer before preparation",
+    "سياسة تعديل الطلب": "Order change policy",
+    "ما يستطيعه العميل في صفحة طلبه قبل أن يبدأ الفرع التجهيز.": "What customers can do on their order page before the branch starts preparing it.",
+    "يُعاد حساب الإجمالي والتوصيل والعروض، ويُسترد الفرق المدفوع إلكترونيًا.": "The total, delivery and offers are recalculated, and any online-paid difference is refunded.",
+    "ويُسترد المدفوع إلكترونيًا كاملًا.": "Online payments are refunded in full.",
+    "إضافة ملاحظة على الطلب": "Add a note to the order",
+    "ما دام الطلب مفتوحًا، وتظهر لك في صفحة الطلب بوقتها.": "While the order is open; it appears on the order page with its time.",
+    "سياسة المتجر لا تسمح بإلغاء بعض المنتجات — تواصل مع المتجر.": "The store's policy doesn't allow cancelling some items. Please contact the store.",
+    "سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.": "The store's policy doesn't allow cancelling the order here. Please contact the store.",
+    "لا يمكن إضافة ملاحظة على هذا الطلب الآن — تواصل مع المتجر.": "You can't add a note to this order now. Please contact the store.",
+    "أرسلنا ملاحظتك إلى المتجر.": "We sent your note to the store.",
+    "وصلت ملاحظاتك إلى الحد الأقصى — تواصل مع المتجر.": "You've reached the maximum number of notes. Please contact the store.",
+    "ملاحظات الطلب": "Order notes",
+    "ملاحظتك عند الطلب": "Your note when ordering",
+    "أضف ملاحظة للمتجر": "Add a note for the store",
+    "مثال: اتصل قبل الوصول، أو غلّف المنتج هدية": "e.g. call before arriving, or gift-wrap the item",
+    "إرسال الملاحظة": "Send note",
+    "ملاحظات العميل": "Customer notes"
 }

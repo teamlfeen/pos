@@ -11,7 +11,10 @@
     $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get();
     $deliveredIds = $digital->whereNull('revoked_at')->pluck('product_id')->all();
     // إلغاء بعض المنتجات (TAS-2783): قبل بدء التجهيز، ولطلبات متجرنا، وفيه أكثر من قطعة
-    $editable = $order->status === 'new' && ! $order->source && ! $order->invoice_id && $order->items->sum(fn ($i) => (float) $i->quantity) > 1;
+    $editable = $store->customer_cancel_items && $order->status === 'new' && ! $order->source && ! $order->invoice_id && $order->items->sum(fn ($i) => (float) $i->quantity) > 1;
+    // ملاحظة العميل وإلغاء الطلب كله حسب سياسة المتجر
+    $firstNote = trim(\Illuminate\Support\Str::before((string) $order->notes, 'تعذّر'), ' —'); // ملاحظة الطلب بلا ما يكتبه النظام عن الاسترداد
+    $canNote = $store->customer_notes && $order->isOpen() && ! in_array($order->status, OnlineOrder::UNPAID, true) && ! $order->source;
     $delivery = (float) $order->total - (float) $order->subtotal;
     $saved = $order->items->sum(fn ($i) => (float) $i->discount);
 @endphp
@@ -144,6 +147,22 @@
                 </section>
             @endif
 
+            @if ($firstNote !== '' || $order->customer_notes || $canNote)
+                <section class="card" data-track-notes>
+                    <h2 class="mb-3 font-bold">{{ __('ملاحظات الطلب') }}</h2>
+                    @if ($firstNote !== '')<div class="mb-2 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('ملاحظتك عند الطلب') }}</div>{{ $firstNote }}</div>@endif
+                    @foreach ($order->customer_notes ?? [] as $n)
+                        <div class="mb-2 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60" data-customer-note><div class="text-xs text-slate-500"><time datetime="{{ $n['at'] }}">{{ \Illuminate\Support\Carbon::parse($n['at'])->timezone($tz)->format('Y-m-d H:i') }}</time></div>{{ $n['text'] }}</div>
+                    @endforeach
+                    @if ($canNote)
+                        <form method="POST" action="{{ route('store.note', $order->public_token) }}" class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end" data-note-form>@csrf
+                            <div class="flex-1"><label class="label" for="tr-note">{{ __('أضف ملاحظة للمتجر') }}</label><textarea id="tr-note" name="note" rows="2" class="input" required minlength="2" maxlength="500" placeholder="{{ __('مثال: اتصل قبل الوصول، أو غلّف المنتج هدية') }}"></textarea></div>
+                            <button class="btn btn-primary shrink-0">{{ __('إرسال الملاحظة') }}</button>
+                        </form>
+                    @endif
+                </section>
+            @endif
+
             @if ($digital->isNotEmpty())
                 <section class="card" data-track-digital>
                     <h2 class="mb-1 font-bold">{{ __('منتجاتك الرقمية') }}</h2>
@@ -181,7 +200,7 @@
                     <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
             </section>
 
-            @if (in_array($order->status, ['new', 'pending_payment'], true) && ! $digital->whereNull('revoked_at')->count())
+            @if ($store->customer_cancel_order && in_array($order->status, ['new', 'pending_payment'], true) && ! $digital->whereNull('revoked_at')->count())
                 <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(__('إلغاء الطلب؟'))">@csrf
                     <button class="btn btn-ghost w-full text-rose-600 dark:text-rose-400">{{ __('إلغاء الطلب كله') }}</button></form>
             @endif

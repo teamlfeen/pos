@@ -57,6 +57,15 @@
                         <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
                     </tfoot>
                 </table>
+                @if ($order->customer_notes)
+                    {{-- ملاحظات العميل بعد الطلب من صفحة طلبه (سياسة المتجر customer_notes) --}}
+                    <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40" data-customer-notes>
+                        <div class="mb-1 font-semibold">{{ __('ملاحظات العميل') }}</div>
+                        @foreach ($order->customer_notes as $n)
+                            <div class="py-0.5"><span class="text-xs tabular-nums text-slate-500">{{ \Illuminate\Support\Carbon::parse($n['at'])->timezone(config('app.display_timezone'))->format('m-d H:i') }}</span> · {{ $n['text'] }}</div>
+                        @endforeach
+                    </div>
+                @endif
                 @if ($order->removed_items)
                     {{-- ما ألغاه العميل من صفحة طلبه قبل التجهيز (TAS-2783) --}}
                     <div class="mt-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60" data-removed-items>
