@@ -236,48 +236,7 @@
         @yield('content')
     </main>
 
-    <footer class="mt-10 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" data-store-footer>
-        <div class="mx-auto grid max-w-none gap-8 px-4 lg:px-8 2xl:px-12 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-                <div class="text-base font-bold">{{ $store->title() }}</div>
-                <p class="mt-2 leading-6 text-slate-500">{{ $store->tagline ?: ($store->delivery ? __('تسوّق بسهولة واستلم طلبك من الفرع أو بالتوصيل.') : __('تسوّق بسهولة واستلم طلبك من الفرع.')) }}</p>
-                @if ($mapsOn)<div class="mt-3"><a href="{{ $r('branches') }}" class="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline" data-branches-link><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>{{ __('مواقع الفروع') }}</a></div>
-                @elseif ($store->pickup)<div class="mt-3 flex flex-wrap gap-4">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline'])</div>@endif
-            </div>
-            <div>
-                <div class="font-bold">{{ __('تسوّق') }}</div>
-                <ul class="mt-2 space-y-1.5 text-slate-600 dark:text-slate-300">
-                    <li><a class="hover:underline" href="{{ $home }}">{{ __('الرئيسية') }}</a></li>
-                    <li><a class="hover:underline" href="{{ $r('products') }}">{{ __('كل المنتجات') }}</a></li>
-                    <li><a class="hover:underline" href="{{ $r('cart') }}">{{ __('السلة') }}</a></li>
-                    <li><a class="hover:underline" href="{{ $r('favorites') }}">{{ __('المفضلة') }}</a></li>
-                    @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif>{{ __('طلباتي') }}</a></li>@endif
-                </ul>
-            </div>
-            <div>
-                <div class="font-bold">{{ __('السياسات') }}</div>
-                <ul class="mt-2 space-y-1.5 text-slate-600 dark:text-slate-300">
-                    @if (\App\Support\SalesPolicy::for($est)['store']['show'])<li><a class="hover:underline" href="{{ $r('policies') }}" data-store-policies>{{ __('سياسات المتجر') }}</a></li>@endif
-                    <li><a class="hover:underline" href="{{ route('privacy') }}">{{ __('سياسة الخصوصية') }}</a></li>
-                    <li><a class="hover:underline" href="{{ route('terms') }}">{{ __('الشروط والأحكام') }}</a></li>
-                    <li>{{ __('الإلغاء قبل بدء التجهيز من صفحة تتبع الطلب') }}</li>
-                </ul>
-            </div>
-            <div>
-                <div class="font-bold">{{ __('الدفع والتواصل') }}</div>
-                <div class="mt-2 flex flex-wrap gap-1.5" data-payment-methods>
-                    <span class="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700">{{ __('الدفع عند الاستلام') }}</span>
-                    <span class="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700">{{ __('نقدًا') }}</span>
-                    <span class="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700">{{ __('مدى والبطاقات') }}</span>
-                </div>
-                @if ($store->phone)<div class="mt-3 text-slate-600 dark:text-slate-300">{{ __('جوال:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a> · <a href="https://wa.me/966{{ substr($store->phone, 1) }}" class="underline" target="_blank" rel="noopener">{{ __('واتساب') }}</a></div>@endif
-            </div>
-        </div>
-        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 lg:px-8 2xl:px-12 py-4 text-center text-xs text-slate-500 dark:border-slate-800">
-            <span>© {{ now()->year }} {{ $store->title() }}@if ($est->vat_number) · {{ __('الرقم الضريبي') }} <span dir="ltr">{{ $est->vat_number }}</span>@endif</span>
-            <span class="inline-flex items-center gap-3"><a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="font-medium underline-offset-4 hover:underline" data-lang-switch>{{ $other === 'en' ? 'English' : 'العربية' }}</a><span data-currency>{{ __('العملة:') }} {{ \App\Support\Currency::name($curCode) }} <span class="text-sm">{{ $cur }}</span></span></span>
-        </div>
-    </footer>
+    @include('store.footer')
 
     @if ($store->pickup)
         <dialog id="pickupDlg" aria-labelledby="pickupTitle" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">

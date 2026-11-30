@@ -281,11 +281,19 @@ class OnlineOrderController extends Controller
     public function design(Request $request, OnlineStore $store): View
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
-        $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'name', 'parent_id', 'variant_values']);
+        $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
+        $design = $store->designed();
+        // صف الأقسام: الأقسام التي فيها منتجات في المتجر، بترتيب التاجر ثم البقية بترتيبها في الكتالوج
+        $counts = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(*) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id');
+        $saved = collect($design['catrow']['items'])->keyBy('cat');
+        $cats = \App\Models\Category::where('establishment_id', $store->establishment_id)->orderBy('sort')->orderBy('name')->get()
+            ->map(fn ($c) => ['cat' => $c->public_id, 'name' => $c->label(), 'count' => (int) ($counts[$c->id] ?? 0), 'image' => $saved[$c->public_id]['image'] ?? null, 'on' => $saved[$c->public_id]['on'] ?? true])
+            ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
-        return view('online-store-design', ['store' => $store, 'design' => $store->designed(),
+        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
-            'products' => $products->map(fn ($p) => ['id' => $p->id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
+            'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
 
     public function saveDesign(Request $request, OnlineStore $store): RedirectResponse
@@ -310,6 +318,7 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
+            ...$this->catRowRules(), ...$this->footerRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
@@ -337,9 +346,149 @@ class OnlineOrderController extends Controller
             'featured' => array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
             'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
+            // صف الأقسام والتذييل (TAS-2785): بلا حقولهما في الطلب يبقيان كما هما
+            'catrow' => $request->has('catrow_form') ? $this->saveCatRow($request, $store, $data) : ($store->design['catrow'] ?? null),
+            'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
         ]]);
 
-        return redirect()->route('online-stores.design', $store)->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+    }
+
+    private function catRowRules(): array
+    {
+        return [
+            'catrow_shape' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SHAPES))],
+            'catrow_size' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SIZES))],
+            'catrow_count' => ['nullable', 'boolean'],
+            'catrow_arrows' => ['nullable', 'boolean'],
+            'catrow' => ['nullable', 'array', 'max:200'],
+            'catrow.*.cat' => ['required', 'string', 'max:40'],
+            'catrow.*.on' => ['nullable', 'boolean'],
+            'catrow.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'catrow.*.remove_image' => ['nullable', 'boolean'],
+        ];
+    }
+
+    private function footerRules(): array
+    {
+        $https = ['nullable', 'string', 'max:300', 'regex:#^https?://#i'];
+
+        return [
+            'footer' => ['nullable', 'array'],
+            'footer.about' => ['nullable', 'string', 'max:400'],
+            'footer.about_en' => ['nullable', 'string', 'max:400'],
+            'footer.logo' => ['nullable', 'boolean'],
+            'footer.social' => ['nullable', 'array'],
+            ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k" => $https])->all(),
+            'footer.contact.whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{7,20}$/'],
+            'footer.contact.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{3,20}$/'],
+            'footer.contact.telegram' => ['nullable', 'string', 'max:100', 'regex:#^(@?[A-Za-z0-9_]{4,64}|https://t\.me/[A-Za-z0-9_/+-]+)$#'],
+            'footer.contact.email' => ['nullable', 'email', 'max:120'],
+            'footer.groups' => ['nullable', 'array', 'max:'.OnlineStore::MAX_LINK_GROUPS],
+            'footer.groups.*.title' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.title_en' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.links' => ['nullable', 'array', 'max:'.OnlineStore::MAX_GROUP_LINKS],
+            'footer.groups.*.links.*.kind' => ['required', Rule::in(array_keys(OnlineStore::LINK_KINDS))],
+            'footer.groups.*.links.*.target' => ['nullable', 'string', 'max:300', 'required_if:footer.groups.*.links.*.kind,page,category,product,url'],
+            'footer.groups.*.links.*.label' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.links.*.label_en' => ['nullable', 'string', 'max:60'],
+            'footer.badges.sbc.number' => ['nullable', 'string', 'max:40'],
+            'footer.badges.sbc.link' => $https,
+            'footer.badges.freelance.number' => ['nullable', 'string', 'max:40'],
+            'footer.badges.freelance.link' => $https,
+            'footer.payments' => ['nullable', 'array'],
+            'footer.payments.*' => [Rule::in(array_keys(OnlineStore::PAY_LOGOS))],
+            'footer.copyright' => ['nullable', 'string', 'max:160'],
+            'footer.whatsapp_float' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /** صف الأقسام: الترتيب كما أُرسل، وصورة كل قسم (رفع جديد، أو حذف، أو تبقى). الصور غير المستعملة تُحذف من القرص */
+    private function saveCatRow(Request $request, OnlineStore $store, array $data): array
+    {
+        $old = collect($store->designed()['catrow']['items'])->keyBy('cat');
+        $valid = \App\Models\Category::where('establishment_id', $store->establishment_id)->pluck('public_id')->flip();
+        $items = [];
+        foreach ($data['catrow'] ?? [] as $i => $row) {
+            if (! isset($valid[$row['cat']]) || isset($items[$row['cat']])) {
+                continue;
+            }
+            $file = $request->file("catrow.$i.file");
+            $image = $file ? ProductImage::storeCategoryImage($store->establishment_id, $file) : (empty($row['remove_image']) ? $old[$row['cat']]['image'] ?? null : null);
+            $items[$row['cat']] = ['cat' => $row['cat'], 'image' => $image, 'on' => (bool) ($row['on'] ?? false)];
+        }
+        $used = array_filter(array_column($items, 'image'));
+        Storage::disk('local')->delete($old->pluck('image')->filter()->reject(fn ($p) => in_array($p, $used, true))->values()->all());
+
+        return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'count' => (bool) ($data['catrow_count'] ?? false),
+            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'items' => array_values($items)];
+    }
+
+    /** التذييل كما يحفظ: الروابط الخارجية https فقط، والمجموعة بلا روابط ولا عنوان تسقط */
+    private function footerFrom(array $f): array
+    {
+        $groups = [];
+        foreach ($f['groups'] ?? [] as $gi => $g) {
+            $links = [];
+            foreach ($g['links'] ?? [] as $li => $l) {
+                $target = trim((string) ($l['target'] ?? ''));
+                if ($l['kind'] === 'url' && ! preg_match('#^https?://#i', $target)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(["footer.groups.$gi.links.$li.target" => __('الرابط الخارجي يبدأ بـ https://')]);
+                }
+                $links[] = array_filter(['kind' => $l['kind'], 'target' => $target ?: null, 'label' => $l['label'] ?? null, 'label_en' => $l['label_en'] ?? null], fn ($v) => $v !== null && $v !== '');
+            }
+            if ($links || filled($g['title'] ?? null)) {
+                $groups[] = ['title' => $g['title'] ?? null, 'title_en' => $g['title_en'] ?? null, 'links' => $links];
+            }
+        }
+
+        return [
+            'saved' => true,
+            'about' => $f['about'] ?? null, 'about_en' => $f['about_en'] ?? null, 'logo' => (bool) ($f['logo'] ?? false),
+            'social' => array_filter((array) ($f['social'] ?? [])),
+            'contact' => array_filter((array) ($f['contact'] ?? [])),
+            'groups' => $groups,
+            'badges' => $f['badges'] ?? [],
+            'payments' => array_values($f['payments'] ?? []),
+            'copyright' => $f['copyright'] ?? null,
+            'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+        ];
+    }
+
+    /** صفحات المتجر (TAS-2785): يكتبها التاجر ويربطها من التذييل */
+    public function savePage(Request $request, OnlineStore $store, ?\App\Models\StorePage $page = null): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || ($page && $page->online_store_id !== $store->id), 404);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'title_en' => ['nullable', 'string', 'max:120'],
+            'body' => ['required', 'string', 'max:20000'],
+            'body_en' => ['nullable', 'string', 'max:20000'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+        $data['is_active'] = (bool) ($data['is_active'] ?? false);
+        $data['sort'] = (int) ($data['sort'] ?? 0);
+        if (! $page) {
+            // الرابط من العنوان الإنجليزي إن وُجد، ثم العربي، ولا يتغير بعد الإنشاء كي لا تنكسر الروابط إليه
+            $base = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::slug($data['title_en'] ?? '') ?: \Illuminate\Support\Str::slug($data['title'], '-', 'ar') ?: 'page', 50, '');
+            $slug = $base;
+            for ($n = 2; $store->pages()->where('slug', $slug)->exists(); $n++) {
+                $slug = $base.'-'.$n;
+            }
+            $data['slug'] = $slug;
+        }
+        $page ? $page->update($data) : $store->pages()->create($data);
+
+        return redirect()->route('online-stores.design', [$store, 'tab' => 'pages'])->with('status', __('تم حفظ الصفحة.'));
+    }
+
+    public function deletePage(Request $request, OnlineStore $store, \App\Models\StorePage $page): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
+        $page->delete();
+
+        return redirect()->route('online-stores.design', [$store, 'tab' => 'pages'])->with('status', __('تم حذف الصفحة.'));
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */

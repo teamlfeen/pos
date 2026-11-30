@@ -306,6 +306,25 @@ class StorefrontController extends Controller
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
+    /** صورة قسم في صف الأقسام (TAS-2785) */
+    public function catImage(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        $path = collect($store->designed()['catrow']['items'])->pluck('image')->filter()->first(fn ($p) => basename($p) === $file);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** صفحة يكتبها التاجر (TAS-2785) */
+    public function page(string $slug, string $page): View
+    {
+        $store = $this->store($slug);
+        $p = $store->pages()->where('slug', $page)->where('is_active', true)->firstOrFail();
+
+        return view('store.page', $this->shared($store, null) + ['page' => $p]);
+    }
+
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {

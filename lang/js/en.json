@@ -935,5 +935,7 @@
     "تأخر تحميل المعاينة.": "The preview is taking long to load.",
     "افتحها في صفحة مستقلة": "Open it in a separate page",
     "إلغاء المنتجات المختارة من طلبك؟": "Cancel the selected items from your order?",
-    "إلغاء بعض المنتجات": "Cancel some items"
+    "إلغاء بعض المنتجات": "Cancel some items",
+    "لا يوجد بعد": "None yet",
+    "الحد 10 روابط في المجموعة.": "A group can have up to 10 links."
 }

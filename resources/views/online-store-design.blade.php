@@ -7,8 +7,21 @@
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
-    <form method="post" action="{{ route('online-stores.design.update', $store) }}" enctype="multipart/form-data" class="grid gap-5 lg:grid-cols-5" id="designForm">
+    @php
+        $tabs = ['home' => __('الرئيسية'), 'categories' => __('صف الأقسام'), 'footer' => __('التذييل'), 'pages' => __('الصفحات')];
+        $f = $design['footer'];
+        $row = $design['catrow'];
+    @endphp
+    <div class="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist" data-design-tabs>
+        @foreach ($tabs as $k => $label)
+            <button type="button" role="tab" id="tab-{{ $k }}" aria-controls="panel-{{ $k }}" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" data-tab="{{ $k }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900 dark:hover:text-white dark:aria-selected:border-white dark:aria-selected:text-white">{{ $label }}</button>
+        @endforeach
+    </div>
+
+    <form method="post" action="{{ route('online-stores.design.update', $store) }}" enctype="multipart/form-data" id="designForm">
         @csrf @method('PUT')
+        <input type="hidden" name="tab" value="{{ $tab }}" data-tab-field>
+        <div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-home" aria-labelledby="tab-home" data-panel="home" @if ($tab !== 'home') hidden @endif>
         <div class="space-y-5 lg:col-span-3">
             <section class="card">
                 <h2 class="text-base font-bold">{{ __('أقسام الرئيسية') }}</h2>
@@ -84,9 +97,16 @@
                     @endforeach
                 </div>
             </section>
-            <div class="sticky bottom-4 flex justify-end"><button class="btn btn-primary px-6">{{ __('حفظ التصميم') }}</button></div>
         </div>
+        </div>
+
+        @include('online-store-design-catrow')
+        @include('online-store-design-footer')
+
+        <div class="sticky bottom-4 mt-5 flex justify-end" data-save-bar @if ($tab === 'pages') hidden @endif><button class="btn btn-primary px-6 shadow-lg">{{ __('حفظ التصميم') }}</button></div>
     </form>
+
+    @include('online-store-design-pages')
 
     <template id="bannerTpl">
         <div class="grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-[10rem_1fr] dark:border-slate-600" data-banner>
@@ -122,6 +142,16 @@
             const n = document.querySelectorAll('#featList input:checked').length;
             if (n > MAXF) { e.target.checked = false; window.toast(@js(__('الحد :n أصناف مميزة.', ['n' => \App\Models\OnlineStore::MAX_FEATURED])), 'warning'); }
             document.getElementById('featCount').textContent = document.querySelectorAll('#featList input:checked').length;
+        });
+        // التبويبات: الحالي في الرابط (?tab=) ليبقى بعد الحفظ
+        document.querySelector('[data-design-tabs]').addEventListener('click', e => {
+            const b = e.target.closest('[data-tab]'); if (!b) return;
+            const k = b.dataset.tab;
+            document.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', t === b ? 'true' : 'false'));
+            document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== k);
+            document.querySelector('[data-save-bar]').hidden = k === 'pages';
+            document.querySelector('[data-tab-field]').value = k;
+            history.replaceState(null, '', '?tab=' + k);
         });
         document.getElementById('designForm').addEventListener('submit', () => {
             [...list.children].forEach((li, i) => li.querySelectorAll('[data-name]').forEach(el => el.name = `sections[${i}][${el.dataset.name}]`));

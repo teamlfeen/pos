@@ -33,6 +33,12 @@ class OnlineStore extends Model
         return $this->hasMany(StorePaymentReview::class);
     }
 
+    /** صفحات يكتبها التاجر (TAS-2785) */
+    public function pages(): HasMany
+    {
+        return $this->hasMany(StorePage::class)->orderBy('sort')->orderBy('id');
+    }
+
     public function establishment(): BelongsTo
     {
         return $this->belongsTo(Establishment::class);
@@ -254,6 +260,22 @@ class OnlineStore extends Model
 
     public const MAX_BANNERS = 5;
 
+    /** صف الأقسام بالصور (TAS-2785): الشكل والحجم */
+    public const CAT_SHAPES = ['circle' => 'دائرة', 'rounded' => 'مربع بحواف مستديرة', 'square' => 'مربع'];
+
+    public const CAT_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
+    public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
+
+    public const PAY_LOGOS = ['cod' => 'الدفع عند الاستلام', 'mada' => 'مدى', 'visa' => 'Visa', 'mastercard' => 'Mastercard', 'applepay' => 'Apple Pay', 'tabby' => 'تابي', 'tamara' => 'تمارا'];
+
+    public const LINK_KINDS = ['page' => 'صفحة من صفحاتك', 'policies' => 'سياسات المتجر', 'privacy' => 'سياسة الخصوصية', 'terms' => 'الشروط والأحكام', 'branches' => 'مواقع الفروع', 'category' => 'قسم', 'product' => 'منتج', 'url' => 'رابط خارجي'];
+
+    public const MAX_LINK_GROUPS = 4;
+
+    public const MAX_GROUP_LINKS = 10;
+
     public const MAX_FEATURED = 12;
 
     /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
@@ -274,7 +296,109 @@ class OnlineStore extends Model
             'banners' => array_values(array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null))),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
             'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
+            'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
+            'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
         ];
+    }
+
+    /** صف الأقسام: items بالترتيب الذي اختاره التاجر [{cat: public_id, image: مسار|null, on}]، والأقسام الجديدة تظهر بعدها */
+    private function catRow(array $c): array
+    {
+        return [
+            'shape' => isset(self::CAT_SHAPES[$c['shape'] ?? '']) ? $c['shape'] : 'circle',
+            'size' => isset(self::CAT_SIZES[$c['size'] ?? '']) ? $c['size'] : 'md',
+            'count' => (bool) ($c['count'] ?? true),
+            'arrows' => (bool) ($c['arrows'] ?? true),
+            'items' => array_values(array_filter(array_map(fn ($i) => ['cat' => (string) ($i['cat'] ?? ''), 'image' => $i['image'] ?? null, 'on' => (bool) ($i['on'] ?? true)], (array) ($c['items'] ?? [])), fn ($i) => $i['cat'] !== '')),
+        ];
+    }
+
+    /** التذييل بعد التطبيع. groups = null حين لم يحفظه التاجر بعد (تظهر «روابط مهمة» الافتراضية) */
+    private function footerDesign(array $f): array
+    {
+        $str = fn ($v) => filled($v) ? trim((string) $v) : null;
+
+        return [
+            'saved' => (bool) ($f['saved'] ?? false),
+            'about' => $str($f['about'] ?? null),
+            'about_en' => $str($f['about_en'] ?? null),
+            'logo' => (bool) ($f['logo'] ?? true),
+            'social' => collect(self::SOCIALS)->map(fn ($l, $k) => $str($f['social'][$k] ?? null))->all(),
+            'contact' => [
+                'whatsapp' => $str($f['contact']['whatsapp'] ?? null) ?? (($f['saved'] ?? false) ? null : $this->phone),
+                'phone' => $str($f['contact']['phone'] ?? null) ?? (($f['saved'] ?? false) ? null : $this->phone),
+                'telegram' => $str($f['contact']['telegram'] ?? null),
+                'email' => $str($f['contact']['email'] ?? null),
+            ],
+            'groups' => isset($f['groups']) ? array_values(array_map(fn ($g) => ['title' => $str($g['title'] ?? null), 'title_en' => $str($g['title_en'] ?? null), 'links' => array_values((array) ($g['links'] ?? []))], (array) $f['groups'])) : null,
+            'badges' => [
+                'sbc' => ['number' => $str($f['badges']['sbc']['number'] ?? null), 'link' => $str($f['badges']['sbc']['link'] ?? null)],
+                'freelance' => ['number' => $str($f['badges']['freelance']['number'] ?? null), 'link' => $str($f['badges']['freelance']['link'] ?? null)],
+            ],
+            'payments' => array_values(array_intersect(array_keys(self::PAY_LOGOS), (array) ($f['payments'] ?? ['cod', 'mada', 'visa', 'mastercard', 'applepay']))),
+            'copyright' => $str($f['copyright'] ?? null),
+            'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+        ];
+    }
+
+    /** روابط التذييل جاهزة للعرض: [{title, links: [{label, href, external}]}]. الرابط لصفحة أو قسم أو منتج محذوف يسقط، والمجموعة الفارغة تختفي */
+    public function footerGroups(?array $footer = null): array
+    {
+        $footer ??= $this->designed()['footer'];
+        $groups = $footer['groups'] ?? [['title' => __('روابط مهمة'), 'links' => [['kind' => 'policies'], ['kind' => 'privacy'], ['kind' => 'terms']]]];
+        $links = collect($groups)->pluck('links')->flatten(1);
+        $want = fn ($kind) => $links->where('kind', $kind)->pluck('target')->filter()->unique()->values()->all();
+        $pages = $this->pages()->where('is_active', true)->whereIn('slug', $want('page'))->get()->keyBy('slug');
+        $cats = Category::where('establishment_id', $this->establishment_id)->whereIn('public_id', $want('category'))->get()->keyBy('public_id');
+        $products = \App\Services\OnlineOrderService::catalogQuery($this)->whereIn('public_id', $want('product'))->get()->keyBy('public_id');
+        $policyOn = \App\Support\SalesPolicy::for($this->establishment)['store']['show'];
+        $route = fn ($name, $params = []) => StoreDomain::route('store.'.$name, [$this->slug, ...$params]);
+
+        return collect($groups)->map(function ($g) use ($pages, $cats, $products, $policyOn, $route) {
+            $out = collect($g['links'])->map(function ($l) use ($pages, $cats, $products, $policyOn, $route) {
+                $t = (string) ($l['target'] ?? '');
+                [$href, $name] = match ($l['kind'] ?? '') {
+                    'page' => isset($pages[$t]) ? [$pages[$t]->url($this), $pages[$t]->label()] : [null, null],
+                    'policies' => $policyOn ? [$route('policies'), __('سياسات المتجر')] : [null, null],
+                    'privacy' => [route('privacy'), __('سياسة الخصوصية')],
+                    'terms' => [route('terms'), __('الشروط والأحكام')],
+                    'branches' => [$route('branches'), __('مواقع الفروع')],
+                    'category' => isset($cats[$t]) ? [$route('products', ['c' => $t]), $cats[$t]->label()] : [null, null],
+                    'product' => isset($products[$t]) ? [$route('product', [$t]), $products[$t]->label()] : [null, null],
+                    'url' => preg_match('#^https?://#i', $t) ? [$t, $t] : [null, null],
+                    default => [null, null],
+                };
+                $label = app()->isLocale('en') && filled($l['label_en'] ?? null) ? $l['label_en'] : ($l['label'] ?? null);
+
+                return $href ? ['label' => filled($label) ? $label : $name, 'href' => $href, 'kind' => $l['kind'], 'external' => $l['kind'] === 'url'] : null;
+            })->filter()->values()->all();
+
+            return $out ? ['title' => app()->isLocale('en') && filled($g['title_en'] ?? null) ? $g['title_en'] : $g['title'], 'links' => $out] : null;
+        })->filter()->values()->all();
+    }
+
+    /** رابط واتساب لرقم سعودي أو دولي (05… أو 5… أو +966…) */
+    public static function waLink(?string $number): ?string
+    {
+        $d = preg_replace('/\D/', '', (string) $number);
+        if ($d === '') {
+            return null;
+        }
+        $d = str_starts_with($d, '05') ? '966'.substr($d, 1) : (strlen($d) === 9 && $d[0] === '5' ? '966'.$d : ltrim($d, '0'));
+
+        return 'https://wa.me/'.$d;
+    }
+
+    /** رابط تيليجرام من المعرّف (@name أو name) أو الرابط الكامل */
+    public static function telegramLink(?string $v): ?string
+    {
+        return blank($v) ? null : (str_starts_with($v, 'https://') ? $v : 'https://t.me/'.ltrim($v, '@'));
+    }
+
+    /** رابط صورة قسم في صف الأقسام (من القرص، عبر نطاق المتجر) */
+    public function catImageUrl(string $path): string
+    {
+        return StoreDomain::route('store.cat-image', [$this->slug, basename($path)]);
     }
 
     /** رابط صورة بنر (من القرص، عبر نطاق المتجر) */

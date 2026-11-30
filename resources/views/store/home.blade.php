@@ -66,20 +66,43 @@
                 @break
 
             @case('categories')
-                @if ($cats->count() > 1)
-                <section data-section="categories">
-                    <h2 class="mb-4 text-xl font-bold">{{ $s['title'] }}</h2>
-                    <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
-                        @foreach ($cats as $c)
-                            <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-center transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
-                                <span class="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 dark:bg-slate-800">
-                                    @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-contain p-2 transition group-hover:scale-105">@else<span class="text-2xl font-bold text-slate-300 dark:text-slate-600">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
-                                </span>
-                                <span class="line-clamp-1 text-sm font-medium">{{ $c['name'] }}</span>
-                                <span class="text-[11px] text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $c['count'].' '.($c['count'] == 1 ? 'item' : 'items') : $c['count'].' منتج' }}</span>
-                            </a>
-                        @endforeach
+                @php
+                    // صف الأقسام بالصور (TAS-2785): ترتيب التاجر وصوره وإظهاره، والأقسام الجديدة بعدها
+                    $row = $design['catrow'];
+                    $setup = collect($row['items'])->keyBy('cat');
+                    $rowCats = collect($cats)->where('cat', '!=', '')->filter(fn ($c) => $setup[$c['cat']]['on'] ?? true)
+                        ->sortBy(fn ($c) => ($i = $setup->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
+                    $shape = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none'][$row['shape']];
+                    $width = ['sm' => 'w-20 sm:w-24', 'md' => 'w-24 sm:w-32', 'lg' => 'w-28 sm:w-40'][$row['size']];
+                @endphp
+                @if ($rowCats->count() > 1)
+                <section data-section="categories" data-catrow>
+                    <div class="mb-4 flex items-center justify-between gap-3">
+                        <h2 class="text-xl font-bold">{{ $s['title'] }}</h2>
+                        @if ($row['arrows'])
+                            <div class="flex items-center gap-2" data-cr-nav hidden>
+                                <span class="text-xs text-slate-500 tabular-nums" data-cr-count data-tpl="{{ __(':from–:to من :total') }}" aria-live="polite"></span>
+                                <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="-1" aria-label="{{ __('السابق') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+                                <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="1" aria-label="{{ __('التالي') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+                            </div>
+                        @endif
                     </div>
+                    <ul class="-mx-4 flex snap-x gap-4 overflow-x-auto scroll-smooth px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:px-0" data-cr-track>
+                        @foreach ($rowCats as $c)
+                            @php $img = isset($setup[$c['cat']]) && $setup[$c['cat']]['image'] ? $store->catImageUrl($setup[$c['cat']]['image']) : null; @endphp
+                            <li class="{{ $width }} shrink-0 snap-start" data-cr-item>
+                                <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
+                                    <span class="flex aspect-square w-full items-center justify-center overflow-hidden border border-slate-200 bg-white transition group-hover:border-slate-900 group-hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-white {{ $shape }}">
+                                        @if ($img)<img src="{{ $img }}" alt="" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" data-cr-image>
+                                        @elseif ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-contain p-3 transition group-hover:scale-105">
+                                        @else<span class="text-2xl font-bold text-slate-300 dark:text-slate-600">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
+                                    </span>
+                                    <span class="line-clamp-2 text-sm font-medium leading-5">{{ $c['name'] }}</span>
+                                    @if ($row['count'])<span class="-mt-1.5 text-[11px] text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $c['count'].' '.($c['count'] == 1 ? 'item' : 'items') : $c['count'].' منتج' }}</span>@endif
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
                 </section>
                 @endif
                 @break
@@ -128,5 +151,26 @@
         track.addEventListener('scroll', mark, {passive: true}); mark();
         setInterval(() => { if (!document.hidden) go((at() + 1) % dots.length); }, 5000);
     })();
+    // صف الأقسام: العدّاد «1–7 من 15» والأسهم تتبع ما يظهر، والأسهم تمرر صفحة كاملة
+    document.querySelectorAll('[data-catrow]').forEach(sec => {
+        const track = sec.querySelector('[data-cr-track]'), nav = sec.querySelector('[data-cr-nav]');
+        if (!nav) return;
+        const items = [...track.querySelectorAll('[data-cr-item]')], count = nav.querySelector('[data-cr-count]'), [prev, next] = nav.querySelectorAll('[data-cr-step]');
+        const rtl = getComputedStyle(track).direction === 'rtl';
+        const update = () => {
+            const box = track.getBoundingClientRect();
+            const seen = items.map((el, i) => [el.getBoundingClientRect(), i]).filter(([r]) => r.left >= box.left - 2 && r.right <= box.right + 2).map(([, i]) => i);
+            nav.hidden = seen.length >= items.length;
+            if (!seen.length) return;
+            count.textContent = count.dataset.tpl.replace(':from', seen[0] + 1).replace(':to', seen[seen.length - 1] + 1).replace(':total', items.length);
+            prev.disabled = seen[0] === 0; next.disabled = seen[seen.length - 1] === items.length - 1;
+        };
+        nav.addEventListener('click', e => {
+            const b = e.target.closest('[data-cr-step]'); if (!b) return;
+            track.scrollBy({left: +b.dataset.crStep * (rtl ? -1 : 1) * track.clientWidth * 0.9});
+        });
+        track.addEventListener('scroll', () => requestAnimationFrame(update), {passive: true});
+        addEventListener('resize', update); update();
+    });
 </script>
 @endpush

@@ -68,6 +68,15 @@ class ProductImage
         return $path;
     }
 
+    /** صورة قسم في صف أقسام المتجر (TAS-2785): مربعة تقريبًا، 480 بكسل تكفي للدائرة الكبيرة على الشاشات الكثيفة */
+    public static function storeCategoryImage(int $establishmentId, UploadedFile $file): string
+    {
+        $path = 'store-cats/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 480));
+
+        return $path;
+    }
+
     private static function encode(UploadedFile $file, int $max): string
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
