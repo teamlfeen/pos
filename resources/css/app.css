@@ -122,6 +122,10 @@
     .inv-tab-new { @apply shrink-0 rounded-full border border-dashed border-slate-300 px-4 py-1.5 text-sm text-slate-500 hover:border-slate-500 hover:text-slate-900 dark:border-slate-600 dark:hover:text-white; }
     .nav-items { @apply ms-4 border-s border-slate-200 ps-1.5 dark:border-slate-800; }
     .nav-items .nav-link { @apply gap-2.5 px-3; }
+    /* عدد ما ينتظر الإجراء بجانب عنصر القائمة وقسمه (طلبات جديدة…) */
+    .nav-count { @apply grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-none text-white tabular-nums; }
+    .nav-link.active .nav-count { @apply bg-white text-rose-700 dark:bg-slate-900 dark:text-rose-400; }
+    #mobileNav .nav-count { @apply ms-1.5 inline-grid align-middle; }
     /* تابات داخل الصفحة (data-tabs في app.js) */
     .tabs { @apply flex gap-1 overflow-x-auto border-b border-slate-200 text-sm dark:border-slate-800; }
     .tab { @apply -mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-slate-500 outline-none hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-brand-100 dark:hover:text-white; }
@@ -204,6 +208,8 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
     .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
     .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
     .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
+    .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { position: relative; }
+    .side-rail > aside:not(:hover):not(:focus-within) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }
 
 /* السايد بار المطوي بالاختيار (html.nav-rail، وتلقائيًا في نقطة البيع): مثل التابلت، أيقونات فقط وتتوسع فوق المحتوى بالماوس أو التركيز */
@@ -215,6 +221,8 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
     html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
     html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
     html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { position: relative; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }
 
 /* خط Cairo (نفس خط lfeen.com) — خط متغير woff2 مستضاف محليًا، ملف لكل نطاق حروف فلا يُحمَّل إلا المستخدم. الترخيص: public/fonts/cairo/OFL.txt */

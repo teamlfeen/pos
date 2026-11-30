@@ -125,6 +125,20 @@ class OnlineOrdersTest extends TestCase
         $this->assertSame(0, OnlineOrder::count());
     }
 
+    public function test_sidebar_shows_the_count_of_new_orders(): void
+    {
+        $this->order()->assertCreated();
+        $this->order(1, ['phone' => '0551112244'])->assertCreated();
+        Alerts::forget($this->owner);
+        $html = $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#'.preg_quote(route('online-orders.index'), '#').'"[^>]*>.*?<span class="nav-count"[^>]*>2</span>#s', $html);
+        $this->assertStringContainsString('aria-label="طلبان بانتظار الإجراء"', $html);
+
+        // القبول يُخرجه من العدد
+        $this->actingAs($this->owner)->post(route('online-orders.action', [OnlineOrder::latest('id')->first(), 'accept']))->assertRedirect();
+        $this->assertStringContainsString('aria-label="طلب واحد بانتظار الإجراء"', $this->actingAs($this->owner)->get(route('dashboard'))->getContent());
+    }
+
     public function test_accepting_reserves_stock_and_cancelling_releases_it(): void
     {
         $order = OnlineOrder::where('number', $this->order(4)->json('number'))->first();

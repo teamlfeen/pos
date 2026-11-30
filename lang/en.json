@@ -7783,5 +7783,6 @@
     "حُوّل الطلب إلى موقع التجهيز الجديد.": "The order was moved to the new fulfilment location.",
     "يغطي الطلب": "Covers the order",
     "تحويل الطلب إلى": "Move the order to",
-    "تحويل الطلب": "Move order"
+    "تحويل الطلب": "Move order",
+    "{1} طلب واحد بانتظار الإجراء|{2} طلبان بانتظار الإجراء|[3,10] :count طلبات بانتظار الإجراء|[11,*] :count طلبًا بانتظار الإجراء": "{1} One request awaiting action|[2,*] :count requests awaiting action"
 }

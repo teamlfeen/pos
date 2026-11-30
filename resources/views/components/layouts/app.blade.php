@@ -179,6 +179,10 @@
     $activeRoute = collect($groups)->flatten(1)->pluck(0)->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])
         ->filter(fn ($x) => $x[1] >= 0)->sortByDesc(1)->first()[0] ?? null;
     $isActive = fn ($route) => $route === $activeRoute;
+    // عدد ما ينتظر الإجراء بجانب عنصر القائمة (من التنبيهات المخزنة 20 ثانية)، ومجموعه على القسم
+    $navCounts = collect(\App\Support\Alerts::for($u))->pluck('count', 'key');
+    $navCount = fn ($route) => (int) ($navCounts[['online-orders.index' => 'online_new', 'invoice-requests.index' => 'requests', 'transfer-requests.index' => 'trq_pending', 'purchase-requests.index' => 'pr_pending'][$route] ?? ''] ?? 0);
+    $navBadge = fn (int $n) => $n ? '<span class="nav-count" aria-label="'.e(trans_choice('{1} طلب واحد بانتظار الإجراء|{2} طلبان بانتظار الإجراء|[3,10] :count طلبات بانتظار الإجراء|[11,*] :count طلبًا بانتظار الإجراء', $n)).'">'.($n > 99 ? '99+' : $n).'</span>' : '';
 @endphp
 <div class="flex min-h-screen">
     {{-- التابلت الأفقي (1024–1279): السايد بار أيقونات بس ويتوسع فوق المحتوى بالماوس (side-rail في app.css) --}}
@@ -203,6 +207,7 @@
                         <button type="button" class="nav-group" data-nav-toggle aria-expanded="{{ $open ? 'true' : 'false' }}" title="{{ __($group) }}">
                             <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $groupIcons[$group] ?? $items[0][2] }}"/></svg>
                             <span class="rail-text flex-1 truncate text-start">{{ __($group) }}</span>
+                            {!! $navBadge(collect($items)->sum(fn ($i) => $navCount($i[0]))) !!}
                             @if (collect($items)->contains(fn ($i) => $isActive($i[0])))<span class="rail-text size-1.5 rounded-full bg-current" aria-hidden="true"></span>@endif
                             <svg class="nav-chev rail-text size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                         </button>
@@ -211,7 +216,8 @@
                         @foreach ($items as [$route, $label, $icon])
                             <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ __($label) }}" @if ($isActive($route)) aria-current="page" @endif>
                                 <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
-                                <span class="rail-text truncate">{{ __($label) }}</span>
+                                <span class="rail-text flex-1 truncate">{{ __($label) }}</span>
+                                {!! $navBadge($navCount($route)) !!}
                             </a>
                         @endforeach
                     </div>
@@ -315,7 +321,7 @@
         </header>
         <nav id="mobileNav" class="app-top print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
-                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}</a>
+                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}{!! $navBadge($navCount($route)) !!}</a>
             @endforeach
         </nav>
 
