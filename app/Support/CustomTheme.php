@@ -218,6 +218,13 @@ class CustomTheme
                 $side = self::sideTokens($r);
                 // color صريح: النص بلا كلاس يرث لون الجسم المحسوب (الداكن) لا المتغير
                 $out[] = "$root :is(.app-side,.app-top){".self::declare(self::vars($side, $mode)).';color:'.$side['text'].'}';
+                // الشعار فوق شريط داكن في الوضع الفاتح يأخذ معالجة الوضع الداكن (هالة، والأحادي يُعكس)، والعكس للشريط الفاتح في الداكن
+                $darkBar = self::luminance($side['surface']) < 0.4;
+                if ($mode === 'light' && $darkBar) {
+                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:drop-shadow(0 0 1px rgb(255 255 255 / .85)) drop-shadow(0 0 2px rgb(255 255 255 / .35))}$root :is(.app-side,.app-top) .logo-img.logo-mono{filter:invert(1)}";
+                } elseif ($mode === 'dark' && ! $darkBar) {
+                    $out[] = "$root :is(.app-side,.app-top) .logo-img{filter:none}";
+                }
             }
         }
         if ($out) {

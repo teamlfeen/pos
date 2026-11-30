@@ -86,6 +86,19 @@ class SurfaceThemeTest extends TestCase
         return view('partials.surface-theme', ['est' => $this->owner->establishment, 'surface' => 'store'])->render();
     }
 
+    public function test_store_header_follows_the_sidebar_and_top_bar_color_with_a_readable_logo(): void
+    {
+        // طلب حسن #82/#83: لون «الشريط الجانبي والعلوي» في المعاينة يظهر في رأس المتجر أيضًا
+        $est = $this->owner->establishment;
+        $est->update(['settings' => ['theme' => ['light' => ['primary' => '#4d5b23', 'background' => '#f4f5ee', 'surface' => '#ffffff', 'sidebar' => '#2f3816'], 'dark' => ['sidebar' => '#f4f5ee'], 'font' => 'cairo', 'css' => '']] + ($est->settings ?? [])]);
+        $html = $this->get('/s/theme-shop')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<header class="app-top [^"]*" data-store-header>/', $html);
+        $this->assertStringContainsString('html:not(.dark) :is(.app-side,.app-top){--color-white:#2f3816', $html);
+        // الشريط داكن في الفاتح: هالة للشعار والأحادي يُعكس، والشريط فاتح في الداكن: بلا معالجة
+        $this->assertStringContainsString('html:not(.dark) :is(.app-side,.app-top) .logo-img.logo-mono{filter:invert(1)}', $html);
+        $this->assertStringContainsString('html.dark :is(.app-side,.app-top) .logo-img{filter:none}', $html);
+    }
+
     public function test_default_and_custom_modes_per_surface(): void
     {
         $this->actingAs($this->owner)->put(route('appearance.update'), $this->theme('#b91c1c'));
