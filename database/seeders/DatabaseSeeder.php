@@ -70,6 +70,9 @@ use Illuminate\Support\Facades\DB;
 /** بيانات تجريبية لعرض النظام */
 class DatabaseSeeder extends Seeder
 {
+    /** في الاختبارات تُبنى بيانات مختصرة؛ true = بيانات التجربة كاملة (اختبار فحص النماذج) */
+    public static bool $full = false;
+
     public function run(): void
     {
         $est = Establishment::create([
@@ -212,7 +215,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPurchasesAndExpenses($est, $owner);
         $this->seedTodayMovements($est, $owner);
 
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $this->seedSalesHistory($cashier);
             $this->seedTransfers($owner);
             $this->seedAccountTransfers($owner);
@@ -262,7 +265,7 @@ class DatabaseSeeder extends Seeder
         $tzNow = now(config('app.display_timezone'));
         Party::where('establishment_id', $est->id)->where('is_customer', true)->where('kind', 'individual')->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->limit(3)->get()
             ->each(fn ($c, $i) => $c->update(['birth_date' => $tzNow->copy()->addDays([0, 3, 20][$i])->subYears([29, 35, 41][$i])->toDateString()]));
-        app()->runningUnitTests() || app(Loyalty::class)->birthdayGifts($est->id); // عميل اليوم ياخذ هدية الولاء (قيدها ينبني مع rebuild تحت)
+        $this->brief() || app(Loyalty::class)->birthdayGifts($est->id); // عميل اليوم ياخذ هدية الولاء (قيدها ينبني مع rebuild تحت)
 
         // حقول إضافية تجريبية: بلد المنشأ للأصناف، ومصدر العميل، ومندوب المورد
         $origin = CustomField::create(['establishment_id' => $est->id, 'entity' => 'product', 'label' => 'بلد المنشأ', 'type' => 'select', 'options' => ['الصين', 'السعودية', 'ألمانيا', 'كوريا', 'فيتنام'], 'show_in_list' => true, 'sort' => 1]);
@@ -276,14 +279,14 @@ class DatabaseSeeder extends Seeder
 
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $this->seedBudget($est, $owner);
         }
 
         $this->seedPlatform($est);
 
         // حساب الفحص الآلي (سكربتات اللقطات)، حتى لا يتغير حساب المدير الذي يجرب به صاحب المشروع
-        if (! app()->runningUnitTests()) {
+        if (! $this->brief()) {
             $qa = User::create(['establishment_id' => $est->id, 'name' => 'حساب الفحص', 'email' => 'qa@sabeel.test', 'role' => 'owner', 'password' => 'Qa@12345']);
             Branch::where('establishment_id', $est->id)->get()->each(fn ($b) => $b->users()->attach($qa->id, ['role' => 'owner']));
         }
@@ -1514,5 +1517,10 @@ class DatabaseSeeder extends Seeder
                 'description' => $description, 'user_id' => $owner->id,
             ]);
         }
+    }
+
+    private function brief(): bool
+    {
+        return app()->runningUnitTests() && ! static::$full;
     }
 }

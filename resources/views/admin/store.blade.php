@@ -146,9 +146,9 @@
     </section>
 
     <x-form-dialog id="dlg-sub" label="الاشتراك" :action="route('admin.stores.subscription', $store)">
-        <div><label class="label">الباقة</label><select name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>
-        <div><label class="label">الدورة</label><select name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-        <div class="sm:col-span-2"><label class="label">الحالة</label><select name="status" class="input"><option value="pending">بانتظار الدفع</option><option value="trial">مهلة يمنحها المشرف</option><option value="active">فعال</option><option value="cancelled">ملغى</option></select></div>
+        <div><label class="label">الباقة</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">الدورة</label><select required name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
+        <div class="sm:col-span-2"><label class="label">الحالة</label><select required name="status" class="input"><option value="pending">بانتظار الدفع</option><option value="trial">مهلة يمنحها المشرف</option><option value="active">فعال</option><option value="cancelled">ملغى</option></select></div>
         <div><label class="label">آخر موعد للدفع</label><input type="datetime-local" name="pay_by" class="input" dir="ltr"></div>
         <div><label class="label">نهاية المهلة</label><input type="datetime-local" name="trial_ends_at" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">نهاية الفترة المدفوعة</label><input type="datetime-local" name="ends_at" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">اتركه فارغًا لاشتراك بلا نهاية.</p></div>
@@ -162,11 +162,11 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-payment" label="دفعة" :action="route('admin.stores.payment', $store)" hint="تمدد الفترة من نهايتها الحالية، أو من اليوم إذا انتهت، وتفعّل الاشتراك.">
-        <div><label class="label">الباقة</label><select name="plan_id" class="input" onchange="syncAmount()">@foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $p->price_monthly }}" data-yearly="{{ $p->price_yearly }}" data-biennial="{{ $p->price_biennial }}">{{ $p->name }}</option>@endforeach</select></div>
-        <div><label class="label">الدورة</label><select name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-        <div><label class="label">عدد الفترات</label><input type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
+        <div><label class="label">الباقة</label><select required name="plan_id" class="input" onchange="syncAmount()">@foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $p->price_monthly }}" data-yearly="{{ $p->price_yearly }}" data-biennial="{{ $p->price_biennial }}">{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">الدورة</label><select required name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
+        <div><label class="label">عدد الفترات</label><input required type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
         <div><label class="label">المبلغ</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>
-        <div><label class="label">الطريقة</label><select name="method" class="input">@foreach (\App\Models\SubscriptionPayment::METHODS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
+        <div><label class="label">الطريقة</label><select required name="method" class="input">@foreach (\App\Models\SubscriptionPayment::METHODS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
         <div><label class="label">المرجع</label><input name="reference" class="input" dir="ltr" maxlength="100"></div>
         <div class="sm:col-span-2"><label class="label">ملاحظة</label><input name="note" class="input" maxlength="500"></div>
     </x-form-dialog>

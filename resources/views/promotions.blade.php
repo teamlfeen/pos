@@ -76,7 +76,7 @@
         <div><label class="label">{{ __('طريقة التطبيق') }}</label><select name="apply" class="input" data-on-open onchange="promoApply(this.value)"><option value="auto">{{ __('تلقائي على كل بيع') }}</option><option value="code">{{ __('بكود خصم يُدخله الكاشير أو العميل') }}</option></select></div>
         <div data-a="code" class="hidden"><label class="label">{{ __('كود الخصم') }}</label><div class="flex gap-2"><input name="code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="WINTER25" title="{{ __('حروف إنجليزية وأرقام و - و _ فقط') }}"><button type="button" class="btn btn-ghost shrink-0" onclick="promoCodeGen()">{{ __('توليد') }}</button></div></div>
         <div><label class="label">{{ __('حد الاستخدام (اختياري)') }}</label><input name="max_uses" type="number" min="1" step="1" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('عدد الفواتير والطلبات التي يُطبَّق عليها العرض، ثم يتوقف.') }}</p></div>
-        <div><label class="label">{{ __('نوع العرض') }}</label><select name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('نوع العرض') }}</label><select required name="type" class="input" data-on-open onchange="promoType(this.value)">@foreach (Promotion::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-t="value"><label class="label" id="valLabel">{{ __('القيمة') }}</label><input name="value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-t="bxgy" class="hidden grid grid-cols-3 gap-2 sm:col-span-2">
             <div><label class="label">{{ __('اشترِ (X)') }}</label><input name="buy_qty" type="number" min="1" class="input" dir="ltr"></div>
@@ -85,7 +85,7 @@
         </div>
         <div data-t="value"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
         <div class="fd-sec">{{ __('الأصناف') }}</div>
-        <div><label class="label">{{ __('ينطبق على') }}</label><select name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('ينطبق على') }}</label><select required name="scope" class="input" data-on-open onchange="promoScope(this.value)">@foreach (Promotion::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-s="categories" class="hidden sm:col-span-2"><label class="label">{{ __('التصنيفات') }}</label><div class="flex flex-wrap gap-2">@foreach ($categories as $c)<label class="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}"> {{ $c->name }}</label>@endforeach</div></div>
         <div data-s="products" class="sm:col-span-2">
             <label class="label">{{ __('الأصناف') }}</label>

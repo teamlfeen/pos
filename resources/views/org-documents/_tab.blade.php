@@ -99,7 +99,7 @@
     <div><label class="label">{{ __('جهة الإصدار') }}</label><input name="issuer" class="input" maxlength="120" placeholder="{{ __('مثل: أمانة منطقة الرياض') }}"></div>
     <div><label class="label">{{ __('تاريخ الإصدار') }}</label><input name="issued_on" type="date" class="input"></div>
     <div><label class="label">{{ __('تاريخ الانتهاء') }}</label><input name="expires_on" type="date" class="input"></div>
-    <div><label class="label">{{ __('التنبيه قبل الانتهاء') }}</label><select name="alert_days" class="input">@foreach (\App\Models\OrgDocument::ALERT_DAYS as $n)<option value="{{ $n }}">{{ __(':n يومًا', ['n' => $n]) }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('التنبيه قبل الانتهاء') }}</label><select required name="alert_days" class="input">@foreach (\App\Models\OrgDocument::ALERT_DAYS as $n)<option value="{{ $n }}">{{ __(':n يومًا', ['n' => $n]) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('المرفقات') }}</label><input name="files[]" type="file" class="input" multiple accept="application/pdf,image/jpeg,image/png,image/webp"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><textarea name="notes" class="input" rows="2" maxlength="500"></textarea></div>
 </x-form-dialog>

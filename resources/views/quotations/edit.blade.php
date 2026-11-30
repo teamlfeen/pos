@@ -62,7 +62,7 @@
             <div class="card grid gap-3">
                 <div class="font-semibold">{{ __('بيانات العرض') }}</div>
                 <div><label class="label" for="q-branch">{{ __('الفرع') }}</label>
-                    <select id="q-branch" name="branch_id" class="input" @disabled($editing)>
+                    <select required id="q-branch" name="branch_id" class="input" @disabled($editing)>
                         @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($branchId == $b->id)>{{ $b->name }}</option>@endforeach
                     </select></div>
                 <div><label class="label" for="q-loc">{{ __('المستودع (يُحجز منه عند التأكيد)') }}</label>

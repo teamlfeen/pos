@@ -67,11 +67,11 @@
             <div class="font-bold">{{ __('أمر جديد') }}</div>
             <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800">
                 @foreach (StockOrder::TYPES as $k => $label)
-                    <label class="cursor-pointer"><input type="radio" name="type" value="{{ $k }}" class="peer sr-only" @checked(old('type', $type ?? 'fill') === $k) onchange="setOrderType(this.value)"><span class="block rounded-lg px-2 py-1.5 text-center peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm dark:peer-checked:bg-slate-900">{{ __($label) }}</span></label>
+                    <label class="cursor-pointer"><input required type="radio" name="type" value="{{ $k }}" class="peer sr-only" @checked(old('type', $type ?? 'fill') === $k) onchange="setOrderType(this.value)"><span class="block rounded-lg px-2 py-1.5 text-center peer-checked:bg-white peer-checked:font-semibold peer-checked:shadow-sm dark:peer-checked:bg-slate-900">{{ __($label) }}</span></label>
                 @endforeach
             </div>
             <p class="text-xs text-slate-500" id="typeHint"></p>
-            <div><label class="label">{{ __('الموقع (معرض أو مستودع)') }}</label><select name="location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('الموقع (معرض أو مستودع)') }}</label><select required name="location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected(old('location_id') == $l->id)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             <div data-only="waste"><label class="label">{{ __('سبب الإتلاف') }}</label><select name="reason" class="input">@foreach (StockOrder::WASTE_REASONS as $k => $label)<option value="{{ $k }}" @selected(old('reason') === $k)>{{ __($label) }}</option>@endforeach</select></div>
             <div class="flex gap-2 text-xs text-slate-500"><span class="flex-1">{{ __('الصنف') }}</span><span class="w-20">{{ __('الكمية') }}</span><span class="w-24" data-only="fill">{{ __('تكلفة الوحدة') }}</span><span class="w-6"></span></div>
             <div id="oItems" class="space-y-2"></div>

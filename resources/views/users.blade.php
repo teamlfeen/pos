@@ -54,11 +54,11 @@
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('لا يُكتب للمستخدم كلمة مرور: تصله دعوة على بريده ليعيّنها بنفسه، ويمكن إعادة إرسالها من القائمة.') }}</p>
         <label class="flex items-center gap-2 pt-6 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('نشط') }}</label>
         <div class="fd-sec">{{ __('الصلاحيات') }}</div>
-        <div><label class="label">{{ __('الدور') }}</label><select name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الدور') }}</label><select required name="role_id" class="input">@foreach ($roles as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('حد العهدة النقدية') }}</label><input name="custody_limit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('اتركه فارغًا ليكون بلا حد') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للمندوب والمحصّل: يُوقَف التحصيل النقدي الميداني حتى يُسلِّم ما لديه إلى الصندوق.') }}</p></div>
         <div><label class="label">{{ __('رمز الموافقة في نقطة البيع') }}</label><input name="pos_pin" type="password" inputmode="numeric" maxlength="6" class="input" dir="ltr" autocomplete="new-password" placeholder="{{ __('4–6 أرقام — اتركه فارغًا لعدم التغيير') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للمدير: يوافق به على خصم الكاشير الذي يتجاوز حد دوره.') }} <label class="inline-flex items-center gap-1"><input type="hidden" name="clear_pin" value="0"><input type="checkbox" name="clear_pin" value="1"> {{ __('حذف الرمز') }}</label></p></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الفروع') }}</label>
-            <div class="flex flex-wrap gap-3">@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
+            <div class="flex flex-wrap gap-3" data-req-group>@foreach ($branches as $b)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" required name="branches[]" value="{{ $b->id }}"> {{ $b->name }}</label>@endforeach</div>
         </div>
         {{-- الصناديق (اختياري): يبيع ويفتح الوردية منها فقط؛ بلا اختيار = كل صناديق فروعه --}}
         <div class="sm:col-span-2" data-reg-box><label class="label">{{ __('الصناديق المسموحة (اختياري)') }}</label>

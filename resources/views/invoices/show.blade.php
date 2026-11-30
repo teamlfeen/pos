@@ -329,7 +329,7 @@
                         <option value="" disabled @selected(! $openReg)>{{ $openReg ? __('اختر الصندوق…') : __('لا يوجد صندوق بوردية مفتوحة في الفرع') }}</option>
                         @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession) @selected($openReg?->id === $r->id)>{{ $r->name }}{{ $r->openSession ? '' : ' ('.__('مغلق').')' }}</option>@endforeach
                     </select></div>
-                    <select name="refund[method]" class="input" onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
+                    <select name="refund[method]" class="input" required onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
                         <option value="cash">{{ __('استرداد نقدي') }}</option><option value="card">{{ __('استرداد على الشبكة') }}</option><option value="transfer">{{ __('تحويل') }}</option>@if ($invoice->party_id)<option value="credit">{{ __('رصيد للعميل') }}</option>@endif<option value="gift_card">{{ $invoice->payments->contains('method', 'gift_card') ? __('إرجاع لبطاقة الهدية') : __('رصيد استرجاع (قسيمة بالمبلغ)') }}</option>
                     </select>
                     @if ($invoice->payments->contains('method', 'gift_card'))<p class="text-xs text-slate-500">{{ __('الجزء المسدَّد ببطاقة هدية يُردّ إلى البطاقة نفسها تلقائيًا بنسبته، والباقي بالطريقة المختارة.') }}</p>@endif

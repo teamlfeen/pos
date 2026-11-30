@@ -7,7 +7,7 @@
     @else
         <div class="sm:col-span-2"><label class="label">{{ __('الموظف') }}</label><select name="employee_id" class="input" required>@foreach ($employeesList as $emp)<option value="{{ $emp->id }}">{{ $emp->name }} ({{ $emp->code }})</option>@endforeach</select></div>
     @endisset
-    <div class="sm:col-span-2"><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (EmployeeLeave::TYPES as $k => [$l, $paid])<option value="{{ $k }}">{{ __($l) }}{{ $paid ? '' : ' '.__('(تخصم من الراتب)') }}</option>@endforeach</select></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('النوع') }}</label><select required name="type" class="input">@foreach (EmployeeLeave::TYPES as $k => [$l, $paid])<option value="{{ $k }}">{{ __($l) }}{{ $paid ? '' : ' '.__('(تخصم من الراتب)') }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('من') }}</label><input name="starts_on" type="date" class="input" required></div>
     <div><label class="label">{{ __('إلى') }}</label><input name="ends_on" type="date" class="input" required></div>
     <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><input name="reason" class="input"></div>

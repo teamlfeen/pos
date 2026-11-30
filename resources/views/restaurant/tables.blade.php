@@ -29,7 +29,7 @@
                 <p class="text-sm text-slate-500">{{ __('يمسح الضيف رمز طاولته فيفتح قائمة الطعام على جواله، ويطلب منها ويستدعي النادل أو يطلب الحساب. ويُضاف طلبه إلى طلب الطاولة في «الطاولات» بنقطة البيع وتطبيق النادل.') }}</p>
             </div>
             <label class="sr-only" for="qrMode">{{ __('ما يتيحه الرمز') }}</label>
-            <select id="qrMode" name="mode" class="input !w-auto" onchange="this.form.submit()">
+            <select required id="qrMode" name="mode" class="input !w-auto" onchange="this.form.submit()">
                 <option value="auto" @selected($qrMode === 'auto')>{{ __('الطلب يصل المطبخ مباشرة') }}</option>
                 <option value="confirm" @selected($qrMode === 'confirm')>{{ __('الطلب ينتظر تأكيد الموظف') }}</option>
                 <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>

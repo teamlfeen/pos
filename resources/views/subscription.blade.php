@@ -171,7 +171,7 @@
                         <div class="mt-3 space-y-2 text-sm">
                             @foreach ($plan->cycles() as $c)
                                 <label class="flex items-center justify-between gap-2">
-                                    <span class="flex items-center gap-2"><input type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
+                                    <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
                                     <span class="text-end"><bdi>{{ number_format($plan->price($c), 2) }}</bdi> <x-sar />@if ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                 </label>
                             @endforeach

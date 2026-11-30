@@ -130,7 +130,7 @@
         <div data-it="product"><label class="label">{{ __('الوحدة') }}</label><select name="product_unit_id" class="input"></select></div>
         <div data-it="category" class="hidden"><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input">@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('من كمية (شريحة)') }}</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>
-        <div data-it="product"><label class="label">{{ __('طريقة التسعير') }}</label><select name="mode" class="input" onchange="itemMode(this.value)"><option value="price">{{ __('سعر ثابت') }}</option><option value="pct">{{ __('نسبة على التجزئة') }}</option></select></div>
+        <div data-it="product"><label class="label">{{ __('طريقة التسعير') }}</label><select name="mode" class="input" required onchange="itemMode(this.value)"><option value="price">{{ __('سعر ثابت') }}</option><option value="pct">{{ __('نسبة على التجزئة') }}</option></select></div>
         <div data-mode="price"><label class="label">{{ __('السعر') }} ({{ $incl ? __('شامل الضريبة') : __('قبل الضريبة') }})</label><input name="price" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
         <div data-mode="pct" class="hidden"><label class="label">{{ __('النسبة %') }}</label><input name="adjust_pct" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" placeholder="{{ __('−12.5 = خصم') }}"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الشريحة بوحدة السطر: سعر الكرتون من 5 كراتين مثلًا. سطر الوحدة الأساسية ينطبق على الكرتون أيضًا (× عدد القطع) إذا لم يوجد سطر للكرتون.') }}</p>
@@ -138,7 +138,7 @@
 
     <x-form-dialog id="dlg-bulk" :label="__('تسعير جماعي')" :action="route('price-lists.bulk', $list)">
         <div class="sm:col-span-2"><label class="label">{{ __('الأصناف') }}</label><select name="category_id" class="input"><option value="">{{ __('كل الأصناف') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ __('تصنيف:') }} {{ $c->name }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('على أساس') }}</label><select name="basis" class="input"><option value="retail">{{ __('سعر التجزئة ± نسبة') }}</option><option value="cost">{{ __('التكلفة + هامش') }}</option></select></div>
+        <div><label class="label">{{ __('على أساس') }}</label><select name="basis" class="input" required><option value="retail">{{ __('سعر التجزئة ± نسبة') }}</option><option value="cost">{{ __('التكلفة + هامش') }}</option></select></div>
         <div><label class="label">{{ __('النسبة %') }}</label><input name="value" type="number" step="0.001" min="-100" max="1000" class="input" dir="ltr" required placeholder="{{ __('−10 أو 25') }}"></div>
         <div><label class="label">{{ __('التقريب') }}</label><select name="rounding" class="input">@foreach (['0.01' => 'بدون', '0.05' => '0.05', '0.25' => '0.25', '0.5' => '0.50', '1' => 'ريال', '5' => '5 ريال'] as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('شريحة الكمية') }}</label><input name="min_quantity" type="number" step="any" min="0.001" class="input" dir="ltr" value="1"></div>

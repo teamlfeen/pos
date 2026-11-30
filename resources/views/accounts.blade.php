@@ -44,7 +44,7 @@
 
 
     <x-form-dialog id="dlg-account" :label="__('حساب مالي')" :action="route('manage.store', 'account')">
-        <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input">@foreach (\App\Models\FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         {{-- النقدية خاصة بفرع (إجباري)، وغيرها الفرع اختياري ومعه «خاص بهذا الفرع / لكل الفروع» --}}
         <div>
             <label class="label">{{ __('الفرع') }} <span class="text-rose-500 hidden [form:has(select[name=type]_option[value=cash]:checked)_&]:inline">*</span><span class="text-xs font-normal text-slate-400 [form:has(select[name=type]_option[value=cash]:checked)_&]:hidden">({{ __('اختياري') }})</span></label>

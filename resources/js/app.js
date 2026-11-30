@@ -1010,3 +1010,14 @@ document.addEventListener('toggle', (e) => {
     const r = p.getBoundingClientRect();
     if (r.left < 8 || r.right > innerWidth - 8) { p.classList.remove('end-0'); p.classList.add('start-0'); }
 }, true);
+
+// مجموعة خانات إجبارية (data-req-group): مطلوب اختيار واحدة على الأقل، فتبقى كلها required حتى تُختار إحداها
+const syncReqGroup = (wrap) => {
+    const boxes = [...wrap.querySelectorAll('input[type=checkbox]')], any = boxes.some((b) => b.checked);
+    boxes.forEach((b, i) => { b.required = !any; b.setCustomValidity(!any && i === 0 ? __('اختر واحدًا على الأقل') : ''); });
+};
+document.addEventListener('change', (e) => { const w = e.target.closest?.('[data-req-group]'); if (w) syncReqGroup(w); });
+// قبل تحقق المتصفح: الخانات قد تتغير بالسكربت (openForm) بلا حدث change
+const syncReqGroupsOf = (form) => form?.querySelectorAll('[data-req-group]').forEach(syncReqGroup);
+document.addEventListener('click', (e) => { const b = e.target.closest?.('button:not([type=button]), input[type=submit]'); if (b) syncReqGroupsOf(b.form); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.form) syncReqGroupsOf(e.target.form); }, true);

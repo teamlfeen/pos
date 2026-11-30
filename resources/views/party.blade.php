@@ -389,7 +389,7 @@
 
     {{-- طريقة الدفع: الحقول حسب النوع — البنك (الآيبان إلزامي، واسم البنك يُعرف من الآيبان)، والمحفظة (المزود والرقم)، والشيك (المستفيد) --}}
     <x-form-dialog id="dlg-pm" :label="__('طريقة دفع')" :action="route('parties.payment-methods.store', $party)">
-        <div class="sm:col-span-2"><label class="label" for="pm-type">{{ __('النوع') }}</label><select id="pm-type" name="type" class="input">@foreach (\App\Models\PartyPaymentMethod::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div class="sm:col-span-2"><label class="label" for="pm-type">{{ __('النوع') }}</label><select required id="pm-type" name="type" class="input">@foreach (\App\Models\PartyPaymentMethod::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block"><label class="label" for="pm-iban">{{ __('الآيبان') }} <span class="text-rose-500">*</span></label><input id="pm-iban" name="iban" class="input" dir="ltr" maxlength="34" placeholder="SA00 0000 0000 0000 0000 0000"></div>
         <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-provider"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input id="pm-provider" name="provider" class="input" maxlength="100" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>
         <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-number"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('رقم الحساب (اختياري)') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('رقم المحفظة') }} <span class="text-rose-500">*</span></span></label><input id="pm-number" name="account_number" class="input" dir="ltr" maxlength="40"></div>
@@ -401,7 +401,7 @@
     @if ($showLoyalty)
     @can('settings')
         <x-form-dialog id="dlg-points" :label="__('نقاط')" :action="route('parties.loyalty', $party)">
-            <div><label class="label">{{ __('العملية') }}</label><select name="direction" class="input"><option value="add">{{ __('إضافة نقاط') }}</option><option value="deduct">{{ __('خصم نقاط') }}</option></select></div>
+            <div><label class="label">{{ __('العملية') }}</label><select required name="direction" class="input"><option value="add">{{ __('إضافة نقاط') }}</option><option value="deduct">{{ __('خصم نقاط') }}</option></select></div>
             <div><label class="label">{{ __('عدد النقاط') }}</label><input name="points" type="number" min="1" class="input tabular-nums" required></div>
             <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><input name="note" class="input" required maxlength="200" placeholder="{{ __('مثلًا: تعويض عن تأخير طلب') }}"></div>
         </x-form-dialog>
@@ -413,12 +413,12 @@
             <form method="POST" action="{{ route('parties.payment', $party) }}" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
                 <div class="flex items-center justify-between"><h3 class="text-lg font-bold">{{ __('سند قبض / صرف') }} — {{ $party->name }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
                 @csrf
-                <select name="direction" class="input">
+                <select name="direction" class="input" required>
                     <option value="in" @selected($party->balance >= 0)>{{ __('سند قبض (العميل يدفع لنا)') }}</option>
                     <option value="out" @selected($party->balance < 0)>{{ __('سند صرف (ندفع للمورد)') }}</option>
                 </select>
-                <select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select>
-                <select name="method" class="input" onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden);this.form.reference.hidden=!c.hidden">
+                <select name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select>
+                <select name="method" class="input" required onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden);this.form.reference.hidden=!c.hidden">
                     @foreach (\App\Models\CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach
                 </select>
                 <div id="pC" hidden class="grid grid-cols-2 gap-2">

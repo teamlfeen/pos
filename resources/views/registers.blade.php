@@ -102,7 +102,7 @@
     {{-- النوافذ --}}
     <x-form-dialog id="dlg-register" :label="__('صندوق')" :action="route('manage.store', 'register')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
-        <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الفرع') }}</label><select required name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="POS3"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('القسم') }}</label><select name="department_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->departments as $d)<option value="{{ $d->id }}" data-branch="{{ $b->id }}">{{ $d->name }}</option>@endforeach @endforeach</select></div>
@@ -110,14 +110,14 @@
         <div class="fd-sec">{{ __('البيع والطباعة') }}</div>
         <div><label class="label">{{ __('يبيع من (معرض)') }}</label><select name="location_id" class="input" required>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}" data-branch="{{ $a->branch_id }}">{{ $a->name }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('الطابعة') }}</label><select name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('شاشة البيع') }}</label><select name="pos_mode" class="input"><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select></div>
+        <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('شاشة البيع') }}</label><select required name="pos_mode" class="input"><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_print" value="0"><input type="checkbox" name="auto_print" value="1"> {{ __('طباعة فورية بعد إصدار الفاتورة (بدون معاينة)') }}</label>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-terminal" :label="__('جهاز شبكة')" :action="route('manage.store', 'terminal')" wide :tabs="true">
         <div class="fd-sec">{{ __('الجهاز') }}</div>
-        <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الفرع') }}</label><select required name="branch_id" class="input" data-on-open onchange="filterByBranch(this)">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('اسم الجهاز') }}</label><input name="name" class="input" required placeholder="{{ __('جهاز مدى 3') }}"></div>
         <div><label class="label">{{ __('رقم الجهاز TID') }}</label><input name="terminal_id" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('رقم التاجر MID') }}</label><input name="merchant_id" class="input" dir="ltr"></div>
@@ -129,7 +129,7 @@
         <div><label class="label">{{ __('مربوط بصندوق') }}</label><select name="cash_register_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->cashRegisters as $r)<option value="{{ $r->id }}" data-branch="{{ $b->id }}">{{ $r->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('عمولة البنك %') }}</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
         <div class="fd-sec">{{ __('الربط') }}</div>
-        <div><label class="label">{{ __('طريقة الربط') }}</label><select name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
+        <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
         <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div data-integrated><label class="label">{{ __('IP الجهاز') }}</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">{{ __('جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.') }}</p></div>
         <div data-integrated><label class="label">{{ __('المنفذ') }}</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>

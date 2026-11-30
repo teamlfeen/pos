@@ -55,7 +55,7 @@
     <x-form-dialog id="dlg-tax" :label="__('نوع ضريبة')" :action="route('taxes.store')">
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('مثلًا: نسبة صفرية — أدوية') }}"></div>
         <div><label class="label">{{ __('الفئة') }}</label>
-            <select name="category" class="input" data-on-open onchange="taxCategory(this)">@foreach (TaxRate::CATEGORIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <select required name="category" class="input" data-on-open onchange="taxCategory(this)">@foreach (TaxRate::CATEGORIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
         </div>
         <div data-rate><label class="label">{{ __('النسبة %') }}</label><input name="rate" type="number" step="0.01" min="0" max="100" class="input" dir="ltr"></div>
         <div data-reason class="sm:col-span-2"><label class="label">{{ __('سبب الإعفاء المعتمد من الهيئة') }}</label>

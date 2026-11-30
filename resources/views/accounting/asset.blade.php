@@ -86,7 +86,7 @@
 
     @if ($a->status === 'active')
         <x-form-dialog id="dlg-dispose" :label="__('استبعاد أصل')" :action="route('accounting.assets.dispose', $a)">
-            <div><label class="label" for="ds-type">{{ __('النوع') }}</label><select id="ds-type" name="disposal_type" class="input" onchange="dsType(this)">@foreach (FixedAsset::DISPOSALS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label" for="ds-type">{{ __('النوع') }}</label><select required id="ds-type" name="disposal_type" class="input" onchange="dsType(this)">@foreach (FixedAsset::DISPOSALS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
             <div><label class="label" for="ds-date">{{ __('التاريخ') }}</label><input id="ds-date" name="disposed_on" type="date" value="{{ $tzNow->toDateString() }}" max="{{ $tzNow->toDateString() }}" class="input" required></div>
             <div data-sale><label class="label" for="ds-amount">{{ __('مبلغ البيع') }}</label><input id="ds-amount" name="disposal_amount" type="number" step="0.01" min="0" class="input" dir="ltr" oninput="dsResult()"></div>
             <div data-sale><label class="label" for="ds-acc">{{ __('أُودع في حساب') }}</label><select id="ds-acc" name="disposal_account_id" class="input">@foreach ($accounts as $acc)<option value="{{ $acc->id }}">{{ $acc->name }}</option>@endforeach</select></div>

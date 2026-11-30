@@ -105,7 +105,7 @@ class EndOfServiceTest extends TestCase
         $this->assertGreaterThan(0, $provision);
 
         $this->post(route('hr.advances.store'), [
-            'employee_id' => $this->emp->id, 'amount' => 1200, 'installments' => 6, 'start_month' => '2026-12', 'financial_account_id' => $bank->id,
+            'employee_id' => $this->emp->id, 'advance_type_id' => \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->firstWhere('name', 'سلفة بالأقساط')->id, 'amount' => 1200, 'installments' => 6, 'start_month' => '2026-12', 'financial_account_id' => $bank->id,
         ])->assertSessionHasNoErrors();
         $advance = EmployeeAdvance::where('employee_id', $this->emp->id)->firstOrFail();
 

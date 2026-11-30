@@ -122,11 +122,11 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="label">{{ __('الاتجاه') }}</label>
-                    <select name="direction" class="input"><option value="in">{{ __('داخل') }}</option><option value="out" @selected(old('direction') === 'out')>{{ __('خارج') }}</option></select>
+                    <select required name="direction" class="input"><option value="in">{{ __('داخل') }}</option><option value="out" @selected(old('direction') === 'out')>{{ __('خارج') }}</option></select>
                 </div>
                 <div>
                     <label class="label">{{ __('النوع') }}</label>
-                    <select name="category" class="input" id="catSel">
+                    <select required name="category" class="input" id="catSel">
                         @foreach (['expense', 'income', 'deposit', 'withdrawal'] as $c)<option value="{{ $c }}" @selected(old('category') === $c)>{{ __($categories[$c]) }}</option>@endforeach
                     </select>
                 </div>
@@ -141,7 +141,7 @@
             </div>
             <div>
                 <label class="label">{{ __('الطريقة') }}</label>
-                <select name="method" class="input" id="method">
+                <select required name="method" class="input" id="method">
                     @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ __($l) }}</option>@endforeach
                 </select>
             </div>

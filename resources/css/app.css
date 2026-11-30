@@ -181,8 +181,10 @@
     .fd-check { @apply flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:bg-slate-50 has-checked:border-slate-900 has-checked:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800/60 dark:has-checked:border-white dark:has-checked:bg-slate-800/60; }
     .fd-check input[type=checkbox] { @apply mt-0.5 size-4 shrink-0 accent-slate-900 dark:accent-white; }
 }
+/* علامة الحقل الإجباري: الحقل بعد التسمية مباشرة أو داخل غلافه (قائمة اختيار، أزرار راديو…) */
 div:has(> .label + [required]) > .label::after,
-div:has(> .label + .relative > [required]) > .label::after { content: ' *'; color: rgb(244 63 94); }
+div:has(> .label + * [required]) > .label::after,
+div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb(244 63 94); }
 
 /* خارج الطبقات عشان يغلب أدوات w-64/p-4 على السايد بار */
 /* التابلت الأفقي (1024–1279): السايد بار أيقونات بس عشان الجداول تاخذ المساحة، ويتوسع فوق المحتوى بالماوس أو التركيز */

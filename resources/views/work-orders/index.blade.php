@@ -50,7 +50,7 @@
     <x-form-dialog id="dlg-wo" :label="__('أمر شغل')" :action="route('work-orders.store')" :hint="__('استلام سيارة أو جهاز للصيانة. الصور وتقرير الفني تُضاف من صفحة الأمر.')" wide :tabs="true">
         <div class="fd-sec">{{ __('العميل') }}</div>
         @if ($branches->count() > 1)
-            <div><label class="label" for="wo-branch">{{ __('الفرع') }}</label><select id="wo-branch" name="branch_id" class="input">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+            <div><label class="label" for="wo-branch">{{ __('الفرع') }}</label><select required id="wo-branch" name="branch_id" class="input">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         @else
             <input type="hidden" name="branch_id" id="wo-branch" value="{{ $branches->first()?->id }}">
         @endif

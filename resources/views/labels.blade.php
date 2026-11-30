@@ -22,7 +22,7 @@
         <div class="card h-fit space-y-4">
             <div>
                 <label class="label">{{ __('الورق') }}</label>
-                <select name="template" id="lblTemplate" class="input">
+                <select required name="template" id="lblTemplate" class="input">
                     @foreach (L::TEMPLATES as $k => $t)<option value="{{ $k }}">{{ __($t[0]) }}</option>@endforeach
                 </select>
             </div>

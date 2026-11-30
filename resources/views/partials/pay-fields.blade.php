@@ -6,7 +6,7 @@
         @foreach ($registers as $r)<option value="{{ $r->id }}" data-branch="{{ $r->branch_id }}" @selected(old('cash_register_id') == $r->id)>{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach
     </select></div>
 <div><label class="label" for="{{ $px }}-method">{{ __('الطريقة') }}</label>
-    <select id="{{ $px }}-method" name="method" class="input" data-pay-method data-on-open>
+    <select id="{{ $px }}-method" name="method" class="input" required data-pay-method data-on-open>
         @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ __($l) }}</option>@endforeach
     </select></div>
 <div data-pay-for="card"><label class="label" for="{{ $px }}-tid">{{ __('جهاز الشبكة') }}</label>

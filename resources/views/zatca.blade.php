@@ -85,7 +85,7 @@
                         @php $envs = ZatcaEgsUnit::environments(); @endphp
                         @if (count($envs) > 1)
                         <div class="min-w-44 flex-1"><label class="label">{{ __('البيئة') }}</label>
-                            <select name="environment" class="input">@foreach ($envs as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
+                            <select name="environment" class="input" required>@foreach ($envs as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
                         </div>
                         @else
                         <input type="hidden" name="environment" value="{{ array_key_first($envs) }}">

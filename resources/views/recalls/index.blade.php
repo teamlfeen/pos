@@ -49,8 +49,8 @@
             <div><label class="label">{{ __('مبيع من تاريخ') }}</label><input type="date" name="sold_from" class="input"></div>
             <div><label class="label">{{ __('إلى تاريخ') }}</label><input type="date" name="sold_to" class="input"></div>
             <div class="fd-sec">{{ __('السبب والإجراء') }}</div>
-            <div><label class="label">{{ __('السبب') }}</label><select name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('السبب') }}</label><select required name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select required name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('وصف العيب') }}</label><textarea name="description" rows="2" class="input" placeholder="{{ __('مثال: ارتفاع حرارة البطارية أثناء الشحن') }}"></textarea></div>
             <div><label class="label">{{ __('الوكيل / المورد المسؤول') }}</label><select name="warranty_agent_id" class="input"><option value="">—</option>@foreach ($agents as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('رسالة العميل') }}</label><textarea name="message" rows="4" class="input"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('المتغيرات:') }} {name} {product} {invoice} {action} {store}</p></div>
