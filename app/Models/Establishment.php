@@ -39,6 +39,14 @@ class Establishment extends Model
         return $path && $this->public_id ? route('brand.logo', ['establishment' => $this->public_id, 'v' => substr(md5($path), 0, 8)]) : null;
     }
 
+    /** أيقونة التبويب لشريط فاتح أو داكن (LogoBackground::tabIcon) */
+    public function tabIconUrl(string $theme): ?string
+    {
+        $url = $this->logoUrl();
+
+        return $url ? $url.'&theme='.($theme === 'dark' ? 'dark' : 'light') : null;
+    }
+
     /** الشعار المرفوع بلون واحد؟ (يُعكس أبيض على الخلفيات الداكنة: CSS ‎.logo-mono وبطاقة المحفظة) */
     public function logoMono(): bool
     {

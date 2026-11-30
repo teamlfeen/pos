@@ -139,4 +139,75 @@ class LogoBackground
 
         return (string) ob_get_clean();
     }
+
+    /**
+     * أيقونة التبويب (64×64 شفافة) لشريط تبويبات فاتح أو داكن: الشعار أحادي اللون يُعكس متى كان لونه قريبًا من لون الشريط
+     * (الداكن على الداكن أو الفاتح على الفاتح)، والملوّن يوضع على شريحة بيضاء مستديرة في الوضع الداكن.
+     */
+    public static function tabIcon(string $bytes, bool $dark): ?string
+    {
+        $src = @imagecreatefromstring($bytes);
+        if (! $src) {
+            return null;
+        }
+        imagepalettetotruecolor($src);
+        $mono = self::isMonochrome($bytes);
+        $chip = $dark && ! $mono;
+        $size = 256; // يُرسم بأربعة أضعاف ثم يُصغَّر إلى 64 فتنعم الحواف
+        $pad = $chip ? 32 : 8;
+        $icon = imagecreatetruecolor($size, $size);
+        imagealphablending($icon, false);
+        imagesavealpha($icon, true);
+        imagefill($icon, 0, 0, imagecolorallocatealpha($icon, 0, 0, 0, 127));
+        imagealphablending($icon, true);
+        if ($chip) {
+            self::roundedRect($icon, $size, 56, imagecolorallocate($icon, 255, 255, 255));
+        }
+        [$w, $h] = [imagesx($src), imagesy($src)];
+        $scale = min(($size - 2 * $pad) / $w, ($size - 2 * $pad) / $h);
+        [$dw, $dh] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
+        imagecopyresampled($icon, $src, (int) (($size - $dw) / 2), (int) (($size - $dh) / 2), 0, 0, $dw, $dh, $w, $h);
+        if ($mono && self::isDarkInk($src) === $dark) {
+            imagealphablending($icon, false);
+            imagefilter($icon, IMG_FILTER_NEGATE);
+        }
+        $out = imagecreatetruecolor(64, 64);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127));
+        imagecopyresampled($out, $icon, 0, 0, 0, 0, 64, 64, $size, $size);
+        ob_start();
+        imagepng($out);
+
+        return (string) ob_get_clean();
+    }
+
+    /** متوسط سطوع البكسلات الظاهرة أقل من النصف؟ (حبر داكن) */
+    private static function isDarkInk(\GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $step = max(1, (int) floor(max($w, $h) / 120));
+        $sum = $n = 0;
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $c = imagecolorat($img, $x, $y);
+                if ((($c >> 24) & 0x7F) > 100) {
+                    continue;
+                }
+                $sum += 0.299 * (($c >> 16) & 0xFF) + 0.587 * (($c >> 8) & 0xFF) + 0.114 * ($c & 0xFF);
+                $n++;
+            }
+        }
+
+        return $n === 0 || $sum / $n < 128;
+    }
+
+    private static function roundedRect(\GdImage $img, int $size, int $r, int $color): void
+    {
+        imagefilledrectangle($img, $r, 0, $size - 1 - $r, $size - 1, $color);
+        imagefilledrectangle($img, 0, $r, $size - 1, $size - 1 - $r, $color);
+        foreach ([[$r, $r], [$size - 1 - $r, $r], [$r, $size - 1 - $r], [$size - 1 - $r, $size - 1 - $r]] as [$cx, $cy]) {
+            imagefilledellipse($img, $cx, $cy, 2 * $r, 2 * $r, $color);
+        }
+    }
 }

@@ -46,6 +46,16 @@ class UserPreferenceController extends Controller
         $path = $establishment->settings['invoice']['logo'] ?? null;
         abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
 
+        // ?theme=light|dark: أيقونة التبويب المناسبة لوضع المتصفح (تُبنى مرة لكل شعار وتُحفظ)
+        $theme = request()->query('theme');
+        if (in_array($theme, ['light', 'dark'], true)) {
+            $png = \Illuminate\Support\Facades\Cache::rememberForever('tab-icon:'.md5($path).':'.$theme, fn () => base64_encode(
+                (string) \App\Support\LogoBackground::tabIcon(\Illuminate\Support\Facades\Storage::disk('local')->get($path), $theme === 'dark')));
+            abort_if($png === '', 404);
+
+            return response(base64_decode($png), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+        }
+
         // الرابط فيه بصمة الملف (?v=)، فتغيير الشعار رابط جديد: تخزين سنة في المتصفح وCloudflare
         return response(\Illuminate\Support\Facades\Storage::disk('local')->get($path), 200, [
             'Content-Type' => str_ends_with($path, '.png') ? 'image/png' : 'image/jpeg', 'Cache-Control' => 'public, max-age=31536000, immutable',
