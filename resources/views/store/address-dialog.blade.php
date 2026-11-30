@@ -24,11 +24,11 @@
                         {{-- نتائج البحث: يختار العميل منها فيتحرك الدبوس (#84)، لا تحديد تلقائي --}}
                         <ul class="mt-1 max-h-44 overflow-y-auto border-t sm:max-h-56 border-slate-200 pt-1 dark:border-slate-700" role="listbox" aria-label="{{ __('نتائج البحث') }}" data-ad-results hidden></ul>
                     </div>
-                    <button type="button" class="absolute bottom-3 start-3 flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-medium shadow dark:bg-slate-800" data-ad-locate>
+                    <button type="button" class="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-medium shadow dark:bg-slate-800" data-ad-locate>
                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
                         {{ __('موقعي الحالي') }}
                     </button>
-                    <button type="button" class="btn btn-primary absolute bottom-3 end-3 !py-2 text-sm shadow" data-ad-confirm>{{ __('تأكيد الموقع') }}</button>
+                    <button type="button" class="btn btn-primary absolute bottom-3 start-3 !py-2 text-sm shadow" data-ad-confirm>{{ __('تأكيد الموقع') }}</button>
                 @else
                     <div class="flex flex-wrap items-center gap-3 p-3">
                         <button type="button" class="btn btn-ghost text-sm" data-ad-locate><x-pin /> {{ __('موقعي الحالي') }}</button>
@@ -70,7 +70,7 @@
             <div class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" data-ad-err role="alert"></div>
         </div>
         {{-- التذييل يظهر مع الحقول فقط، فلا تبقى مساحة فارغة تحت الخريطة (#69)، والإغلاق قبلها من × --}}
-        <div class="flex gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800" data-ad-fields>
+        <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800" data-ad-fields>
             <button class="btn btn-primary flex-1 sm:flex-none" data-ad-save>{{ __('حفظ العنوان') }}</button>
             <button type="button" class="btn btn-ghost" data-ad-close>{{ __('إلغاء') }}</button>
         </div>
@@ -140,14 +140,18 @@ window.AddrDlg = (() => {
             district: get('sublocality_level_1', 'sublocality', 'neighborhood').replace(/^حي\s+/, ''), street: get('route'), building: get('street_number'), postal_code: get('postal_code')};
         // Google تكتب العنوان الوطني في النص المنسّق: «GAUA2384، 2384 فراس ابن نضر، 6805 حي الاراك، جيزان 82635، السعودية»:
         // العنوان المختصر 4 أحرف و4 أرقام، والرقم الإضافي 4 أرقام في أول مقطع الحي (ليست رقم المبنى ولا الرمز البريدي) — #91/#92
-        const text = results.map(r => r.formatted_address || '').find(Boolean) || '';
         const toLatin = t => t.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        // نتائج القراءة العكسية متعددة (معلم، طريق، حي…): يُقدَّم النص الذي فيه العنوان المختصر
+        const texts = results.map(r => r.formatted_address || '').filter(Boolean);
+        const text = texts.find(t => /(^|[،,]\s*)[A-Za-z]{4}\s?\d{4}\s*([،,]|$)/.test(toLatin(t))) || texts[0] || '';
         const segs = toLatin(text).split(/[،,]/).map(x => x.trim());
         const short = segs.map(x => x.match(/^([A-Za-z]{4})\s?(\d{4})$/)).find(Boolean);
         if (short) v.short_address = (short[1] + short[2]).toUpperCase();
         const extra = segs.map(x => x.match(/^(\d{4})\s+\D/)?.[1]).find(n => n && n !== toLatin(v.building || '') && n !== toLatin(v.postal_code || ''));
         if (extra) v.additional_number = extra;
-        Object.entries(v).forEach(([k, val]) => { if (val) el(k).value = val; });
+        // موقع جديد = عنوان وطني جديد: ما يخص المبنى يُستبدل أو يُفرَّغ ولا يبقى من الموقع السابق (#99)، والمدينة والمنطقة تبقى إن لم تُعرف
+        ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'].forEach(k => { v[k] ??= ''; });
+        Object.entries(v).forEach(([k, val]) => { if (val || ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'].includes(k)) el(k).value = val || ''; });
     }
     async function place(lat, lng, reverse) {
         el('lat').value = (+lat).toFixed(7); el('lng').value = (+lng).toFixed(7);
@@ -192,12 +196,14 @@ window.AddrDlg = (() => {
     function mark(i) { hi = i; list().querySelectorAll('[role=option]').forEach((b, j) => { b.setAttribute('aria-selected', j === i ? 'true' : 'false'); if (j === i) b.scrollIntoView({block: 'nearest'}); }); }
     async function choose(i) {
         const it = picks[i]; if (!it) return;
+        const typed = q('[data-ad-search]').value.trim(); // العنوان المختصر الذي كتبه العميل يبقى إن لم تعده Google
         q('[data-ad-search]').value = it.main; closeList(); status(__('جارٍ تحديد الموقع…'));
         try {
             const {lat, lng, parts, text} = await it.loc(); map.setZoom(17);
             // مكوّنات النتيجة نفسها أدق من القراءة العكسية للإحداثيات (رقم المبنى والشارع)، فلا قراءة عكسية حين تتوفر
             await place(lat, lng, !parts?.length);
             if (parts?.length) { apply([{address_components: parts, formatted_address: text}]); status(__('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.')); }
+            if (SHORT.test(typed) && !el('short_address').value) el('short_address').value = typed.toUpperCase();
         }
         catch { status(__('تعذّر تحديد هذا الموقع — اختر غيره أو حرّك الخريطة.')); }
     }
