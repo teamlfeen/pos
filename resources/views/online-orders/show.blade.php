@@ -57,6 +57,15 @@
                         <tr><td colspan="4" class="text-end font-bold">{{ __('المطلوب تحصيله') }}</td><td class="text-end text-lg font-bold tabular-nums">{{ $f($order->total) }}</td></tr>
                     </tfoot>
                 </table>
+                @if ($order->removed_items)
+                    {{-- ما ألغاه العميل من صفحة طلبه قبل التجهيز (TAS-2783) --}}
+                    <div class="mt-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60" data-removed-items>
+                        <div class="mb-1 font-semibold">{{ __('ألغى العميل قبل التجهيز') }}</div>
+                        @foreach ($order->removed_items as $r)
+                            <div class="flex justify-between text-slate-500"><span>{{ rtrim(rtrim(number_format((float) $r['quantity'], 3), '0'), '.') }} × {{ $r['name'] }}</span><span class="tabular-nums">{{ $f($r['amount']) }}</span></div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </section>
 

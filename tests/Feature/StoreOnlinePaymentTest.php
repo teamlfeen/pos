@@ -233,6 +233,23 @@ class StoreOnlinePaymentTest extends TestCase
         $this->assertEquals(['pending' => 0.0, 'available' => 0.0, 'paid' => 0.0], StorePayments::balances($order->establishment_id));
     }
 
+    public function test_cancelling_some_items_of_a_paid_order_refunds_only_the_difference(): void
+    {
+        [$order, $p] = $this->payByCard();
+        $order->refresh()->load('items');
+        $this->assertSame('new', $order->status);
+        $this->post(route('store.cancel-items', $order->public_token), ['items' => [$order->items->first()->id => 1]])
+            ->assertSessionHas('status', fn ($m) => str_contains($m, '100.00') && str_contains($m, 'وسيلة الدفع'));
+        $this->assertEquals(100.0, (float) $order->refresh()->total);
+        $this->assertEquals(100.0, (float) $p->refresh()->refunded_amount);
+        $this->assertEquals(100.0, (float) StoreWalletEntry::where('online_order_id', $order->id)->whereIn('kind', ['payment', 'refund'])->sum('amount'));
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-refunded', false)->assertSee('منتجات ألغيتها');
+
+        // الفاتورة بالباقي، ودفعتها من المدفوع إلكترونيًا بعد الاسترداد
+        $invoice = $this->invoiceOrder($order);
+        $this->assertEquals(100.0, (float) $invoice->total);
+    }
+
     public function test_platform_webhook_completes_a_store_payment_once(): void
     {
         config(['hyperpay.webhook_secret' => str_repeat('ab', 32)]);

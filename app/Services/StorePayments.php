@@ -310,6 +310,18 @@ class StorePayments
         return $this->refundPayment($p, (float) $p->amount - (float) $p->refunded_amount, $reason);
     }
 
+    /** إلغاء بعض منتجات طلب مدفوع (TAS-2783): يُسترد الفرق فقط */
+    public function refundPart(OnlineOrder $order, float $amount, string $reason): bool
+    {
+        $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
+        $amount = $p ? round(min($amount, (float) $p->amount - (float) $p->refunded_amount), 2) : 0.0;
+        if (! $p || $p->status !== 'paid' || $amount <= 0) {
+            return true;
+        }
+
+        return $this->refundPayment($p, $amount, $reason);
+    }
+
     private function refundPayment(OnlinePayment $p, float $amount, string $reason): bool
     {
         $store = $p->order?->store;

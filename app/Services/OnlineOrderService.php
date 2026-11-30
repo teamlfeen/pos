@@ -12,8 +12,10 @@ use App\Models\Branch;
 use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OnlineStoreZone;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\ShippingCarrier;
 use App\Models\StoreIntegration;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
@@ -438,6 +440,94 @@ class OnlineOrderService
         }
 
         return $order;
+    }
+
+    /**
+     * إلغاء بعض المنتجات من الطلب (TAS-2783): العميل يلغي سطورًا أو جزءًا من كمياتها ما دام الطلب «جديدًا» لم يبدأ تجهيزه.
+     * يُعاد تسعير الباقي بأسعار وعروض وقت الطلب نفسه (وكود الخصم)، ثم الحد الأدنى ورسوم التوصيل، ولا يرتفع الإجمالي أبدًا،
+     * ويُسترد الفرق آليًا إن كان مدفوعًا إلكترونيًا. $cancel = [رقم السطر => الكمية الملغاة].
+     *
+     * @return array{order: OnlineOrder, refund: float, refunded: bool}
+     */
+    public function removeItems(OnlineOrder $order, array $cancel): array
+    {
+        [$order, $refund, $reason] = DB::transaction(function () use ($order, $cancel) {
+            $o = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'party')->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($o->status !== 'new' || $o->invoice_id) {
+                throw ValidationException::withMessages(['items' => __('بدأ الفرع تجهيز طلبك — للتعديل تواصل مع الفرع.')]);
+            }
+            if ($o->source) {
+                throw ValidationException::withMessages(['items' => __('عدّل الطلب من المتجر الذي طلبت منه.')]);
+            }
+            $delivered = DigitalDelivery::where('online_order_id', $o->id)->whereNull('revoked_at')->pluck('product_id')->all();
+            $keep = $removed = [];
+            foreach ($o->items as $i) {
+                $c = min((float) $i->quantity, round(max(0, (float) ($cancel[$i->id] ?? 0)), 3));
+                if ($c > 0) {
+                    if (in_array($i->product_id, $delivered, true)) {
+                        throw ValidationException::withMessages(['items' => __('سُلِّم «:name» رقميًا، فلا يُلغى.', ['name' => $i->name])]);
+                    }
+                    $removed[] = ['name' => $i->name, 'product_id' => $i->product_id, 'quantity' => $c, 'amount' => round((float) $i->line_total * $c / (float) $i->quantity, 2), 'at' => now()->toIso8601String()];
+                }
+                if (($left = round((float) $i->quantity - $c, 3)) > 0) {
+                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left];
+                }
+            }
+            if (! $removed) {
+                throw ValidationException::withMessages(['items' => __('اختر منتجًا واحدًا على الأقل لإلغائه.')]);
+            }
+            if (! $keep) {
+                throw ValidationException::withMessages(['items' => __('لإلغاء كل المنتجات ألغِ الطلب كله.')]);
+            }
+
+            $store = $o->store;
+            $est = $store->establishment;
+            $branch = (int) $store->branch_id;
+            $lines = $this->sales->priceLines($est, $keep, $branch, PriceLists::resolve($est->id, $o->party, $branch) ?? PriceLists::forStore($est->id, $branch), $o->created_at, $o->promo_code);
+            $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
+            $zone = $o->zone_id ? OnlineStoreZone::find($o->zone_id) : null;
+            $min = $store->minOrderFor($zone);
+            if ($subtotal + 0.004 < $min) {
+                throw ValidationException::withMessages(['items' => __('بعد الإلغاء يقل طلبك عن الحد الأدنى (:min) — أبقِ منتجات أكثر أو ألغِ الطلب كله.', ['min' => number_format($min, 2)])]);
+            }
+            $carrier = $o->shipping_carrier_id ? ShippingCarrier::find($o->shipping_carrier_id) : null;
+            $weight = $carrier?->weightFor(array_sum(array_column($keep, 'quantity')));
+            $fee = $o->fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+            $total = round($subtotal + ($fee > 0 ? $this->deliveryLine($est, $branch, $fee)['line_total'] : 0.0), 2);
+            if ($total > (float) $o->total + 0.004) {
+                throw ValidationException::withMessages(['items' => __('بعد الإلغاء يزيد إجمالي طلبك (تغيّر العرض أو رسوم التوصيل) — للتعديل تواصل مع المتجر.')]);
+            }
+
+            // العروض: يُعاد ما لم يعد مستخدمًا، ويُحجز الجديد إن ظهر
+            $was = array_filter($o->items->pluck('promotion_id')->all());
+            $now = array_filter(array_column($lines, 'promotion_id'));
+            Promotions::release(array_diff($was, $now));
+            Promotions::consume(array_diff($now, $was));
+
+            $o->items()->delete();
+            foreach ($lines as $l) {
+                $o->items()->create([
+                    'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
+                    'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
+                    'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
+                ]);
+            }
+            $refund = round((float) $o->total - $total, 2);
+            $o->forceFill([
+                'subtotal' => $subtotal, 'delivery_fee' => $fee, 'total' => $total, 'weight' => $weight ?? $o->weight,
+                'promo_code' => $now ? $o->promo_code : null,
+                'removed_items' => [...($o->removed_items ?? []), ...$removed],
+            ])->save();
+
+            return [$o, $refund, 'تعديل الطلب '.$o->number.': ألغى العميل '.implode('، ', array_column($removed, 'name'))];
+        });
+
+        $refunded = true;
+        if ($refund > 0 && $order->paid_online && $order->online_payment_id && ! ($refunded = app(StorePayments::class)->refundPart($order, $refund, $reason))) {
+            $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد '.number_format($refund, 2).' آليًا بعد إلغاء العميل بعض المنتجات، استرده من لوحة المزود.')])->save();
+        }
+
+        return ['order' => $order->load('items'), 'refund' => $refund, 'refunded' => $refunded];
     }
 
     /** التسليم: فاتورة من صندوق الفرع بنفس بنود الطلب وأسعاره + رسوم التوصيل، والطلب يكتمل */

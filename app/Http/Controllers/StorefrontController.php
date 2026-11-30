@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\Promotion;
@@ -217,8 +218,20 @@ class StorefrontController extends Controller
         return view('store.orders', $this->shared($store, null) + [
             'addresses' => StoreAddresses::list($customer)->map->payload()->values(),
             'mapsKey' => GoogleMaps::key(),
-            'orders' => OnlineOrder::with('store:id,slug,name')->withCount('items')->where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->latest('id')->paginate(15),
+            'orders' => $this->customerOrders($store->establishment_id, $customer->id)->when(self::ORDER_TABS[$tab = (string) request('status')] ?? null, fn ($q, $st) => $q->whereIn('status', $st))
+                ->with('store:id,slug,name', 'items:id,online_order_id,product_id,name,quantity', 'items.product:id,public_id,parent_id,name,name_en,image_path,created_at', 'items.product.parent:id,public_id,name,name_en,image_path,created_at')
+                ->withSum('items', 'quantity')->latest('id')->paginate(10)->withQueryString(),
+            'tab' => isset(self::ORDER_TABS[$tab]) ? $tab : '',
+            'counts' => $this->customerOrders($store->establishment_id, $customer->id)->reorder()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status'),
         ]);
+    }
+
+    /** تبويبات «طلباتي» (TAS-2783): الحالات في كل تبويب */
+    private const ORDER_TABS = ['open' => ['new', 'accepted', 'ready', 'out_for_delivery'], 'pending' => ['pending_payment'], 'done' => ['completed'], 'cancelled' => ['cancelled', 'unpaid']];
+
+    private function customerOrders(int $establishmentId, int $partyId)
+    {
+        return OnlineOrder::where('establishment_id', $establishmentId)->where('party_id', $partyId);
     }
 
     /** مشترياتي الرقمية (TAS-2775): كل ما سُلِّم للعميل من رموز وتراخيص وملفات */
@@ -399,9 +412,11 @@ class StorefrontController extends Controller
 
     public function track(string $token): View
     {
-        $order = OnlineOrder::with('items', 'branch', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items.product.parent', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
-        return view('store.track', ['customer' => StoreCustomers::current($order->establishment_id), 'order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'cur' => Currency::symbol($order->store->establishment->currency), 'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
+        // داخل تصميم المتجر (TAS-2783): رأسه وأقسامه، والمنتجات بصورها
+        return view('store.track', $this->shared($order->store, null) + ['order' => $order, 'payment' => $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null,
+            'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
 
     public function cancel(Request $request, string $token): RedirectResponse
@@ -415,6 +430,25 @@ class StorefrontController extends Controller
         }
 
         return back()->with('status', __('تم إلغاء الطلب.'));
+    }
+
+    /** إلغاء بعض المنتجات قبل التجهيز (TAS-2783): items[رقم السطر] = الكمية الملغاة */
+    public function cancelItems(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*' => ['numeric', 'min:0', 'max:100000']], ['items.required' => __('اختر منتجًا واحدًا على الأقل لإلغائه.')]);
+        try {
+            $r = $this->orders->removeItems($order, $data['items']);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+        $f = number_format($r['order']->total, 2).' '.Currency::symbol($r['order']->store->establishment->currency);
+        $msg = __('ألغينا المنتجات المختارة، وصار إجمالي طلبك :total.', ['total' => $f]);
+        if ($r['refund'] > 0 && $r['order']->paid_online) {
+            $msg .= ' '.($r['refunded'] ? __('ويُعاد إليك :amount إلى وسيلة الدفع نفسها.', ['amount' => number_format($r['refund'], 2)]) : __('وسيعيد المتجر إليك :amount.', ['amount' => number_format($r['refund'], 2)]));
+        }
+
+        return back()->with('status', $msg);
     }
 
     private function store(string $slug): OnlineStore

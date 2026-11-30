@@ -933,5 +933,7 @@
     "بعد الخصم (قبل الضريبة)": "After discount (excl. VAT)",
     "الإجمالي بعد الخصم": "Total after discount",
     "تأخر تحميل المعاينة.": "The preview is taking long to load.",
-    "افتحها في صفحة مستقلة": "Open it in a separate page"
+    "افتحها في صفحة مستقلة": "Open it in a separate page",
+    "إلغاء المنتجات المختارة من طلبك؟": "Cancel the selected items from your order?",
+    "إلغاء بعض المنتجات": "Cancel some items"
 }

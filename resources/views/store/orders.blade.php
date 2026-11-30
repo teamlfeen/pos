@@ -1,25 +1,11 @@
 @extends('store.layout')
 @php $f = fn ($v) => number_format((float) $v, 2); @endphp
 @section('title', __('حسابي').' — '.$store->title())
+@php $panelTitles = ['orders' => $tab === 'pending' ? __('بانتظار الدفع') : __('الطلبات'), 'addresses' => __('عناويني'), 'profile' => __('بياناتي')]; @endphp
 
 @section('content')
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold">{{ __('حسابي') }}</h1>
-            <p class="mt-1 text-sm text-slate-500">{{ $customer->name }} · <span dir="ltr">{{ $customer->phone }}</span></p>
-        </div>
-        <form method="post" action="{{ \App\Support\StoreDomain::route('store.logout', $store->slug) }}">@csrf<button class="btn btn-ghost text-sm">{{ __('تسجيل الخروج') }}</button></form>
-    </div>
-
-    {{-- حسابي: طلباتي وعناويني وبياناتي (TAS-2772)، والتبويب من رابط الصفحة (#addresses، #profile) --}}
-    <div class="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist" data-account-tabs>
-        @foreach (['orders' => __('طلباتي'), 'addresses' => __('عناويني'), 'profile' => __('بياناتي')] as $key => $name)
-            <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="{{ $key }}" aria-selected="false" data-tab="{{ $key }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900 dark:hover:text-white dark:aria-selected:border-white dark:aria-selected:text-white">{{ $name }}@if ($key === 'addresses')<span class="ms-1 text-xs text-slate-400" data-addr-count>{{ count($addresses) ?: '' }}</span>@endif</button>
-        @endforeach
-        @if ($hasDigital)<a href="{{ \App\Support\StoreDomain::route('store.digital', $store->slug) }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white">{{ __('مشترياتي الرقمية') }}</a>@endif
-    </div>
-
-    <section id="addresses" role="tabpanel" aria-labelledby="tab-addresses" class="hidden" data-panel>
+    <x-store.account :store="$store" :customer="$customer" :active="$tab === 'pending' ? 'pending' : 'orders'" :title="$panelTitles['orders']" :has-digital="$hasDigital">
+    <section id="addresses" class="hidden" data-panel>
         <div class="mb-3 flex items-center justify-between gap-3">
             <p class="text-sm text-slate-500">{{ __('عناوين التوصيل المحفوظة تظهر لك عند إتمام الطلب.') }}</p>
             <button type="button" class="btn btn-primary shrink-0 text-sm" data-addr-new>+ {{ __('إضافة عنوان') }}</button>
@@ -32,7 +18,7 @@
     </section>
 
     {{-- بياناتي: الاسم والبريد، والجوال ثابت لأنه هوية الدخول --}}
-    <section id="profile" role="tabpanel" aria-labelledby="tab-profile" class="card hidden" data-panel>
+    <section id="profile" class="card hidden" data-panel>
         <h2 class="font-bold">{{ __('بياناتي') }}</h2>
         <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="mt-4 grid gap-4 sm:grid-cols-3">@csrf
             <div><label class="label" for="pf-name">{{ __('الاسم') }}</label><input id="pf-name" name="name" class="input" required minlength="2" maxlength="120" value="{{ old('name', $customer->name) }}">@error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
@@ -42,44 +28,84 @@
         </form>
     </section>
 
-    <section id="orders" role="tabpanel" aria-labelledby="tab-orders" data-panel>
-
-    @if ($orders->isEmpty())
-        <div class="card py-12 text-center">
-            <div class="text-lg font-bold">{{ __('لا توجد طلبات بعد') }}</div>
-            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>
-        </div>
-    @else
-        <div class="space-y-3" data-orders>
-            @foreach ($orders as $o)
-                @php $open = ! in_array($o->status, ['completed', 'cancelled'], true); @endphp
-                <a href="{{ \App\Support\StoreDomain::route('store.track', $o->public_token) }}" class="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900" data-order="{{ $o->number }}">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2"><span class="font-bold" dir="ltr">{{ $o->number }}</span>
-                            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {{ $o->status === 'cancelled' ? 'bg-slate-100 text-slate-500 dark:bg-slate-800' : ($open ? 'bg-brand-600 text-on-brand' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900') }}">{{ isset(\App\Models\OnlineOrder::STATUSES[$o->status]) ? __(\App\Models\OnlineOrder::STATUSES[$o->status]) : $o->status }}</span>
-                        </div>
-                        <div class="mt-1 text-sm text-slate-500">{{ $o->created_at->format('Y-m-d H:i') }} · {{ $o->items_count }} {{ app()->getLocale() === 'en' ? ($o->items_count === 1 ? 'item' : 'items') : ($o->items_count > 2 && $o->items_count < 11 ? 'منتجات' : 'منتج') }} · {{ $o->fulfilment === 'delivery' ? __('توصيل') : __('استلام من الفرع') }}@if ($o->store && $o->store->id !== $store->id) · {{ $o->store->name }}@endif</div>
-                    </div>
-                    <div class="text-end"><div class="text-lg font-bold tabular-nums">{{ $f($o->total) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div><div class="text-xs font-medium underline">{{ $open ? __('تتبع الطلب') : __('التفاصيل') }}</div></div>
-                </a>
+    <section id="orders" data-panel>
+        {{-- تبويبات الحالة بعدّاداتها --}}
+        @php
+            $tabs = ['' => [__('الكل'), $counts->sum()], 'open' => [__('الجارية'), $counts->only(['new', 'accepted', 'ready', 'out_for_delivery'])->sum()], 'pending' => [__('بانتظار الدفع'), $counts['pending_payment'] ?? 0],
+                'done' => [__('المكتملة'), $counts['completed'] ?? 0], 'cancelled' => [__('الملغاة'), $counts->only(['cancelled', 'unpaid'])->sum()]];
+        @endphp
+        <div class="mb-4 flex gap-2 overflow-x-auto [scrollbar-width:none]" role="tablist" data-order-tabs>
+            @foreach ($tabs as $key => [$label, $n])
+                <a href="{{ \App\Support\StoreDomain::route('store.orders', [$store->slug, ...($key !== '' ? ['status' => $key] : [])]) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" data-order-tab="{{ $key ?: 'all' }}"
+                   class="shrink-0 rounded-full border border-slate-200 px-3.5 py-1.5 text-sm text-slate-600 hover:border-slate-400 aria-selected:border-slate-900 aria-selected:bg-slate-900 aria-selected:text-white dark:border-slate-700 dark:text-slate-300 dark:aria-selected:border-white dark:aria-selected:bg-white dark:aria-selected:text-slate-900">{{ $label }} <span class="tabular-nums opacity-70">{{ $n }}</span></a>
             @endforeach
         </div>
-        <div class="mt-6">{{ $orders->links() }}</div>
-    @endif
+
+        @if ($orders->isEmpty())
+            <div class="card py-14 text-center" data-orders-empty>
+                <span class="mx-auto grid h-24 w-24 place-items-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800"><svg class="h-11 w-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
+                <div class="mt-4 text-lg font-bold">{{ $tab === '' ? __('لا توجد طلبات') : __('لا توجد طلبات في هذا التبويب') }}</div>
+                <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>
+            </div>
+        @else
+            <div class="space-y-3" data-orders>
+                @foreach ($orders as $o)
+                    @php
+                        $open = ! in_array($o->status, ['completed', 'cancelled', 'unpaid'], true);
+                        $track = \App\Support\StoreDomain::route('store.track', $o->public_token);
+                        $thumbs = $o->items->take(4);
+                        $pieces = (float) $o->items_sum_quantity;
+                    @endphp
+                    <article class="card !p-0 transition hover:shadow-md" data-order="{{ $o->number }}">
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1"><a href="{{ $track }}" class="font-bold hover:underline" dir="ltr">{{ $o->number }}</a><span class="text-slate-500">{{ $o->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</span></div>
+                            <span class="{{ \App\Models\OnlineOrder::TONES[$o->status] ?? 'badge' }}">{{ $o->statusLabel() }}</span>
+                        </div>
+                        <div class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+                            <div class="flex min-w-0 flex-1 items-center gap-4">
+                            <a href="{{ $track }}" class="flex shrink-0 -space-x-3 rtl:space-x-reverse" aria-label="{{ __('تفاصيل الطلب') }}">
+                                @foreach ($thumbs as $n => $i)
+                                    @php $img = $i->product?->thumbUrl() ?? $i->product?->parent?->thumbUrl(); @endphp
+                                    <span @class(['grid h-14 w-14 place-items-center overflow-hidden rounded-xl border-2 border-white bg-slate-100 dark:border-slate-900 dark:bg-slate-800', 'max-sm:hidden' => $n >= 3]) title="{{ $i->name }}">
+                                        @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else<span class="font-bold text-slate-400">{{ mb_substr(trim($i->name), 0, 1) }}</span>@endif
+                                    </span>
+                                @endforeach
+                                @if ($o->items->count() > 3)<span class="grid h-14 w-14 place-items-center rounded-xl border-2 border-white bg-slate-200 text-sm font-bold text-slate-600 sm:hidden dark:border-slate-900 dark:bg-slate-700 dark:text-slate-200">+{{ $o->items->count() - 3 }}</span>@endif
+                                @if ($o->items->count() > 4)<span class="grid h-14 w-14 place-items-center max-sm:hidden rounded-xl border-2 border-white bg-slate-200 text-sm font-bold text-slate-600 dark:border-slate-900 dark:bg-slate-700 dark:text-slate-200">+{{ $o->items->count() - 4 }}</span>@endif
+                            </a>
+                            <div class="min-w-0 flex-1 text-sm">
+                                <div class="truncate font-medium">{{ $o->items->pluck('name')->take(2)->join('، ') }}@if ($o->items->count() > 2) {{ __('وغيرها') }}@endif</div>
+                                <div class="mt-0.5 text-slate-500">{{ app()->getLocale() === 'en' ? rtrim(rtrim(number_format($pieces, 3), '0'), '.').' '.($pieces == 1 ? 'item' : 'items') : rtrim(rtrim(number_format($pieces, 3), '0'), '.').' '.($pieces > 2 && $pieces < 11 ? 'منتجات' : 'منتج') }} · {{ __(\App\Models\OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment) }}</div>
+                            </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:justify-end sm:border-0 sm:pt-0 dark:border-slate-800">
+                                <div class="text-end"><div class="text-lg font-bold tabular-nums">{{ $f($o->total) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div></div>
+                                @if ($o->status === 'pending_payment')<a href="{{ \App\Support\StoreDomain::route('store.pay', $o->public_token) }}" class="btn btn-primary !py-2 text-sm" data-pay-link>{{ __('أكمل الدفع') }}</a>
+                                @else<a href="{{ $track }}" class="btn btn-ghost !py-2 text-sm">{{ $open ? __('تتبع الطلب') : __('التفاصيل') }}</a>@endif
+                            </div>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+            <div class="mt-6">{{ $orders->links() }}</div>
+        @endif
     </section>
+    </x-store.account>
     @include('store.address-dialog', ['mapsKey' => $mapsKey])
 @endsection
 
 @push('scripts')
 <script>
 (() => {
-    const tabs = document.querySelectorAll('[data-tab]'), panels = document.querySelectorAll('[data-panel]');
+    // عناويني وبياناتي لوحتان في الصفحة نفسها (#addresses، #profile)، والقائمة الجانبية تتبعهما
+    const panels = document.querySelectorAll('[data-panel]'), titles = {{ Illuminate\Support\Js::from($panelTitles) }}, base = @json($tab === 'pending' ? 'pending' : 'orders');
     const show = key => {
-        if (![...tabs].some(t => t.dataset.tab === key)) key = 'orders';
-        tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === key)));
+        if (!titles[key]) key = 'orders';
         panels.forEach(p => p.classList.toggle('hidden', p.id !== key));
+        document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (key === 'orders' ? base : key) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+        document.querySelectorAll('[data-account-title], [data-crumb]').forEach(el => { el.textContent = titles[key]; });
     };
-    tabs.forEach(t => t.addEventListener('click', () => { history.replaceState(null, '', t.dataset.tab === 'orders' ? location.pathname + location.search : '#' + t.dataset.tab); show(t.dataset.tab); }));
+    document.querySelectorAll('[data-nav="orders"], [data-nav="pending"]').forEach(a => a.addEventListener('click', e => { if (location.hash && a.href.split('#')[0] === location.href.split('#')[0]) { e.preventDefault(); history.replaceState(null, '', location.pathname + location.search); show('orders'); } }));
     show(@json($errors->any() ? 'profile' : null) || location.hash.slice(1));
     addEventListener('hashchange', () => show(location.hash.slice(1)));
 
@@ -103,7 +129,6 @@
                 ${a.is_default ? '' : `<button type="button" class="underline" data-act="default">${__('تعيين كافتراضي')}</button>`}
                 <button type="button" class="ms-auto text-rose-600 underline" data-act="delete">${__('حذف')}</button></div></div>`).join('');
         document.querySelector('[data-addr-empty]').classList.toggle('hidden', list.length > 0);
-        document.querySelector('[data-addr-count]').textContent = list.length || '';
     }
     box.addEventListener('click', async e => {
         const b = e.target.closest('[data-act]'); if (!b) return;

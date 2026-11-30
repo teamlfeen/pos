@@ -175,7 +175,7 @@ class StoreAddressBookTest extends TestCase
     public function test_account_page_has_orders_addresses_and_profile_tabs(): void
     {
         $this->signIn();
-        $this->get($this->url('orders'))->assertOk()->assertSee('حسابي')->assertSee('عناويني')->assertSee('data-tab="addresses"', false)->assertSee('id="addrDlg"', false);
+        $this->get($this->url('orders'))->assertOk()->assertSee('حسابي')->assertSee('عناويني')->assertSee('data-nav="addresses"', false)->assertSee('id="addresses"', false)->assertSee('id="addrDlg"', false);
         $this->get($this->url('show'))->assertOk()->assertSee('/orders#addresses', false);
     }
 
