@@ -905,21 +905,37 @@ window.printDialog = (() => {
         frame = dlg.querySelector('iframe');
         dlg.querySelector('[data-pd-close]').onclick = () => dlg.close();
         dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-        dlg.addEventListener('close', () => { frame.src = 'about:blank'; });
+        dlg.addEventListener('close', () => { frame.src = 'about:blank'; clearInterval(poll); clearTimeout(slow); });
         dlg.querySelector('[data-pd-print]').onclick = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { window.open(frame.src, '_blank'); } };
-        frame.addEventListener('load', () => {
-            let doc;
-            try { doc = frame.contentDocument; } catch { return; }
-            if (!doc || frame.src === 'about:blank' && !doc.body?.childElementCount) return;
-            dlg.querySelector('[data-pd-wait]').hidden = true;
-            dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
-            tools(doc);
-            // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
-            doc.querySelectorAll('a').forEach((a) => {
-                if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
-                else if (a.target === '_blank' && printable(a.href)) a.target = '_self';
-            });
+        frame.addEventListener('load', ready);
+    };
+    // تجهيز الصفحة في الإطار مرة لكل مستند: عند اكتمال بنائها (DOMContentLoaded) لا عند تحميل كل مواردها،
+    // فلا تعلق المعاينة إن تأخر خط أو صورة أو QR (طلب حسن: «بعض الأوقات يعلق»)
+    let seen = null, poll = null, slow = null;
+    const ready = () => {
+        let doc;
+        try { doc = frame.contentDocument; } catch { return; }
+        if (!doc || doc === seen || doc.readyState === 'loading' || doc.URL === 'about:blank' || !doc.body) return;
+        seen = doc;
+        clearTimeout(slow);
+        dlg.querySelector('[data-pd-wait]').hidden = true;
+        dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
+        tools(doc);
+        // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
+        doc.querySelectorAll('a').forEach((a) => {
+            if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
+            else if (a.target === '_blank' && printable(a.href)) a.target = '_self';
         });
+    };
+    const watch = (url) => {
+        seen = null; clearInterval(poll); clearTimeout(slow);
+        poll = setInterval(() => { if (!dlg.open) return clearInterval(poll); ready(); }, 120);
+        // تأخر التحميل: رابط لفتحها في صفحة مستقلة بدل الانتظار
+        slow = setTimeout(() => {
+            const w = dlg.querySelector('[data-pd-wait]');
+            if (w.hidden || !url) return;
+            w.innerHTML = `<div class="text-center">${__('تأخر تحميل المعاينة.')}<br><a class="underline" href="${url}" target="_blank" data-newtab>${__('افتحها في صفحة مستقلة')}</a></div>`;
+        }, 8000);
     };
     // أزرار الصفحة في رأس النافذة: مقاسات الطباعة (تُحمّل في الإطار نفسه) وتحميل PDF
     const tools = (doc) => {
@@ -944,7 +960,7 @@ window.printDialog = (() => {
                 b.type = 'button';
                 b.textContent = a.textContent.trim();
                 b.className = a.hasAttribute('data-pd-active') ? 'whitespace-nowrap rounded-full bg-slate-900 px-3 py-1 max-sm:px-2 font-bold text-white dark:bg-white dark:text-slate-900' : 'whitespace-nowrap rounded-full px-3 py-1 max-sm:px-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white';
-                b.onclick = () => { dlg.querySelector('[data-pd-wait]').hidden = false; frame.src = a.href; };
+                b.onclick = () => { dlg.querySelector('[data-pd-wait]').hidden = false; frame.src = a.href; watch(a.href); };
                 seg.append(b);
             });
             box.append(seg);
@@ -963,7 +979,9 @@ window.printDialog = (() => {
         dlg.querySelector('[data-pd-tools]').replaceChildren();
         dlg.querySelector('[data-pd-wait]').hidden = false;
         dlg.querySelector('[data-pd-title]').textContent = __('معاينة');
+        dlg.querySelector('[data-pd-wait]').textContent = __('جارٍ التحميل…');
         frame.src = url || 'about:blank';
+        watch(url);
         if (!dlg.open) dlg.showModal();
         return frame.name;
     };

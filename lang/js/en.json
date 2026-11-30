@@ -931,5 +931,7 @@
     "حرارية": "Thermal",
     "واتساب": "WhatsApp",
     "بعد الخصم (قبل الضريبة)": "After discount (excl. VAT)",
-    "الإجمالي بعد الخصم": "Total after discount"
+    "الإجمالي بعد الخصم": "Total after discount",
+    "تأخر تحميل المعاينة.": "The preview is taking long to load.",
+    "افتحها في صفحة مستقلة": "Open it in a separate page"
 }
