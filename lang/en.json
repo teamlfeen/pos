@@ -7784,5 +7784,9 @@
     "يغطي الطلب": "Covers the order",
     "تحويل الطلب إلى": "Move the order to",
     "تحويل الطلب": "Move order",
-    "{1} طلب واحد بانتظار الإجراء|{2} طلبان بانتظار الإجراء|[3,10] :count طلبات بانتظار الإجراء|[11,*] :count طلبًا بانتظار الإجراء": "{1} One request awaiting action|[2,*] :count requests awaiting action"
+    "{1} طلب واحد بانتظار الإجراء|{2} طلبان بانتظار الإجراء|[3,10] :count طلبات بانتظار الإجراء|[11,*] :count طلبًا بانتظار الإجراء": "{1} One request awaiting action|[2,*] :count requests awaiting action",
+    "التجهيز من أكثر من فرع": "Prepared from more than one branch",
+    "اختار العميل الاستلام من :branch ووافق على تجهيز طلبه من أكثر من فرع: انقل الكمية الناقصة إلى هذا الفرع بتحويل مخزون.": "The customer chose pickup from :branch and agreed to have the order prepared from more than one branch: move the missing quantity to this branch with a stock transfer.",
+    "فرع الاستلام غير متاح — اختر فرعًا آخر.": "This pickup branch is not available — choose another branch.",
+    "«:name»: المتوفر في فرع الاستلام :qty فقط. اختر فرعًا آخر، أو وافق على تجهيز الطلب من أكثر من فرع.": "“:name”: only :qty available at the pickup branch. Choose another branch, or agree to have the order prepared from more than one branch."
 }

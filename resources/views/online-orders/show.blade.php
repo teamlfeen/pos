@@ -136,6 +136,13 @@
                 </div>
             @endif
 
+            @if ($order->pickup_split && in_array($order->status, ['new', 'accepted'], true))
+                <div class="card space-y-1 text-sm print:hidden" data-pickup-split>
+                    <div class="font-bold">{{ __('التجهيز من أكثر من فرع') }}</div>
+                    <p class="text-slate-600 dark:text-slate-300">{{ __('اختار العميل الاستلام من :branch ووافق على تجهيز طلبه من أكثر من فرع: انقل الكمية الناقصة إلى هذا الفرع بتحويل مخزون.', ['branch' => $order->branch->name]) }} <a href="{{ route('transfers.index') }}" class="underline">{{ __('تحويلات المخزون') }}</a></p>
+                </div>
+            @endif
+
             @if ($sources)
                 @php $here = collect($sources)->firstWhere('id', $order->location_id); @endphp
                 <div class="card space-y-2 text-sm print:hidden" data-order-source>

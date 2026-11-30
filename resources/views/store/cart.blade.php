@@ -28,6 +28,7 @@
                 <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>الإجمالي</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">⃁ شامل الضريبة</span></dd></div>
                 <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
             </dl>
+            @if ($store->pickup)<div class="mt-4">@include('store.pickup-row', ['id' => 'pickupRow'])</div>@endif
             <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" class="btn btn-primary mt-5 w-full !py-3 text-base">متابعة الشراء</a>
             @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.</p>@endif
         </aside>
@@ -41,6 +42,7 @@
     const PROMO = 'store.promo.' + @json($store->slug), MIN = {{ (float) $store->min_order }};
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+    const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: 'التوفر لكل منتجات سلتك بكمياتها'}) : null;
     let quote = null, timer = null, promo = sessionStorage.getItem(PROMO) || null;
     if ($('c-code') && promo) $('c-code').value = promo;
 
@@ -86,6 +88,8 @@
         const min = quote ? quote.min_order : MIN, short = min > sub + 0.004;
         $('tHint').textContent = short ? `أقل قيمة للطلب ${money(min)} ⃁ — أضف ${money(min - sub)} ⃁` : ''; $('tHint').classList.toggle('hidden', !short);
         $('goCheckout').classList.toggle('pointer-events-none', short); $('goCheckout').classList.toggle('opacity-50', short); $('goCheckout').setAttribute('aria-disabled', short);
+        // فرع الاستلام: يغطي أصناف السلة المخزنية بكمياتها؟
+        if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(Object.entries(c).filter(([id]) => products.find(p => p.id === +id)?.stock !== null))});
         const m = $('codeMsg'), cm = quote?.code;
         if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
     }

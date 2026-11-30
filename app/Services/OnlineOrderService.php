@@ -7,6 +7,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\Branch;
 use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
@@ -96,6 +97,10 @@ class OnlineOrderService
         }
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
         $this->assertStock($store, $lines);
+        // فرع الاستلام الذي اختاره العميل: يغطي الطلب، أو يقبل العميل تجهيزه من أكثر من فرع
+        [$pickupBranch, $split] = $fulfilment === 'pickup' && filled($data['pickup_branch_id'] ?? null)
+            ? $this->pickupBranch($store, $lines, (int) $data['pickup_branch_id'], (bool) ($data['split'] ?? false))
+            : [null, false];
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $min = $store->minOrderFor($zone);
@@ -106,8 +111,8 @@ class OnlineOrderService
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
-            $loc = $this->fulfilmentLocation($store, $lines);
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split) {
+            $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
             $party ??= Party::create([
@@ -124,6 +129,7 @@ class OnlineOrderService
                 'customer_name' => trim($data['name']),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
+                'pickup_split' => $split,
                 'address' => $fulfilment === 'delivery' ? (trim((string) ($data['address'] ?? '')) ?: 'الموقع المحدد على الخريطة') : null,
                 'lat' => $pin[0] ?? null,
                 'lng' => $pin[1] ?? null,
@@ -618,13 +624,18 @@ class OnlineOrderService
      * موقع تجهيز الطلب من مصدر المخزون: موقع المتجر إن غطّى الطلب كله، وإلا الموقع الذي يغطيه بأكبر رصيد،
      * وإن لم يغطه موقع وحده فالأكثر تغطية (ويُحوَّل الطلب أو المخزون من صفحة الطلب).
      */
-    private function fulfilmentLocation(OnlineStore $store, array $lines): Location
+    private function fulfilmentLocation(OnlineStore $store, array $lines, ?int $branchId = null): Location
     {
         $need = $this->need($lines);
         $id = (int) $store->location_id;
-        if ($store->pooledStock() && $need) {
+        // فرع استلام غير فرع المتجر: مواقع ذلك الفرع فقط من مصدر المخزون
+        $ids = $branchId ? Location::whereIn('id', $store->stockLocationIds())->where('branch_id', $branchId)->orderBy('id')->pluck('id')->map(fn ($l) => (int) $l)->all() : null;
+        if ($ids && ! in_array($id, $ids, true)) {
+            $id = $ids[0];
+        }
+        if ($store->pooledStock() && ($need || $ids)) {
             $best = null;
-            foreach ($store->stockByLocation(array_keys($need)) as $loc => $avail) {
+            foreach ($store->stockByLocation(array_keys($need), null, $ids) as $loc => $avail) {
                 $cover = array_sum(array_map(fn ($pid) => min($need[$pid], max(0, $avail[$pid])), array_keys($need)));
                 $full = abs($cover - array_sum($need)) < 0.0001 ? 1 : 0;
                 $score = [$full, $full && $loc === $id ? 1 : 0, $cover, array_sum(array_map(fn ($q) => max(0, $q), $avail))];
@@ -636,6 +647,33 @@ class OnlineOrderService
         }
 
         return Location::findOrFail($id);
+    }
+
+    /**
+     * يتحقق من فرع الاستلام المختار: من فروع مصدر المخزون الظاهرة، ويغطي الطلب كله، أو وافق العميل
+     * على تجهيزه من أكثر من فرع (المتاح في المصدر كله تحقق منه assertStock). — [فرع، هل يُجهَّز من أكثر من فرع]
+     */
+    private function pickupBranch(OnlineStore $store, array $lines, int $branchId, bool $split): array
+    {
+        $need = $this->need($lines);
+        $stock = $store->pickupStock(array_keys($need));
+        if (! isset($stock[$branchId]) || ! Branch::whereKey($branchId)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['pickup_branch_id' => __('فرع الاستلام غير متاح — اختر فرعًا آخر.')]);
+        }
+        if ($lines && ($lines[0]['product']->establishment->settings['allow_negative_stock'] ?? false)) {
+            return [$branchId, false];
+        }
+        foreach ($need as $id => $qty) {
+            if ($qty - $stock[$branchId][$id] > 0.0001) {
+                if ($split) {
+                    return [$branchId, true];
+                }
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
+                throw ValidationException::withMessages(['pickup_branch_id' => __('«:name»: المتوفر في فرع الاستلام :qty فقط. اختر فرعًا آخر، أو وافق على تجهيز الطلب من أكثر من فرع.', ['name' => $name, 'qty' => Reservations::fmt($stock[$branchId][$id])])]);
+            }
+        }
+
+        return [$branchId, false];
     }
 
     /** مواقع مصدر المخزون لطلب مفتوح، وهل يغطي كل موقع الطلب كله (لنافذة التحويل) */

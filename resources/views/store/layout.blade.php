@@ -138,6 +138,16 @@
         </div>
     </footer>
 
+    @if ($store->pickup)
+        <dialog id="pickupDlg" aria-labelledby="pickupTitle" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                <div><h2 id="pickupTitle" class="text-lg font-bold">اختر فرع الاستلام</h2><p data-pk-hint class="text-xs text-slate-500"></p></div>
+                <button type="button" class="icon-btn text-xl" data-pk-close aria-label="إغلاق">×</button>
+            </div>
+            <ul data-pk-list class="max-h-[65vh] space-y-2 overflow-y-auto p-4"></ul>
+        </dialog>
+    @endif
+
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
         <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">عرض السلة</a></div>
     </div>
@@ -179,6 +189,68 @@
         });
         badge();
         return {read, write, add, set, count, badge, clear: () => { localStorage.removeItem(KEY); badge(); }, toast};
+    })();
+
+    // فرع الاستلام: اختيار العميل يُحفظ على جهازه، والتوفر من الخادم لكل فرع {id,name,city,map,store,qty:{صنف: متاح}}
+    window.Pickup = (() => {
+        const KEY = 'store.pickup.' + @json($store->slug), dlg = () => document.getElementById('pickupDlg');
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+        const num = q => (+q).toLocaleString('en', {maximumFractionDigits: 3});
+        const items = n => n === 1 ? 'منتج واحد' : n === 2 ? 'منتجان' : n <= 10 ? `${n} منتجات` : `${n} منتجًا`;
+        const branches = n => n === 1 ? 'فرع آخر' : n === 2 ? 'فرعين آخرين' : n <= 10 ? `${n} فروع أخرى` : `${n} فرعًا آخر`;
+        const GOOD = 'text-emerald-700 dark:text-emerald-400', WARN = 'text-amber-700 dark:text-amber-400';
+        const short = (b, need) => Object.keys(need).filter(id => b.qty[id] !== undefined && +b.qty[id] + 1e-4 < need[id]);
+        // brief: سطر الصفحة («متوفر»)، وبدونه النافذة (مع الكمية المتاحة)
+        function status(b, need, brief = false) {
+            const ids = Object.keys(need), miss = short(b, need), one = ids.length === 1 && b.qty[ids[0]] !== undefined ? +b.qty[ids[0]] : null;
+            if (!miss.length) return {ok: true, tone: GOOD, text: one !== null && !brief ? `متوفر · ${num(one)}` : ids.length > 1 && !brief ? 'يغطي السلة كلها' : 'متوفر'};
+            if (one !== null) return {ok: false, tone: one > 0 ? WARN : 'text-slate-400', text: one > 0 ? `المتوفر ${num(one)} فقط` : 'غير متوفر'};
+            return {ok: false, tone: WARN, text: `ينقصه ${items(miss.length)}`};
+        }
+        const current = list => list.find(b => b.id === +localStorage.getItem(KEY)) || list.find(b => b.store) || list[0] || null;
+        function open(list, need, hint, pick) {
+            const d = dlg(), cur = current(list);
+            const rows = list.map(b => ({b, s: status(b, need)})).sort((x, y) => y.s.ok - x.s.ok);
+            d.querySelector('[data-pk-hint]').textContent = hint || '';
+            // الصف كله قابل للاختيار (والرابط داخله يفتح الخريطة فقط)
+            d.querySelector('[data-pk-list]').innerHTML = rows.map(({b, s}) => `<li role="radio" tabindex="0" aria-checked="${b === cur}" data-pk-pick="${b.id}" class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition hover:border-slate-400 dark:hover:border-slate-500 ${b === cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 dark:border-slate-700'}">
+                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${b === cur ? 'border-slate-900 dark:border-white' : 'border-slate-300 dark:border-slate-600'}">${b === cur ? '<span class="h-2.5 w-2.5 rounded-full bg-slate-900 dark:bg-white"></span>' : ''}</span>
+                <span class="min-w-0 flex-1">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="font-medium">${esc(b.name)}</span>${b.store ? '<span class="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">فرع المتجر</span>' : ''}</span>
+                    ${b.city || b.map ? `<span class="mt-0.5 block text-xs text-slate-500">${b.city ? esc(b.city) : ''}${b.city && b.map ? ' · ' : ''}${b.map ? `<a href="${esc(b.map)}" target="_blank" rel="noopener" class="underline hover:text-slate-800 dark:hover:text-slate-200">الاتجاهات</a>` : ''}</span>` : ''}
+                </span>
+                <span class="shrink-0 text-xs font-semibold ${s.tone}" data-pk-state="${b.id}">${s.text}</span>
+            </li>`).join('');
+            const choose = li => { localStorage.setItem(KEY, li.dataset.pkPick); d.close(); pick(); };
+            d.querySelector('[data-pk-list]').onclick = e => { const li = e.target.closest('[data-pk-pick]'); if (li && !e.target.closest('a')) choose(li); };
+            d.querySelector('[data-pk-list]').onkeydown = e => { const li = e.target.closest('[data-pk-pick]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(li); } };
+            d.querySelector('[data-pk-close]').onclick = () => d.close();
+            d.onclick = e => e.target === d && d.close();
+            d.showModal();
+        }
+        // سطر «الاستلام من» في صفحة: opts = {list, need, hint, onChange}
+        function bind(row, opts) {
+            let o = opts;
+            function render() {
+                const list = o.list || [], b = current(list);
+                row.hidden = !b;
+                if (!b) return null;
+                const s = status(b, o.need, true), others = list.filter(x => x !== b && status(x, o.need).ok).length, out = o.out?.();
+                row.querySelector('[data-pk-name]').textContent = b.name;
+                const st = row.querySelector('[data-pk-status]');
+                st.textContent = out || s.text; st.className = 'font-semibold ' + (out ? 'text-rose-600' : s.tone);
+                const note = row.querySelector('[data-pk-note]');
+                note.textContent = out || s.ok ? '' : others ? `متوفر في ${branches(others)} — غيّر الفرع، أو يُجهَّز طلبك من أكثر من فرع.` : 'لا يكفي فرع واحد لطلبك — يُجهَّز من أكثر من فرع، وقد يتأخر التجهيز قليلًا.';
+                note.classList.toggle('hidden', !note.textContent);
+                row.querySelector('[data-pk-split]')?.classList.toggle('hidden', !!out || s.ok);
+                row.querySelector('[data-pk-split]')?.classList.toggle('flex', !out && !s.ok);
+                row.querySelector('[data-pk-change]').classList.toggle('hidden', list.length < 2);
+                return {branch: b, ok: s.ok};
+            }
+            row.querySelector('[data-pk-change]').onclick = () => open(o.list || [], o.need, o.hint, () => { render(); o.onChange?.(); });
+            return {render, update: next => { o = {...o, ...next}; return render(); }};
+        }
+        return {bind, current, status};
     })();
     </script>
     @stack('scripts')

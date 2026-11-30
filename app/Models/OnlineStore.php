@@ -88,6 +88,46 @@ class OnlineStore extends Model
         return $sum;
     }
 
+    /**
+     * فروع الاستلام: فروع مواقع مصدر المخزون، بلا الفروع المخفية عن العميل (فرع المتجر يبقى دائمًا)،
+     * والمتاح لكل صنف في كل فرع — [branch_id => [product_id => qty]]، وفرع المتجر أولًا.
+     */
+    public function pickupStock(array $productIds, ?int $exceptOrderId = null): array
+    {
+        $ids = $this->stockLocationIds();
+        $branchOf = Location::whereIn('id', $ids)->pluck('branch_id', 'id');
+        $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
+        $out = [];
+        foreach ($this->stockByLocation($productIds, $exceptOrderId, $ids) as $loc => $avail) {
+            $branch = (int) ($branchOf[$loc] ?? 0);
+            if (! $branch || in_array($branch, $hidden, true)) {
+                continue;
+            }
+            $out[$branch] ??= array_fill_keys($productIds, 0.0);
+            foreach ($avail as $pid => $qty) {
+                $out[$branch][$pid] = round($out[$branch][$pid] + max(0, $qty), 3);
+            }
+        }
+
+        return $out;
+    }
+
+    /** فروع الاستلام للعرض: الاسم والمدينة ورابط الاتجاهات والمتاح من كل صنف */
+    public function pickupBranches(array $productIds): array
+    {
+        $stock = $this->pickupStock($productIds);
+        $branches = Branch::whereIn('id', array_keys($stock))->where('is_active', true)->get(['id', 'establishment_id', 'name', 'map_url', 'address'])->keyBy('id');
+
+        // الفرع بلا عنوان خاص يأخذ عنوان المنشأة، وهذا يصح لفرع المتجر فقط (وإلا تظهر مدينة غيره واتجاهات خاطئة)
+        return collect(array_keys($stock))->filter(fn ($id) => $branches->has($id))->map(function ($id) use ($branches, $stock) {
+            $b = $branches[$id];
+            $own = $b->hasOwnAddress() || $id === (int) $this->branch_id;
+
+            return ['id' => $id, 'name' => $b->name, 'city' => $own ? ($b->sellerAddress()['city'] ?? null) : null,
+                'map' => $own ? $b->directionsUrl() : $b->map_url, 'store' => $id === (int) $this->branch_id, 'qty' => (object) $stock[$id]];
+        })->values()->all();
+    }
+
     public function pooledStock(): bool
     {
         return ($this->stock_source ?? 'location') !== 'location';

@@ -1,5 +1,6 @@
 @php
     use App\Models\OnlineOrder;
+    $pickBranch = $order->branch ?? $store->branch; // فرع الاستلام الذي اختاره العميل
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
     $steps = $order->timeline();
@@ -35,7 +36,7 @@
             <div class="mt-2"><span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ $order->statusLabel() }}</span></div>
             @if ($order->status === 'new')<p class="mt-3 text-sm text-slate-500">استلمنا طلبك، وسنؤكده خلال دقائق.</p>
             @elseif ($order->status === 'accepted')<p class="mt-3 text-sm text-slate-500">نجهّز طلبك الآن — حوالي {{ $store->prep_minutes }} دقيقة.</p>
-            @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وسيخرج مع المندوب قريبًا.' : 'طلبك جاهز — تفضّل باستلامه من '.$store->branch->name.'.' }}</p>
+            @elseif ($order->status === 'ready')<p class="mt-3 text-sm font-semibold">{{ $order->fulfilment === 'delivery' ? 'طلبك جاهز وسيخرج مع المندوب قريبًا.' : 'طلبك جاهز — تفضّل باستلامه من '.$pickBranch->name.'.' }}</p>
             @elseif ($order->status === 'ready' && $order->shipping_carrier_id)<p class="mt-3 text-sm font-semibold">طلبك جاهز وسيُسلَّم إلى {{ $order->carrier_name }} قريبًا.</p>
             @elseif ($order->status === 'out_for_delivery' && $order->awb)<p class="mt-3 text-sm font-semibold">طلبك مع {{ $order->carrier_name }}: {{ \App\Shipping\Carrier::STATUSES[$order->shipment_status] ?? 'في الطريق' }}.</p>
                 <p class="mt-1 text-sm text-slate-500">رقم الشحنة <bdi class="font-mono font-semibold" dir="ltr">{{ $order->awb }}</bdi>@if ($u = $order->trackingUrl()) · <a class="underline" href="{{ $u }}" target="_blank" rel="noopener">تتبّعها لدى الشركة</a>@endif</p>
@@ -71,8 +72,9 @@
 
         <div class="card">
             <div class="mb-2 flex justify-between text-sm"><b>{{ OnlineOrder::FULFILMENTS[$order->fulfilment] }}@if ($order->carrier_name) — {{ $order->carrier_name }}@endif</b><span class="text-slate-500">الدفع عند الاستلام</span></div>
-            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $store->branch->name }}@if ($line = \App\Models\Branch::addressLine($store->branch->sellerAddress())) — {{ $line }}@endif</div>
-                <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $store->branch->directionsUrl(), 'title' => $store->title().' — '.$store->branch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
+            @if ($order->address)<div class="mb-2 text-sm text-slate-500">@if ($order->zone_name)<b>{{ $order->zone_name }}</b> — @endif @if ($order->city)<b>{{ $order->city }}</b> — @endif{{ $order->address }}@if ($order->hasPin()) · <a class="underline" target="_blank" rel="noopener" href="{{ $order->mapUrl() }}"><x-pin /> موقعك المحدد</a>@endif</div>@else<div class="mb-2 text-sm text-slate-500">{{ $pickBranch->name }}@if ($line = \App\Models\Branch::addressLine($pickBranch->sellerAddress())) — {{ $line }}@endif</div>
+                @if ($order->pickup_split)<div class="mb-2 text-xs text-amber-700 dark:text-amber-400" data-pickup-split>نجهّز طلبك من أكثر من فرع، ثم تستلمه من {{ $pickBranch->name }} — قد يتأخر التجهيز قليلًا.</div>@endif
+                <div class="mb-2 flex flex-wrap gap-2 text-sm">@include('partials.branch-location', ['url' => $pickBranch->directionsUrl(), 'title' => $store->title().' — '.$pickBranch->name, 'class' => 'btn btn-ghost !px-3 !py-1.5 text-sm'])</div>@endif
             @foreach ($order->items as $i)
                 <div class="flex justify-between border-b border-slate-100 py-2 text-sm last:border-0 dark:border-slate-800">
                     <span>{{ rtrim(rtrim(number_format((float) $i->quantity, 3), '0'), '.') }} × {{ $i->name }}@if ($i->promotion_name)<span class="block text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</span>@endif</span>

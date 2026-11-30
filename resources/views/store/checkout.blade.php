@@ -32,9 +32,10 @@
             <section class="card" data-step="fulfilment">
                 <h2 class="mb-3 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-sm text-on-brand">2</span> الاستلام أو التوصيل</h2>
                 <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة الاستلام">
-                    @if ($store->pickup)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><b>استلام من الفرع</b><span class="text-xs text-slate-500">{{ $store->branch->name }} · خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span></label>@endif
+                    @if ($store->pickup)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><b>استلام من الفرع</b><span class="text-xs text-slate-500">من الفرع الذي تختاره · خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span></label>@endif
                     @if ($store->delivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><b>توصيل</b><span class="text-xs text-slate-500">{{ ! $ownDelivery ? 'بشركة شحن' : ($zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني')) }}</span></label>@endif
                 </div>
+                @if ($store->pickup)<div id="pickBox" class="mt-3 hidden">@include('store.pickup-row', ['id' => 'pickupRow', 'split' => true])</div>@endif
                 @if ($carriers->isNotEmpty())
                 <div id="shipBox" class="mt-3 hidden"><div class="label">طريقة التوصيل</div>
                     <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="طريقة التوصيل">
@@ -112,7 +113,8 @@ const CO = (() => {
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
-    let quote = null, timer = null, promo = sessionStorage.getItem(PROMO) || null;
+    let quote = null, timer = null, promo = sessionStorage.getItem(PROMO) || null, pk = null;
+    const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: [], need: {}, hint: 'التوفر لكل منتجات سلتك بكمياتها'}) : null;
     if ($('c-code') && promo) $('c-code').value = promo;
     const cart = () => Cart.read();
     const fulfilment = () => document.querySelector('[name=fulfilment]:checked')?.value || 'pickup';
@@ -130,6 +132,11 @@ const CO = (() => {
         $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(total);
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
+        // فرع الاستلام وتغطيته لأصناف السلة المخزنية
+        if (pickup) {
+            $('pickBox').classList.toggle('hidden', del || !quote?.pickup?.length);
+            if (quote) pk = pickup.update({list: quote.pickup || [], need: Object.fromEntries(ids.filter(id => products.find(p => p.id === +id).stock !== null).map(id => [id, c[id]]))});
+        }
         $('tDelRow').classList.toggle('hidden', !del); $('tDelRow').classList.toggle('flex', del);
         $('tDel').textContent = needZone ? 'اختر المنطقة' : quote && quote.delivery > 0 ? money(quote.delivery) : 'مجاني';
         (quote?.carriers || []).forEach(c => { const el = document.querySelector(`[data-fee="${c.id}"]`); if (el) el.textContent = c.fee > 0 ? money(c.fee) + ' ⃁' : 'مجاني'; });
@@ -198,6 +205,12 @@ const CO = (() => {
         const body = Object.fromEntries(new FormData(form).entries());
         if (body.fulfilment !== 'delivery' || !body.lat) { delete body.lat; delete body.lng; }
         if (!body.carrier_id) { delete body.carrier_id; delete body.city; } else delete body.zone_id;
+        delete body.split;
+        if (body.fulfilment === 'pickup' && pk) {
+            body.pickup_branch_id = pk.branch.id;
+            body.split = !pk.ok && !!document.querySelector('#pickupRow [name=split]')?.checked;
+            if (!pk.ok && !body.split) { $('err').textContent = 'فرع الاستلام لا يغطي طلبك كله: اختر فرعًا آخر، أو وافق على تجهيز طلبك من أكثر من فرع.'; $('err').classList.remove('hidden'); $('pickupRow').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
+        }
         body.items = Object.entries(cart()).map(([id, q]) => ({product_id: +id, quantity: q}));
         if (quote?.code?.ok) body.promo_code = promo;
         btn.disabled = true; btn.textContent = 'جارٍ الإرسال…'; $('err').classList.add('hidden');

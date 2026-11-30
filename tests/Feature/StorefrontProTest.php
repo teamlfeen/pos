@@ -108,14 +108,15 @@ class StorefrontProTest extends TestCase
         $this->product->update(['specs' => [['label' => 'الحجم', 'value' => '100 مل']]]);
         $page = $this->get($this->url('product', [$this->product->public_id]))->assertOk()
             ->assertSee($this->product->name)->assertSee('وصف تجريبي للمنتج')->assertSee('100 مل')->assertSee('رمز المنتج')
-            ->assertSee('التوفر في الفروع')->assertSee('og:title', false)->assertSee('product:price:amount', false)->assertSee('منتجات مشابهة', false);
-        $branchQty = (float) DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')->where('locations.branch_id', $this->store->branch_id)->where('product_id', $this->product->id)->sum('stock_levels.quantity');
-        $this->assertSame($branchQty, (float) $page->viewData('branches')['qty'][$this->product->id][$this->store->branch_id]);
+            ->assertSee('الاستلام من:')->assertSee('og:title', false)->assertSee('product:price:amount', false)->assertSee('منتجات مشابهة', false);
+        // التوفر في فرع الاستلام من مصدر مخزون المتجر (TAS-2759)
+        $mine = collect($page->viewData('branches'))->firstWhere('id', $this->store->branch_id);
+        $this->assertEquals($this->store->stockAvailable([$this->product->id])[$this->product->id], $mine['qty']->{$this->product->id});
 
-        // الفرع المخفي من التصميم لا يظهر في التوفر
+        // الفروع المخفية من التصميم لا تظهر، وفرع المتجر يبقى للاستلام
         $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['sections' => [['key' => 'all', 'on' => 1]], 'branches_form' => 1, 'branches_shown' => []])->assertRedirect();
         auth()->logout();
-        $this->assertSame([], $this->get($this->url('product', [$this->product->public_id]))->assertOk()->assertSee('الشحن والاسترجاع')->viewData('branches')['branches']);
+        $this->assertSame([$this->store->branch_id], array_column($this->get($this->url('product', [$this->product->public_id]))->assertOk()->assertSee('الشحن والاسترجاع')->viewData('branches'), 'id'));
 
         // صنف غير معروض في المتجر (موقوف) → 404
         $this->product->update(['is_active' => false]);

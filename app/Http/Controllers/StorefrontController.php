@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
@@ -105,7 +104,7 @@ class StorefrontController extends Controller
             'selected' => $selected,
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]),
             'specs' => $this->specs($source, $models[$selected['id']]),
-            'branches' => $this->branchStock($store, $variants->pluck('id')->all(), $variants->every(fn ($p) => $p['stock'] === null)),
+            'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             'similar' => $tiles->where('cat', $selected['cat'])->reject(fn ($t) => $t['key'] === $key)->take(8)->values(),
         ]);
     }
@@ -195,6 +194,8 @@ class StorefrontController extends Controller
             'min_order' => $store->minOrderFor($zone),
             'free_over' => $carrier ? ($carrier->free_over !== null ? (float) $carrier->free_over : null) : ($zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null)),
             'carriers' => $fulfilment === 'delivery' ? $store->carriers()->map->payload($subtotal, $pieces)->values() : [],
+            // فروع الاستلام والمتاح فيها من أصناف السلة المخزنية (نافذة «تغيير» فرع الاستلام)
+            'pickup' => $store->pickup ? $store->pickupBranches(collect($lines)->filter(fn ($l) => $l['product']->isStocked())->pluck('product_id')->unique()->values()->all()) : [],
             'zone_required' => $zoned && ! $zone,
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
         ]);
@@ -230,6 +231,8 @@ class StorefrontController extends Controller
             'items.*.product_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'],
             'promo_code' => ['nullable', 'string', 'max:40'],
+            'pickup_branch_id' => ['nullable', 'integer'],
+            'split' => ['nullable', 'boolean'],
         ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
         unset($data['consent']);
         if (! Addons::storeOn($store, 'store_coupons')) {
@@ -242,7 +245,7 @@ class StorefrontController extends Controller
 
     public function track(string $token): View
     {
-        $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items', 'branch', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
         return view('store.track', ['customer' => StoreCustomers::current($order->establishment_id), 'order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
@@ -347,21 +350,5 @@ class StorefrontController extends Controller
         }
 
         return $rows;
-    }
-
-    /** التوفر في كل فرع نشط (الكمية لا تُعرض، فقط متوفر/كمية محدودة/غير متوفر) — [variantId => [branch => qty]] */
-    private function branchStock(OnlineStore $store, array $ids, bool $services): array
-    {
-        if ($services) {
-            return [];
-        }
-        $branches = Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotIn('id', $store->designed()['hidden_branches'])->orderBy('id')->get(['id', 'establishment_id', 'name', 'map_url', 'address']);
-        $rows = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
-            ->whereIn('stock_levels.product_id', $ids)->whereIn('locations.branch_id', $branches->pluck('id'))
-            ->groupBy('stock_levels.product_id', 'locations.branch_id')
-            ->select('stock_levels.product_id', 'locations.branch_id', DB::raw('SUM(stock_levels.quantity) as qty'))->get();
-
-        return ['branches' => $branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'city' => $b->sellerAddress()['city'] ?? null, 'map' => $b->directionsUrl()])->all(),
-            'qty' => collect($ids)->mapWithKeys(fn ($id) => [$id => $rows->where('product_id', $id)->mapWithKeys(fn ($r) => [$r->branch_id => max(0, (float) $r->qty)])->all()])->all()];
     }
 }
