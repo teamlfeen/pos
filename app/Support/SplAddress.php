@@ -44,7 +44,8 @@ class SplAddress
 
         return Cache::remember('nat-addr:'.round($lat, 5).','.round($lng, 5).':'.$lang, 86400, function () use ($key, $lat, $lng, $lang) {
             try {
-                $r = Http::timeout(8)->acceptJson()->get(self::URL, ['lat' => $lat, 'long' => $lng, 'language' => $lang === 'en' ? 'E' : 'A', 'format' => 'JSON', 'encode' => 'utf8', 'api_key' => $key])->json();
+                // المفتاح في الترويسة api_key كما في توثيق البوابة الرسمية، وفي الاستعلام أيضًا للإصدارات القديمة
+                $r = Http::timeout(8)->acceptJson()->withHeaders(['api_key' => $key])->get(self::URL, ['lat' => $lat, 'long' => $lng, 'language' => $lang === 'en' ? 'E' : 'A', 'format' => 'JSON', 'encode' => 'utf8', 'api_key' => $key])->json();
             } catch (\Throwable $e) {
                 report($e);
 

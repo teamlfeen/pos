@@ -195,6 +195,6 @@ class StoreAddressBookTest extends TestCase
         $this->signIn();
         $this->getJson(route('store.address-lookup', [$this->store->slug, 'lat' => 24.5512, 'lng' => 46.8611]))->assertOk()
             ->assertJsonPath('address.short_address', 'RDBA7938')->assertJsonPath('address.additional_number', '2836')->assertJsonPath('address.postal_code', '14519')->assertJsonPath('address.building', '7938');
-        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), 'api_key=spl-test-key-1234567890') && str_contains($r->url(), 'lat=24.5512'));
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), 'api_key=spl-test-key-1234567890') && $r->header('api_key') === ['spl-test-key-1234567890'] && str_contains($r->url(), 'lat=24.5512'));
     }
 }
