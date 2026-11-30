@@ -38,6 +38,14 @@ const initTabs = (root) => {
     // رابط #tab-x داخل نفس الصفحة
     addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k)) show(k, false); });
 };
+// السايد بار المطوي يتوسع بمرور المؤشر: :hover في CSS، وهذه الفئة احتياط لمتصفحات لا تحدّث :hover
+// (نافذة غير نشطة في تطبيق سطح المكتب، أو تغيّر العرض تحت المؤشر). تأخير الإغلاق يمنع الارتجاف عند الحافة
+document.querySelectorAll('.side-rail > aside').forEach((aside) => {
+    let t;
+    aside.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') { clearTimeout(t); aside.classList.add('rail-open'); } });
+    aside.addEventListener('pointerleave', () => { clearTimeout(t); t = setTimeout(() => aside.classList.remove('rail-open'), 120); });
+});
+
 // السايد بار أكورديون: فتح قسم يقفل الباقي
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-nav-toggle]');

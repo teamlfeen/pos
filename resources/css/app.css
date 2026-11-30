@@ -203,26 +203,26 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
 @media (min-width: 1024px) and (max-width: 1279.98px) {
     .side-rail { width: 5rem; }
     .side-rail > aside { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 40; width: 5rem; padding: .75rem; transition: width .15s ease, box-shadow .15s ease; }
-    .side-rail > aside:hover, .side-rail > aside:focus-within { width: 18rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
-    .side-rail > aside:not(:hover):not(:focus-within) .rail-text { display: none; }
-    .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
-    .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
-    .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
-    .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { position: relative; }
-    .side-rail > aside:not(:hover):not(:focus-within) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
+    .side-rail > aside:hover, .side-rail > aside.rail-open, .side-rail > aside:focus-within { width: 18rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .rail-text { display: none; }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) > div:first-child { justify-content: center; padding-inline: 0; }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { position: relative; }
+    .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }
 
 /* السايد بار المطوي بالاختيار (html.nav-rail، وتلقائيًا في نقطة البيع): مثل التابلت، أيقونات فقط وتتوسع فوق المحتوى بالماوس أو التركيز */
 @media (min-width: 1280px) {
     html.nav-rail .side-rail { width: 5rem; }
     html.nav-rail .side-rail > aside { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 40; width: 5rem; padding: .75rem; transition: width .15s ease, box-shadow .15s ease; }
-    html.nav-rail .side-rail > aside:hover, html.nav-rail .side-rail > aside:focus-within { width: 18rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .rail-text { display: none; }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) > div:first-child { justify-content: center; padding-inline: 0; }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) :is(.nav-link, .nav-group) { position: relative; }
-    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
+    html.nav-rail .side-rail > aside:hover, html.nav-rail .side-rail > aside.rail-open, html.nav-rail .side-rail > aside:focus-within { width: 18rem; box-shadow: 0 10px 40px rgb(0 0 0 / .18); }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .rail-text { display: none; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) > div:first-child { justify-content: center; padding-inline: 0; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { position: relative; }
+    html.nav-rail .side-rail > aside:not(:hover):not(:focus-within):not(.rail-open) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }
 
 /* خط Cairo (نفس خط lfeen.com) — خط متغير woff2 مستضاف محليًا، ملف لكل نطاق حروف فلا يُحمَّل إلا المستخدم. الترخيص: public/fonts/cairo/OFL.txt */
