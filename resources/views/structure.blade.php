@@ -12,6 +12,10 @@
     $scaleForm = collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all() + ['scale[enabled]' => (bool) ($est->settings['scale']['enabled'] ?? false)];
     $yes = fn ($on) => $on ? __('مفعّل') : __('غير مفعّل');
     $invoiceTerms = \App\Support\InvoiceTerms::for($est);
+    // الرئيسي أولًا ثم الفرعية بترتيب الإنشاء
+    $activeActs = $est->activities->where('is_active', true)->sortBy(fn ($a) => [$a->is_primary ? 0 : 1, $a->id])->values();
+    $primaryAct = $activeActs->firstWhere('is_primary', true) ?? $activeActs->first();
+    $modeDesc = ['retail' => 'بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.', 'restaurant' => 'الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.'];
 @endphp
 <x-layouts.app :title="__('بيانات المنشأة')">
     <div class="card mb-6">
@@ -32,54 +36,57 @@
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + $est->activityFormValues() + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
                 </div>
             @endif
         </div>
-    </div>
 
-    {{-- النشاط: فئتان ثابتتان (تُفعَّلان وتُوقفان) تحدد السلوك، وتحت كل فئة أنشطة فعلية (بقالة، مقهى…) تحدد التسمية والقوالب، وكل فرع يتبع نشاطًا --}}
-    <div class="mb-6 grid gap-3 sm:grid-cols-2" data-activities>
-        @foreach ([
-            'retail' => ['بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
-            'restaurant' => ['الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4'],
-        ] as $mode => [$desc, $icon])
-            @php
-                $label = Activity::MODES[$mode];
-                $acts = $est->activities->where('mode', $mode);
-                $on = $acts->contains('is_active', true);
-            @endphp
-            <div @class(['card !p-4', 'opacity-70' => ! $on]) data-activity-mode="{{ $mode }}">
-                <div class="flex items-start gap-3">
-                    <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2"><span class="text-xs text-slate-500">{{ __('الفئة') }}</span><span class="font-bold">{{ __($label) }}</span>
-                            <span @class(['badge', 'border border-current' => $on])>{{ $on ? __('مفعّلة') : __('غير مفعّلة') }}</span></div>
-                        <p class="mt-1 text-xs text-slate-500">{{ __($desc) }}</p>
-                    </div>
-                    @if ($isOwner)
-                        <form method="POST" action="{{ route('manage.activity-mode', $mode) }}" class="shrink-0" @if ($on) onsubmit="return confirm(@js(__('إيقاف فئة «:name»؟ بياناتها محفوظة وتعود بالتفعيل.', ['name' => __($label)])))" @endif>
-                            @csrf @method('PUT')
-                            <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
-                            <button @class(['btn !py-1.5 text-sm', 'btn-ghost' => $on, 'btn-primary' => ! $on])>{{ $on ? __('إيقاف') : __('تفعيل') }}</button>
-                        </form>
-                    @endif
+        {{-- النشاط داخل بيانات المنشأة (TAS-2735): نشاط رئيسي واحد وأنشطة فرعية، والفئتان (التجزئة والمطاعم) تحددان السلوك وتُفعَّلان وتُوقفان هنا --}}
+        <div class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" data-activities>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold">{{ __('النشاط') }}</span>
+                <div class="flex flex-wrap items-center gap-2 text-sm" data-activity-modes>
+                    <span class="text-xs text-slate-500">{{ __('الفئات') }}</span>
+                    @foreach (Activity::MODES as $mode => $label)
+                        @php $on = $est->activities->where('mode', $mode)->contains('is_active', true); @endphp
+                        <span @class(['inline-flex items-center gap-1.5 rounded-full border py-0.5 ps-3 pe-1', 'border-slate-900 dark:border-white' => $on, 'border-slate-200 text-slate-500 dark:border-slate-700' => ! $on]) data-activity-mode="{{ $mode }}" title="{{ __($modeDesc[$mode]) }}">
+                            <span class="font-semibold">{{ __($label) }}</span>
+                            <span class="text-xs">{{ $on ? __('مفعّلة') : __('غير مفعّلة') }}</span>
+                            @if ($isOwner)
+                                <form method="POST" action="{{ route('manage.activity-mode', $mode) }}" @if ($on) onsubmit="return confirm(@js(__('إيقاف فئة «:name»؟ بياناتها محفوظة وتعود بالتفعيل.', ['name' => __($label)])))" @endif>
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
+                                    <button @class(['rounded-full px-2 py-0.5 text-xs font-semibold', 'hover:bg-slate-100 dark:hover:bg-slate-800' => $on, 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => ! $on])>{{ $on ? __('إيقاف') : __('تفعيل') }}</button>
+                                </form>
+                            @endif
+                        </span>
+                    @endforeach
                 </div>
-                @if ($on)
-                    <ul class="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
-                        @foreach ($acts->where('is_active', true) as $activity)
-                            <li class="flex items-center gap-2 px-3 py-2" data-activity="{{ $activity->id }}">
-                                <span class="min-w-0 flex-1"><span class="font-semibold">{{ $activity->kindName() }}</span>
-                                    @if ($activity->name !== \App\Models\Activity::kindLabel($activity->kind))<span class="text-slate-500"> · {{ $activity->name }}</span>@endif</span>
-                                <a href="{{ route('branches.index', ['activity' => $activity->id]) }}" class="shrink-0 text-xs text-slate-500 hover:underline">{{ __(':n فرع', ['n' => $activity->branches_count]) }}</a>
-                                @if ($isOwner)<button type="button" class="btn btn-ghost shrink-0 !px-2 !py-0.5 text-xs" onclick='openForm("dlg-activity-{{ $mode }}", {{ json_encode(["name" => $activity->name, "kind" => $activity->kind, "mode" => $mode]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل') }}</button>@endif
-                            </li>
-                        @endforeach
-                    </ul>
-                    @if ($isOwner)<button type="button" class="mt-2 text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-activity-{{ $mode }}", {{ json_encode(["mode" => $mode, "kind" => \App\Models\Activity::defaultKind($mode)]) }})'>+ {{ __('نشاط في :cat', ['cat' => __($label)]) }}</button>@endif
-                @endif
             </div>
-        @endforeach
+            <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                @foreach ($activeActs as $activity)
+                    <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5" data-activity="{{ $activity->id }}" @if ($activity->is_primary) data-primary @endif>
+                        <span class="min-w-0 flex-1">
+                            <span class="font-semibold">{{ $activity->kindName() }}</span>
+                            @if ($activity->name !== Activity::kindLabel($activity->kind))<span class="text-slate-500"> · {{ $activity->name }}</span>@endif
+                            <span class="block text-xs text-slate-500">{{ $activity->categoryLabel() }}</span>
+                        </span>
+                        <span @class(['badge shrink-0', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $activity->is_primary, 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' => ! $activity->is_primary])>{{ $activity->is_primary ? __('رئيسي') : __('فرعي') }}</span>
+                        <a href="{{ route('branches.index', ['activity' => $activity->id]) }}" class="shrink-0 text-xs text-slate-500 hover:underline">{{ __(':n فرع', ['n' => $activity->branches_count]) }}</a>
+                        @if ($isOwner)<button type="button" class="btn btn-ghost shrink-0 !px-2 !py-0.5 text-xs" onclick='openForm("dlg-activity-{{ $activity->mode }}", {{ json_encode(["name" => $activity->name, "kind" => $activity->kind, "mode" => $activity->mode, "is_primary" => $activity->is_primary]) }}, "{{ route('manage.update', ['activity', $activity->id]) }}")'>{{ __('تعديل') }}</button>@endif
+                    </li>
+                @endforeach
+            </ul>
+            @if ($isOwner)
+                <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                    @foreach (Activity::MODES as $mode => $label)
+                        @if ($est->activities->where('mode', $mode)->contains('is_active', true))
+                            <button type="button" class="text-xs font-semibold text-slate-600 hover:underline dark:text-slate-300" onclick='openForm("dlg-activity-{{ $mode }}", {{ json_encode(["mode" => $mode, "kind" => Activity::defaultKind($mode)]) }})'>+ {{ __('نشاط فرعي في :cat', ['cat' => __($label)]) }}</button>
+                        @endif
+                    @endforeach
+                </div>
+            @endif
+        </div>
     </div>
 
     <div class="card min-w-0 !pt-2" data-tabs="structure">
@@ -151,6 +158,7 @@
             {{-- الأنشطة مجمّعة حسب قطاعات الدليل، وتُختار من نافذة بحث بتصميم النظام --}}
             <div><label class="label">{{ __('النشاط') }}</label><select name="kind" class="input" required data-picker="activity" data-picker-add="0">@foreach (\App\Support\ActivityCatalog::sectors($mode) as $sector)<optgroup label="{{ __($sector['label']) }}">@foreach ($sector['kinds'] as $k => $d)<option value="{{ $k }}">{{ __($d[0]) }}</option>@endforeach</optgroup>@endforeach</select></div>
             <div><label class="label">{{ __('اسم مخصص (اختياري)') }}</label><input name="name" class="input" maxlength="100" placeholder="{{ __('مثل: قسم الإلكترونيات') }}"></div>
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="is_primary" value="0"><input type="checkbox" name="is_primary" value="1"><span><span class="block font-medium">{{ __('النشاط الرئيسي للمنشأة') }}</span><span class="text-xs text-slate-500">{{ __('للمنشأة نشاط رئيسي واحد، والباقي أنشطة فرعية. اختيار هذا النشاط يجعل السابق فرعيًا.') }}</span></span></label>
         </x-form-dialog>
     @endforeach
 

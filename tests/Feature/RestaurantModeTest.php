@@ -324,7 +324,7 @@ class RestaurantModeTest extends TestCase
         $retail = User::where('email', 'admin@sabeel.test')->first();
         $est = $retail->establishment;
         $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)
-            ->assertSee('+ نشاط في التجزئة')->assertDontSee('+ نشاط في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط
+            ->assertSee('+ نشاط فرعي في التجزئة')->assertDontSee('+ نشاط فرعي في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط
 
         // تفعيل المطعم يعيد النشاط الموجود (لا ينشئ نسخة ثانية)
         $before = Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->count();

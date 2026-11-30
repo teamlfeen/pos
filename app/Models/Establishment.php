@@ -131,6 +131,18 @@ class Establishment extends Model
     {
         return $this->only(['name', 'name_en', 'brand_name', 'vat_number', 'cr_number'])
             + collect(['city', 'district', 'street', 'building_number', 'additional_number', 'postal_code', 'short_address', 'business_category_en', 'note'])
-                ->mapWithKeys(fn ($k) => ['address['.$k.']' => $this->address[$k] ?? ''])->all();
+                ->mapWithKeys(fn ($k) => ['address['.$k.']' => $this->address[$k] ?? ''])->all()
+            + $this->activityFormValues();
+    }
+
+    /** قسم «النشاط» في نافذة المنشأة (TAS-2735): النشاط الرئيسي والفئات المفعّلة */
+    public function activityFormValues(): array
+    {
+        $active = $this->activities->where('is_active', true);
+
+        return [
+            'primary_activity_id' => ($active->firstWhere('is_primary', true) ?? $active->sortBy('id')->first())?->id,
+            'modes' => $active->pluck('mode')->unique()->values()->all(),
+        ];
     }
 }

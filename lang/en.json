@@ -7682,5 +7682,16 @@
     "افتح على نطاقك": "Open on your domain",
     "إزالة النطاق :domain؟ تعود روابطه إلى النطاق الأساسي أو نطاق المنصة.": "Remove the domain :domain? Its links go back to the main domain or the platform domain.",
     "نطاق المتجر الإلكتروني ونطاق المنيو الإلكتروني يظهران حين تُفعَّل إضافتهما.": "Online store and online menu domains appear when their add-ons are enabled.",
-    "أضف هذا السجل في لوحة النطاق لدى مزوّدك (GoDaddy أو Namecheap أو Cloudflare…) لكل نطاق تربطه، ثم اضغط «تحقق الآن».": "Add this record at your domain provider (GoDaddy, Namecheap, Cloudflare…) for each domain you link, then press “Verify now”."
+    "أضف هذا السجل في لوحة النطاق لدى مزوّدك (GoDaddy أو Namecheap أو Cloudflare…) لكل نطاق تربطه، ثم اضغط «تحقق الآن».": "Add this record at your domain provider (GoDaddy, Namecheap, Cloudflare…) for each domain you link, then press “Verify now”.",
+    "الفئات": "Categories",
+    "رئيسي": "Primary",
+    "فرعي": "Secondary",
+    "نشاط فرعي في :cat": "Secondary activity in :cat",
+    "النشاط الرئيسي للمنشأة": "Primary business activity",
+    "للمنشأة نشاط رئيسي واحد، والباقي أنشطة فرعية. اختيار هذا النشاط يجعل السابق فرعيًا.": "A business has one primary activity; the rest are secondary. Choosing this one makes the previous primary secondary.",
+    "النشاط الرئيسي": "Primary activity",
+    "للمنشأة نشاط رئيسي واحد، والأنشطة الأخرى فرعية. تُضاف الأنشطة الفرعية من بطاقة المنشأة.": "A business has one primary activity; the others are secondary. Add secondary activities from the business card.",
+    "الفئات المفعّلة": "Enabled categories",
+    "فعّل فئة واحدة على الأقل.": "Enable at least one category.",
+    "فئة «:name» فيها النشاط الرئيسي للمنشأة. اختر نشاطًا رئيسيًا من فئة أخرى أولًا.": "The “:name” category holds the primary activity. Choose a primary activity from another category first."
 }

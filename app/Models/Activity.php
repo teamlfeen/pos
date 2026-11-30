@@ -36,6 +36,25 @@ class Activity extends Model
                 $a->kind = self::guessKind((string) $a->mode, (string) $a->name);
             }
         });
+        // أول نشاط للمنشأة يصير رئيسيًا، وتغيّر نوع الرئيسي يُنسخ إلى المنشأة (business_mode/business_kind)
+        static::saved(function (self $a) {
+            if (! $a->is_primary && ! static::query()->where('establishment_id', $a->establishment_id)->where('is_primary', true)->exists()) {
+                $a->makePrimary();
+            } elseif ($a->is_primary && $a->wasChanged(['kind', 'mode', 'is_primary'])) {
+                Establishment::query()->whereKey($a->establishment_id)->update(['business_mode' => $a->mode, 'business_kind' => $a->kind]);
+            }
+        });
+    }
+
+    /** يجعل النشاط رئيسيًا للمنشأة (واحد فقط، وفعّال دائمًا)، والسابق يصير فرعيًا */
+    public function makePrimary(): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () {
+            static::query()->where('establishment_id', $this->establishment_id)->whereKeyNot($this->id)->where('is_primary', true)->update(['is_primary' => false]);
+            static::query()->whereKey($this->id)->update(['is_primary' => true, 'is_active' => true]);
+            $this->forceFill(['is_primary' => true, 'is_active' => true])->syncOriginal();
+            Establishment::query()->whereKey($this->establishment_id)->update(['business_mode' => $this->mode, 'business_kind' => $this->kind]);
+        });
     }
 
     public static function defaultKind(string $mode): string
@@ -78,7 +97,7 @@ class Activity extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_primary' => 'boolean'];
     }
 
     public function establishment(): BelongsTo
