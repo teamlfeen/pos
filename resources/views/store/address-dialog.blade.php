@@ -67,8 +67,9 @@
             </div>
             <div class="hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" data-ad-err role="alert"></div>
         </div>
-        <div class="flex gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-            <button class="btn btn-primary flex-1 sm:flex-none" data-ad-save data-ad-fields>{{ __('حفظ العنوان') }}</button>
+        {{-- التذييل يظهر مع الحقول فقط، فلا تبقى مساحة فارغة تحت الخريطة (#69)، والإغلاق قبلها من × --}}
+        <div class="flex gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800" data-ad-fields>
+            <button class="btn btn-primary flex-1 sm:flex-none" data-ad-save>{{ __('حفظ العنوان') }}</button>
             <button type="button" class="btn btn-ghost" data-ad-close>{{ __('إلغاء') }}</button>
         </div>
     </form>
