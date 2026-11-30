@@ -19,7 +19,25 @@
             </div>
         </form>
 
-        <div class="space-y-5">
+        <form method="POST" action="{{ route('admin.maps.update') }}" class="card space-y-4 lg:col-span-2" data-national-key>
+            @csrf @method('PUT')
+            <h2 class="font-bold">العنوان الوطني (سُبل)</h2>
+            <div>
+                <label class="label" for="nat-key">مفتاح واجهة العنوان الوطني (api_key)</label>
+                <input id="nat-key" name="national_key" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ $hasNational ? '•••••••• محفوظ — اكتب مفتاحًا جديدًا لاستبداله' : '' }}">
+                @error('national_key')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                <ul class="mt-2 list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
+                    <li>خرائط Google لا تعرف العنوان المختصر ولا الرقم الإضافي، فيُقرآن من سُبل حسب موقع الدبوس في نافذة العنوان بالمتجر.</li>
+                    <li>اشترك في «واجهات العنوان الوطني» من بوابة مطوري سُبل (api.address.gov.sa) وانسخ المفتاح. يبقى على الخادم مشفّرًا ولا يصل المتصفح.</li>
+                </ul>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                @if ($hasNational)<button name="remove_national" value="1" formnovalidate class="btn btn-ghost text-red-600">إزالة المفتاح</button>@endif
+                <button class="btn btn-primary">حفظ</button>
+            </div>
+        </form>
+
+        <div class="space-y-5 lg:col-start-3 lg:row-span-2 lg:row-start-1">
             <div class="card">
                 <h2 class="font-bold">الحالة</h2>
                 <dl class="mt-3 space-y-2 text-sm">

@@ -19,6 +19,7 @@ class MapsSettingsController extends Controller
     {
         return view('admin.maps', [
             'hasKey' => GoogleMaps::enabled(),
+            'hasNational' => \App\Support\SplAddress::enabled(),
             'located' => Branch::where('is_active', true)->whereNotNull('lat')->count(),
             'missing' => Branch::where('is_active', true)->whereNull('lat')->count(),
         ]);
@@ -26,13 +27,20 @@ class MapsSettingsController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        // مفتاح العنوان الوطني (سُبل) مستقل عن مفتاح Google
+        if ($request->has('national_key') || $request->boolean('remove_national')) {
+            $data = $request->validate(['national_key' => ['nullable', 'required_unless:remove_national,1', 'string', 'regex:/^[A-Za-z0-9_\-]{16,100}$/']], ['national_key.regex' => 'المفتاح حروف إنجليزية وأرقام فقط.'], ['national_key' => 'مفتاح العنوان الوطني']);
+            PlatformSetting::put('maps', ['national_key' => $request->boolean('remove_national') ? null : Crypt::encryptString(trim($data['national_key']))] + PlatformSetting::get('maps'));
+
+            return back()->with('status', $request->boolean('remove_national') ? 'أُزيل مفتاح العنوان الوطني.' : 'حُفظ مفتاح العنوان الوطني، وصار العنوان المختصر والرقم الإضافي يُعبّآن من موقع العميل.');
+        }
         if ($request->boolean('remove')) {
-            PlatformSetting::put('maps', null);
+            PlatformSetting::put('maps', array_filter(['national_key' => PlatformSetting::get('maps')['national_key'] ?? null]) ?: null);
 
             return back()->with('status', 'أُزيل مفتاح الخرائط، وعادت المتاجر إلى روابط الاتجاهات.');
         }
         $data = $request->validate(['key' => ['required', 'string', 'regex:/^[A-Za-z0-9_\-]{20,100}$/']], ['key.regex' => 'المفتاح حروف إنجليزية وأرقام فقط، ويبدأ عادةً بـ AIza.'], ['key' => 'مفتاح Google Maps']);
-        PlatformSetting::put('maps', ['key' => Crypt::encryptString(trim($data['key']))]);
+        PlatformSetting::put('maps', ['key' => Crypt::encryptString(trim($data['key']))] + PlatformSetting::get('maps'));
 
         return back()->with('status', 'حُفظ مفتاح الخرائط، وصارت خريطة الفروع تظهر في المتاجر.');
     }

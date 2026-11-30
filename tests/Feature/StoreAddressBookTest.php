@@ -173,4 +173,23 @@ class StoreAddressBookTest extends TestCase
         $this->get($this->url('orders'))->assertOk()->assertSee('حسابي')->assertSee('عناويني')->assertSee('data-tab="addresses"', false)->assertSee('id="addrDlg"', false);
         $this->get($this->url('show'))->assertOk()->assertSee('/orders#addresses', false);
     }
+
+    public function test_national_address_lookup_fills_short_address_and_additional_number_from_the_pin(): void
+    {
+        // بلا مفتاح سُبل: لا شيء (تبقى تعبئة Google في المتصفح)
+        $this->getJson(route('store.address-lookup', [$this->store->slug, 'lat' => 24.77, 'lng' => 46.64]))->assertOk()->assertJson(['address' => null]);
+        $this->getJson(route('store.address-lookup', [$this->store->slug, 'lat' => 51.5, 'lng' => 0.1]))->assertUnprocessable();
+
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        $this->actingAs($admin, 'platform')->put(route('admin.maps.update'), ['national_key' => 'spl-test-key-1234567890'])->assertSessionHasNoErrors();
+        $this->assertTrue(\App\Support\SplAddress::enabled());
+        $this->assertNull(\App\Models\PlatformSetting::get('maps')['key'] ?? null); // مفتاح Google لم يتغير
+        \Illuminate\Support\Facades\Http::fake(['apina.address.gov.sa/*' => \Illuminate\Support\Facades\Http::response(['success' => true, 'Addresses' => [[
+            'BuildingNumber' => '7938', 'Street' => 'الفتحي', 'District' => 'الدار البيضاء', 'City' => 'الرياض', 'PostCode' => '14519', 'AdditionalNumber' => '2836', 'RegionName' => 'الرياض', 'ShortAddress' => 'rdba7938',
+        ]]])]);
+        $this->signIn();
+        $this->getJson(route('store.address-lookup', [$this->store->slug, 'lat' => 24.5512, 'lng' => 46.8611]))->assertOk()
+            ->assertJsonPath('address.short_address', 'RDBA7938')->assertJsonPath('address.additional_number', '2836')->assertJsonPath('address.postal_code', '14519')->assertJsonPath('address.building', '7938');
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_contains($r->url(), 'api_key=spl-test-key-1234567890') && str_contains($r->url(), 'lat=24.5512'));
+    }
 }

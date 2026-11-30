@@ -265,6 +265,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::post('/logout', [StoreAccountController::class, 'logout'])->name('logout');
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
         // دفتر عناوين العميل (TAS-2772)
+        Route::get('/address-lookup', [StoreAccountController::class, 'addressLookup'])->middleware('throttle:30,1,store-addr-lookup')->name('address-lookup');
         Route::post('/addresses', [StoreAccountController::class, 'addressStore'])->middleware('throttle:30,1,store-addr')->name('addresses.store');
         Route::put('/addresses/{address}', [StoreAccountController::class, 'addressUpdate'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.update');
         Route::delete('/addresses/{address}', [StoreAccountController::class, 'addressDestroy'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.destroy');

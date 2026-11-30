@@ -8348,5 +8348,7 @@
     "وضع التجربة (بيئة الشركة التجريبية)": "Test mode (the company's test environment)",
     "يختار العميل الشركة عند إتمام الطلب، ويرى سعرها حسب وزن طلبه.": "Customers choose the company at checkout and see its price based on their order's weight.",
     "يشمل حتى (كجم)": "Covers up to (kg)",
-    "يُحوَّل كل :day": "Transferred every :day"
+    "يُحوَّل كل :day": "Transferred every :day",
+    "تأكيد الموقع": "Confirm location",
+    "مثال: بيت العائلة": "e.g. Family home"
 }

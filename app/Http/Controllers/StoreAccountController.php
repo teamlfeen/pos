@@ -82,6 +82,14 @@ class StoreAccountController extends Controller
         return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
     }
 
+    /** العنوان الوطني لموقع الدبوس (العنوان المختصر والرقم الإضافي لا تعرفهما خرائط Google)، للضيف والمسجّل */
+    public function addressLookup(Request $request, string $slug): JsonResponse
+    {
+        $data = $request->validate(['lat' => ['required', 'numeric', 'between:16,33'], 'lng' => ['required', 'numeric', 'between:34,56']]);
+
+        return response()->json(['address' => \App\Support\SplAddress::lookup((float) $data['lat'], (float) $data['lng'], app()->getLocale())]);
+    }
+
     /** إضافة عنوان إلى دفتر العميل (من «عناويني» أو من نافذة العنوان في الإتمام) */
     public function addressStore(Request $request, string $slug): JsonResponse
     {
