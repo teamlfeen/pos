@@ -1308,8 +1308,8 @@ class DatabaseSeeder extends Seeder
     {
         $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'منتجات رقمية']);
         $card = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-TOPUP50', 'type' => 'digital', 'digital_kind' => 'codes',
-            'digital' => ['low_at' => 5, 'instructions' => 'افتح المتجر ← استرداد بطاقة، ثم أدخل الرمز.'], 'name' => 'بطاقة شحن متجر الألعاب 50 ريال', 'name_en' => 'Game store top-up card 50 SAR', 'price' => 50, 'cost' => 46, 'unit' => 'بطاقة']);
-        app(DigitalGoods::class)->import($card, collect(range(1, 12))->map(fn ($i) => 'SBL-'.strtoupper(substr(md5('topup'.$i), 0, 4)).'-'.strtoupper(substr(md5('code'.$i), 0, 4)).'-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT))->join("\n"), 46, null, $owner);
+            'digital' => ['low_at' => 5, 'instructions' => 'افتح المتجر ← استرداد بطاقة، ثم أدخل الرمز.'], 'name' => 'بطاقة شحن متجر الألعاب 50 ريال', 'name_en' => 'Game store top-up card 50 SAR', 'price' => 50, 'cost' => 38, 'unit' => 'بطاقة']);
+        app(DigitalGoods::class)->import($card, collect(range(1, 12))->map(fn ($i) => 'SBL-'.strtoupper(substr(md5('topup'.$i), 0, 4)).'-'.strtoupper(substr(md5('code'.$i), 0, 4)).'-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT))->join("\n"), 38, null, $owner);
         Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-LIC', 'type' => 'digital', 'digital_kind' => 'license',
             'digital' => ['pattern' => 'SBL-XXXX-XXXX-9999', 'instructions' => 'فعّل البرنامج من الإعدادات ← الترخيص.'], 'name' => 'ترخيص برنامج المحاسبة (سنة)', 'name_en' => 'Accounting software license (1 year)', 'price' => 299, 'unit' => 'ترخيص']);
         $guide = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-GUIDE', 'type' => 'digital', 'digital_kind' => 'file',
