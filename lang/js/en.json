@@ -852,5 +852,14 @@
     "كم": "km",
     "موقعي": "My location",
     "المتصفح لا يدعم تحديد الموقع": "Your browser does not support location",
-    "تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع": "Could not get your location — allow location access in your browser"
+    "تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع": "Could not get your location — allow location access in your browser",
+    "نبّهني عند التوفر": "Notify me when available",
+    "سننبّهك عند التوفر": "We'll notify you",
+    "سجّلنا طلبك — سننبّهك حين يتوفر": "Done — we'll let you know when it's available",
+    "طلبك مسجّل — سننبّهك حين يتوفر": "You're on the list — we'll let you know when it's available",
+    "طلبات كثيرة — حاول بعد قليل.": "Too many requests — try again shortly.",
+    "أفضّل البريد الإلكتروني": "I prefer email",
+    "أفضّل رسالة الجوال": "I prefer SMS",
+    "اكتب رقم جوالك.": "Enter your mobile number.",
+    "اكتب بريدك الإلكتروني.": "Enter your email."
 }

@@ -290,6 +290,21 @@
         </dialog>
     @endif
 
+    {{-- «نبّهني عند التوفر» للزائر (TAS-2781): جوال أو بريد --}}
+    <dialog id="notifyDlg" aria-labelledby="notifyTitle" class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+        <form method="dialog" data-notify-form class="space-y-4 p-5">
+            <div class="flex items-start justify-between gap-3">
+                <div><h2 id="notifyTitle" class="text-lg font-bold">{{ __('نبّهني عند التوفر') }}</h2><p class="mt-1 text-sm text-slate-500">{{ __('نرسل لك رسالة واحدة فيها رابط المنتج حين يعود متوفرًا.') }}</p></div>
+                <button type="button" class="icon-btn shrink-0" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </div>
+            <div data-via="phone"><label class="label" for="nt-phone">{{ __('رقم الجوال') }}</label><input id="nt-phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="20"></div>
+            <div data-via="email" class="hidden"><label class="label" for="nt-email">{{ __('البريد الإلكتروني') }}</label><input id="nt-email" type="email" class="input" dir="ltr" placeholder="name@example.com" autocomplete="email" maxlength="150"></div>
+            <button type="button" class="text-sm underline" data-via-switch>{{ __('أفضّل البريد الإلكتروني') }}</button>
+            <p data-notify-error role="alert" class="hidden text-sm text-rose-600"></p>
+            <button type="submit" class="btn btn-primary w-full !py-3">{{ __('سجّل طلب التنبيه') }}</button>
+        </form>
+    </dialog>
+
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
         <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 lg:px-8 2xl:px-12 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>
     </div>
@@ -370,6 +385,63 @@
         if (LOGGED && local().length) post(URL_SYNC, {ids: local()}).then(d => { localStorage.removeItem(KEY); set(d.ids); }).catch(() => {});
         paint();
         return {ids: () => ids.slice(), has, toggle, logged: LOGGED, paint};
+    })();
+
+    // «نبّهني عند التوفر» (TAS-2781): أزرار [data-notify=<معرّف الصنف>]؛ العميل الداخل يُسجَّل بجواله مباشرة، والزائر يكتب جواله أو بريده
+    window.Notify = (() => {
+        const KEY = 'store.alert.' + @json($store->slug), CONTACT = 'store.alert.contact', SERVER = @json($alertIds ?? null), LOGGED = SERVER !== null;
+        const URL = @json($r('stock-alert')), dlg = document.getElementById('notifyDlg'), form = dlg.querySelector('[data-notify-form]');
+        const BELL = '<svg class="me-1.5 inline h-4 w-4 align-[-3px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+        const local = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+        let ids = LOGGED ? SERVER.slice() : local(), pending = null, via = 'phone';
+        const has = pid => ids.includes(pid);
+        function paint() {
+            document.querySelectorAll('[data-notify]').forEach(b => {
+                const on = has(b.dataset.notify);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                b.innerHTML = BELL + (on ? __('سننبّهك عند التوفر') : __('نبّهني عند التوفر'));
+            });
+            document.dispatchEvent(new CustomEvent('notify:change'));
+        }
+        function done(pid, list) {
+            ids = list || [...new Set([pid, ...ids])];
+            if (!LOGGED) localStorage.setItem(KEY, JSON.stringify(ids.slice(0, 200)));
+            paint(); Cart.toast(__('سجّلنا طلبك — سننبّهك حين يتوفر'));
+        }
+        const send = body => fetch(URL, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify(body)})
+            .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.errors ? Object.values(d.errors)[0][0] : (r.status === 429 ? __('طلبات كثيرة — حاول بعد قليل.') : __('تعذّر الحفظ — حاول مرة أخرى'))); return d; });
+        function setVia(v) {
+            via = v;
+            dlg.querySelector('[data-via="phone"]').classList.toggle('hidden', v !== 'phone');
+            dlg.querySelector('[data-via="email"]').classList.toggle('hidden', v !== 'email');
+            dlg.querySelector('[data-via-switch]').textContent = v === 'phone' ? __('أفضّل البريد الإلكتروني') : __('أفضّل رسالة الجوال');
+        }
+        async function ask(pid) {
+            if (has(pid)) { Cart.toast(__('طلبك مسجّل — سننبّهك حين يتوفر')); return; }
+            if (LOGGED) { try { done(pid, (await send({product: pid})).ids); } catch (e) { Cart.toast(e.message); } return; }
+            pending = pid;
+            const saved = (() => { try { return JSON.parse(localStorage.getItem(CONTACT) || '{}') || {}; } catch { return {}; } })();
+            document.getElementById('nt-phone').value = saved.phone || ''; document.getElementById('nt-email').value = saved.email || '';
+            setVia(saved.email && !saved.phone ? 'email' : 'phone');
+            dlg.querySelector('[data-notify-error]').classList.add('hidden');
+            dlg.showModal(); document.getElementById(via === 'phone' ? 'nt-phone' : 'nt-email').focus();
+        }
+        dlg.querySelector('[data-via-switch]').onclick = () => setVia(via === 'phone' ? 'email' : 'phone');
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            const value = document.getElementById(via === 'phone' ? 'nt-phone' : 'nt-email').value.trim(), err = dlg.querySelector('[data-notify-error]');
+            if (!value) { err.textContent = via === 'phone' ? __('اكتب رقم جوالك.') : __('اكتب بريدك الإلكتروني.'); err.classList.remove('hidden'); return; }
+            const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+            try {
+                await send({product: pending, [via]: value});
+                localStorage.setItem(CONTACT, JSON.stringify({[via]: value}));
+                dlg.close(); done(pending);
+            } catch (x) { err.textContent = x.message; err.classList.remove('hidden'); }
+            btn.disabled = false;
+        });
+        document.addEventListener('click', e => { const b = e.target.closest('[data-notify]'); if (b) { e.preventDefault(); ask(b.dataset.notify); } });
+        paint();
+        return {ask, has, paint};
     })();
 
     // فرع الاستلام: اختيار العميل يُحفظ على جهازه، والتوفر من الخادم لكل فرع {id,name,city,map,store,qty:{صنف: متاح}}

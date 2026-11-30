@@ -121,6 +121,12 @@ Artisan::command('shipping:track', function (App\Services\OnlineOrderService $or
 })->purpose('تحديث حالة الشحنات من شركات الشحن');
 Schedule::command('shipping:track')->hourly()->withoutOverlapping();
 
+// «نبّهني عند التوفر» (TAS-2781): فحص احتياطي لما عاد متاحًا دون حركة مخزون (إلغاء طلب حرّر حجزًا، أو مزامنة)
+Artisan::command('stock-alerts:check', function () {
+    $this->info(__('أُرسل :n تنبيه', ['n' => App\Services\StockAlerts::notify()]));
+})->purpose('إرسال تنبيهات التوفر لطلبات المتجر الإلكتروني');
+Schedule::command('stock-alerts:check')->everyThirtyMinutes()->withoutOverlapping();
+
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();

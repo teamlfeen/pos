@@ -136,7 +136,7 @@
     @endif
 
     <div class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-        <button type="button" class="btn btn-primary w-full !py-3 text-base" onclick="document.getElementById('addBtn').click()"><span id="barPrice" class="tabular-nums">{{ $f($price) }}</span>&nbsp;{{ $cur }} — {{ __('أضف للسلة') }}</button>
+        <button type="button" class="btn btn-primary w-full !py-3 text-base" onclick="document.getElementById('addBtn').click()"><span id="barLead"><span id="barPrice" class="tabular-nums">{{ $f($price) }}</span>&nbsp;{{ $cur }} — </span><span id="barLabel">{{ __('أضف للسلة') }}</span></button>
     </div>
     <div class="h-16 lg:hidden"></div>
 @endsection
@@ -171,8 +171,12 @@
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
         if ($('stockMsg')) $('stockMsg').textContent = cur.stock === null ? __('متوفر') : out ? __('نفدت الكمية') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
-        ['addBtn', 'buyBtn'].forEach(id => $(id).disabled = out);
-        $('addBtn').textContent = out ? __('غير متوفر') : __('أضف للسلة');
+        // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
+        $('buyBtn').disabled = out;
+        if (out) $('addBtn').dataset.notify = cur.pid; else { delete $('addBtn').dataset.notify; $('addBtn').removeAttribute('aria-pressed'); $('addBtn').textContent = __('أضف للسلة'); }
+        $('barLead').classList.toggle('hidden', out);
+        Notify.paint();
+        $('barLabel').textContent = $('addBtn').textContent;
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
         images(); branches();
@@ -187,7 +191,8 @@
     $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); };
     $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); };
     $('qty').addEventListener('input', branches);
-    $('addBtn').onclick = () => Cart.add(cur.id, qty(), cur.stock);
+    $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) Cart.add(cur.id, qty(), cur.stock); };
+    document.addEventListener('notify:change', () => $('barLabel').textContent = $('addBtn').textContent);
     $('buyBtn').onclick = () => { if (Cart.add(cur.id, qty(), cur.stock)) location.href = CHECKOUT; };
     $('shareBtn').onclick = async () => {
         const url = $('shareBtn').dataset.shareUrl + location.search;

@@ -143,6 +143,13 @@ class Alerts
             $add('low_stock', 'info', __('أصناف وصلت حد الطلب'), __('اطلبها من المورد أو حوّلها من مستودع آخر'), $low, route('products', ['low' => 1]));
         }
 
+        // «نبّهني عند التوفر» (TAS-2781): أصناف نافدة عليها طلبات عملاء المتجر الإلكتروني
+        if ($u->can('settings')) {
+            $wanted = DB::table('stock_alerts')->join('online_stores', 'online_stores.id', '=', 'stock_alerts.online_store_id')
+                ->where('online_stores.establishment_id', $u->establishment_id)->whereNull('stock_alerts.notified_at')->distinct()->count('stock_alerts.product_id');
+            $add('stock_alerts', 'info', __('أصناف نافدة يطلبها عملاء المتجر'), __('عملاء طلبوا تنبيهًا حين تتوفر — اطلبها من المورد'), $wanted, route('online-stores.stock-alerts'));
+        }
+
         if ($u->can('purchase')) {
             $poLate = PurchaseOrder::whereIn('branch_id', $branches)->whereIn('status', PurchaseOrder::OPEN)->whereNotNull('expected_on')->where('expected_on', '<', $today)->count();
             $prPending = PurchaseRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count();

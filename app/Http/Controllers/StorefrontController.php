@@ -12,6 +12,7 @@ use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
+use App\Services\StockAlerts;
 use App\Services\StoreFavorites;
 use App\Support\GoogleMaps;
 use App\Services\Tax;
@@ -148,6 +149,17 @@ class StorefrontController extends Controller
         abort_unless($customer, 401);
 
         return response()->json(['ids' => StoreFavorites::merge($store, $customer, $data['ids'])]);
+    }
+
+    /** «نبّهني عند التوفر» (TAS-2781): العميل الداخل بجواله في حسابه، والزائر بجوال أو بريد يكتبه */
+    public function stockAlert(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['product' => ['required', 'string', 'max:40'], 'phone' => ['nullable', 'string', 'max:20'], 'email' => ['nullable', 'email:rfc', 'max:150']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        $alert = StockAlerts::subscribe($store, $data['product'], $customer, $data['phone'] ?? null, $data['email'] ?? null, $request->ip());
+
+        return response()->json(['ok' => true, 'via' => $alert->phone ? 'phone' : 'email', 'ids' => $customer ? StockAlerts::ids($store, $customer) : null]);
     }
 
     /** مواقع الفروع (TAS-2777): قائمة الفروع الظاهرة، وخريطة Google حين يُضبط مفتاحها من لوحة المنصة */
@@ -401,7 +413,7 @@ class StorefrontController extends Controller
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'cur' => Currency::symbol($store->establishment->currency),
-            'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null];
+            'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
     }
 
     /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */

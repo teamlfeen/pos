@@ -12,8 +12,11 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\StockAlert;
 use App\Models\User;
 use App\Services\OnlineOrderService;
+use App\Services\StockAlerts;
 use App\Shipping\Carrier;
 use App\Support\Barcode;
 use App\Support\ProductImage;
@@ -22,6 +25,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -203,6 +207,27 @@ class OnlineOrderController extends Controller
             'stores' => OnlineStore::with('branch', 'location', 'zones')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
             'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
         ]);
+    }
+
+    /** طلبات «نبّهني عند التوفر» (TAS-2781): لكل صنف في كل متجر — المعلّق والمرسَل وآخر طلب والمتاح الآن */
+    public function stockAlerts(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+        $stores = OnlineStore::with('establishment')->where('establishment_id', $est)->orderBy('id')->get()->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $rows = StockAlert::query()->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
+            ->selectRaw('online_store_id, product_id, SUM(CASE WHEN notified_at IS NULL THEN 1 ELSE 0 END) AS waiting, COUNT(*) AS total, MAX(created_at) AS last_at, MAX(notified_at) AS last_sent')
+            ->groupBy('online_store_id', 'product_id')->orderByDesc('waiting')->orderByDesc('last_at')->limit(300)->get();
+        $products = Product::withTemplates()->with('parent:id,name,name_en')->whereIn('id', $rows->pluck('product_id'))->get()->keyBy('id');
+        $rows = $rows->filter(fn ($r) => $products->has($r->product_id))->map(function ($r) use ($stores, $products) {
+            $p = $products[$r->product_id];
+            $avail = StockAlerts::available($stores[$r->online_store_id], $p);
+
+            return (object) ['store' => $stores[$r->online_store_id], 'product' => $p, 'name' => $p->parent_id ? ($p->parent?->label() ?? $p->label()) : $p->label(), 'variant' => $p->has_variants ? __('أي خيار') : ($p->parent_id ? $p->variantLabel() : null),
+                'waiting' => (int) $r->waiting, 'sent' => (int) $r->total - (int) $r->waiting, 'last_at' => $r->last_at ? Carbon::parse($r->last_at) : null, 'available' => is_infinite($avail) ? null : $avail];
+        })->values();
+
+        return view('online-stores-alerts', ['stores' => $stores, 'store' => $store, 'rows' => $rows]);
     }
 
     public function saveStore(Request $request, ?OnlineStore $store = null): RedirectResponse
