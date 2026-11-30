@@ -201,7 +201,7 @@ class MailService
                 $result['imap'] = self::explain($e);
             }
         }
-        $error = trim(($result['smtp'] ? 'SMTP: '.$result['smtp'] : '').($result['imap'] ? ' IMAP: '.$result['imap'] : ''));
+        $error = trim(($result['smtp'] ? __('الإرسال:').' '.$result['smtp'] : '').($result['imap'] ? ' '.__('الاستقبال:').' '.$result['imap'] : ''));
         $a->forceFill(['status' => $error ? 'error' : 'ok', 'last_error' => $error ?: null, 'tested_at' => now()])->save();
 
         return $result;

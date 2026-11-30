@@ -108,11 +108,11 @@ class InboxSync
         foreach (MailAccount::active()->where('imap_enabled', true)->get() as $a) {
             try {
                 $done[$a->id] = $this->sync($a);
-                if ($a->status === 'error' && str_starts_with((string) $a->last_error, 'IMAP')) {
+                if ($a->status === 'error' && str_starts_with((string) $a->last_error, __('الاستقبال:'))) {
                     $a->forceFill(['status' => 'ok', 'last_error' => null])->save();
                 }
             } catch (Throwable $e) {
-                $a->forceFill(['status' => 'error', 'last_error' => 'IMAP: '.MailService::explain($e)])->save();
+                $a->forceFill(['status' => 'error', 'last_error' => __('الاستقبال:').' '.MailService::explain($e)])->save();
                 $done[$a->id] = null;
             }
         }

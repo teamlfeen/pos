@@ -109,7 +109,7 @@ class MailAccountController extends Controller
         try {
             $n = $inbox->sync($account);
         } catch (Throwable $e) {
-            $account->forceFill(['status' => 'error', 'last_error' => 'IMAP: '.MailService::explain($e)])->save();
+            $account->forceFill(['status' => 'error', 'last_error' => __('الاستقبال:').' '.MailService::explain($e)])->save();
 
             return back()->with('error', __('تعذّر جلب الرسائل: :error', ['error' => MailService::explain($e)]));
         }

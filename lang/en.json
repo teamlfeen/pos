@@ -7526,5 +7526,7 @@
     "دفعة مقدمة للمورد": "Supplier advance payment",
     "استرداد دفعة مقدمة من المورد": "Supplier advance refund",
     "الحد الأقصى": "Maximum",
-    "عنوان الخادم يجب أن يكون خادم بريد على الإنترنت.": "The server address must be a mail server on the internet."
+    "عنوان الخادم يجب أن يكون خادم بريد على الإنترنت.": "The server address must be a mail server on the internet.",
+    "الإرسال:": "Sending:",
+    "الاستقبال:": "Receiving:"
 }
