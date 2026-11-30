@@ -3,15 +3,37 @@ window.__ = (s) => (window.I18N && window.I18N[s]) || s;
 import './datepicker.js';
 import './logo-editor.js';
 import './address-map.js';
+import './prefs-format.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 
 import './terminals';
 
-// الوضع الفاتح/الداكن: يتحفظ في المتصفح، والافتراضي حسب إعداد الجهاز
+// تفضيلات المستخدم (TAS-2768): window.PREFS من القالب، والحفظ على الحساب فتتبعه على كل أجهزته
+const PREFS = window.PREFS ?? {};
+const savePref = (data) => {
+    const token = document.querySelector('meta[name=csrf-token]')?.content;
+    if (!token || !document.body?.dataset.prefsUrl) return;
+    fetch(document.body.dataset.prefsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token }, body: JSON.stringify(data) }).catch(() => {});
+};
+
+// الوضع الفاتح/الداكن: زر الرأس يثبّت الوضع المعاكس للحالي (و«حسب الجهاز» من صفحة التفضيلات)
 window.toggleTheme = () => {
     const dark = document.documentElement.classList.toggle('dark');
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
+    PREFS.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('theme', PREFS.theme);
+    savePref({ theme: PREFS.theme });
+};
+// اختيار قديم كان في المتصفح فقط: يُنقل إلى الحساب مرة واحدة
+if (PREFS.migrateTheme) { savePref({ theme: PREFS.theme }); localStorage.themeSynced = '1'; }
+// «حسب الجهاز»: يتبع تغيّر وضع الجهاز أثناء فتح الصفحة
+if (PREFS.theme === 'system') matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => document.documentElement.classList.toggle('dark', e.matches));
+
+// طيّ القائمة الجانبية وفتحها من زر الرأس: يُحفظ في التفضيلات (إلا في نقطة البيع، فطيّها هناك له تفضيل مستقل)
+window.toggleNavRail = (btn) => {
+    const on = document.documentElement.classList.toggle('nav-rail');
+    btn?.setAttribute('aria-pressed', on);
+    if (document.body.dataset.route !== 'pos') savePref({ nav_collapsed: on });
 };
 
 // تابات داخل الصفحة: <div data-tabs="key"> فيه [data-tab=x] و[data-panel=x]. التاب يتحفظ في الرابط (#tab-x) فيرجع له بعد الحفظ أو التحديث
@@ -40,11 +62,30 @@ const initTabs = (root) => {
 };
 // السايد بار المطوي يتوسع بمرور المؤشر: :hover في CSS، وهذه الفئة احتياط لمتصفحات لا تحدّث :hover
 // (نافذة غير نشطة في تطبيق سطح المكتب، أو تغيّر العرض تحت المؤشر). تأخير الإغلاق يمنع الارتجاف عند الحافة
+// وفي تفضيل «بالنقر فقط» (html.nav-click) لا يتوسع بالمرور: النقر على القائمة يفتحها، والنقر خارجها أو Esc يطويها
+const navClick = () => document.documentElement.classList.contains('nav-click');
 document.querySelectorAll('.side-rail > aside').forEach((aside) => {
     let t;
-    aside.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') { clearTimeout(t); aside.classList.add('rail-open'); } });
-    aside.addEventListener('pointerleave', () => { clearTimeout(t); t = setTimeout(() => aside.classList.remove('rail-open'), 120); });
+    aside.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && !navClick()) { clearTimeout(t); aside.classList.add('rail-open'); } });
+    aside.addEventListener('pointerleave', () => { if (navClick()) return; clearTimeout(t); t = setTimeout(() => aside.classList.remove('rail-open'), 120); });
+    aside.addEventListener('click', (e) => {
+        if (!navClick() || aside.classList.contains('rail-open') || getComputedStyle(aside).position !== 'fixed') return;
+        // النقرة الأولى على القائمة المطوية تفتحها فقط (حتى لو وقعت على رابط)، والتالية تتنقل
+        if (e.target.closest('a')) e.preventDefault();
+        aside.classList.add('rail-open');
+    }, true);
+    document.addEventListener('click', (e) => { if (navClick() && !aside.contains(e.target)) aside.classList.remove('rail-open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aside.classList.contains('rail-open')) { aside.classList.remove('rail-open'); document.activeElement?.blur(); } });
 });
+
+// صوت عند زيادة تنبيهات الجرس منذ آخر صفحة (تفضيل «صوت التنبيهات»)
+(() => {
+    const bell = document.querySelector('[data-bell]');
+    if (!bell) return;
+    const n = +bell.dataset.bell, last = +(sessionStorage.bellCount ?? n);
+    sessionStorage.bellCount = n;
+    if (PREFS.bell_sound && n > last) window.prefBeep?.();
+})();
 
 // السايد بار أكورديون: فتح قسم يقفل الباقي
 document.addEventListener('click', (e) => {

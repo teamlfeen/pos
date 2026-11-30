@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}"{!! ($htmlClass = \App\Support\UserPrefs::htmlClasses(auth()->user(), request()->routeIs('pos'))) ? ' class="'.e($htmlClass).'"' : '' !!}>
 <head>
     {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
     @php
@@ -23,14 +23,20 @@
     {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
     @php $storeName = auth()->user()?->establishment?->displayBrand() ?? config('app.name'); @endphp
     <title>{{ $storeName }}</title>
+    {{-- تفضيلات المستخدم (TAS-2768، UserPrefs): الوضع، والقائمة المطوية وطريقة توسعها، وحجم الخط والكثافة، وتنسيق التاريخ والأرقام — قبل الرسم فلا يومض شيء --}}
+    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'digits', 'bell_sound', 'pos_sounds']); @endphp
     <script>
-        // قبل الرسم عشان ما يومض الوضع الفاتح
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
+        window.PREFS = @json($prefsJs);
+        (() => {
+            const P = window.PREFS, h = document.documentElement;
+            // اختيار قديم محفوظ في المتصفح قبل التفضيلات: يُعتمد مرة ويُنقل إلى الحساب (app.js)
+            if (P.theme === 'system' && localStorage.theme && !localStorage.themeSynced) { P.theme = localStorage.theme; P.migrateTheme = true; }
+            if (P.theme === 'dark' || (P.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
+            // نسخة في المتصفح للصفحات العامة (المتجر، والدخول…) على الجهاز نفسه
+            if (P.theme === 'system') localStorage.removeItem('theme'); else localStorage.theme = P.theme;
+            localStorage.removeItem('navRail');
+        })();
     </script>
-    {{-- السايد بار المطوي (أيقونات فقط): يُطوى تلقائيًا في نقطة البيع، وفي غيرها حسب اختيار المستخدم (زر القائمة في الرأس) --}}
-    <script>if ({{ request()->routeIs('pos') ? 'true' : 'false' }} || localStorage.navRail === '1') document.documentElement.classList.add('nav-rail');</script>
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
     @auth<script>window.TABLE_COLS = {{ Js::from((object) (auth()->user()->ui_prefs['cols'] ?? [])) }};</script>@endauth
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
@@ -42,7 +48,7 @@
     @endphp
     @if ($customCss)<style id="est-custom-css">{!! $customCss !!}</style>@endif
 </head>
-<body data-home="{{ route('dashboard', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body data-home="{{ route('dashboard', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @if ($cssOff && ! empty(auth()->user()?->establishment?->settings['theme']))
     <div id="nocssBar" class="print:hidden flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
         <span>{{ __('تخصيص المظهر معطّل مؤقتًا في هذه الجلسة، فتظهر الواجهة بمظهر النظام الافتراضي.') }}</span>
@@ -233,7 +239,7 @@
         <header class="app-top relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
             {{-- طيّ السايد بار وفتحه (الشاشات الكبيرة) --}}
             <button type="button" id="navRailToggle" class="hidden size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 xl:grid dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('طيّ القائمة الجانبية أو فتحها') }}" aria-label="{{ __('طيّ القائمة الجانبية أو فتحها') }}"
-                onclick="const on = document.documentElement.classList.toggle('nav-rail'); if (document.body.dataset.route !== 'pos') localStorage.navRail = on ? '1' : '0'; this.setAttribute('aria-pressed', on)">
+                onclick="toggleNavRail(this)">
                 <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
@@ -258,9 +264,9 @@
                     @endif
                 @endif
                 {{-- الجرس: تنبيهات تحتاج إجراء حسب الصلاحية --}}
-                @php $alerts = \App\Support\Alerts::for($u); $urgent = collect($alerts)->whereIn('level', ['bad', 'warn'])->count(); $mine = $u->unreadNotifications()->limit(6)->get(); $bell = count($alerts) + $mine->count(); @endphp
+                @php $alerts = \App\Support\UserPrefs::bellAlerts($u, \App\Support\Alerts::for($u)); $urgent = collect($alerts)->whereIn('level', ['bad', 'warn'])->count(); $mine = $u->unreadNotifications()->limit(6)->get(); $bell = count($alerts) + $mine->count(); @endphp
                 <details class="relative" data-dropdown>
-                    <summary class="relative grid size-10 cursor-pointer list-none place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('التنبيهات') }}" aria-label="{{ __('التنبيهات') }}">
+                    <summary data-bell="{{ $bell }}" class="relative grid size-10 cursor-pointer list-none place-items-center rounded-full border border-slate-200 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" title="{{ __('التنبيهات') }}" aria-label="{{ __('التنبيهات') }}">
                         <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 004 0"/></svg>
                         @if ($bell)<span @class(['absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white tabular-nums', 'bg-rose-600' => $urgent || $mine->isNotEmpty(), 'bg-slate-500' => ! $urgent && $mine->isEmpty()])>{{ $bell }}</span>@endif
                     </summary>
@@ -314,6 +320,9 @@
                             <form method="POST" action="{{ route('locale') }}" class="sm:hidden">@csrf<input type="hidden" name="locale" value="{{ $l }}"><button class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" lang="{{ $l }}">{{ \App\Support\Locales::NAMES[$l] }}</button></form>
                         @endforeach
                         <button type="button" onclick="toggleTheme()" class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 sm:hidden dark:hover:bg-slate-800"><span class="dark:hidden">{{ __('الوضع الداكن') }}</span><span class="hidden dark:inline">{{ __('الوضع الفاتح') }}</span></button>
+                        <a href="{{ route('preferences') }}" @class(['flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold' => request()->routeIs('preferences')]) data-prefs-link>
+                            <svg class="size-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>{{ __('التفضيلات') }}
+                        </a>
                         <form method="POST" action="{{ route('logout') }}" class="border-t border-slate-200 pt-1 dark:border-slate-800" onsubmit="window.caches?.delete('sabeel-pos-v1')">@csrf<button class="w-full rounded-xl px-3 py-2 text-start text-sm text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('تسجيل الخروج') }}</button></form>
                     </div>
                 </details>

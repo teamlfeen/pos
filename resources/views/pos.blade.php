@@ -649,9 +649,11 @@
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
-        // وضع الشاشة (لمس أو لوحة مفاتيح) من إعدادات الصندوق
-        let TOUCH = @json($register->pos_mode === 'touch');
-        const AUTO_PRINT = @json((bool) $register->auto_print); // طباعة فورية بعد الإصدار (إعداد الصندوق)
+        // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
+        @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
+        let TOUCH = @json(($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch');
+        const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
+        const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
         // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
@@ -1718,6 +1720,7 @@
                 $('dRel').innerHTML = rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') + acc : acc;
                 afterSale(data);
                 $('done').showModal();
+                if (SOUNDS) window.prefBeep?.('ok');
                 if (AUTO_PRINT) printFrame(data.print_url);
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
@@ -2447,7 +2450,7 @@
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
             if (!m && v && CAN_ADD) return newProduct(v); // البحث ما لقى شي: إضافة سريعة
-            if (!m) return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v));
+            if (!m) { if (v && SOUNDS) window.prefBeep?.('err'); return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v)); }
             if (!(times > 0)) return flash(__('الكمية غير صحيحة'));
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
             else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial);
@@ -2679,7 +2682,7 @@
                 <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} ${__('صنف')}</span></span>
                 <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span><span class="${o.tone}">${esc(o.status_label)}</span></span></button>`).join('')
                 : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طلبات مفتوحة من المتجر الإلكتروني.')}</p>`;
-            if (fresh.length) { beep(); flash(`${__('طلب إلكتروني جديد:')} ${fresh.map(o => o.number + ' · ' + o.customer).join(__('، '))}`, 'success'); }
+            if (fresh.length) { if (SOUNDS) beep(); flash(`${__('طلب إلكتروني جديد:')} ${fresh.map(o => o.number + ' · ' + o.customer).join(__('، '))}`, 'success'); }
         }
         function onlineOrders() { $('onlineCard').classList.add('hidden'); $('onlineList').classList.remove('hidden'); $('onlineTitle').textContent = __('طلبات المتجر الإلكتروني'); $('onlineDlg').open || $('onlineDlg').showModal(); }
         // بطاقة الطلب: الأصناف والحالة، وزر الخطوة التالية (قبول ← جاهز)، والتسليم يحمّله في الفاتورة للتحصيل

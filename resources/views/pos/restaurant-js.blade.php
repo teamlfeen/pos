@@ -83,7 +83,7 @@
                 if (fresh.length) {
                     const x = fresh[fresh.length - 1];
                     window.toast?.(`${x.table}: ${x.kind_label}${fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''}`, 'warning');
-                    try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch {}
+                    if (SOUNDS) try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch {}
                 }
                 markOut();
                 paint();

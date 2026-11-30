@@ -304,6 +304,10 @@ Route::middleware('auth')->group(function () {
 
     // الأعمدة المخفية في جداول القوائم (لكل مستخدم)
     Route::post('/me/table-columns', [UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');
+    // تفضيلات المستخدم (TAS-2768): الصفحة، والحفظ السريع من أزرار الرأس
+    Route::get('/preferences', [UserPreferenceController::class, 'show'])->name('preferences');
+    Route::put('/preferences', [UserPreferenceController::class, 'update'])->name('preferences.update');
+    Route::post('/me/preferences', [UserPreferenceController::class, 'patch'])->middleware('throttle:60,1')->name('me.preferences');
 
     Route::controller(DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
         Route::get('/', 'index')->name('index');

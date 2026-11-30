@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Locales;
+use App\Support\UserPrefs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -26,6 +27,71 @@ class UserPreferenceController extends Controller
         $user->forceFill(['ui_prefs' => $prefs ?: null])->save();
 
         return response()->noContent();
+    }
+
+    /** صفحة التفضيلات (TAS-2768) */
+    public function show(Request $request): \Illuminate\View\View
+    {
+        $u = $request->user();
+
+        return view('preferences', [
+            'p' => UserPrefs::get($u),
+            'homes' => UserPrefs::homes($u),
+            'locales' => Locales::for($u),
+        ]);
+    }
+
+    public function update(Request $request): RedirectResponse
+    {
+        $u = $request->user();
+        $data = $request->validate($this->rules($u, true) + ['locale' => ['required', Rule::in(Locales::for($u))]]);
+        $data['bell_hide'] = array_values(array_unique($data['bell_hide'] ?? [])); // لا شيء محدد = لا إخفاء
+        UserPrefs::save($u, $this->cast($data));
+        $request->session()->put('locale', $data['locale']);
+        $u->forceFill(['ui_prefs' => ['locale' => $data['locale']] + ($u->ui_prefs ?? [])])->save();
+        app()->setLocale($data['locale']);
+
+        return back()->with('status', __('حُفظت التفضيلات.'));
+    }
+
+    /** حفظ سريع من أزرار الرأس (الوضع الفاتح/الداكن، وطيّ القائمة) بلا إعادة تحميل */
+    public function patch(Request $request): Response
+    {
+        $u = $request->user();
+        $data = $request->validate(array_intersect_key($this->rules($u, false), array_flip(['theme', 'nav_collapsed'])));
+        abort_if($data === [], 422);
+        UserPrefs::save($u, $this->cast($data));
+
+        return response()->noContent();
+    }
+
+    private function rules(\App\Models\User $u, bool $full): array
+    {
+        $req = $full ? 'required' : 'sometimes';
+        $rules = [];
+        foreach (UserPrefs::CHOICES as $k => $vals) {
+            $rules[$k] = [$req, Rule::in($vals)];
+        }
+        foreach (UserPrefs::BOOLS as $k) {
+            $rules[$k] = [$req, 'boolean'];
+        }
+
+        return $rules + [
+            'home' => [$req, Rule::in(array_keys(UserPrefs::homes($u)))],
+            'bell_hide' => ['nullable', 'array'],
+            'bell_hide.*' => [Rule::in(array_keys(UserPrefs::BELL_GROUPS))],
+        ];
+    }
+
+    private function cast(array $data): array
+    {
+        foreach (UserPrefs::BOOLS as $k) {
+            if (array_key_exists($k, $data)) {
+                $data[$k] = (bool) $data[$k];
+            }
+        }
+
+        return $data;
     }
 
     /** لغة الواجهة (عربي/إنجليزي): تُحفظ في الجلسة، وعلى حساب المستخدم إن كان مسجلًا */
