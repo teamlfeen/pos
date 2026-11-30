@@ -70,6 +70,7 @@ class OnlineOrderController extends Controller
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
             'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
+            'sources' => $this->service->sourceOptions($order),
         ]);
     }
 
@@ -84,8 +85,13 @@ class OnlineOrderController extends Controller
             'assign' => $this->service->assign($order, $user, (int) $request->validate(['driver_id' => ['required', 'integer']])['driver_id']),
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
+            'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
         };
-        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.')];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.')];
+
+        if ($action === 'relocate' && ! $user->canAccessBranch($order->fresh()->branch_id)) {
+            return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);
+        }
 
         return back()->with('status', $order->number.': '.$done[$action]);
     }
@@ -188,6 +194,9 @@ class OnlineOrderController extends Controller
             'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
             'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],
+            'stock_source' => ['nullable', Rule::in(array_keys(OnlineStore::STOCK_SOURCES))],
+            'stock_excluded' => ['nullable', 'array'],
+            'stock_excluded.*' => ['integer', Rule::exists('locations', 'id')->whereIn('branch_id', $est->branches()->pluck('id')->all())],
             'tagline' => ['nullable', 'string', 'max:255'],
             'notice' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -200,6 +209,8 @@ class OnlineOrderController extends Controller
         if (! $data['pickup'] && ! $data['delivery']) {
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
+        $data['stock_source'] ??= 'location';
+        $data['stock_excluded'] = array_values(array_diff(array_map('intval', $data['stock_excluded'] ?? []), [(int) $data['location_id']])) ?: null; // موقع التجهيز لا يُستثنى
         $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
         $data['min_order'] = (float) ($data['min_order'] ?? 0);
         $data['prep_minutes'] = (int) ($data['prep_minutes'] ?? 30);

@@ -11,7 +11,6 @@ use App\Services\OnlineOrderService;
 use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\Promotions;
-use App\Services\Reservations;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
 use App\Services\Tax;
@@ -252,15 +251,16 @@ class StorefrontController extends Controller
         return OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
     }
 
-    /** الأصناف للعرض: السعر شامل الضريبة، والمتوفر في موقع المتجر بعد المحجوز */
+    /** الأصناف للعرض: السعر شامل الضريبة، والمتوفر في مصدر مخزون المتجر بعد المحجوز (الطقم: مجموع ما يكفيه كل موقع) */
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
         $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,image_path,created_at', 'components')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
-        $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];
-        $levels = DB::table('stock_levels')->where('location_id', $store->location_id)->pluck('quantity', 'product_id');
+        $avail = $stocked ? $store->stockAvailable($stocked) : [];
+        $levels = DB::table('stock_levels')->whereIn('location_id', $store->stockLocationIds())->get(['location_id', 'product_id', 'quantity'])
+            ->groupBy('location_id')->map(fn ($g) => $g->pluck('quantity', 'product_id'));
 
         $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
 
@@ -268,7 +268,7 @@ class StorefrontController extends Controller
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
-            $stock = $p->isBundle() ? $p->bundleAvailable($levels) : ($p->isStocked() ? max(0, $avail[$p->id]['available'] ?? 0) : null);
+            $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : null);
 
             return [
                 'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,

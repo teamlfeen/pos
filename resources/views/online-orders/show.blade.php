@@ -98,6 +98,29 @@
                 </div>
             @endif
 
+            @if ($sources)
+                @php $here = collect($sources)->firstWhere('id', $order->location_id); @endphp
+                <div class="card space-y-2 text-sm print:hidden" data-order-source>
+                    <div class="flex items-center gap-2"><div class="font-bold">{{ __('موقع التجهيز') }}</div><span class="badge ms-auto">{{ __(\App\Models\OnlineStore::STOCK_SOURCES[$order->store->stock_source]) }}</span></div>
+                    <div>{{ $order->location->name }} · {{ $order->branch->name }}</div>
+                    @if ($here && $here['short'])
+                        <div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ trans_choice('{1} صنف واحد لا يكفي رصيده هنا|{2} صنفان لا يكفي رصيدهما هنا|[3,10] :count أصناف لا يكفي رصيدها هنا|[11,*] :count صنفًا لا يكفي رصيدها هنا', $here['short']) }} — {{ __('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية بتحويل مخزون.') }} <a href="{{ route('transfers.index') }}" class="underline">{{ __('تحويلات المخزون') }}</a></div>
+                    @else
+                        <div class="text-xs text-slate-500">{{ __('الرصيد هنا يغطي الطلب كله.') }}</div>
+                    @endif
+                    @if (count($sources) > 1)
+                        <form method="POST" action="{{ route('online-orders.action', [$order, 'relocate']) }}" class="space-y-2" onsubmit="return confirm(@js(__('تحويل الطلب إلى الموقع المختار؟ يصير الطلب من طلبات فرعه.')))">@csrf
+                            <label class="label !mb-1" for="relocate-loc">{{ __('تحويل الطلب إلى') }}</label><select id="relocate-loc" name="location_id" class="input !py-1.5" required>
+                                @foreach ($sources as $src)@continue($src['id'] === $order->location_id)
+                                    <option value="{{ $src['id'] }}">{{ $src['name'] }} · {{ $src['branch'] }} — {{ $src['short'] ? trans_choice('{1} ينقصه صنف|{2} ينقصه صنفان|[3,10] تنقصه :count أصناف|[11,*] ينقصه :count صنفًا', $src['short']) : __('يغطي الطلب') }}</option>
+                                @endforeach
+                            </select>
+                            <button class="btn btn-ghost w-full">{{ __('تحويل الطلب') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
             @if ($order->isOpen())
                 <div class="card space-y-2 print:hidden">
                     <div class="font-bold">{{ __('الإجراء التالي') }}</div>

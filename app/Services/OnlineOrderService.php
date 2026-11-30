@@ -7,6 +7,7 @@ use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
@@ -82,7 +83,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
-        $this->assertStock($store->location_id, $lines);
+        $this->assertStock($store, $lines);
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $min = $store->minOrderFor($zone);
@@ -93,6 +94,7 @@ class OnlineOrderService
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
         return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
+            $loc = $this->fulfilmentLocation($store, $lines);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
             $party ??= Party::create([
@@ -102,8 +104,8 @@ class OnlineOrderService
             $order = OnlineOrder::create([
                 'establishment_id' => $est->id,
                 'online_store_id' => $store->id,
-                'branch_id' => $store->branch_id,
-                'location_id' => $store->location_id,
+                'branch_id' => $loc->branch_id,
+                'location_id' => $loc->id,
                 'party_id' => $party->id,
                 'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
                 'customer_name' => trim($data['name']),
@@ -136,7 +138,7 @@ class OnlineOrderService
     public function accept(OnlineOrder $order, User $user): OnlineOrder
     {
         return $this->move($order, ['new'], 'accepted', $user, function (OnlineOrder $o) use ($user) {
-            $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
+            $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id);
             $o->accepted_at = now();
             app(RestaurantOrders::class)->fromOnline($o, $user); // فرع مطعم: يصل المطبخ عند القبول
         });
@@ -145,8 +147,11 @@ class OnlineOrderService
     public function ready(OnlineOrder $order, User $user): OnlineOrder
     {
         return $this->move($order, ['new', 'accepted'], 'ready', $user, function (OnlineOrder $o) use ($user) {
+            // التجهيز فعلي: الكمية لازم تكون في موقع الطلب نفسه (لا يكفي مجموع الفروع)
+            if ($o->status === 'new' || $o->store->pooledStock()) {
+                $this->assertStock($o->store, $this->orderLines($o), $o->id, $o->location_id, true);
+            }
             if ($o->status === 'new') {
-                $this->assertStock($o->location_id, $this->orderLines($o), $o->id);
                 $o->accepted_at = now();
                 app(RestaurantOrders::class)->fromOnline($o, $user);
             }
@@ -378,6 +383,7 @@ class OnlineOrderService
         $notes = collect([$label.' #'.$o['number'], $unmapped ? 'أصناف بلا SKU مطابق: '.implode('، ', $unmapped) : null])->filter()->implode(' — ');
 
         return DB::transaction(function () use ($store, $est, $source, $o, $lines, $subtotal, $fee, $feeTotal, $phone, $notes) {
+            $loc = $this->fulfilmentLocation($store, $lines);
             $party = $phone !== '-' ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null;
             $party ??= $phone !== '-' ? Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
@@ -389,8 +395,8 @@ class OnlineOrderService
                 'source' => $source,
                 'external_id' => $o['id'],
                 'external_number' => mb_substr($o['number'], 0, 40),
-                'branch_id' => $store->branch_id,
-                'location_id' => $store->location_id,
+                'branch_id' => $loc->branch_id,
+                'location_id' => $loc->id,
                 'party_id' => $party?->id,
                 'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
                 'customer_name' => mb_substr(trim($o['customer_name']), 0, 120),
@@ -471,28 +477,105 @@ class OnlineOrderService
         return $o->items->map(fn ($i) => ['product' => $i->product, 'quantity' => (float) $i->quantity, 'unit_factor' => (float) $i->unit_factor, 'name' => $i->name])->all();
     }
 
-    /** الكمية متوفرة في موقع المتجر بعد المحجوز لغيره (إلا لو المنشأة تسمح بالسالب) */
-    private function assertStock(int $locationId, array $lines, ?int $exceptOrderId = null): void
+    /**
+     * الكمية متوفرة بعد المحجوز لغير الطلب (إلا لو المنشأة تسمح بالسالب): في مصدر مخزون المتجر كله،
+     * أو في موقع الطلب وحده ($here) عند التجهيز.
+     */
+    private function assertStock(OnlineStore $store, array $lines, ?int $exceptOrderId = null, ?int $orderLocation = null, bool $here = false): void
     {
-        $est = $lines[0]['product']->establishment;
-        if ($est->settings['allow_negative_stock'] ?? false) {
+        $need = $this->need($lines);
+        if (! $need || ($lines[0]['product']->establishment->settings['allow_negative_stock'] ?? false)) {
             return;
         }
+        $pool = $here ? [$orderLocation] : array_values(array_unique(array_filter([...$store->stockLocationIds(), $orderLocation])));
+        $avail = array_fill_keys(array_keys($need), 0.0);
+        foreach ($store->stockByLocation(array_keys($need), $exceptOrderId, $pool) as $loc) {
+            foreach ($loc as $id => $qty) {
+                $avail[$id] += $qty;
+            }
+        }
+        foreach ($need as $id => $qty) {
+            if ($qty - $avail[$id] > 0.0001) {
+                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
+                $msg = __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]))]);
+                if ($here && $store->pooledStock()) {
+                    $msg .= ' '.__('حوّل الطلب إلى موقع يغطيه، أو انقل الكمية إلى هذا الموقع بتحويل مخزون.');
+                }
+                throw ValidationException::withMessages(['items' => $msg]);
+            }
+        }
+    }
+
+    /** الكمية المطلوبة بالوحدة الأساسية لكل صنف مخزني */
+    private function need(array $lines): array
+    {
         $need = [];
         foreach ($lines as $l) {
             if ($l['product']->isStocked()) {
                 $need[$l['product']->id] = ($need[$l['product']->id] ?? 0) + $l['quantity'] * $l['unit_factor'];
             }
         }
-        if (! $need) {
-            return;
-        }
-        $avail = Reservations::available($locationId, array_keys($need), null, $exceptOrderId);
-        foreach ($need as $id => $qty) {
-            if ($qty - $avail[$id]['available'] > 0.0001) {
-                $name = collect($lines)->first(fn ($l) => $l['product']->id === $id)['product']->name;
-                throw ValidationException::withMessages(['items' => __('«:name»: المتوفر :qty فقط.', ['name' => $name, 'qty' => Reservations::fmt(max(0, $avail[$id]['available']))])]);
+
+        return $need;
+    }
+
+    /**
+     * موقع تجهيز الطلب من مصدر المخزون: موقع المتجر إن غطّى الطلب كله، وإلا الموقع الذي يغطيه بأكبر رصيد،
+     * وإن لم يغطه موقع وحده فالأكثر تغطية (ويُحوَّل الطلب أو المخزون من صفحة الطلب).
+     */
+    private function fulfilmentLocation(OnlineStore $store, array $lines): Location
+    {
+        $need = $this->need($lines);
+        $id = (int) $store->location_id;
+        if ($store->pooledStock() && $need) {
+            $best = null;
+            foreach ($store->stockByLocation(array_keys($need)) as $loc => $avail) {
+                $cover = array_sum(array_map(fn ($pid) => min($need[$pid], max(0, $avail[$pid])), array_keys($need)));
+                $full = abs($cover - array_sum($need)) < 0.0001 ? 1 : 0;
+                $score = [$full, $full && $loc === $id ? 1 : 0, $cover, array_sum(array_map(fn ($q) => max(0, $q), $avail))];
+                if ($best === null || $score > $best[0]) {
+                    $best = [$score, $loc];
+                }
             }
+            $id = $best[1];
         }
+
+        return Location::findOrFail($id);
+    }
+
+    /** مواقع مصدر المخزون لطلب مفتوح، وهل يغطي كل موقع الطلب كله (لنافذة التحويل) */
+    public function sourceOptions(OnlineOrder $order): array
+    {
+        $order->loadMissing('store');
+        if (! $order->store?->pooledStock() || ! in_array($order->status, ['new', 'accepted'], true) || $order->invoice_id) {
+            return [];
+        }
+        $need = $this->need($this->orderLines($order->load('items.product'))); // الصنف بكل أعمدته (نوعه)
+        $ids = array_values(array_unique([(int) $order->location_id, ...$order->store->stockLocationIds()]));
+        $stock = $need ? $order->store->stockByLocation(array_keys($need), $order->id, $ids) : [];
+        $locations = Location::with('branch:id,name')->whereIn('id', $ids)->get()->keyBy('id');
+
+        return collect($ids)->filter(fn ($id) => $locations->has($id))->map(function ($id) use ($locations, $need, $stock) {
+            $short = collect($need)->filter(fn ($q, $pid) => $q - ($stock[$id][$pid] ?? 0) > 0.0001)->count();
+
+            return ['id' => $id, 'name' => $locations[$id]->name, 'branch' => $locations[$id]->branch?->name, 'short' => $short];
+        })->values()->all();
+    }
+
+    /** تحويل طلب لم يُجهَّز بعد إلى موقع آخر من مصدر مخزون المتجر (فرعه يصير فرع الطلب) */
+    public function relocate(OnlineOrder $order, User $user, int $locationId): OnlineOrder
+    {
+        return $this->move($order, ['new', 'accepted'], null, $user, function (OnlineOrder $o) use ($locationId) {
+            if (! in_array($locationId, $o->store->stockLocationIds(), true)) {
+                throw ValidationException::withMessages(['location_id' => __('هذا الموقع ليس من مصدر مخزون المتجر.')]);
+            }
+            $loc = Location::with('branch')->findOrFail($locationId);
+            if ($o->driver_id && $o->branch_id !== $loc->branch_id && ! $o->driver?->canAccessBranch($loc->branch_id)) {
+                $o->driver_id = null;
+                $o->assigned_at = null;
+            }
+            $o->location_id = $loc->id;
+            $o->branch_id = $loc->branch_id;
+        });
     }
 }

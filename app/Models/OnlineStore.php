@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\Reservations;
 use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
-/** متجر إلكتروني لفرع: كتالوج عام بالرابط /s/{slug}، والطلبات تتجهز من موقعه */
+/** متجر إلكتروني لفرع: كتالوج عام بالرابط /s/{slug}، والطلبات تتجهز من موقعه أو من مواقع مصدر مخزونه */
 class OnlineStore extends Model
 {
     use HasPublicId;
@@ -21,7 +22,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'require_login' => 'boolean',
+            'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array',
         ];
     }
 
@@ -38,6 +39,58 @@ class OnlineStore extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** مصدر المخزون: ما يُعرض للعميل ويُحجز ويُخصم منه */
+    public const STOCK_SOURCES = [
+        'location' => 'موقع التجهيز فقط',
+        'branch' => 'كل مواقع الفرع',
+        'all' => 'كل الفروع',
+    ];
+
+    /** مواقع المخزون حسب المصدر، وموقع المتجر أولًا (يُفضَّل حين يغطي الطلب). مراكز الصيانة والمواقع المستثناة لا تدخل */
+    public function stockLocationIds(): array
+    {
+        $source = $this->stock_source ?? 'location';
+        if ($source === 'location') {
+            return [(int) $this->location_id];
+        }
+        $others = Location::query()->where('is_active', true)->where('type', '!=', 'service_center')
+            ->when($source === 'branch', fn ($q) => $q->where('branch_id', $this->branch_id))
+            ->when($source === 'all', fn ($q) => $q->whereIn('branch_id', Branch::where('establishment_id', $this->establishment_id)->where('is_active', true)->select('id')))
+            ->whereNotIn('id', array_map('intval', $this->stock_excluded ?? []))
+            ->orderBy('branch_id')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values(array_unique([(int) $this->location_id, ...$others]));
+    }
+
+    /** المتاح لكل موقع: [location_id => [product_id => available]] (الرصيد − المحجوز لغير الطلب المستثنى) */
+    public function stockByLocation(array $productIds, ?int $exceptOrderId = null, ?array $locationIds = null): array
+    {
+        $out = [];
+        foreach ($locationIds ?? $this->stockLocationIds() as $loc) {
+            $out[$loc] = array_map(fn ($r) => $r['available'], Reservations::available($loc, $productIds, null, $exceptOrderId));
+        }
+
+        return $out;
+    }
+
+    /** المتاح في المصدر كله: مجموع المواقع */
+    public function stockAvailable(array $productIds, ?int $exceptOrderId = null): array
+    {
+        $sum = array_fill_keys($productIds, 0.0);
+        foreach ($this->stockByLocation($productIds, $exceptOrderId) as $avail) {
+            foreach ($avail as $id => $qty) {
+                $sum[$id] = round($sum[$id] + $qty, 3);
+            }
+        }
+
+        return $sum;
+    }
+
+    public function pooledStock(): bool
+    {
+        return ($this->stock_source ?? 'location') !== 'location';
     }
 
     public function orders(): HasMany

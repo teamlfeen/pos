@@ -6,7 +6,7 @@
 <x-layouts.app :title="__('المتجر الإلكتروني')" :subtitle="__('متجر عام لكل فرع: العميل يطلب من الجوال (استلام أو توصيل، الدفع عند الاستلام)، والطلب يحجز الكمية من الموقع الذي تختاره ويتحول إلى فاتورة عند التسليم.')">
     <x-slot:actions>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('الطلبات') }}</a>
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, prep_minutes: 30})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, prep_minutes: 30, stock_source: 'location', stock_excluded: []})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -21,7 +21,7 @@
                     <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="h-20 w-20 shrink-0 rounded-lg bg-white p-1 sm:h-28 sm:w-28 sm:p-1.5">
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3><span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap">{{ $s->is_active ? __('يستقبل طلبات') : __('مغلق') }}</span></div>
-                        <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }})</div>
+                        <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }}) · {{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }}</div>
                         <a href="{{ $s->url() }}" target="_blank" class="block truncate text-sm underline" dir="ltr" style="text-align:right">{{ $s->url() }}</a>
                         <div class="flex flex-wrap gap-1 pt-1 text-xs">
                             @if ($s->pickup)<span class="badge">{{ __('استلام') }}</span>@endif
@@ -70,7 +70,7 @@
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
                     <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'require_login' => $s->require_login, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_excluded' => $s->stock_excluded ?? [], 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'require_login' => $s->require_login, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                 </div>
             </div>
         @empty
@@ -82,11 +82,23 @@
         <div class="fd-sec">{{ __('المتجر') }}</div>
         <div><label class="label" for="st-name">{{ __('اسم المتجر') }}</label><input id="st-name" name="name" class="input" required maxlength="120"></div>
         <div><label class="label" for="st-slug">{{ __('الرابط') }}</label><div class="flex items-center gap-1" dir="ltr"><span class="text-xs text-slate-500">{{ url('/s') }}/</span><input id="st-slug" name="slug" class="input" required minlength="3" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="riyadh"></div></div>
-        <div><label class="label" for="st-branch">{{ __('الفرع') }}</label><select id="st-branch" name="branch_id" class="input" required data-on-open onchange="const f = this.form; [...f.location_id.options].forEach(o => o.hidden = o.value && o.dataset.branch !== this.value); if (f.location_id.selectedOptions[0]?.hidden) f.location_id.value = '';"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}</option>@endforeach</select></div>
-        <div><label class="label" for="st-loc">{{ __('التجهيز من') }}</label><select id="st-loc" name="location_id" class="input" required><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الذي يُعرض رصيده ويُحجز منه.') }}</div></div>
+        <div><label class="label" for="st-branch">{{ __('الفرع') }}</label><select id="st-branch" name="branch_id" class="input" required data-on-open onchange="const f = this.form; [...f.location_id.options].forEach(o => o.hidden = o.value && o.dataset.branch !== this.value); if (f.location_id.selectedOptions[0]?.hidden) f.location_id.value = ''; stockSourceUi(f);"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} · {{ $b->name }}</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label" for="st-tag">{{ __('العبارة الترحيبية') }}</label><input id="st-tag" name="tagline" class="input" maxlength="255" placeholder="{{ __('مثال: كل احتياجات بيتك — استلم خلال 30 دقيقة') }}"></div>
         <div class="sm:col-span-2"><label class="label" for="st-notice">{{ __('رسالة أعلى المتجر') }}</label><input id="st-notice" name="notice" class="input" maxlength="500" placeholder="{{ __('ساعات العمل، مناطق التوصيل…') }}"></div>
         <div><label class="label" for="st-phone">{{ __('جوال التواصل') }}</label><input id="st-phone" name="phone" class="input" dir="ltr" maxlength="20" placeholder="05xxxxxxxx"></div>
+        <div class="fd-sec">{{ __('المخزون') }}</div>
+        @php $srcHelp = ['location' => __('يُعرض رصيد موقع التجهيز وحده، ومنه يُحجز ويُخصم.'), 'branch' => __('يُعرض مجموع المتاح في كل مواقع الفرع، ويُجهَّز الطلب من الموقع الذي يغطيه.'), 'all' => __('يُعرض مجموع المتاح في كل الفروع النشطة، ويُجهَّز الطلب من موقع التجهيز إن غطّاه، وإلا من الموقع الذي يغطيه بأكبر رصيد، ويمكن تحويله من صفحة الطلب.')]; @endphp
+        <div><label class="label" for="st-src">{{ __('مصدر المخزون') }}</label><select id="st-src" name="stock_source" class="input" data-on-open onchange="stockSourceUi(this.form)">@foreach (\App\Models\OnlineStore::STOCK_SOURCES as $k => $label)<option value="{{ $k }}" data-help="{{ $srcHelp[$k] }}">{{ __($label) }}</option>@endforeach</select><div id="st-src-help" class="mt-1 text-xs text-slate-500">{{ $srcHelp['location'] }}</div></div>
+        <div><label class="label" for="st-loc">{{ __('موقع التجهيز') }}</label><select id="st-loc" name="location_id" class="input" required onchange="stockSourceUi(this.form)"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الأساسي للطلبات في الفرع المختار.') }}</div></div>
+        <fieldset id="st-excl" class="sm:col-span-2" hidden>
+            <legend class="label">{{ __('مواقع لا يُباع منها أونلاين') }}</legend>
+            <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                @foreach ($branches as $b)@foreach ($b->locations->where('type', '!=', 'service_center') as $l)
+                    <label class="flex items-center gap-2 text-sm" data-branch="{{ $b->id }}" data-loc="{{ $l->id }}"><input type="checkbox" name="stock_excluded[]" value="{{ $l->id }}"> {{ $l->name }} <span class="text-xs text-slate-500">· {{ $b->name }}</span></label>
+                @endforeach @endforeach
+            </div>
+            <div class="mt-1 text-xs text-slate-500">{{ __('مثل مستودع المرتجعات أو التالف: لا يدخل رصيده في المعروض ولا يُجهَّز منه.') }}</div>
+        </fieldset>
         <div class="fd-sec">{{ __('الطلبات والتوصيل') }}</div>
         <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('يستقبل طلبات') }}</label>
@@ -112,4 +124,17 @@
         <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('التوصيل متاح لها') }}</label>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الحقل الفارغ يأخذ شرط المتجر العام. لا يقل أقل طلب للمنطقة عن حد المتجر.') }}</p>
     </x-form-dialog>
+    <script>
+        // مصدر المخزون: شرح الخيار، وقائمة المواقع المستثناة (مواقع الفرع فقط في «كل مواقع الفرع»، وموقع التجهيز لا يُستثنى)
+        function stockSourceUi(f) {
+            const src = f.stock_source.value, box = document.getElementById('st-excl');
+            document.getElementById('st-src-help').textContent = f.stock_source.selectedOptions[0]?.dataset.help ?? '';
+            box.hidden = src === 'location';
+            box.querySelectorAll('[data-loc]').forEach(l => {
+                const off = l.dataset.loc === f.location_id.value || (src === 'branch' && l.dataset.branch !== f.branch_id.value);
+                l.hidden = off;
+                if (off) l.querySelector('input').checked = false;
+            });
+        }
+    </script>
 </x-layouts.app>

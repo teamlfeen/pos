@@ -435,7 +435,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
-        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel'])->name('action');
+        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate'])->name('action');
         Route::get('/drivers', 'drivers')->name('drivers');
         Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
