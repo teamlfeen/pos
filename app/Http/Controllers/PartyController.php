@@ -277,6 +277,34 @@ class PartyController extends Controller
     }
 
     /**
+     * عميل المنشأة بالرقم الضريبي فقط: ملفه عندنا، أو يُنشأ من دليل المنصة بالاسم والسجل والعنوان الوطني (CompanyDirectory).
+     * 404 = غير موجود في الدليل، فتكمل الواجهة بياناته يدويًا مرة واحدة.
+     */
+    public function byVat(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') || $request->user()->can('customers'), 403);
+        $vat = preg_replace('/\D/', '', strtr((string) $request->input('vat'), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        if (! \App\Services\CompanyDirectory::valid($vat)) {
+            return response()->json(['message' => __('الرقم الضريبي 15 رقمًا يبدأ وينتهي بـ 3.')], 422);
+        }
+        $estId = $request->user()->establishment_id;
+        $party = \App\Services\CompanyDirectory::local($estId, $vat);
+        $source = 'local';
+        if (! $party) {
+            $company = \App\Services\CompanyDirectory::find($vat, $estId);
+            if (! $company) {
+                return response()->json(['message' => __('لم نجد بيانات هذه المنشأة. أكمل اسمها وعنوانها الوطني مرة واحدة، وتُستخدم بعدها بالرقم الضريبي فقط.'), 'vat' => $vat], 404);
+            }
+            $party = \App\Services\CompanyDirectory::import($estId, $vat, $company);
+            $source = 'directory';
+        }
+
+        return response()->json(['source' => $source, 'party' => $party->only(['id', 'kind', 'name', 'phone', 'vat_number', 'cr_number']) + [
+            'label' => $party->name.($party->kind === 'company' ? ' ('.__('شركة').')' : ''), 'gaps' => \App\Services\Tax::buyerGaps($party),
+        ]]);
+    }
+
+    /**
      * إضافة سريعة من نافذة «ابحث عن عميل/مورد» داخل أي شاشة: يرجّع الطرف الجديد JSON ليُختار مباشرة.
      * الجوال المسجل مسبقًا يرجّع 422 مع الطرف الموجود عشان الواجهة تعرض «اختره بدلًا من التكرار».
      */

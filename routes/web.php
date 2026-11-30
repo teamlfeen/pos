@@ -276,6 +276,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/customers', [PartyController::class, 'customers'])->name('customers');
     Route::get('/suppliers', [PartyController::class, 'suppliers'])->name('suppliers');
     Route::post('/parties', [PartyController::class, 'store'])->name('parties.store');
+    Route::post('/parties/by-vat', [PartyController::class, 'byVat'])->middleware('throttle:30,1')->name('parties.by-vat');
     Route::post('/parties/quick', [PartyController::class, 'quick'])->middleware('throttle:30,1')->name('parties.quick');
     Route::get('/parties/{party:id}/quick', [PartyController::class, 'quickShow'])->name('parties.quick.show');
     Route::put('/parties/{party:id}/quick', [PartyController::class, 'quickUpdate'])->middleware('throttle:30,1')->name('parties.quick.update');

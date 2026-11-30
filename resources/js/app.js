@@ -235,7 +235,7 @@ const picker = (() => {
         $('[data-pk-q]').addEventListener('input', () => { hi = 0; list(); });
         $('[data-pk-q]').addEventListener('keydown', (e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, Math.min(rows.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
-            if (e.key === 'Enter') { e.preventDefault(); rows[hi] ? choose(rows[hi].value) : addMode(); }
+            if (e.key === 'Enter') { e.preventDefault(); rows[hi] ? choose(rows[hi].value) : $('[data-pk-vat]') ? byVat() : addMode(); }
         });
         dlg.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'n' || e.key === 'ى')) { e.preventDefault(); addMode(); } });
         $('[data-pk-add]').onclick = () => addMode();
@@ -274,10 +274,40 @@ const picker = (() => {
                 <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}${r.value === sel.value ? ` <span class="text-xs font-normal text-slate-500">· ${__('المختار')}</span>` : ''}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500">${r.meta.split(' · ').map((m) => /^[\d+]+$/.test(m) ? `<bdi dir="ltr">${esc(m)}</bdi>` : esc(m)).join(' · ')}</span>` : ''}</span>
                 ${!r.empty && editable() ? `<button type="button" class="pk-edit" data-pk-edit="${esc(r.value)}" title="${__('تعديل البيانات')}" aria-label="${__('تعديل البيانات')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>` : ''}
             </li>`).join('')
+            : vatQ() && add && sel.dataset.picker !== 'supplier' ? `<li class="px-4 py-8 text-center text-sm text-slate-500"><p>${__('لا يوجد عميل بهذا الرقم الضريبي في ملفاتك.')}</p><div class="mt-3"><button type="button" class="btn btn-primary" data-pk-vat>${__('جلب بيانات المنشأة بالرقم الضريبي')}</button></div><p class="pk-err mt-2" data-pk-vaterr></p></li>`
             : `<li class="px-4 py-10 text-center text-sm text-slate-500">${__f('لا توجد نتائج لـ «:q».', { q: esc($('[data-pk-q]').value) })}${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ ${__f('إضافة «:q» ك:what جديد', { q: esc($('[data-pk-q]').value), what: T[sel.dataset.picker][1] })}</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pk-add2]')?.addEventListener('click', addMode);
+        dlg.querySelector('[data-pk-vat]')?.addEventListener('click', byVat);
         mark();
     };
+    // رقم ضريبي سعودي في البحث (15 رقمًا يبدأ وينتهي بـ 3، والأرقام العربية يوحّدها norm)
+    const vatQ = () => { const d = norm($('[data-pk-q]').value).replace(/\s/g, ''); return /^3\d{13}3$/.test(d) ? d : null; };
+    // عميل المنشأة بالرقم الضريبي فقط: من ملفاتنا أو دليل المنصة بالاسم والسجل والعنوان الوطني، وإلا تُكمل بياناته مرة واحدة
+    async function byVat() {
+        const vat = vatQ(), btn = $('[data-pk-vat]'), err = $('[data-pk-vaterr]');
+        if (!vat || !btn) return;
+        btn.disabled = true; btn.textContent = __('جارٍ البحث…');
+        try {
+            const r = await fetch('/parties/by-vat', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' },
+                body: JSON.stringify({ vat }) });
+            const d = await r.json().catch(() => ({}));
+            if (r.ok) {
+                addOption(d.party);
+                window.toast?.(d.source === 'directory' ? __f('أُضيفت «:name» ببياناتها كاملة من الرقم الضريبي.', { name: d.party.name }) : __f('اختير «:name».', { name: d.party.name }), d.party.gaps?.length ? 'warning' : 'success');
+                return;
+            }
+            if (r.status === 404) {
+                // غير موجودة في الدليل: نموذج الإضافة كشركة والرقم الضريبي مكتوب، مع رسالة الخادم
+                addMode(); const f = $('[data-pk-form]');
+                f.kind.value = 'company'; vatHint(); f.vat_number.value = vat; f.phone.value = ''; f.name.value = '';
+                $('[data-pk-adv]').open = true; $('[data-err=name]').textContent = d.message || ''; f.name.focus();
+                return;
+            }
+            err.textContent = d.message || __('تعذّر البحث — حاول مرة أخرى.');
+        } catch { err.textContent = __('لا يوجد اتصال بالخادم — البحث يحتاج إلى اتصال بالإنترنت.'); }
+        finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = __('جلب بيانات المنشأة بالرقم الضريبي'); } }
+    }
     // التمرير داخل القائمة فقط (scrollIntoView كان يحرّك الصفحة كلها)
     const mark = () => dlg.querySelectorAll('.pk-row').forEach((li) => {
         const on = +li.dataset.i === hi; li.classList.toggle('pk-hi', on); li.setAttribute('aria-selected', on);
