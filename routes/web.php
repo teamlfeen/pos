@@ -17,6 +17,7 @@ use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\DataImportController;
+use App\Http\Controllers\DomainController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\HrController;
@@ -59,6 +60,7 @@ use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\RegisterSessionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RestaurantController;
+use App\Http\Controllers\SalesPolicyController;
 use App\Http\Controllers\SalesTargetController;
 use App\Http\Controllers\SeasonalityController;
 use App\Http\Controllers\SerialNumberController;
@@ -70,8 +72,8 @@ use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
-use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreAddonController;
+use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
@@ -87,6 +89,7 @@ use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
+use App\Http\Middleware\StoreLocale;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -227,7 +230,7 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware(['throttle:store', \App\Http\Middleware\StoreLocale::class])->group(function () {
+Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
@@ -235,6 +238,7 @@ Route::middleware(['throttle:store', \App\Http\Middleware\StoreLocale::class])->
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
+        Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
         Route::post('/login/code', [StoreAccountController::class, 'sendCode'])->middleware('throttle:5,1,store-code')->name('login.code');
@@ -822,9 +826,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/branches/{branch}', [BranchController::class, 'show'])->wherePublicId('branch')->name('branches.show');
         });
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
-        Route::put('/establishment/domain', [ManageController::class, 'domain'])->name('manage.domain');
-        Route::post('/establishment/domain/{domain}/verify', [ManageController::class, 'verifyDomain'])->name('manage.domain.verify');
-        Route::delete('/establishment/domain/{domain}', [ManageController::class, 'removeDomain'])->name('manage.domain.destroy');
+        // النطاقات والبيع والسياسات صفحتان مستقلتان في القائمة (TAS-2769)
+        Route::get('/domains', [DomainController::class, 'index'])->middleware('can:settings')->name('domains.index');
+        Route::put('/establishment/domain', [DomainController::class, 'save'])->name('manage.domain');
+        Route::post('/establishment/domain/{domain}/verify', [DomainController::class, 'verify'])->name('manage.domain.verify');
+        Route::put('/establishment/domain/{domain}/redirect', [DomainController::class, 'redirect'])->name('manage.domain.redirect');
+        Route::delete('/establishment/domain/{domain}', [DomainController::class, 'destroy'])->name('manage.domain.destroy');
+        Route::get('/sales-policies', [SalesPolicyController::class, 'index'])->middleware('can:settings')->name('sales-policies.index');
+        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'store'])->name('sales-policies.update');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::put('/establishment/invoice', [ManageController::class, 'invoiceSettings'])->name('manage.invoice-settings');

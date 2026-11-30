@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\User;
+
+/**
+ * سياسات البيع للمنشأة (TAS-2769) في establishment.settings.policies:
+ * الحد الأعلى للخصم لكل المستخدمين، ومدة المرتجع والاستبدال وشروطهما، وتجاهل الكسور في نقطة البيع،
+ * وسياسات المتجر الإلكتروني (الشحن، والضمان، والخصوصية) التي تظهر في صفحة «السياسات» بالمتجر.
+ */
+class SalesPolicy
+{
+    /** نصوص سياسات المتجر => [العنوان، مثال] */
+    public const STORE_TEXTS = [
+        'shipping' => ['الشحن والتوصيل', 'نجهّز الطلب خلال يوم عمل، ويصل داخل المدينة خلال يومين.'],
+        'warranty' => ['الضمان', 'تشمل الأجهزة ضمان الوكيل حسب مدة كل منتج، ويُقدَّم طلب الضمان مع الفاتورة.'],
+        'privacy' => ['الخصوصية', 'نستخدم اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.'],
+    ];
+
+    /**
+     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool}, rounding: array{fraction: bool}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
+     */
+    public static function for(?Establishment $est): array
+    {
+        $p = $est?->settings['policies'] ?? [];
+        $int = fn ($v) => $v === null || $v === '' ? null : max(0, (int) $v);
+        $text = fn ($v) => trim((string) ($v ?? '')) ?: null;
+
+        return [
+            'discount_cap' => isset($p['discount_cap']) && $p['discount_cap'] !== '' ? (float) $p['discount_cap'] : null,
+            'returns' => [
+                'enabled' => (bool) ($p['returns']['enabled'] ?? true),
+                'days' => $int($p['returns']['days'] ?? null),
+                'exchange_days' => $int($p['returns']['exchange_days'] ?? null),
+                'conditions' => $text($p['returns']['conditions'] ?? null),
+                'print' => (bool) ($p['returns']['print'] ?? false),
+            ],
+            'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
+            'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
+        ];
+    }
+
+    /** الحد الأعلى لنسبة الخصم اليدوي لمستخدم: الأقل بين حد دوره وحد المنشأة (null = بلا حد) */
+    public static function discountLimit(User $user, ?float $roleLimit): ?float
+    {
+        $cap = self::for($user->establishment)['discount_cap'];
+        if ($cap === null) {
+            return $roleLimit;
+        }
+
+        return $roleLimit === null ? $cap : min($roleLimit, $cap);
+    }
+
+    /** سبب رفض المرتجع أو الاستبدال حسب السياسة، أو null. صاحب صلاحية الموافقة يتجاوزها */
+    public static function returnBlock(Invoice $original, bool $exchange, User $user): ?string
+    {
+        if ($user->isOwner() || $user->hasPermission('approve')) {
+            return null;
+        }
+        $r = self::for($original->establishment)['returns'];
+        if (! $r['enabled']) {
+            return __('سياسة المنشأة لا تقبل المرتجع. يحتاج موافقة مدير.');
+        }
+        $limit = $exchange ? ($r['exchange_days'] ?? $r['days']) : $r['days'];
+        $age = self::ageInDays($original);
+        if ($limit !== null && $age > $limit) {
+            return $exchange
+                ? __('انتهت مدة الاستبدال (:days) لهذه الفاتورة، فقد صدرت قبل :age. يحتاج موافقة مدير.', ['days' => self::days($limit), 'age' => self::days($age)])
+                : __('انتهت مدة الاسترجاع (:days) لهذه الفاتورة، فقد صدرت قبل :age. يحتاج موافقة مدير.', ['days' => self::days($limit), 'age' => self::days($age)]);
+        }
+
+        return null;
+    }
+
+    /** مدة بالأيام بصيغة العدد الصحيحة (يومين، 7 أيام، 14 يومًا)؛ والصفر يوم الشراء */
+    public static function days(int $n): string
+    {
+        // trans_choice يأخذ صيغ الإنجليزية حين لا يوجد ملف ar.json، فتُبنى الصيغ بـ __()
+        return match (true) {
+            $n === 0 => __('يوم الشراء فقط'),
+            $n === 1 => __('يوم واحد'),
+            $n === 2 => __('يومين'),
+            $n <= 10 => __(':n أيام', ['n' => $n]),
+            default => __(':n يومًا', ['n' => $n]),
+        };
+    }
+
+    /** الأيام الكاملة منذ إصدار الفاتورة بتوقيت العرض */
+    public static function ageInDays(Invoice $invoice): int
+    {
+        $tz = config('app.display_timezone');
+        $issued = ($invoice->issued_at ?? $invoice->created_at)->timezone($tz)->startOfDay();
+
+        return (int) $issued->diffInDays(now($tz)->startOfDay());
+    }
+
+    /** نص سياسة المرتجع والاستبدال المولَّد من المدد والشروط (للفاتورة وصفحة المتجر) */
+    public static function returnsText(?Establishment $est): ?string
+    {
+        $r = self::for($est)['returns'];
+        if (! $r['enabled']) {
+            return trim(__('لا تُقبل المرتجعات.').' '.($r['conditions'] ?? ''));
+        }
+        $parts = [];
+        $parts[] = $r['days'] === null ? __('يُقبل الاسترجاع بالفاتورة.') : ($r['days'] === 0 ? __('يُقبل الاسترجاع في يوم الشراء فقط.') : __('يُقبل الاسترجاع خلال :period من تاريخ الشراء.', ['period' => self::days($r['days'])]));
+        $ex = $r['exchange_days'] ?? $r['days'];
+        $parts[] = $ex === null ? __('ويُقبل الاستبدال بالفاتورة.') : ($ex === 0 ? __('ويُقبل الاستبدال في يوم الشراء فقط.') : __('ويُقبل الاستبدال خلال :period.', ['period' => self::days($ex)]));
+        $r['conditions'] && $parts[] = $r['conditions'];
+
+        return implode(' ', $parts);
+    }
+
+    /** بند الاسترجاع والاستبدال في شروط الفاتورة المطبوعة حين يُختار طبعه */
+    public static function invoiceTerm(?Establishment $est): ?array
+    {
+        return self::for($est)['returns']['print'] ? ['title' => __('الاسترجاع والاستبدال'), 'text' => self::returnsText($est)] : null;
+    }
+}

@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** النشاط داخل بيانات المنشأة (TAS-2735): نشاط رئيسي واحد وأنشطة فرعية، والفئات من بطاقة المنشأة ونافذة تعديلها */
@@ -37,7 +38,7 @@ class ActivityPrimaryTest extends TestCase
     }
 
     /** نافذة المنشأة كما تُرسل من الصفحة (البيانات + قسم النشاط) */
-    private function saveEst(array $over = []): \Illuminate\Testing\TestResponse
+    private function saveEst(array $over = []): TestResponse
     {
         $est = $this->owner->establishment->fresh();
 
@@ -62,8 +63,9 @@ class ActivityPrimaryTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('structure'))->assertOk()
             ->assertSee('data-primary', false)->assertSee('رئيسي')->assertSee('النشاط الرئيسي')->assertSee('الفئات المفعّلة')
             ->assertSee(route('manage.activity-mode', 'restaurant'), false)->getContent();
-        // قسم النشاط داخل بطاقة المنشأة (قبل تبويبات الهيكل)، لا بطاقات منفصلة
-        $this->assertLessThan(strpos($html, 'data-tabs="structure"'), strpos($html, 'data-activities'));
+        // قسم النشاط داخل بطاقة المنشأة قبل الوثائق، ولا تبويبات تحت البطاقة (TAS-2769)
+        $this->assertLessThan(strpos($html, 'data-documents'), strpos($html, 'data-activities'));
+        $this->assertStringNotContainsString('data-tabs="structure"', $html);
     }
 
     public function test_marking_an_activity_primary_moves_the_flag_and_syncs_the_establishment(): void

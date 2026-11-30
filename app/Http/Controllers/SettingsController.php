@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activity;
 use App\Services\Loyalty;
+use App\Support\Addons;
+use App\Support\CustomTheme;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -25,15 +28,18 @@ class SettingsController extends Controller
         $sections = [
             'المنشأة' => [
                 ['addons.index', 'الإضافات', 'فعّل ما تحتاجه من المزايا (المتجر الإلكتروني، والموارد البشرية، والضمانات، والولاء…) لتظهر في القائمة، وأوقف ما لا تستخدمه.', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $u->can('settings'),
-                    [[count(\App\Support\Addons::enabled($u->establishment)), 'مفعّلة'], [count(\App\Support\Addons::ALL), 'متاحة']]],
-                ['structure', 'بيانات المنشأة', 'بيانات المنشأة والعنوان الوطني، وفئة النشاط وأنشطتها، والوثائق، وإعدادات البيع.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
-                    [[\App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'is_active' => true])->count(), 'نشاط']]],
+                    [[count(Addons::enabled($u->establishment)), 'مفعّلة'], [count(Addons::ALL), 'متاحة']]],
+                ['structure', 'بيانات المنشأة', 'بيانات المنشأة والعنوان الوطني، وفئة النشاط وأنشطتها، ووثائقها وتواريخ انتهائها.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
+                    [[Activity::query()->where(['establishment_id' => $u->establishment_id, 'is_active' => true])->count(), 'نشاط']]],
+                ['domains.index', 'النطاقات', 'نطاق خاص للنظام وللمتجر الإلكتروني وللمنيو الإلكتروني، مع حالة DNS وشهادة الأمان، وتحويل روابط المنصة إليه.', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings'),
+                    [[$count('establishment_domains'), 'نطاق مربوط']]],
+                ['sales-policies.index', 'البيع والسياسات', 'قواعد البيع، والحد الأعلى للخصم، ومدة المرتجع والاستبدال، والتقريب، والضمان، وشروط الفاتورة، وسياسات المتجر.', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings'), []],
                 ['branches.index', 'الفروع', 'الفروع وأقسامها ووثائقها وصناديقها ومواقعها وموظفوها، في معاينة واحدة لكل فرع.', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings'),
                     [[$branchIds->count(), 'فرع'], [$count('locations'), 'موقع مخزون']]],
                 ['print-templates.index', 'الطباعة والقوالب', 'شكل الفاتورة المطبوعة لكل نوع (A4 والحراري): الشعار والتذييل والشروط، وقوالبك الخاصة، والقالب الافتراضي لكل جهاز، مع معاينة حية.', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings'),
                     [[$count('print_templates') + 3, 'قالب']]],
                 ['appearance.index', 'تخصيص المظهر', 'ألوان النظام وخطه في الوضعين الفاتح والداكن، وكود CSS متقدم اختياري، في لوحة التحكم ونقطة البيع لمنشأتك.', 'M12 3a9 9 0 000 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 005-5c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01', $u->can('settings'),
-                    [[\App\Support\CustomTheme::changes($u->establishment), 'إعداد مخصّص']]],
+                    [[CustomTheme::changes($u->establishment), 'إعداد مخصّص']]],
                 ['mail-accounts.index', 'البريد الإلكتروني', 'اربط بريد المنشأة أو الفرع (Gmail، أو Microsoft 365، أو أي مزود آخر) لترسل منه الفواتير وعروض الأسعار وأوامر الشراء وكشوف الحساب، وتستقبل الردود.', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('settings'),
                     [[$count('mail_accounts', ['is_active' => true]), 'بريد مربوط'], [DB::table('mail_messages')->where(['establishment_id' => $est, 'direction' => 'out', 'status' => 'sent'])->count(), 'رسالة مرسلة']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),

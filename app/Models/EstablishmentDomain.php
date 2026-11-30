@@ -16,11 +16,40 @@ class EstablishmentDomain extends Model
         'menu' => ['المنيو الإلكتروني', 'قائمة الفرع وقائمة الطاولات، وتفتح صفحته الرئيسية قائمة الفرع الرئيسي.', 'restaurant'],
     ];
 
-    protected $fillable = ['establishment_id', 'purpose', 'domain', 'verified_at', 'checked_at', 'error'];
+    protected $fillable = ['establishment_id', 'purpose', 'domain', 'verified_at', 'checked_at', 'error', 'ssl_ok_at', 'ssl_error', 'redirect'];
 
     protected function casts(): array
     {
-        return ['verified_at' => 'datetime', 'checked_at' => 'datetime'];
+        return ['verified_at' => 'datetime', 'checked_at' => 'datetime', 'ssl_ok_at' => 'datetime', 'redirect' => 'boolean'];
+    }
+
+    /**
+     * مراحل ربط النطاق (TAS-2769): الحفظ، وسجل DNS، والتفعيل، وشهادة الأمان، والتحويل (للمتجر والمنيو).
+     *
+     * @return list<array{key: string, label: string, done: bool}>
+     */
+    public function steps(): array
+    {
+        $steps = [
+            ['key' => 'saved', 'label' => __('حفظ النطاق'), 'done' => true],
+            ['key' => 'dns', 'label' => __('سجل DNS يشير إلى خادمنا'), 'done' => (bool) $this->verified_at],
+            ['key' => 'ssl', 'label' => __('شهادة الأمان (HTTPS)'), 'done' => (bool) $this->ssl_ok_at],
+        ];
+        if ($this->purpose !== 'main') {
+            $steps[] = ['key' => 'redirect', 'label' => __('تحويل روابط المنصة إلى النطاق'), 'done' => $this->redirect && $this->verified_at];
+        }
+
+        return $steps;
+    }
+
+    /** حالة واحدة للعرض: [النص، النبرة] */
+    public function state(): array
+    {
+        return match (true) {
+            ! $this->verified_at => [__('بانتظار إعداد DNS'), 'warn'],
+            ! $this->ssl_ok_at => [__('مفعّل — الشهادة قيد الإصدار'), 'warn'],
+            default => [__('مفعّل وآمن'), 'good'],
+        };
     }
 
     public function establishment(): BelongsTo

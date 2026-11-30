@@ -39,7 +39,7 @@
         <x-stat :label="__('الفروع')" :value="$branches->count()" :hint="__(':n يعمل', ['n' => $branches->where('is_active', true)->count()])" />
         <x-stat :label="__('الصناديق')" :value="$branches->sum(fn ($b) => $b->cashRegisters->count())" :href="route('registers')" />
         <x-stat :label="__('الموظفون')" :value="$employeeCounts->sum()" :hint="__('النشطون في الفروع')" />
-        <x-stat :label="__('الوثائق')" :value="$docCounts->sum()" :href="route('structure').'#tab-documents'" />
+        <x-stat :label="__('الوثائق')" :value="$docCounts->sum()" :href="route('structure').'#documents'" />
     </div>
 
     <div class="card min-w-0">

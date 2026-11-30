@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Establishment;
@@ -51,9 +52,11 @@ class WebPagesTest extends TestCase
         $this->actingAs($this->owner());
 
         $this->get('/')->assertOk()->assertSee('صافي المبيعات');
-        $this->get('/settings')->assertOk()->assertSee('التجزئة')->assertSee('data-tab="documents"', false);
+        $this->get('/settings')->assertOk()->assertSee('التجزئة')->assertSee('data-documents', false);
+        $this->get('/settings/domains')->assertOk()->assertSee('data-domain-purpose="main"', false);
+        $this->get('/settings/sales-policies')->assertOk()->assertSee('data-policy="returns"', false);
         $this->get('/settings/branches')->assertOk()->assertSee('الفرع الرئيسي - العليا');
-        $main = \App\Models\Branch::where('name', 'الفرع الرئيسي - العليا')->firstOrFail();
+        $main = Branch::where('name', 'الفرع الرئيسي - العليا')->firstOrFail();
         $this->get('/settings/branches/'.$main->public_id, ['X-Peek' => '1'])->assertOk()->assertSee('مستودع المرتجعات')->assertSee('إلكترونيات');
         $this->get('/settings/registers')->assertOk()->assertSee('60000001')->assertSee('مصرف الراجحي - الحساب الجاري');
         $this->get('/cash?method=card')->assertOk()->assertSee('845.50');

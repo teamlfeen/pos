@@ -62,13 +62,24 @@ class InvoiceTerms
         ];
     }
 
-    /** الشعار المحفوظ (مسار في القرص المحلي) صورةً مضمّنة، حتى لا تعتمد الطباعة وPDF على رابط عام */
+    /** للطباعة: الشروط ومعها بند سياسة الاسترجاع والاستبدال حين يُختار طبعه من «البيع والسياسات» (TAS-2769) */
+    public static function forPrint(?Establishment $est): array
+    {
+        $terms = self::for($est);
+        if ($term = SalesPolicy::invoiceTerm($est)) {
+            $terms['terms'][] = $term;
+        }
+
+        return $terms;
+    }
+
     /** القيمة إن كانت من الخيارات، وإلا الخيار الأول (الافتراضي) */
     private static function pick(array $options, ?string $value): string
     {
         return isset($options[$value]) ? $value : array_key_first($options);
     }
 
+    /** الشعار المحفوظ (مسار في القرص المحلي) صورةً مضمّنة، حتى لا تعتمد الطباعة وPDF على رابط عام */
     public static function logoUri(?string $path): ?string
     {
         if (! $path || ! Storage::disk('local')->exists($path)) {

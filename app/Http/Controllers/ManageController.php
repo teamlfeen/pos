@@ -6,17 +6,22 @@ use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Department;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\PaymentTerminal;
+use App\Models\WorkOrder;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
+use App\Services\PaymentMethods;
+use App\Support\InvoiceTerms;
+use App\Support\MapLink;
 use App\Support\ScaleBarcode;
-use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /**
@@ -45,7 +50,7 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
         $type === 'activity' && $data = $this->activityData($data);
-        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = \App\Support\MapLink::normalize($data['map_url']) ?: null;
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -68,7 +73,7 @@ class ManageController extends Controller
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
         $type === 'activity' && $data = $this->activityData($data, $model);
-        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = \App\Support\MapLink::normalize($data['map_url']) ?: null;
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -114,68 +119,6 @@ class ManageController extends Controller
         Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->update(['is_active' => false]);
 
         return redirect()->route('structure')->with('status', __('أُوقف نشاط «:name». بياناته محفوظة ويعود بالتفعيل.', ['name' => $name]));
-    }
-
-    /**
-     * ربط نطاق خاص لغرض (الأساسي، أو المتجر الإلكتروني، أو المنيو الإلكتروني — TAS-2730): نطاق واحد لكل غرض،
-     * يُحفظ ويُتحقق من إشارته فورًا، ويُفعَّل حين يشير إلى الخادم. والمتجر والمنيو متاحان حين تكون إضافتهما مفعّلة.
-     */
-    public function domain(Request $request): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner(), 403);
-        $est = $request->user()->establishment;
-        $domain = StoreDomain::normalize($request->input('custom_domain'));
-        $request->merge(['custom_domain' => $domain]);
-        $purpose = (string) $request->input('purpose', 'main');
-        $request->merge(['purpose' => $purpose]);
-        $current = $est->domains()->where('purpose', $purpose)->first();
-        $request->validate([
-            'purpose' => ['required', Rule::in(array_keys(\App\Models\EstablishmentDomain::purposesFor($est)))],
-            'custom_domain' => ['required', 'string', 'max:190', Rule::unique('establishment_domains', 'domain')->ignore($current?->id)],
-        ], [
-            'custom_domain.unique' => __('هذا النطاق مربوط بمتجر آخر أو بغرض آخر.'),
-        ], ['purpose' => __('الغرض')]);
-        if ($reason = StoreDomain::invalidReason($domain)) {
-            return back()->withErrors(['custom_domain' => $reason])->withInput();
-        }
-        if (! $current) {
-            $current = $est->domains()->create(['purpose' => $purpose, 'domain' => $domain]);
-        } elseif ($domain !== $current->domain) {
-            $current->forceFill(['domain' => $domain, 'verified_at' => null, 'checked_at' => null, 'error' => null])->save();
-        }
-
-        return $this->runDomainCheck($current);
-    }
-
-    public function verifyDomain(Request $request, \App\Models\EstablishmentDomain $domain): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner() && $domain->establishment_id === $request->user()->establishment_id, 403);
-
-        return $this->runDomainCheck($domain);
-    }
-
-    public function removeDomain(Request $request, \App\Models\EstablishmentDomain $domain): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner() && $domain->establishment_id === $request->user()->establishment_id, 403);
-        $domain->delete();
-
-        return redirect(route('structure').'#tab-domain')->with('status', __('أُزيل النطاق :domain، وصارت روابطه بالنطاق الأساسي أو بنطاق المنصة.', ['domain' => $domain->domain]));
-    }
-
-    private function runDomainCheck(\App\Models\EstablishmentDomain $d): RedirectResponse
-    {
-        $result = StoreDomain::check($d->domain);
-        // النطاق المفعّل يبقى مفعّلًا إن تعذّر التحقق مرة (انقطاع DNS مؤقت)، ويُسجَّل الخطأ للعرض
-        $d->forceFill([
-            'checked_at' => now(),
-            'error' => $result['error'],
-            'verified_at' => $result['ok'] ? ($d->verified_at ?? now()) : $d->verified_at,
-        ])->save();
-        $back = redirect(route('structure').'#tab-domain');
-
-        return $result['ok']
-            ? $back->with('status', __('النطاق :domain يشير إلى خادمنا وصار مفعّلًا. تصدر شهادة الأمان (HTTPS) تلقائيًا عند أول زيارة.', ['domain' => $d->domain]))
-            : $back->with('warning', $result['error']);
     }
 
     public function establishment(Request $request): RedirectResponse
@@ -239,12 +182,12 @@ class ManageController extends Controller
     }
 
     /** شعار المنشأة (settings.invoice.logo): ملف جديد يستبدل القديم، وremove_logo يحذفه */
-    private function withLogo(Request $request, \App\Models\Establishment $est): array
+    private function withLogo(Request $request, Establishment $est): array
     {
         $settings = $est->settings ?? [];
         $logo = $settings['invoice']['logo'] ?? null;
         if ($logo && ($request->boolean('remove_logo') || $request->hasFile('logo'))) {
-            \Illuminate\Support\Facades\Storage::disk('local')->delete($logo);
+            Storage::disk('local')->delete($logo);
             $logo = null;
         }
         if ($request->hasFile('logo')) {
@@ -285,7 +228,7 @@ class ManageController extends Controller
         }
         $est->update(['settings' => $settings]);
 
-        return redirect(url()->previous().(isset($data['scale']) ? '#tab-scale' : '#tab-sales'))->with('status', isset($data['scale']) ? __('تم حفظ إعدادات الميزان.') : __('تم حفظ إعدادات البيع.'));
+        return redirect(route('sales-policies.index').(isset($data['scale']) ? '#scale' : '#rules'))->with('status', isset($data['scale']) ? __('تم حفظ إعدادات الميزان.') : __('تم حفظ إعدادات البيع.'));
     }
 
     /** الرسالة الختامية وشروط الفاتورة (بنود متعددة) ومكان طباعتها */
@@ -295,7 +238,7 @@ class ManageController extends Controller
         $data = $request->validate([
             'closing' => ['nullable', 'string', 'max:300'],
             'footer' => ['nullable', 'string', 'max:500'],
-            'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
+            'position' => ['required', Rule::in(array_keys(InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
@@ -320,7 +263,7 @@ class ManageController extends Controller
     }
 
     /** تفعيل فئة: يعيد أول نشاط فيها أو ينشئه بالنوع الافتراضي، والمطعم يفعّل إضافته */
-    private function enableMode(\App\Models\Establishment $est, string $mode): void
+    private function enableMode(Establishment $est, string $mode): void
     {
         $kind = Activity::defaultKind($mode);
         $activity = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->orderBy('id')->first()
@@ -332,7 +275,7 @@ class ManageController extends Controller
     }
 
     /** ما يمنع إيقاف فئة: فيها النشاط الرئيسي (الحالي أو المختار $primaryId)، أو عليها فروع */
-    private function disableBlocker(\App\Models\Establishment $est, string $mode, ?int $primaryId = null): ?string
+    private function disableBlocker(Establishment $est, string $mode, ?int $primaryId = null): ?string
     {
         $list = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->withCount('branches')->get();
         $name = __(Activity::MODES[$mode]);
@@ -443,13 +386,13 @@ class ManageController extends Controller
                 'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
                 'address.note' => ['nullable', 'string', 'max:200'],
                 // موقع الفرع على الخريطة (TAS-2744): رابط Google Maps أو Apple Maps بـ https، أو «خط العرض، خط الطول»
-                'map_url' => ['nullable', 'string', 'max:500', fn ($a, $v, $fail) => \App\Support\MapLink::normalize($v) === false
+                'map_url' => ['nullable', 'string', 'max:500', fn ($a, $v, $fail) => MapLink::normalize($v) === false
                     && $fail(__('الصق رابط الموقع من Google Maps أو Apple Maps (يبدأ بـ https)، أو اكتب الإحداثيات مثل 24.7136, 46.6753.'))],
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
                 'type' => ['required', Rule::in(array_keys(Location::TYPES))],
-                'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(\App\Models\WorkOrder::KINDS))],
+                'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(WorkOrder::KINDS))],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('locations', 'code')],
                 'name' => ['required', 'string', 'max:255'],
                 'is_sellable' => ['boolean'],
@@ -529,7 +472,7 @@ class ManageController extends Controller
                 $data['iban'] = null;
             }
             if ($request->has('req')) {
-                $data['requirements'] = \App\Services\PaymentMethods::fromRequest(\App\Services\PaymentMethods::typeOfAccount(new FinancialAccount(['type' => $data['type']])), $data['req'] ?? null);
+                $data['requirements'] = PaymentMethods::fromRequest(PaymentMethods::typeOfAccount(new FinancialAccount(['type' => $data['type']])), $data['req'] ?? null);
             }
             unset($data['req']);
         }

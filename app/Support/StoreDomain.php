@@ -2,9 +2,13 @@
 
 namespace App\Support;
 
+use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\EstablishmentDomain;
+use App\Models\OnlineStore;
 use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 
 /**
  * النطاقات الخاصة لكل متجر (pos.mystore.com): التحقق من إشارة DNS، والمتجر الحالي حين يُطلب الموقع بنطاقه،
@@ -159,6 +163,53 @@ class StoreDomain
         return ['ok' => $ok, 'found' => $found, 'error' => $error];
     }
 
+    /** للاختبارات: بديل فحص الشهادة ‏(domain) => array{ok:bool, error:?string} */
+    public static ?Closure $sslProbe = null;
+
+    /**
+     * يفحص شهادة الأمان: اتصال TLS بالنطاق على 443 مع التحقق من الشهادة واسمها (TAS-2769).
+     *
+     * @return array{ok:bool, error:?string}
+     */
+    public static function checkSsl(string $domain): array
+    {
+        if (self::$sslProbe) {
+            return (self::$sslProbe)($domain);
+        }
+        $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $domain, 'SNI_enabled' => true]]);
+        $socket = @stream_socket_client('ssl://'.$domain.':443', $code, $message, 6, STREAM_CLIENT_CONNECT, $ctx);
+        if ($socket) {
+            fclose($socket);
+
+            return ['ok' => true, 'error' => null];
+        }
+
+        return ['ok' => false, 'error' => __('لم تصدر شهادة الأمان بعد. تصدر تلقائيًا عند أول زيارة للنطاق بعد التفعيل، ثم أعد التحقق.')];
+    }
+
+    /**
+     * رابط التحويل لصفحة متجر أو منيو تُطلب على نطاق المنصة، حين يكون لمنشأتها نطاق مفعّل لغرضها اختار التاجر التحويل إليه.
+     */
+    public static function redirectFor(Request $request): ?string
+    {
+        if (! in_array($request->method(), ['GET', 'HEAD'], true)) {
+            return null;
+        }
+        $seg = $request->segments();
+        $estId = match ($seg[0] ?? null) {
+            's' => isset($seg[1]) ? OnlineStore::query()->where('slug', $seg[1])->value('establishment_id') : null,
+            'm' => isset($seg[1]) ? Branch::query()->where('menu_token', $seg[1])->value('establishment_id') : null,
+            default => null,
+        };
+        if (! $estId) {
+            return null;
+        }
+        $d = EstablishmentDomain::query()->where(['establishment_id' => $estId, 'purpose' => $seg[0] === 's' ? 'store' : 'menu', 'redirect' => true])
+            ->whereNotNull('verified_at')->value('domain');
+
+        return $d ? 'https://'.$d.'/'.$request->path().($request->getQueryString() ? '?'.$request->getQueryString() : '') : null;
+    }
+
     /** النطاق المفعّل بهذا الاسم مع منشأته (للطلبات ولنقطة ask في Caddy) */
     public static function domainFor(string $host): ?EstablishmentDomain
     {
@@ -217,16 +268,16 @@ class StoreDomain
     {
         $root = self::targetRoot($name, $est);
         if (! $root) {
-            return \Illuminate\Support\Facades\URL::signedRoute($name, $parameters);
+            return URL::signedRoute($name, $parameters);
         }
         // البروتوكول يُفرض أيضًا لأن forceRootUrl يأخذ بروتوكول الطلب الحالي
-        \Illuminate\Support\Facades\URL::forceRootUrl($root);
-        \Illuminate\Support\Facades\URL::forceScheme(parse_url($root, PHP_URL_SCHEME) ?: 'https');
+        URL::forceRootUrl($root);
+        URL::forceScheme(parse_url($root, PHP_URL_SCHEME) ?: 'https');
         try {
-            return \Illuminate\Support\Facades\URL::signedRoute($name, $parameters);
+            return URL::signedRoute($name, $parameters);
         } finally {
-            \Illuminate\Support\Facades\URL::forceRootUrl(null);
-            \Illuminate\Support\Facades\URL::forceScheme(null);
+            URL::forceRootUrl(null);
+            URL::forceScheme(null);
         }
     }
 

@@ -140,7 +140,7 @@ class Permissions
             ]],
         ]],
         'settings' => ['الإعدادات', [
-            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches'], ['settings']],
+            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'domains', 'sales-policies'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],

@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\CashMovement;
+use App\Models\CustomerGoalReward;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\LoyaltyTransaction;
 
@@ -56,14 +58,14 @@ class InvoiceView
             'originalLabel' => $invoice->kind === 'prepayment_refund' ? 'عن فاتورة الدفعة المقدمة' : 'مرتجع للفاتورة',
             'prepaid' => $prepaid,
             'prepaidTotal' => round((float) $prepaid->sum('amount'), 2),
-            'publicUrl' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
+            'publicUrl' => StoreDomain::route('invoices.public', $invoice->public_token),
             'zatcaQr' => Barcode::qrDataUri($invoice->zatca_qr ?? '', 200),
-            'linkQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160),
+            'linkQr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 160),
             'barcode' => Barcode::code128DataUri($invoice->number, 40),
             'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
-            'terms' => InvoiceTerms::for($invoice->establishment),
+            'terms' => InvoiceTerms::forPrint($invoice->establishment),
             'coupons' => self::coupons($invoice),
         ];
     }
@@ -78,8 +80,8 @@ class InvoiceView
         if (! $invoice->exists) {
             return []; // فاتورة العيّنة (SampleInvoice)
         }
-        $ids = \App\Models\CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
-        $cards = \App\Models\GiftCard::where('establishment_id', $invoice->establishment_id)
+        $ids = CustomerGoalReward::where('invoice_id', $invoice->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
+        $cards = GiftCard::where('establishment_id', $invoice->establishment_id)
             ->where(fn ($q) => $q->whereIn('id', $ids)->orWhere(fn ($c) => $c->where('invoice_id', $invoice->id)->where('type', 'credit')))
             ->where('status', '!=', 'cancelled')->orderBy('id')->get();
 
@@ -91,7 +93,7 @@ class InvoiceView
             'pin' => $c->pin,
             'expires' => $c->expires_on?->format('Y-m-d'),
             'barcode' => Barcode::code128DataUri($c->code, 40),
-            'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('gift-cards.public', $c->public_token), 140),
+            'qr' => Barcode::qrDataUri(StoreDomain::route('gift-cards.public', $c->public_token), 140),
         ])->values()->all();
     }
 

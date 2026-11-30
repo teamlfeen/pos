@@ -71,6 +71,8 @@
         ],
         'المنشأة' => [
             ['structure', 'بيانات المنشأة', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
+            ['domains.index', 'النطاقات', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings')],
+            ['sales-policies.index', 'البيع والسياسات', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings')],
             ['branches.index', 'الفروع', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings')],
             ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
             ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],

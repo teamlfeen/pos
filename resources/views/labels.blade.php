@@ -47,7 +47,7 @@
             </div>
             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('المجموع') }} <b id="lblCount" class="tabular-nums">0</b> {{ __('ملصق. السعر شامل الضريبة، والباركود Code 128 يقرأه أي قارئ.') }}
-                <div class="mt-1 text-xs">{{ __('الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)') }}@unless ($scale['enabled']) — {{ __('فعّل «باركود الميزان» من') }} <a href="{{ route('structure') }}#tab-sales" class="underline">{{ __('المنشأة ← البيع والميزان') }}</a> {{ __('أولًا') }}@endunless{{ __('، أو اتركه فارغًا لملصق رف بسعر الكيلو.') }}</div>
+                <div class="mt-1 text-xs">{{ __('الصنف الموزون: اكتب وزن العبوة ليُطبع ملصق بباركود الميزان (تقرؤه نقطة البيع بالوزن والسعر)') }}@unless ($scale['enabled']) — {{ __('فعّل «باركود الميزان» من') }} <a href="{{ route('sales-policies.index') }}#scale" class="underline">{{ __('البيع والسياسات ← الميزان') }}</a> {{ __('أولًا') }}@endunless{{ __('، أو اتركه فارغًا لملصق رف بسعر الكيلو.') }}</div>
             </div>
             <button class="btn btn-primary w-full" id="lblPrint" disabled>{{ __('معاينة وطباعة') }}</button>
         </div>

@@ -129,6 +129,7 @@
             <div>
                 <div class="font-bold">{{ __('السياسات') }}</div>
                 <ul class="mt-2 space-y-1.5 text-slate-600 dark:text-slate-300">
+                    @if (\App\Support\SalesPolicy::for($est)['store']['show'])<li><a class="hover:underline" href="{{ $r('policies') }}" data-store-policies>{{ __('سياسات المتجر') }}</a></li>@endif
                     <li><a class="hover:underline" href="{{ route('privacy') }}">{{ __('سياسة الخصوصية') }}</a></li>
                     <li><a class="hover:underline" href="{{ route('terms') }}">{{ __('الشروط والأحكام') }}</a></li>
                     <li>{{ __('الإلغاء قبل بدء التجهيز من صفحة تتبع الطلب') }}</li>

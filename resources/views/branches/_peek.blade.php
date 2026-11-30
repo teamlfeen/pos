@@ -57,7 +57,7 @@
         <section data-bpanel="documents" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('السجل التجاري الفرعي، ورخصة البلدية، والدفاع المدني… مع تنبيه قبل الانتهاء.') }}</p>
-                <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#tab-documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
+                <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
             </div>
             @if ($documents->isEmpty())
                 {!! $empty(__('لا توجد وثائق لهذا الفرع بعد.')) !!}

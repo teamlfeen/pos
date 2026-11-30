@@ -61,7 +61,7 @@ class PosReturnController extends Controller
         if ($exchange) {
             $data['refund'] = ['method' => 'gift_card']; // رصيد استرجاع (أو نفس بطاقة الهدية لو الأصل مدفوع بها)
         }
-        $note = $returns->create($invoice, $register, [...$data, 'location_id' => $register->location_id], $user);
+        $note = $returns->create($invoice, $register, [...$data, 'location_id' => $register->location_id, 'exchange' => $exchange], $user);
 
         $cardId = $note->payments->where('method', 'gift_card')->sortByDesc('amount')->first()?->gift_card_id;
         $card = $cardId ? GiftCard::find($cardId) : null;

@@ -105,7 +105,7 @@ class StoreDomainTest extends TestCase
 
     public function test_owner_links_verifies_and_removes_the_domain(): void
     {
-        $this->actingAs($this->owner)->get(route('structure'))->assertOk()->assertSee('data-panel="domain"', false)
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertOk()->assertSee('data-domain-purpose="main"', false)
             ->assertSee('edge.platform.test')->assertDontSee('203.0.113.10'); // التعليمات CNAME إلى رابط المنصة بلا رقم IP
 
         $this->actingAs($this->owner)->put(route('manage.domain'), ['custom_domain' => 'https://POS.wrong.test/'])->assertSessionHas('warning');
@@ -216,8 +216,8 @@ class StoreDomainTest extends TestCase
         $branch->update(['activity_id' => Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant'])->id]);
         $invoice = $this->invoice();
 
-        // الربط من التبويب: الأغراض الثلاثة، ونطاق لكل غرض
-        $this->actingAs($this->owner)->get(route('structure'))->assertOk()
+        // الربط من صفحة النطاقات: الأغراض الثلاثة، ونطاق لكل غرض
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertOk()
             ->assertSee('data-domain-purpose="store"', false)->assertSee('data-domain-purpose="menu"', false);
         $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'store', 'custom_domain' => 'pos.mystore.test'])->assertSessionHas('status');
         $this->actingAs($this->owner)->put(route('manage.domain'), ['purpose' => 'menu', 'custom_domain' => 'shop.cname.test'])->assertSessionHas('status');
@@ -274,7 +274,7 @@ class StoreDomainTest extends TestCase
         $this->get('http://shop.cname.test/m/'.$branch->menu_token)->assertOk();
         // يبقى ظاهرًا لإزالته، وبعد الإزالة يختفي غرضه
         $this->owner->unsetRelation('establishment');
-        $structure = 'http://localhost'.route('structure', [], false);
+        $structure = 'http://localhost'.route('domains.index', [], false);
         $this->actingAs($this->owner)->get($structure)->assertOk()->assertSee('data-domain-purpose="store"', false);
         $this->actingAs($this->owner)->delete('http://localhost'.route('manage.domain.destroy', $est->domains()->where('purpose', 'store')->first(), false))->assertSessionHas('status');
         $this->owner->unsetRelation('establishment');

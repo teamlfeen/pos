@@ -648,6 +648,7 @@
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
+        const FRACTION_OK = {{ \App\Support\SalesPolicy::for(auth()->user()->establishment)['rounding']['fraction'] ? 'true' : 'false' }}; // زر «تجاهل الكسور» من «البيع والسياسات»
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
@@ -2014,7 +2015,7 @@
         const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
         function ignoreFraction() {
             const frac = fracOf(), target = Math.floor(r2(totals().total) + 0.0001);
-            if (frac <= 0 || invDisc?.type === 'pct') return;
+            if (!FRACTION_OK || frac <= 0 || invDisc?.type === 'pct') return;
             const base = invDisc?.value || 0;
             for (const d of [0, 0.01, -0.01, 0.02, -0.02]) {
                 invDisc = {type: 'amt', value: r2(base + frac + d)}; render();
@@ -2041,7 +2042,7 @@
         function qRefresh() {
             const due = qDue(), pre = pays.filter(isPre);
             $('qDue').textContent = money(due);
-            const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(frac > 0 && invDisc?.type !== 'pct'));
+            const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(FRACTION_OK && frac > 0 && invDisc?.type !== 'pct'));
             $('fracBtn').textContent = __('تجاهل الكسور') + ' (' + money(frac) + ')';
             $('qDueL').textContent = pre.length ? __('المتبقي') : __('المطلوب');
             const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل')};

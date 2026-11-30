@@ -30,6 +30,11 @@ class ResolveStoreDomain
         StoreDomain::setCurrent(null);
         $host = $request->getHost();
         if (StoreDomain::isMainHost($host)) {
+            // المتجر والمنيو على نطاق المنصة يُحوَّلان إلى نطاقهما الخاص إن اختار التاجر التحويل (TAS-2769)
+            if ($request->is('s/*', 'm/*') && ($to = StoreDomain::redirectFor($request))) {
+                return redirect()->away($to, 301);
+            }
+
             return $next($request);
         }
         $domain = StoreDomain::domainFor($host);

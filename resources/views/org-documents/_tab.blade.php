@@ -1,19 +1,25 @@
 @php
     use App\Models\OrgDocument;
-    // تبويب «الوثائق» في صفحة المنشأة والفروع: فلتر بالمالك والحالة، وجدول بأقرب انتهاء، وتفاصيل كل وثيقة (المرفقات والسجل) تحت صفها
+    // قسم «الوثائق» داخل بطاقة المنشأة (TAS-2769): فلتر بالمالك والحالة، وجدول بأقرب انتهاء، وتفاصيل كل وثيقة (المرفقات والسجل) تحت صفها
+    $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count();
     $docOwner = (string) request('doc_owner', '');
     $docState = (string) request('doc_state', '');
     $docStates = ['expired' => 'منتهية', 'soon' => 'تنتهي قريبًا', 'valid' => 'سارية', 'open' => 'بلا تاريخ انتهاء'];
     $docForm = fn (OrgDocument $d) => ['branch_id' => $d->branch_id ?? '', 'type' => $d->type, 'title' => $d->title, 'number' => $d->number, 'issuer' => $d->issuer,
         'issued_on' => $d->issued_on?->toDateString(), 'expires_on' => $d->expires_on?->toDateString(), 'alert_days' => $d->alert_days, 'notes' => $d->notes];
 @endphp
-<section data-panel="documents" role="tabpanel" hidden>
-    <form method="GET" action="{{ route('structure') }}#tab-documents" class="mb-4 flex flex-wrap items-end gap-2">
+<section id="documents" class="mt-5 scroll-mt-20 border-t border-slate-200 pt-4 dark:border-slate-800" data-documents>
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+        <span class="font-bold">{{ __('الوثائق') }}</span>
+        <span class="text-sm text-slate-500">{{ __('السجل التجاري، والشهادة الضريبية، والرخص، وتواريخ انتهائها مع التنبيه') }}</span>
+        @if ($docAlerts)<span class="badge badge-bad" data-doc-alerts>{{ __(':n تحتاج تجديدًا', ['n' => $docAlerts]) }}</span>@endif
+    </div>
+    <form method="GET" action="{{ route('structure') }}#documents" class="mb-4 flex flex-wrap items-end gap-2">
         <div><label class="label !text-xs">{{ __('الوثائق') }}</label><select name="doc_owner" class="input !w-48"><option value="">{{ __('المنشأة وكل الفروع') }}</option><option value="est" @selected($docOwner === 'est')>{{ __('المنشأة فقط') }}</option>
             @foreach ($branchesAll as $b)<option value="{{ $b->id }}" @selected($docOwner === (string) $b->id)>{{ $b->name }}</option>@endforeach</select></div>
         <div><label class="label !text-xs">{{ __('الحالة') }}</label><select name="doc_state" class="input !w-40"><option value="">{{ __('الكل') }}</option>@foreach ($docStates as $k => $l)<option value="{{ $k }}" @selected($docState === $k)>{{ __($l) }}</option>@endforeach</select></div>
         <button class="btn btn-primary">{{ __('تطبيق') }}</button>
-        @if ($docOwner !== '' || $docState !== '')<a href="{{ route('structure') }}#tab-documents" class="btn btn-ghost">{{ __('مسح') }}</a>@endif
+        @if ($docOwner !== '' || $docState !== '')<a href="{{ route('structure') }}#documents" class="btn btn-ghost">{{ __('مسح') }}</a>@endif
         <div class="ms-auto flex flex-wrap gap-2">
             <div data-cols-slot="structure-documents"></div>
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="{{ route('org-documents.print-list', array_filter(['doc_owner' => $docOwner, 'doc_state' => $docState])) }}">{{ __('طباعة القائمة') }}</a>

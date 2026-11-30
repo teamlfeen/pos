@@ -18,6 +18,7 @@ use App\Models\RestaurantOrder;
 use App\Models\User;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
+use App\Support\StoreDomain;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -103,7 +104,7 @@ class SalesSamples
         $q->public_id = Str::lower(Str::random(20));
         $q->setRelation('items', $items)->setRelation('party', self::party($est))->setRelation('branch', self::branch($est))
             ->setRelation('establishment', $est)->setRelation('user', $user)->setRelation('salesperson', null)->setRelation('deposits', collect());
-        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
+        $url = StoreDomain::route('quotations.public', $q->public_token);
 
         return view('quotations.a4', [
             'q' => $q, 'est' => $est, 'title' => __('عرض سعر'), 'titleEn' => 'Quotation', 'publicUrl' => $url,
@@ -170,7 +171,7 @@ class SalesSamples
             'order' => $order, 'est' => $est, 'lines' => $lines, 'total' => $total,
             'net' => round(array_sum(array_column($lines, 'net')), 2), 'vat' => round(array_sum(array_column($lines, 'vat')), 2),
             'saving' => round(array_sum(array_column($lines, 'discount')), 2),
-            'terms' => InvoiceTerms::for($est), 'width' => (int) $format,
+            'terms' => InvoiceTerms::forPrint($est), 'width' => (int) $format,
         ]);
     }
 

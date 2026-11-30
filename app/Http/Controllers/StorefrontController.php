@@ -16,6 +16,7 @@ use App\Services\Tax;
 use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
+use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -149,6 +150,16 @@ class StorefrontController extends Controller
         return view('store.orders', $this->shared($store, null) + [
             'orders' => OnlineOrder::with('store:id,slug,name')->withCount('items')->where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->latest('id')->paginate(15),
         ]);
+    }
+
+    /** سياسات المتجر (TAS-2769): المرتجع والاستبدال من سياسة المنشأة، ثم الشحن والضمان والخصوصية كما كتبها التاجر */
+    public function policies(string $slug): View
+    {
+        $store = $this->store($slug);
+        $policy = SalesPolicy::for($store->establishment);
+        abort_unless($policy['store']['show'], 404);
+
+        return view('store.policies', $this->shared($store, null) + ['policy' => $policy]);
     }
 
     public function banner(string $slug, string $file): BinaryFileResponse
